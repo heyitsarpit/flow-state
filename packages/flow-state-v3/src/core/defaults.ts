@@ -20,6 +20,8 @@ import { Duration } from "effect";
  * - `drainYield`: how many mail items one step serves before it yields to the host and leaves the
  *   rest to a later step. A fairness yield, never a limit: nothing is dropped or refused. Set so a
  *   step stays within `slowWorkBudget` at the bench's slowest ordinary turn.
+ * - `turnStorm`: how many failing endings in a row, for one input of one actor's operation, are
+ *   recorded as TurnStorm evidence; it decides nothing.
  * - `loopGuard`: how many events the turns of one admitted event may send before the next send is
  *   refused as a runaway chain. Set so a runaway chain stops within about a second at the bench's
  *   slowest ordinary turn. It counts only events sent by turns, among them the turns of the
@@ -50,6 +52,7 @@ export const RuntimeDefaults = {
   streamBatchYield: 64,
   streamIdleGrace: Duration.millis(2000),
   loopGuard: 5000,
+  turnStorm: 10,
   slowWorkBudget: Duration.millis(16),
 } as const;
 

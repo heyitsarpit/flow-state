@@ -138,6 +138,44 @@ requirements
         must    The boot's admission of a store returns for every map of strings, gives each key exactly one fate,
                 reads no clock and runs in time linear in the store's bytes plus `K log K`.
 
+    R22  A hold with no readable record, and an old identity, are told at each boot
+        source  @plan.Persistence.O5; @plan.Runtime.O3; @plan.Diagnostics.O2.
+        must    Each boot (and each adoption, by R9) reports, at most once per key and code:
+                - `HoldWithoutRecord` on the work key of an identity whose position is `Reset` (it does not read, or
+                    its saved shape changed) while its work side holds a head, naming each head by contract and key
+                    text. It replaces `UnboundLane` for that key. The heads stay held and owe what table Lanes and
+                    rows derives; the next ensure starts fresh and hears it. The report stops at the first boot after a
+                    capture has written the fresh actor's record, or once no head is left. A carried lane is not a
+                    head here: it is `ObligationCarried`'s.
+                - `OldVersionActor` on each key of a group whose name does not decode by the machine's name codec
+                    (`Kept(Name)`) while its stamp is another definition's (an old identity version), except a work
+                    key holding a lane, which is reported `UnboundLane`. Every key keeps its bytes, nothing of it is
+                    read, delivered or blocked, and `forget` of the scope removes it. A `Kept(Name)` group with this
+                    build's stamp, or none, is reported `RecordUndecodable` as before.
+                Otherwise `UnboundLane` stays the report of lanes whose identity has no position key at all.
+                **Old version is a name that no longer decodes** [decided: agent requirements 2026-11-28]: a saved
+                name that still decodes and encodes back is the same identity, whatever the stamp (R19, I13; the
+                Identity rule's "no re-keying"). Why: it restores the record and delivers its lanes, so no ending
+                waits on a release that brings the old identity back. Reverse: compare the name's part of the stamp
+                and keep every record of another identity version, as @plan.Persistence.O5 words it.
+
+    R23  A saved copy lacking an input field is dropped and told
+        source  @plan.Machines.O1; @plan.Persistence.O5; @plan.Diagnostics.O2.
+        must    A saved fragment instance whose memory lacks one of its fragment's `Flow.input` fields is
+                `Dropped` (the instance row of the reference table), so `reconcile` under `Begin` starts it anew from
+                its host's input filler; the position reports `RestoreMissingInput` once per boot and adoption (R9),
+                naming the
+                instance's address and the fields. The other instances and the machine's own memory read as saved.
+                A lacking field with an initial or an optional key `Starts` as before, with no report; `Flow.input`
+                takes no default today, so every lacking input field is this case. A machine's
+                own input fields are its name (Identity), so a machine never reports this code: a name lacking a
+                field is R22's old version.
+                **The copy, not the record** [decided: agent requirements 2026-11-28]: inside an instance the cell is
+                `ResetRecord`, which the reference table reads as "this instance Dropped". Why: a memory value the
+                type forbids (`undefined` for a required input) is a state the fragment never reached (R2), while
+                resetting the whole position would also drop the host's memory and every other copy. Reverse: reset
+                the position, as @plan.Machines.O1's "refuses the record" reads literally.
+
 open
     Q1  Executable checks are not built.
         outcome  Each test below is written, when its slice is built, as the cheapest check that fully covers it,
@@ -248,7 +286,9 @@ model
         S9  a head's unknown: absent or `{ ending, kept }`. Owner the ledger (`Operations`). Writers boot derivation,
             the wire, a heard turn. Readers `Start`, the work encoder. Saved in the head.
         S10 reports: `FieldDropped`, `RecordShapeChanged`, `RecordUndecodable`, `ObligationCarried`, `RecordKept`,
-            `RecordNotPersisted`. Derived; nobody writes them. Readers evidence, CLI, and `Operations`' `recordIssues`,
+            `RecordNotPersisted`, `UnboundLane`, `HoldWithoutRecord`, `OldVersionActor`, `RestoreMissingInput`.
+            One function of a group's fates, its derived heads and its stamp gives each key's codes (R22's table). 
+                Derived; nobody writes them. Readers evidence, CLI, and `Operations`' `recordIssues`,
             which shows as an issue only a report its catalog row marks `issue: true` (`RecordUndecodable`). Not saved.
         Not this Spec's state, but saved through it: memory, timers (`Schedules`), instances (`Changes`), lanes and
         rows (`Operations`), entries and entity records (the entity store). Each crosses as a typed value with a codec
@@ -469,6 +509,15 @@ invariants
         later batch of its epoch; (progress, an honest store only) the cut never moves back. The write-ahead clause
         is @spec.WriteAhead's I15. Checked as run rules over every run and by the sequence sweep. [@R1, @R13, @R16]
 
+    I21  Holds are told. After `admit`, a work key whose position is `Reset` and that holds a head has exactly one
+        `HoldWithoutRecord` and no `UnboundLane`; a work key with no position key and a lane has exactly one
+        `UnboundLane`; every key of a `Kept(Name)` group stamped by another definition has exactly one
+        `OldVersionActor` or (a lane-holding work key) `UnboundLane`, and none `RecordShapeChanged`. [@R22]
+
+    I22  No copy holds an unfilled input. After `install`, no instance's memory lacks a `Flow.input` field of its
+        fragment; a saved copy that lacked one is absent before `reconcile` and reported `RestoreMissingInput` once.
+        [@R23]
+
 operations
     structure(stored: ReadonlyMap<string, string>) -> Structured
         ensures  Stage 1, definition-free. Pure; throws nothing; reads no clock; returns no `StoreWrite`. [@R5, @R10]
@@ -638,7 +687,9 @@ algorithm
             names it. Each key reported `RecordKept` at each boot. Leaves by: forget of the scope; a build that
             declares it.
         Kept(Name)  When: the name text does not decode by the machine's name codec to an `ActorName` that encodes
-            back; a local name. Bytes: kept. Capture: cannot happen. Leaves by: forget of the scope.
+            back; a local name. Bytes: kept. Capture: cannot happen. Reported `OldVersionActor` (a lane-holding work key
+            `UnboundLane`) when the stamp is another definition's, else `RecordUndecodable` (R22). Leaves by: forget of
+            the scope.
         Kept(Foreign)  When: the key is not this format's. Bytes: kept. Capture: cannot happen. Leaves by: forget of
             the scope.
         Kept(NotPersisted)  When: the machine is declared with `persist: false` and a key of an earlier build exists.
@@ -963,6 +1014,8 @@ coverage
     @R19   enforced_by [@I13]                               open_by [@Q1, @Q4]
     @R20   enforced_by [@I1]                                open_by [@Q1, @Q6]
     @R21   enforced_by [@I3]                                open_by [@Q1]
+    @R22   enforced_by [@I21]                               open_by [@Q1]
+    @R23   enforced_by [@I22]                               open_by [@Q1]
 
 tests
     T1  Levels. (1) Executable model (kept beside the Spec in the package's tests): `structure`, `admit` for a toy app, 
@@ -1023,3 +1076,12 @@ tests
             `install-fires-event` (an install raises an event or runs a reaction), `hydrate-carries-work` (a hydrate
             payload holding a lane or row is accepted).
             [@I2, @I4, @I6, @I10, @I11, @I12, @I13, @I14, @I15, @I16, @I17, @I19]
+    T16  Story `transfers/hold-without-record`: three transfers out, then a release whose account notice no longer
+            reads, two boots, an ensure, a boot. Wrong ending: the reset reported `UnboundLane`; a boot with no
+            report, or two; an unknown `Restored` lost or heard twice; the report still at the boot after the first 
+                save.
+            Story `shop/cart-old-identity`: an add out, then a release naming carts by owner and currency, two boots.
+            Wrong ending: `RecordShapeChanged`; the cart's keys rewritten; its add delivered to anyone. [@I21]
+    T17  Story `shop/line-missing-input`: a cart of two lines, one saved copy lacking `variantId`, a reload. Wrong
+            ending: a line whose `variantId` reads `undefined`; the other line or the cart's lines reset; no report,
+            or one per turn. [@I22]

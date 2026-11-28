@@ -333,6 +333,35 @@ requirements
                 `EntryLoadFailed` are @task.V3.T49's; the warning for an entity on a lazy `.byKey` loader is
                 @task.V3.T171's.
 
+    R22  A capture never saves a view whose provider is not saved
+        source  @plan.Persistence.O3; @plan.Runtime.O5; @plan.Diagnostics.O2.
+        must    A provider is durable when its machine is declared `persist: true`. While the World holds a persisted
+                identity (live, or with its record still to write) whose wiring reaches, at any depth, a provider that
+                is not durable, every capture writes nothing: the store keeps the last complete capture, the marks
+                stay, and the capture's tickets are refused as any refused capture's (R6), so a commit that needs its
+                acknowledgement declines `NotSent { StorageFailure }` and is never sent. The capture reports
+                `NonDurableContextProvider` naming every failing path (consumer identity, `context`, slot, then each
+                provider up to the failing one) and the failing provider's identity: once when a set of failing paths
+                first refuses, and again only when that set changes. Disposing the consumer (or forgetting it) lets the
+                next capture write; the disposal's own removal is written, since it saves no view. A provider with a
+                bound consumer cannot be disposed (`BlockedByDependents`). A local or missing provider cannot be wired 
+                (a ref names a shared actor;
+                `MissingContextProvider` refuses at admission), so only a `persist: false` provider reaches this.
+                **Durable means persisted, not written** [decided: agent requirements 2026-11-28]: a persisted provider
+                whose own record is kept unread (`Kept(Newer)`, `Kept(Structure)`) is durable here. Why: that record
+                already reports `RecordKept`, and counting it would stop every save of the scope after a rollback.
+                Reverse: refuse while any provider in the graph runs unsaved.
+
+    R23  An actor whose end stops live work is warned once
+        source  @plan.Runtime.O3; @plan.Diagnostics.O2.
+        must    When an actor ends at its grace and the end stops live work (a read whose request is out, a
+                placement's included, which parks `failure { Interrupted }`, or an open stream session), the Runtime
+                records the development warning `EndedWithWork` as evidence, naming the actor that ended first, the
+                kind of work (`read` or `stream`) and the operation, once per machine and kind for the Runtime's life.
+                A read whose ending is already queued is mail, served before the end, so it is not live work; one
+                settled after the end step was stopped by it. No warning for an end that stops nothing out, for
+                `disposeActor`, or for Runtime disposal. It decides nothing: the end runs as before.
+
 open
     Q1  Nothing is built, and the package sequences of `tests` are not written. The executable model checked the tables 
         of the first revision; the revised ones (several flying batches, the hidden retry, the quiet capture,
@@ -734,6 +763,14 @@ invariants
 
     I39  Mirror: after every step each `Adopted` entry's machine is in the World's catalog and no `Inactive` entry's
         is. [@R20]
+
+    I40  No mixed view saved. No batch a capture issues holds a key of a persisted identity whose wiring reaches a
+        provider whose machine is `persist: false`, and while such an identity is in the World no capture issues a
+        batch but its removal; a report follows only a refusal whose set of failing paths differs from the last
+        reported one. [@R22]
+
+    I41  Told once. Per Runtime, at most one `EndedWithWork` per machine and kind; each follows an end step that
+        stopped a read out or an open session of that machine. [@R23]
 
 operations
     publish(q: Quiescent, p: Unpublished) -> Published
@@ -1507,6 +1544,8 @@ coverage
     @R19   enforced_by [@I32, @I33, @I34]                open_by [@Q1]
     @R20   enforced_by [@I35, @I36, @I37, @I38, @I39]    open_by [@Q1]
     @R21   enforced_by [@I37]                            open_by [@Q1]
+    @R22   enforced_by [@I40]                            open_by [@Q1]
+    @R23   enforced_by [@I41]                            open_by [@Q1]
 
 tests
     T1  Levels. (1) The executable model: the three tables (publication, edge, tabs) as plain functions, every sequence 
@@ -1598,3 +1637,10 @@ tests
             machine whose contract id collides with an eager one's, eager wiring naming a lazy ref, a load that is
             not a literal `import()`. Wrong ending: the collision hidden because its machine was never opened.
             [@I37]
+    T14  Story `shop/session-shopper`: the shop whose shopper is not saved, a cart bound to it, a sign-in, an add,
+            two more turns, a reload. Wrong ending: the cart's record written with the signed-in name; the add sent
+            with no saved Attempt; the report missing, or once per capture. Beside it, the shop as shipped writes the
+            cart and reports nothing. [@I40]
+    T15  Story `draft/closed-while-loading`: two documents opened while their loads are held, both detached, past the
+            grace. Wrong ending: no warning, or one per document; a warning for a document whose load had landed.
+            [@I41]

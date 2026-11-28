@@ -1487,9 +1487,9 @@ tasks
               reason and a `.test-d.ts` pin); writes allow `invalidate` only. Each holds, or is moved out with a
               recorded reason.
 
-            **Owed from @task.V3.T172's close review:** the displaced settle path hands the entity store the raw
-            channel instead of `StillUnknown`, so a write that may have applied releases its held marks and queued
-            writes as if it had failed; the redesign's response-kind table owns the fix.
+            **Owed from @task.V3.T172's close review:** the displaced settle path hands the entity store the raw channel
+            instead of `StillUnknown`, so a write that may have applied releases its held marks and queued writes as if
+            it had failed; the redesign's response-kind table owns the fix.
         comment     2026-11-28T12:43:22Z
             [decided: user 2026-11-28] T171 also owns the entity rows of @task.V3.T115's merge table (transfer of
             confirmed entity data, pages, hasMore and staleness; version merge, contested-field and
@@ -1543,6 +1543,68 @@ tasks
             - Correctness items per the Epic: fixture use and a Story of the wrong ending per guard.
             - Claims named by @proposal.plan-delivery-audit-2 (row 14): codes `RestoreMissingInput` and
               `ReservedReason`. Each holds, or is moved out with a recorded reason.
+        comment     2026-11-28T18:37:01Z
+            Requirements (agent requirements, 2026-11-29): 7 claims, 12 red checks in `tests/pending/runtime-guards/`,
+            beside 11 must-not and must-hold checks that pass today.
+
+            Claims, one to one with the acceptance and the Spec rows:
+
+            1. `NonDurableContextProvider`: @spec.Host R22, I40, T14. While a persisted identity's wiring reaches a
+               `persist: false` provider, no capture writes; the add declines `NotSent` unsent; one report per failing
+               set. Reds: `non-durable-provider.test.ts` (4). Must-not: the shop as shipped writes and sends.
+            2. `HoldWithoutRecord`: @spec.Records R22, I21, T16. A reset position with heads reports it on the work key,
+               not `UnboundLane`, at each boot until the fresh record is written. Red: `boot-reports.test.ts` (1);
+               must-hold: unknowns heard once, none after the save; must-not: the release that wrote it.
+            3. `OldVersionActor`: @spec.Records R22, I21, T16. A name that no longer decodes under another stamp; its
+               lane work key `UnboundLane`; bytes kept. Red: `boot-reports.test.ts` (1); must-not: the same build reads
+               the cart.
+            4. `TurnStorm`: @spec.Operations R18, I33, T13. One per row of `RuntimeDefaults.turnStorm` (new, 10) failing
+               endings for one input, per identity and operation. Reds: `turn-storm.test.ts` (2); must-not: one decline;
+               sends unchanged.
+            5. `AsksForever`: @spec.Operations R18, I32, T12. Reds: `asks-forever.test.ts` (1, a CLI project); must-not:
+               a guarded give-up, a resend on the user's word.
+            6. `EndedWithWork`: @spec.Host R23, I41, T15. Red: `ended-with-work.test.ts` (1); must-not: a load
+               that landed.
+            7. `RestoreMissingInput`: @spec.Records R23, I22, T17. The copy lacking an input field is dropped and
+               re-created; once per boot. Reds: `restore-missing-input.test.ts` (2); must-not: a lacking field with an
+               initial. `ReservedReason`: moved out: an author's failure tag may spell any name (@plan.Operations.O3,
+               the user's W1 B, 2026-11-12); @spec.Operations R17 note; must-not in `asks-forever.test.ts` (passes).
+
+            State inventory (one owner and one writer each):
+
+            - S1 capture refusal: the last reported set of failing paths. Owner the capture (`host/persist`). Writer
+              the capture.
+            - S2 boot report codes per key: derived by `admit` from position fate, derived heads, carried parts, name
+              decode and stamp; nobody writes them (@spec.Records S10).
+            - S3 storm row per identity and operation: `{ input text, failures, told }`. Owner the ledger (core). Writer
+              the ending's settle; cleared by `disposeActor` and `forget`; never saved.
+            - S4 warned set per Runtime: `(machine, kind)`. Owner the end step (core). Writer the end step.
+            - S5 `AsksForever`: derived from Compiled; no state. S6 a dropped copy: the reference table's instance row,
+              then `reconcile` (@spec.Changes).
+
+            Transition table, S2 for a work key (the one state two rules write):
+
+            | position key   | name decodes | stamp      | work holds   | report                         |
+            | -------------- | ------------ | ---------- | ------------ | ------------------------------ |
+            | absent         | yes          | any        | a lane       | `UnboundLane`                  |
+            | `Reset`        | yes          | any        | a head       | `HoldWithoutRecord`            |
+            | `Live`         | yes          | any        | a lane       | none                           |
+            | any            | no           | another's  | a lane       | `UnboundLane`                  |
+            | any            | no           | another's  | no lane      | `OldVersionActor`              |
+            | any            | no           | this, none | any          | `RecordUndecodable`            |
+
+            Carried parts add `ObligationCarried` in every row; at most one report per key and code per boot.
+
+            Fixtures: `fixtures/shop/pending/guards.ts`, `fixtures/transfers/pending/guards.ts`; draft and the CLI
+            project reuse existing apps. Catalog rows added (shop, transfers, draft). Left: samples, load Stories and a
+            third app per guard.
+
+            Types: `RuntimeDefaults.turnStorm` pinned in `tests/types/runtime-guards.test-d.ts`. The evidence tags
+            `TurnStorm` and `EndedWithWork` land with the build (each fans out to eight total maps and the trace
+            schema), pinned then; codes join `CATALOG`, pinned by its census.
+
+            Correctness: covers @spec.Records R22, R23, I21, I22; @spec.Host R22, R23, I40, I41; @spec.Operations R17,
+            R18, I32, I33.
 
     T174
         title       Check and diagnostic code triage

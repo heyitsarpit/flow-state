@@ -1075,3 +1075,8 @@ note 2026-11-28T16:58:26Z
 note 2026-11-28T18:02:58Z
     @spec.Operations: CancelMissed is written by lanes.ts#cancel and, for a definite answer on Cancelling,
     lanes.ts#settle and lane-displaced.ts (T172 close review).
+
+note 2026-11-28T19:30:00Z
+    @spec.Records R22-R23, I21-I22, T16-T17; @spec.Host R22-R23, I40-I41, T14-T15; @spec.Operations R17-R18, I32-I33,
+    T12-T13: the T173 guards (HoldWithoutRecord, OldVersionActor, RestoreMissingInput, NonDurableContextProvider,
+    EndedWithWork, AsksForever, TurnStorm; ReservedReason retired). Why: the Specs were silent (@task.V3.T173).

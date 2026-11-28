@@ -137,10 +137,13 @@ requirements
                 2026-11-28] each is a `Schema.TaggedUnion`, whose Type is today's tagged enum. Why: Effect's one value
                 that is both the Schema and the matcher; no second list of tags. Reverse: a `Data.taggedEnum` beside a
                 separate Schema.
+                `ReservedReason` is not a check: an author's failure tag may spell any name, a Flow tag's included
+                (@plan.Operations.O3, the user's W1 option B, 2026-11-12); @plan.CommandLine.O5 and
+                @plan.Diagnostics.O2 still list it, a Plan edit for the user.
 
     R18  Operation declarations are checked whole
         source  @plan.Operations.O1; @plan.Operations.O2; @plan.Operations.O3; @plan.Operations.O4;
-                @plan.Operations.O5; @plan.Machines.O5; @plan.CommandLine.O5.
+                @plan.Operations.O5; @plan.Machines.O5; @plan.CommandLine.O5; @plan.Runtime.O4.
         must    Each rule has one `CHECKS` row or one evidence, and flags exactly its case:
                 - `DuplicatePlacement` (error, machine): one operation placed in two activities lists that can be
                     active together (one state's list twice, or a state's and its ancestor's); sibling states never, nor
@@ -163,6 +166,23 @@ requirements
                     select that throws (`UserClosure`, the orchestrator's ruling of 2026-11-28)
                     keeps what is placed and is not this issue.
                 `InvalidWrite` is not a code: @plan.Operations.O5's merged amendment named it `InvalidUpdate`.
+                - `AsksForever` (warning, machine): a handler (one level's alternatives for one event) of an event
+                    some ending of operation O maps, whose every alternative asks O again (an action that commits,
+                    retries, looks up or refetches O) and at least one of which has no guard (Flow reads no guard, so a
+                    handler whose alternatives are all guarded is not this); one per handler, at its place, and a
+                    fragment placed twice warns once, at its own id. A handler with a path that does not ask O, guarded 
+                        give-ups
+                    included, a handler asking another operation, one that arms a schedule, and a handler of a user's
+                    event are not this.
+                - `TurnStorm` (evidence, @plan.Runtime.O4): an actor's operation whose endings for one input (its
+                    canonical text) are failures or unknowns `RuntimeDefaults.turnStorm` (a named default, 10, set from
+                    the bench) times in a row, counted per identity and operation across incarnations; recorded once
+                    when the count is reached, naming the actor, the operation and the count, and again only after the
+                    row breaks (a success, a `notSent`, a cancel, or an ending for another input). It decides nothing,
+                    and the row is not saved: a reload, `disposeActor` or `forget` starts it at zero, so it may record
+                    again.
+                **One storm per row** [decided: agent requirements 2026-11-28] Why: evidence that repeats every N
+                failures of one spin says nothing new. Reverse: record at every multiple of the count.
 
     R19  A passive read
         source  @plan.Operations.O6; @plan.Operations.V3; @plan.Operations.V10.
@@ -524,6 +544,13 @@ invariants
 
     I31  `resource.get` writes nothing: no entry, hold, slot, request or alarm differs after it. [@R19]
 
+    I32  Asked forever, flagged. `AsksForever` flags a handler exactly when every alternative asks the operation one
+        of whose endings it handles and one alternative is unguarded. [@R18]
+
+    I33  A storm is evidence. With `TurnStorm` recorded or not, the same commits are sent and the same endings
+        delivered; per actor and operation, one `TurnStorm` per row of `RuntimeDefaults.turnStorm` or more
+        consecutive failing endings for one input. [@R18]
+
 operations
     settled(call, result)
         requires  The host settles each call it started exactly once (`owners.ts:197` ends a task of a closing Owner
@@ -772,8 +799,10 @@ algorithm
         unknown `Interrupted`: unknown `Cancelled`, held (a displaced call is owed it and holds nothing).
         the call's own unknown or `Defect`: owed as it is, held (a displaced call: owed only).
         Interrupt moves the head to `Cancelling` and ends nothing: `entries.attemptEnded` runs at the ending.
-        Who writes what: the lane by `cells.ts#table` through `lane-moves`; `CancelMissed` by `lanes.ts#cancel`, the one place
-        that compares a handle, and for a definite answer on `Cancelling` by `lanes.ts#settle` and `lane-displaced.ts`; the handle itself is 
+        Who writes what: the lane by `cells.ts#table` through `lane-moves`; `CancelMissed` by `lanes.ts#cancel`, the 
+            one place
+        that compares a handle, and for a definite answer on `Cancelling` by `lanes.ts#settle` and `lane-displaced.ts`; 
+            the handle itself is 
             user memory or an event field, decoded by the
         contract's `Attempt` Schema.
 
@@ -1262,3 +1291,9 @@ tests
              `undefined`, one throwing and one keyed. [@I30]
     T11  Passive read: `get` at an old and a new checkpoint, for a key with no entry, and for an invalid key; the calls 
          and entries are the same before and after. [@I31]
+    T12  `flow check` over a bank that resends a declined transfer from every path of its handler, beside one that 
+         gives up after its tries, one that resends on the user's word, and a failure tag named `Restored`. Wrong
+            ending: the giving-up handler flagged, the spin not flagged, or a `ReservedReason`. [@I32]
+    T13  Story `transfers/declined-spin`: a transfer over the limit resent at once on each decline, past the count, by 
+         one form and then by two. Wrong ending: no `TurnStorm`, one per multiple of the count, one row shared by
+            two forms, a storm for a single decline, or a resend held back. [@I33]

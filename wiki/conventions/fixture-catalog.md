@@ -215,6 +215,10 @@ Stripe's 3-D Secure flow (<https://docs.stripe.com/payments/3d-secure>, not chec
     trace).
   - **step 18:** server rendering, hydration (`ProductPage`); `DehydrateCommitInFlight`, `DehydrateUnsettled`,
     `Hydration*` (a request rendered while `addLine` is in flight (`DehydrateCommitInFlight`)).
+  - **Runtime and boot guards (@task.V3.T173):** red in `fixtures/shop/pending/guards.ts`: a build whose
+    `Shop/Shopper` is `persist: false` under the saved cart (`shop/session-shopper`, NonDurableContextProvider); a
+    release naming carts by owner and currency (`shop/cart-old-identity`, OldVersionActor); a saved `CartLine` copy
+    lacking `variantId` (`shop/line-missing-input`, RestoreMissingInput). Left: samples, a load Story, a second app.
 - **Scenarios:**
   - **Guard port (@task.V3.T128, routed from @task.V3.T109; red at requirements,
     `tests/pending/shop/courier.test.ts`):** `AddressForm` asks `allowed` (`Flow.optional(Flow.guard({ text }))`)
@@ -629,6 +633,10 @@ kamp.us for rows restored after a failure.
   - **step 16:** `inspect`, `trace.export`/`trace.import`, sinks, redaction (account numbers redacted).
   - **@task.V3.T81:** an event field whose Schema transforms (`StandingOrder`'s `DateFromString` dates); construction
     refusals (builders in `stories/structure.ts`).
+  - **Runtime and boot guards (@task.V3.T173):** red in `fixtures/transfers/pending/guards.ts`: a release whose
+    account notice carries a tone, over three transfers out (`transfers/hold-without-record`, HoldWithoutRecord); a
+    transfer form resending a declined transfer at once, thirty tries (`transfers/declined-spin`, TurnStorm), and one
+    resending from every path (`flow check`, AsksForever). Left: samples, a load Story, a second app.
 - **Scenarios:**
   - [x] **StepUp (@task.V3.T109, built):** the bank's extra check
     as a subroutine of `TransferForm`: `transfers/step-up-verified`, `-failed` (its exit), `-abandoned` (a change of
@@ -1912,6 +1920,8 @@ migrations, kamp.us's draft storage, ui-sdk's tree tests.
   - **step 13:** `StorageRefused`, `NoPersistence` (quota refuses a save); storage failures: corrupt, quota, slow read,
     non-durable (quota and a slow read; the slow read is the shop's booting tab). built: `draft/save-quota`.
   - **step 14:** multi-tab ownership (Web Lock, second tab) (a second tab).
+  - **Runtime and boot guards (@task.V3.T173):** two documents left while their loads are held
+    (`draft/closed-while-loading`, EndedWithWork), beside one left after its load. Left: a stream session's end.
 - **Scenarios:**
   - [x] **Sections (@task.V3.T109, built):** `Section` copies
     `.resumable()` on EDITING (frozen while the document is closed), each with an `ImageUpload` reset by its image
