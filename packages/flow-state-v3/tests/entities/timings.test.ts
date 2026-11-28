@@ -207,6 +207,100 @@ describe("an unbound hold yields (EntityStore Q7, RecordQueueTable)", () => {
   });
 });
 
+// The yield check's events (EntityStore RecordQueueTable, "Yield check"): each can leave an unbound
+// held head in front of a ready write. `account.never()` keeps every forced repair asking, so only a
+// yield frees the queue.
+describe("the yield check's events (EntityStore RecordQueueTable)", () => {
+  it("RecordQueueTable yield check (forget): forgetting the holder frees its record and the waiting write is sent", async () => {
+    const { ledgerStory, teller, Teller, LedgerServer } = await import("./ledger.ts");
+
+    const run = await ledgerStory("ledger/yield-on-forget")
+      .ensure(teller("t1"))
+      .ensure(teller("t2"))
+      .send(teller("t1"), Teller.E.Look({ id: "a" }))
+      .world(LedgerServer.account.never())
+      .world(LedgerServer.adjust.drop())
+      .send(teller("t1"), Teller.E.Adjust({ account: "a", by: 5 }))
+      .send(teller("t2"), Teller.E.Adjust({ account: "a", by: 7 }))
+      .checkpoint("waiting")
+      .dispose(teller("t1"), { how: "forget" })
+      .checkpoint("freed")
+      .run();
+
+    expect(run.checkpoints.waiting.read(LedgerServer.adjust).map((c) => c.input.by)).toEqual([5]);
+    expect(run.checkpoints.freed.read(LedgerServer.adjust).map((c) => c.input.by)).toEqual([5, 7]);
+  });
+
+  it("Story of the wrong ending, RecordQueueTable yield check (end by grace): the holder detached and ended by grace, with no sibling to adopt its lane, yields to the waiting write", async () => {
+    const { ledgerStory, teller, Teller, LedgerServer } = await import("./ledger.ts");
+
+    const run = await ledgerStory("ledger/yield-on-grace-end")
+      .ensure(teller("t1"))
+      .ensure(teller("t2"))
+      .send(teller("t1"), Teller.E.Look({ id: "a" }))
+      .world(LedgerServer.account.never())
+      .world(LedgerServer.adjust.drop())
+      .send(teller("t1"), Teller.E.Adjust({ account: "a", by: 5 }))
+      .send(teller("t2"), Teller.E.Adjust({ account: "a", by: 7 }))
+      .detach(teller("t1"))
+      .checkpoint("detached")
+      .advance("1 second")
+      .checkpoint("ended")
+      .run();
+
+    expect(run.checkpoints.detached.read(LedgerServer.adjust).map((c) => c.input.by)).toEqual([5]);
+    expect(run.checkpoints.ended.read(LedgerServer.adjust).map((c) => c.input.by)).toEqual([5, 7]);
+  });
+
+  it("Story of the wrong ending, RecordQueueTable yield check (a head goes Held): a disposed holder's write on the wire comes back unknown and goes Held, unbound, and yields at once", async () => {
+    const { ledgerStory, teller, Teller, LedgerServer } = await import("./ledger.ts");
+
+    const run = await ledgerStory("ledger/yield-on-going-held")
+      .ensure(teller("t1"))
+      .ensure(teller("t2"))
+      .send(teller("t1"), Teller.E.Look({ id: "a" }))
+      .world(LedgerServer.account.never())
+      .world(LedgerServer.adjust.hold())
+      .send(teller("t1"), Teller.E.Adjust({ account: "a", by: 5 }))
+      .send(teller("t2"), Teller.E.Adjust({ account: "a", by: 7 }))
+      .dispose(teller("t1"))
+      .checkpoint("disposed")
+      .world(LedgerServer.adjust.lose())
+      .checkpoint("held")
+      .run();
+
+    expect(run.checkpoints.disposed.read(LedgerServer.adjust).map((c) => c.input.by)).toEqual([5]);
+    expect(run.checkpoints.held.read(LedgerServer.adjust).map((c) => c.input.by)).toEqual([5, 7]);
+  });
+
+  it("Story of the wrong ending, RecordQueueTable yield check (boot restore, the write ahead leaves): two restored holds no actor binds both yield to a new write, the second once the first has left the front", async () => {
+    const { ledgerStory, teller, Teller, LedgerServer } = await import("./ledger.ts");
+
+    const run = await ledgerStory("ledger/yield-after-restore")
+      .ensure(teller("t1"))
+      .ensure(teller("t2"))
+      .send(teller("t1"), Teller.E.Look({ id: "a" }))
+      .world(LedgerServer.adjust.drop())
+      .send(teller("t1"), Teller.E.Adjust({ account: "a", by: 5 }))
+      .world(LedgerServer.adjust.drop())
+      .send(teller("t2"), Teller.E.Adjust({ account: "a", by: 7 }))
+      .checkpoint("both-held")
+      .world(LedgerServer.account.never())
+      .reload({ reattach: false })
+      .ensure(teller("t3"))
+      .send(teller("t3"), Teller.E.Adjust({ account: "a", by: 9 }))
+      .checkpoint("sent")
+      .run();
+
+    expect(run.checkpoints["both-held"].read(LedgerServer.adjust).map((c) => c.input.by)).toEqual([
+      5, 7,
+    ]);
+    expect(run.checkpoints.sent.read(LedgerServer.adjust).map((c) => c.input.by)).toEqual([
+      5, 7, 9,
+    ]);
+  });
+});
+
 describe("forget, hide and reload mid-write (EntityStore RecordQueueTable)", () => {
   it("RecordQueueTable (WaitRecord, forget): forgetting the waiting teller removes its write before it is sent; the next writer goes after the holder", async () => {
     const { ledgerStory, teller, Teller, LedgerServer } = await import("./ledger.ts");

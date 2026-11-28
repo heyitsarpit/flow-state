@@ -293,6 +293,51 @@ describe("repair per answer kind, never cascading (EntityStore R8, I10, T7)", ()
     );
   });
 
+  it("ResponseKindTable (plain read, enter by first sighting): a lookup that sees a record first, matching a watched list that lacks it, repairs that list", async () => {
+    const { ledgerStory, teller, Teller, LedgerServer, fakeFeed } = await import("./ledger.ts");
+
+    const run = await ledgerStory("ledger/first-sighting-enters")
+      .ensure(teller("t1"))
+      .send(teller("t1"), Teller.E.Watch({ branch: "north", min: 60 }))
+      .world(fakeFeed.live({ branch: "north" }, { proof: "ok" }))
+      .checkpoint("watching")
+      .world(LedgerServer.setBalance({ id: "b", balance: 80 }))
+      .ensure(teller("t2"))
+      .send(teller("t2"), Teller.E.Look({ id: "b" }))
+      .checkpoint("looked")
+      .run();
+
+    expect(run.checkpoints.looked.read(LedgerServer.branch).length).toBe(
+      run.checkpoints.watching.read(LedgerServer.branch).length + 1,
+    );
+  });
+
+  it("ResponseKindTable (forced ask, leave): the forced repair asks the loader (no answer is refetching); its answer moves a record in both lists carrying it, which are marked stale, not asked again, and refetched by their next reader", async () => {
+    const { ledgerStory, teller, Teller, LedgerServer } = await import("./ledger.ts");
+
+    const asked = (cut: Cut) =>
+      cut.read(LedgerServer.branch).length + cut.read(LedgerServer.ranked).length;
+
+    const run = await ledgerStory("ledger/forced-ask-marks-stale")
+      .ensure(teller("t1"))
+      .send(teller("t1"), Teller.E.Watch({ branch: "north", min: 60 }))
+      .send(teller("t1"), Teller.E.WatchRanked({ branch: "north" }))
+      .world(LedgerServer.adjust.hold())
+      .send(teller("t1"), Teller.E.Adjust({ account: "a", by: -60 }))
+      .checkpoint("watching")
+      .world(LedgerServer.adjust.lose())
+      .checkpoint("forced")
+      .ensure(teller("t2"))
+      .send(teller("t2"), Teller.E.Watch({ branch: "north", min: 60 }))
+      .send(teller("t2"), Teller.E.WatchRanked({ branch: "north" }))
+      .checkpoint("read-again")
+      .run();
+
+    expect(run.checkpoints.forced.read(LedgerServer.account)).toHaveLength(1);
+    expect(asked(run.checkpoints.forced)).toBe(asked(run.checkpoints.watching));
+    expect(asked(run.checkpoints["read-again"])).toBe(asked(run.checkpoints.forced) + 2);
+  });
+
   it("EntityStore I10: a repair's response updates copies and marks newly affected answers stale but starts no further lookup", async () => {
     const { cardPagesRepaired } = await import("../../fixtures/kanban/domain/cards-stories.ts");
     const { Cards } = await import("../../fixtures/kanban/domain/cards-server.ts");
@@ -374,6 +419,36 @@ describe("one answer's repair chain (EntityStore RepairChainTable)", () => {
         .world(fakeCardEvents.live({ board: "roadmap" }, { proof: "ok" })),
     };
   };
+
+  it("ResponseKindTable (own answer): a page loading records the store never saw does not rebuild its own chain", async () => {
+    const { Story } = await import("../../src/host/testing/index.ts");
+    const { runRules } = await import("../../fixtures/rules.ts");
+    const { kanbanSetup } = await import("../../fixtures/kanban/app.ts");
+
+    const { columnOf, ColumnCards } =
+      await import("../../fixtures/kanban/machines/column-cards.ts");
+
+    const { Cards } = await import("../../fixtures/kanban/domain/cards-server.ts");
+    const { kanbanFakes } = await import("../../fixtures/kanban/server/fakes.ts");
+
+    const todo = columnOf("roadmap", "todo");
+
+    const run = await Story.app(kanbanSetup, {
+      id: "kanban/page-load-own-chain",
+      fixtures: kanbanFakes,
+      runRules,
+    })
+      .world(Cards.seed({ board: "roadmap", column: "todo", count: 120 }))
+      .ensure(todo)
+      .checkpoint("one-page")
+      .send(todo, ColumnCards.E.LoadMore())
+      .checkpoint("two-pages")
+      .run();
+
+    expect(run.checkpoints["two-pages"].read(Cards.list).length).toBe(
+      run.checkpoints["one-page"].read(Cards.list).length + 1,
+    );
+  });
 
   it("RepairChainTable (Running paged, matching change): a change before page P lands restarts the rebuild from page 1, the old chain served stale meanwhile", async () => {
     const { Cards, fakeCardEvents, story } = await pagedStory("kanban/rebuild-restarts");

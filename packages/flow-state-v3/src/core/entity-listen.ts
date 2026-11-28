@@ -142,7 +142,12 @@ export const makeEntityListen = (
       return;
     }
 
-    const source: Source = { position: tx.mintPosition(), kind: "frame", repair: false };
+    const source: Source = {
+      position: tx.mintPosition(),
+      kind: "frame",
+      repair: false,
+      answer: Option.none(),
+    };
 
     for (const instruction of Arr.ensure(mapped.success)) {
       const meta = metaOf(instruction.entity);

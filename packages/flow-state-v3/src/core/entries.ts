@@ -465,7 +465,7 @@ export const makeEntries = (
     tx.setPlacements(incarnation.id, new Map());
   };
 
-  const { layer, attemptEnded, succeeded } = makeEntryWrites(tx, {
+  const { layer, attemptEnded, succeeded, markStale } = makeEntryWrites(tx, {
     apply,
     put,
     touch: (key) => void touched.add(key),
@@ -538,6 +538,7 @@ export const makeEntries = (
 
   return {
     invalidateEntry,
+    markStale,
     writePage,
     lookup: slots.lookup,
     place,

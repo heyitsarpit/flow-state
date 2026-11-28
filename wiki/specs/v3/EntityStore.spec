@@ -601,7 +601,8 @@ algorithm
             `ResponseKindTable`.
         Contested    Greater (any source)                                      none; the newer value applies by the
             judge; no `ContestedField`.
-        Contested    Lower (any source)                                        Contested; dropped Stale.
+        Contested    Lower (any source)                                        Contested; dropped Stale; holders
+            per `ResponseKindTable` stale.
         Contested    Equal, from a frame, or a response asked before `since`   Contested; absorbed: no count, no
             refetch, the stored value stays.
         Contested    Equal, from a settling answer (equivalent or differing)   none; its value applies; no count.
@@ -625,25 +626,27 @@ algorithm
         Effects: stale (a Lower version, judge 2b), contest (judge 2c), enter (a record joins an answer, a first
         sighting included), leave (a record moves out of an answer or is deleted), cascade (whether the answers
         an effect reaches are asked again).
-        Kind          stale                 contest               enter / leave (`ThreeValuedWhereAndRepair`)   cascade
+        Kind          stale                 contest opened        enter / leave (`ThreeValuedWhereAndRepair`)   cascade
         plain read    holders repaired      holders repaired      affected answers repaired                     yes
         frame         none (Stale only)     holders repaired      affected answers repaired                     yes
         repair        holders marked stale  holders marked stale  affected answers marked stale                 none (I10)
         forced ask    holders marked stale  holders marked stale  affected answers marked stale                 none (I10)
         "Repaired" pushes `RepairHeap` (the answer is asked as a repair); "marked stale" sets the answer stale and
         asks nothing (an answer with a request running keeps it); "holders" are the answers whose data carries the
-        record. A write's success acts as a frame here. A frame's Lower answer asks nothing: the store holds the
-        newer value and no frame is owed.
+        record. "Contest opened" is `ContestTable`'s none -> Contested row only; its other rows ask nothing. A
+        write's success acts as a frame here. A read's Lower answer repairs its holders, its own answer included,
+        whose membership is older than the store; a frame's asks nothing: the store holds the newer value and a
+        frame belongs to no answer. A `.gone` tombstone is a leave of the read's kind; a gap's effects are
+        `ListenTable`'s; a failure other than `.gone` reaches no other answer.
         First sighting: a record the store did not hold counts as an enter from absent, for every kind
-        [decided: agent builder 2026-11-28]. A frame or success is the server's news, so it reaches every answer.
-        A read's first sighting (plain, repair or forced ask) skips paged answers: one holds a prefix of its list,
-        so a record first seen by a read is no proof the prefix lacks it. Own answer: a read's enters and leaves
-        never reach the answer the response belongs to, nor its paged chain, which take the response as their own
-        data; its stale and contest rows do (that answer was the older one). Why, by trace: (1) Watch north min
-        60 shows b; the server makes c with balance 100; a lookup of c sees it first: the watch now misses c, so it
-        is repaired. (2) A thread's history page 1 holds m50 to m31; loading page 2 sees m30 to m11 first: counting
-        those as enters would rebuild the chain from page 1 on every page load, and a lookup of an old m3 would
-        rebuild it again though m3 sits past the loaded pages. Reverse: a read's first sighting is news only.
+        [decided: agent builder 2026-11-28], as @plan.EntityDomains says (a first sighting is no for a list). Own
+        answer: a read's enters and leaves never reach the answer the response belongs to, nor its paged chain,
+        which take the response as their own data; its stale and contest rows do (that answer was the older one).
+        Why, by trace: (1) Watch north min 60 shows b; the server makes c with balance 100; a lookup of c sees it
+        first: the watch now misses c, so it is repaired. (2) A thread's history page 1 holds m50 to m31; loading
+        page 2 sees m30 to m11 first: without the own-answer rule each page load rebuilds its own chain from page
+        1. A lookup of an old m3 still repairs that chain: a wasted refetch, never a hidden record. Reverse: a
+        read's first sighting is news only.
 
     OverlayReplay = pure overlay folding ascending mintSeq claims C[0..m-1] over confirmed R:
         - Tombstone / Absent: Patch over Absent preserves claim without displaying fields until base lands; Delete claim
@@ -706,6 +709,7 @@ algorithm
             request or settle forced repairs (`ForcedRepairTable`).
         6. Route the write's ending to its machine. Moves its handler makes (commit, retry, cancel, leave, forget)
             run after steps 1-5, see the new base, and join record queues behind every waiter step 3 promoted.
+            Then the yield check (`RecordQueueTable`) runs, and again after each yield.
         7. One capture and one publication carry steps 1-6; no persisted or published cut shows a part of them.
         Case: A (card c1 at revision 4) succeeds with revision 5; W, another actor's write, waits behind A; A's
         success handler commits B on c1. Ending first: B predicts over revision 4 and may be sent before W with
@@ -771,15 +775,17 @@ algorithm
         Held, unbound (no live    a ready write waits behind it on a    released (Q7): entries freed at once, its
             actor binds the identity) record ending `unknown { Abandoned }` parked for whoever
             adopts the identity, its claims kept until its forced repair settles (R2), its mark stays (`MarkTable`).
-        Yield check [decided: agent builder 2026-11-28]: the yield row holds whenever a queue's front is a `Held`
-            head no live actor binds and a `WaitRecord` head stands behind it. Events that can make it hold: a
+        Yield check [decided: agent builder 2026-11-28]: the yield row holds whenever, while `Life.Open`, a queue's
+            front is a `Held` head no live actor binds and a ready head stands behind it (any head not `Held`: a
+            `WaitRecord` write or a retry waiting its turn; a held head behind, not retried, is not ready). Events that can make it hold: a
             waiter joins; the identity is disposed, forgotten or ends by grace; the write ahead leaves or settles,
             bringing a held head to the front; a head goes `Held`; a boot restores held heads; a reload. One owner,
             `core/entity-queues.ts`, checks the condition over every queue once the step's inputs and turns have
             run, again after each yield it causes, so no event needs its own call. A grace end whose lane a sibling
             adopts leaves the head bound: no yield. Why: a per-event re-check missed grace end and a held head
             reaching the front in two review rounds; one check of the condition covers every event, new ones too.
-            Reverse: re-check from each event in the list.
+            Its moves are part of the step (`EntityStepOrder` 6) and its one capture. Reverse: re-check from each
+            event in the list.
 
     ForcedRepairTable = `world.forcedRepairs` per record (owner: `core/entity-store.ts`)
         [decided: agent requirements 2026-11-28]. Why: interrupted asks counted as failures (three pagehides gave a
@@ -954,6 +960,8 @@ realization typescript
         src/core/entity-snapshot.ts                core EntitySnapshot reader symbol hook (hostFromCore clean)
         src/core/entity-store.ts                   World EntityStore engine, RepairHeap, queues, marks, GC/disposal
         src/core/entity-listen.ts                  StoreListen onBatch / onGap + schemaEquivalence unechoed tracker
+        src/core/entity-queues.ts                  record queues, kept claims, the yield check
+        src/core/entity-judge.ts, entity-repairs.ts    records (`ResponseKindTable` judged), repair chains and marks
         src/host/snapshot-entities.ts              Entity.get / Domain.entry.get projection + (entityRev, claimsRev,
             pickKey) memo reuse
         src/host/testing/domain-testing.ts         cp.entity, domainPropertyOptions, audit refetch verifier

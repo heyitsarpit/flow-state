@@ -51,6 +51,7 @@ export const makeEntityStore = (
   wake: (lane: LaneId) => void,
   yieldHeld: (lane: LaneId) => void,
   invalidate: (entry: EntryKey) => void,
+  markStale: (entry: EntryKey) => void,
   // FLOW_STATE_ALLOW_UNKNOWN: a page's data is the read's own value.
   writePage: (entry: EntryKey, value: unknown) => void,
 ) => {
@@ -60,11 +61,11 @@ export const makeEntityStore = (
   const judge = makeEntityJudge(ctx, {
     prove: (ek, success) => marks.prove(ek, success),
     placed: (eks, asked) => marks.placed(eks, asked),
-    repairFor: (deltas) => repairs.repairFor(deltas),
-    repairHolding: (eks) => repairs.repairHolding(eks),
+    deltasLanded: (deltas, source) => repairs.deltasLanded(deltas, source),
+    repairHolding: (eks, source) => repairs.repairHolding(eks, source),
   });
 
-  const repairs = makeEntityRepairs(ctx, judge, invalidate, writePage);
+  const repairs = makeEntityRepairs(ctx, judge, invalidate, markStale, writePage);
   const queues = makeEntityQueues(ctx, wake, yieldHeld);
   const listen = makeEntityListen(ctx, judge, invalidate);
   const marks = makeEntityMarks(ctx, judge, listen, queues);
@@ -96,11 +97,11 @@ export const makeEntityStore = (
 
     ReadEnding.$match(ending, {
       Landed: ({ value }) => {
-        judge.readLanded(read, input, value, asked, repair);
+        judge.readLanded(read, input, value, asked, repair, Option.some(entry));
         settle(Option.some(value));
       },
       Failed: ({ reason }) => {
-        judge.readFailed(read, input, reason, asked, repair);
+        judge.readFailed(read, input, reason, asked, repair, Option.some(entry));
         settle(Option.none());
       },
       Defect: () => settle(Option.none()),
@@ -122,9 +123,25 @@ export const makeEntityStore = (
             onNone: () =>
               CallResult.$match(result, {
                 Success: ({ value }) =>
-                  judge.readLanded(read, asked.input, value, asked.asked, asked.repair),
+                  judge.readLanded(
+                    read,
+                    asked.input,
+                    value,
+                    asked.asked,
+                    asked.repair,
+                    Option.none(),
+                  ),
                 Failure: ({ reason }) => {
-                  if (!judge.readFailed(read, asked.input, reason, asked.asked, asked.repair))
+                  if (
+                    !judge.readFailed(
+                      read,
+                      asked.input,
+                      reason,
+                      asked.asked,
+                      asked.repair,
+                      Option.none(),
+                    )
+                  )
                     marks.failedAsk(asked);
                 },
                 Unknown: () => marks.failedAsk(asked),
@@ -206,6 +223,7 @@ export const makeEntityStore = (
       position: Option.getOrElse(head.started, () => tx.mintPosition()),
       kind: "write",
       repair: false,
+      answer: Option.none(),
     };
 
     const seq = Option.getOrElse(head.started, () => tx.world().counter);
@@ -266,8 +284,8 @@ export const makeEntityStore = (
     return settling ? [] : queues.leave(head.id);
   };
 
-  // A lane's new head: it joins its record queues, a waiting one makes an unbound hold yield, a
-  // sent one waits for its echo, and one just held marks its records and asks their repairs.
+  // A lane's new head: it joins its record queues, a sent one waits for its echo, and one just
+  // held marks its records and asks their repairs.
   const headNow = (
     lane: LaneId,
     actor: ActorId,
@@ -281,8 +299,6 @@ export const makeEntityStore = (
     // again only when it is retried.
     if (!Phase.$is("Held")(head.phase)) queues.join(lane, head);
 
-    if (Phase.$is("WaitRecord")(head.phase)) queues.yieldUnbound(head);
-
     if (
       Phase.$is("OnWire")(head.phase) &&
       Option.exists(same, (b) => !Phase.$is("OnWire")(b.phase))
@@ -294,8 +310,6 @@ export const makeEntityStore = (
 
       for (const claim of head.claims)
         marks.requestForced(entityKeyOf(claim.entity, claim.keyText));
-
-      waitersRecheck();
     }
   };
 
@@ -323,15 +337,6 @@ export const makeEntityStore = (
     Option.map(now, (head) => headNow(lane, actor, operation, before, head));
 
     queues.wakeFront(freed);
-  };
-
-  /**
-   * A held head's identity was unbound, or a head went held: every write waiting on a record's
-   * queue checks again whether the hold in front of it yields (Q7, `RecordQueueTable`).
-   */
-  const waitersRecheck = () => {
-    for (const lane of tx.world().lanes.values())
-      if (Phase.$is("WaitRecord")(lane.head.phase)) queues.yieldUnbound(lane.head);
   };
 
   /**
@@ -403,7 +408,7 @@ export const makeEntityStore = (
     first: queues.first,
     rebased: queues.rebased,
     laneMoved,
-    waitersRecheck,
+    yieldCheck: queues.yieldCheck,
     installSaved: boot.installSaved,
     restoredHeld,
   };

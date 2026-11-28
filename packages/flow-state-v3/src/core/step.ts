@@ -78,6 +78,7 @@ export const step = (machines: Machines, world0: World, input: Input, env: Env) 
     (lane) => lanes.recordFree(lane),
     (lane) => lanes.yieldHeld(lane),
     (entry) => entries.invalidateEntry(entry),
+    (entry) => entries.markStale(entry),
     (entry, value) => entries.writePage(entry, value),
   );
 
@@ -263,8 +264,11 @@ export const step = (machines: Machines, world0: World, input: Input, env: Env) 
 
   Life.$match(tx.world().life, {
     Open: () => {
-      serve.recheckLanes();
-      serve.drain();
+      // The yield check runs once the step's inputs and turns have, and again after each yield.
+      do {
+        serve.recheckLanes();
+        serve.drain();
+      } while (store.yieldCheck());
 
       // A chain is counted while mail may still follow it; once every mailbox is empty none can.
       if (tx.world().mail.size === 0 && tx.world().chains.size > 0) tx.replace("chains", new Map());

@@ -273,30 +273,39 @@ export const makeEntityQueues = (
     for (const lane of promotable(freed)) wake(lane);
   };
 
-  // A ready write never stalls behind an unbound hold: a held head first in a queue it waits on,
-  // whose identity has no live instance, yields (Q7).
-  const yieldUnbound = (head: Head) => {
-    const holders = new Set(
-      keysOfHead(head).flatMap((ek) =>
-        Option.toArray(
-          Option.filter(
-            Option.fromUndefinedOr((state().queues.get(ek) ?? [])[0]),
-            (front) => front.attempt !== head.id,
-          ),
-        ).map((front) => front.lane),
-      ),
-    );
+  /**
+   * The yield check (Q7, `RecordQueueTable`): each queue whose front is a held head no live
+   * instance binds, with a ready head (one not held) behind it, makes that hold yield. Returns
+   * whether any yielded, so the caller checks again over the queues the yields changed.
+   */
+  const yieldCheck = () => {
+    const world = tx.world();
 
-    for (const id of holders) {
-      const holder = tx.world().lanes.get(id);
+    const headOf = (entry: QueueEntry) =>
+      Option.filter(
+        Option.fromUndefinedOr(world.lanes.get(entry.lane)),
+        (lane) => lane.head.id === entry.attempt,
+      );
 
-      if (
-        holder !== undefined &&
-        Phase.$is("Held")(holder.head.phase) &&
-        !tx.world().incarnations.has(actorKey(holder.actor))
-      )
-        yieldHeld(id);
-    }
+    const yielding = new Set<LaneId>();
+
+    for (const [front, ...behind] of state().queues.values())
+      Option.map(
+        Option.filter(
+          Option.flatMap(Option.fromUndefinedOr(front), headOf),
+          (lane) =>
+            Phase.$is("Held")(lane.head.phase) &&
+            !world.incarnations.has(actorKey(lane.actor)) &&
+            behind.some((e) =>
+              Option.exists(headOf(e), (waiter) => !Phase.$is("Held")(waiter.head.phase)),
+            ),
+        ),
+        () => front !== undefined && yielding.add(front.lane),
+      );
+
+    for (const lane of yielding) yieldHeld(lane);
+
+    return yielding.size > 0;
   };
 
   // A released head whose records' forced repairs run keeps its claims until they settle (R2).
@@ -367,7 +376,7 @@ export const makeEntityQueues = (
     first,
     rebased,
     wakeFront,
-    yieldUnbound,
+    yieldCheck,
     keep,
     unkeep,
     releaseHeldFront,

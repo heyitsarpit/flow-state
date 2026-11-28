@@ -11,6 +11,7 @@ import {
 import { type Delta, type Source, type StoreContext, versionIn } from "./entity-store-context.ts";
 import { compareEntityVersion, schemaEquivalent } from "./entity-version.ts";
 import { compareByOrder } from "./entity-pages.ts";
+import type { EntryKey } from "./entry-view.ts";
 import { Act } from "./evidence-of.ts";
 
 /**
@@ -21,8 +22,8 @@ import { Act } from "./evidence-of.ts";
 export type JudgePorts = {
   readonly prove: (ek: EntityKey, success: Option.Option<string>) => void;
   readonly placed: (eks: ReadonlyArray<EntityKey>, asked: number) => void;
-  readonly repairFor: (deltas: ReadonlyArray<Delta>) => void;
-  readonly repairHolding: (eks: ReadonlyArray<EntityKey>) => void;
+  readonly deltasLanded: (deltas: ReadonlyArray<Delta>, source: Source) => void;
+  readonly repairHolding: (eks: ReadonlyArray<EntityKey>, source: Source) => void;
 };
 
 // One field's judgement: what the store keeps, whether the answer was stale, and whether it
@@ -47,7 +48,7 @@ const judged = (field: Option.Option<ConfirmedField>, stale: boolean) => ({
  */
 export const makeEntityJudge = (ctx: StoreContext, ports: JudgePorts) => {
   const { tx, persistence, state, set, stale, valuesOf, baseVersionOf } = ctx;
-  const { prove, placed, repairFor, repairHolding } = ports;
+  const { prove, placed, deltasLanded, repairHolding } = ports;
 
   const putRecord = (ek: EntityKey, meta: EntityMeta, record: Option.Option<EntityRecord>) => {
     const records = new Map(state().records);
@@ -195,18 +196,16 @@ export const makeEntityJudge = (ctx: StoreContext, ports: JudgePorts) => {
       ),
     );
 
-  // A record a read sees first is news to the store, not a change on the server.
-  const changes = (held: boolean, judgedFields: { readonly anyChange: boolean }, source: Source) =>
-    held ? judgedFields.anyChange : source.kind !== "read";
+  // A record the store did not hold enters from absent, whoever saw it first (`ResponseKindTable`).
+  const changes = (held: boolean, judgedFields: { readonly anyChange: boolean }) =>
+    held ? judgedFields.anyChange : true;
 
-  // A contest, or a read older than what the store holds, asks the answers carrying the record
-  // again as a repair; a repair's response asks nothing (I10).
+  // A contest, or a read older than what the store holds, reaches the answers carrying the record
+  // (`ResponseKindTable`); a frame's Lower answer reaches none.
   const asksAgain = (
     judgedFields: { readonly anyContest: boolean; readonly anyStale: boolean },
     source: Source,
-  ) =>
-    !source.repair &&
-    (judgedFields.anyContest || (judgedFields.anyStale && source.kind === "read"));
+  ) => judgedFields.anyContest || (judgedFields.anyStale && source.kind === "read");
 
   // One record of an answer judged and installed; returns its delta when its fields changed and
   // whether it opened a contest.
@@ -268,7 +267,7 @@ export const makeEntityJudge = (ctx: StoreContext, ports: JudgePorts) => {
     });
 
     return {
-      delta: Option.filter(delta, () => changes(present !== undefined, judgedFields, source)),
+      delta: Option.filter(delta, () => changes(present !== undefined, judgedFields)),
       contested: asksAgain(judgedFields, source),
     };
   };
@@ -291,9 +290,9 @@ export const makeEntityJudge = (ctx: StoreContext, ports: JudgePorts) => {
         if (one.contested) contests.push(entityKeyOf(meta.id, keyText));
       });
 
-    if (!source.repair) repairFor(deltas);
+    deltasLanded(deltas, source);
 
-    if (contests.length > 0) repairHolding(contests);
+    if (contests.length > 0) repairHolding(contests, source);
   };
 
   // A confirmed delete: a tombstone at its version or position, which a versioned entity keeps.
@@ -344,15 +343,17 @@ export const makeEntityJudge = (ctx: StoreContext, ports: JudgePorts) => {
       ),
     );
 
-    if (!source.repair)
-      repairFor([
+    deltasLanded(
+      [
         {
           entity: meta.id,
           ek,
           before: valuesOf(Option.fromUndefinedOr(before)),
           after: Option.none(),
         },
-      ]);
+      ],
+      source,
+    );
   };
 
   /**
@@ -360,7 +361,6 @@ export const makeEntityJudge = (ctx: StoreContext, ports: JudgePorts) => {
    * settles a forced repair and quiets a given-up mark asked before it. A `.gone` failure of a
    * `.byKey` read leaves a tombstone at the read's position, which places its record too.
    */
-  // A read's own answer repairs no other answer here: a write's success and a frame do.
   // FLOW_STATE_ALLOW_UNKNOWN: a lookup's output is the contract's own.
   const readLanded = (
     read: DomainRead,
@@ -368,13 +368,14 @@ export const makeEntityJudge = (ctx: StoreContext, ports: JudgePorts) => {
     output: unknown,
     asked: number,
     repair: boolean,
+    answer: Option.Option<EntryKey>,
   ) => {
     const records = Result.try(() => read.records.run({ output, input }));
 
     if (Result.isFailure(records)) return;
 
     checkOrder(read, records.success);
-    install(read.entity, records.success, { position: asked, kind: "read", repair });
+    install(read.entity, records.success, { position: asked, kind: "read", repair, answer });
     placed(
       records.success.flatMap((r) =>
         Option.toArray(
@@ -414,6 +415,7 @@ export const makeEntityJudge = (ctx: StoreContext, ports: JudgePorts) => {
     reason: string,
     asked: number,
     repair: boolean,
+    answer: Option.Option<EntryKey>,
   ) => {
     if (!Option.contains(read.gone, reason)) return false;
 
@@ -429,6 +431,7 @@ export const makeEntityJudge = (ctx: StoreContext, ports: JudgePorts) => {
                 position: asked,
                 kind: "read",
                 repair,
+                answer,
               });
               placed(
                 Option.toArray(

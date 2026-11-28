@@ -236,5 +236,17 @@ export const makeEntryWrites = (
     }
   };
 
-  return { layer, attemptEnded, succeeded };
+  /**
+   * The entity store marked an entry stale and asks nothing (`ResponseKindTable`): an idle entry
+   * is stale from now; one with a request running keeps it.
+   */
+  const markStale = (key: EntryKey) =>
+    Option.map(
+      Option.filter(Option.fromUndefinedOr(tx.world().entries.get(key)), (entry) =>
+        Request.$is("Idle")(entry.request),
+      ),
+      (entry) => put(key, { ...entry, staleAt: tx.mintPosition() }),
+    );
+
+  return { layer, attemptEnded, succeeded, markStale };
 };

@@ -5,10 +5,10 @@ import type { EntityJudge } from "./entity-judge.ts";
 import type { DomainRead } from "./entity-meta.ts";
 import { evalWhere, fieldsRead } from "./entity-eval.ts";
 import { type EntityKey, entityKeyOf, type RepairRun, type StoreCall } from "./entity-record.ts";
-import type { Delta, StoreContext } from "./entity-store-context.ts";
+import type { Delta, Source, StoreContext } from "./entity-store-context.ts";
 import { schemaEquivalent } from "./entity-version.ts";
 import { pagesOf } from "./entity-pages.ts";
-import { type EntryKey, Request } from "./entry-view.ts";
+import { type Entry, type EntryKey, Request } from "./entry-view.ts";
 import { CallResult } from "./input.ts";
 
 /**
@@ -21,6 +21,7 @@ export const makeEntityRepairs = (
   ctx: StoreContext,
   judge: EntityJudge,
   invalidate: (entry: EntryKey) => void,
+  markStale: (entry: EntryKey) => void,
   // FLOW_STATE_ALLOW_UNKNOWN: a page's data is the read's own value.
   writePage: (entry: EntryKey, value: unknown) => void,
 ) => {
@@ -101,31 +102,63 @@ export const makeEntityRepairs = (
         Option.getOrElse(entryOf(read, { ...input, [field]: null }), () => key),
     });
 
-  // A base change's repairs: each placed answer it affects is repaired, at most `repairSlots` at
-  // once (`RepairChainTable`).
-  const repairFor = (deltas: ReadonlyArray<Delta>) => {
-    if (deltas.length === 0) return;
+  // The first page of the chain an entry belongs to; an entry that is no domain read's is its own.
+  const chainOf = (key: EntryKey) =>
+    Option.getOrElse(
+      Option.flatMap(Option.fromUndefinedOr(tx.world().entries.get(key)), (entry) =>
+        Option.map(Option.fromUndefinedOr(registry().reads.get(entry.contract)), (read) =>
+          firstPageOf(read, key, entry.key),
+        ),
+      ),
+      () => key,
+    );
 
-    const due = new Set<EntryKey>();
+  const placed = (key: EntryKey) => (tx.world().holders.get(key)?.size ?? 0) > 0;
 
-    for (const [key, entry] of tx.world().entries) {
-      const read = registry().reads.get(entry.contract);
-      const placed = (tx.world().holders.get(key)?.size ?? 0) > 0;
-
-      if (read === undefined || !placed || Option.isNone(entry.data)) continue;
-
-      const output = entry.data.value.value;
-
+  // Whether a base change affects an answer with data, by its read's kind.
+  const affectsEntry = (deltas: ReadonlyArray<Delta>, read: DomainRead, entry: Entry) =>
+    Option.exists(entry.data, (data) => {
       const records = Result.getOrElse(
-        Result.try(() => read.records.run({ output, input: entry.key })),
+        Result.try(() => read.records.run({ output: data.value, input: entry.key })),
         () => [],
       );
 
-      if (deltas.some((d) => d.entity === read.entity.id && affects(read, entry.key, records, d)))
-        due.add(firstPageOf(read, key, entry.key));
-    }
+      return deltas.some(
+        (d) => d.entity === read.entity.id && affects(read, entry.key, records, d),
+      );
+    });
 
-    for (const key of due) startRepair(key);
+  // The answers a base change affects, by their chain's first page: placed ones, or every one
+  // with data when `all`. A read's own chain takes the read as its data and is skipped.
+  const affectedBy = (deltas: ReadonlyArray<Delta>, source: Source, all: boolean) => {
+    const own = Option.map(source.answer, chainOf);
+    const due = new Set<EntryKey>();
+
+    for (const [key, entry] of tx.world().entries)
+      Option.map(Option.fromUndefinedOr(registry().reads.get(entry.contract)), (read) => {
+        const first = firstPageOf(read, key, entry.key);
+
+        if (
+          (all || placed(key)) &&
+          !Option.contains(own, first) &&
+          affectsEntry(deltas, read, entry)
+        )
+          due.add(first);
+      });
+
+    return due;
+  };
+
+  /**
+   * A base change landed (`ResponseKindTable`, enter and leave): each placed answer it affects is
+   * repaired, at most `repairSlots` at once (`RepairChainTable`); a repair's or forced ask's
+   * change only marks the answers it affects stale (I10).
+   */
+  const deltasLanded = (deltas: ReadonlyArray<Delta>, source: Source) => {
+    if (deltas.length === 0) return;
+
+    if (source.repair) for (const key of affectedBy(deltas, source, true)) markStale(key);
+    else for (const key of affectedBy(deltas, source, false)) startRepair(key);
   };
 
   // A repair is due on an answer: one running gets its trailing refetch, or a paged rebuild starts
@@ -177,19 +210,23 @@ export const makeEntityRepairs = (
   };
 
   /**
-   * Records whose answers must be asked again (a contest, a read older than the store): each
-   * answer that holds one is repaired, so its response repairs nothing more; one nothing places
-   * is only marked stale.
+   * Records whose holders must be asked again (`ResponseKindTable`, stale and contest): each
+   * answer that holds one is repaired, so its response repairs nothing more; one nothing places,
+   * or every one when a repair's or forced ask's response found them, is only marked stale.
    */
-  const repairHolding = (eks: ReadonlyArray<EntityKey>) => {
+  const repairHolding = (eks: ReadonlyArray<EntityKey>, source: Source) => {
     const held = new Set(eks);
+    const holders = answersHolding((ek) => held.has(ek));
 
-    for (const key of answersHolding((ek) => held.has(ek)))
+    if (source.repair) {
+      for (const key of holders) markStale(key);
+
+      return;
+    }
+
+    for (const key of holders)
       Option.match(
-        Option.filter(
-          Option.fromUndefinedOr(tx.world().entries.get(key)),
-          () => (tx.world().holders.get(key)?.size ?? 0) > 0,
-        ),
+        Option.filter(Option.fromUndefinedOr(tx.world().entries.get(key)), () => placed(key)),
         {
           onNone: () => invalidate(key),
           onSome: (entry) =>
@@ -319,7 +356,7 @@ export const makeEntityRepairs = (
 
     CallResult.$match(result, {
       Success: ({ value }) => {
-        readLanded(read, asked.input, value, asked.asked, asked.repair);
+        readLanded(read, asked.input, value, asked.asked, asked.repair, Option.some(key));
         writePage(key, value);
         repaired(first, current, read, asked.input, Option.some(value));
       },
@@ -331,7 +368,7 @@ export const makeEntityRepairs = (
   };
 
   return {
-    repairFor,
+    deltasLanded,
     repairHolding,
     repairAsks,
     restartRun,

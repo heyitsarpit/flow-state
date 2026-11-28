@@ -28,12 +28,15 @@ export type Delta = {
 
 /**
  * How an answer reached the store: a read asked at a position, a write's success positioned at its
- * first send, or a pushed frame positioned at the step it lands.
+ * first send, or a pushed frame positioned at the step it lands. A repair's response, or a forced
+ * ask's, repairs nothing more (`ResponseKindTable`); a read names the answer it belongs to, which
+ * takes it as its own data.
  */
 export type Source = {
   readonly position: number;
   readonly kind: "read" | "write" | "frame";
   readonly repair: boolean;
+  readonly answer: Option.Option<EntryKey>;
 };
 
 /**
