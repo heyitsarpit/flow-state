@@ -362,14 +362,14 @@ export type OperationsEntry<Id extends string = string> =
   | DomainBinding<Readonly<Record<string, Bound>>>;
 
 /**
- * A definition's operations with each bound domain's entries flattened to `<name>.<entry>`.
+ * A definition's operations with each bound domain's entries flattened to `<name>:<entry>`.
  */
 export type FlatOperations<O> = {
   readonly [K in keyof O as O[K] extends DomainBinding<infer _B> ? never : K]: O[K];
 } & UnionToIntersection<
   {
     readonly [K in keyof O]: O[K] extends DomainBinding<infer B>
-      ? { readonly [E in keyof B as `${K & string}.${E & string}`]: B[E] }
+      ? { readonly [E in keyof B as `${K & string}:${E & string}`]: B[E] }
       : Record<never, never>;
   }[keyof O]
 >;

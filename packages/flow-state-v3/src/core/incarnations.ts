@@ -1,4 +1,5 @@
 import { isEntityRecordKey } from "./entity-record.ts";
+import type { EntityStore } from "./entity-store.ts";
 import { Duration, Equal, Option, Schema } from "effect";
 import type { Values } from "./compiled.ts";
 import { inputOfName, LOCAL_PREFIX } from "./identity.ts";
@@ -47,6 +48,7 @@ export const makeIncarnations = (
   lanes: LaneSteps,
   entries: EntrySteps,
   streams: StreamSteps,
+  store: EntityStore,
 ) => {
   const { setAlarm, clearAlarm, incarnationOf, used, lanesOf, enqueue } = tx;
   const { removeActor } = persistence;
@@ -273,7 +275,17 @@ export const makeIncarnations = (
     )
       tx.drop("kept", positionKey(actor));
 
-    if (forgetting) forgetUnread(actor);
+    if (forgetting) {
+      forgetUnread(actor);
+
+      // A forgotten identity's domain write lanes go: each hold is told once, its marks given up.
+      for (const [id, lane] of lanesOf(actor))
+        if (lane.head.claims.length > 0) {
+          persistence.dropLane(id, lane);
+          store.forgotten(lane);
+          tx.act(Act.HoldForgotten({ actor, operation: lane.operation, record: workKey(actor) }));
+        }
+    }
 
     removeActor(actor);
   };

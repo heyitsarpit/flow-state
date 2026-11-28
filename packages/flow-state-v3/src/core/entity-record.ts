@@ -2,7 +2,7 @@ import { Brand, Data, Option, Predicate, Result, Schema } from "effect";
 import { decodeCanonical, encodeCanonical } from "./codec.ts";
 import type { Values } from "./compiled-slots.ts";
 import type { EntityMeta } from "./entity-meta.ts";
-import type { ActorId, AttemptId, LaneId } from "./world.ts";
+import type { ActorId, AttemptId, CallId, LaneId } from "./world.ts";
 
 /**
  * A record's key in a Runtime: its entity and its key's canonical text, as its saved record is
@@ -36,6 +36,9 @@ export type Claim = {
   readonly fields: ReadonlyArray<string>;
   // FLOW_STATE_ALLOW_UNKNOWN: a version has its entity's version field's type.
   readonly basedOn: Option.Option<unknown>;
+  // The fields whose prediction faulted when the head was made: shown as the value beneath.
+  // Never saved: a restored claim predicts nothing.
+  readonly uncomputed: ReadonlyArray<string>;
 };
 
 /**
@@ -151,7 +154,33 @@ export type EntityStoreState = {
   readonly queues: ReadonlyMap<EntityKey, ReadonlyArray<QueueEntry>>;
   readonly marks: ReadonlyMap<EntityKey, ReadonlyArray<EntityMark>>;
   readonly forced: ReadonlyMap<EntityKey, ForcedRepair>;
+  readonly calls: ReadonlyMap<CallId, StoreCall>;
+  readonly kept: ReadonlyArray<KeptClaim>;
   readonly rev: number;
+};
+
+/**
+ * A released head's claims, kept in memory while its records' forced repairs run, so its
+ * prediction shows until a repair says what the server holds; never saved.
+ */
+export type KeptClaim = {
+  readonly attempt: AttemptId;
+  readonly machine: string;
+  readonly operation: string;
+  readonly input: Values;
+  readonly seq: number;
+  readonly claims: ReadonlyArray<Claim>;
+};
+
+/**
+ * A read the store asked itself: a forced repair's lookup, with the read it asks, its input, the
+ * records it asks for and the position it was asked at.
+ */
+export type StoreCall = {
+  readonly contract: string;
+  readonly input: Values;
+  readonly records: ReadonlyArray<EntityKey>;
+  readonly asked: number;
 };
 
 /**
@@ -162,6 +191,8 @@ export const emptyEntityStore = (): EntityStoreState => ({
   queues: new Map(),
   marks: new Map(),
   forced: new Map(),
+  calls: new Map(),
+  kept: [],
   rev: 0,
 });
 
@@ -317,4 +348,5 @@ export const claimOfSaved = (saved: SavedClaim): Claim => ({
   kind: saved.kind,
   fields: saved.fields,
   basedOn: Option.fromUndefinedOr(saved.basedOn),
+  uncomputed: [],
 });

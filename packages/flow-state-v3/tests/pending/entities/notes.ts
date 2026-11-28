@@ -175,7 +175,7 @@ export const NotesFake = Layer.effect(
   ),
 );
 
-export const editor = actorRef(EditorMachine, "n1");
+export const editor = actorRef(EditorMachine, { id: "n1" });
 
 export const notesSetup = runtimeSetup({
   app: app({ id: "notes", machines: { editors: EditorMachine } }),

@@ -136,17 +136,14 @@ export const makeLanes = (
       ? Option.some({ channel: move.channel, value: move.value })
       : Option.none();
 
-    for (const waiter of store.laneMoved(
+    store.laneMoved(
       at.id,
       at.actor,
       at.operation,
       Option.fromUndefinedOr(head),
       Option.fromUndefinedOr(tx.world().lanes.get(at.id)),
       ending,
-    ))
-      Option.map(Option.fromUndefinedOr(tx.world().lanes.get(waiter)), (lane) =>
-        apply(atOf(waiter, lane), Cue.RecordFree()),
-      );
+    );
 
     if (head === undefined) return move;
     const before = head.id;
@@ -164,6 +161,14 @@ export const makeLanes = (
 
     return move;
   };
+
+  /**
+   * A waiting domain write is first in every record queue it joined: it is acknowledged or sent.
+   */
+  const recordFree = (id: LaneId) =>
+    Option.map(Option.fromUndefinedOr(tx.world().lanes.get(id)), (lane) =>
+      apply(atOf(id, lane), Cue.RecordFree()),
+    );
 
   // A head promoted outside a turn waits for no turn's end: it is acknowledged or sent at once.
   const sendPromoted = (id: LaneId) => {
@@ -529,6 +534,7 @@ export const makeLanes = (
   const membersOf = makeLaneMembers(tx, entries, streams, { commit, retry, cancel });
 
   return {
+    recordFree,
     membersOf,
     atOf,
     releaseQueued,

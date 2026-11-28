@@ -1,8 +1,12 @@
 import { Option, Result, Schema } from "effect";
+import { RuntimeDefaults } from "./defaults.ts";
+import { CallResult } from "./input.ts";
+import { Life } from "./life.ts";
 import { parseEntityKey } from "./record-key.ts";
 import type { Values } from "./compiled.ts";
 import type { DomainRead, DomainWrite, EntityMeta, Instruction } from "./entity-meta.ts";
-import { Instruction as Instr } from "./entity-meta.ts";
+import { FieldPatch, Instruction as Instr } from "./entity-meta.ts";
+import { asItIs } from "./frozen.ts";
 import {
   type Claim,
   type ConfirmedField,
@@ -15,6 +19,7 @@ import {
   ForcedRepair,
   isEntityRecordKey,
   type QueueEntry,
+  type StoreCall,
   savedEntityOf,
   savedEntityText,
 } from "./entity-record.ts";
@@ -23,7 +28,17 @@ import { domainWriteOf, instructionKeys, predictionsOf, registryOf } from "./ent
 import { Act } from "./evidence-of.ts";
 import type { Persistence } from "./persist.ts";
 import type { Tx } from "./tx.ts";
-import { type ActorId, type AttemptId, byCodeUnits, type Head, type Lane, type LaneId, Phase } from "./world.ts";
+import {
+  type ActorId,
+  type AttemptId,
+  byCodeUnits,
+  type CallId,
+  Command,
+  type Head,
+  type Lane,
+  type LaneId,
+  Phase,
+} from "./world.ts";
 
 /**
  * How an answer reached the store: a read asked at a position, a write's success positioned at its
@@ -47,7 +62,11 @@ const optionVersion = (version: Option.Option<unknown>) => Option.getOrUndefined
  * Spec states: confirmed fields first, then claims, queues and marks, then repairs; the machine's
  * ending is routed after.
  */
-export const makeEntityStore = (tx: Tx, persistence: Persistence) => {
+export const makeEntityStore = (
+  tx: Tx,
+  persistence: Persistence,
+  wake: (lane: LaneId) => void,
+) => {
   const registry = () => registryOf(tx.machines);
   const state = () => tx.world().entityStore;
 
@@ -263,8 +282,9 @@ export const makeEntityStore = (tx: Tx, persistence: Persistence) => {
   };
 
   /**
-   * A domain read's answer landed: its records installed, asked at `asked`. A `.gone` failure of a
-   * `.byKey` read leaves a tombstone at the read's position.
+   * A domain read's answer landed: its records installed, asked at `asked`; each record it places
+   * settles a forced repair and quiets a given-up mark asked before it. A `.gone` failure of a
+   * `.byKey` read leaves a tombstone at the read's position, which places its record too.
    */
   // FLOW_STATE_ALLOW_UNKNOWN: a lookup's output is the contract's own.
   const readLanded = (read: DomainRead, input: Values, output: unknown, asked: number) => {
@@ -273,17 +293,42 @@ export const makeEntityStore = (tx: Tx, persistence: Persistence) => {
     if (Result.isFailure(records)) return;
 
     install(read.entity, records.success, { position: asked, kind: "read", repair: false });
+    placed(
+      records.success.flatMap((r) =>
+        Option.toArray(
+          Option.map(read.entity.keyText.run(r), (text) => entityKeyOf(read.entity.id, text)),
+        ),
+      ),
+      asked,
+    );
   };
 
   const readFailed = (read: DomainRead, input: Values, reason: string, asked: number) => {
-    if (!Option.contains(read.gone, reason)) return;
+    if (!Option.contains(read.gone, reason)) return false;
 
-    Option.map(read.byKey, (slot) =>
-      Result.map(
-        Result.try(() => slot.run({ input })),
-        (key) => tombstone(read.entity, key, Option.none(), { position: asked, kind: "read", repair: false }),
-      ),
-    );
+    return Option.match(read.byKey, {
+      onNone: () => false,
+      onSome: (slot) =>
+        Result.match(
+          Result.try(() => slot.run({ input })),
+          {
+            onFailure: () => false,
+            onSuccess: (key) => {
+              tombstone(read.entity, key, Option.none(), { position: asked, kind: "read", repair: false });
+              placed(
+                Option.toArray(
+                  Option.map(read.entity.keyText.run(key), (text) =>
+                    entityKeyOf(read.entity.id, text),
+                  ),
+                ),
+                asked,
+              );
+
+              return true;
+            },
+          },
+        ),
+    });
   };
 
   /**
@@ -351,12 +396,17 @@ export const makeEntityStore = (tx: Tx, persistence: Persistence) => {
         const was = byKey.get(ek);
         const fields = Instr.$is("Patch")(instruction) ? instruction.fields.map(([f]) => f) : [];
 
+        const faulted = Instr.$is("Patch")(instruction)
+          ? faultsOf(meta.value, ek, instruction, input, operation, attempt)
+          : [];
+
         byKey.set(ek, {
           entity: meta.value.id,
           keyText: Option.getOrElse(meta.value.keyText.run(key), () => ""),
           kind: Instr.$is("Delete")(instruction) || was?.kind === "Delete" ? "Delete" : "Patch",
           fields: [...new Set([...(was?.fields ?? []), ...fields])],
           basedOn: baseVersionOf(meta.value, ek),
+          uncomputed: [...new Set([...(was?.uncomputed ?? []), ...faulted])],
         });
       }
     }
@@ -364,6 +414,58 @@ export const makeEntityStore = (tx: Tx, persistence: Persistence) => {
     return [...byKey.entries()]
       .toSorted(([a], [b]) => byCodeUnits(a, b))
       .map(([, claim]) => claim);
+  };
+
+  // The fields of a patch whose prediction faults over the record now: one that throws (a write to
+  // its frozen record included), one its Schema refuses, or, under a host that checks replays,
+  // one that answers differently a second time. Each is reported once.
+  const faultsOf = (
+    meta: EntityMeta,
+    ek: EntityKey,
+    patch: Extract<Instruction, { readonly _tag: "Patch" }>,
+    input: Values,
+    operation: string,
+    attempt: Option.Option<AttemptId>,
+  ) => {
+    const record = state().records.get(ek);
+
+    if (record === undefined || !EntityRecord.$is("Present")(record)) return [];
+
+    const beneath: Record<string, unknown> = { ...record.key };
+
+    for (const [name, field] of record.fields) beneath[name] = field.value;
+
+    const replays = tx.env.admit !== asItIs;
+    const frozenInput = tx.env.admit({ ...input });
+
+    return patch.fields.flatMap(([name, value]) => {
+      if (!FieldPatch.$is("Compute")(value)) return [];
+
+      const run = () => Result.try(() => value.compute(tx.env.admit({ ...beneath }), frozenInput));
+      const first = run();
+      const schema = meta.schemas[name];
+
+      const faulted =
+        Result.isFailure(first) ||
+        (schema !== undefined && !Schema.is(schema)(first.success)) ||
+        (replays &&
+          Result.match(run(), {
+            onFailure: () => true,
+            onSuccess: (again) => !schemaEquivalent(again, first.success),
+          }));
+
+      if (!faulted) return [];
+
+      tx.act(
+        Act.PredictionFault({
+          operation,
+          attempt: Option.getOrElse(attempt, () => ""),
+          field: Option.some(name),
+        }),
+      );
+
+      return [name];
+    });
   };
 
   const keyOf = (instruction: Instruction, meta: EntityMeta, ek: EntityKey) => {
@@ -527,23 +629,276 @@ export const makeEntityStore = (tx: Tx, persistence: Persistence) => {
     }
   };
 
-  // A record's forced repair asked: one ask, coalesced with a running one.
-  const requestForced = (ek: EntityKey) => {
-    const forced = new Map(state().forced);
-    const was = forced.get(ek);
+  const putForced = (ek: EntityKey, forced: Option.Option<ForcedRepair>) => {
+    const all = new Map(state().forced);
 
-    if (was !== undefined && ForcedRepair.$is("Asking")(was)) return;
-
-    forced.set(ek, ForcedRepair.Asking({ asks: 1, askedAt: tx.mintPosition() }));
-    set({ ...state(), forced });
+    Option.match(forced, { onNone: () => all.delete(ek), onSome: (f) => all.set(ek, f) });
+    set({ ...state(), forced: all });
   };
+
+  const putCall = (call: CallId, entry: Option.Option<StoreCall>) => {
+    const calls = new Map(state().calls);
+
+    Option.match(entry, { onNone: () => calls.delete(call), onSome: (c) => calls.set(call, c) });
+    set({ ...state(), calls });
+  };
+
+  const disposing = () => Life.$is("Disposing")(tx.world().life);
+
+  // A read that carries a record: an answer whose data holds it, else its entity's loader when the
+  // loader's input is the record's key.
+  const carrierOf = (ek: EntityKey) => {
+    const record = state().records.get(ek);
+
+    if (record === undefined) return Option.none<{ contract: string; input: Values }>();
+
+    for (const entry of tx.world().entries.values()) {
+      const read = registry().reads.get(entry.contract);
+
+      if (read === undefined || read.entity.id !== record.entity) continue;
+
+      const records = Option.match(entry.data, {
+        onNone: () => [],
+        onSome: (data) =>
+          Result.getOrElse(
+            Result.try(() => read.records.run({ output: data.value, input: entry.key })),
+            () => [],
+          ),
+      });
+
+      if (records.some((r) => Option.contains(read.entity.keyText.run(r), record.keyText)))
+        return Option.some({ contract: entry.contract, input: entry.key });
+    }
+
+    for (const read of registry().reads.values()) {
+      if (read.entity.id !== record.entity || Option.isNone(read.byKey)) continue;
+
+      const at = registry().readOps.get(read.contract);
+      const op = at === undefined ? undefined : tx.machines.get(at.machine)?.operations.get(at.operation);
+
+      if (op !== undefined && op.inputFields.every((f) => read.entity.primaryKey.includes(f)))
+        return Option.some({
+          contract: read.contract,
+          input: Object.fromEntries(op.inputFields.map((f) => [f, record.key[f]])),
+        });
+    }
+
+    return Option.none<{ contract: string; input: Values }>();
+  };
+
+  // One ask of a record's forced repair through its carrier; with no carrier it settles at once.
+  const askForced = (ek: EntityKey, asks: number) =>
+    Option.match(carrierOf(ek), {
+      onNone: () => settleForced(ek, true),
+      onSome: ({ contract, input }) =>
+        Option.map(Option.fromUndefinedOr(registry().readOps.get(contract)), ({ machine, operation }) => {
+          const call = tx.mint("call");
+          const asked = tx.mintPosition();
+
+          tx.command(Command.Lookup({ call, machine, operation, input }));
+          putCall(call, Option.some({ contract, input, records: [ek], asked }));
+          putForced(ek, Option.some(ForcedRepair.Asking({ asks, askedAt: asked })));
+        }),
+    });
+
+  /**
+   * A record's forced repair asked (`ForcedRepairTable`): one prioritized lookup; news joins a
+   * running ask; an overdue one asks again. None while the Runtime disposes.
+   */
+  const requestForced = (ek: EntityKey) => {
+    const was = state().forced.get(ek);
+
+    if (disposing() || (was !== undefined && ForcedRepair.$is("Asking")(was))) return;
+
+    askForced(ek, 1);
+  };
+
+  /**
+   * A record's forced repair settled: its held predictions end, the queue a held head holds at its
+   * front is released, and with no carrier the touched fields are dropped so the next reader asks.
+   */
+  const settleForced = (ek: EntityKey, noCarrier: boolean) => {
+    putForced(ek, Option.none());
+    unkeep(ek);
+
+    const marks = marksOf(ek);
+    const touched = new Set(
+      marks.flatMap((m) => (EntityMark.$is("Held")(m) && m.predicting ? m.fields : [])),
+    );
+
+    putMarks(
+      ek,
+      marks.map((m) => (EntityMark.$is("Held")(m) && m.predicting ? { ...m, predicting: false } : m)),
+    );
+
+    // The forced repair that ran at a give-up quiets the given-up mark, as a read asked after it.
+    if (!noCarrier) quiet(ek, Number.POSITIVE_INFINITY);
+
+    if (noCarrier) {
+      const record = state().records.get(ek);
+
+      if (record !== undefined && EntityRecord.$is("Present")(record))
+        Option.map(metaOf(record.entity), (meta) =>
+          putRecord(
+            ek,
+            meta,
+            Option.some({
+              ...record,
+              fields: new Map([...record.fields].filter(([name]) => !touched.has(name))),
+            }),
+          ),
+        );
+    }
+
+    const front = (state().queues.get(ek) ?? [])[0];
+    const head = front === undefined ? undefined : tx.world().lanes.get(front.lane)?.head;
+
+    if (front !== undefined && head !== undefined && head.id === front.attempt && Phase.$is("Held")(head.phase)) {
+      const queues = new Map(state().queues);
+      const rest = (queues.get(ek) ?? []).slice(1);
+
+      if (rest.length === 0) queues.delete(ek);
+      else queues.set(ek, rest);
+
+      putQueues(queues);
+      wakeFront([ek]);
+    }
+  };
+
+  // Records a read asked at `asked` placed: each forced repair asked at or before settles, and each
+  // given-up mark asked at or before turns quiet.
+  const placed = (eks: ReadonlyArray<EntityKey>, asked: number) => {
+    for (const ek of eks) {
+      const forced = state().forced.get(ek);
+
+      if (
+        forced !== undefined &&
+        (ForcedRepair.$is("Overdue")(forced) || asked >= forced.askedAt)
+      )
+        settleForced(ek, false);
+
+      quiet(ek, asked);
+    }
+  };
+
+  // A given-up mark whose read, asked at or after the give-up, landed turns quiet.
+  const quiet = (ek: EntityKey, asked: number) =>
+    putMarks(
+      ek,
+      marksOf(ek).map((m) =>
+        EntityMark.$is("Held")(m) && Option.exists(m.givenUpAt, (s) => asked >= s)
+          ? EntityMark.Quiet({
+              attempt: m.attempt,
+              fields: m.fields,
+              basedOn: m.basedOn,
+              guarded: m.guarded,
+              contract: m.contract,
+              removal: false,
+            })
+          : m,
+      ),
+    );
+
+  /**
+   * A call the store asked settled: its records installed, or its failure counted against its
+   * forced repairs. Returns whether the call was the store's.
+   */
+  const settled = (call: CallId, result: CallResult) => {
+    const asked = state().calls.get(call);
+
+    if (asked === undefined) return false;
+
+    putCall(call, Option.none());
+
+    const read = registry().reads.get(asked.contract);
+
+    if (read === undefined) return true;
+
+    CallResult.$match(result, {
+      Success: ({ value }) => readLanded(read, asked.input, value, asked.asked),
+      Failure: ({ reason }) => {
+        if (!readFailed(read, asked.input, reason, asked.asked)) failedAsk(asked);
+      },
+      Unknown: () => failedAsk(asked),
+      Defect: () => failedAsk(asked),
+      // An interrupted ask is no failed ask: it is asked again.
+      Interrupted: () => {
+        for (const ek of asked.records) {
+          const forced = state().forced.get(ek);
+
+          if (forced !== undefined && ForcedRepair.$is("Asking")(forced)) askForced(ek, forced.asks);
+        }
+      },
+    });
+
+    return true;
+  };
+
+  const failedAsk = (asked: StoreCall) => {
+    for (const ek of asked.records) {
+      const forced = state().forced.get(ek);
+
+      if (forced === undefined || !ForcedRepair.$is("Asking")(forced)) continue;
+
+      if (forced.asks < RuntimeDefaults.forcedRepairMaxAsks) askForced(ek, forced.asks + 1);
+      else {
+        putForced(ek, Option.some(ForcedRepair.Overdue()));
+
+        Option.map(Option.fromUndefinedOr(state().records.get(ek)), (record) =>
+          tx.act(Act.RepairOverdue({ entity: record.entity, key: record.keyText })),
+        );
+      }
+    }
+  };
+
+  // The heads first in the given queues that wait to be sent are woken, in mint order.
+  const wakeFront = (freed: ReadonlyArray<EntityKey>) => {
+    for (const lane of promotable(freed)) wake(lane);
+  };
+
+  // A released head whose records' forced repairs run keeps its claims until they settle (R2).
+  const keep = (actor: ActorId, operation: string, head: Head) => {
+    const running = head.claims.filter((c) =>
+      Option.exists(
+        Option.fromUndefinedOr(state().forced.get(entityKeyOf(c.entity, c.keyText))),
+        ForcedRepair.$is("Asking"),
+      ),
+    );
+
+    if (running.length > 0)
+      set({
+        ...state(),
+        kept: [
+          ...state().kept,
+          {
+            attempt: head.id,
+            machine: actor.machine,
+            operation,
+            input: head.input,
+            seq: Option.getOrElse(head.started, () => -1),
+            claims: running,
+          },
+        ],
+      });
+  };
+
+  // A record's forced repair settled: the kept claims on it go.
+  const unkeep = (ek: EntityKey) =>
+    set({
+      ...state(),
+      kept: state().kept.flatMap((k) => {
+        const claims = k.claims.filter((c) => entityKeyOf(c.entity, c.keyText) !== ek);
+
+        return claims.length === 0 ? [] : [{ ...k, claims }];
+      }),
+    });
 
   // ── lane moves.
 
   /**
    * A lane moved: a new head joins its record queues; a head that left frees them, after a
    * success's records are installed; a head that kept its unknown holds them and marks its records
-   * uncertain. Returns the lanes whose waiting heads may now be sent.
+   * uncertain; the waiters first in the queues it frees are woken.
    */
   const laneMoved = (
     lane: LaneId,
@@ -563,8 +918,10 @@ export const makeEntityStore = (tx: Tx, persistence: Persistence) => {
         (e) => succeeded(actor, operation, head, e.value),
       );
 
-      if (Phase.$is("Held")(head.phase) || Option.exists(ending, (e) => e.channel === "unknown"))
+      if (Phase.$is("Held")(head.phase) || Option.exists(ending, (e) => e.channel === "unknown")) {
         giveUp(head);
+        keep(actor, operation, head);
+      }
 
       freed.push(...leave(head.id));
     });
@@ -584,7 +941,7 @@ export const makeEntityStore = (tx: Tx, persistence: Persistence) => {
       );
     });
 
-    return promotable(freed);
+    wakeFront(freed);
   };
 
   /**
@@ -749,9 +1106,20 @@ export const makeEntityStore = (tx: Tx, persistence: Persistence) => {
     for (const claim of head.claims) requestForced(entityKeyOf(claim.entity, claim.keyText));
   };
 
+  /**
+   * An identity forgotten: each of its domain lanes is let go, its marks given up and never
+   * deleted, its queues freed and their waiters woken.
+   */
+  const forgotten = (lane: Lane) => {
+    giveUp(lane.head);
+    wakeFront(leave(lane.head.id));
+  };
+
   return {
     install,
     readSettled,
+    settled,
+    forgotten,
     claimsFor,
     first,
     rebased,

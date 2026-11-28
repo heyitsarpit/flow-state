@@ -220,8 +220,9 @@ const DisplacedAttempt = Schema.Struct({
 });
 
 /**
- * A lane as a work record saves it: a head with the commits queued behind it, or only the displaced
- * Attempts it still owes; never empty.
+ * A lane as a work record saves it: a head with the commits queued behind it, or, with no head,
+ * the commits queued (a domain write waiting on a record is saved as queued, never sent) and the
+ * displaced Attempts it still owes; never empty.
  */
 export const Lane = Schema.Union([
   Schema.Struct({
@@ -230,9 +231,13 @@ export const Lane = Schema.Union([
     displaced: Schema.Array(DisplacedAttempt),
   }),
   Schema.Struct({
-    queue: Schema.Tuple([]),
-    displaced: Schema.NonEmptyArray(DisplacedAttempt),
-  }),
+    queue: Schema.Array(Schema.Json),
+    displaced: Schema.Array(DisplacedAttempt),
+  }).check(
+    Schema.makeFilter((lane) => lane.queue.length > 0 || lane.displaced.length > 0, {
+      expected: "a queued commit or a displaced Attempt",
+    }),
+  ),
 ]);
 
 /**

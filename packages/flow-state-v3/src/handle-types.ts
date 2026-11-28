@@ -267,9 +267,9 @@ export type PlacedStreamHandle<
     });
 
 export type Handles<O, M, Id extends string, L extends string, Cx = Values> = {
-  readonly [K in keyof O as K extends `${infer D}.${string}` ? D : K]: K extends `${infer D}.${string}`
+  readonly [K in keyof O as K extends `${infer D}:${string}` ? D : K]: K extends `${infer D}:${string}`
     ? {
-        readonly [E in keyof O as E extends `${D}.${infer N}` ? N : never]: HandleOf<O, E, M, Id, L, Cx>;
+        readonly [E in keyof O as E extends `${D}:${infer N}` ? N : never]: HandleOf<O, E, M, Id, L, Cx>;
       }
     : HandleOf<O, K, M, Id, L, Cx>;
 };

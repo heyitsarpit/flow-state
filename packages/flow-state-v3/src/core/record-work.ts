@@ -174,11 +174,16 @@ const laneEntry = (operation: Operation, lane: Lane, unknown: Option.Option<Owed
       }),
     };
 
+    // A domain write waiting on a record was never sent: it is saved as the first queued commit.
+    const waiting = Phase.$is("WaitRecord")(lane.head.phase);
+
     return {
       subject: subjectKeyOf(lane.head.owner),
       contract: operation.contract,
       keyText: text,
-      lane: { head: Option.some(head), queue, displaced: [] },
+      lane: waiting
+        ? { head: Option.none(), queue: [rest, ...queue], displaced: [] }
+        : { head: Option.some(head), queue, displaced: [] },
     } satisfies Entry;
   });
 

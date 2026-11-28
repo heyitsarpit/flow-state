@@ -71,7 +71,7 @@ export const step = (machines: Machines, world0: World, input: Input, env: Env) 
   }
 
   const ledger = makeLedger(tx, persistence);
-  const store = makeEntityStore(tx, persistence);
+  const store = makeEntityStore(tx, persistence, (lane) => lanes.recordFree(lane));
   const entries = makeEntries(tx, ledger, persistence, store);
 
   const releases = makeReleases(
@@ -89,8 +89,8 @@ export const step = (machines: Machines, world0: World, input: Input, env: Env) 
   });
 
   const lanes = makeLanes(tx, persistence, ledger, entries, streams, store);
-  const answers = makeAnswers(tx, lanes, entries);
-  const incarnations = makeIncarnations(tx, persistence, ledger, lanes, entries, streams);
+  const answers = makeAnswers(tx, lanes, entries, store);
+  const incarnations = makeIncarnations(tx, persistence, ledger, lanes, entries, streams, store);
   const serve = makeServe(tx, lanes, incarnations, ledger);
 
   const disposal = makeDisposal(

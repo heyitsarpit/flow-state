@@ -8,12 +8,18 @@ import type { CallId, TicketId } from "./world.ts";
 import { onWireAs } from "./lane-phases.ts";
 import type { LaneSteps } from "./lanes.ts";
 import type { EntrySteps } from "./entries.ts";
+import type { EntityStore } from "./entity-store.ts";
 
 /**
  * Host answers: a call's settlement is routed by where the call is, the one place that decides
  * who hears an answer; a store's answer invokes or refuses the sends waiting on it.
  */
-export const makeAnswers = (tx: Tx, lanes: LaneSteps, entries: EntrySteps) => {
+export const makeAnswers = (
+  tx: Tx,
+  lanes: LaneSteps,
+  entries: EntrySteps,
+  store: EntityStore,
+) => {
   const { clearAlarm } = tx;
 
   // FLOW_STATE_ALLOW_UNKNOWN: an ending's value is the call's own, mapped at admission.
@@ -39,7 +45,7 @@ export const makeAnswers = (tx: Tx, lanes: LaneSteps, entries: EntrySteps) => {
    * while it is disposing.
    */
   const settled = (call: CallId, result: CallResult, open: boolean) => {
-    if (entries.settled(call, result)) return;
+    if (entries.settled(call, result) || store.settled(call, result)) return;
 
     const live = Option.exists(tx.laneWaiting(call), ([, lane]) => onWireAs(lane, call));
 

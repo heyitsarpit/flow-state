@@ -12,6 +12,7 @@ import { type Lane, Phase, type World } from "./world.ts";
  */
 export type Registry = {
   readonly entities: ReadonlyMap<string, EntityMeta>;
+  readonly readOps: ReadonlyMap<string, { readonly machine: string; readonly operation: string }>;
   readonly reads: ReadonlyMap<string, DomainRead>;
   readonly readsByEntry: ReadonlyMap<string, ReadonlyMap<string, DomainRead>>;
   readonly writes: ReadonlyMap<string, DomainWrite>;
@@ -33,12 +34,15 @@ export const registryOf = (machines: ReadonlyMap<string, Compiled>) => {
   const readsByEntry = new Map<string, Map<string, DomainRead>>();
   const writes = new Map<string, DomainWrite>();
   const listens = new Map<string, DomainListen>();
+  const readOps = new Map<string, { readonly machine: string; readonly operation: string }>();
 
   for (const compiled of machines.values())
     for (const op of compiled.operations.values())
       Option.map(op.domain, (entry) =>
         DomainEntry.$match(entry, {
           Read: ({ read }) => {
+            if (!readOps.has(read.contract))
+              readOps.set(read.contract, { machine: compiled.id, operation: op.name });
             entities.set(read.entity.id, read.entity);
             reads.set(read.contract, read);
             readsByEntry.set(
@@ -57,7 +61,7 @@ export const registryOf = (machines: ReadonlyMap<string, Compiled>) => {
         }),
       );
 
-  const registry: Registry = { entities, reads, readsByEntry, writes, listens };
+  const registry: Registry = { entities, readOps, reads, readsByEntry, writes, listens };
   registries.set(machines, registry);
 
   return registry;
@@ -173,6 +177,23 @@ export const claimsOn = (
     }
   }
 
+  for (const kept of world.entityStore.kept) {
+    const claim = Option.fromUndefinedOr(
+      kept.claims.find((c) => entityKeyOf(c.entity, c.keyText) === ek),
+    );
+    const op = machines.get(kept.machine)?.operations.get(kept.operation);
+    const write = op === undefined ? Option.none<DomainWrite>() : domainWriteOf(op);
+
+    if (Option.isSome(claim) && Option.isSome(write))
+      found.push({
+        seq: kept.seq,
+        input: kept.input,
+        instructions: Result.getOrElse(predictionsOf(write.value, kept.input), () => []),
+        predicting: true,
+        claim,
+      });
+  }
+
   return found.toSorted((a, b) => a.seq - b.seq);
 };
 
@@ -270,6 +291,14 @@ export const recordView = (
 
         if (settled > claim.seq) continue;
 
+        // A field whose prediction faulted when its head was made shows the value beneath.
+        if (Option.exists(claim.claim, (c) => c.uncomputed.includes(name))) {
+          predicted.add(name);
+          uncomputed.add(name);
+
+          continue;
+        }
+
         const beneath = freeze({ ...values });
         const next = FieldPatch.$match(patch, {
           Value: ({ value }) => Result.succeed(value),
@@ -292,8 +321,6 @@ export const recordView = (
   for (const mark of marks)
     if (EntityMark.$is("Quiet")(mark)) for (const f of mark.fields) unconfirmed.add(f);
     else if (!mark.predicting) for (const f of mark.fields) unconfirmed.add(f);
-
-  for (const f of predicted) unconfirmed.delete(f);
 
   const shown = Option.getOrElse(pick, () => meta.fields);
   const missing = new Set(shown.filter((f) => !Object.hasOwn(values, f)));

@@ -6,6 +6,7 @@ import {
   and,
   app,
   definition,
+  deny,
   domain,
   eq,
   Flow,
@@ -299,7 +300,7 @@ export const TellerMachine = machine(Teller, ({ S, O }) => ({
     // A success's handler moves on the same record in its own step: the store's effects come first.
     Adjusted: [
       {
-        guard: [({ memory }) => memory.followUp],
+        guard: [({ memory }) => memory.followUp || deny("NoFollowUp")],
         updateMemory: ({ memory, event }) => ({
           log: [...memory.log, `adjusted ${event.account}`],
         }),
@@ -317,7 +318,7 @@ export const TellerMachine = machine(Teller, ({ S, O }) => ({
     // An unknown's own handler may retry the Attempt or give it up in the step it ends.
     AdjustUnsure: [
       {
-        guard: [({ memory }) => memory.onUnsure === "retry"],
+        guard: [({ memory }) => memory.onUnsure === "retry" || deny("NotRetrying")],
         updateMemory: ({ memory, event }) => ({
           log: [...memory.log, `unsure ${event.account}`],
           reasons: [...memory.reasons, event.reason],
@@ -325,7 +326,7 @@ export const TellerMachine = machine(Teller, ({ S, O }) => ({
         actions: [O.Ledger.adjust.retry(({ event }) => ({ account: event.account }))],
       },
       {
-        guard: [({ memory }) => memory.onUnsure === "giveUp"],
+        guard: [({ memory }) => memory.onUnsure === "giveUp" || deny("NotGivingUp")],
         updateMemory: ({ memory, event }) => ({
           log: [...memory.log, `unsure ${event.account}`],
           reasons: [...memory.reasons, event.reason],
