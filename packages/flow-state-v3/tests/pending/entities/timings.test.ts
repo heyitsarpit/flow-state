@@ -295,6 +295,7 @@ describe("gaps and contests (EntityStore ListenTable, EntityVersionJudge 2c)", (
       .world(fakeFeed.down({ branch: "north" }, "drop"))
       .advance("1 second")
       .world(fakeFeed.live({ branch: "north" }, { head: 9 }))
+      .world(LedgerServer.branch.hold())
       .world(fakeFeed.catchUpPage({ branch: "north" }, Feed.gone({ reason: "trimmed" })))
       .checkpoint("lost")
       .run();

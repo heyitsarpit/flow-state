@@ -282,7 +282,7 @@ export const makeIncarnations = (
       for (const [id, lane] of lanesOf(actor))
         if (lane.head.claims.length > 0) {
           persistence.dropLane(id, lane);
-          store.forgotten(lane);
+          store.forgotten(id, lane);
           tx.act(Act.HoldForgotten({ actor, operation: lane.operation, record: workKey(actor) }));
         }
     }

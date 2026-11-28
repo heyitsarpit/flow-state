@@ -230,8 +230,9 @@ export const makeMoves = (
 
     // A domain write behind another on a record it claims waits, never sent, until it is first in
     // every record queue it joined; once first, its claims are rebased over the records now.
-    if (!resend && waiting.head.claims.length > 0 && !store.first(waiting.head)) {
-      setLane(at.id, { ...waiting, head: { ...waiting.head, phase: Phase.WaitRecord() } });
+    if (waiting.head.claims.length > 0 && !store.first(waiting.head)) {
+      // A retry behind another holder waits as it is, sent when first, never rebased.
+      if (!resend) setLane(at.id, { ...waiting, head: { ...waiting.head, phase: Phase.WaitRecord() } });
 
       return;
     }

@@ -385,7 +385,7 @@ export const table = {
     WaitRecord: () => Move.Flush({ purpose: "acknowledge" }),
     Withdrawing: stay,
     Recapturing: stay,
-    Resending: stay,
+    Resending: () => Move.Flush({ purpose: "capture" }),
     OnWire: stay,
     Cancelling: stay,
     Held: stay,

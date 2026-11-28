@@ -463,7 +463,26 @@ export const makeLanes = (
       readonly outcome: boolean;
     },
   ) => {
-    if (applyDisplaced(call, Cue.Answered(settled))) return;
+    const displaced = Option.fromUndefinedOr(tx.world().displaced.get(call));
+
+    if (applyDisplaced(call, Cue.Answered(settled))) {
+      // A displaced domain write left settling still holds its record queues: its ending frees
+      // them, and moves the store as any ending does.
+      Option.map(
+        Option.filter(displaced, (d) => !tx.world().displaced.has(call)),
+        (d) =>
+          store.laneMoved(
+            d.lane,
+            d.actor,
+            d.operation,
+            Option.some(d.head),
+            Option.none(),
+            Option.some({ channel: settled.channel, value: settled.value }),
+          ),
+      );
+
+      return;
+    }
 
     const waiting = tx.laneWaiting(call);
 
@@ -474,7 +493,7 @@ export const makeLanes = (
         apply(atOf(id, lane), Cue.Answered(settled));
         sendPromoted(id);
       }
-    }
+    } else store.forgottenAnswered(call, { channel: settled.channel, value: settled.value });
   };
 
   /**

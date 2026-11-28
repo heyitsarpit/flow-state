@@ -128,7 +128,11 @@ export const makeEntityStore = (
     value: unknown,
     version: unknown,
     source: Source,
-  ): { readonly field: Option.Option<ConfirmedField>; readonly stale: boolean } => {
+  ): {
+    readonly field: Option.Option<ConfirmedField>;
+    readonly stale: boolean;
+    readonly contested?: true;
+  } => {
     const applied = (settled: number) =>
       Option.some({
         value,
@@ -170,6 +174,7 @@ export const makeEntityStore = (
           return {
             field: Option.some({ ...s, contested: Option.some(tx.mintPosition()) }),
             stale: false,
+            contested: true,
           };
         }
         case "Incomparable":
@@ -178,6 +183,34 @@ export const makeEntityStore = (
             : { field: applied(s.settled), stale: false };
       }
     })();
+  };
+
+  // The answers whose data holds a record the predicate picks.
+  const answersHolding = (picks: (ek: EntityKey, read: DomainRead, record: Values) => boolean) => {
+    const keys: Array<EntryKey> = [];
+
+    for (const [key, entry] of tx.world().entries) {
+      const read = registry().reads.get(entry.contract);
+
+      if (read === undefined || Option.isNone(entry.data)) continue;
+
+      const output = entry.data.value.value;
+      const records = Result.getOrElse(
+        Result.try(() => read.records.run({ output, input: entry.key })),
+        () => [],
+      );
+
+      if (
+        records.some((r) =>
+          Option.exists(read.entity.keyText.run(r), (text) =>
+            picks(entityKeyOf(read.entity.id, text), read, r),
+          ),
+        )
+      )
+        keys.push(key);
+    }
+
+    return keys;
   };
 
   /**
@@ -189,6 +222,7 @@ export const makeEntityStore = (
   const install = (meta: EntityMeta, records: ReadonlyArray<Values>, source: Source) => {
     const changed: Array<EntityKey> = [];
     const deltas: Array<Delta> = [];
+    const contests: Array<EntityKey> = [];
 
     for (const record of records) {
       const keyText = meta.keyText.run(record);
@@ -218,6 +252,7 @@ export const makeEntityStore = (
       const present = before !== undefined && EntityRecord.$is("Present")(before) ? before : undefined;
       const fields = new Map(present?.fields ?? []);
       let anyStale = false;
+      let anyContest = false;
       let anyChange = present === undefined;
 
       for (const name of meta.valueFields) {
@@ -234,6 +269,7 @@ export const makeEntityStore = (
         );
 
         anyStale ||= judged.stale;
+        anyContest ||= judged.contested === true;
 
         Option.map(judged.field, (f) => {
           if (fields.get(name) !== f) {
@@ -245,6 +281,9 @@ export const makeEntityStore = (
 
       if (anyStale) stale(meta, keyText.value);
 
+      // A contest asks the answers carrying the record again; a repair's response asks nothing.
+      if (anyContest && !source.repair) contests.push(ek);
+
       // A field unconfirmed since a position is confirmed by a read or write asked after it; a
       // frame confirms nothing.
       const unconfirmed = new Map(present?.unconfirmed ?? []);
@@ -252,6 +291,11 @@ export const makeEntityStore = (
       if (source.kind !== "frame")
         for (const [name, since] of unconfirmed)
           if (Object.hasOwn(record, name) && source.position > since) unconfirmed.delete(name);
+
+      const versionMoved = Option.exists(
+        meta.version,
+        (v) => !schemaEquivalent(present?.fields.get(v)?.value, fields.get(v)?.value),
+      );
 
       putRecord(
         ek,
@@ -263,6 +307,8 @@ export const makeEntityStore = (
             key: Object.fromEntries(meta.primaryKey.map((k) => [k, record[k]])),
             fields,
             unconfirmed,
+            foreignAt:
+              versionMoved && source.kind !== "write" ? tx.mintPosition() : (present?.foreignAt ?? -1),
           }),
         ),
       );
@@ -274,6 +320,8 @@ export const makeEntityStore = (
     }
 
     if (!source.repair) repairFor(deltas);
+
+    for (const key of answersHolding((ek) => contests.includes(ek))) invalidate(key);
 
     return changed;
   };
@@ -554,6 +602,7 @@ export const makeEntityStore = (
           fields: [...new Set([...(was?.fields ?? []), ...fields])],
           basedOn: baseVersionOf(meta.value, ek),
           uncomputed: [...new Set([...(was?.uncomputed ?? []), ...faulted])],
+          staleBase: false,
         });
       }
     }
@@ -702,10 +751,24 @@ export const makeEntityStore = (
     claims: head.claims.map((c) =>
       Option.match(metaOf(c.entity), {
         onNone: () => c,
-        onSome: (meta) => ({ ...c, basedOn: baseVersionOf(meta, entityKeyOf(c.entity, c.keyText)) }),
+        onSome: (meta) =>
+          foreignSince(entityKeyOf(c.entity, c.keyText), head)
+            ? { ...c, staleBase: true }
+            : { ...c, basedOn: baseVersionOf(meta, entityKeyOf(c.entity, c.keyText)) },
       }),
     ),
   });
+
+  // Whether a read or a frame moved a record's version after a head claimed it.
+  const foreignSince = (ek: EntityKey, head: Head) => {
+    const record = state().records.get(ek);
+
+    return (
+      record !== undefined &&
+      EntityRecord.$is("Present")(record) &&
+      record.foreignAt > Option.getOrElse(head.started, () => Number.POSITIVE_INFINITY)
+    );
+  };
 
   // ── marks and the forced repair.
 
@@ -1159,11 +1222,15 @@ export const makeEntityStore = (
 
       unsent(head, !letGo);
 
-      freed.push(...leave(head.id));
+      // A sent head displaced to settle keeps its entries until its ending lands.
+      if (![...tx.world().displaced.values()].some((d) => d.head.id === head.id))
+        freed.push(...leave(head.id));
     });
 
     Option.map(now, (head) => {
-      join(lane, head);
+      // A held head joined when it was made; one whose queue its forced repair released joins
+      // again only when it is retried.
+      if (!Phase.$is("Held")(head.phase)) join(lane, head);
 
       if (
         Phase.$is("OnWire")(head.phase) &&
@@ -1196,6 +1263,14 @@ export const makeEntityStore = (
     const write = op === undefined ? Option.none<DomainWrite>() : domainWriteOf(op);
 
     if (Option.isNone(write)) return;
+
+    // A guarded write sent over a base a read or frame had already moved, which the server took
+    // anyway, contradicts its guard: reported once.
+    if (
+      write.value.guarded &&
+      head.claims.some((c) => c.staleBase && Option.isSome(c.basedOn))
+    )
+      tx.act(Act.GuardContradicted({ operation, attempt: head.id }));
 
     const source: Source = {
       position: Option.getOrElse(head.started, () => tx.mintPosition()),
@@ -1317,7 +1392,14 @@ export const makeEntityStore = (
           const records = new Map(state().records);
           records.set(
             ek,
-            EntityRecord.Present({ entity: meta.id, keyText, key: keyValues, fields, unconfirmed: new Map() }),
+            EntityRecord.Present({
+              entity: meta.id,
+              keyText,
+              key: keyValues,
+              fields,
+              unconfirmed: new Map(),
+              foreignAt: -1,
+            }),
           );
           set({ ...state(), records });
         },
@@ -1470,28 +1552,45 @@ export const makeEntityStore = (
         );
       }
 
-    for (const [key, entry] of tx.world().entries) {
-      const read = registry().reads.get(entry.contract);
-
-      if (read === undefined || Option.isNone(entry.data)) continue;
-
-      const records = Result.getOrElse(
-        Result.try(() => read.records.run({ output: entry.data.value.value, input: entry.key })),
-        () => [],
-      );
-
-      if (records.some((r) => covers(listen, input, read.entity.id, r))) invalidate(key);
-    }
+    for (const key of answersHolding((_, read, r) => covers(listen, input, read.entity.id, r)))
+      invalidate(key);
   };
 
   /**
    * An identity forgotten: each of its domain lanes is let go, its marks given up and never
    * deleted, its queues freed and their waiters woken.
    */
-  const forgotten = (lane: Lane) => {
+  const forgotten = (id: LaneId, lane: Lane) => {
     giveUp(lane.head);
     unsent(lane.head, false);
-    wakeFront(leave(lane.head.id));
+
+    // A head on the wire keeps its entries until its answer lands.
+    const phase = lane.head.phase;
+
+    if (Phase.$is("OnWire")(phase) || Phase.$is("Cancelling")(phase))
+      set({ ...state(), settling: new Map(state().settling).set(phase.call, { id, lane }) });
+    else wakeFront(leave(lane.head.id));
+  };
+
+  /**
+   * A forgotten identity's sent head answered: the store moves as for any ending, and frees its
+   * queues. Returns whether the call was one.
+   */
+  // FLOW_STATE_ALLOW_UNKNOWN: a call's value is the contract's own.
+  const forgottenAnswered = (call: CallId, ending: { readonly channel: string; readonly value: unknown }) => {
+    const sent = state().settling.get(call);
+
+    if (sent === undefined) return false;
+
+    const settling = new Map(state().settling);
+    settling.delete(call);
+    set({ ...state(), settling });
+
+    const { id, lane } = sent;
+
+    laneMoved(id, lane.actor, lane.operation, Option.some(lane.head), Option.none(), Option.some(ending));
+
+    return true;
   };
 
   return {
@@ -1501,6 +1600,7 @@ export const makeEntityStore = (
     listenFrame,
     listenGap,
     forgotten,
+    forgottenAnswered,
     claimsFor,
     first,
     rebased,

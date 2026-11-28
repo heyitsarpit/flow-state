@@ -2,7 +2,7 @@ import { Brand, Data, Option, Predicate, Result, Schema } from "effect";
 import { decodeCanonical, encodeCanonical } from "./codec.ts";
 import type { Values } from "./compiled-slots.ts";
 import type { EntityMeta } from "./entity-meta.ts";
-import type { ActorId, AttemptId, CallId, LaneId } from "./world.ts";
+import type { ActorId, AttemptId, CallId, Lane, LaneId } from "./world.ts";
 
 /**
  * A record's key in a Runtime: its entity and its key's canonical text, as its saved record is
@@ -39,6 +39,9 @@ export type Claim = {
   // The fields whose prediction faulted when the head was made: shown as the value beneath.
   // Never saved: a restored claim predicts nothing.
   readonly uncomputed: ReadonlyArray<string>;
+  // Whether it was sent over a base a read or a frame had already moved, so a success contradicts
+  // its guard. Never saved.
+  readonly staleBase: boolean;
 };
 
 /**
@@ -74,6 +77,9 @@ export type EntityRecord = Data.TaggedEnum<{
     key: Values;
     fields: ReadonlyMap<string, ConfirmedField>;
     unconfirmed: ReadonlyMap<string, number>;
+    // The position a read or a frame last changed its version at: a waiting write made before it
+    // is not rebased over a change no earlier write in its queue made.
+    foreignAt: number;
   };
   Tombstone: {
     entity: string;
@@ -159,6 +165,9 @@ export type EntityStoreState = {
   // Unversioned records with a sent write no frame has echoed yet, by the Attempts still out; an
   // entry whose Attempts were let go stays until a read asked after lands.
   readonly unechoed: ReadonlyMap<EntityKey, ReadonlyArray<AttemptId>>;
+  // Sent heads of forgotten identities, by their call: each holds its record queues until its
+  // answer lands.
+  readonly settling: ReadonlyMap<CallId, { readonly id: LaneId; readonly lane: Lane }>;
   // The answers a repair runs on, at most `repairSlots`, and those waiting for a slot, in order.
   readonly repairing: ReadonlySet<string>;
   readonly repairWaiting: ReadonlyArray<string>;
@@ -200,6 +209,7 @@ export const emptyEntityStore = (): EntityStoreState => ({
   calls: new Map(),
   kept: [],
   unechoed: new Map(),
+  settling: new Map(),
   repairing: new Set(),
   repairWaiting: [],
   rev: 0,
@@ -358,4 +368,5 @@ export const claimOfSaved = (saved: SavedClaim): Claim => ({
   fields: saved.fields,
   basedOn: Option.fromUndefinedOr(saved.basedOn),
   uncomputed: [],
+  staleBase: false,
 });
