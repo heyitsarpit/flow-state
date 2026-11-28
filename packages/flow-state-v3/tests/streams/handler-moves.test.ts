@@ -1,0 +1,341 @@
+import { Context, Deferred, Duration, Effect, Exit, Layer, Option, Schema, Stream } from "effect";
+import { TestClock } from "effect/testing";
+import { describe, expect, it } from "vite-plus/test";
+import { buildRuntime, Host, tabClock } from "../../src/host/internals.ts";
+import { app, definition, Feed, Flow, machine, stream } from "../../src/index.ts";
+
+const RowItem = Schema.Struct({ seq: Schema.Number, text: Schema.String });
+
+class MovePort extends Context.Service<
+  MovePort,
+  {
+    readonly open: (
+      from: Option.Option<number>,
+    ) => Stream.Stream<typeof RowItem.Type | ReturnType<typeof Feed.live<number>>>;
+    readonly catchUp: (
+      from: Option.Option<number>,
+    ) => Effect.Effect<ReturnType<typeof Feed.done<typeof RowItem.Type, number>>>;
+  }
+>()("test/Streams/HandlerMoves/Port") {}
+
+const contract = stream({
+  id: "HandlerMoves/Feed",
+  input: { room: Schema.String },
+  output: RowItem,
+  key: ["room"],
+  services: [MovePort],
+  delivers: "every",
+  position: "seq",
+  subscribe: (_input, { from }) =>
+    Stream.unwrap(Effect.map(MovePort, (p) => p.open(Option.fromUndefinedOr(from)))),
+  catchUp: (_input, { from }) => MovePort.use((p) => p.catchUp(Option.fromUndefinedOr(from))),
+});
+
+const Def = definition({
+  id: "HandlerMoves/Room",
+  persist: true,
+  states: [{ ON: ["P1", "P2", "P3", "AFTER"] }, "OFF"],
+  events: { Back: {} },
+  internalEvents: { Got: { seq: Schema.Number }, Gap: {}, Err: {} },
+  memory: { seqs: Flow.initial(Schema.Array(Schema.Number), []) },
+  operations: ({ E }) => ({
+    feed: contract.outcomes({
+      fills: false,
+      value: E.Got.from((v) => ({ seq: v.seq })),
+      missed: { Unproven: E.Gap, Lost: E.Gap, Reset: E.Gap },
+      failure: { Closed: E.Err, Silent: E.Err, Flapping: E.Err, Defect: E.Err, Interrupted: E.Err },
+    }),
+  }),
+});
+
+type Move = "refetch" | "unplace";
+
+// Each of P1..P3 takes one item; the item at `at` makes the move: a refetch, or leaving ON (an
+// unplace) until a public Back places the stream again.
+const refetchMachine = (at: 1 | 2 | 3) =>
+  machine(Def, ({ S, O }) => ({
+    default: S.ON,
+    states: {
+      ON: {
+        default: S.ON.P1,
+        activities: [O.feed.subscribe(() => ({ room: "r1" }))],
+        states: {
+          P1: {
+            on: {
+              Got:
+                at === 1
+                  ? {
+                      target: S.ON.AFTER,
+                      updateMemory: ({ event, memory }) => ({ seqs: [...memory.seqs, event.seq] }),
+                      actions: [O.feed.refetch(() => ({ room: "r1" }))],
+                    }
+                  : {
+                      target: S.ON.P2,
+                      updateMemory: ({ event, memory }) => ({ seqs: [...memory.seqs, event.seq] }),
+                    },
+            },
+          },
+          P2: {
+            on: {
+              Got:
+                at === 2
+                  ? {
+                      target: S.ON.AFTER,
+                      updateMemory: ({ event, memory }) => ({ seqs: [...memory.seqs, event.seq] }),
+                      actions: [O.feed.refetch(() => ({ room: "r1" }))],
+                    }
+                  : {
+                      target: S.ON.P3,
+                      updateMemory: ({ event, memory }) => ({ seqs: [...memory.seqs, event.seq] }),
+                    },
+            },
+          },
+          P3: {
+            on: {
+              Got:
+                at === 3
+                  ? {
+                      target: S.ON.AFTER,
+                      updateMemory: ({ event, memory }) => ({ seqs: [...memory.seqs, event.seq] }),
+                      actions: [O.feed.refetch(() => ({ room: "r1" }))],
+                    }
+                  : {
+                      target: S.ON.AFTER,
+                      updateMemory: ({ event, memory }) => ({ seqs: [...memory.seqs, event.seq] }),
+                    },
+            },
+          },
+          AFTER: {
+            on: {
+              Got: { updateMemory: ({ event, memory }) => ({ seqs: [...memory.seqs, event.seq] }) },
+            },
+          },
+        },
+      },
+      OFF: { on: { Back: { target: S.ON.AFTER } } },
+    },
+    on: { Gap: {}, Err: {} },
+  }));
+
+const unplaceMachine = (at: 1 | 2 | 3) =>
+  machine(Def, ({ S, O }) => ({
+    default: S.ON,
+    states: {
+      ON: {
+        default: S.ON.P1,
+        activities: [O.feed.subscribe(() => ({ room: "r1" }))],
+        states: {
+          P1: {
+            on: {
+              Got:
+                at === 1
+                  ? {
+                      target: S.OFF,
+                      updateMemory: ({ event, memory }) => ({ seqs: [...memory.seqs, event.seq] }),
+                    }
+                  : {
+                      target: S.ON.P2,
+                      updateMemory: ({ event, memory }) => ({ seqs: [...memory.seqs, event.seq] }),
+                    },
+            },
+          },
+          P2: {
+            on: {
+              Got:
+                at === 2
+                  ? {
+                      target: S.OFF,
+                      updateMemory: ({ event, memory }) => ({ seqs: [...memory.seqs, event.seq] }),
+                    }
+                  : {
+                      target: S.ON.P3,
+                      updateMemory: ({ event, memory }) => ({ seqs: [...memory.seqs, event.seq] }),
+                    },
+            },
+          },
+          P3: {
+            on: {
+              Got:
+                at === 3
+                  ? {
+                      target: S.OFF,
+                      updateMemory: ({ event, memory }) => ({ seqs: [...memory.seqs, event.seq] }),
+                    }
+                  : {
+                      target: S.ON.AFTER,
+                      updateMemory: ({ event, memory }) => ({ seqs: [...memory.seqs, event.seq] }),
+                    },
+            },
+          },
+          AFTER: {
+            on: {
+              Got: { updateMemory: ({ event, memory }) => ({ seqs: [...memory.seqs, event.seq] }) },
+            },
+          },
+        },
+      },
+      OFF: { on: { Back: { target: S.ON.AFTER } } },
+    },
+    on: { Gap: {}, Err: {} },
+  }));
+
+const roomMachine = (move: Move, at: 1 | 2 | 3) =>
+  move === "refetch" ? refetchMachine(at) : unplaceMachine(at);
+
+const ITEMS = [1, 2, 3];
+
+const after = (from: Option.Option<number>) =>
+  ITEMS.filter((seq) => Option.match(from, { onNone: () => true, onSome: (at) => seq > at })).map(
+    (seq) => ({ seq, text: "x" }),
+  );
+
+// Live: each connection proves at once and sends the items past its bookmark in one batch.
+// Catch-up: each connection asks for repair, and the catch-up returns the items past `from`.
+const runMove = (source: "live" | "catchUp", move: Move, at: 1 | 2 | 3, seed: string) => {
+  const counts = { opens: 0, catchUps: 0 };
+
+  const layer = Layer.succeed(MovePort, {
+    open: (from) =>
+      Stream.sync(() => {
+        counts.opens += 1;
+
+        return source === "live" ? Feed.live({ proof: "ok" }) : Feed.live({ head: 3 });
+      }).pipe(
+        Stream.concat(source === "live" ? Stream.fromIterable(after(from)) : Stream.empty),
+        Stream.concat(Stream.never),
+      ),
+    catchUp: (from) =>
+      Effect.sync(() => {
+        counts.catchUps += 1;
+
+        return Feed.done({ items: after(from), proof: "ok", through: 3 });
+      }),
+  });
+
+  const M = roomMachine(move, at);
+
+  const tab = tabClock(
+    Host.of({
+      hidden: () => false,
+      onHidden: () => () => undefined,
+      sessionSeed: seed.padStart(32, "0"),
+      freezeValues: true,
+      workClock: Option.none(),
+      report: () => undefined,
+    }),
+    0,
+    () => {
+      throw new Error("handler move loop did not settle");
+    },
+  );
+
+  const { runtime } = buildRuntime(
+    { app: app({ id: `handler-moves-${seed}`, machines: { m: M } }), services: layer },
+    tab.platform,
+    () => undefined,
+    Option.none(),
+  );
+
+  tab.perform(runtime.ready());
+  const actor = runtime.createActor(M, { input: {} });
+  tab.settle();
+  tab.perform(TestClock.adjust(Duration.millis(50)));
+
+  if (move === "unplace") {
+    actor.send(Def.E.Back());
+    tab.settle();
+    tab.perform(TestClock.adjust(Duration.millis(50)));
+  }
+
+  const seqs = Option.getOrThrow(actor.getSnapshot()).memory.seqs;
+  tab.perform(runtime.dispose());
+
+  return { counts, seqs };
+};
+
+const POSITIONS = [1, 2, 3] as const;
+const delivered = (at: number) => ITEMS.filter((seq) => seq <= at);
+
+describe("Streams R6, I4: a handler's move during one delivery step", () => {
+  for (const source of ["live", "catchUp"] as const)
+    for (const at of POSITIONS) {
+      it(`Streams R6, I4: a refetch at item ${String(at)} of a ${source} batch delivers items 1..${String(at)} once on the old call, then the reopened stream delivers all three`, () => {
+        const { counts, seqs } = runMove(source, "refetch", at, `r${source[0] ?? ""}${String(at)}`);
+
+        expect(seqs).toEqual([...delivered(at), ...ITEMS]);
+        expect(counts.opens).toBe(2);
+
+        if (source === "catchUp") expect(counts.catchUps).toBe(2);
+      });
+
+      it(`Streams R6, I4, R11: an unplace at item ${String(at)} of a ${source} batch keeps that item's bookmark, so placing again delivers each item once`, () => {
+        const { counts, seqs } = runMove(source, "unplace", at, `u${source[0] ?? ""}${String(at)}`);
+
+        expect(seqs).toEqual(ITEMS);
+        expect(counts.opens).toBe(2);
+      });
+    }
+
+  it("Streams R6, I2: in a buffered replay, b1's handler refetches and b2 is never delivered on the old call", () => {
+    const counts = { opens: 0 };
+    const catchUpGate = Deferred.makeUnsafe<void>();
+
+    const layer = Layer.succeed(MovePort, {
+      open: () =>
+        Stream.sync(() => {
+          counts.opens += 1;
+
+          return Feed.live({ head: 0 });
+        }).pipe(
+          Stream.concat(
+            counts.opens === 0
+              ? Stream.make({ seq: 1, text: "a" }, { seq: 2, text: "b" })
+              : Stream.empty,
+          ),
+          Stream.concat(Stream.never),
+        ),
+      catchUp: () =>
+        Effect.andThen(
+          Deferred.await(catchUpGate),
+          Effect.succeed(Feed.done({ items: [], proof: "ok", through: 0 })),
+        ),
+    });
+
+    const M = roomMachine("refetch", 1);
+
+    const tab = tabClock(
+      Host.of({
+        hidden: () => false,
+        onHidden: () => () => undefined,
+        sessionSeed: "f1".padStart(32, "0"),
+        freezeValues: true,
+        workClock: Option.none(),
+        report: () => undefined,
+      }),
+      0,
+      () => {
+        throw new Error("buffered replay loop did not settle");
+      },
+    );
+
+    const { runtime } = buildRuntime(
+      { app: app({ id: "handler-moves-buffered", machines: { m: M } }), services: layer },
+      tab.platform,
+      () => undefined,
+      Option.none(),
+    );
+
+    tab.perform(runtime.ready());
+    const actor = runtime.createActor(M, { input: {} });
+    tab.settle();
+    Deferred.doneUnsafe(catchUpGate, Exit.void);
+    tab.settle();
+    tab.perform(TestClock.adjust(Duration.millis(200)));
+
+    const seqs = Option.getOrThrow(actor.getSnapshot()).memory.seqs;
+    tab.perform(runtime.dispose());
+
+    expect(counts.opens).toBe(2);
+    expect(seqs).toEqual([1]);
+  });
+});

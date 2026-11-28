@@ -752,6 +752,57 @@ tasks
                 acquire failure); 2 not verified (Refused before the move check, same shape in signals and repair); 2
                 confirmed clean (the slot writer, refetch while `Restarting` goes to `Waiting`); 1 accepted as the
                 test gap.
+        comment     2026-11-28T00:02:07Z
+            Delivery step inventory and transition table (proposed; nothing built yet). One step is one item of a
+            StreamBatch for call C, one catch-up page for slot X, or one buffered item replayed after Done.
+            - States and their one owner: bookmark leaf (at, filled, resetPending, last, heard, dropAt):
+              stream-bookmarks.writeBookmark through Change.Bookmarks. Delivered items (one turn each):
+              serve.deliverStreamTurn. Phase, call and generation: stream-session; today batch, deliver, signals,
+              repair, refetch and place all write it, and that is the root cause. Catch-up slot: stream-session. Idle
+              alarm: stream-session.setIdleAlarm. Old call's release: stream-session release* over releases. Handler
+              moves (O.x.refetch, an unplace by a state change, actor end, freeze): applied at once inside the turn
+              today; proposed owner a new streams.ts delivery step. Batch ack: stream-batch.
+            - Required order per item: 1) the item's turn runs; 2) the accepted item's bookmark lands (catch-up items
+              included: today the watermark only lands after the whole page); 3) moves queued during 1 apply, in queue
+              order; 4) nothing more is delivered for the old call (DiscardedOnRelease for the tail, then the ack).
+            - Row: accepted, no move. Bookmark advances, idle re-armed, session written, next item.
+            - Row: accepted, move queued. Bookmark advances for this item, then the moves apply: a refetch forgets the
+              bookmarks and reopens (Waiting if releasing); an unplace releases C and keeps the bookmark; then the tail
+              is discarded and the batch acked.
+            - Row: refused or stopped. Batch fails with Defect (calls released, Down); no advance; halts without
+              ack (I8).
+            - Row: denied. Evidence, advance, continue.
+            - Row: catch-up page item accepted with a move queued. The page stops after that item and More/Done is not
+              dispatched; slot already Idle; the move applies.
+            - Row: buffered replay item. Same as a live item; a move stops the replay.
+            - Row: gap or failure emit with a move queued. The session was written before the emit, so the move applies
+              after it.
+            - Proposed design: streams.ts gets a delivery step that runs one item's turn with the session marked
+              delivering; refetch members and stream unplacements for that session are queued as data (StreamMove)
+              instead of applied; when the turn returns, the step lands the bookmark, applies the queue once and tells
+              its caller to stop. The Moved checks in stream-deliver/stream-repair go away. Stories for every row:
+              tests/streams/handler-moves.test.ts (6 refetch rows pin today's correct output; 6 unplace rows and the
+              buffered refetch are red).
+        comment     2026-11-28T00:02:24Z
+            Resume note: stopping before the redesign. This session's context is near its limit, and the redesign wants
+            a fresh lead. Status: in_progress. HEAD: the commit that adds this note.
+            - Done: tests first. tests/streams/handler-moves.test.ts has refetch and unplace at items 1, 2 and 3, from
+              live and catch-up data, plus the buffered-replay refetch. 7 are red on purpose (6 unplace rows, buffered
+              refetch); 6 refetch rows pin today's correct output. The delivery-step inventory and table are the
+              comment above.
+            - Next, in order:
+              1) Add the missing Story: a handler that refetches, then a reload (persist: true; Story.app with .reload()
+                 over Fake.stream, or buildRuntime with a kept store).
+              2) Build the streams.ts delivery step from the table: queue handler moves as StreamMove data while the
+                 step's session delivers (stream-refetch.refetch and stream-place unplacements for that session); land
+                 the item's bookmark (catch-up items per item, not per page); apply the queue once; stop the old call.
+              3) Delete movedBy/deliverMapped's Moved verdict and ChunkDeliveryResult.moved, then make all of
+                 handler-moves green with no other red.
+              4) Update the R6 tag (Why: one owner of item, bookmark, move, stop; Reverse: apply moves at once with the
+                 generation fence).
+              5) Nit, a failed multiplex acquire skips cleanup: it's the same state only if the RcRef acquire's
+                 Scope.addFinalizer runs after a connect failure; check that, fold it in if so.
+              6) Gates, hand-over comment, status review.
     T24
         title       Entity store
         status      draft
