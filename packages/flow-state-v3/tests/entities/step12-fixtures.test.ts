@@ -28,7 +28,7 @@ describe("kanban's cards domain (EntityStore R16, T12)", () => {
   it("wrong ending: a move refused because another member moved the card first never leaves the card where the refused move put it", async () => {
     const { cardMoveConflict } = await import("../../fixtures/kanban/domain/cards-stories.ts");
     const { Card } = await import("../../fixtures/kanban/domain/card.ts");
-    const { cardsBoard } = await import("../../fixtures/kanban/domain/cards-domain.ts");
+    const { board: cardsBoard } = await import("../../fixtures/kanban/app.ts");
 
     const run = await cardMoveConflict.run();
 
@@ -99,15 +99,16 @@ describe("kanban's cards domain (EntityStore R16, T12)", () => {
   it("an empty column reads an empty first page and a zero count", async () => {
     const { emptyColumn } = await import("../../fixtures/kanban/domain/cards-stories.ts");
 
-    const { KanbanCards, columnOf } = await import("../../fixtures/kanban/domain/cards-domain.ts");
+    const { KanbanCards } = await import("../../fixtures/kanban/domain/cards-domain.ts");
+    const { columnOf } = await import("../../fixtures/kanban/machines/column-cards.ts");
 
     const run = await emptyColumn.run();
-    const snapshot = run.checkpoints.empty.read(columnOf("roadmap", "todo"));
+    const snapshot = run.checkpoints.empty.read(columnOf("roadmap", "done"));
 
     expect(
       snapshot === undefined
         ? undefined
-        : KanbanCards.cards.get(snapshot, { board: "roadmap", column: "todo" })?.pages,
+        : KanbanCards.cards.get(snapshot, { board: "roadmap", column: "done" })?.pages,
     ).toEqual([[]]);
   });
 

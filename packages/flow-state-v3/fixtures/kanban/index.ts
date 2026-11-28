@@ -9,7 +9,7 @@ import { seededStress } from "./stories/load.ts";
 import { savedBoard } from "./stories/releases.ts";
 import { boardSamples, toasterSamples } from "./stories/samples.ts";
 import { preferencesSaved } from "./stories/preferences-release.ts";
-import { toasterBurst, toasterStories } from "./stories/toaster-load.ts";
+import { toasterBurst, toasterStoriesFirst, toasterStoriesRest } from "./stories/toaster-load.ts";
 import { boardManyCards, boardStories, boardUsual } from "./stories/usual.ts";
 
 /**
@@ -24,7 +24,8 @@ export const kanban = manifest({
     ...boardStories,
     ...commentStories,
     ...toldStories,
-    ...toasterStories,
+    ...toasterStoriesFirst,
+    ...toasterStoriesRest,
     savedBoard,
     preferencesSaved,
     seededStress,

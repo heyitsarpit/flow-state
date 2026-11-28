@@ -317,7 +317,7 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
 
   it("Streams R9, T2: scoped Feed.multiplex isolates Runtimes, defaults linger: 0, delivers per-key emit.to + emit.live({ head }, key), bypasses linger on emit.fail, and fences stale epoch callbacks", async () => {
     const { BoardSocket, BoardSocketLive } =
-      await import("../../fixtures/kanban/streams/board-events.ts");
+      await import("../../fixtures/kanban/streams/board-socket.ts");
 
     class MockWebSocket {
       static readonly OPEN = 1;

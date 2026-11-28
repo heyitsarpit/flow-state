@@ -1,8 +1,10 @@
 import { Story } from "../../../src/host/testing/index.ts";
+import { Cards } from "../domain/cards-server.ts";
+import { kanbanFakes } from "../server/fakes.ts";
 import { runRules } from "../../rules.ts";
 import { Workspace } from "../machines/workspace.ts";
 import { board, kanbanSetup, workspace } from "../app.ts";
-import { Boards, BoardsFake } from "../server/boards.ts";
+import { Boards } from "../server/boards.ts";
 import { CardDetailMachine } from "../machines/card-detail.ts";
 import { Board } from "../machines/board.ts";
 
@@ -10,7 +12,7 @@ import { Board } from "../machines/board.ts";
  * The tracker with a store and no server: every board Story starts here.
  */
 export const kanbanStory = (id: string) =>
-  Story.app(kanbanSetup, { id, fixtures: [BoardsFake], runRules });
+  Story.app(kanbanSetup, { id, fixtures: kanbanFakes, runRules });
 
 /**
  * The roadmap board.
@@ -149,20 +151,41 @@ export const boardChecklistFull = Array.from(
 export const boardMoves = filled("kanban/board-moves")
   .send(
     roadmap,
-    Board.E.MoveCard({ card: "c1", from: "todo", to: "doing", title: "Write the spec" }),
+    Board.E.MoveCard({
+      card: "c1",
+      from: "todo",
+      to: "doing",
+      title: "Write the spec",
+      position: 0,
+    }),
   )
   .checkpoint("moved")
-  .world(Boards.lock({ column: "done" }))
+  .world(Cards.lock({ column: "done" }))
   .send(
     roadmap,
-    Board.E.MoveCard({ card: "c3", from: "doing", to: "done", title: "Fix the build" }),
+    Board.E.MoveCard({
+      card: "c3",
+      from: "doing",
+      to: "done",
+      title: "Fix the build",
+      position: 0,
+    }),
   )
   .checkpoint("refused")
-  .world(Boards.move.hold())
-  .send(roadmap, Board.E.MoveCard({ card: "c2", from: "todo", to: "doing", title: "Pick a name" }))
-  .send(roadmap, Board.E.MoveCard({ card: "c2", from: "todo", to: "later", title: "Pick a name" }))
-  .send(roadmap, Board.E.MoveCard({ card: "c2", from: "todo", to: "doing", title: "Pick a name" }))
-  .world(Boards.move.release())
+  .world(Cards.move.hold())
+  .send(
+    roadmap,
+    Board.E.MoveCard({ card: "c2", from: "todo", to: "doing", title: "Pick a name", position: 0 }),
+  )
+  .send(
+    roadmap,
+    Board.E.MoveCard({ card: "c2", from: "todo", to: "later", title: "Pick a name", position: 0 }),
+  )
+  .send(
+    roadmap,
+    Board.E.MoveCard({ card: "c2", from: "todo", to: "doing", title: "Pick a name", position: 0 }),
+  )
+  .world(Cards.move.release())
   .checkpoint("settled");
 
 /**

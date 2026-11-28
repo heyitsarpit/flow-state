@@ -1,4 +1,6 @@
 import { Effect, Layer } from "effect";
+import { CardsApi } from "../../fixtures/kanban/domain/cards-services.ts";
+import { BoardSocket } from "../../fixtures/kanban/streams/board-socket.ts";
 import { describe, expect, it } from "vite-plus/test";
 import { runtimeSetup } from "../../src/index.ts";
 import { BoardsApi } from "../../fixtures/kanban/services.ts";
@@ -47,9 +49,13 @@ describe("a copy's listener hears its keys (Host R3 and its emit listener inputs
     const { Workspace } = await import("../../fixtures/kanban/machines/workspace.ts");
 
     // A test double of the boards server: no turn here calls it.
-    const services = Layer.succeed(
-      BoardsApi,
-      BoardsApi.of({ move: () => Effect.die("unused"), comment: () => Effect.die("unused") }),
+    const services = Layer.mergeAll(
+      Layer.succeed(
+        BoardsApi,
+        BoardsApi.of({ move: () => Effect.die("unused"), comment: () => Effect.die("unused") }),
+      ),
+      Layer.mock(CardsApi)({}),
+      Layer.mock(BoardSocket)({}),
     );
 
     const runtime = runtimeSetup({ app: kanbanTold, services }).construct();

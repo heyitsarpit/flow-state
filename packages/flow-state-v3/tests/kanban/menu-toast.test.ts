@@ -1,4 +1,6 @@
 import { Effect, Layer, Option } from "effect";
+import { CardsApi } from "../../fixtures/kanban/domain/cards-services.ts";
+import { BoardSocket } from "../../fixtures/kanban/streams/board-socket.ts";
 import { describe, expect, it } from "vite-plus/test";
 import { CardMenu, CardMenuMachine } from "../../fixtures/kanban/machines/card-menu.ts";
 import { Toaster } from "../../fixtures/kanban/machines/toaster.ts";
@@ -24,6 +26,8 @@ const served = () => {
       BoardsApi,
       BoardsApi.of({ move: () => Effect.die("unused"), comment: () => Effect.die("unused") }),
     ),
+    Layer.mock(CardsApi)({}),
+    Layer.mock(BoardSocket)({}),
     Layer.succeed(
       WorkspaceApi,
       WorkspaceApi.of({

@@ -4,7 +4,7 @@ import { Workspace } from "./workspace.ts";
 import { Column, Listed } from "./column.ts";
 import { FilterBar } from "./filter-bar.ts";
 import { Presence } from "./presence.ts";
-import { moveCard } from "../operations/writes.ts";
+import { KanbanCards } from "../domain/cards-domain.ts";
 
 /**
  * A board, named by its id: its columns in order and who else has it open; the member working on
@@ -45,11 +45,19 @@ export const Board = definition({
     Seen: { member: Schema.String },
     ShowTable: {},
     ShowBoard: {},
-    MoveCard: { card: Schema.String, from: Schema.String, to: Schema.String, title: Schema.String },
+    MoveCard: {
+      card: Schema.String,
+      from: Schema.String,
+      to: Schema.String,
+      title: Schema.String,
+      position: Schema.Number,
+    },
+    RetryMove: { card: Schema.String },
   },
   internalEvents: {
     Moved: { card: Schema.String, column: Schema.String },
     MoveRefused: { column: Schema.String },
+    MoveConflict: { card: Schema.String },
     MoveUnsure: Flow.uncertain({}),
   },
   memory: {
@@ -65,10 +73,15 @@ export const Board = definition({
     notice: Flow.initial(Schema.String, ""),
   },
   operations: ({ E }) => ({
-    moveCard: moveCard.outcomes({
-      success: E.Moved.from((v, { input }) => ({ card: input.card, column: v.column })),
-      failure: { Locked: E.MoveRefused.from((e) => ({ column: e.column })) },
-      unknown: E.MoveUnsure,
+    Cards: KanbanCards.outcomes({
+      moveCard: {
+        success: E.Moved.from((card) => ({ card: card.id, column: card.column })),
+        failure: {
+          Locked: E.MoveRefused.from((e) => ({ column: e.column })),
+          Conflict: E.MoveConflict.from((_, { input }) => ({ card: input.card })),
+        },
+        unknown: E.MoveUnsure,
+      },
     }),
   }),
   traits: { presence: Presence },
@@ -77,10 +90,9 @@ export const Board = definition({
 
 /**
  * The board: columns are added and removed, and "check all" sent, in any view; cards and checklist
- * items reach the columns only in the board view, where a card or item lands in the column or card it
- * names. Switching to the table and back keeps every column as it was. A move goes to the boards
- * service first: the card leaves its column and joins the other once the move is confirmed, its
- * title with it and its checklist left behind; a refused or unsure move leaves it where it was.
+ * items reach the columns only in the board view. A move goes to the cards domain, which shows the
+ * card in its new column at once; a refused move leaves it where it was, a conflict says it
+ * changed meanwhile, and an unsure move can be tried again.
  */
 export const BoardMachine = machine(Board, ({ S, E, O }) => ({
   default: S.BOARD,
@@ -97,6 +109,11 @@ export const BoardMachine = machine(Board, ({ S, E, O }) => ({
     },
     Seen: { raise: [E.presence.Seen.from(({ event }) => ({ member: event.member }))] },
     CheckAll: { raise: [E.lanes.CheckAll.from(({ event }) => ({ card: event.card }))] },
+    RetryMove: {
+      actions: [
+        O.Cards.moveCard.retry(({ memory, event }) => ({ board: memory.board, card: event.card })),
+      ],
+    },
   },
   states: {
     BOARD: {
@@ -138,10 +155,11 @@ export const BoardMachine = machine(Board, ({ S, E, O }) => ({
             },
           }),
           actions: [
-            O.moveCard.commit(({ memory, event }) => ({
+            O.Cards.moveCard.commit(({ memory, event }) => ({
               board: memory.board,
               card: event.card,
               to: event.to,
+              position: event.position,
             })),
           ],
         },
@@ -165,6 +183,9 @@ export const BoardMachine = machine(Board, ({ S, E, O }) => ({
         },
         MoveRefused: {
           updateMemory: ({ event }) => ({ moving: {}, notice: `${event.column} is locked` }),
+        },
+        MoveConflict: {
+          updateMemory: ({ event }) => ({ moving: {}, notice: `${event.card} changed meanwhile` }),
         },
         MoveUnsure: { updateMemory: () => ({ moving: {}, notice: "not sure the card moved" }) },
       },

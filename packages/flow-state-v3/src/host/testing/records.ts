@@ -1,5 +1,6 @@
 import { Predicate, Result } from "effect";
 import { EntryRecord, PositionRecord, strictly, WorkRecord } from "../../core/record-shape.ts";
+import { EntityEnvelope } from "../../core/entity-record.ts";
 import { entry } from "../../entry.ts";
 
 // The one codec of each record kind the writer emits.
@@ -7,12 +8,13 @@ const CODEC_OF_KIND = {
   "actor/": PositionRecord,
   "work/": WorkRecord,
   "entry/": EntryRecord,
+  "entity/": EntityEnvelope,
 } as const;
 
 /**
  * Whether a saved record's JSON decodes, strictly, by the one Shape codec of its kind that the
  * writer encodes with and the boot decodes with: an actor key's position, a work key's work, an
- * entry key's saved read entry.
+ * entry key's saved read entry, an entity key's saved record.
  *
  * **When to use**
  *

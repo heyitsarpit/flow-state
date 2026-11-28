@@ -1,22 +1,20 @@
-import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { samplesOf, Story } from "../../../src/host/testing/index.ts";
 import { runRules } from "../../rules.ts";
-import { BoardsFake } from "../server/boards.ts";
-import { BoardSocket, boardEvents } from "../streams/board-events.ts";
-import { Board, ColumnCards, cardsBoard, columnOf, kanbanCardsSetup } from "./cards-domain.ts";
-import { Cards, CardsFake } from "./cards-server.ts";
+import { board as cardsBoard, kanbanSetup as kanbanCardsSetup } from "../app.ts";
+import { Board } from "../machines/board.ts";
+import { ColumnCards, columnOf } from "../machines/column-cards.ts";
+import { Cards } from "./cards-server.ts";
+import { fakeCardEvents, kanbanFakes } from "../server/fakes.ts";
 
-/**
- * The deterministic board events the Stories push.
- */
-export const fakeCardEvents = Fake.stream(boardEvents);
-
-const fixtures = [BoardsFake, CardsFake, fakeCardEvents.layer(BoardSocket)];
+const fixtures = kanbanFakes;
 
 const roadmap = cardsBoard("roadmap");
 
 const todo = columnOf("roadmap", "todo");
 
 const doing = columnOf("roadmap", "doing");
+
+const done = columnOf("roadmap", "done");
 
 const moveEvent = (card: string, to: string, position: number) =>
   Board.E.MoveCard({ card, from: "todo", to, title: card, position });
@@ -197,7 +195,7 @@ export const emptyColumn = Story.app(kanbanCardsSetup, {
   fixtures,
   runRules,
 })
-  .ensure(todo)
+  .ensure(done)
   .checkpoint("empty");
 
 /**

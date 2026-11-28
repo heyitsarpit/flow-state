@@ -1,4 +1,5 @@
 import { Layer, Schema } from "effect";
+import { kanbanFakes } from "../server/fakes.ts";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
 import { Fake, Story } from "../../../src/host/testing/index.ts";
 import { runRules } from "../../rules.ts";
@@ -16,7 +17,6 @@ import { Workspace, WorkspaceMachine } from "../machines/workspace.ts";
 import { workspace } from "../app.ts";
 import { BoardsLive } from "../adapters/boards.ts";
 import { Board } from "../machines/board.ts";
-import { BoardsFake } from "../server/boards.ts";
 import { Column, Listed } from "../machines/column.ts";
 import { FilterBar } from "../machines/filter-bar.ts";
 import { filled, roadmap } from "./usual.ts";
@@ -146,7 +146,7 @@ export const savedBoard = filled("kanban/release-saved")
  * added under the renamed slot.
  */
 export const editedOver = (stored: ReadonlyMap<string, string>) =>
-  Story.app(kanbanEditedSetup, { id: "kanban/release-edited", fixtures: [BoardsFake], runRules })
+  Story.app(kanbanEditedSetup, { id: "kanban/release-edited", fixtures: kanbanFakes, runRules })
     .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
     .reload({ reattach: false })
     .ensure(workspace)

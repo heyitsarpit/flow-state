@@ -1,158 +1,25 @@
-import { Context, Duration, Effect, Layer, Result, Schema, Stream } from "effect";
+import { Layer, Schema } from "effect";
+import { CardsLive } from "../domain/cards-adapter.ts";
+import { Cards, CardsFake } from "../domain/cards-server.ts";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
-import {
-  actorRef,
-  app,
-  definition,
-  Feed,
-  Flow,
-  machine,
-  runtimeSetup,
-  stream,
-} from "../../../src/index.ts";
+import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../../src/index.ts";
 import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
 import { runRules } from "../../rules.ts";
 import { Boards, BoardsFake } from "../server/boards.ts";
 import { BoardsLive } from "../adapters/boards.ts";
 import { kanbanApp, workspace } from "../app.ts";
-import { moveCard } from "../operations/writes.ts";
+import { moveCard } from "../domain/cards-domain.ts";
 import { Column, Listed } from "../machines/column.ts";
 import { FilterBar } from "../machines/filter-bar.ts";
 import { Presence } from "../machines/presence.ts";
 import { Workspace } from "../machines/workspace.ts";
-
-/**
- * Key schema identifying a subscribed board on the shared WebSocket hub.
- */
-export const BoardKey = Schema.Struct({ board: Schema.String });
-
-/**
- * Board stream item pushed when another user or server changes a board.
- */
-export const BoardEvent = Schema.Struct({
-  seq: Schema.Number,
-  cardId: Schema.String,
-  column: Schema.String,
-});
-
-const BoardWire = Schema.Union([
-  Schema.Struct({
-    op: Schema.Literal("event"),
-    board: Schema.String,
-    seq: Schema.Number,
-    cardId: Schema.String,
-    column: Schema.String,
-  }),
-  Schema.Struct({ op: Schema.Literal("sub-ack"), board: Schema.String, head: Schema.Number }),
-]);
-
-const BoardControl = Schema.Struct({ op: Schema.Literals(["sub", "unsub"]), board: Schema.String });
-
-/**
- * Shared WebSocket disconnect error.
- */
-export class BoardSocketLost extends Schema.TaggedError<BoardSocketLost>()("BoardSocketLost", {
-  code: Schema.Number,
-}) {}
-
-/**
- * Multiplexed WebSocket service shared across every active board inside one Runtime.
- */
-export class BoardSocket extends Context.Service<
+import {
+  BoardEvent,
+  BoardSocketLost,
   BoardSocket,
-  Feed.MultiplexHub<typeof BoardKey.Type, typeof BoardEvent.Type, BoardSocketLost, number>
->()("flow-state-v3/fixtures/kanban/BoardSocket") {}
-
-const encodeControl = Schema.encodeSync(Schema.fromJsonString(BoardControl));
-const decodeWire = Schema.decodeUnknownResult(Schema.fromJsonString(BoardWire));
-
-/**
- * Per-Runtime scoped `Feed.multiplex` Layer (`linger: 0` default) multiplexing all open boards over one WebSocket.
- */
-export const BoardSocketLive = (wsUrl: string) =>
-  Layer.effect(
-    BoardSocket,
-    Feed.multiplex({
-      key: BoardKey,
-      linger: 0,
-      connect: ({ activeKeys, add, remove, emit, signal }) =>
-        Effect.gen(function* () {
-          const ws = yield* Effect.acquireRelease(
-            Effect.sync(() => new WebSocket(wsUrl)),
-            (sock) =>
-              Effect.sync(() => {
-                sock.onopen = null;
-                sock.onmessage = null;
-                sock.onclose = null;
-                sock.close(1000);
-              }),
-          );
-
-          ws.onopen = () => {
-            if (signal.aborted) return;
-
-            for (const key of activeKeys()) ws.send(encodeControl({ op: "sub", board: key.board }));
-
-            emit.live({ head: 0 });
-          };
-
-          ws.onmessage = (ev) => {
-            if (signal.aborted) return;
-
-            const decoded = decodeWire(String(ev.data));
-
-            if (Result.isFailure(decoded)) return;
-
-            const msg = decoded.success;
-
-            if (msg.op === "sub-ack") emit.live({ head: msg.head }, { board: msg.board });
-            else
-              emit.to(
-                { board: msg.board },
-                { seq: msg.seq, cardId: msg.cardId, column: msg.column },
-              );
-          };
-
-          ws.onclose = (ev) => {
-            if (!signal.aborted) emit.fail(new BoardSocketLost({ code: ev.code }));
-          };
-
-          add((key) => {
-            if (ws.readyState === WebSocket.OPEN)
-              ws.send(encodeControl({ op: "sub", board: key.board }));
-          });
-
-          remove((key) => {
-            if (ws.readyState === WebSocket.OPEN)
-              ws.send(encodeControl({ op: "unsub", board: key.board }));
-          });
-        }),
-    }),
-  );
-
-/**
- * Positioned `"every"` stream of per-board events routed through the shared `BoardSocket` hub.
- */
-export const boardEvents = stream({
-  id: "Kanban/boardEvents",
-  input: { board: Schema.String },
-  output: BoardEvent,
-  key: ["board"],
-  services: [BoardSocket],
-  delivers: "every",
-  position: "seq",
-  subscribe: (input) =>
-    Stream.service(BoardSocket).pipe(Stream.flatMap((hub) => hub.stream({ board: input.board }))),
-  catchUp: (_input, { from }) =>
-    Effect.succeed(
-      Feed.done({ items: [], proof: `catchup:${String(from ?? 0)}`, through: from ?? 0 }),
-    ),
-  reconnect: {
-    while: (e) => e.code !== 4403,
-    schedule: { base: Duration.millis(150), factor: 2, max: Duration.seconds(2), attempts: 2 },
-  },
-  idleTime: Duration.seconds(20),
-});
+  BoardSocketLive,
+  boardEvents,
+} from "./board-socket.ts";
 
 /**
  * Board definition extended with `boardEvents` subscribed only in `BOARD` (never `TABLE`, testing `UnplacedStream`).
@@ -179,7 +46,13 @@ export const BoardWithEvents = definition({
     ShowTable: {},
     ShowBoard: {},
     ToggleAudit: {},
-    MoveCard: { card: Schema.String, from: Schema.String, to: Schema.String, title: Schema.String },
+    MoveCard: {
+      card: Schema.String,
+      from: Schema.String,
+      to: Schema.String,
+      title: Schema.String,
+      position: Schema.Number,
+    },
   },
   internalEvents: {
     Moved: { card: Schema.String, column: Schema.String },
@@ -201,7 +74,10 @@ export const BoardWithEvents = definition({
   operations: ({ E }) => ({
     moveCard: moveCard.outcomes({
       success: E.Moved.from((v, { input }) => ({ card: input.card, column: v.column })),
-      failure: { Locked: E.MoveRefused.from((e) => ({ column: e.column })) },
+      failure: {
+        Locked: E.MoveRefused.from((e) => ({ column: e.column })),
+        Conflict: E.MoveRefused.from((_, { input }) => ({ column: input.to })),
+      },
       unknown: E.MoveUnsure,
     }),
     boardEvents: boardEvents.outcomes({
@@ -276,6 +152,7 @@ export const BoardWithEventsMachine = machine(BoardWithEvents, ({ S, O }) => ({
           board: memory.board,
           card: event.card,
           to: event.to,
+          position: event.position,
         })),
       ],
     },
@@ -329,6 +206,7 @@ export const kanbanEventsSetup = runtimeSetup({
   app: kanbanEventsApp,
   services: Layer.mergeAll(
     BoardsLive("https://boards.example"),
+    CardsLive("https://cards.example"),
     BoardSocketLive("wss://boards.example/ws"),
     layerIndexedDb(),
   ),
@@ -346,7 +224,7 @@ export const fakeBoardEvents = Fake.stream(boardEvents);
  */
 export const boardMultiplexAndMoveStory = Story.app(kanbanEventsSetup, {
   id: "kanban/board-events-multiplex",
-  fixtures: [BoardsFake, fakeBoardEvents.layer(BoardSocket)],
+  fixtures: [BoardsFake, CardsFake, fakeBoardEvents.layer(BoardSocket)],
   runRules,
 })
   .ensure(eventsBoard("roadmap"))
@@ -355,7 +233,13 @@ export const boardMultiplexAndMoveStory = Story.app(kanbanEventsSetup, {
   .world(fakeBoardEvents.live({ board: "bugs" }, { proof: "ok" }))
   .send(
     eventsBoard("roadmap"),
-    BoardWithEvents.E.MoveCard({ card: "c1", from: "todo", to: "doing", title: "Spec" }),
+    BoardWithEvents.E.MoveCard({
+      card: "c1",
+      from: "todo",
+      to: "doing",
+      title: "Spec",
+      position: 0,
+    }),
   )
   .world(fakeBoardEvents.emit({ board: "roadmap" }, { seq: 1, cardId: "c2", column: "done" }))
   .world(fakeBoardEvents.emit({ board: "bugs" }, { seq: 1, cardId: "b1", column: "triage" }));
@@ -365,7 +249,7 @@ export const boardMultiplexAndMoveStory = Story.app(kanbanEventsSetup, {
  */
 export const boardUnplacedInTableStory = Story.app(kanbanEventsSetup, {
   id: "kanban/board-unplaced-table",
-  fixtures: [BoardsFake, fakeBoardEvents.layer(BoardSocket)],
+  fixtures: [BoardsFake, CardsFake, fakeBoardEvents.layer(BoardSocket)],
   runRules,
 })
   .ensure(eventsBoard("roadmap"))
@@ -380,7 +264,7 @@ export const boardUnplacedInTableStory = Story.app(kanbanEventsSetup, {
  */
 export const boardDuplicateSessionStory = Story.app(kanbanEventsSetup, {
   id: "kanban/board-duplicate-session",
-  fixtures: [BoardsFake, fakeBoardEvents.layer(BoardSocket)],
+  fixtures: [BoardsFake, CardsFake, fakeBoardEvents.layer(BoardSocket)],
   runRules,
 })
   .ensure(eventsBoard("roadmap"))
@@ -397,6 +281,7 @@ export const moveLockedCardEvent = BoardWithEvents.E.MoveCard({
   from: "todo",
   to: "done",
   title: "Spec",
+  position: 0,
 });
 
 /**
@@ -411,17 +296,17 @@ export const kanbanEventsSamples = samplesOf({
   id: "kanban-board-events",
   story: Story.app(kanbanEventsSetup, {
     id: "kanban-board-events/samples",
-    fixtures: [BoardsFake, fakeBoardEvents.layer(BoardSocket)],
+    fixtures: [BoardsFake, CardsFake, fakeBoardEvents.layer(BoardSocket)],
     runRules,
   }),
   names: {
     setup: "kanbanEventsSetup",
-    fixtures: ["BoardsFake", "fakeBoardEvents.layer(BoardSocket)"],
+    fixtures: ["BoardsFake", "CardsFake", "fakeBoardEvents.layer(BoardSocket)"],
   },
   actors: { roadmap: eventsBoard("roadmap") },
   servers: { Boards },
   failures: [
-    Boards.lock({ column: "done" }),
+    Cards.lock({ column: "done" }),
     fakeBoardEvents.down({ board: "roadmap" }, "ws-drop"),
     fakeBoardEvents.fail({ board: "roadmap" }, new BoardSocketLost({ code: 1006 })),
   ],

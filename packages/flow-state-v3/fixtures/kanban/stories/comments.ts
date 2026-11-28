@@ -1,15 +1,16 @@
 import { Story } from "../../../src/host/testing/index.ts";
+import { kanbanFakes } from "../server/fakes.ts";
 import { runRules } from "../../rules.ts";
 import { board, firstCard, kanbanSetup, workspace } from "../app.ts";
 import { CardDetail } from "../machines/card-detail.ts";
 import { Workspace } from "../machines/workspace.ts";
-import { Boards, BoardsFake } from "../server/boards.ts";
+import { Boards } from "../server/boards.ts";
 
 /**
  * Ada signed in with the first card's panel open on the roadmap.
  */
 export const commenting = (id: string) =>
-  Story.app(kanbanSetup, { id, fixtures: [BoardsFake], runRules })
+  Story.app(kanbanSetup, { id, fixtures: kanbanFakes, runRules })
     .ensure(workspace)
     .send(workspace, Workspace.E.SignIn({ member: "ada" }))
     .ensure(board("roadmap"))

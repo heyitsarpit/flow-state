@@ -53,7 +53,7 @@ describe("passive reads and evidence (EntityStore R13, I18, T11, T12)", () => {
   it("EntityStore R13: Entity.get reads exactly the picked fields with their status, missing fields marked missing, undefined for an absent record, and changes nothing", async () => {
     const { cardMoveConfirmed } = await import("../../fixtures/kanban/domain/cards-stories.ts");
     const { Card } = await import("../../fixtures/kanban/domain/card.ts");
-    const { columnOf } = await import("../../fixtures/kanban/domain/cards-domain.ts");
+    const { columnOf } = await import("../../fixtures/kanban/machines/column-cards.ts");
 
     const run = await cardMoveConfirmed.run();
     const snapshot = run.checkpoints.predicted.read(columnOf("roadmap", "todo"));
@@ -79,7 +79,8 @@ describe("passive reads and evidence (EntityStore R13, I18, T11, T12)", () => {
   it("EntityStore R13 (Domain.entry.get): an answer reads as the lane plus stale and its ordered pages, undefined with no active answer", async () => {
     const { cardPagesRepaired } = await import("../../fixtures/kanban/domain/cards-stories.ts");
 
-    const { KanbanCards, columnOf } = await import("../../fixtures/kanban/domain/cards-domain.ts");
+    const { KanbanCards } = await import("../../fixtures/kanban/domain/cards-domain.ts");
+    const { columnOf } = await import("../../fixtures/kanban/machines/column-cards.ts");
 
     const run = await cardPagesRepaired.run();
     const snapshot = run.checkpoints["two-pages"].read(columnOf("roadmap", "todo"));
@@ -90,11 +91,12 @@ describe("passive reads and evidence (EntityStore R13, I18, T11, T12)", () => {
 
     const answer = KanbanCards.cards.get(snapshot, { board: "roadmap", column: "todo" });
 
-    // `cardOrder` is position then id, and the seed gives card i position i.
+    // `cardOrder` is position then id: the seed gives card i position i, beside the roadmap's own
+    // cards the server holds (c1 at 0, c2 at 1).
     expect(answer?.pages.flatMap((p) => p.map((c) => c.id)).slice(0, 3)).toEqual([
+      "c1",
       "roadmap-todo-0",
-      "roadmap-todo-1",
-      "roadmap-todo-2",
+      "c2",
     ]);
     expect(
       KanbanCards.cards.get(snapshot, { board: "roadmap", column: "nowhere" }),
@@ -104,7 +106,7 @@ describe("passive reads and evidence (EntityStore R13, I18, T11, T12)", () => {
   it("EntityStore I18: across a move of one card the other cards keep exactly the same view objects", async () => {
     const { thousandCards } = await import("../../fixtures/kanban/domain/cards-stories.ts");
     const { Card } = await import("../../fixtures/kanban/domain/card.ts");
-    const { columnOf } = await import("../../fixtures/kanban/domain/cards-domain.ts");
+    const { columnOf } = await import("../../fixtures/kanban/machines/column-cards.ts");
 
     const run = await thousandCards.run();
     const before = run.checkpoints.burst.read(columnOf("roadmap", "todo"));

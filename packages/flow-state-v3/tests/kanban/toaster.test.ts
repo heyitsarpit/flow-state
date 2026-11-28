@@ -2,7 +2,11 @@ import { Predicate } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { toaster } from "../../fixtures/kanban/ui-app.ts";
 import { Workspaces } from "../../fixtures/kanban/server/workspace.ts";
-import { BURST, toasterStories } from "../../fixtures/kanban/stories/toaster-load.ts";
+import {
+  BURST,
+  toasterStoriesFirst,
+  toasterStoriesRest,
+} from "../../fixtures/kanban/stories/toaster-load.ts";
 import { type Cut, evidenceOf, type StoryRun, turnsOf } from "../../src/host/testing/index.ts";
 import { Preferences } from "../../fixtures/kanban/machines/preferences.ts";
 import { Toaster } from "../../fixtures/kanban/machines/toaster.ts";
@@ -18,7 +22,7 @@ import { timersOf } from "../timers.ts";
 // decisions (restartOn selects a toast's title and kind; keys leave out loading toasts; a shared
 // toaster's visible count is context), and the toast scenarios the catalog maps.
 
-const S = toasterStories;
+const S = { ...toasterStoriesFirst, ...toasterStoriesRest };
 
 // A cut without the toaster fails the test.
 const memoryAt = (cut: Cut) => {

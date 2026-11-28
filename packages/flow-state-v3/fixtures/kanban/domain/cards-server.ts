@@ -39,7 +39,37 @@ const PAGE = 50;
  */
 export const Cards = Fake.server("Cards", {
   truth: CardsTruth,
-  initial: { cards: {}, seq: 0, locked: [] },
+  // The roadmap's own cards, as the server holds them before any Story seeds more.
+  initial: {
+    cards: {
+      c1: {
+        id: "c1",
+        board: "roadmap",
+        column: "todo",
+        title: "Write the spec",
+        position: 0,
+        revision: 1,
+      },
+      c2: {
+        id: "c2",
+        board: "roadmap",
+        column: "todo",
+        title: "Pick a name",
+        position: 1,
+        revision: 2,
+      },
+      c3: {
+        id: "c3",
+        board: "roadmap",
+        column: "doing",
+        title: "Fix the build",
+        position: 0,
+        revision: 3,
+      },
+    },
+    seq: 0,
+    locked: [],
+  },
   endpoints: {
     list: Fake.call({
       request: PageAt.fields,

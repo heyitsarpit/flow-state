@@ -1,4 +1,5 @@
 import { samplesOf } from "../../../src/host/testing/index.ts";
+import { Cards } from "../domain/cards-server.ts";
 import { workspace } from "../app.ts";
 import { Board } from "../machines/board.ts";
 import { Boards } from "../server/boards.ts";
@@ -18,10 +19,13 @@ import { plain, toasterStory } from "./toaster.ts";
 export const boardSamples = samplesOf({
   id: "kanban-board",
   story: kanbanStory("kanban-board/samples"),
-  names: { setup: "kanbanSetup", fixtures: ["BoardsFake"] },
+  names: {
+    setup: "kanbanSetup",
+    fixtures: ["BoardsFake", "CardsFake", "fakeCardEvents.layer(BoardSocket)"],
+  },
   actors: { workspace, roadmap },
-  servers: { Boards },
-  failures: [Boards.lock({ column: "done" })],
+  servers: { Boards, Cards },
+  failures: [Cards.lock({ column: "done" })],
   landedFailures: [],
   values: {},
   controls: [],
@@ -41,7 +45,10 @@ export const boardSamples = samplesOf({
       .send(roadmap, Board.E.ShowTable())
       .send(roadmap, Board.E.ShowBoard())
       .send(roadmap, Board.E.Filter({ text: "" }))
-      .send(roadmap, Board.E.MoveCard({ card: "c1", from: "todo", to: "done", title: "Spec" })),
+      .send(
+        roadmap,
+        Board.E.MoveCard({ card: "c1", from: "todo", to: "done", title: "Spec", position: 0 }),
+      ),
 });
 
 /**
@@ -54,7 +61,10 @@ export const boardSamples = samplesOf({
 export const toasterSamples = samplesOf({
   id: "kanban-toaster",
   story: toasterStory("kanban-toaster/samples"),
-  names: { setup: "kanbanUiSetup", fixtures: ["BoardsFake", "WorkspaceFake"] },
+  names: {
+    setup: "kanbanUiSetup",
+    fixtures: ["BoardsFake", "CardsFake", "fakeCardEvents.layer(BoardSocket)", "WorkspaceFake"],
+  },
   actors: { preferences, toaster },
   servers: { Workspaces },
   failures: [Workspaces.refuse({ card: "c1", reason: "locked" })],

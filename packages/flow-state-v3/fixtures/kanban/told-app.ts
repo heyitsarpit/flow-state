@@ -1,4 +1,6 @@
 import { Layer } from "effect";
+import { CardsLive } from "./domain/cards-adapter.ts";
+import { BoardSocketLive } from "./streams/board-socket.ts";
 import { layerIndexedDb } from "../../src/host/persistence.ts";
 import { actorRef, app, runtimeSetup } from "../../src/index.ts";
 import { BoardsLive } from "./adapters/boards.ts";
@@ -31,7 +33,12 @@ export const kanbanTold = app({
  */
 export const kanbanToldSetup = runtimeSetup({
   app: kanbanTold,
-  services: Layer.merge(BoardsLive("https://boards.example"), layerIndexedDb()),
+  services: Layer.mergeAll(
+    BoardsLive("https://boards.example"),
+    CardsLive("https://cards.example"),
+    BoardSocketLive("wss://boards.example/ws"),
+    layerIndexedDb(),
+  ),
   scope: "kanban",
   persistence: { captureMs: 0 },
 });

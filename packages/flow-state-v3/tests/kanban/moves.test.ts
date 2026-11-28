@@ -41,11 +41,11 @@ describe("moves (Operations O1 to O3; Changes R15)", () => {
 
   it("Operations O2, `latest`: of three quick moves of one card, the first and the last are sent and the card lands in the last's column", async () => {
     const run = await playedFragments((await stories()).boardMoves);
-    const { Boards } = await import("../../fixtures/kanban/server/boards.ts");
+    const { Cards } = await import("../../fixtures/kanban/domain/cards-server.ts");
 
     expect(
       run.checkpoints.settled
-        .read(Boards.move)
+        .read(Cards.move)
         .filter((c) => c.input.card === "c2")
         .map((c) => c.input.to),
     ).toEqual(["doing", "doing"]);

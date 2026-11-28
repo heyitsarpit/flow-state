@@ -1,7 +1,7 @@
 import { Story } from "../../../src/host/testing/index.ts";
+import { kanbanFakes } from "../server/fakes.ts";
 import { runRules } from "../../rules.ts";
 import { Workspace } from "../machines/workspace.ts";
-import { BoardsFake } from "../server/boards.ts";
 import { kanbanToldSetup, roadmap, workspace } from "../told-app.ts";
 import { Board } from "../machines/board.ts";
 
@@ -10,7 +10,7 @@ import { Board } from "../machines/board.ts";
  * second card's one item sharing the first item's id.
  */
 export const toldFilled = (id: string) =>
-  Story.app(kanbanToldSetup, { id, fixtures: [BoardsFake], runRules })
+  Story.app(kanbanToldSetup, { id, fixtures: kanbanFakes, runRules })
     .ensure(workspace)
     .send(workspace, Workspace.E.SignIn({ member: "ada" }))
     .ensure(roadmap)

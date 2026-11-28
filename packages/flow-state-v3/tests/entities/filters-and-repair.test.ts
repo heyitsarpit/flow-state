@@ -349,13 +349,13 @@ describe("one answer's repair chain (EntityStore RepairChainTable)", () => {
     const { Story } = await import("../../src/host/testing/index.ts");
     const { runRules } = await import("../../fixtures/rules.ts");
 
-    const { kanbanCardsSetup, columnOf, ColumnCards } =
-      await import("../../fixtures/kanban/domain/cards-domain.ts");
+    const { kanbanSetup: kanbanCardsSetup } = await import("../../fixtures/kanban/app.ts");
 
-    const { Cards, CardsFake } = await import("../../fixtures/kanban/domain/cards-server.ts");
-    const { fakeCardEvents } = await import("../../fixtures/kanban/domain/cards-stories.ts");
-    const { BoardsFake } = await import("../../fixtures/kanban/server/boards.ts");
-    const { BoardSocket } = await import("../../fixtures/kanban/streams/board-events.ts");
+    const { columnOf, ColumnCards } =
+      await import("../../fixtures/kanban/machines/column-cards.ts");
+
+    const { Cards } = await import("../../fixtures/kanban/domain/cards-server.ts");
+    const { fakeCardEvents, kanbanFakes } = await import("../../fixtures/kanban/server/fakes.ts");
 
     const todo = columnOf("roadmap", "todo");
 
@@ -364,7 +364,7 @@ describe("one answer's repair chain (EntityStore RepairChainTable)", () => {
       fakeCardEvents,
       story: Story.app(kanbanCardsSetup, {
         id,
-        fixtures: [BoardsFake, CardsFake, fakeCardEvents.layer(BoardSocket)],
+        fixtures: kanbanFakes,
         runRules,
       })
         .world(Cards.seed({ board: "roadmap", column: "todo", count: 120 }))

@@ -193,9 +193,9 @@ export const toasterFull = Array.from({ length: 50 }, (_, n) => n)
   .checkpoint("all closed");
 
 /**
- * Every Story of the toaster, by name.
+ * The first half of the toaster's Stories, by name.
  */
-export const toasterStories = {
+export const toasterStoriesFirst = {
   toasterUsual: usual.toasterUsual,
   toasterQueue: usual.toasterQueue,
   toasterPreferences: usual.toasterPreferences,
@@ -209,6 +209,13 @@ export const toasterStories = {
   toasterPressGone: usual.toasterPressGone,
   toasterSwiped: usual.toasterSwiped,
   toasterFocus: usual.toasterFocus,
+};
+
+/**
+ * The rest of the toaster's Stories, by name; split so neither object's type grows past what the
+ * compiler serializes.
+ */
+export const toasterStoriesRest = {
   toasterArrivesHidden,
   toasterEdges,
   toasterUndoLate: usual.toasterUndoLate,
