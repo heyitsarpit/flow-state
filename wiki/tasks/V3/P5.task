@@ -1363,6 +1363,9 @@ tasks
             unversioned delta or mapper throw is dropped with `UserClosure`; lane `hasMore`; `Entity.pick`,
             `.one(Entity, at?)`, `.list(Entity, at)`; `InputDecodeFailed` and `ModuleDisabled`; a test asserting C1
             never predicts membership.
+            - Claims named by @proposal.plan-delivery-audit-2 (item 7): `clear` is refused on a domain-fed read (a check
+              reason and a `.test-d.ts` pin); writes allow `invalidate` only. Each holds, or is moved out with a
+              recorded reason.
         comment     2026-11-28T12:43:22Z
             [decided: user 2026-11-28] T171 also owns the entity rows of @task.V3.T115's merge table (transfer of
             confirmed entity data, pages, hasMore and staleness; version merge, contested-field and
@@ -1393,6 +1396,10 @@ tasks
               (Machines:662; Operations:57-306).
             - `contract.get(snapshot, input)` passive read, or a recorded reason to drop it (Operations:432-434).
             - Correctness and Types items per the Epic: fixture use, Stories of the wrong ending, two-sided type pins.
+            - Claims named by @proposal.plan-delivery-audit-2 (items 9, 13, 16): definition `handler(path, h)` and
+              `guard(path?, g)`; `key` and `item` refused as memory names in a trait placed with `.each`
+              (`ReservedField`); a declined `S.X` element reads `{ code: "NotInState", context: { state } }`, pinned by
+              a test. Each holds, or is moved out with a recorded reason.
 
     T173
         title       Runtime and boot guards
@@ -1410,6 +1417,8 @@ tasks
             - Boot reports `HoldWithoutRecord` and lists `OldVersionActor` (Persistence:246, 262).
             - `TurnStorm` evidence, the `AsksForever` check and the `EndedWithWork` warning (Runtime:161, 233-235).
             - Correctness items per the Epic: fixture use and a Story of the wrong ending per guard.
+            - Claims named by @proposal.plan-delivery-audit-2 (row 14): codes `RestoreMissingInput` and
+              `ReservedReason`. Each holds, or is moved out with a recorded reason.
 
     T174
         title       Check and diagnostic code triage
@@ -1425,3 +1434,10 @@ tasks
             - Each of the about 20 check reasons (row 34) and about 15 run and Story codes (row 35) is built with a
               must-flag and must-not-flag case, or listed for the user as prune or defer with a reason.
             - `check --watch` and `defineConfig({ tsconfig })` are built or recorded as deferred (row 33).
+            - Claims named by @proposal.plan-delivery-audit-2 (items 8, 15, routing gap): a test compares `CATALOG` with
+              the Plan's closed code list both ways; the `Interruption` code or a Plan amendment calling it a class; the
+              words `HostTimeWait`, `PropertyDefect`, `InvalidArtifactOperand`, `UnknownSelector`,
+              `ScheduleLeadsToWrite`, `UnusedOperation`, `FeedUnhandled`, `SharedFills`, `FillsNotPerKey`,
+              `PredictionNotRetained`, `UnresolvedHold`, `DuplicateListen`, `InputFieldForm`, `UnboundedBridge`,
+              `ActorAbsent`, `AlreadyEntered`, `NotEntered`, `NothingHeld`, `NoConnection` are each built or listed for
+              the user. Each holds, or is moved out with a recorded reason.

@@ -73,6 +73,9 @@ tasks
               built 4.1.4 and the React peer range is decided. Each holds, or is moved out with a recorded reason.
             - Claims named by @proposal.plan-delivery-audit (owned items): the root `asc` and `desc` exports and the
               `./server` route (with `ServerOnlyImport`) hold, or are moved out with a recorded reason.
+            - Claims named by @proposal.plan-delivery-audit-2 (items 5, 18): a lint case or packed-consumer test keeps
+              inspection out of the root, react and persistence bundles; `ServerOnlyImport` in `CATALOG` with its Defect
+              class pinned. Each holds, or is moved out with a recorded reason.
     T39
         title       Release as far as the user asks
         status      draft
