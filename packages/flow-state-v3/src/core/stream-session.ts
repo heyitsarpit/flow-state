@@ -252,6 +252,7 @@ export const makeStreamSessions = (tx: Tx, bookmarks: StreamBookmarks, releases:
         restoredRetryUsed: false,
         drop: Option.none(),
         failure: Option.none(),
+        flags: [],
         latestValue: Option.none(),
         currentValue: Option.none(),
       },

@@ -215,10 +215,8 @@ const evidenceText = (evidence: Evidence) =>
       `send ${event} to ${actorKey(actor)}${Option.match(sender, { onNone: () => "", onSome: (from) => ` from ${actorKey(from)}` })} dropped: SendTargetAbsent ${reason}`,
     Denied: ({ actor, event, reasons }) =>
       `denied ${event} at ${actorKey(actor)}${listText("reasons", reasons)}`,
-    Paused: ({ actor, schedule, key, reasons, left }) =>
-      `paused ${schedule}${keyText(key)} at ${actorKey(actor)} with ${String(left)} ms left${listText("reasons", reasons)}`,
-    Resumed: ({ actor, schedule, key, dueAt }) =>
-      `resumed ${schedule}${keyText(key)} at ${actorKey(actor)} due ${String(dueAt)}`,
+    Schedule: ({ actor, schedule, address, action, key, reasons, dueAt, left }) =>
+      `schedule ${schedule}${keyText(key)}${address === "" ? "" : ` of ${address}`} ${action} at ${actorKey(actor)}${Option.match(dueAt, { onNone: () => "", onSome: (at) => ` due ${String(at)}` })}${Option.match(left, { onNone: () => "", onSome: (ms) => ` with ${String(ms)} ms left` })}${listText("reasons", reasons)}`,
     Lane: ({ kind, operation, attempt }) => `lane ${kind} ${operation} ${attemptText(attempt)}`,
     Reported: ({ code, record, reason }) =>
       `reported ${code}${Option.match(record, { onNone: () => "", onSome: (key) => ` ${key}` })}: ${reason}`,

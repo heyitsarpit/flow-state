@@ -1,3 +1,4 @@
+import type { ScheduleAction } from "./evidence.ts";
 import { Brand, Data, Option, Result } from "effect";
 import type { Schedule, Values } from "./compiled.ts";
 import type { Step } from "./schedule-plan.ts";
@@ -83,17 +84,16 @@ export type Occasion = Data.TaggedEnum<{
 export const Occasion = Data.taggedEnum<Occasion>();
 
 /**
- * A pause or resume the decision records.
+ * A timer change the decision records: an arm, a restart, a disarm, a pause or a resume, with the
+ * timer's key, its reasons, when it is due and the time a pause left.
  */
-export type Seen = Data.TaggedEnum<{
-  Paused: { key: Option.Option<Values>; reasons: ReadonlyArray<string>; left: number };
-  Resumed: { key: Option.Option<Values>; dueAt: number };
-}>;
-
-/**
- * Constructors and matchers for {@link Seen}.
- */
-export const Seen = Data.taggedEnum<Seen>();
+export type Seen = {
+  readonly action: Exclude<ScheduleAction, "fire">;
+  readonly key: Option.Option<Values>;
+  readonly reasons: ReadonlyArray<string>;
+  readonly dueAt: Option.Option<number>;
+  readonly left: Option.Option<number>;
+};
 
 /**
  * What a schedule's functions read after the occasion, each failing with the slot that threw: its
@@ -396,7 +396,14 @@ const timed = (
 
       const left = Math.max(dueAt - pass.env.now, 0);
 
-      if (!silent) pass.seen.push(Seen.Paused({ key: shown, reasons, left }));
+      if (!silent)
+        pass.seen.push({
+          action: "pause",
+          key: shown,
+          reasons,
+          dueAt: Option.none(),
+          left: Option.some(left),
+        });
 
       return Arming.Armed({ run: { ...run, timing: Timing.Held({ left }) } });
     },
@@ -405,11 +412,47 @@ const timed = (
 
       const dueAt = pass.env.now + left;
 
-      if (!silent) pass.seen.push(Seen.Resumed({ key: shown, dueAt }));
+      if (!silent)
+        pass.seen.push({
+          action: "resume",
+          key: shown,
+          reasons,
+          dueAt: Option.some(dueAt),
+          left: Option.none(),
+        });
 
       return Arming.Armed({ run: { ...run, timing: Timing.Due({ dueAt }) } });
     },
   });
+};
+
+// The arm, restart or disarm a decision made of a timer: a start that armed it while it ran
+// (and not by its own firing) restarts it; a disarm of a running timer disarms it.
+const changed = (
+  pass: Pass,
+  timer: Tracked,
+  arming: Arming,
+  cause: { readonly mine: boolean; readonly armedNow: boolean },
+) => {
+  const running = Arming.$is("Armed")(timer.arming);
+  const key = Option.map(timer.key, (k) => k.value);
+  const noted = { key, reasons: valueOf(timer.reasons), left: Option.none<number>() };
+
+  if (cause.armedNow && Arming.$is("Armed")(arming))
+    pass.seen.push({
+      ...noted,
+      action: running && !cause.mine ? "restart" : "arm",
+      dueAt: Timing.$match(arming.run.timing, {
+        Due: ({ dueAt }) => Option.some(dueAt),
+        Held: () => Option.none<number>(),
+      }),
+    });
+  else if (
+    running &&
+    Arming.$is("Idle")(arming) &&
+    Option.exists(turnOf(pass.occasion), (t) => t.disarmed)
+  )
+    pass.seen.push({ ...noted, action: "disarm", dueAt: Option.none() });
 };
 
 // One timer through tables Selection, Arming, Firing, Reasons and Timing; the same timer when no
@@ -418,6 +461,8 @@ const decideTimer = (pass: Pass, timer: Tracked, isNew: boolean) => {
   const mine = isMine(pass, timer);
   const { selection, restart } = selected(pass, timer);
   const { arming, armedNow } = armed(pass, timer, { restart, isNew });
+
+  if (!Occasion.$is("Wake")(pass.occasion)) changed(pass, timer, arming, { mine, armedNow });
   const firing = fired(pass, timer, mine, armedNow);
   const reasons = reasoned(pass, timer);
   const timing = timed(pass, timer.key, arming, valueOf(reasons));

@@ -144,6 +144,7 @@ export const recordedBefore = (story: Scripted<string>, steps: ReadonlyArray<Ste
           seed: Option.none(),
           lenient: true,
           images: false,
+          digestKey: new Uint8Array(32),
         }).run,
     ),
     {

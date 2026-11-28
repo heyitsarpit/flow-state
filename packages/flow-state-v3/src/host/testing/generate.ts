@@ -1,3 +1,4 @@
+import { processKey } from "../redact.ts";
 import type { AnyDefinition } from "../../definition.ts";
 // @effect-diagnostics unstableApiUsage:off -- generation and shrinking are Effect's Arbitrary, which Effect marks unstable; chosen over a generator of our own.
 import {
@@ -992,6 +993,7 @@ export const runSource = (samples: Samples, id: string, source: Source, images =
   const drawn = runFrom(samples.story[SubjectId], id, source, {
     seed: Option.none(),
     lenient: true,
+    digestKey: processKey,
     images,
   });
 

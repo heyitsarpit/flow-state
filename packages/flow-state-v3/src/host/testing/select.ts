@@ -22,16 +22,14 @@ export type Recorded<Ds extends AnyDefinition = AnyDefinition> = {
 type ScheduleKeyOf<Dc> = [KeyOfDecl<Dc>] extends [undefined] ? never : KeyOfDecl<Dc>;
 
 type ScheduleEntriesOf<Sch> = {
-  readonly [N in keyof Sch & string]:
-    | (Omit<EvidenceOf<"Paused">, "schedule" | "reasons" | "key"> & {
-        readonly schedule: N;
-        readonly key: Option.Option<ScheduleKeyOf<Sch[N]>>;
-        readonly reasons: ReadonlyArray<ReasonOfDecl<Sch[N]>>;
-      })
-    | (Omit<EvidenceOf<"Resumed">, "schedule" | "key"> & {
-        readonly schedule: N;
-        readonly key: Option.Option<ScheduleKeyOf<Sch[N]>>;
-      });
+  readonly [N in keyof Sch & string]: Omit<
+    EvidenceOf<"Schedule">,
+    "schedule" | "reasons" | "key"
+  > & {
+    readonly schedule: N;
+    readonly key: Option.Option<ScheduleKeyOf<Sch[N]>>;
+    readonly reasons: ReadonlyArray<ReasonOfDecl<Sch[N]>>;
+  };
 }[keyof Sch & string];
 
 type SlotSchedulesOf<S, Depth extends ReadonlyArray<0>> = Depth extends readonly [
@@ -54,9 +52,8 @@ type SlotSchedulesOf<S, Depth extends ReadonlyArray<0>> = Depth extends readonly
     }[keyof S & string]
   : never;
 
-// A schedule's Paused or Resumed record of one definition and its placed slots: its schedule a
-// declared name, its key that schedule's declared key, and a Paused record's reasons that
-// schedule's declared reasons.
+// A schedule's record of one definition and its placed slots: its schedule a declared name, its
+// key that schedule's declared key, and its reasons that schedule's declared reasons.
 type ScheduleRecordsOf<D extends AnyDefinition> =
   | ScheduleEntriesOf<Parts<D>["Schedules"]>
   | SlotSchedulesOf<SlotsOf<Parts<D>["Tree"], Parts<D>["Traits"]>, [0, 0, 0]>;
@@ -152,7 +149,7 @@ type MintedRecordsOf<D extends AnyDefinition> = MintedFrom<D, AllWritePairs<D>>;
 type NarrowedEvidenceOf<D extends AnyDefinition> =
   | Exclude<
       Evidence,
-      { readonly _tag: "Paused" | "Resumed" | "Published" | "Emitted" | "PropsChanged" | "Minted" }
+      { readonly _tag: "Schedule" | "Published" | "Emitted" | "PropsChanged" | "Minted" }
     >
   | PublishedOf<D>
   | EmittedRecordsOf<D>
@@ -161,7 +158,7 @@ type NarrowedEvidenceOf<D extends AnyDefinition> =
   | ScheduleRecordsOf<D>;
 
 /**
- * Every evidence record of a run of the definitions `Ds`: a schedule's Paused and Resumed records,
+ * Every evidence record of a run of the definitions `Ds`: a schedule's records,
  * plus Published, Emitted, PropsChanged and Minted typed by each definition's declaration, the
  * rest as the Runtime records them.
  */
@@ -310,8 +307,7 @@ const NAMES_EVENT = {
   InvalidKey: false,
   SendTargetAbsent: true,
   Denied: true,
-  Paused: false,
-  Resumed: false,
+  Schedule: false,
   Lane: false,
   Issue: false,
   Incarnated: false,

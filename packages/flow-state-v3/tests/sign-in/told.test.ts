@@ -1,7 +1,7 @@
 import { Data, Effect, Layer, Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { Evidence } from "../../src/host/internals.ts";
-import { attachInspector, type EvidenceOf } from "../../src/host/inspect.ts";
+import { Evidence, onEvidence } from "../../src/host/internals.ts";
+import type { EvidenceOf } from "../../src/host/inspect.ts";
 import type { Scripted } from "../../src/host/testing/index.ts";
 import { type FlowError, runtimeSetup } from "../../src/index.ts";
 import { DEVICES, toldStories } from "../../fixtures/sign-in/stories/told.ts";
@@ -170,7 +170,7 @@ describe("a listener reads the screen state of its turn's publication (Host R3, 
     let disposal: Effect.Effect<void, FlowError> = Effect.void;
 
     session.onEmit({ SignedOut: ({ why }) => void heard.push(why) });
-    attachInspector(runtime, (e) => {
+    onEvidence(runtime, (e) => {
       if (Evidence.$is("Emitted")(e)) recorded.push(e.name);
 
       if (Evidence.$is("Turn")(e) && e.actor.machine === AuthSession.id)

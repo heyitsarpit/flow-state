@@ -1,6 +1,6 @@
 import { Effect, Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { attachInspector } from "../../src/host/inspect.ts";
+import { onEvidence } from "../../src/host/internals.ts";
 import { runtimeSetup } from "../../src/index.ts";
 import { AppCommands } from "../../fixtures/command-palette/adapters/commands.ts";
 import { menuCheckStory } from "../../fixtures/command-palette/stories/menu-check.ts";
@@ -187,7 +187,7 @@ describe("listeners (Host R3, I4; Runtime O3)", () => {
     const calls: Array<unknown> = [];
     const evidence: Array<Evidence> = [];
 
-    attachInspector(broken, (e) => void evidence.push(e));
+    onEvidence(broken, (e) => void evidence.push(e));
     menu.onEmit({ Chose: (payload) => void calls.push(payload) });
     menu.send(Broken.E.Enter());
 

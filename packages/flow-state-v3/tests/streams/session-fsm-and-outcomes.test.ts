@@ -14,7 +14,7 @@ import {
 import { TestClock } from "effect/testing";
 import { describe, expect, it } from "vite-plus/test";
 import { runRules } from "../../fixtures/rules.ts";
-import { attachInspector } from "../../src/host/inspect.ts";
+import { onEvidence } from "../../src/host/internals.ts";
 import { Evidence } from "../../src/host/internals.ts";
 import { layerIndexedDb } from "../../src/host/persistence.ts";
 import { Fake, Story } from "../../src/host/testing/index.ts";
@@ -345,6 +345,7 @@ describe("Streams R3, R6, I1, I2, I6, T1: Connecting -> Live / Repairing / Waiti
         hidden: () => false,
         onHidden: () => () => undefined,
         sessionSeed: "1".padStart(32, "0"),
+        digestKey: new Uint8Array(32),
         freezeValues: true,
         workClock: Option.none(),
         report: () => undefined,
@@ -761,6 +762,7 @@ describe("Streams R7, R8, I3, I4, I8, I9, I10: Silent, Flapping, Closed, Release
         hidden: () => false,
         onHidden: () => () => undefined,
         sessionSeed: "2".padStart(32, "0"),
+        digestKey: new Uint8Array(32),
         freezeValues: true,
         workClock: Option.none(),
         report: () => undefined,
@@ -781,7 +783,7 @@ describe("Streams R7, R8, I3, I4, I8, I9, I10: Silent, Flapping, Closed, Release
 
     const disposalInspects: Array<boolean> = [];
 
-    const inspector = attachInspector(dispRt, (ev) => {
+    const inspector = onEvidence(dispRt, (ev) => {
       if (Evidence.$is("Issue")(ev) && ev.code === "ReleaseOverdue") disposalInspects.push(true);
     });
 

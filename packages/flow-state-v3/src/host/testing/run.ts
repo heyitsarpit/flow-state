@@ -69,7 +69,8 @@ import {
 } from "../host.ts";
 import { Store } from "../store.ts";
 import { StreamHooks, type StreamTestHooks } from "../streams.ts";
-import { attachInspector, inspect, type RuntimeCut } from "../inspect.ts";
+import { inspect, type RuntimeCut } from "../inspect.ts";
+import { processKey } from "../redact.ts";
 import {
   actorIdOf,
   type ActorRef,
@@ -458,6 +459,8 @@ export type Options = {
   readonly seed: Option.Option<number>;
   readonly lenient: boolean;
   readonly images: boolean;
+  // The key the run digests sensitive values with: the project's, else the process's.
+  readonly digestKey: Uint8Array;
 };
 
 /**
@@ -1644,6 +1647,7 @@ export const startRun = <Names extends string>(
         return () => void hiding.delete(listener);
       },
       sessionSeed: seedOf(opening, options.seed),
+      digestKey: options.digestKey,
       freezeValues: true,
       workClock: Option.none(),
       report: (cause) =>
@@ -1673,7 +1677,7 @@ export const startRun = <Names extends string>(
       Option.some(streamFakes.hooks),
     );
 
-    attachInspector(opened.built.runtime, (e) => {
+    internalsOf(opened.built.runtime).attach((e) => {
       if (closingAfterFinish) return;
 
       const instant = opened.now();
@@ -2775,6 +2779,7 @@ export const runUnjudgedOver = <Names extends string>(
   id: string,
   steps: ReadonlyArray<Step>,
   seed: Option.Option<number> = Option.none(),
+  digestKey: Uint8Array = processKey,
 ): StoryRun<Names> => {
   let next = 0;
 
@@ -2782,6 +2787,7 @@ export const runUnjudgedOver = <Names extends string>(
     seed,
     lenient: false,
     images: false,
+    digestKey,
   }).run;
 };
 
@@ -2796,8 +2802,9 @@ export const runOver = <Names extends string>(
   steps: ReadonlyArray<Step>,
   seed: Option.Option<number> = Option.none(),
   sw: RuleSwitch = { expectBroken: [], off: subject.off.ids, allOff: subject.off.all },
+  digestKey: Uint8Array = processKey,
 ): StoryRun<Names> => {
-  const ran = runUnjudgedOver<Names>(subject, id, steps, seed);
+  const ran = runUnjudgedOver<Names>(subject, id, steps, seed, digestKey);
   const verdict = judgeAndRecord(ran, subject.runRules, sw, sw.allOff || subject.off.all);
 
   if (!passedVerdict(verdict)) {
@@ -2823,7 +2830,7 @@ export const runForked = (
   const started = startRun(
     subject,
     id,
-    { seed: Option.none(), lenient: false, images: false },
+    { seed: Option.none(), lenient: false, images: false, digestKey: processKey },
     Option.some({ saved, reload }),
   );
 
@@ -2942,7 +2949,17 @@ export const runEffect = Effect.fn("runEffect")(function* <Names extends string>
   seed: Option.Option<number> = Option.none(),
   sw: RuleSwitch = { expectBroken: [], off: subject.off.ids, allOff: subject.off.all },
 ) {
-  return yield* attempt(() => runOver<Names>(subject, id, steps, seed, sw));
+  const digestKey = yield* StoryDigestKey;
+
+  return yield* attempt(() => runOver<Names>(subject, id, steps, seed, sw, digestKey));
+});
+
+/**
+ * The key a Story run digests sensitive values with: the project's `digestKey`, which the CLI
+ * provides from `flow.config.ts`, else the key drawn once per process.
+ */
+export const StoryDigestKey = Context.Reference<Uint8Array>("flow-state/StoryDigestKey", {
+  defaultValue: () => processKey,
 });
 
 /**

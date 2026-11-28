@@ -47,6 +47,8 @@ export class Host extends Context.Service<
     readonly hidden: () => boolean;
     readonly onHidden: (listener: (why: Hiding) => void) => () => void;
     readonly sessionSeed: string;
+    // The key the Runtime's inspector digests sensitive values with: never exported or saved.
+    readonly digestKey: Uint8Array;
     readonly freezeValues: boolean;
     readonly workClock: Option.Option<() => number>;
     // FLOW_STATE_ALLOW_UNKNOWN: a late cleanup or a listener fails with whatever it threw.

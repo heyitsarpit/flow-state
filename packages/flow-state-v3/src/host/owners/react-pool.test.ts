@@ -50,6 +50,7 @@ describe("react-pool ProviderGrace cleanup and ReleaseOverdue reporting (React O
         hidden: () => false,
         onHidden: () => () => undefined,
         sessionSeed: "2".padStart(32, "0"),
+        digestKey: new Uint8Array(32),
         freezeValues: true,
         workClock: Option.none(),
         report: (cause) => {
@@ -155,6 +156,7 @@ describe("react-pool ProviderGrace cleanup and ReleaseOverdue reporting (React O
           hidden: () => false,
           onHidden: () => () => undefined,
           sessionSeed: "4".padStart(32, "0"),
+          digestKey: new Uint8Array(32),
           freezeValues: true,
           workClock: Option.none(),
           report: () => undefined,
@@ -319,6 +321,7 @@ describe("react-pool ProviderGrace cleanup and ReleaseOverdue reporting (React O
           hidden: () => false,
           onHidden: () => () => undefined,
           sessionSeed: "5".padStart(32, "0"),
+          digestKey: new Uint8Array(32),
           freezeValues: true,
           workClock: Option.none(),
           report: () => undefined,

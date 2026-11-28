@@ -37,7 +37,7 @@ import {
   teamForgotten,
 } from "../../fixtures/session/stories/structure.ts";
 import { Team } from "../../fixtures/session/machines/team.ts";
-import { attachInspector } from "../../src/host/inspect.ts";
+import { onEvidence } from "../../src/host/internals.ts";
 import { FlowError } from "../../src/index.ts";
 import { played } from "../rules/played.ts";
 import { compiledOf, Evidence, StepData } from "../../src/host/internals.ts";
@@ -312,7 +312,7 @@ describe("one badge's mailbox (fixtures.md L2; Actors R14)", () => {
     const refused: Array<string> = [];
     let burst = true;
 
-    attachInspector(runtime, (e) => {
+    onEvidence(runtime, (e) => {
       if (!burst || !Evidence.$is("Turn")(e)) return;
       burst = false;
 

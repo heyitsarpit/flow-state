@@ -203,6 +203,7 @@ describe("sink refusals and late attachment (Inspection R9)", () => {
     const runtime = cardShopSetup.construct();
     const buffer = attachInspector(runtime, { capacity: 64 });
     await Effect.runPromise(runtime.ready());
+    fiveTurns(runtime);
     await buffer.drain();
     const records = buffer.snapshot().records;
 
@@ -217,6 +218,7 @@ describe("sink refusals and late attachment (Inspection R9)", () => {
     fiveTurns(runtime);
     await Effect.runPromise(Effect.yieldNow);
     const buffer = attachInspector(runtime, { capacity: 64 });
+    runtime.ensureActor(checkoutCard).send(CardEntry.E.Cleared());
     await buffer.drain();
     const records = buffer.snapshot().records;
     const [missed, snapshot, next] = records;

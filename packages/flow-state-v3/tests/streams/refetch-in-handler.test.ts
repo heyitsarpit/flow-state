@@ -111,6 +111,7 @@ const run = (head: boolean) => {
       hidden: () => false,
       onHidden: () => () => undefined,
       sessionSeed: (head ? "d" : "e").padStart(32, "0"),
+      digestKey: new Uint8Array(32),
       freezeValues: true,
       workClock: Option.none(),
       report: () => undefined,

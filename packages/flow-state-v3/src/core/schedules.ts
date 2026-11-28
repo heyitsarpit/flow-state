@@ -16,7 +16,7 @@ import {
   Occasion,
   type Raised,
   type Reads,
-  Seen,
+  type Seen,
 } from "./schedule-decision.ts";
 import {
   declaredIn,
@@ -37,7 +37,8 @@ import { type ActorId, type Incarnation, trackOf } from "./world.ts";
 import { type AddressKey, type Instance, InstanceStep } from "./instances.ts";
 import type { Move } from "./tree.ts";
 import type { ScopeWork } from "./walk-types.ts";
-import type { Failure, Scheduled, TimerKey } from "./timers.ts";
+import { Arming, type Failure, Scheduled, type TimerKey } from "./timers.ts";
+import { addressKey } from "./address.ts";
 
 // What a committed turn decided for the instances: its steps, each scope's work and each
 // subroutine's own move.
@@ -84,8 +85,44 @@ type TurnWork = {
   readonly fired: Option.Option<Firing>;
 };
 
+// The key of the timer a firing came from: the one whose run carries its arming.
+const firedKey = (schedules: ReadonlyMap<string, Scheduled>, firing: Firing) =>
+  Option.flatMap(Option.fromUndefinedOr(schedules.get(firing.slot)), (scheduled) =>
+    Option.flatMap(
+      Option.fromUndefinedOr(
+        Scheduled.$match(scheduled, {
+          Single: ({ timer }) => [timer],
+          Keyed: ({ timers }) => [...timers.values()],
+        }).find(
+          (timer) => Arming.$is("Armed")(timer.arming) && timer.arming.run.arming === firing.arming,
+        ),
+      ),
+      (timer) => Option.map(timer.key, (key) => key.value),
+    ),
+  );
+
 export const makeSchedules = (tx: Tx) => {
   const { syncAlarms, wake } = makeScheduleAlarms(tx);
+
+  // A timer's firing whose send a turn committed.
+  const noteFire = (
+    incarnation: Incarnation,
+    firing: Firing,
+    schedules: ReadonlyMap<string, Scheduled>,
+    address: string,
+  ) =>
+    tx.act(
+      Act.Schedule({
+        actor: incarnation.actor,
+        schedule: firing.name,
+        address,
+        action: "fire",
+        key: firedKey(schedules, firing),
+        reasons: [],
+        dueAt: Option.none(),
+        left: Option.none(),
+      }),
+    );
 
   const stepper =
     (actor: ActorId, track: string, armedAt: number) => (series: Series, attempt: number) =>
@@ -214,22 +251,18 @@ export const makeSchedules = (tx: Tx) => {
     } satisfies Reads;
   };
 
-  // A decision's pause evidence and its failures, each recorded; neither is state.
+  // A decision's timer changes and its failures, each recorded; neither is state.
   const reported = (
-    incarnation: Incarnation,
+    scoped: Scoped,
     schedule: Schedule,
     seen: ReadonlyArray<Seen>,
     raised: ReadonlyArray<Raised>,
   ) => {
-    const at = { actor: incarnation.actor, schedule: schedule.name };
+    const { incarnation } = scoped;
+    const address = Option.match(scoped.scopeAddress, { onNone: () => "", onSome: addressKey });
 
     for (const s of seen)
-      tx.act(
-        Seen.$match(s, {
-          Paused: (p) => Act.Paused({ ...at, ...p }),
-          Resumed: (r) => Act.Resumed({ ...at, ...r }),
-        }),
-      );
+      tx.act(Act.Schedule({ actor: incarnation.actor, schedule: schedule.name, address, ...s }));
 
     for (const failure of raised)
       tx.refuse(incarnation.actor, issueOf(schedule.name, failure.key, failure));
@@ -305,7 +338,7 @@ export const makeSchedules = (tx: Tx) => {
         { now: tx.env.now, mint: tx.mintArming },
       );
 
-      reported(scoped.incarnation, schedule, decision.seen, decision.raised);
+      reported(scoped, schedule, decision.seen, decision.raised);
       after.set(schedule.slot, decision.after);
       changed = changed || !Option.exists(was, (w) => w === decision.after);
     }
@@ -384,8 +417,13 @@ export const makeSchedules = (tx: Tx) => {
     incarnation: Incarnation,
     before: ReadonlyMap<string, Scheduled>,
     work: TurnWork,
-  ) =>
-    pass(
+  ) => {
+    Option.map(
+      Option.filter(work.fired, (firing) => Option.isNone(firing.scope)),
+      (firing) => noteFire(incarnation, firing, before, ""),
+    );
+
+    return pass(
       incarnation,
       before,
       turnOccasion(work),
@@ -394,6 +432,7 @@ export const makeSchedules = (tx: Tx) => {
         onSome: (compiled) => namesIn(compiled, work.exits),
       }),
     );
+  };
 
   /**
    * Decides an incarnation's schedules after a firing whose send did not commit: the fired
@@ -443,6 +482,14 @@ export const makeSchedules = (tx: Tx) => {
     scopes: Scopes,
   ) => {
     const started = new Set(turn.steps.filter(InstanceStep.$is("Start")).map((s) => s.at));
+
+    Option.map(fired, (firing) =>
+      Option.map(firing.scope, (id) => {
+        for (const instance of incarnation.instances.values())
+          if (instance.id === id)
+            noteFire(incarnation, firing, instance.schedules, addressKey(instance.address));
+      }),
+    );
 
     const keys = Scopes.$match(scopes, {
       All: () => incarnation.instances.keys(),

@@ -5,7 +5,7 @@ import { IdentityFake } from "../../fixtures/session/server/layer.ts";
 import * as Persistence from "../../src/host/persistence.ts";
 import { Store, type StorageFailure, StoreScope } from "../../src/host/persistence.ts";
 import { Fake } from "../../src/host/testing/index.ts";
-import { attachInspector } from "../../src/host/inspect.ts";
+import { onEvidence } from "../../src/host/internals.ts";
 import { RuntimeDefaults, runtimeSetup } from "../../src/index.ts";
 import { LIMITS } from "../limits.ts";
 import { pauseMs } from "../react/dom.ts";
@@ -322,7 +322,7 @@ describe("the Store connection table on layerIndexedDb (Host R19, I32, I34)", ()
 
         const reports: Array<string> = [];
 
-        attachInspector(
+        onEvidence(
           runtime,
           (e) => void (Evidence.$is("Reported")(e) ? reports.push(e.code) : undefined),
         );

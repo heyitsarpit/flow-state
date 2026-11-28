@@ -1,6 +1,6 @@
 import { Effect, Option } from "effect";
 import type { Manifest } from "../../fixtures/index.ts";
-import { attachInspector } from "../../src/host/inspect.ts";
+import { onEvidence } from "../../src/host/internals.ts";
 import { Evidence } from "../../src/host/internals.ts";
 import type { App } from "../../src/index.ts";
 
@@ -33,7 +33,7 @@ export const bootSubject = async (setup: Setup, app: App) => {
       const { runtime } = boot();
       const seen = { disposed: 0 };
 
-      attachInspector(runtime, (e) => {
+      onEvidence(runtime, (e) => {
         if (Evidence.$is("RuntimeDisposed")(e)) seen.disposed += 1;
       });
       // oxlint-disable-next-line lint-bomb/no-effect-runner-in-domain -- as above

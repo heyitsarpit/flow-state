@@ -12,7 +12,7 @@ import {
 } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { layerIndexedDb } from "../../src/host/persistence.ts";
-import { attachInspector } from "../../src/host/inspect.ts";
+import { onEvidence } from "../../src/host/internals.ts";
 import { Fake, Story, type StoryRun, Tab, turnsOf } from "../../src/host/testing/index.ts";
 import {
   actorRef,
@@ -722,7 +722,7 @@ describe("the Runtime API across its disposal (Actors R4, R22)", () => {
     }).construct();
 
     const seen: Array<Evidence> = [];
-    attachInspector(runtime, (e) => void seen.push(e));
+    onEvidence(runtime, (e) => void seen.push(e));
     const booting = Effect.runFork(runtime.ready());
     await Effect.runPromise(Effect.yieldNow);
 

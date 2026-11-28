@@ -5,7 +5,7 @@ import { RuntimeDefaults } from "../core/defaults.ts";
 import { actorRef, app, definition, Flow, machine } from "../index.ts";
 import { Host } from "./host.ts";
 import { Store } from "./store.ts";
-import { attachInspector } from "./inspect.ts";
+import { onEvidence } from "./internals.ts";
 import { Evidence } from "./internals.ts";
 import { browserPlatform } from "./platform/browser.ts";
 import { buildRuntime } from "./runtime.ts";
@@ -47,6 +47,7 @@ const timed = (clock: Option.Option<{ ms: number }>) => {
           hidden: () => false,
           onHidden: () => () => undefined,
           sessionSeed: "0".repeat(32),
+          digestKey: new Uint8Array(32),
           freezeValues: true,
           workClock: Option.map(clock, (cost) => () => (at += cost.ms)),
           report: () => undefined,
@@ -70,7 +71,7 @@ const timed = (clock: Option.Option<{ ms: number }>) => {
     Option.none(),
   );
 
-  attachInspector(runtime, (e) => void seen.push(e));
+  onEvidence(runtime, (e) => void seen.push(e));
 
   return { runtime, seen };
 };

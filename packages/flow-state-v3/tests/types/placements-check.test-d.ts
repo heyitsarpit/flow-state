@@ -296,8 +296,8 @@ describe("Types R1, G1-G6: Evidence, StepData, PlacedState, Fragment faces, and 
     );
 
     const minted = hostRun.evidence.flatMap((e) => (Evidence.$is("Minted")(e) ? [e] : []));
-    const paused = hostRun.evidence.flatMap((e) => (Evidence.$is("Paused")(e) ? [e] : []));
-    const resumed = hostRun.evidence.flatMap((e) => (Evidence.$is("Resumed")(e) ? [e] : []));
+    const paused = hostRun.evidence.flatMap((e) => (Evidence.$is("Schedule")(e) ? [e] : []));
+    const resumed = paused;
 
     type ExpMem =
       | {
@@ -556,7 +556,7 @@ describe("Types R1, G1-G6: Evidence, StepData, PlacedState, Fragment faces, and 
 
     type BothRun = Awaited<ReturnType<typeof bothStory.run>>;
 
-    type BothPaused = Extract<BothRun["evidence"][number], { readonly _tag: "Paused" }>;
+    type BothPaused = Extract<BothRun["evidence"][number], { readonly _tag: "Schedule" }>;
 
     expectTypeOf<BothPaused["schedule"]>().toEqualTypeOf<"hostTick" | "fragBeat">();
 

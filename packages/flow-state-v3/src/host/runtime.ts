@@ -1,6 +1,6 @@
 import { Cause, Context, Deferred, Duration, Effect, Layer, Option, Result, Scope } from "effect";
 import { RuntimeDefaults } from "../core/defaults.ts";
-import type { Evidence } from "../core/evidence.ts";
+import { Evidence } from "../core/evidence.ts";
 import { Input, Stored } from "../core/step.ts";
 import { endedBy, isStopped, Verdict } from "../core/life.ts";
 import type { ActorId, Use, Wiring } from "../core/world.ts";
@@ -94,7 +94,10 @@ export type { Actor, LocalActor, PropsPatchOf } from "./actor-handle.ts";
  */
 type Internals = {
   readonly driver: Driver;
-  readonly attach: (sink: (evidence: Evidence) => void) => () => void;
+  // Flow's own hook: hears each evidence record as it is accepted, with its sequence.
+  readonly attach: (sink: (evidence: Evidence, sequence: number) => void) => () => void;
+  readonly evidence: EvidenceLog;
+  readonly digestKey: Uint8Array;
   // FLOW_STATE_ALLOW_UNKNOWN: host reports wrap any listener or cleanup failure Cause.
   readonly onReport: (listener: (cause: Cause.Cause<unknown>) => void) => () => void;
   readonly onBooted: (listener: () => void) => () => void;
@@ -116,6 +119,22 @@ type Internals = {
       use: Use,
     ) => LocalActor<D>;
   };
+};
+
+/**
+ * One accepted evidence record with its Runtime-wide sequence.
+ */
+export type Accepted = { readonly sequence: number; readonly evidence: Evidence };
+
+/**
+ * A Runtime's evidence acceptance (S1): the last sequence, whether the boot is over, the records
+ * kept until then, and whether the boot found a second tab, which saves nothing.
+ */
+export type EvidenceLog = {
+  readonly sequence: () => number;
+  readonly booted: () => boolean;
+  readonly bootstrap: () => ReadonlyArray<Accepted>;
+  readonly secondTab: () => boolean;
 };
 
 const internals = new WeakMap<WeakKey, Internals>();
@@ -232,7 +251,8 @@ export const buildRuntime = <R = never, A extends App = App>(
   // Eager wiring that names a lazy machine holds it: bound before the boot admits any record.
   if (refusals.length === 0) entries.bindHeld();
 
-  const sinks = new Set<(evidence: Evidence) => void>();
+  const sinks = new Set<(evidence: Evidence, sequence: number) => void>();
+  const log = { sequence: 0, booted: false, secondTab: false, bootstrap: new Array<Accepted>() };
   const host = Context.get(platform, Host);
   const report = makeRuntimeReport(host.report);
   const emits = makeEmits(report.deliver);
@@ -293,12 +313,21 @@ export const buildRuntime = <R = never, A extends App = App>(
     onPageshow: () => {
       driver.resumeAfterPagehide();
     },
-    // A callback that throws detaches only itself; sinks never change a step.
+    // Each record takes the next sequence; until the boot is over it is kept for a sink attached
+    // before it. A hook that throws detaches only itself; hooks never change a step.
     sink: (batch) => {
-      for (const e of batch)
+      for (const e of batch) {
+        log.sequence += 1;
+
+        if (!log.booted) log.bootstrap.push({ sequence: log.sequence, evidence: e });
+
+        if (Evidence.$is("Reported")(e) && e.code === "SecondTabNoPersistence")
+          log.secondTab = true;
+
         for (const sink of sinks)
-          if (Result.isFailure(Result.try({ try: () => sink(e), catch: () => sink })))
+          if (Result.isFailure(Result.try({ try: () => sink(e, log.sequence), catch: () => sink })))
             sinks.delete(sink);
+      }
     },
   });
 
@@ -410,6 +439,8 @@ export const buildRuntime = <R = never, A extends App = App>(
     if (Verdict.$is("Reject")(verdict)) return yield* Effect.fail(rejected(verdict.code));
 
     bootQueue.drain((thrown) => report.deliver(Cause.die(thrown)));
+    log.booted = true;
+    log.bootstrap.length = 0;
 
     for (const listener of Array.from(bootListeners)) listener();
   });
@@ -528,6 +559,13 @@ export const buildRuntime = <R = never, A extends App = App>(
 
       return () => void sinks.delete(sink);
     },
+    evidence: {
+      sequence: () => log.sequence,
+      booted: () => log.booted,
+      bootstrap: () => log.bootstrap,
+      secondTab: () => log.secondTab,
+    },
+    digestKey: host.digestKey,
     onReport: report.subscribe,
     onBooted: (listener) => {
       bootListeners.add(listener);

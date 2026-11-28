@@ -91,6 +91,8 @@ export const makePublication = (options: {
   const listeners = new Map<string, Listeners>();
   const presence = new Map<string, Presence>();
   let version = 0;
+  // How many publications changed each identity's snapshot.
+  const revisions = new Map<string, number>();
   let life: PublicationLife = PublicationLife.Open();
 
   // The identity a key names, from whoever knows it: the memo, a listener, the world.
@@ -167,6 +169,8 @@ export const makePublication = (options: {
   // Writes the compared entries, then tells each changed actor's listeners once.
   const write = (changed: ReadonlyArray<{ key: string; shown: Option.Option<Shown> }>) => {
     if (changed.length > 0) version += 1;
+
+    for (const { key } of changed) revisions.set(key, (revisions.get(key) ?? 0) + 1);
 
     for (const { key, shown } of changed)
       Option.match(shown, {
@@ -296,6 +300,7 @@ export const makePublication = (options: {
       };
     },
     version: () => version,
+    revisionOf: (key: string) => revisions.get(key) ?? 0,
     /**
      * Every published inside snapshot by its identity, for the test tooling's cut.
      */

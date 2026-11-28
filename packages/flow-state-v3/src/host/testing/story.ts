@@ -1,3 +1,4 @@
+import { processKey } from "../redact.ts";
 import { type Duration, Effect, type Layer, Option, Predicate, Result } from "effect";
 import { readShallowFields } from "../../core/intake.ts";
 import type { AnyDefinition, Machine } from "../../definition.ts";
@@ -882,7 +883,7 @@ export const forkReloads = entry(
       startRun<Names>(
         subject,
         story.id,
-        { seed: Option.none(), lenient: false, images: false },
+        { seed: Option.none(), lenient: false, images: false, digestKey: processKey },
         Option.none(),
       ),
     );

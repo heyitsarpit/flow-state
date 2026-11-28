@@ -126,11 +126,15 @@ describe("paused timers (Turn R27, R19; Machines O8)", () => {
     const run = await played(usual);
 
     const paused = run.evidence.flatMap((e) =>
-      Evidence.$is("Paused")(e) ? [[e.schedule, e.key, e.reasons, e.left] as const] : [],
+      Evidence.$is("Schedule")(e) && e.action === "pause"
+        ? [[e.schedule, e.key, e.reasons, Option.getOrElse(e.left, () => -1)] as const]
+        : [],
     );
 
     const resumed = run.evidence.flatMap((e) =>
-      Evidence.$is("Resumed")(e) ? [[e.schedule, e.key, e.dueAt] as const] : [],
+      Evidence.$is("Schedule")(e) && e.action === "resume"
+        ? [[e.schedule, e.key, Option.getOrElse(e.dueAt, () => -1)] as const]
+        : [],
     );
 
     expect(paused).toEqual([

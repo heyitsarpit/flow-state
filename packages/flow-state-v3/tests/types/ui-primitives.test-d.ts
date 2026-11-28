@@ -55,7 +55,7 @@ describe("the toaster's face (Changes R19; Schedules R8, R16)", () => {
 
     type Paused = Extract<
       Recorded<typeof Toaster>["evidence"][number],
-      { readonly _tag: "Paused" }
+      { readonly _tag: "Schedule" }
     >;
 
     expectTypeOf<NonNullable<Expire>[number]["key"]>().toEqualTypeOf<{ readonly id: string }>();

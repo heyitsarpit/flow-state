@@ -1,7 +1,7 @@
 import { Context, Deferred, Duration, Effect, Exit, Layer, Option, Schema, Stream } from "effect";
 import { TestClock } from "effect/testing";
 import { describe, expect, it } from "vite-plus/test";
-import { attachInspector } from "../../src/host/inspect.ts";
+import { onEvidence } from "../../src/host/internals.ts";
 import { buildRuntime, Host, tabClock, Evidence } from "../../src/host/internals.ts";
 import { app, definition, Feed, Flow, machine, stream } from "../../src/index.ts";
 
@@ -88,6 +88,7 @@ describe("Streams I2, R3: a catch-up replaced in Repairing", () => {
         hidden: () => false,
         onHidden: () => () => undefined,
         sessionSeed: "8".padStart(32, "0"),
+        digestKey: new Uint8Array(32),
         freezeValues: true,
         workClock: Option.none(),
         report: () => undefined,
@@ -138,6 +139,7 @@ describe("Streams I2, R3: a catch-up replaced in Repairing", () => {
         hidden: () => false,
         onHidden: () => () => undefined,
         sessionSeed: "9".padStart(32, "0"),
+        digestKey: new Uint8Array(32),
         freezeValues: true,
         workClock: Option.none(),
         report: () => undefined,
@@ -202,7 +204,7 @@ describe("Streams I2, R3: a catch-up replaced in Repairing", () => {
 
     const overdue: Array<string> = [];
 
-    const inspector = attachInspector(runtime, (ev) => {
+    const inspector = onEvidence(runtime, (ev) => {
       if (Evidence.$is("Issue")(ev) && ev.code === "ReleaseOverdue") overdue.push(ev.code);
     });
 

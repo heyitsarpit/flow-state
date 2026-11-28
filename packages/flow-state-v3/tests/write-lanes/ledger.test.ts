@@ -1,6 +1,6 @@
 import { Context, Data, Deferred, Effect, Exit, Layer, Option, Predicate, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { attachInspector } from "../../src/host/inspect.ts";
+import { onEvidence } from "../../src/host/internals.ts";
 import { layerIndexedDb, Store } from "../../src/host/persistence.ts";
 import { Fake, Story, type StoryRun, turnsOf } from "../../src/host/testing/index.ts";
 import {
@@ -809,7 +809,7 @@ const opensOf = (served: Parameters<typeof runtimeSetup>[0]["app"]) => {
     }).construct();
 
     const seen: Array<Evidence> = [];
-    attachInspector(runtime, (e) => void seen.push(e));
+    onEvidence(runtime, (e) => void seen.push(e));
     await Effect.runPromise(runtime.ready());
     await quiet();
 

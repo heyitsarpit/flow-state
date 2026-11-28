@@ -1,3 +1,4 @@
+import type { ScheduleAction } from "../core/evidence.ts";
 import type { AnyDefinition } from "../definition.ts";
 import type { Parts } from "../derive.ts";
 import type { JsonValue } from "./trace-sanitize.ts";
@@ -273,19 +274,17 @@ export type TraceViewEvent<
         readonly reasons: ReadonlyArray<string>;
       }
     | {
-        readonly kind: "paused";
+        readonly kind: "schedule";
         readonly actor: string;
         readonly schedule: string;
+        readonly address: string;
+        readonly action: ScheduleAction;
         readonly key: JsonValue;
         readonly reasons: ReadonlyArray<string>;
-        readonly left: number;
-      }
-    | {
-        readonly kind: "resumed";
-        readonly actor: string;
-        readonly schedule: string;
-        readonly key: JsonValue;
-        readonly dueAt: number;
+        // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- plain-JS JSON protocol emits null rather than Option.none
+        readonly dueAt: number | null;
+        // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- plain-JS JSON protocol emits null rather than Option.none
+        readonly left: number | null;
       }
     | ({
         readonly kind: "lane";

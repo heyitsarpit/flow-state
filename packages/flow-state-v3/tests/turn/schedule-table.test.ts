@@ -610,11 +610,13 @@ const outcomeOf = (run: StoryRun, row: Row, n: number) => {
 
       const record = e.record.evidence;
 
-      if (Evidence.$is("Paused")(record) && record.actor.name === name)
-        return [["Paused", record.reasons, record.left] as const];
+      if (!Evidence.$is("Schedule")(record) || record.actor.name !== name) return [];
 
-      if (Evidence.$is("Resumed")(record) && record.actor.name === name)
-        return [["Resumed", record.dueAt] as const];
+      if (record.action === "pause")
+        return [["Paused", record.reasons, Option.getOrElse(record.left, () => -1)] as const];
+
+      if (record.action === "resume")
+        return [["Resumed", Option.getOrElse(record.dueAt, () => -1)] as const];
 
       return [];
     });

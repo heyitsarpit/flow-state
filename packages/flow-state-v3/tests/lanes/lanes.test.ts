@@ -10,7 +10,7 @@ import {
   oneKeyTwoActors,
   reloadedWithWork,
 } from "../../fixtures/lanes/stories/structure.ts";
-import { attachInspector } from "../../src/host/inspect.ts";
+import { onEvidence } from "../../src/host/internals.ts";
 import type { Cut, StoryRun } from "../../src/host/testing/index.ts";
 import { FlowError } from "../../src/index.ts";
 import { LIMITS } from "../limits.ts";
@@ -46,7 +46,7 @@ describe("the lane policies with deep queues (fixtures.md L2)", () => {
     let turns = 0;
     let burst = true;
 
-    attachInspector(runtime, (e) => {
+    onEvidence(runtime, (e) => {
       if (!Evidence.$is("Turn")(e)) return;
       turns += 1;
 

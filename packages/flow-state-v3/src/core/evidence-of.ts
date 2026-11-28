@@ -10,6 +10,7 @@ import {
   type StepShown,
   type RecordedWhy,
   type Reported,
+  type ScheduleAction,
   type SendDrop,
 } from "./evidence.ts";
 import type { LiveIssueCode } from "./vocabulary.ts";
@@ -52,14 +53,16 @@ export type Act = Data.TaggedEnum<{
     sender: Option.Option<ActorId>;
   };
   Denied: { actor: ActorId; event: string; reasons: ReadonlyArray<string> };
-  Paused: {
+  Schedule: {
     actor: ActorId;
     schedule: string;
+    address: string;
+    action: ScheduleAction;
     key: Option.Option<Values>;
     reasons: ReadonlyArray<string>;
-    left: number;
+    dueAt: Option.Option<number>;
+    left: Option.Option<number>;
   };
-  Resumed: { actor: ActorId; schedule: string; key: Option.Option<Values>; dueAt: number };
   Refused: {
     code: LiveIssueCode;
     actor: ActorId;
@@ -226,8 +229,7 @@ export const evidenceOf = (act: Act): ReadonlyArray<Evidence> =>
     Unhandled: ({ actor, event }) => [Evidence.Unhandled({ actor, event })],
     SendTargetAbsent: (absent) => [Evidence.SendTargetAbsent(absent)],
     Denied: ({ actor, event, reasons }) => [Evidence.Denied({ actor, event, reasons })],
-    Paused: (paused) => [Evidence.Paused(paused)],
-    Resumed: (resumed) => [Evidence.Resumed(resumed)],
+    Schedule: (change) => [Evidence.Schedule(change)],
     Refused: ({ code, actor, ending, slot }) => [
       Evidence.Issue({
         code,

@@ -72,10 +72,13 @@ describe("Machines O5, Schedules R7, R8, Changes R23: ScheduleMetadata, nested p
 
     expect(unitPaused.beats).toBe(0);
     expect(unitResumed.beats).toBeGreaterThanOrEqual(1);
-    expect(run.evidence.some((e) => Evidence.$is("Paused")(e) && e.schedule === "beat")).toBe(true);
-    expect(run.evidence.some((e) => Evidence.$is("Resumed")(e) && e.schedule === "beat")).toBe(
-      true,
+
+    const actions = run.evidence.flatMap((e) =>
+      Evidence.$is("Schedule")(e) && e.schedule === "beat" ? [e.action] : [],
     );
+
+    expect(actions).toContain("pause");
+    expect(actions).toContain("resume");
   });
 
   it("Schedules R7, Changes R23: .each copies isolate operations checks so copy study does not pause on copy kitchen's pending write", async () => {

@@ -1,7 +1,7 @@
 import { Evidence } from "../../src/host/internals.ts";
 import { Effect, Option, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { attachInspector } from "../../src/host/inspect.ts";
+import { onEvidence } from "../../src/host/internals.ts";
 import {
   type ActorRef,
   actorRef,
@@ -97,7 +97,7 @@ const settledChain = (firstCopies: 1 | 2) => {
   Effect.runSync(runtime.ready());
   const seen: Array<Evidence> = [];
   const handles = built.refs.map((ref) => runtime.ensureActor(ref));
-  attachInspector(runtime, (e) => void seen.push(e));
+  onEvidence(runtime, (e) => void seen.push(e));
   runtime.ensureActor(actorRef(HeadMachine, "head")).send(Head.E.Bump());
 
   return {

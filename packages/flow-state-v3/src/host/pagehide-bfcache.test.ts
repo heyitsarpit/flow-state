@@ -16,7 +16,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { RuntimeDefaults } from "../core/defaults.ts";
 import { actorRef, app, definition, Flow, machine, transaction } from "../index.ts";
 import { Host, PageResume } from "./host.ts";
-import { attachInspector } from "./inspect.ts";
+import { onEvidence } from "./internals.ts";
 import * as Internals from "./internals.ts";
 import { buildRuntime } from "./runtime.ts";
 import { tabClock } from "./testing/clock.ts";
@@ -76,6 +76,7 @@ const makeTabHost = () => {
         return () => void listeners.delete(listener);
       },
       sessionSeed: "3".padStart(32, "0"),
+      digestKey: new Uint8Array(32),
       freezeValues: true,
       workClock: Option.none(),
       report: (cause) => void reports.push(Cause.pretty(cause)),
@@ -295,7 +296,7 @@ describe("Actors R23: post-pagehide dispose timing, single-report, and bfcache o
 
     const evidenceTags: Array<string> = [];
 
-    const inspector = attachInspector(runtime, (item) => {
+    const inspector = onEvidence(runtime, (item) => {
       evidenceTags.push(item._tag);
     });
 

@@ -1,7 +1,7 @@
 import { Context, Deferred, Duration, Effect, Exit, Layer, Option, Schema, Stream } from "effect";
 import { TestClock } from "effect/testing";
 import { describe, expect, it } from "vite-plus/test";
-import { attachInspector } from "../../src/host/inspect.ts";
+import { onEvidence } from "../../src/host/internals.ts";
 import { buildRuntime, Host, PageResume, tabClock, Evidence } from "../../src/host/internals.ts";
 import { app, definition, Feed, Flow, machine, RuntimeDefaults, stream } from "../../src/index.ts";
 
@@ -105,6 +105,7 @@ const hangingCleanup = () => {
         return () => void hideListeners.delete(listener);
       },
       sessionSeed: "4".padStart(32, "0"),
+      digestKey: new Uint8Array(32),
       freezeValues: true,
       workClock: Option.none(),
       report: () => undefined,
@@ -128,7 +129,7 @@ const hangingCleanup = () => {
     Option.none(),
   );
 
-  const inspector = attachInspector(runtime, (ev) => {
+  const inspector = onEvidence(runtime, (ev) => {
     if (Evidence.$is("Issue")(ev) && ev.code === "ReleaseOverdue") overdue.push(ev.code);
   });
 

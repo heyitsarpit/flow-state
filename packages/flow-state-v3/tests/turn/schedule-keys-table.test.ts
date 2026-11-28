@@ -424,24 +424,15 @@ const outcomeOf = (run: StoryRun, n: number) => {
 
       const record = e.record.evidence;
 
-      if (Evidence.$is("Paused")(record) && record.actor.name === name)
-        return [
-          [
-            idOf(Option.getOrUndefined(record.key)) === "j" ? "j" : "k",
-            "Paused",
-            record.reasons,
-            record.left,
-          ] as const,
-        ];
+      if (!Evidence.$is("Schedule")(record) || record.actor.name !== name) return [];
 
-      if (Evidence.$is("Resumed")(record) && record.actor.name === name)
-        return [
-          [
-            idOf(Option.getOrUndefined(record.key)) === "j" ? "j" : "k",
-            "Resumed",
-            record.dueAt,
-          ] as const,
-        ];
+      const key = idOf(Option.getOrUndefined(record.key)) === "j" ? "j" : "k";
+
+      if (record.action === "pause")
+        return [[key, "Paused", record.reasons, Option.getOrElse(record.left, () => -1)] as const];
+
+      if (record.action === "resume")
+        return [[key, "Resumed", Option.getOrElse(record.dueAt, () => -1)] as const];
 
       return [];
     });

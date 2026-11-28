@@ -1,6 +1,6 @@
 import { Effect, Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { attachInspector } from "../../src/host/inspect.ts";
+import { onEvidence } from "../../src/host/internals.ts";
 import { runtimeSetup } from "../../src/index.ts";
 import { AppCommands } from "../../fixtures/command-palette/adapters/commands.ts";
 import { command } from "../../fixtures/command-palette/commands.ts";
@@ -25,7 +25,7 @@ const local = async () => {
   const runtime = runtimeSetup({ app: paletteTold, services: AppCommands }).construct();
   Effect.runSync(runtime.ready());
   const evidence: Array<Evidence> = [];
-  attachInspector(runtime, (e) => void evidence.push(e));
+  onEvidence(runtime, (e) => void evidence.push(e));
 
   return { runtime, Menu, MenuMachine, menuCommands, evidence };
 };
@@ -54,7 +54,7 @@ describe("a menu's props (Changes R8, R20, I16; Machines O1, O7, O8)", () => {
     );
   });
 
-  it("Changes R8, I16: a props update is published alone, writing no memory, then its reaction is a turn of its own; the same list again is silent", async () => {
+  it("Changes R8, I16: a props update is published alone, writing no memory, restarting the wait that reads the list, then its reaction is a turn of its own; the same list again is silent", async () => {
     const { runtime, MenuMachine, menuCommands, evidence } = await local();
     const menu = runtime.createActor(MenuMachine, { input: {}, props: { commands: menuCommands } });
     const shorter = [command("cut", "Cut")];
@@ -62,15 +62,23 @@ describe("a menu's props (Changes R8, R20, I16; Machines O1, O7, O8)", () => {
     evidence.length = 0;
     menu.setProps({ commands: shorter });
 
-    const first = evidence.map((e) =>
-      Evidence.$is("Published")(e) ? `Published ${e.why}` : e._tag,
-    );
+    const first = evidence.map((e) => {
+      if (Evidence.$is("Published")(e)) return `Published ${e.why}`;
+
+      return Evidence.$is("Schedule")(e) ? `Schedule ${e.schedule} ${e.action}` : e._tag;
+    });
 
     const memory = evidence.flatMap((e) => (Evidence.$is("Published")(e) ? [e.memory] : []));
     evidence.length = 0;
     menu.setProps({ commands: [command("cut", "Cut")] });
 
-    expect(first).toEqual(["PropsChanged", "Published Other", "Turn", "Published Turn"]);
+    expect(first).toEqual([
+      "PropsChanged",
+      "Schedule clear restart",
+      "Published Other",
+      "Turn",
+      "Published Turn",
+    ]);
     expect(memory[0]).toEqual({ query: "", highlighted: null, recent: [] });
     expect(evidence).toEqual([]);
   });
@@ -82,7 +90,7 @@ describe("a menu's props (Changes R8, R20, I16; Machines O1, O7, O8)", () => {
     let first = true;
 
     menu.onEmit({ Chose: ({ command: c }) => void chose.push(c) });
-    attachInspector(runtime, (e) => {
+    onEvidence(runtime, (e) => {
       if (!first || !Evidence.$is("Turn")(e)) return;
       first = false;
       menu.send(Menu.E.Move({ by: 1 }));
@@ -133,7 +141,7 @@ describe("a menu's props (Changes R8, R20, I16; Machines O1, O7, O8)", () => {
     const menu = runtime.createActor(MenuMachine, { input: {}, props: { commands: menuCommands } });
     let first = true;
 
-    attachInspector(runtime, (e) => {
+    onEvidence(runtime, (e) => {
       if (!first || !Evidence.$is("Turn")(e)) return;
       first = false;
       menu.setProps({ commands: [] });
@@ -151,7 +159,7 @@ describe("a menu's props (Changes R8, R20, I16; Machines O1, O7, O8)", () => {
     const menu = runtime.createActor(MenuMachine, { input: {}, props: { commands: menuCommands } });
     let first = true;
 
-    attachInspector(runtime, (e) => {
+    onEvidence(runtime, (e) => {
       if (!first || !Evidence.$is("Turn")(e)) return;
       first = false;
       runtime.disposeActor(menu);
@@ -171,7 +179,7 @@ describe("props reactions (Changes Props: each reaction of a changed prop, in de
     const menu = runtime.createActor(MenuMachine, { input: {}, props: { commands: menuCommands } });
     let first = true;
 
-    attachInspector(runtime, (e) => {
+    onEvidence(runtime, (e) => {
       if (!first || !Evidence.$is("Turn")(e)) return;
       first = false;
       menu.setProps({ commands: [command("cut", "Cut")], open: false });
@@ -226,10 +234,7 @@ describe("props reactions (Changes Props: each reaction of a changed prop, in de
     const gauge = runtime.createActor(GaugeMachine, { input: {} });
     const turns: Array<string> = [];
 
-    attachInspector(
-      runtime,
-      (e) => void (Evidence.$is("Turn")(e) ? turns.push(e.event) : undefined),
-    );
+    onEvidence(runtime, (e) => void (Evidence.$is("Turn")(e) ? turns.push(e.event) : undefined));
     gauge.setProps({ low: -1, high: 1 });
 
     expect(turns).toEqual(["Moved"]);
@@ -270,7 +275,7 @@ describe("props under load (fixtures.md L5; Changes R8, R20, R21)", () => {
 
     palette.send(configure(commands));
     palette.send(Palette.E.Run({ key: "calendar" }));
-    attachInspector(runtime, (e) => {
+    onEvidence(runtime, (e) => {
       evidence.push(e);
 
       if (!first || !Evidence.$is("Turn")(e)) return;

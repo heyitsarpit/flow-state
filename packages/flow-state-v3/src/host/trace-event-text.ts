@@ -128,10 +128,8 @@ const formatEventWith = ({ all }: TextFormatContext) =>
       },
       denied: (e) =>
         `denied ${e.event} at ${actorDisplayName(e.actor, all)}  [${e.reasons.join(", ")}]`,
-      paused: (e) =>
-        `paused ${e.schedule}${keyPart(Option.fromNullishOr(e.key))} at ${actorDisplayName(e.actor, all)} (${e.left}ms left)`,
-      resumed: (e) =>
-        `resumed ${e.schedule}${keyPart(Option.fromNullishOr(e.key))} at ${actorDisplayName(e.actor, all)} (due ${e.dueAt}ms)`,
+      schedule: (e) =>
+        `schedule ${e.schedule}${keyPart(Option.fromNullishOr(e.key))}${e.address === "" ? "" : ` of ${e.address}`} ${e.action} at ${actorDisplayName(e.actor, all)}${e.left === null ? "" : ` (${e.left}ms left)`}${e.dueAt === null ? "" : ` (due ${e.dueAt}ms)`}${e.reasons.length === 0 ? "" : ` by ${e.reasons.join(", ")}`}`,
       lane: (e) =>
         `lane ${e.laneKind} ${e.attempt ?? e.op}${optIdSuffix(Option.fromNullishOr(e.attemptId))}`,
       reported: (e) => `reported ${e.code}${e.record === null ? "" : ` ${e.record}`}: ${e.reason}`,

@@ -1,7 +1,7 @@
 import { Evidence } from "../../src/host/internals.ts";
 import { Data, Effect, Option, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { attachInspector } from "../../src/host/inspect.ts";
+import { onEvidence } from "../../src/host/internals.ts";
 import {
   actorRef,
   app,
@@ -79,7 +79,7 @@ describe("edges of persistence and names", () => {
   it("Actors R6, WriteAhead R16: a local actor never persists, so its commit is sent even in a Runtime without persistence", () => {
     const runtime = ready();
     const seen: Array<Evidence> = [];
-    attachInspector(runtime, (e) => void seen.push(e));
+    onEvidence(runtime, (e) => void seen.push(e));
     const local = runtime.createActor(DraftMachine, { input: {} });
 
     local.send(Draft.E.Save({ text: "a" }));
@@ -91,7 +91,7 @@ describe("edges of persistence and names", () => {
   it("WriteAhead R16: a shared actor of a persisted machine in a Runtime without persistence ends its commit NotSent { NoPersistence }", () => {
     const runtime = ready();
     const seen: Array<Evidence> = [];
-    attachInspector(runtime, (e) => void seen.push(e));
+    onEvidence(runtime, (e) => void seen.push(e));
     const shared = runtime.ensureActor(actorRef(DraftMachine, "d"));
 
     shared.send(Draft.E.Save({ text: "a" }));

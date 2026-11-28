@@ -13,6 +13,7 @@ const page = Context.make(
     hidden: () => false,
     onHidden: () => () => undefined,
     sessionSeed: "0".repeat(32),
+    digestKey: new Uint8Array(32),
     freezeValues: true,
     workClock: Option.none(),
     report: () => undefined,

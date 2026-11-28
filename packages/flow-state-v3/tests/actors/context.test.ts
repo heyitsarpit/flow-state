@@ -2,7 +2,7 @@ import { Evidence } from "../../src/host/internals.ts";
 import assert from "node:assert/strict";
 import { Effect, Option, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { attachInspector } from "../../src/host/inspect.ts";
+import { onEvidence } from "../../src/host/internals.ts";
 import { Story, type StoryRun, turnsOf } from "../../src/host/testing/index.ts";
 import {
   actorRef,
@@ -244,7 +244,7 @@ const ready = () => {
   const runtime = setup.construct();
   Effect.runSync(runtime.ready());
   const seen: Array<Evidence> = [];
-  attachInspector(runtime, (e) => void seen.push(e));
+  onEvidence(runtime, (e) => void seen.push(e));
 
   return { runtime, seen };
 };
@@ -304,7 +304,7 @@ describe("context binding (Actors R18, I28)", () => {
     const runtime = unwired.construct();
     Effect.runSync(runtime.ready());
     const seen: Array<Evidence> = [];
-    attachInspector(runtime, (e) => void seen.push(e));
+    onEvidence(runtime, (e) => void seen.push(e));
 
     expect(thrownCode(() => runtime.ensureActor(badge))).toBe("MissingContextProvider");
     expect(seen).toEqual([]);

@@ -4,7 +4,7 @@ import { Duration, Effect, Option, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { Fake, Story } from "../../src/host/testing/index.ts";
 import { loose } from "../../src/test/loose.ts";
-import { attachInspector } from "../../src/host/inspect.ts";
+import { onEvidence } from "../../src/host/internals.ts";
 import {
   actorRef,
   app,
@@ -112,7 +112,7 @@ describe("identity by value (Actors R5, I7, I8, T4)", () => {
   it("Actors R6, I9: an input its Schema refuses throws SchemaValidation naming the field and leaves nothing; a valid ensure then succeeds", () => {
     const runtime = ready();
     const seen: Array<Evidence> = [];
-    attachInspector(runtime, (e) => void seen.push(e));
+    onEvidence(runtime, (e) => void seen.push(e));
     const empty = actorRef(EditorMachine, { workspaceId: "", ticketId: "T-1" });
 
     const thrown = Option.getOrThrow(thrownBy(() => runtime.ensureActor(empty)));
@@ -305,7 +305,7 @@ describe("a handle follows its identity (Actors R6, R9)", () => {
     }).construct();
 
     const seen: Array<Evidence> = [];
-    attachInspector(runtime, (e) => void seen.push(e));
+    onEvidence(runtime, (e) => void seen.push(e));
     await Effect.runPromise(runtime.ready());
     const note = runtime.ensureActor(actorRef(NoteMachine, { noteId: "n" }));
     note.send(Note.E.Write({ text: "a" }));

@@ -253,6 +253,7 @@ export const imaged = ({ samples, name, steps }: Lifecycle) => {
       seed: Option.none(),
       lenient: true,
       images: true,
+      digestKey: new Uint8Array(32),
     },
   ).run;
 };

@@ -16,6 +16,7 @@ const page = (reports: Array<Cause.Cause<unknown>>) =>
       hidden: () => false,
       onHidden: () => () => undefined,
       sessionSeed: "0".repeat(32),
+      digestKey: new Uint8Array(32),
       freezeValues: true,
       workClock: Option.none(),
       report: (cause) => void reports.push(cause),

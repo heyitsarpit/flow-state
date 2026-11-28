@@ -1,84 +1,31 @@
-import type { EntryTable } from "./entries.ts";
 import { type Data, Option, Predicate, type Result } from "effect";
-import { Operation, operationOf } from "../core/compiled.ts";
-import type { Evidence } from "../core/evidence.ts";
-import { laneKeyText } from "../core/lane-moves.ts";
+import { RuntimeDefaults } from "../core/defaults.ts";
 import { type Life, lifecycleOf } from "../core/life.ts";
-import type { Delivery } from "../core/ledger.ts";
-import type { Channel } from "../core/vocabulary.ts";
-import {
-  type ActorKey,
-  actorKey,
-  type AttemptId,
-  type Lane,
-  type Phase,
-  type Use,
-} from "../core/world.ts";
-import { Alarm } from "../core/alarms.ts";
-import { isInFlight } from "../core/tx.ts";
-import type { Driver } from "./driver.ts";
+import { defect } from "../core/defect.ts";
+import { door } from "../entry.ts";
+import { flowError, type FlowError, raise } from "../error.ts";
+import { cutOf, type RuntimeCut } from "./inspect-cut.ts";
 import { Model } from "./inspect-model.ts";
 import { modelOf } from "./inspect-read.ts";
 import { renderModel } from "./inspect-render.ts";
-import type { Trace } from "./trace-record.ts";
-import { defect } from "../core/defect.ts";
-import type { Diagnostic, FlowError } from "../error.ts";
-import type { JsonValue } from "./trace-sanitize.ts";
-import { door } from "../entry.ts";
-import type { BoundKeyedBy } from "../contract.ts";
-import type { AnyDefinition } from "../definition.ts";
-import type { Parts } from "../derive.ts";
 import {
-  type App,
-  type DefsOf,
-  internalsOf,
-  type Runtime,
-  isRuntime,
-  type Snapshot,
-  snapshotOf,
-} from "./runtime.ts";
+  type InspectorAttachment,
+  type InspectorBuffer,
+  type InspectorRecord,
+  makeSinks,
+  type Sinks,
+} from "./inspect-sinks.ts";
+import { makeRedactor } from "./redact.ts";
+import { type App, type DefsOf, internalsOf, isRuntime, type Runtime } from "./runtime.ts";
+import type { Trace } from "./trace-record.ts";
 
-/**
- * One record an inspector sink receives: an evidence record with its Runtime-wide sequence, the
- * mark of what a late sink missed, the redacted cut a late sink starts from, or the diagnostic of
- * another sink that failed (no sequence of its own: `after` names the record whose delivery threw).
- *
- * **Details**
- *
- * Every value a record carries is redacted: a sensitive value is `hmac:` plus 64 hex characters.
- */
-export type InspectorRecord = Data.TaggedEnum<{
-  Evidence: { sequence: number; evidence: DigestedEvidence };
-  Missed: { through: number };
-  Snapshot: { sequence: number; cut: Digested };
-  SinkFailed: { after: number; diagnostic: Diagnostic };
-}>;
-
-/**
- * A value as it leaves the process: plain JSON, each sensitive value a `hmac:` digest.
- */
-export type Digested = { readonly [field: string]: JsonValue };
-
-/**
- * An evidence record as it leaves the process: its tag, and its fields as {@link Digested} data.
- */
-export type DigestedEvidence = { readonly _tag: Evidence["_tag"] } & Digested;
-
-/**
- * A bounded buffer of a Runtime's inspector records.
- *
- * **Details**
- *
- * `snapshot()` returns the newest `capacity` records in sequence order; overflow drops the oldest.
- * `clear()` empties the window and keeps the sequence. `drain()` resolves once every record
- * accepted when it was called is in the window; `dispose()` does the same, then detaches.
- */
-export type InspectorBuffer = {
-  readonly drain: () => Promise<void>;
-  readonly dispose: () => Promise<void>;
-  readonly snapshot: () => { readonly records: ReadonlyArray<InspectorRecord> };
-  readonly clear: () => void;
-};
+export type {
+  Digested,
+  DigestedEvidence,
+  InspectorAttachment,
+  InspectorBuffer,
+  InspectorRecord,
+} from "./inspect-sinks.ts";
 
 /**
  * What `attachInspector` accepts beside a callback: a bounded buffer's capacity, or the default.
@@ -89,8 +36,79 @@ export type InspectorOptions = {
 };
 
 type AttachInspector = {
-  (runtime: Runtime, callback: (evidence: Evidence) => void): { readonly dispose: () => void };
+  (runtime: Runtime, callback: (record: InspectorRecord) => void): InspectorAttachment;
   (runtime: Runtime, options: InspectorOptions): InspectorBuffer;
+};
+
+// Each Runtime's sinks, made when the first one attaches.
+const sinksByRuntime = new WeakMap<Runtime, Sinks>();
+
+// Every callback ever attached (S3): one attaches to one Runtime once.
+const attachedCallbacks = new WeakSet<(record: InspectorRecord) => void>();
+
+const DISPOSING = {
+  Inert: false,
+  Booting: false,
+  Open: false,
+  Failed: false,
+  Disposing: true,
+  Disposed: true,
+  Stopped: false,
+} as const satisfies Record<Life["_tag"], boolean>;
+
+const sinksOf = (runtime: Runtime) =>
+  Option.getOrElse(Option.fromUndefinedOr(sinksByRuntime.get(runtime)), () => {
+    const internals = internalsOf(runtime);
+
+    const made = makeSinks({
+      redactor: makeRedactor(internals.digestKey),
+      schemas: () => internals.driver.machines,
+      cut: () => cutOf(runtime),
+      log: internals.evidence,
+      hook: internals.attach,
+      disposed: () => DISPOSING[lifecycleOf(internals.driver.world().life)],
+    });
+
+    sinksByRuntime.set(runtime, made);
+
+    return made;
+  });
+
+const refused = (code: "InvalidInspectorCapacity" | "InspectorAlreadyAttached", name: string) =>
+  raise(flowError([{ code, path: ["attachInspector"], details: { name } }]));
+
+const bufferOf = (runtime: Runtime, capacity: number) => {
+  if (!Number.isInteger(capacity) || capacity < 0)
+    return refused("InvalidInspectorCapacity", String(capacity));
+
+  const window: Array<InspectorRecord> = [];
+
+  const attached = sinksOf(runtime).attach("buffer", (record) => {
+    window.push(record);
+
+    if (window.length > capacity) window.splice(0, window.length - capacity);
+  });
+
+  return {
+    drain: attached.drain,
+    dispose: attached.dispose,
+    snapshot: () => ({ records: [...window] }),
+    clear: () => void window.splice(0),
+  } satisfies InspectorBuffer;
+};
+
+const callbackOf = (runtime: Runtime, callback: (record: InspectorRecord) => void) => {
+  if (attachedCallbacks.has(callback))
+    return refused("InspectorAlreadyAttached", callback.name === "" ? "callback" : callback.name);
+
+  const attached = sinksOf(runtime).attach(
+    callback.name === "" ? "callback" : callback.name,
+    callback,
+  );
+
+  attachedCallbacks.add(callback);
+
+  return attached;
 };
 
 /**
@@ -102,23 +120,28 @@ type AttachInspector = {
  *
  * **Details**
  *
- * Each record is passed after the publication it describes. A callback that throws detaches
- * itself. `dispose` detaches the callback. Passing `{ capacity? }` returns an
- * {@link InspectorBuffer}.
+ * Each record carries the Runtime-wide sequence and is delivered on a later task, after the
+ * publication it describes, redacted: a sensitive value is `hmac:` plus 64 hex characters. A sink
+ * attached before `ready()` resolves sees every record from sequence 1; a later one first gets a
+ * `Missed` record and a `Snapshot` of the cut. A callback that throws detaches itself, and its
+ * `drain` and `dispose` reject with `InspectorSinkFailed`. Passing `{ capacity? }` returns an
+ * {@link InspectorBuffer} of the newest `capacity` records, `RuntimeDefaults.inspectorCapacity` by
+ * default.
  *
  * **Gotchas**
  *
- * - This build delivers records synchronously at the end of each step, not on a later task.
+ * - A callback attaches to one Runtime once; attaching it again throws `InspectorAlreadyAttached`.
+ * - A capacity that is negative, fractional or not finite throws `InvalidInspectorCapacity`.
  */
 export const attachInspector = door<AttachInspector>(
   "attachInspector",
-  (runtime: Runtime, sink: ((evidence: Evidence) => void) | InspectorOptions) =>
+  (runtime: Runtime, sink: ((record: InspectorRecord) => void) | InspectorOptions) =>
     Predicate.isFunction(sink)
-      ? { dispose: internalsOf(runtime).attach(sink) }
-      : defect("attachInspector(runtime, { capacity }) is not built"),
+      ? callbackOf(runtime, sink)
+      : bufferOf(runtime, sink.capacity ?? RuntimeDefaults.inspectorCapacity),
 );
 
-export type { Evidence };
+export type { Evidence } from "../core/evidence.ts";
 
 export type { EvidenceOf, LaneFact, ReportCode } from "../core/evidence.ts";
 
@@ -126,165 +149,7 @@ export type { ActorKey, AttemptId, Use } from "../core/world.ts";
 
 export type { Channel } from "../core/vocabulary.ts";
 
-/**
- * A write lane head's phase, as the cut's `phase` names it.
- */
-export type PhaseTag = Phase["_tag"];
-
-/**
- * One read of a Runtime's state, as plain data: every live actor's snapshot, each write lane,
- * each owed ending, each armed timer, the uses of each identity and the lifecycle.
- *
- * **Details**
- *
- * Actors are named by their stored key (machine, then name). A lane's `operation` is the
- * definition's operation name, `contract` its contract's id, `state` InFlight or Held (an Idle lane
- * is not listed), `phase` its head's phase tag, `key` its key text (none for an unkeyed operation)
- * and `retryCount` its head's re-sends. An owed row's `delivery` is its delivery tag. A timer's
- * `dueAt` is known for a schedule only. `lifecycle` is the Runtime's life: Inert, Booting, Open, Failed, Disposing, Disposed or
- * Stopped.
- * `Ds` is the Runtime's app's definitions: snapshots and operation names are theirs.
- */
-export type RuntimeCut<Ds extends AnyDefinition = AnyDefinition> = {
-  readonly actors: ReadonlyArray<{ readonly actor: ActorKey; readonly snapshot: SnapshotOf<Ds> }>;
-  readonly lanes: ReadonlyArray<{
-    readonly actor: ActorKey;
-    readonly operation: OperationOf<Ds>;
-    readonly contract: string;
-    readonly state: "InFlight" | "Held";
-    readonly key: Option.Option<string>;
-    readonly attempt: AttemptId;
-    // What the server keys the head's sends by: its Attempt's id, or the values of the input
-    // fields its contract declares as its idempotency.
-    readonly keyedBy: ReadonlyArray<KeyedByIn<Ds>>;
-    readonly phase: Phase["_tag"];
-    readonly retryCount: number;
-  }>;
-  readonly owed: ReadonlyArray<{
-    readonly actor: ActorKey;
-    readonly operation: OperationOf<Ds>;
-    readonly attempt: Option.Option<AttemptId>;
-    readonly channel: Channel;
-    readonly reason: string;
-    readonly delivery: Delivery["_tag"];
-  }>;
-  readonly timers: ReadonlyArray<{
-    readonly kind: Alarm["_tag"];
-    readonly actor: Option.Option<ActorKey>;
-    readonly dueAt: Option.Option<number>;
-  }>;
-  readonly uses: ReadonlyArray<{ readonly actor: ActorKey; readonly uses: ReadonlyArray<Use> }>;
-  // Each lazy entry of the app and whether this Runtime has adopted it; eager entries are not listed.
-  readonly lazyEntries: ReadonlyArray<{
-    readonly id: string;
-    readonly state: "Inactive" | "Adopted";
-  }>;
-  readonly lifecycle: Life["_tag"];
-};
-
-// One snapshot of any of the app's definitions.
-type SnapshotOf<Ds extends AnyDefinition> = Ds extends AnyDefinition ? Snapshot<Ds> : never;
-
-/**
- * An operation name of any of the app's definitions.
- */
-export type OperationOf<Ds extends AnyDefinition> = Ds extends AnyDefinition
-  ? keyof Parts<Ds>["Operations"] & string
-  : never;
-
-// FLOW_STATE_ALLOW_UNKNOWN: erased AnyDefinition exposes unknown keyedBy elements.
-type KeyedByIn<Ds extends AnyDefinition> = Parts<Ds>["Tree"] extends
-  | readonly []
-  | readonly [unknown, ...ReadonlyArray<unknown>]
-  ? Ds extends AnyDefinition
-    ? {
-        readonly [K in keyof Parts<Ds>["Operations"]]: Parts<Ds>["Operations"][K] extends {
-          readonly kind: "write";
-        }
-          ? BoundKeyedBy<Parts<Ds>["Operations"][K]>
-          : never;
-      }[keyof Parts<Ds>["Operations"]]
-    : never
-  : unknown;
-
-const contractOf = (driver: Driver, machine: string, operation: string) =>
-  Option.match(operationOf(driver.machines, machine, operation), {
-    onNone: () => operation,
-    onSome: (op) => op.contract,
-  });
-
-// What the server keys a lane's head by, as its write's contract declares it.
-const keyedByOf = (driver: Driver, lane: Lane) =>
-  Option.match(
-    Option.filter(
-      operationOf(driver.machines, lane.actor.machine, lane.operation),
-      Operation.$is("Write"),
-    ),
-    {
-      onNone: () => [lane.head.id],
-      onSome: (op) =>
-        op.idempotency === "attempt"
-          ? [lane.head.id]
-          : op.idempotency.map((field) => lane.head.input[field]),
-    },
-  );
-
-// RETURN_TYPE: the exported RuntimeCut contract.
-const cutOf = (driver: Driver, entries: EntryTable): RuntimeCut => {
-  const world = driver.world();
-
-  const actorOf = (alarm: Alarm) =>
-    Alarm.$match(alarm, {
-      Schedule: ({ actor }) => Option.some(actorKey(actor)),
-      Grace: ({ actor }) => Option.some(actorKey(actor)),
-      Silent: () => Option.none<ActorKey>(),
-      Bound: () => Option.none<ActorKey>(),
-      Release: () => Option.none<ActorKey>(),
-      Collect: () => Option.none<ActorKey>(),
-      CollectEntity: () => Option.none<ActorKey>(),
-      ProviderGrace: () => Option.none<ActorKey>(),
-      StreamIdle: ({ actor }) => Option.map(actor, actorKey),
-      StreamReconnect: ({ actor }) => Option.map(actor, actorKey),
-    });
-
-  return {
-    actors: [...world.incarnations.values()].flatMap((live) =>
-      Option.toArray(
-        Option.map(snapshotOf(driver, live.actor), (snapshot) => ({
-          actor: actorKey(live.actor),
-          snapshot,
-        })),
-      ),
-    ),
-    lanes: [...world.lanes.values()].map((lane) => ({
-      actor: actorKey(lane.actor),
-      operation: lane.operation,
-      contract: contractOf(driver, lane.actor.machine, lane.operation),
-      state: isInFlight(lane) ? "InFlight" : "Held",
-      key: laneKeyText(driver.machines, lane),
-      attempt: lane.head.id,
-      keyedBy: keyedByOf(driver, lane),
-      phase: lane.head.phase._tag,
-      retryCount: lane.head.retryCount,
-    })),
-    owed: [...world.owed.values()].flat().map((row) => ({
-      actor: actorKey(row.actor),
-      operation: row.operation,
-      attempt: row.attempt,
-      channel: row.channel,
-      reason: row.reason,
-      delivery: row.delivery._tag,
-    })),
-    timers: [...world.alarms.values()].map(({ alarm, at }) => ({
-      kind: alarm._tag,
-      actor: actorOf(alarm),
-      dueAt: Alarm.$is("Schedule")(alarm) ? Option.some(at) : Option.none<number>(),
-    })),
-    uses: [...world.uses].map(([actor, uses]) => ({ actor, uses })),
-    lazyEntries: entries.view(),
-    lifecycle: lifecycleOf(world.life),
-  };
-};
+export type { CutSchedule, CutWork, OperationOf, PhaseTag, RuntimeCut } from "./inspect-cut.ts";
 
 type Inspect = {
   <R, A extends App>(runtime: Runtime<R, A>): RuntimeCut<DefsOf<A>>;
@@ -313,9 +178,7 @@ type Inspect = {
  *   lifecycle only; reading an app is not built.
  */
 export const inspect = door<Inspect>("inspect", (subject: Runtime | App) =>
-  isRuntime(subject)
-    ? cutOf(internalsOf(subject).driver, internalsOf(subject).entries)
-    : modelOf(subject, { facts: Option.none(), lenient: false }),
+  isRuntime(subject) ? cutOf(subject) : modelOf(subject, { facts: Option.none(), lenient: false }),
 );
 
 export { Model };

@@ -7,7 +7,7 @@ import { Evidence } from "../../src/host/internals.ts";
 import { StepperMachine } from "../../fixtures/number-input/machines/stepper.ts";
 import { Pager, PagerMachine } from "../../fixtures/search/machines/pager.ts";
 import { Org, OrgMachine } from "../../fixtures/session/machines/org.ts";
-import { attachInspector } from "../../src/host/inspect.ts";
+import { onEvidence } from "../../src/host/internals.ts";
 import { Store } from "../../src/host/persistence.ts";
 import { Fake } from "../../src/host/testing/index.ts";
 import {
@@ -511,7 +511,7 @@ describe("minimal React binding conditions & useSyncExternalStore (React O1–O4
     const traceRt = discardSetup.construct();
     await Effect.runPromise(traceRt.ready());
     const discardTrace: Array<Evidence> = [];
-    const stopDiscardInspect = attachInspector(traceRt, (e) => void discardTrace.push(e));
+    const stopDiscardInspect = onEvidence(traceRt, (e) => void discardTrace.push(e));
 
     const discardedWithInspect = await renderInDom(
       React.createElement(
@@ -605,7 +605,7 @@ describe("minimal React binding conditions & useSyncExternalStore (React O1–O4
     const rt = gatedSetup.construct();
     let pagerTurns = 0;
 
-    const inspector = attachInspector(rt, (e: Evidence) => {
+    const inspector = onEvidence(rt, (e: Evidence) => {
       if (Evidence.$is("Turn")(e) && e.actor.machine === Pager.id) pagerTurns += 1;
     });
 

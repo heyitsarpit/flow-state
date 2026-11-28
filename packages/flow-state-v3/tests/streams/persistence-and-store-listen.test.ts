@@ -12,7 +12,7 @@ import {
 } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { runRules } from "../../fixtures/rules.ts";
-import { attachInspector } from "../../src/host/inspect.ts";
+import { onEvidence } from "../../src/host/internals.ts";
 import { layerIndexedDb } from "../../src/host/persistence.ts";
 import { actorKey, encodeCanonical, Store, Evidence } from "../../src/host/internals.ts";
 import { Fake, Story } from "../../src/host/testing/index.ts";
@@ -562,7 +562,7 @@ describe("Streams R13, R16, I11: isWriteRow exclusion and Entity Store StoreList
     }).construct();
 
     const evidenceSeen: Array<unknown> = [];
-    const inspector = attachInspector(runtime, (ev) => void evidenceSeen.push(ev));
+    const inspector = onEvidence(runtime, (ev) => void evidenceSeen.push(ev));
 
     try {
       await Effect.runPromise(runtime.ready());

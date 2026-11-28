@@ -151,6 +151,7 @@ const platformOf = (options: {
       hidden: () => Option.exists(page(), (document) => document.visibilityState === "hidden"),
       onHidden,
       sessionSeed: entropy(),
+      digestKey: crypto.getRandomValues(new Uint8Array(32)),
       freezeValues: options.freezeValues,
       workClock: options.workClock,
       // A failure no caller can be handed is reported as an unhandled error is: one Flow named

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { account, savings } from "../../fixtures/transfers/app.ts";
 import { Transfers } from "../../fixtures/transfers/machines/transfers.ts";
 import { bankStory } from "../../fixtures/transfers/stories/usual.ts";
-import { attachInspector } from "../../src/host/inspect.ts";
+import { onEvidence } from "../../src/host/internals.ts";
 import { type StoryRun, turnsOf } from "../../src/host/testing/index.ts";
 import {
   actorRef,
@@ -109,7 +109,7 @@ describe("no mailbox cap (Actors R14, I22)", () => {
     let burst = true;
 
     // A listener that sends the burst in one step: it queues behind the step that runs.
-    attachInspector(runtime, (e) => {
+    onEvidence(runtime, (e) => {
       if (!burst || !Evidence.$is("Turn")(e)) return;
       burst = false;
 

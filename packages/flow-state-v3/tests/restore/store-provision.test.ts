@@ -1,6 +1,6 @@
 import { Cause, Effect, Exit, Layer, Option, Predicate, Schedule, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { attachInspector } from "../../src/host/inspect.ts";
+import { onEvidence } from "../../src/host/internals.ts";
 import { layerIndexedDb, Store, StorageFailure } from "../../src/host/persistence.ts";
 import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../src/index.ts";
 import { loose } from "../../src/test/loose.ts";
@@ -76,7 +76,7 @@ describe("the boot's order with the Store among the services (Actors R3, Q3)", (
       services,
     }).construct();
 
-    attachInspector(runtime, (e) => {
+    onEvidence(runtime, (e) => {
       if (Evidence.$is("Incarnated")(e)) order.push("actor started");
     });
 

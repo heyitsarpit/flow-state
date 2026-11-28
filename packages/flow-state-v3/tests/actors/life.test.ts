@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { Cause, Context, Deferred, Effect, Exit, Fiber, Layer, Option, Ref, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { Story } from "../../src/host/testing/index.ts";
-import { attachInspector } from "../../src/host/inspect.ts";
+import { onEvidence } from "../../src/host/internals.ts";
 import {
   actorRef,
   app,
@@ -122,7 +122,7 @@ const constructed = (services: Layer.Layer<Bell | Lamp, unknown>) => {
   }).construct();
 
   const seen: Array<Evidence> = [];
-  attachInspector(runtime, (e) => void seen.push(e));
+  onEvidence(runtime, (e) => void seen.push(e));
 
   return { runtime, seen };
 };

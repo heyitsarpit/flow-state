@@ -30,7 +30,8 @@ import {
 } from "../index.ts";
 import { Host } from "./host.ts";
 import { Store } from "./store.ts";
-import { attachInspector, type Evidence, inspect } from "./inspect.ts";
+import { type Evidence, inspect } from "./inspect.ts";
+import { onEvidence } from "./internals.ts";
 import { actorIdOf, buildRuntime } from "./runtime.ts";
 import { makeDriver } from "./driver.ts";
 import { makeEmits } from "./emits.ts";
@@ -136,7 +137,7 @@ describe("Runtime", () => {
     const runtime = ready();
     let calls = 0;
 
-    attachInspector(runtime, () => {
+    onEvidence(runtime, () => {
       calls += 1;
 
       // oxlint-disable-next-line lint-bomb/no-throw-in-core -- the test's own failing sink
@@ -283,7 +284,7 @@ describe("Runtime", () => {
     const runtime = ready();
     const seen: Array<Evidence["_tag"]> = [];
 
-    attachInspector(runtime, (e) => void seen.push(e._tag));
+    onEvidence(runtime, (e) => void seen.push(e._tag));
     Effect.runSync(runtime.dispose());
 
     assert.ok(seen.includes("RuntimeDisposed"));
@@ -344,6 +345,7 @@ describe("the Runtime's host listeners (Actors R22)", () => {
           return () => void listeners.delete(listener);
         },
         sessionSeed: "0".repeat(32),
+        digestKey: new Uint8Array(32),
         freezeValues: true,
         workClock: Option.none(),
         report: () => undefined,
@@ -381,6 +383,7 @@ describe("a defect inside a step (Actors R25)", () => {
           hidden: () => false,
           onHidden: () => () => undefined,
           sessionSeed: "0".repeat(32),
+          digestKey: new Uint8Array(32),
           freezeValues: true,
           workClock: Option.none(),
           report: () => undefined,
@@ -425,6 +428,7 @@ describe("a defect inside a step (Actors R25)", () => {
           hidden: () => false,
           onHidden: () => () => undefined,
           sessionSeed: "0".repeat(32),
+          digestKey: new Uint8Array(32),
           freezeValues: true,
           workClock: Option.none(),
           report: () => undefined,
@@ -527,6 +531,7 @@ const tallyOver = (store: Map<string, string>, sessionSeed: string) =>
           hidden: () => false,
           onHidden: () => () => undefined,
           sessionSeed,
+          digestKey: new Uint8Array(32),
           freezeValues: true,
           workClock: Option.none(),
           report: () => undefined,
@@ -706,6 +711,7 @@ const trappedHost = () => {
           },
           onHidden: () => () => undefined,
           sessionSeed: "0".repeat(32),
+          digestKey: new Uint8Array(32),
           freezeValues: true,
           workClock: Option.none(),
           report: () => undefined,

@@ -1,4 +1,5 @@
 import type { Cause } from "effect";
+import type { Evidence } from "../core/evidence.ts";
 import type { Values } from "../core/compiled.ts";
 import type { StreamTarget } from "../core/stream-world.ts";
 import { buildRuntime, internalsOf, type Runtime } from "./runtime.ts";
@@ -11,6 +12,14 @@ export const onReport = (runtime: Runtime, listener: (cause: Cause.Cause<unknown
   internalsOf(runtime).onReport(listener);
 
 export { Evidence, StepShown } from "../core/evidence.ts";
+
+/**
+ * Hears each evidence record of a Runtime raw, in order, as it is accepted: the hook Flow's own
+ * tests and bench read. The public `attachInspector` delivers redacted records on a later task.
+ */
+export const onEvidence = (runtime: Runtime, listener: (evidence: Evidence) => void) => ({
+  dispose: internalsOf(runtime).attach((evidence) => listener(evidence)),
+});
 
 export { dataView } from "../core/data-view.ts";
 

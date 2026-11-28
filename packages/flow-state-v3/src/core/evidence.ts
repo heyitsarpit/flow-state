@@ -110,6 +110,11 @@ export type StepShown = Data.TaggedEnum<{
 export const StepShown = Data.taggedEnum<StepShown>();
 
 /**
+ * What happened to a timer, as its `Schedule` evidence names it.
+ */
+export type ScheduleAction = "arm" | "fire" | "restart" | "pause" | "resume" | "disarm";
+
+/**
  * Why a publication was made: an incarnation's start, an accepted turn, or any other change.
  */
 export type Why = "Begin" | "Turn" | "Other";
@@ -198,14 +203,18 @@ export type Evidence = Data.TaggedEnum<{
   };
   SendTargetAbsent: { actor: Who; event: string; reason: SendDrop; sender: Option.Option<Who> };
   Denied: { actor: Who; event: string; reasons: ReadonlyArray<string> };
-  Paused: {
+  // A timer's change: armed, fired, restarted, paused (with its reasons and the time left),
+  // resumed or disarmed; `address` is its fragment instance's, "" for the actor's own.
+  Schedule: {
     actor: Who;
     schedule: string;
+    address: string;
+    action: ScheduleAction;
     key: Option.Option<Values>;
     reasons: ReadonlyArray<string>;
-    left: number;
+    dueAt: Option.Option<number>;
+    left: Option.Option<number>;
   };
-  Resumed: { actor: Who; schedule: string; key: Option.Option<Values>; dueAt: number };
   Lane: {
     kind: LaneFact;
     operation: string;

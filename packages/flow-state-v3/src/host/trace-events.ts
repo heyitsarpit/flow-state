@@ -257,22 +257,17 @@ export const buildEvidenceEvent = (
       event: escaped(event),
       reasons: reasons.map(stripClosureSuffix),
     }),
-    Paused: ({ actor, schedule, key, reasons, left }) => ({
+    Schedule: ({ actor, schedule, address, action, key, reasons, dueAt, left }) => ({
       ...base,
-      kind: "paused" as const,
+      kind: "schedule" as const,
       actor: escaped(actorKey(actor)),
       schedule: escaped(schedule),
+      address: escaped(address),
+      action,
       key: Option.match(key, { onNone: () => null, onSome: (k) => toJsonValue(k, mapStr) }),
       reasons: reasons.map(stripClosureSuffix),
-      left,
-    }),
-    Resumed: ({ actor, schedule, key, dueAt }) => ({
-      ...base,
-      kind: "resumed" as const,
-      actor: escaped(actorKey(actor)),
-      schedule: escaped(schedule),
-      key: Option.match(key, { onNone: () => null, onSome: (k) => toJsonValue(k, mapStr) }),
-      dueAt,
+      dueAt: Option.getOrNull(dueAt),
+      left: Option.getOrNull(left),
     }),
     Lane: ({ kind, operation, attempt }) => {
       const resolved = aliasOpt(operation, attempt);

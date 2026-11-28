@@ -2,7 +2,8 @@ import { Deferred, Effect, Layer, Option } from "effect";
 import * as React from "react";
 import { act } from "react";
 import { describe, expect, it } from "vite-plus/test";
-import { attachInspector, type Evidence } from "../../src/host/inspect.ts";
+import type { Evidence } from "../../src/host/inspect.ts";
+import { onEvidence } from "../../src/host/internals.ts";
 import * as Internals from "../../src/host/internals.ts";
 import { Story } from "../../src/host/testing/index.ts";
 import { app, type LocalActor, RuntimeDefaults, runtimeSetup } from "../../src/index.ts";
@@ -28,7 +29,7 @@ describe("local identity lane adoption oldest-first (React O2, O3)", () => {
 
     const rt = setup.construct();
     const events: Array<Evidence> = [];
-    const detachInspector = attachInspector(rt, (e) => void events.push(e));
+    const detachInspector = onEvidence(rt, (e) => void events.push(e));
     await Effect.runPromise(rt.ready());
 
     const sharedInput = { card: "c1" } as const;

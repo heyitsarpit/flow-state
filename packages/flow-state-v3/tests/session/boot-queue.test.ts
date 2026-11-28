@@ -7,7 +7,7 @@ import { Team, TeamMachine } from "../../fixtures/session/machines/team.ts";
 import { IdentityFake } from "../../fixtures/session/server/layer.ts";
 import { SettingsPage, SettingsShell } from "../../fixtures/session/settings-view.tsx";
 import { TeamBadge, WorkspaceHeader } from "../../fixtures/session/workspace-view.tsx";
-import { attachInspector } from "../../src/host/inspect.ts";
+import { onEvidence } from "../../src/host/internals.ts";
 import { Store, StorageFailure, type StoreScope } from "../../src/host/persistence.ts";
 import { Fake } from "../../src/host/testing/index.ts";
 import { actorRef, type FlowError, runtimeSetup } from "../../src/index.ts";
@@ -276,7 +276,7 @@ describe("a queued word outlives its handle's unmount, never its page (Host R18,
     const gate = Deferred.makeUnsafe<void>();
     const runtime = setupOver("boot-disposed", memory, gate).construct();
     const turns: Array<Evidence> = [];
-    attachInspector(runtime, (e) => void (Evidence.$is("Turn")(e) ? turns.push(e) : undefined));
+    onEvidence(runtime, (e) => void (Evidence.$is("Turn")(e) ? turns.push(e) : undefined));
 
     const view = await renderInDom(
       React.createElement(
@@ -333,7 +333,7 @@ describe("a failed storage read with a sign-in queued (Host R18; Persistence O5;
     const runtime = setupOver("boot-failed-read", durable(), gate, "refuse").construct();
     const seen: Array<Evidence> = [];
 
-    attachInspector(runtime, (e) => void seen.push(e));
+    onEvidence(runtime, (e) => void seen.push(e));
 
     const view = await renderInDom(
       React.createElement(
@@ -386,7 +386,7 @@ describe("a ready that fails drops the queue (Host R18, I31)", () => {
 
     const turns: Array<Evidence> = [];
 
-    attachInspector(runtime, (e) => void (Evidence.$is("Turn")(e) ? turns.push(e) : undefined));
+    onEvidence(runtime, (e) => void (Evidence.$is("Turn")(e) ? turns.push(e) : undefined));
 
     const view = await renderInDom(
       React.createElement(

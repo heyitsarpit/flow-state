@@ -16,7 +16,7 @@ import {
 import { TestClock } from "effect/testing";
 import { describe, expect, it } from "vite-plus/test";
 import { runRules } from "../../fixtures/rules.ts";
-import { attachInspector } from "../../src/host/inspect.ts";
+import { onEvidence } from "../../src/host/internals.ts";
 import { Fake, Story } from "../../src/host/testing/index.ts";
 import {
   actorRef,
@@ -681,7 +681,7 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
     try {
       await Effect.runPromise(bpRt.ready());
 
-      const inspector = attachInspector(bpRt, (ev) => {
+      const inspector = onEvidence(bpRt, (ev) => {
         if (Evidence.$is("Published")(ev)) order.push({ published: ev.memory["seqs"] });
       });
 

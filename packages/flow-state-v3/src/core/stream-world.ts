@@ -199,7 +199,21 @@ export type StreamSession = {
   readonly latestValue: Option.Option<{ readonly value: unknown; readonly at: number }>;
   // FLOW_STATE_ALLOW_UNKNOWN: cached latest value when snapshot exposes it separately.
   readonly currentValue: Option.Option<unknown>;
+  // The diagnostic flags set on the session, each once, in the order they were set; they decide
+  // nothing.
+  readonly flags: ReadonlyArray<StreamFlag>;
 };
+
+/**
+ * A stream session's diagnostic flag: a fact about its feed, set once and kept for its life.
+ */
+export type StreamFlag =
+  | "ValuesWhileDown"
+  | "RegistrationChurn"
+  | "ProofWithoutPosition"
+  | "PingsWithoutLive"
+  | "IdleWithoutPing"
+  | "FillsUntouched";
 
 /**
  * One active holder of a placed stream subscription.

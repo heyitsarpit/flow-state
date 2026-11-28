@@ -490,6 +490,8 @@ export const makeDriver = (options: {
     // The Runtime's work, whose tasks are judged as the driver's own are: a host's Effect runs here.
     work,
     world: () => world,
+    // The Runtime's clock, as its steps read it.
+    now: () => clock.currentTimeMillisUnsafe(),
     // What the Runtime's readers see: its last publication.
     publication,
     // The actors the steps touched since the last take, for the test tooling's drift checks.

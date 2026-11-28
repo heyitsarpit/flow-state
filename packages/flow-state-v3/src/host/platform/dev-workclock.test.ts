@@ -1,7 +1,7 @@
 import { Context, Duration, Effect, Option, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { RuntimeDefaults } from "../../core/defaults.ts";
-import { attachInspector } from "../inspect.ts";
+import { onEvidence } from "../internals.ts";
 import { Evidence } from "../internals.ts";
 import { Host } from "../host.ts";
 import { browserPlatform, devPlatform } from "./browser.ts";
@@ -55,7 +55,7 @@ describe("a dev host work clock fires SlowWork outside tests (Diagnostics R11, I
       Option.none(),
     );
 
-    attachInspector(devRuntime, (e) => void devSeen.push(e));
+    onEvidence(devRuntime, (e) => void devSeen.push(e));
 
     try {
       await Effect.runPromise(devRuntime.ready());
@@ -79,7 +79,7 @@ describe("a dev host work clock fires SlowWork outside tests (Diagnostics R11, I
       Option.none(),
     );
 
-    attachInspector(prodRuntime, (e) => void prodSeen.push(e));
+    onEvidence(prodRuntime, (e) => void prodSeen.push(e));
 
     try {
       await Effect.runPromise(prodRuntime.ready());
@@ -122,7 +122,7 @@ describe("a dev host work clock fires SlowWork outside tests (Diagnostics R11, I
       Option.none(),
     );
 
-    attachInspector(runtime, (e) => void seen.push(e));
+    onEvidence(runtime, (e) => void seen.push(e));
 
     try {
       await Effect.runPromise(runtime.ready());
