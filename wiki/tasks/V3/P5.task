@@ -1458,3 +1458,28 @@ tasks
             - ANSI color is applied only on TTY stdout/stderr when `NO_COLOR` is unset; plain monochrome output remains
               aligned and scannable; `--format json` is untouched.
             - `nub run check` (0 errors, 0 warnings) and `nub run test` pass with updated CLI/trace tests.
+
+    T171
+        title       Entity store redesign
+        status      draft
+        priority    high
+        description
+            Build the entity store redesign from @proposal.entity-store-redesign: answers hold keys not raw output
+            (`Pending | Landed | Gone | Denied`), `invalidatedAt` split from `staleAfter`, stored `Absent` fields,
+            deletes apart from `.denied` revocation, one owner per entity state, and the new words
+            (`serverMatches(input, fields)`, `.staleOnChange()`, `.carries`, `.gone(tags)`, `.denied(tags)`, `.one(E,
+            at?)`, `Entity.pick`, `Entity.fields`, `.alsoChanges`).
+
+            **Partly accepted.** [deferred: user 2026-11-28] "we should write this down as a partial accepted task, the
+            task will be deferred, we'll take it on later". Its answers Q1-Q9 are decided (tagged in the proposal);
+            Revision 2 (0f1721cf1) answers the first review's six blockers (@proposal.entity-store-redesign-review) and
+            has not been re-reviewed. Reopen if: the user takes it up; start with the second re-review of Revision 2,
+            then requirements.
+
+            **Read first:** @proposal.entity-store-redesign, @proposal.entity-store-redesign-review,
+            @proposal.entity-gaps-review, @proposal.entity-gaps, @proposal.plan-delivery-audit (EntityDomains rows),
+            @plan.EntityDomains, @spec.EntityStore.
+
+            **Risk:** the shipped store still has the confirmed drifts until this lands (`confirms` drops `Patch`/`Row`,
+            omitted fields kept, `stale` always false, `serverMatches` without fields, no `disposeEntityStore`);
+            @task.V3.T115's hydrate installs records into it.

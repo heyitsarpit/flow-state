@@ -651,3 +651,7 @@ note 2026-11-28T11:42:55Z
 note 2026-11-28T11:48:40Z
     @task.V3.T28 requirements PASS (13b45a18f, Safari D1 case in the browser suite). Plan-delivery audit committed
     (a86c43e89): 51 unowned claims; entity rows sent to the redesign lead. T28 building lead started.
+
+note 2026-11-28T12:29:16Z
+    @task.V3.T171 Entity store redesign created as a partly accepted, deferred Task (user, 2026-11-28): Q1-Q9 decided,
+    Revision 2 (0f1721cf1) not yet re-reviewed; the re-review was stopped. The user's gaps review committed.
