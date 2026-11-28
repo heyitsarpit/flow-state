@@ -484,6 +484,26 @@ tasks
                differing frame absorbed (one count, one refetch).
             4. Q8 default: ledger's `ranked` list (no `.orderBy`, `.unordered()` or `.unaffectedBy`) repairs on a
                balance change; pin refusing `.unordered()` with `.unaffectedBy`.
+        comment     2026-11-28T02:57:37Z
+            Requirements re-review 3 (6a545b54a): PASS (reviewing lead, 1 Haiku sidecar). 118 reds fail at import;
+            entity type pins typecheck clean.
+              1. Lane handover: Flow.uncertain keeps the lane Held; the first actor ends by grace while the second, same
+                 input, lives (code:packages/flow-state-v3/src/core/incarnations.ts#end), so the lane moves; held then
+                 uncertain after the move, and the adopter's own retry success removes the mark (MarkTable).
+              2. Q7: yielded (t2 held) reads uncertain; t2's success at version 2 carries balance and makes the mark
+                 Quiet; t1's older claim retires by OverlayReplay's confirmed settlement.
+              3. ContestTable: every cell checked. Greater applies and ends the contest, Lower is Stale, an equal frame
+                 or an answer asked before the contest is absorbed, and only an equal settling answer applies. No cell
+                 counts a field's contest twice or lowers a version (I5). A failed refetch leaves it open, but the next
+                 read settles it. The two new Stories pin the newer frame and the absorbed second frame.
+              4. Q8: ledger ranked has no .orderBy, .unordered() or .unaffectedBy, and the balance change is a field its
+                 condition doesn't read, so the Story tells server-ranked from unordered; the .unaffectedBy refusal is
+                 pinned (INVERTED). Fix when promoting (not blocking): held-lane-handover.test.ts:156 expects 'idle'
+                 after the success, but the lane drops with an empty queue (lane-moves.ts#vacate) and get reads none for
+                 a missing lane, as react-adoption.test.ts reads 'Idle' from onNone; assert not 'held'. Advice for the
+                 Spec: say ContestedField counts per field per Runtime (a reload starts afresh); give Contested x
+                 Incomparable and x a write's success at an equal version their rows; R2's kept claims should say a
+                 newer confirmed settlement retires them (OverlayReplay), as the Q7 Story assumes.
     T27
         title       Multi-tab
         status      draft
