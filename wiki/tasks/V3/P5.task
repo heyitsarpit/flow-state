@@ -15,8 +15,8 @@ description
     Plan links and the blockers.
 
     **Order:** @task.V3.T169, @task.V3.T98, @task.V3.T114, @task.V3.T106, @task.V3.T25, @task.V3.T24, @task.V3.T28,
-    @task.V3.T48, @task.V3.T115, @task.V3.T170, @task.V3.T164, @task.V3.T27, @task.V3.T49, @task.V3.T29, @task.V3.T30,
-    @task.V3.T116, @task.V3.T108, @task.V3.T31: the fixture catalog's steps 11 to 18 (T108, split from T30, waits on its
+    @task.V3.T48, @task.V3.T115, @task.V3.T170, @task.V3.T164, @task.V3.T30, @task.V3.T116, @task.V3.T49, @task.V3.T29,
+    @task.V3.T108, @task.V3.T27, @task.V3.T31: the fixture catalog's steps 11 to 18 (T108, split from T30, waits on its
     proposal), with T31 last since it ends on the user's acceptance (re-plan section 8, the user, 2026-11-18). T98
     (construction trust, moved here from P9 by hand, the user, 2026-11-25; wk has no move) comes first: every feature
     builds on constructed values. Streams come before the entity store, and lazy features (T48) before server data
@@ -105,6 +105,11 @@ comment 2026-11-28T10:42:17Z
     [decided: agent orchestrator 2026-11-28] @task.V3.T28 moves before @task.V3.T138: T115 reads T28's ready and its
     session boot queue (sends before ready, in order), so hydrate needs it; T115 now blocked_by T28, as the 2026-11-27
     breakdown review proposed. Why: a real dependency. Reverse: the previous Order.
+comment 2026-11-28T10:46:12Z
+    [decided: agent orchestrator 2026-11-28] Multi-tab parked until the user reads @proposal.tab-takeover (the user,
+    2026-11-28: queue other tasks ahead). @task.V3.T49 no longer blocked by @task.V3.T27 (inspection named no tab
+    feature); Order now runs T30, T116, T49, T29, T108 before T27, with T31 last. Why: keep work moving while multi-tab
+    waits. Reverse: restore T49 blocked_by T27 and the previous Order.
 tasks
     T169
         title       CLI prettification and code-mode outputs: flat --format json, step-grouped text and traceView
@@ -276,6 +281,10 @@ tasks
               (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Host.R7,
               @spec.Host.I11, @spec.Host.I12; the Invariants its tests check after every step are @spec.Host.I11 and
               @spec.Host.I12 (tests T1, T2, T7–T9).
+        comment     2026-11-28T10:46:21Z
+            [decided: agent orchestrator 2026-11-28] Parked until the user decides multi-tab scope in
+            @proposal.tab-takeover; when built, its acceptance includes inspection (@task.V3.T49) showing a tab's role,
+            since T49 now ships first. Why: the user has not read the proposal yet. Reverse: build T27 before T49.
     T48
         title       Lazy features
         status      draft
@@ -395,7 +404,7 @@ tasks
         status      draft
         priority    medium
 
-        blocked_by  [@task.V3.T21, @T24, @T25, @T27, @T48]
+        blocked_by  [@task.V3.T21, @T24, @T25, @T48]
         satisfies   [
                     @plan.Inspection.O1,
                     @plan.Inspection.O3,
