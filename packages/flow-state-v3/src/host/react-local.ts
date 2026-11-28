@@ -136,7 +136,7 @@ export const createLocalBridge = <D extends AnyDefinition>(
         });
 
       attachment.reserve();
-      entry.internals.bootQueue.offer(BootWord.Send({ owner: handle, run: queued }), () =>
+      entry.internals.bootQueue.offer(BootWord.Word({ owner: handle, run: queued }), () =>
         sendNow(checked),
       );
     },
@@ -188,7 +188,7 @@ export const createLocalBridge = <D extends AnyDefinition>(
 
   bridgeOwners.set(handle, entry);
 
-  const runAttach = () => {
+  const runAttach = (held: () => void) => {
     const previous = liveAttached();
 
     const live = Option.match(previous, {
@@ -220,6 +220,7 @@ export const createLocalBridge = <D extends AnyDefinition>(
       },
     });
 
+    held();
     ensureLiveSub(live);
     flushEmits(pendingEmits, (handlers) => live.onEmit(handlers));
 
@@ -231,9 +232,10 @@ export const createLocalBridge = <D extends AnyDefinition>(
 
   const attachment = bridgeAttach(
     entry,
+    "useActor",
     handle,
     (queue, owner) => queue.withdrawAll(owner),
-    () => runAttach(),
+    (held) => runAttach(held),
     () =>
       Option.match(liveAttached(), {
         onNone: () => undefined,

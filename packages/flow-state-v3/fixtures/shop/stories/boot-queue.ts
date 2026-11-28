@@ -1,6 +1,6 @@
 import { Fake, Story, Tab } from "../../../src/host/testing/index.ts";
 import { runRules } from "../../rules.ts";
-import { mainCart, mainShopper, storeSetup } from "../app.ts";
+import { mainBadge, mainCart, mainShopper, storeSetup } from "../app.ts";
 import { Cart } from "../machines/cart.ts";
 import { Shopper } from "../machines/shopper.ts";
 import { CartFake } from "../server/layer.ts";
@@ -48,4 +48,25 @@ export const bootingTabAdds = slowSecondTab("shop/booting-tab-adds")
 export const bootingTabReloaded = slowSecondTab("shop/booting-tab-reloaded")
   .reload(second)
   .world(Fake.storage.release())
+  .inTab(second, (t) => t.checkpoint("booted"));
+
+/**
+ * On the booting tab the shopper shows the cart's badge and hides it again before the store
+ * answers: the release takes back the queued ensure, so once the tab boots and the free grace
+ * passes, no badge lives there holding a use the Story let go.
+ */
+export const bootingTabDetached = Story.app(storeSetup, {
+  id: "shop/booting-tab-detached",
+  fixtures: [ShopFake, CartFake],
+  world: [Fake.locks.absent()],
+  runRules,
+})
+  .ensure(mainShopper)
+  .ensure(mainCart)
+  .send(mainCart, Cart.E.Add({ lineId: "l1", variantId: "v1" }))
+  .world(Fake.storage.hold())
+  .send(mainShopper, Shopper.E.SignIn({ name: "Ada" }))
+  .openTab(second, (t) => t.ensure(mainBadge).detach(mainBadge))
+  .world(Fake.storage.release())
+  .advance("1 second")
   .inTab(second, (t) => t.checkpoint("booted"));

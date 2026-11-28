@@ -7,7 +7,8 @@ import { Data, MutableRef, Result } from "effect";
 export type WordOwner = WeakKey | string;
 
 /**
- * One word made before ready: an attach, which the drain may refuse, or a send.
+ * One word made before ready: an attach, which the drain may refuse, or any later word of its owner
+ * (a send, props, a release, a disposal), run in its turn.
  */
 export type BootWord = Data.TaggedEnum<{
   Attach: {
@@ -16,7 +17,7 @@ export type BootWord = Data.TaggedEnum<{
     // FLOW_STATE_ALLOW_UNKNOWN: whatever the attach threw, raised to its owner as an attach after ready is.
     refused: (thrown: unknown) => void;
   };
-  Send: { owner: WordOwner; run: () => void };
+  Word: { owner: WordOwner; run: () => void };
 }>;
 
 /**
@@ -73,20 +74,40 @@ export const makeBootQueue = () => {
         Dropped: otherwise,
       }),
     /**
-     * A shared handle's unmount before the drain: its attach leaves, its sends stay.
+     * A shared handle's unmount before the drain: its attach leaves, its other words stay.
      */
     withdrawAttach: (owner: WordOwner) =>
-      keepOnly((w) => w.owner !== owner || BootWord.$is("Send")(w)),
+      keepOnly((w) => w.owner !== owner || BootWord.$is("Word")(w)),
+    /**
+     * A release before the drain: the owner's last queued attach leaves, as an unmount's does;
+     * false when none is queued, so the release is a word of its own.
+     */
+    withdrawLastAttach: (owner: WordOwner) => {
+      let withdrawn = false;
+
+      gathered((words) => {
+        const at = words.findLastIndex((w) => w.owner === owner && BootWord.$is("Attach")(w));
+
+        if (at < 0) return;
+
+        words.splice(at, 1);
+        withdrawn = true;
+      });
+
+      return withdrawn;
+    },
     /**
      * A local handle's unmount before the drain: every word of it leaves, since its actor never
      * existed.
      */
     withdrawAll: (owner: WordOwner) => keepOnly((w) => w.owner !== owner),
     /**
-     * Offers every queued word in order, words made meanwhile included; an attach refused raises
-     * to its owner and drops that owner's later words. A drop meanwhile stops it. Then drained.
+     * Offers every queued word in order, words made meanwhile included. An attach refused raises
+     * to its owner and drops that owner's later words; any other word that throws is confined to
+     * itself and goes to `reported`. A drop meanwhile stops it. Then drained.
      */
-    drain: () =>
+    // FLOW_STATE_ALLOW_UNKNOWN: whatever a queued word threw, reported as the Runtime reports a fault.
+    drain: (reported: (thrown: unknown) => void) =>
       gathered((words) => {
         const refused = new Set<WordOwner>();
 
@@ -97,16 +118,16 @@ export const makeBootQueue = () => {
         ) {
           if (refused.has(word.owner)) continue;
 
-          BootWord.$match(word, {
-            Attach: ({ owner, run, refused: raise }) => {
-              const ran = Result.try({ try: run, catch: (thrown) => thrown });
+          const ran = Result.try({ try: word.run, catch: (thrown) => thrown });
 
-              if (Result.isFailure(ran)) {
-                refused.add(owner);
-                raise(ran.failure);
-              }
+          if (Result.isSuccess(ran)) continue;
+
+          BootWord.$match(word, {
+            Attach: ({ owner, refused: raise }) => {
+              refused.add(owner);
+              raise(ran.failure);
             },
-            Send: ({ run }) => run(),
+            Word: () => reported(ran.failure),
           });
         }
 

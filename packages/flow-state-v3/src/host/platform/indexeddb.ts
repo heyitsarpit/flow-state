@@ -365,7 +365,7 @@ export const loadAll = (answers: Answers, db: Connection, place: Place) =>
  */
 type Database = Connection & Pick<IDBDatabase, "close" | "onversionchange" | "onclose">;
 
-// One build's connection (Host S18): unopened until its load, opening while the open waits
+// One build's connection: unopened until its load, opening while the open waits
 // (blocked, perhaps, by another connection), open with the claim its load took, unavailable when
 // the open failed, and closed for good.
 type Link = Data.TaggedEnum<{

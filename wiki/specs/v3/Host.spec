@@ -169,7 +169,9 @@ requirements
         must    Before ready succeeds, every pre-attach handle's attach and send goes into the Runtime's one boot
                 queue, in the order made, across every handle of that Runtime; a local handle's props before attach
                 stay one replaceable patch that its attach entry carries as creation's props (React O2).
-                A Story's actor words on a tab whose open is still booting are that page's pre-attach words.
+                A Story's actor words on a tab whose open is still booting are that page's pre-attach words,
+                each owned by its actor: a detach takes back a still-queued ensure, as an unmount does, and
+                props and a disposal follow their actor's earlier words.
                 `ensureActor` and `createActor` still reject RuntimeNotReady. When ready succeeds the queue is
                 drained once: every entry is offered to the driver, in order, in one synchronous pass after the Boot
                 step installed the restored identities and their owed rows and before ready's waiters resume, so a
@@ -189,6 +191,12 @@ requirements
                 none of it. A hide, a freeze and a resume keep the queue. The queue holds what the page's words made; 
                 the boot's load
                 follows `storageSilent`, reported and then waited for.
+                A queued word other than an attach that throws at the drain is confined to itself: it is
+                reported as a host fault and every later word still runs, so none loses its ending. An
+                attach that throws after its ensure took the use releases that use before it raises.
+                [decided: agent builder 2026-11-28] Why: a throw that failed ready would drop every later
+                word unanswered, and a use taken by a failed attach would never be released. Reverse: a
+                throwing word fails ready and drops the queue.
                 [decided: agent requirements 2026-11-28] Why: each React bridge buffered its own words and attached
                 in effect order (children first), so a child's `Checkout` made after a parent's `AddLine` reached
                 the cart first, a checkout of an empty cart. Reverse: per-handle buffers, attached in effect order.

@@ -401,7 +401,7 @@ export const buildRuntime = <R = never, A extends App = App>(
 
     if (Verdict.$is("Reject")(verdict)) return yield* Effect.fail(rejected(verdict.code));
 
-    bootQueue.drain();
+    bootQueue.drain((thrown) => report.deliver(Cause.die(thrown)));
 
     for (const listener of Array.from(bootListeners)) listener();
   });

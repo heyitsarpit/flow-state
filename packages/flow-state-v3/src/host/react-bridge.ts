@@ -1,10 +1,10 @@
-import { Data, MutableRef, Option, Predicate } from "effect";
+import { Data, MutableRef, Option, Predicate, Result } from "effect";
 import { admitted } from "../core/intake.ts";
 import type { Compiled, Values } from "../core/compiled.ts";
 import type { AnyDefinition } from "../definition.ts";
 import type { EventOf } from "../derive.ts";
 import type { EmitHandlersOf } from "../emit-types.ts";
-import { flowError, raise } from "../error.ts";
+import { FlowError, flowError, flowErrorOf, raise } from "../error.ts";
 import { type BootQueue, BootWord, type WordOwner } from "./boot-queue.ts";
 import { isEntryOpen, type ProviderEntry } from "./owners/react-pool.ts";
 
@@ -97,9 +97,10 @@ const Attachment = Data.taggedEnum<Attachment>();
  */
 export const bridgeAttach = (
   entry: ProviderEntry,
+  name: string,
   owner: WordOwner,
   withdraw: (queue: BootQueue, owner: WordOwner) => void,
-  runAttach: () => void,
+  runAttach: (held: () => void) => void,
   onDetach: () => void,
 ) => {
   const { bootQueue } = entry.internals;
@@ -112,16 +113,30 @@ export const bridgeAttach = (
     refusal: Option.none<unknown>(),
   };
 
+  const held = () => MutableRef.set(attachment, Attachment.Attached());
+
   const attachNow = () => {
     if (Attachment.$is("Attached")(MutableRef.get(attachment))) return;
 
-    runAttach();
-    MutableRef.set(attachment, Attachment.Attached());
+    const ran = Result.try({ try: () => runAttach(held), catch: (cause) => cause });
+
+    if (Result.isSuccess(ran)) return held();
+
+    if (Attachment.$is("Attached")(MutableRef.get(attachment))) onDetach();
+    MutableRef.set(attachment, Attachment.Unqueued());
+
+    return raise(
+      ran.failure instanceof FlowError
+        ? ran.failure
+        : flowErrorOf(
+            [{ code: "Defect", path: [name], details: { reason: "CallFailed", name } }],
+            ran.failure,
+          ),
+    );
   };
 
   // FLOW_STATE_ALLOW_UNKNOWN: whatever the attach threw at the drain.
   const refused = (thrown: unknown) => {
-    MutableRef.set(attachment, Attachment.Unqueued());
     component.refusal = Option.some(thrown);
     Option.match(component.raise, { onNone: () => undefined, onSome: (raise) => raise(thrown) });
   };

@@ -1,4 +1,4 @@
-import { bootingTabAdds, bootingTabReloaded } from "./stories/boot-queue.ts";
+import { bootingTabAdds, bootingTabDetached, bootingTabReloaded } from "./stories/boot-queue.ts";
 import { courierStories } from "./stories/courier.ts";
 import { quotaAtCheckout } from "./stories/storage.ts";
 import { tabStories } from "./stories/tabs.ts";
@@ -100,6 +100,7 @@ export const shop = manifest({
     quotaAtCheckout,
     bootingTabAdds,
     bootingTabReloaded,
+    bootingTabDetached,
     removedLineAnswer,
     quantityClicks,
     manyShoppers,

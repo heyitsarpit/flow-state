@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
-import { mainCart, mainShopper } from "../../fixtures/shop/app.ts";
-import { bootingTabAdds, bootingTabReloaded } from "../../fixtures/shop/stories/boot-queue.ts";
+import { mainBadge, mainCart, mainShopper } from "../../fixtures/shop/app.ts";
+import {
+  bootingTabAdds,
+  bootingTabDetached,
+  bootingTabReloaded,
+} from "../../fixtures/shop/stories/boot-queue.ts";
 import { Carts } from "../../fixtures/shop/server/carts.ts";
 
 // A Story's actor words on a tab whose open is still booting are that page's pre-attach words:
@@ -33,5 +37,12 @@ describe("a booting tab's words wait for its boot and die with its page (Host R1
     expect(Object.keys(booted.read(mainCart)?.memory.lines ?? {})).toEqual(["l1"]);
     expect(booted.read(mainCart)?.memory.wanted).toEqual({});
     expect(booted.read(Carts.addLine).map((c) => c.input.lineId)).toEqual(["l1"]);
+  });
+
+  it("Host R18 (Story of the wrong ending): a detach on the booting tab takes back its queued ensure, so once it boots and the free grace passes no badge lives there holding a released use", async () => {
+    const run = await bootingTabDetached.run();
+
+    // Wrong ending: the release dropped while booting, then the queued ensure run at the drain.
+    expect(run.checkpoints.booted.read(mainBadge)).toBeUndefined();
   });
 });

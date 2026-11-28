@@ -1019,3 +1019,8 @@ note 2026-11-28T12:04:16Z
     @spec.Host S17, Boot queue: owner `boot-queue.ts` in the Runtime's internals (Story words write it too); a
     handle's attach takes its place at its first word, so a layout effect's send never precedes it (React O2);
     once drained, a mounted handle's send waits for its own attach in that commit (@task.V3.T28).
+
+note 2026-11-28T12:47:11Z
+    @spec.Host R18: a booting tab's detach takes back its queued ensure, props and disposal queue behind their
+    actor's words; a throwing queued word is reported and confined to itself; a failed attach releases its use
+    (@task.V3.T28).

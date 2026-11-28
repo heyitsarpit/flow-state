@@ -1812,8 +1812,8 @@ export const startRun = <Names extends string>(
       run,
     );
 
-  const pageSend = (on: Opened, owner: string, run: () => void) =>
-    queueOf(on).offer(BootWord.Send({ owner, run }), run);
+  const pageWord = (on: Opened, owner: string, run: () => void) =>
+    queueOf(on).offer(BootWord.Word({ owner, run }), run);
 
   // An ensure passes the Runtime's admission, as the public ensureActor does, with the ref's
   // context overrides; an ensure again after a reload passes it with the ones it was first given.
@@ -2267,9 +2267,10 @@ export const startRun = <Names extends string>(
         live(page, "props");
         own(actor);
         const made = machineNamed(actor.machine);
-        tab.built.driver.offer(
-          Input.Props({ actor, patch: checkedProps(compiledOf(made), patch, "props") }),
-          "props",
+        const checked = checkedProps(compiledOf(made), patch, "props");
+
+        pageWord(tab, actorKey(actor), () =>
+          tab.built.driver.offer(Input.Props({ actor, patch: checked }), "props"),
         );
 
         for (const r of page.remade)
@@ -2285,28 +2286,34 @@ export const startRun = <Names extends string>(
 
         if (used === undefined || used.count <= 1) page.uses.delete(actorKey(actor));
         else page.uses.set(actorKey(actor), { ...used, count: used.count - 1 });
-        tab.built.driver.input(Input.Release({ actor, use: "story" }));
+
+        if (!queueOf(tab).withdrawLastAttach(actorKey(actor)))
+          pageWord(tab, actorKey(actor), () =>
+            tab.built.driver.input(Input.Release({ actor, use: "story" })),
+          );
       },
       send: ({ actor, event }) => {
         live(page, "send");
         own(actor);
 
         if (!Predicate.hasProperty(event, "_tag") || !Predicate.isString(event._tag))
-          return pageSend(tab, actorKey(actor), () => tab.built.driver.send(actor, "", {}));
+          return pageWord(tab, actorKey(actor), () => tab.built.driver.send(actor, "", {}));
 
         const { _tag, ...payload } = event;
-        pageSend(tab, actorKey(actor), () => tab.built.driver.send(actor, _tag, payload));
+        pageWord(tab, actorKey(actor), () => tab.built.driver.send(actor, _tag, payload));
       },
       dispose: ({ actor, how }) => {
         live(page, "dispose");
         own(actor);
 
-        if (how === "forget")
-          tab.built.driver.offer(Input.Forget({ actor }), `forget ${actor.name}`);
-        else {
-          tab.built.admission.dispose(actor);
-          tab.built.driver.input(Input.DisposeActor({ actor }));
-        }
+        pageWord(tab, actorKey(actor), () => {
+          if (how === "forget")
+            tab.built.driver.offer(Input.Forget({ actor }), `forget ${actor.name}`);
+          else {
+            tab.built.admission.dispose(actor);
+            tab.built.driver.input(Input.DisposeActor({ actor }));
+          }
+        });
 
         page.uses.delete(actorKey(actor));
       },

@@ -169,7 +169,7 @@ export const createSharedBridge = <D extends AnyDefinition>(
       const run = () => driver.send(target.actor, checked.tag, checked.payload);
 
       attachment.reserve();
-      entry.internals.bootQueue.offer(BootWord.Send({ owner: handle, run }), () => {
+      entry.internals.bootQueue.offer(BootWord.Word({ owner: handle, run }), () => {
         if (attachment.attached() || !isEntryOpen(entry)) run();
         else pendingSends.push(checked);
       });
@@ -201,7 +201,7 @@ export const createSharedBridge = <D extends AnyDefinition>(
 
   bridgeOwners.set(handle, entry);
 
-  const runAttach = () => {
+  const runAttach = (held: () => void) => {
     const preLive = handles.shared(ref.machine, actor);
     const staged = stagePendingEmits(pendingEmits, preLive);
 
@@ -228,6 +228,7 @@ export const createSharedBridge = <D extends AnyDefinition>(
       return raise(ensured.failure);
     }
 
+    held();
     const ensuredActor: ActorId = ensured.success;
     target.actor = ensuredActor;
     const live = ensuredActor === actor ? preLive : handles.shared(ref.machine, ensuredActor);
@@ -242,9 +243,10 @@ export const createSharedBridge = <D extends AnyDefinition>(
 
   const attachment = bridgeAttach(
     entry,
+    "useActorByRef",
     handle,
     (queue, owner) => queue.withdrawAttach(owner),
-    () => runAttach(),
+    (held) => runAttach(held),
     () => {
       driver.input(Input.Release({ actor, use: "component" }));
     },
