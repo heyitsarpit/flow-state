@@ -166,22 +166,27 @@ requirements
 
     R18  Words made before ready keep their order
         source  @plan.Runtime.O2, @plan.Persistence.O5, @plan.React.O2.
-        must    Before ready succeeds, every pre-attach handle's word (an attach, a send, a local actor's props) goes
-                into the Runtime's one boot queue, in the order the words are made, across every handle of that
-                Runtime; `ensureActor` and `createActor` still reject RuntimeNotReady. When ready succeeds the queue
-                is drained once, synchronously, before ready's waiters resume and before any later word: each entry
-                in order, after the boot step installed the restored identities and their owed rows, so a restored
-                ending runs before a queued send. A storage read that failed boots without persistence and still
+        must    Before ready succeeds, every pre-attach handle's attach and send goes into the Runtime's one boot
+                queue, in the order made, across every handle of that Runtime; a local handle's props before attach
+                stay one replaceable patch that its attach entry carries as creation's props (React O2).
+                `ensureActor` and `createActor` still reject RuntimeNotReady. When ready succeeds the queue is
+                drained once: every entry is offered to the driver, in order, in one synchronous pass after the Boot
+                step installed the restored identities and their owed rows and before ready's waiters resume, so a
+                restored ending runs before a queued send and a word made later waits behind the last queued one.
+                The send table then decides each send as it decides any (a restore, a grace, a drop). A storage read 
+                that failed boots without persistence and still
                 drains: StorageFailure is reported before the first queued word runs, and a queued send's commit of
                 a persisted identity ends `NotSent { NoPersistence }`. An attach the drain refuses raises to its
                 owner, as an attach after ready does, and drops its handle's later entries. A shared handle that
                 unmounted before the drain leaves its sends in the queue, and each goes through the send table, so
                 it restores, delivers or drops with `SendTargetAbsent` evidence, never silently; a local handle's
                 entries go with it, since its actor never existed. When ready fails, or disposal starts before ready
-                succeeded, the queue is dropped whole: nothing in it runs and nothing is written. A death (a reload,
-                a close, a `pagehide` the page does not come back from) drops the queue with the page: a queued word
-                never committed, so no Attempt or ending exists for it, and the next boot runs none of it. A hide, a
-                freeze and a resume keep the queue. The queue holds what the page's words made; the boot's load
+                succeeded, the queue is dropped whole: nothing in it runs and nothing is written, and a later word
+                gets the life table's answer. A death (a reload, a close, a `pagehide` the page does not come back
+                from, and the reload a persisted page makes on `pageshow` with persisted) drops the queue with the
+                page: a queued word never committed, so no Attempt or ending exists for it, and the next boot runs
+                none of it. A hide, a freeze and a resume keep the queue. The queue holds what the page's words made; 
+                the boot's load
                 follows `storageSilent`, reported and then waited for.
                 [decided: agent requirements 2026-11-28] Why: each React bridge buffered its own words and attached
                 in effect order (children first), so a child's `Checkout` made after a parent's `AddLine` reached
@@ -203,14 +208,19 @@ requirements
                 transaction with strict durability, committed as it is made and answered once, by the table in
                 `algorithm`, Transaction: landed only when it completed and every request in it succeeded; a throw
                 while its requests are made aborts it before the refusal, so no part of it lands; a completed
-                transaction with a failed request (Safari D1) is refused `aborted`. `layerMemory()` is one store per
-                call: every build of that Layer value loads what earlier builds landed, a second call is another,
-                empty store, and nothing outlives the process. Neither adapter reads a clock, retries or times out:
-                the edge retries and the boot reports silence.
-                [decided: agent requirements 2026-11-28] Why: a `closed` refusal closes the edge for good, so a
-                Safari page back from the bfcache would end every later persisted commit `NotSent { NoPersistence }`
-                on a connection that may be open; `aborted` is retried, and a really closed connection says
-                `closed` on the retry. Reverse: the failed request's own reason.
+                transaction with a failed request (Safari D1) is refused `aborted`. A build answers its calls in the
+                order it issued them, though completions may arrive out of order (Safari D6) and a call may fail
+                before an earlier one completes: each answer waits for every earlier one. `layerMemory()` is one
+                store per call: every build of that Layer value loads what earlier builds landed, a second call is
+                another, empty store, and nothing outlives the process. Neither adapter reads a clock, retries or
+                times out: the edge retries and the boot reports silence.
+                [decided: agent requirements 2026-11-28] Why: a `closed` refusal closes the edge for good, and a
+                completed transaction with a failed request names no lasting fault: `aborted` is retried, and a
+                really closed connection says `closed` on the retry. Reverse: the failed request's own reason.
+                [decided: agent requirements 2026-11-28] Why: the edge reads answers head first (`algorithm`, edge);
+                with two batches out, a second batch's `closed`, thrown at once by a connection a version change
+                closed, was read as the head's, so the head's acknowledged Attempt ended `NotSent` live while the
+                head landed and the next boot restored it `unknown { Restored }`. Reverse: the edge pairs answers.
                 [decided: agent requirements 2026-11-28] Why: the connection opened while the services Layer was
                 built, outside the load task, so a blocked open hung ready with no report and held disposal (the
                 acquire is uninterruptible). Reverse: open at build.
@@ -575,14 +585,15 @@ invariants
 
     I29  A frozen tab runs nothing until it resumes or dies, and its death issues no batch. [@R17]
 
-    I30  The words the drain runs are the queued words, each once, in the order made across every handle of the
-        Runtime: none runs before the Boot step, and none after a word made once ready succeeded. [@R18]
+    I30  The words the drain offers to the driver are the queued words, each once, in the order made across every
+        handle of the Runtime: none is offered before the Boot step, and none after a word made once ready
+        succeeded. [@R18]
 
     I31  Once ready failed, or disposal started before ready succeeded, no queued word runs and no batch carries a
         mark of one; after a death the next boot runs none of the dead page's queued words. [@R18]
 
-    I32  A store build answers each call once; a batch lands whole iff its transaction completed with every request
-        succeeded, and a refused or aborted batch lands nothing. [@R19, @R16]
+    I32  A store build answers each call once and in issue order; a batch lands whole iff its transaction completed
+        with every request succeeded, and a refused or aborted batch lands nothing. [@R19, @R16, @R6]
 
     I33  Only `closed` and `fenced` refusals are for good: a closed build lands nothing more, and a completed
         transaction with a failed request is refused `aborted`, never `closed` or `fenced`. [@R19, @R6]
@@ -1112,27 +1123,34 @@ algorithm
             work.end(open's Owners); left.add(their leftovers); tab.life = Gone
 
     Boot queue, one table over S17, for every pre-attach word of every handle of one Runtime (R18).
-        attach(h), send(h, event), props(local h, patch)
+        attach(h), send(h, event)
             Gathering: appended, in the order made
             Drained: runs at once, as any word of an open Runtime
-            Dropped: the closed Runtime's answer (a send or props rejects RuntimeDisposed)
+            Dropped: the life table's answer (RuntimeNotReady once ready failed, RuntimeDisposed once disposal
+                started)
+        props(local h, patch) before h's attach ran
+            Gathering: merged into h's one pending patch, which its attach entry carries (creation's props)
         unmount(h)
-            Gathering, shared h: its attach and props entries removed; its sends stay
+            Gathering, shared h: its attach entry removed; its sends stay
             Gathering, local h: every entry of h removed
             Drained, Dropped: the release, as today
         ready succeeds (after the Boot step and its publication, before ready's waiters resume)
-            Gathering: each entry in order (an attach ensures, and a refusal raises to its owner and drops h's later
-                entries; a send goes through the send table; a props patch applies); then Drained
+            Gathering: each entry offered in order, in one synchronous pass (an attach ensures with its patch, and
+                a refusal raises to its owner and drops h's later entries; a send goes through the send table); then
+                Drained
             Drained, Dropped: unreachable (one bootstrap per Runtime)
         ready fails, or disposal starts while Inert or Booting
             Gathering: Dropped; nothing runs, nothing is written
         death of the page (reload, close, a `pagehide` with no return)
             any: gone with the page's memory; the next boot starts Gathering, empty
-        hide, freeze, resume, a `pageshow` back from the cache: no change
+        hide, freeze, resume: no change (a persisted page's `pageshow` with persisted reloads: a death)
 
         The drain runs inside the slice that opens the Runtime's binding, so no word made after ready succeeded
         runs before a queued one, and a restored owed row, installed by the Boot step, runs before every queued
-        send. A storage read that failed reports StorageFailure in the Boot step, before the drain.
+        send. A storage read that failed reports StorageFailure in the Boot step, before the drain. The Boot step's
+        own records are marked before any drained word's, so a batch that carries a drained commit's acknowledgement
+        carries the boot's records too (R16's cut). A disposal while the load waits interrupts the load's task, and
+        ready fails RuntimeDisposed as the life table says.
 
     Store connection, one table over S18 per build (`layerMemory` starts `Open(none)` at build and has no
 
@@ -1140,7 +1158,8 @@ algorithm
         load
             Unopened: Opening (IndexedDB `open(database, 1)`, its store created on first use); the load waits
             Opening: waits for the open's answer
-            Open(_): one transaction claims and reads (Transaction); landed: Open(some(claim)); refused: unchanged
+            Open(_): one transaction claims and reads (Transaction); landed: Open(some(claim)); refused: unchanged,
+                and the Runtime boots without persistence, so it never writes
             Unavailable: refused `failed`
             Closed: refused `closed`
         open answered
@@ -1150,7 +1169,8 @@ algorithm
         write, clear
             Unopened, Open(none): refused `fenced` (no claim)
             Open(some(c)): one transaction, fenced by c (Transaction)
-            Opening: unreachable (the boot writes only after its load answered)
+            Opening: refused `fenced` (no claim; a forget asked by a disposal during a blocked boot fails
+                StorageFailure and never claims a deletion)
             Unavailable: refused `failed`
             Closed: refused `closed`
         versionchange (another connection asks to upgrade or delete the database)
@@ -1179,6 +1199,9 @@ algorithm
                 error's
         any event
             Answered: no change (answered once)
+        answer order
+            each call's answer is given only once every call the build issued before it has its answer (D6, and a
+                `transaction()` that throws at once behind one still in flight)
 
         Reason by error name: `QuotaExceededError` quota; `InvalidStateError` closed; `AbortError` aborted;
         `ConstraintError` (only the fence's add raises it) fenced; any other, or none, failed.

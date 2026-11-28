@@ -1001,3 +1001,8 @@ note 2026-11-28T10:54:01Z
     @spec.Host gains R18 (one boot queue per Runtime, drained in order at ready) and R19 (IndexedDB opens at the load;
     a completed transaction with a failed request is refused aborted; a throw aborts), S17-S19, tables, I30-I34 and
     T10-T11; companion calls 14-16 (@task.V3.T28).
+
+note 2026-11-28T11:02:51Z
+    @spec.Host R18/R19 after review: local props stay creation's patch; a dropped queue's later words get the life
+    table's answer; pageshow-persisted reload is a death; a build answers calls in issue order (D6); Opening clear is
+    refused fenced (@task.V3.T28).
