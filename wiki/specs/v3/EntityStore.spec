@@ -412,7 +412,7 @@ invariants
 
     I10  Zero repair cascade: responses tagged isRepair update EntityStore fields, settle confirmed holds, and mark 
          downstream newly affected answers stale, never scheduling secondary answer repairs (confirming-read lookup for
-        unconfirmed fields excluded). [@R8]
+        unconfirmed fields excluded); the rows are `ResponseKindTable`'s repair and forced-ask rows. [@R8]
 
     I11  Repair slot cap: background repairs run prioritized via canonical RepairHeap bounded by 
          RuntimeDefaults.repairSlots (4); paged chain rebuilds run pages 1..P sequentially in one slot, settle early on
@@ -517,8 +517,8 @@ operations
                   (compareEntityVersion(incoming, stored) -> position -> schemaEquivalence); clears UnechoedWrite doubt
                   (and clears entry when unsettledCount === 0) when askedAtSeq > writeSeq (shared world.counter);
                   updates confirmed/unconfirmed fields (scheduling confirming lookup on vanished unconfirmed target
-                  outside cascade rule I10); computes deltas and enqueues repairs iff !isRepair, else marks newly
-                  affected answers stale only (zero cascade); proves Quiet marks past basedOn; resets forcedRepair ask
+                  outside cascade rule I10); computes deltas (a first sighting included) and repairs or marks the
+                  answers they reach per `ResponseKindTable`; proves Quiet marks past basedOn; resets forcedRepair ask
                   count; early-settles paged rebuild when nextCursor === null at k < P.
                   Failure(.gone on .byKey): writes Tombstone at read position + returns failure unchanged; for a
                   forced repair it is a placing answer (`ForcedRepairTable`).
@@ -578,7 +578,7 @@ algorithm
                 Resurrect Present; unversioned incomingPos <= tombstone.deleteStartedAt -> Stale.
             2. Compare (incomingVer, storedField.version):
                 a. Greater -> apply incoming; clear unechoed doubt; check guarded quiet proofs; delta if value changed.
-                b. Lower -> drop Stale; if !isRepair -> mark stale + enqueue repair; else mark stale only.
+                b. Lower -> drop Stale; the answers holding the record per `ResponseKindTable`.
                 c. Equal -> `ContestTable` (a differing value opens a contest; an open contest absorbs more).
                 d. Incomparable -> if incomingPos < stored.position drop Stale; else apply incoming & clear matching 
                     echo.
@@ -597,8 +597,8 @@ algorithm
             position).
         none         Equal, equivalent value                                   none; refresh position, confirmedAt.
         none         Equal, differing value                                    Contested { since: this position };
-            one `ContestedField`; the stored value stays shown; the loader and holders refetch (a repair's response
-            only marks them stale).
+            one `ContestedField`; the stored value stays shown; its holders are repaired or marked stale per
+            `ResponseKindTable`.
         Contested    Greater (any source)                                      none; the newer value applies by the
             judge; no `ContestedField`.
         Contested    Lower (any source)                                        Contested; dropped Stale.
@@ -614,6 +614,36 @@ algorithm
         Contested    a versioned tombstone past the version                    none; the tombstone's rows.
         Contested    collectDue, disposal end, reload                          gone with the record or the World; a
             restored field starts stale and its carrier refetches.
+
+    ResponseKindTable = what a confirmed input does to the answers beside it, by its kind (owner:
+        `core/entity-judge.ts` judges, `core/entity-repairs.ts` repairs or marks) [decided: agent builder 2026-11-28].
+        Why: the repair flag was fixed one effect at a time over two rounds; a plain read's first sighting and a
+        repair's marks had no row. Reverse: a read's first sighting is news, not a change, and a repair's response
+        marks nothing.
+        Kinds: a plain read (an answer's own request, not a repair's), a frame (a listen batch), a repair (a
+        repair's page, its first page included) and a forced ask (a forced repair's or confirming read's Lookup).
+        Effects: stale (a Lower version, judge 2b), contest (judge 2c), enter (a record joins an answer, a first
+        sighting included), leave (a record moves out of an answer or is deleted), cascade (whether the answers
+        an effect reaches are asked again).
+        Kind          stale                 contest               enter / leave (`ThreeValuedWhereAndRepair`)   cascade
+        plain read    holders repaired      holders repaired      affected answers repaired                     yes
+        frame         none (Stale only)     holders repaired      affected answers repaired                     yes
+        repair        holders marked stale  holders marked stale  affected answers marked stale                 none (I10)
+        forced ask    holders marked stale  holders marked stale  affected answers marked stale                 none (I10)
+        "Repaired" pushes `RepairHeap` (the answer is asked as a repair); "marked stale" sets the answer stale and
+        asks nothing (an answer with a request running keeps it); "holders" are the answers whose data carries the
+        record. A write's success acts as a frame here. A frame's Lower answer asks nothing: the store holds the
+        newer value and no frame is owed.
+        First sighting: a record the store did not hold counts as an enter from absent, for every kind
+        [decided: agent builder 2026-11-28]. A frame or success is the server's news, so it reaches every answer.
+        A read's first sighting (plain, repair or forced ask) skips paged answers: one holds a prefix of its list,
+        so a record first seen by a read is no proof the prefix lacks it. Own answer: a read's enters and leaves
+        never reach the answer the response belongs to, nor its paged chain, which take the response as their own
+        data; its stale and contest rows do (that answer was the older one). Why, by trace: (1) Watch north min
+        60 shows b; the server makes c with balance 100; a lookup of c sees it first: the watch now misses c, so it
+        is repaired. (2) A thread's history page 1 holds m50 to m31; loading page 2 sees m30 to m11 first: counting
+        those as enters would rebuild the chain from page 1 on every page load, and a lookup of an old m3 would
+        rebuild it again though m3 sits past the loaded pages. Reverse: a read's first sighting is news only.
 
     OverlayReplay = pure overlay folding ascending mintSeq claims C[0..m-1] over confirmed R:
         - Tombstone / Absent: Patch over Absent preserves claim without displaying fields until base lands; Delete claim
@@ -741,6 +771,15 @@ algorithm
         Held, unbound (no live    a ready write waits behind it on a    released (Q7): entries freed at once, its
             actor binds the identity) record ending `unknown { Abandoned }` parked for whoever
             adopts the identity, its claims kept until its forced repair settles (R2), its mark stays (`MarkTable`).
+        Yield check [decided: agent builder 2026-11-28]: the yield row holds whenever a queue's front is a `Held`
+            head no live actor binds and a `WaitRecord` head stands behind it. Events that can make it hold: a
+            waiter joins; the identity is disposed, forgotten or ends by grace; the write ahead leaves or settles,
+            bringing a held head to the front; a head goes `Held`; a boot restores held heads; a reload. One owner,
+            `core/entity-queues.ts`, checks the condition over every queue once the step's inputs and turns have
+            run, again after each yield it causes, so no event needs its own call. A grace end whose lane a sibling
+            adopts leaves the head bound: no yield. Why: a per-event re-check missed grace end and a held head
+            reaching the front in two review rounds; one check of the condition covers every event, new ones too.
+            Reverse: re-check from each event in the list.
 
     ForcedRepairTable = `world.forcedRepairs` per record (owner: `core/entity-store.ts`)
         [decided: agent requirements 2026-11-28]. Why: interrupted asks counted as failures (three pagehides gave a

@@ -981,3 +981,8 @@ note 2026-11-28T02:32:14Z
 note 2026-11-28T02:46:22Z
     @spec.EntityStore ContestTable: a contest's settling answer goes through the version check, and an open contest
     absorbs further differences, counted once (@task.V3.T24).
+
+note 2026-11-28T09:00:00Z
+    @spec.EntityStore: `RecordQueueTable` gains the yield check (one owner checks the Q7 condition each step, every
+    event covered) and a new `ResponseKindTable` (read, frame, repair, forced ask × stale, contest, enter, leave,
+    cascade; a read's first sighting enters except for paged answers and its own chain) (@task.V3.T24).
