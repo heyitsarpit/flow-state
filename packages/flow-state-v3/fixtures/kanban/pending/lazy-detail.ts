@@ -6,7 +6,7 @@ import { runRules } from "../../rules.ts";
 import { BoardsLive } from "../adapters/boards.ts";
 import { board, workspace } from "../app.ts";
 import { CardsLive } from "../domain/cards-adapter.ts";
-import { BoardMachine } from "../machines/board.ts";
+import { Board, BoardMachine } from "../machines/board.ts";
 import { CardDetail, CardDetailMachine } from "../machines/card-detail.ts";
 import { ColumnCardsMachine } from "../machines/column-cards.ts";
 import { Workspace, WorkspaceMachine } from "../machines/workspace.ts";
@@ -52,8 +52,8 @@ export const kanbanLazyDetailSetup = runtimeSetup({
 export const secondCard = actorRef(CardDetailMachine, { card: "c2" });
 
 /**
- * Ada on the roadmap: the menu of the second card is asked to open before any panel was opened,
- * then she opens the panel and its menu; the panel lists the roadmap's columns.
+ * Ada on the roadmap, with two columns: the menu of the second card is asked to open before any
+ * panel was opened, then she opens the panel and its menu; the panel lists the roadmap's columns.
  */
 export const lazyDetailOpened = Story.app(kanbanLazyDetailSetup, {
   id: "kanban/lazy-detail-opened",
@@ -63,6 +63,8 @@ export const lazyDetailOpened = Story.app(kanbanLazyDetailSetup, {
   .ensure(workspace)
   .send(workspace, Workspace.E.SignIn({ member: "ada" }))
   .ensure(board("roadmap"))
+  .send(board("roadmap"), Board.E.AddColumn({ id: "todo", title: "To do" }))
+  .send(board("roadmap"), Board.E.AddColumn({ id: "done", title: "Done" }))
   .send(secondCard, CardDetail.E.OpenMenu())
   .checkpoint("board")
   .ensure(secondCard)

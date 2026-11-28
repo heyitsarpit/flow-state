@@ -537,7 +537,9 @@ export type Carried = ReadonlyArray<CarriedPart>;
  *
  * `kept` holds each record the boot did not read, by its key, with its fate and its report code: a
  * reset position's bytes
- * stay until the identity saves over them, and every other fate's until forget removes them. `carried` holds each
+ * stay until the identity saves over them, and every other fate's until forget removes them.
+ * `dormant` holds the text of each record of a lazy machine not adopted, by its key: no actor of it
+ * exists, so nothing writes over it, and adoption judges it then. `carried` holds each
  * identity's carried work parts, and `legacy` the format 5 keys its next work write removes.
  *
  * `alarms` holds the one host alarm of each owner fact that has a deadline, by the fact's key;
@@ -577,6 +579,7 @@ export type World = {
   readonly marked: Marks;
   readonly withheld: ReadonlyMap<string, ActorId>;
   readonly kept: ReadonlyMap<string, Unread>;
+  readonly dormant: ReadonlyMap<string, string>;
   readonly carried: ReadonlyMap<string, Carried>;
   readonly legacy: ReadonlyMap<string, ReadonlyArray<string>>;
   readonly ended: ReadonlyMap<string, Ended>;
@@ -646,6 +649,7 @@ export const emptyWorld = (persistence: boolean): World => ({
   marked: new Map(),
   withheld: new Map(),
   kept: new Map(),
+  dormant: new Map(),
   carried: new Map(),
   legacy: new Map(),
   ended: new Map(),

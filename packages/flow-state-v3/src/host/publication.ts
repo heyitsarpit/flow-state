@@ -81,12 +81,12 @@ const reuse = (was: Option.Option<Shown>, next: Snapshot) =>
  * - A listener that throws is one report on the host's page; the others are still told.
  */
 export const makePublication = (options: {
-  readonly machines: Machines;
+  readonly machines: () => Machines;
   readonly emits: Emits;
   // FLOW_STATE_ALLOW_UNKNOWN: a listener throws whatever it throws, kept whole as the report's cause.
   readonly report: (cause: Cause.Cause<unknown>) => void;
 }) => {
-  const { machines, emits } = options;
+  const { emits } = options;
   const memo = new Map<string, Shown>();
   const listeners = new Map<string, Listeners>();
   const presence = new Map<string, Presence>();
@@ -118,7 +118,7 @@ export const makePublication = (options: {
     [...keys].flatMap((key) =>
       Option.toArray(actorAt(world, key)).flatMap((actor) => {
         const was = Option.fromUndefinedOr(memo.get(key));
-        const next = snapshotIn(world, machines, actor);
+        const next = snapshotIn(world, options.machines(), actor);
 
         if (Option.isNone(next)) return Option.isSome(was) ? [{ key, shown: Option.none() }] : [];
 
@@ -126,7 +126,7 @@ export const makePublication = (options: {
 
         if (Option.exists(was, (s) => Option.exists(s.inside, (old) => old === inside))) return [];
 
-        const compiled = machines.get(actor.machine);
+        const compiled = options.machines().get(actor.machine);
 
         const shown: Shown = {
           actor,

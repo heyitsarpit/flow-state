@@ -13,11 +13,13 @@ import {
   type App,
   configOf,
   type DefsOf,
+  eagerMachines,
+  lazyEntriesOf,
   type MachineOf,
-  machineOf,
   type RuntimeSetup,
 } from "../runtime.ts";
 import type { FakeWorld } from "./fake.ts";
+import { nameLazy } from "./named.ts";
 import {
   attempt,
   type Reload,
@@ -588,8 +590,15 @@ export const storyOf = <Ds extends AnyDefinition = AnyDefinition, RuleIds extend
 ): Story<never, Ds, RuleIds> => {
   // A Story's ref names an identity only of a machine its app runs.
   const own = (ref: ActorRef) => {
-    if (Object.values(subject.config.app.machines).some((e) => machineOf(e) === ref.machine))
+    const { app } = subject.config;
+
+    if (eagerMachines(app).includes(ref.machine)) return actorOf(ref);
+
+    if (lazyEntriesOf(app).some(({ entry }) => entry.id === compiledOf(ref.machine).id)) {
+      nameLazy(app, ref.machine);
+
       return actorOf(ref);
+    }
 
     return foreignActorRef([id, compiledOf(ref.machine).id], compiledOf(ref.machine).id, "Story");
   };
@@ -606,8 +615,16 @@ export const storyOf = <Ds extends AnyDefinition = AnyDefinition, RuleIds extend
     ),
     create: entry(
       "Story.create",
-      <D extends Ds>(machine: Machine<D>, { input }: { readonly input: Parts<D>["Input"] }) =>
-        next(StepData.create({ machine: compiledOf(machine).id, input, props: {}, remade: false })),
+      <D extends Ds>(machine: Machine<D>, { input }: { readonly input: Parts<D>["Input"] }) => {
+        if (
+          lazyEntriesOf(subject.config.app).some(({ entry }) => entry.id === compiledOf(machine).id)
+        )
+          nameLazy(subject.config.app, machine);
+
+        return next(
+          StepData.create({ machine: compiledOf(machine).id, input, props: {}, remade: false }),
+        );
+      },
     ),
     detach: entry("Story.detach", <D extends Ds>(ref: ActorRef<D>) =>
       next(StepData.detach({ actor: own(ref) })),

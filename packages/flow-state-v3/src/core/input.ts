@@ -1,5 +1,5 @@
 import { type Cause, Data, type Option } from "effect";
-import type { Operation, Values } from "./compiled.ts";
+import type { Compiled, Operation, Values } from "./compiled.ts";
 import type { CleanupOf } from "./evidence.ts";
 import type { ActorId, CallId, Marks, Ticket, TicketId, Use, Wiring } from "./world.ts";
 import type { StreamAck, StreamBatchItem, StreamSessionId, StreamTarget } from "./stream-world.ts";
@@ -49,11 +49,15 @@ export const Stored = Data.taggedEnum<Stored>();
  */
 export type Input = Data.TaggedEnum<{
   Start: {};
-  // The store's record texts, decoded by the core once, or why the boot has none.
-  Boot: { stored: Stored };
+  // The store's record texts, decoded by the core once, or why the boot has none; and the machine
+  // ids of the app's lazy entries no eager wiring holds, whose records wait dormant.
+  Boot: { stored: Stored; dormant: ReadonlySet<string> };
   BootFailed: {};
   // The boot's load is still unanswered at the storage silence default.
   LoadSilent: {};
+  // A holding call's closure of lazy machines, checked and bound by the host: each is added to the
+  // catalog, then its dormant records are judged and installed beside the World's own.
+  Adopt: { machines: ReadonlyArray<Compiled> };
   Ensure: {
     actor: ActorId;
     use: Option.Option<Use>;

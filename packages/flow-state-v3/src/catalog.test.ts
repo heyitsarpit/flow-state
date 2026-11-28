@@ -64,6 +64,8 @@ const PLAN_CODES = [
   "CorruptBookmark",
   "FillsOtherKey",
   "DuplicateSession",
+  "EntryMismatch",
+  "EntryLoadFailed",
 ] as const;
 
 // Report codes no Plan names, put to the user: allowed until the answer, then

@@ -1,3 +1,4 @@
+import { storyMachinesOf } from "./named.ts";
 import { Cause, Data, Option, Predicate, Result } from "effect";
 import type { Compiled, CompiledRules } from "../../core/compiled.ts";
 import type { Evidence } from "../../core/evidence.ts";
@@ -8,7 +9,7 @@ import type { AnyDefinition } from "../../definition.ts";
 import { entry } from "../../entry.ts";
 import { flowError, invalid, raise } from "../../error.ts";
 import { compiledRulesEqual } from "../../rules.ts";
-import { actorIdOf, type ActorRef, type App, machineOf } from "../runtime.ts";
+import { actorIdOf, type ActorRef, type App } from "../runtime.ts";
 import type { TraceRecord } from "../trace.ts";
 import {
   attachRunRuleSummary,
@@ -213,7 +214,8 @@ const walkCompiled = (
 export const storyCompiled = entry("storyCompiled", (subject: Subject) => {
   const cached = compiledStoryMemo.get(subject.config.app);
 
-  if (cached !== undefined) return cached;
+  if (cached !== undefined && cached.machines.size === storyMachinesOf(subject.config.app).length)
+    return cached;
 
   const machines = new Map<string, Compiled>();
   const seenRules = new Map<string, Compiled>();
@@ -222,8 +224,8 @@ export const storyCompiled = entry("storyCompiled", (subject: Subject) => {
   const terminalProofs: Array<TerminalProof> = [];
   const seenProofs = new Set<string>();
 
-  for (const entryMachine of Object.values(subject.config.app.machines)) {
-    const compiled = compiledOf(machineOf(entryMachine));
+  for (const entryMachine of storyMachinesOf(subject.config.app)) {
+    const compiled = compiledOf(entryMachine);
 
     machines.set(compiled.id, compiled);
     walkCompiled(compiled, seenRules, rulesById, visitedCompiled);

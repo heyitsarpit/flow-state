@@ -878,12 +878,13 @@ describe("driver run() catch-all releases running and stops the Runtime", () => 
 
     const driver = makeDriver({
       machines,
+      lazy: new Set(),
       platform,
       work,
       persistence: false,
       store: () => store,
       captureMs: 60_000,
-      publication: makePublication({ machines, emits, report: () => undefined }),
+      publication: makePublication({ machines: () => machines, emits, report: () => undefined }),
       onPagehide: () => undefined,
       onPageshow: () => undefined,
       admit: () => undefined,
@@ -896,7 +897,7 @@ describe("driver run() catch-all releases running and stops the Runtime", () => 
     });
 
     driver.input(Input.Start());
-    driver.input(Input.Boot({ stored: Stored.Loaded({ records: new Map() }) }));
+    driver.input(Input.Boot({ stored: Stored.Loaded({ records: new Map() }), dormant: new Set() }));
     armed = true;
 
     assert.throws(
@@ -956,7 +957,7 @@ describe("driver run() catch-all releases running and stops the Runtime", () => 
     );
 
     const emits = makeEmits(() => undefined);
-    const pub = makePublication({ machines, emits, report: () => undefined });
+    const pub = makePublication({ machines: () => machines, emits, report: () => undefined });
     const sinkBoom = new Error("sink boom");
     const finalBoom = new Error("final boom");
 
@@ -970,6 +971,7 @@ describe("driver run() catch-all releases running and stops the Runtime", () => 
 
     const driver = makeDriver({
       machines,
+      lazy: new Set(),
       platform,
       work,
       persistence: false,
@@ -986,7 +988,7 @@ describe("driver run() catch-all releases running and stops the Runtime", () => 
     });
 
     driver.input(Input.Start());
-    driver.input(Input.Boot({ stored: Stored.Loaded({ records: new Map() }) }));
+    driver.input(Input.Boot({ stored: Stored.Loaded({ records: new Map() }), dormant: new Set() }));
 
     assert.throws(
       () =>

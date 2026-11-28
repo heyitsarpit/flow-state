@@ -155,6 +155,8 @@ export const CATALOG = {
   MissingContextProvider: row("Failure", named),
   ContextCycle: row("Failure", named),
   BlockedByDependents: row("Failure", named),
+  EntryMismatch: row("Defect", named),
+  EntryLoadFailed: row("Failure", named),
   InvalidEvent: withReasons("Failure", ["PayloadRefused", "NotPublic"], named),
   RecordUndecodable: reported("Failure", unread),
   RecordShapeChanged: reported("Failure", unread),

@@ -110,6 +110,7 @@ const table = {
     Stopped: drop,
   },
   Ensure: call,
+  Adopt: call,
   Create: call,
   Send: call,
   Props: call,

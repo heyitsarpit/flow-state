@@ -48,6 +48,7 @@ export const provided = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
  */
 export const makeDriver = (options: {
   readonly machines: Machines;
+  readonly lazy: ReadonlySet<string>;
   readonly platform: Platform;
   readonly work: Owner;
   readonly persistence: boolean;
@@ -59,7 +60,8 @@ export const makeDriver = (options: {
   readonly onPagehide: () => void;
   readonly onPageshow: () => void;
 }) => {
-  const { machines } = options;
+  // The catalog: the eager machines, and each lazy one from the step that adopts it.
+  let machines = options.machines;
   const clock = Context.get(options.platform, Clock.Clock);
   const host = Context.get(options.platform, Host);
   let world: World = emptyWorld(options.persistence);
@@ -333,6 +335,12 @@ export const makeDriver = (options: {
           step: stepSchedule,
         };
 
+        if (Input.$is("Adopt")(current) && Verdict.$is("Run")(admit(world.life, current)))
+          machines = new Map([
+            ...machines,
+            ...current.machines.map((compiled) => [compiled.id, compiled] as const),
+          ]);
+
         return { out: step(machines, world, current, env), started };
       },
       catch: (defect) => defect,
@@ -472,7 +480,10 @@ export const makeDriver = (options: {
     verdict: (next: Input) => admit(world.life, next),
     // The Runtime's failure, once its life is Stopped: the defect that stopped it.
     ended: Deferred.await(disposed),
-    machines,
+    // The catalog the steps read: the eager machines and every adopted one.
+    get machines() {
+      return machines;
+    },
     // The Runtime's work, whose tasks are judged as the driver's own are: a host's Effect runs here.
     work,
     world: () => world,
@@ -500,10 +511,15 @@ export const makeDriver = (options: {
     ) => {
       const event = machines.get(actor.machine)?.events.get(tag);
 
-      const decoded =
+      // A send to a lazy machine not adopted is judged by the step, which drops it unread.
+      const unadopted = !machines.has(actor.machine) && options.lazy.has(actor.machine);
+
+      const known =
         event !== undefined && event.public
           ? admitted(event.walk, event.names, payload)
           : Option.none<Values>();
+
+      const decoded = unadopted ? Option.some(payload) : known;
 
       pagehide.resume();
       check(Input.Send({ actor, tag, payload }), `send ${tag} to ${actor.name}`);

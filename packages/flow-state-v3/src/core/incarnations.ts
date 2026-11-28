@@ -353,8 +353,8 @@ export const makeIncarnations = (
   /**
    * Delivers a public event as a later turn of the target, by the send table: a live actor gets it,
    * an ended one is restored from the Runtime's copy of its record first, and a send never creates
-   * an actor. With no actor to deliver to, the drop is told to the sender as evidence: a record the
-   * boot could not read, or none.
+   * an actor. With no actor to deliver to, the drop is told to the sender as evidence: a lazy
+   * machine not adopted, a record the boot could not read, or none.
    */
   const deliver = (
     actor: ActorId,
@@ -362,6 +362,12 @@ export const makeIncarnations = (
     sender: Option.Option<ActorId>,
   ) => {
     const key = actorKey(actor);
+
+    // A lazy machine not adopted is not in the catalog: a send never adopts it.
+    if (!tx.machines.has(actor.machine))
+      return tx.act(
+        Act.SendTargetAbsent({ actor, event: event.tag, reason: "NotAdopted", sender }),
+      );
 
     if (incarnationOf(actor) === undefined && tx.world().records.has(key))
       ensure(actor, Option.none(), "wake", Option.none());
@@ -408,28 +414,23 @@ export const makeIncarnations = (
     }
   };
 
-  /**
-   * Installs what the boot admitted from the store: positions, lanes, rows, carried parts and the
-   * records it did not read, each map replaced once; the keys whose saved form changed marked for
-   * the next capture; each record's report; and a wake for each identity owed an ending whose
-   * position was restored. It calls no user code and fires no event: the start of each identity it
-   * wakes delivers what it is owed.
-   */
-  const boot = (stored: ReadonlyMap<string, string>) => {
-    // Saved read entries are a cache, installed apart from the identities' records.
-    entries.install(stored);
+  // Installs what an admission judged: positions, lanes, rows, carried parts and the records it
+  // did not read, each added beside the World's own; the keys whose saved form changed marked for
+  // the next capture; each record's report; and a wake for each identity owed an ending whose
+  // position was restored. It calls no user code and fires no event: the start of each identity
+  // it wakes delivers what it is owed.
+  const install = (stored: ReadonlyMap<string, string>) => {
+    const admitted = admit(tx.machines, stored);
 
-    const admitted = admit(
-      tx.machines,
-      new Map([...stored].filter(([key]) => !isEntryKey(key) && !isEntityRecordKey(key))),
-    );
-
-    tx.replace("records", new Map(admitted.records.map((r) => [actorKey(r.actor), r])));
+    for (const record of admitted.records) tx.put("records", actorKey(record.actor), record);
 
     for (const [id, lane] of admitted.lanes) tx.putLane(id, lane);
-    tx.replace("kept", new Map(admitted.kept));
-    tx.replace("carried", new Map(admitted.carried));
-    tx.replace("legacy", new Map(admitted.legacy));
+
+    for (const [key, unread] of admitted.kept) tx.put("kept", key, unread);
+
+    for (const [key, carried] of admitted.carried) tx.put("carried", key, carried);
+
+    for (const [key, keys] of admitted.legacy) tx.put("legacy", key, keys);
     ledger.restore(admitted.rows);
 
     for (const [key, mark] of admitted.dirty) persistence.mark(key, mark);
@@ -444,6 +445,43 @@ export const makeIncarnations = (
       );
 
     for (const actor of admitted.owing) ensure(actor, Option.none(), "wake", Option.none());
+
+    return admitted.lanes;
+  };
+
+  // The machine a record key's owner names, if it parses.
+  const machineOfKey = (key: string) => Option.map(parseKey(key), (k) => k.owner.machine);
+
+  /**
+   * Installs what the boot admitted from the store into an empty World. A record of a lazy machine
+   * not adopted is kept dormant, unread, its text kept for its adoption.
+   */
+  const boot = (stored: ReadonlyMap<string, string>, lazy: ReadonlySet<string>) => {
+    // Saved read entries are a cache, installed apart from the identities' records.
+    entries.install(stored);
+
+    const records = [...stored].filter(([key]) => !isEntryKey(key) && !isEntityRecordKey(key));
+
+    const isDormant = (key: string) =>
+      Option.exists(machineOfKey(key), (machine) => lazy.has(machine));
+
+    tx.replace("dormant", new Map(records.filter(([key]) => isDormant(key))));
+
+    return install(new Map(records.filter(([key]) => !isDormant(key))));
+  };
+
+  /**
+   * Adopts lazy machines the catalog now holds: their dormant records are judged and installed
+   * beside every other identity's, and each owed identity is woken once.
+   */
+  const adopt = (machines: ReadonlySet<string>) => {
+    const owned = [...tx.world().dormant].filter(([key]) =>
+      Option.exists(machineOfKey(key), (machine) => machines.has(machine)),
+    );
+
+    for (const [key] of owned) tx.drop("dormant", key);
+
+    return install(new Map(owned));
   };
 
   // A local actor's props patch waits in its mailbox, at the back, until it is served; an actor
@@ -467,6 +505,7 @@ export const makeIncarnations = (
     end,
     graces,
     boot,
+    adopt,
   };
 };
 

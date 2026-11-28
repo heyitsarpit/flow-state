@@ -17,18 +17,25 @@ import {
 import { door, entry, entryEffect } from "../entry.ts";
 import { setupIntake } from "../config.ts";
 import { makeDriver, type Driver } from "./driver.ts";
-import { actorIdOf, type ActorRef, refInternalsOf } from "./refs.ts";
+import { type ActorRef, refInternalsOf } from "./refs.ts";
 import { defect } from "../core/defect.ts";
 import { browserPlatform } from "./platform/browser.ts";
 import { Ending, makeOwner, makeRuntimeReport, type Traced, awaitTask } from "./owners/owners.ts";
 import { sequenceEffects, stoppedRuntimeFailure } from "./owners/failure.ts";
 import { makeRunPromise } from "./run-promise.ts";
 import { makeAdmission } from "./wiring.ts";
+import { catalogOf, type EntryTable, makeEntryTable } from "./entries.ts";
 import { makeBootQueue, type BootQueue } from "./boot-queue.ts";
 import { Host, type Platform, storedAtBoot } from "./host.ts";
 import { makeEmits } from "./emits.ts";
 import { makePublication } from "./publication.ts";
-import { type Actor, type LocalActor, makeHandles, type PropsPatchOf } from "./actor-handle.ts";
+import {
+  type Actor,
+  isHandle,
+  type LocalActor,
+  makeHandles,
+  type PropsPatchOf,
+} from "./actor-handle.ts";
 import { Store, StoreScope } from "./store.ts";
 
 export {
@@ -50,6 +57,10 @@ export {
   type AppEntry,
   type LazyEntry,
   type DefsOf,
+  eagerMachines,
+  entryIdOf,
+  isLazy,
+  lazyEntriesOf,
   type MachineOf,
   machineOf,
   type RuntimeConfig,
@@ -65,8 +76,6 @@ import {
   type App,
   callFailure,
   type DefsOf,
-  machineOf,
-  constructionFindings,
   missingServices,
   noStore,
   type RuntimeConfig,
@@ -82,7 +91,6 @@ export { app } from "./app.ts";
 
 import { admitApp } from "./app.ts";
 import type { Values } from "../core/compiled.ts";
-import { compiledOf, compiledOption } from "../compiled-of.ts";
 
 export type { Actor, LocalActor, PropsPatchOf } from "./actor-handle.ts";
 
@@ -102,6 +110,7 @@ type Internals = {
   readonly report: (cause: Cause.Cause<unknown>) => void;
   readonly dispose: () => Effect.Effect<void, FlowError>;
   readonly handles: ReturnType<typeof makeHandles>;
+  readonly entries: EntryTable;
   readonly admission: {
     readonly ensure: (actor: ActorId, overrides: Wiring) => Wiring;
     readonly ensureRef: (ref: ActorRef, use: Option.Option<Use>) => ActorId;
@@ -205,21 +214,20 @@ export const buildRuntime = <R = never, A extends App = App>(
   traced: Traced,
 ) => {
   // Only built machines run; every finding of the app's construction fails the boot, at once.
-  const entries = Object.values(config.app.machines).filter((e) =>
-    Option.isSome(compiledOption(machineOf(e))),
-  );
+  const { app: declared } = config;
+  const { refusals, built, machines, defaults, compile, lazy } = catalogOf(declared);
 
-  const refusals = constructionFindings(Object.values(config.app.machines).map(machineOf));
+  const entries = makeEntryTable({
+    app: declared,
+    running: machines,
+    services: () => services,
+    runs: () => Verdict.$is("Run")(driver.verdict(Input.Adopt({ machines: [] }))),
+    offer: (adopted) => driver.offer(Input.Adopt({ machines: adopted }), "adopt"),
+    compile,
+  });
 
-  const machines = new Map(entries.map((e) => [compiledOf(machineOf(e)).id, machineOf(e)]));
-
-  // Each machine entry's default wiring: the ref of each context slot's provider.
-  const defaults = new Map(
-    entries.map((e) => [
-      compiledOf(machineOf(e)).id,
-      ("machine" in e ? e.context : undefined) ?? {},
-    ]),
-  );
+  // Eager wiring that names a lazy machine holds it: bound before the boot admits any record.
+  if (refusals.length === 0) entries.bindHeld({ machines: built, refs: [] });
 
   const sinks = new Set<(evidence: Evidence) => void>();
   const host = Context.get(platform, Host);
@@ -260,27 +268,22 @@ export const buildRuntime = <R = never, A extends App = App>(
   // Flow's test host gives one; a setup's own services win.
   let store = Option.none<Store["Service"]>();
 
-  const compiledMachines = new Map(
-    [...machines].map(([id, m]) => [
-      id,
-      {
-        ...compiledOf(m),
-        wiring: new Map(
-          Object.entries(defaults.get(id) ?? {}).map(([slot, ref]) => [slot, actorIdOf(ref)]),
-        ),
-      },
-    ]),
-  );
+  const compiledMachines = new Map([...machines].map(([id, m]) => [id, compile(m)]));
 
   const driver = makeDriver({
     machines: compiledMachines,
+    lazy,
     platform,
     work,
     persistence,
     store: () => Option.getOrElse(store, () => defect("a capture before the store was found")),
     captureMs: config.persistence?.captureMs ?? Duration.toMillis(RuntimeDefaults.captureInterval),
     admit,
-    publication: makePublication({ machines: compiledMachines, emits, report: report.deliver }),
+    publication: makePublication({
+      machines: () => driver.machines,
+      emits,
+      report: report.deliver,
+    }),
     onPagehide: () => {
       driver.interruptCalls();
     },
@@ -300,7 +303,8 @@ export const buildRuntime = <R = never, A extends App = App>(
     flowError([lifeRejection(code, "ready", "ready()", endedBy(driver.world().life))]);
 
   // What the core's life says of a boot that read nothing: the verdict a failed boot reports.
-  const unreadBoot = () => driver.verdict(Input.Boot({ stored: Stored.Refused() }));
+  const unreadBoot = () =>
+    driver.verdict(Input.Boot({ stored: Stored.Refused(), dormant: new Set() }));
 
   const tryInput = (name: string, next: Input) =>
     Result.match(
@@ -391,7 +395,7 @@ export const buildRuntime = <R = never, A extends App = App>(
       },
     );
 
-    const opened = Input.Boot({ stored });
+    const opened = Input.Boot({ stored, dormant: entries.inactive() });
     const verdict = driver.verdict(opened);
     yield* tryInput("ready", opened);
 
@@ -447,15 +451,24 @@ export const buildRuntime = <R = never, A extends App = App>(
   const close = makeClose(driver, root, report, facts, context, traced);
 
   const handles = makeHandles(driver, emits);
-  const resolved = makeAdmission(machines, defaults, driver);
+  const resolved = makeAdmission(machines, defaults, driver, entries);
 
   const admission = {
-    createLocal: handles.createLocal,
+    createLocal: <D extends AnyDefinition>(
+      machine: Machine<D>,
+      options: { readonly input: Parts<D>["Input"]; readonly props: Values },
+      use: Use,
+    ) => {
+      resolved.holdMachine(machine);
+
+      return handles.createLocal(machine, options, use);
+    },
     ensure: resolved.ensure,
     ensureRef: resolved.ensureRef,
     ownRef: resolved.ownRef,
     ownsMachine: resolved.ownsMachine,
     dispose: resolved.dispose,
+    holdNamed: resolved.holdNamed,
   };
 
   const runtime: Runtime<R, A> = {
@@ -471,11 +484,16 @@ export const buildRuntime = <R = never, A extends App = App>(
       <D extends AnyDefinition>(
         machine: Machine<D>,
         options: { readonly input: Parts<D>["Input"]; readonly props?: PropsPatchOf<D> },
-      ) => handles.createFromUnknown(machine, options, "host"),
+      ) => {
+        resolved.holdMachine(machine);
+
+        return handles.createFromUnknown(machine, options, "host");
+      },
     ),
     disposeActor: entry(
       "disposeActor",
       <D extends AnyDefinition>(target: Actor<D> | ActorRef<D>) => {
+        if (!isHandle(target)) resolved.holdRef(target);
         const actor = resolved.identityOf(target);
         resolved.dispose(actor);
         driver.offer(Input.DisposeActor({ actor }), `disposeActor ${actor.name}`);
@@ -524,6 +542,7 @@ export const buildRuntime = <R = never, A extends App = App>(
     report: report.deliver,
     dispose: () => runtime.dispose(),
     handles,
+    entries,
     admission,
   });
 

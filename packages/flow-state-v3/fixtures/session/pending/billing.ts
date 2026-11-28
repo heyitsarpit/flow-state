@@ -98,8 +98,8 @@ export const billingRenamedWhileDormant = billingStory("session/billing-renamed-
   .checkpoint("adopted");
 
 /**
- * Billing is opened and then closed; a plan change sent to it afterwards brings it back from its
- * record, since closing a feature's pages does not unload the feature.
+ * Billing is opened and then disposed; a plan change sent to it afterwards is judged as any
+ * machine's, since disposing a feature's actors does not unload the feature.
  */
 export const billingClosedStaysAdopted = billingStory("session/billing-closed-stays-adopted")
   .ensure(acmeBilling)

@@ -85,10 +85,11 @@ import {
   shareSnapshotBacking,
   type Snapshot,
   snapshotIn,
-  machineOf,
+  entryIdOf,
   type Unsettled,
 } from "../runtime.ts";
 import { BootWord } from "../boot-queue.ts";
+import { lazyNamedOf, storyMachinesOf } from "./named.ts";
 import type { OwnerRecord } from "../owners/owners.ts";
 import { attachPrivateFields, type Trace, TraceRecord, traceOfOwner } from "../trace.ts";
 import { tabClock } from "./clock.ts";
@@ -1443,8 +1444,8 @@ export const startRun = <Names extends string>(
   };
 
   const privateFields: Readonly<Record<string, ReadonlyArray<string>>> = Object.fromEntries(
-    Object.values(subject.config.app.machines).map((entry) => {
-      const compiled = compiledOf(machineOf(entry));
+    storyMachinesOf(subject.config.app).map((m) => {
+      const compiled = compiledOf(m);
 
       return [
         compiled.id,
@@ -1817,8 +1818,15 @@ export const startRun = <Names extends string>(
 
   // An ensure passes the Runtime's admission, as the public ensureActor does, with the ref's
   // context overrides; an ensure again after a reload passes it with the ones it was first given.
+  // A ref carries its machine's code, so an ensure of a lazy machine, or with a lazy provider in
+  // its overrides, adopts the machines the Story's refs named first.
   const attach = (on: Opened, actor: ActorId, context: Wiring) =>
-    pageAttach(on, actorKey(actor), () =>
+    pageAttach(on, actorKey(actor), () => {
+      holdNamed(
+        on,
+        [actor, ...[...context.values()].flatMap((slots) => [...slots.values()])],
+        Option.some({ actor, overrides: context }),
+      );
       on.built.driver.input(
         Input.Ensure({
           actor,
@@ -1826,15 +1834,26 @@ export const startRun = <Names extends string>(
           start: "create",
           wiring: Option.some(on.built.admission.ensure(actor, context)),
         }),
-      ),
+      );
+    });
+
+  const holdNamed = (
+    on: Opened,
+    actors: ReadonlyArray<ActorId>,
+    ensured: Option.Option<{ readonly actor: ActorId; readonly overrides: Wiring }>,
+  ) => {
+    const named = lazyNamedOf(subject.config.app);
+
+    on.built.admission.holdNamed(
+      actors.flatMap((a) => Option.toArray(Option.fromUndefinedOr(named.get(a.machine)))),
+      ensured,
     );
+  };
 
   const machineNamed = (machine: string) =>
     Option.getOrElse(
       Option.fromUndefinedOr(
-        Object.values(subject.config.app.machines)
-          .map(machineOf)
-          .find((m) => compiledOf(m).id === machine),
+        storyMachinesOf(subject.config.app).find((m) => compiledOf(m).id === machine),
       ),
       () => scriptFault(`create of ${machine}, which the app does not run`),
     );
@@ -2225,9 +2244,7 @@ export const startRun = <Names extends string>(
   // A step names an identity only of a machine the app runs, as the Story's own words check: a
   // step array may come from another app's Story.
   const own = (actor: ActorId) =>
-    Object.values(subject.config.app.machines).some(
-      (e) => compiledOf(machineOf(e)).id === actor.machine,
-    )
+    Object.values(subject.config.app.machines).some((e) => entryIdOf(e) === actor.machine)
       ? actor
       : foreignActorRef([id, actor.machine], actor.machine, "Story");
 
@@ -2310,6 +2327,7 @@ export const startRun = <Names extends string>(
           if (how === "forget")
             tab.built.driver.offer(Input.Forget({ actor }), `forget ${actor.name}`);
           else {
+            holdNamed(tab, [actor], Option.none());
             tab.built.admission.dispose(actor);
             tab.built.driver.input(Input.DisposeActor({ actor }));
           }

@@ -84,6 +84,7 @@ const exactRecords = [
     | "marked"
     | "withheld"
     | "kept"
+    | "dormant"
     | "carried"
     | "legacy"
     | "ended"

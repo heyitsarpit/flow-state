@@ -54,18 +54,50 @@ export type MachineOf<E> = E extends { readonly machine: infer M extends Machine
     : E;
 
 /**
- * The machine of an app entry. A lazy entry never reaches here: `app` refuses it until lazy
- * entries are built.
+ * Whether an app entry is a lazy entry.
+ */
+// RETURN_TYPE: a type guard states the entry it narrows to.
+export const isLazy = (entry: AppEntry): entry is LazyEntry => Predicate.hasProperty(entry, "load");
+
+/**
+ * The machine of an eager app entry. A lazy entry has none until it is adopted: its branch raises.
  */
 // RETURN_TYPE: every caller compiles the result as a machine; a lazy entry's branch raises.
 export const machineOf = (entry: AppEntry): Machine => {
   if (Predicate.hasProperty(entry, "machine")) return entry.machine;
 
-  if (Predicate.hasProperty(entry, "load"))
+  if (isLazy(entry))
     return raise(flowError([invalid(["machines", entry.id], "WrongKind", { about: "machine" })]));
 
   return entry;
 };
+
+/**
+ * The default wiring of an app entry's context slots: each slot's provider ref.
+ */
+// RETURN_TYPE: a ref record, so a machine entry's absent context widens to the same type.
+export const contextOf = (entry: AppEntry): Readonly<Record<string, ActorRef>> =>
+  (Predicate.isFunction(entry) || !("context" in entry) ? undefined : entry.context) ?? {};
+
+/**
+ * The machine id of an app entry: a lazy entry's declared id, an eager entry's machine's.
+ */
+export const entryIdOf = (entry: AppEntry) =>
+  isLazy(entry) ? entry.id : compiledOf(machineOf(entry)).id;
+
+/**
+ * The eager machines of an app, in entry order.
+ */
+export const eagerMachines = (app: App) =>
+  Object.values(app.machines)
+    .filter((entry) => !isLazy(entry))
+    .map(machineOf);
+
+/**
+ * The lazy entries of an app, each with its key, in entry order.
+ */
+export const lazyEntriesOf = (app: App) =>
+  Object.entries(app.machines).flatMap(([key, entry]) => (isLazy(entry) ? [{ key, entry }] : []));
 
 /**
  * An app: every machine a Runtime may run, by key.

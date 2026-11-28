@@ -1,3 +1,4 @@
+import type { EntryTable } from "./entries.ts";
 import { Option } from "effect";
 import { Operation, operationOf } from "../core/compiled.ts";
 import type { Evidence } from "../core/evidence.ts";
@@ -164,7 +165,7 @@ const keyedByOf = (driver: Driver, lane: Lane) =>
   );
 
 // RETURN_TYPE: the exported RuntimeCut contract.
-const cutOf = (driver: Driver): RuntimeCut => {
+const cutOf = (driver: Driver, entries: EntryTable): RuntimeCut => {
   const world = driver.world();
 
   const actorOf = (alarm: Alarm) =>
@@ -215,7 +216,7 @@ const cutOf = (driver: Driver): RuntimeCut => {
       dueAt: Alarm.$is("Schedule")(alarm) ? Option.some(at) : Option.none<number>(),
     })),
     uses: [...world.uses].map(([actor, uses]) => ({ actor, uses })),
-    lazyEntries: [],
+    lazyEntries: entries.view(),
     lifecycle: lifecycleOf(world.life),
   };
 };
@@ -237,9 +238,10 @@ const cutOf = (driver: Driver): RuntimeCut => {
  * **Gotchas**
  *
  * - A batch out is the persistence edge's, not the Runtime's state, so the cut does not show it.
- * - This first slice covers actors, lanes, owed endings, timers, uses and the lifecycle only.
+ * - This first slice covers actors, lanes, owed endings, timers, uses, lazy entries and the
+ *   lifecycle only.
  */
 export const inspect: <R, A extends App>(runtime: Runtime<R, A>) => RuntimeCut<DefsOf<A>> = entry(
   "inspect",
-  (runtime: Runtime) => cutOf(internalsOf(runtime).driver),
+  (runtime: Runtime) => cutOf(internalsOf(runtime).driver, internalsOf(runtime).entries),
 );

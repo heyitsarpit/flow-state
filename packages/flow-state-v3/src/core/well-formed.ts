@@ -14,9 +14,22 @@ type Seen = {
   readonly contracts: Map<string, { readonly identity: symbol; readonly at: string }>;
 };
 
-// The findings of one machine entry against the entries before it.
-const entryFindings = (seen: Seen, key: string, entry: Machine) => {
+// The findings of one entry against the entries before it: a lazy entry, by its machine id alone,
+// is checked for its id only, since its machine is not loaded.
+const entryFindings = (seen: Seen, key: string, entry: Machine | string) => {
   const at = ["machines", key];
+
+  if (Predicate.isString(entry)) {
+    const sameId = seen.byId.get(entry);
+
+    if (sameId !== undefined)
+      return [invalid(at, "DuplicateMachineId", { name: key, other: sameId })];
+
+    seen.byId.set(entry, key);
+
+    return [];
+  }
+
   const twice = seen.byMachine.get(entry);
 
   if (twice !== undefined) return [invalid(at, "MachineTwice", { name: key, other: twice })];
@@ -47,11 +60,12 @@ const entryFindings = (seen: Seen, key: string, entry: Machine) => {
 
 /**
  * The findings of an app's construction, in entry order: unknown fields, a bad id, one machine
- * under two keys, two machines with one id, and two contracts with one id.
+ * under two keys, two machines with one id, and two contracts with one id. A lazy entry is given
+ * by its machine id.
  */
 export const appFindings = (config: {
   readonly id: string;
-  readonly machines: Readonly<Record<string, Machine>>;
+  readonly machines: Readonly<Record<string, Machine | string>>;
 }) => {
   const unknown = Object.keys(config)
     .filter((key) => !APP_FIELDS.has(key))

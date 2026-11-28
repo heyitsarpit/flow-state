@@ -7,8 +7,12 @@ import type { Machine } from "../definition.ts";
 import { type Finding, flowError, foreignActorRef, raise } from "../error.ts";
 import { type Actor, isHandle, linkOf } from "./actor-handle.ts";
 import type { Driver } from "./driver.ts";
+import type { EntryTable } from "./entries.ts";
 import { actorIdOf, type ActorRef, refInternalsOf } from "./refs.ts";
 import { compiledOf } from "../compiled-of.ts";
+
+// An ensure a holding word makes: its identity and the context overrides it gives.
+type EnsureArgs = { readonly actor: ActorId; readonly overrides: Wiring };
 
 // A context graph admission refuses: thrown before any work.
 const refused = (finding: Finding) => flowError([finding]);
@@ -163,6 +167,7 @@ export const makeAdmission = (
   machines: ReadonlyMap<string, Machine>,
   defaults: ReadonlyMap<string, Readonly<Record<string, ActorRef>>>,
   driver: Driver,
+  entries: EntryTable,
 ) => {
   const { wiringOf, overridesOf, refused } = makeWiring(machines, defaults);
 
@@ -174,6 +179,8 @@ export const makeAdmission = (
 
     return foreignActorRef([targetId], targetId, "Runtime");
   };
+
+  const ownsMachine = (machine: Machine) => machines.get(compiledOf(machine).id) === machine;
 
   const identityOf = (target: Actor | ActorRef) => {
     if (!isHandle(target)) return ownRef(target);
@@ -193,8 +200,9 @@ export const makeAdmission = (
     );
   };
 
-  const ensure = (actor: ActorId, overrides: Wiring) => {
-    const graph = wiringOf(actor, overrides, [actorKey(actor)]);
+  // The graph an ensure binds, refused when a live identity of it is bound otherwise.
+  const ensureIn = (graphOf: typeof wiringOf, actor: ActorId, overrides: Wiring) => {
+    const graph = graphOf(actor, overrides, [actorKey(actor)]);
 
     const conflicting = [...graph].find(([key, wiring]) =>
       Option.exists(
@@ -220,6 +228,27 @@ export const makeAdmission = (
     return graph;
   };
 
+  const ensure = (actor: ActorId, overrides: Wiring) => ensureIn(wiringOf, actor, overrides);
+
+  // A holding call of a ref adopts the lazy machines it reaches, checked with its own ensure.
+  const holdRef = (ref: ActorRef) =>
+    entries.hold({ machines: [], refs: [ref] }, (running) => {
+      const candidate = makeWiring(running, defaults);
+      ensureIn(candidate.wiringOf, actorIdOf(ref), candidate.overridesOf(ref));
+    });
+
+  // A Story's holding word: the lazy machines its refs named, checked with the ensure it makes.
+  const holdNamed = (held: ReadonlyArray<Machine>, ensured: Option.Option<EnsureArgs>) =>
+    entries.hold({ machines: held, refs: [] }, (running) =>
+      Option.map(ensured, ({ actor, overrides }) =>
+        ensureIn(makeWiring(running, defaults).wiringOf, actor, overrides),
+      ),
+    );
+
+  // A holding call of a machine adopts its entry and the lazy machines its wiring reaches.
+  const holdMachine = (machine: Machine) =>
+    entries.hold({ machines: [machine], refs: [] }, () => undefined);
+
   const dispose = (actor: ActorId) => {
     const dependents = dependentsOf(driver.world(), actor);
 
@@ -234,7 +263,15 @@ export const makeAdmission = (
   };
 
   const ensureRef = (ref: ActorRef, use: Option.Option<Use>) => {
-    const actor = ownRef(ref);
+    holdRef(ref);
+
+    // A lazy machine a refused life left unadopted is named by its ref: the life refuses it below.
+    const actor =
+      entries.isLazy(compiledOf(refInternalsOf(ref).machine).id) &&
+      !ownsMachine(refInternalsOf(ref).machine)
+        ? actorIdOf(ref)
+        : ownRef(ref);
+
     const what = `ensureActor ${actor.name}`;
 
     const probe = Input.Ensure({
@@ -255,9 +292,12 @@ export const makeAdmission = (
   return {
     ownRef,
     identityOf,
-    ownsMachine: (machine: Machine) => machines.get(compiledOf(machine).id) === machine,
+    ownsMachine,
     ensure,
     dispose,
     ensureRef,
+    holdRef,
+    holdMachine,
+    holdNamed,
   };
 };

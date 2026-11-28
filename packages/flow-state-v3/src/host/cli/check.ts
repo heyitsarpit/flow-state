@@ -9,7 +9,9 @@ import type { Machine } from "../../definition.ts";
 import { diagnosticOf, type Diagnostic, type Finding, invalid } from "../../error.ts";
 import { escaped, renderFinding, renderWords } from "../../render.ts";
 import type { App } from "../runtime.ts";
-import { constructionFindings, machineOf } from "../setup.ts";
+import { isMade } from "../../made.ts";
+import { closureFindings, closureOf } from "../entries.ts";
+import { constructionFindings, eagerMachines, type LazyEntry, lazyEntriesOf } from "../setup.ts";
 import type { Silence } from "../testing/config.ts";
 import { writeJsonOut } from "./envelope.ts";
 import { configAt, unknownApp } from "./discover.ts";
@@ -87,8 +89,8 @@ const collectRuledAppById = (apps: ReadonlyArray<{ readonly app: App }>) => {
   const ruledById = new Map<string, string>();
 
   for (const { app } of apps) {
-    for (const entry of Object.values(app.machines)) {
-      Option.map(compiledOption(machineOf(entry)), (compiled) => {
+    for (const machine of eagerMachines(app)) {
+      Option.map(compiledOption(machine), (compiled) => {
         walkPlacedCompiled(compiled, (part) => {
           if (Option.isSome(part.rules) && !ruledById.has(part.id)) {
             ruledById.set(part.id, app.id);
@@ -121,9 +123,102 @@ const bypassedFindings = (machine: Machine, ruledById: ReadonlyMap<string, strin
   return found;
 };
 
-// Every finding of an app: each machine's in key order, then RulesBypassed, then app's own.
-const appFindings = (app: App, ruledById: ReadonlyMap<string, string>) => {
-  const machines = Object.values(app.machines).map(machineOf);
+// A loader that is a literal `import()` of a module, optionally selecting one export. A test
+// runner's transform renames the dynamic import, so its name is read as one too.
+const LITERAL_IMPORT =
+  /^(?:async\s*)?\(\s*\)\s*=>\s*(?:import|__vite_ssr_dynamic_import__)\(\s*(["'`])[^"'`]+\1\s*\)(?:\s*\.then\(\s*\(?\s*(\w+)\s*\)?\s*=>\s*\2\.\w+\s*\))?\s*$/u;
+
+// A lazy entry as `flow check` loads it: its machine, or the finding that says why it has none.
+type Loaded = {
+  readonly key: string;
+  readonly entry: LazyEntry;
+  readonly machine: Result.Result<Machine, Finding>;
+};
+
+// FLOW_STATE_ALLOW_UNKNOWN: whatever a loader resolved to, recognised as made before it is trusted.
+// RETURN_TYPE: a type guard states the made value it narrows to.
+const isMachine = (value: unknown): value is Machine => isMade("machine")(value);
+
+// FLOW_STATE_ALLOW_UNKNOWN: a rejected import's reason, named by its message.
+const loadFailed = (key: string, id: string, cause: unknown) =>
+  ({
+    code: "EntryLoadFailed",
+    path: ["machines", key],
+    details: { name: id, other: cause instanceof Error ? cause.message : String(cause) },
+  }) satisfies Finding;
+
+// A loaded value that is not the entry's machine: another machine's id, or no Flow machine.
+// FLOW_STATE_ALLOW_UNKNOWN: whatever a loader resolved to, named by what it is.
+const mismatchOf = (key: string, id: string, value: unknown) =>
+  ({
+    code: "EntryMismatch",
+    path: ["machines", key],
+    details: { name: id, other: isMachine(value) ? value.definition.id : "no Flow machine" },
+  }) satisfies Finding;
+
+// Each lazy entry of an app, loaded: a load that rejects, or resolves to anything but a Flow
+// machine of the entry's id, has no machine.
+const loadedOf = (app: App) =>
+  Effect.forEach(
+    lazyEntriesOf(app),
+    ({ key, entry }) =>
+      // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: a lazy entry's loader is the app's own import(), a Promise.
+      Effect.tryPromise({
+        try: () => entry.load(),
+        catch: (cause) => loadFailed(key, entry.id, cause),
+      }).pipe(
+        Effect.flatMap((value) =>
+          isMachine(value) && value.definition.id === entry.id
+            ? Effect.succeed(value)
+            : Effect.fail<Finding>(mismatchOf(key, entry.id, value)),
+        ),
+        Effect.result,
+        Effect.map((machine) => ({ key, entry, machine }) satisfies Loaded),
+      ),
+    { concurrency: "unbounded" },
+  );
+
+// The findings only a lazy entry has: its load, its collisions with the machines it would run
+// beside, eager wiring that holds it, and a loader that is no literal import().
+const lazyFindings = (app: App, loaded: ReadonlyArray<Loaded>) => {
+  const eager = eagerMachines(app);
+  const running = new Map(eager.map((m) => [m.definition.id, m]));
+
+  const machines = new Map(
+    loaded.flatMap(({ entry, machine }) =>
+      Result.isSuccess(machine) ? [[entry.id, machine.success] as const] : [],
+    ),
+  );
+
+  const { closure } = closureOf(app, { machines: eager, refs: [] }, Option.none);
+  const holder = new Map(eager.map((m) => [m.definition.id, m]));
+
+  return [
+    ...loaded.flatMap(({ machine }) => (Result.isFailure(machine) ? [machine.failure] : [])),
+    ...(machines.size === 0 ? [] : closureFindings(app, running, machines)),
+    ...[...closure.keys()].map((id) =>
+      invalid([id], "LazyHeldEagerly", {
+        name: id,
+        other: [...holder.keys()].join(", ") || "wiring",
+      }),
+    ),
+    ...loaded
+      .filter(({ entry }) => !LITERAL_IMPORT.test(entry.load.toString()))
+      .map(({ entry }) => invalid([entry.id], "LoaderNotImport", { name: entry.id })),
+  ];
+};
+
+// Every finding of an app: each machine's in key order, a lazy one's as loaded, then
+// RulesBypassed, then the lazy entries' own, then the app's own.
+const appFindings = (
+  app: App,
+  loaded: ReadonlyArray<Loaded>,
+  ruledById: ReadonlyMap<string, string>,
+) => {
+  const machines = [
+    ...eagerMachines(app),
+    ...loaded.flatMap(({ machine }) => (Result.isSuccess(machine) ? [machine.success] : [])),
+  ];
 
   return once([
     ...machines.flatMap((machine) =>
@@ -133,6 +228,7 @@ const appFindings = (app: App, ruledById: ReadonlyMap<string, string>) => {
         id: machine.definition.id,
       })),
     ),
+    ...lazyFindings(app, loaded).map((finding) => ({ finding, owner: app, id: app.id })),
     ...appWarnings(machines.flatMap((m) => Option.toArray(compiledOption(m)))).map((finding) => ({
       finding,
       owner: app,
@@ -151,6 +247,13 @@ const writtenAt = (location: Option.Option<Location>) =>
   });
 
 const plural = (count: number, word: string) => (count === 1 ? word : `${word}s`);
+
+// The lazy entries an app line names as loaded and checked with it.
+const lazyWords = (app: App) => {
+  const ids = lazyEntriesOf(app).map(({ entry }) => entry.id);
+
+  return ids.length === 0 ? [] : ["(lazy", `${ids.join(", ")})`];
+};
 
 /**
  * Options for running `flow check`: target project root, optional single-app filter, whether to
@@ -186,10 +289,17 @@ export const check = Effect.fn("check")(function* (options: CheckOptions) {
 
   const ruledById = collectRuledAppById(config.apps);
 
-  const apps = selectedApps.map(({ app }) => ({
-    app,
-    found: appFindings(app, ruledById).filter(({ finding }) => !silenced(finding, config.silence)),
-  }));
+  const apps = yield* Effect.forEach(
+    selectedApps,
+    ({ app }) =>
+      Effect.map(loadedOf(app), (loaded) => ({
+        app,
+        found: appFindings(app, loaded, ruledById).filter(
+          ({ finding }) => !silenced(finding, config.silence),
+        ),
+      })),
+    { concurrency: 1 },
+  );
 
   const locate = apps.some(({ found }) => found.length > 0)
     ? Option.some(yield* locator(root, path.join(root, "flow.config.ts")))
@@ -302,6 +412,7 @@ export const check = Effect.fn("check")(function* (options: CheckOptions) {
           app.id,
           `${appErrors} ${plural(appErrors, "error")},`,
           `${appWarningsCount} ${plural(appWarningsCount, "warning")}`,
+          ...lazyWords(app),
         ]),
         ...found.map(
           ({ finding, owner, id }) =>

@@ -15,7 +15,16 @@ import { makePersistence } from "./persist.ts";
 import { makeServe } from "./serve.ts";
 import { type Env, type Machines, makeTx } from "./tx.ts";
 import { admit, Life, Verdict } from "./life.ts";
-import { type ActorId, actorKey, Mail, byStart, Phase, type World } from "./world.ts";
+import {
+  type ActorId,
+  actorKey,
+  byStart,
+  type Lane,
+  type LaneId,
+  Mail,
+  Phase,
+  type World,
+} from "./world.ts";
 import { Alarm, byDeadline } from "./alarms.ts";
 import { Change } from "./change.ts";
 import { scheduleOrder } from "./schedule-plan.ts";
@@ -166,23 +175,26 @@ export const step = (machines: Machines, world0: World, input: Input, env: Env) 
       });
   };
 
+  // A restored head held with claims is told to the entity store, as each install restores it.
+  const restoredHeld = (restored: ReadonlyArray<readonly [LaneId, Lane]>) => {
+    for (const [id, lane] of restored)
+      if (Phase.$is("Held")(lane.head.phase) && lane.head.claims.length > 0)
+        store.restoredHeld(id, lane.actor, lane.operation, lane.head);
+  };
+
   const open = Life.$is("Open")(world0.life);
   const { setLife } = tx;
 
   Input.$match(input, {
     Start: () => setLife(Life.Booting()),
-    Boot: ({ stored }) => {
+    Boot: ({ stored, dormant }) => {
       setLife(Life.Open());
       // A store that failed to load is never written, nor is one another open holds: the Runtime
       // runs without persistence and says why once.
       Stored.$match(stored, {
         Loaded: ({ records }) => {
           store.installSaved(records);
-          incarnations.boot(records);
-
-          for (const [id, lane] of tx.world().lanes)
-            if (Phase.$is("Held")(lane.head.phase) && lane.head.claims.length > 0)
-              store.restoredHeld(id, lane.actor, lane.operation, lane.head);
+          restoredHeld(incarnations.boot(records, dormant));
         },
         Refused: () => {
           tx.noPersistence();
@@ -209,6 +221,8 @@ export const step = (machines: Machines, world0: World, input: Input, env: Env) 
     // Reported only: the boot waits on its load, since nothing bounds a wait on storage.
     LoadSilent: () =>
       tx.act(Act.Reported({ code: "StorageSilent", record: Option.none(), reason: "load" })),
+    Adopt: ({ machines: adopted }) =>
+      restoredHeld(incarnations.adopt(new Set(adopted.map((compiled) => compiled.id)))),
     Ensure: ({ actor, use, start, wiring }) => incarnations.ensure(actor, use, start, wiring),
     Create: ({ actor, input: given, props, use }) => incarnations.create(actor, given, props, use),
     Props: ({ actor, patch }) => incarnations.setProps(actor, patch),

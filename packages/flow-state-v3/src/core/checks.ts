@@ -79,6 +79,8 @@ export const CHECKS = {
   RuleSubjectUnreachable: warning("machine"),
   SharedTransaction: warning("app"),
   RulesBypassed: warning("app"),
+  LazyHeldEagerly: warning("app"),
+  LoaderNotImport: warning("app"),
   DuplicateEntityId: error("app"),
   DuplicateDomainId: error("app"),
   DuplicateDomainOperation: error("app"),
@@ -124,13 +126,18 @@ export type CheckReason = typeof CheckReason.Type;
  */
 export type SilenceableWarningReason = Exclude<
   WarningReason,
-  "RuleSubjectUnreachable" | "RulesBypassed"
+  "RuleSubjectUnreachable" | "RulesBypassed" | "LazyHeldEagerly" | "LoaderNotImport"
 >;
 
+const UNSILENCED: ReadonlySet<CheckReason> = new Set([
+  "RuleSubjectUnreachable",
+  "RulesBypassed",
+  "LazyHeldEagerly",
+  "LoaderNotImport",
+]);
+
 const isSilenceableReason = (reason: CheckReason): reason is SilenceableWarningReason =>
-  CHECKS[reason].severity === "warning" &&
-  reason !== "RuleSubjectUnreachable" &&
-  reason !== "RulesBypassed";
+  CHECKS[reason].severity === "warning" && !UNSILENCED.has(reason);
 
 /**
  * Schema matching every warning reason silenceable in `flow.config.ts`.

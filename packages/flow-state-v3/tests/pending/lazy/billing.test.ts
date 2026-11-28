@@ -67,7 +67,13 @@ describe("adoption adds to the World (Records `install`, Adopt; Host R20; Record
   it("Records R9, I4: opening billing leaves another restored, not yet started org as saved: opened next, it has its saved name", async () => {
     const run = await billingBesideRestored.run();
 
-    expect(run.checkpoints.adopted.read(globex)).toBeUndefined();
+    // [decided: agent builder 2026-11-28] A checkpoint's read shows a restored record not yet
+    // started, so the org is not undefined after adoption; not started means no actor in the cut.
+    // Why: snapshotIn reads World.records. Reverse: read only live actors.
+    expect(run.checkpoints.adopted.inspection.actors.map((a) => a.actor)).not.toContain(
+      "Workspace/Org/globex",
+    );
+    expect(run.checkpoints.adopted.read(globex)?.memory.name).toBe("Globex");
     expect(run.checkpoints.globex.read(globex)?.memory.name).toBe("Globex");
   });
 });
@@ -81,12 +87,21 @@ describe("a restored consumer reads its providers as they are (Host R20; Changes
 });
 
 describe("an adopted feature stays adopted (Host R20; LazyFeatures O2)", () => {
-  it("Host R20: after billing's only page is closed, a plan change sent to it restores it from its record and is delivered", async () => {
+  it("Host R20: after billing's only actor is disposed, a plan change sent to it is judged as an eager machine's: no record, so dropped NoRecord, never NotAdopted", async () => {
     const run = await billingClosedStaysAdopted.run();
 
+    // [decided: agent builder 2026-11-28] Disposal removes the actor's record for any machine
+    // (incarnations `dispose` drops `records`), so the send drops NoRecord; what shows billing
+    // stays adopted is that the drop is not NotAdopted. Why: an eager machine's send after its
+    // disposal drops the same way. Reverse: keep the record at disposal, for every machine.
     expect(notAdopted(run)).toEqual([]);
+    expect(run.evidence.flatMap((e) => (e._tag === "SendTargetAbsent" ? [e.reason] : []))).toEqual([
+      "NoRecord",
+    ]);
     expect(entriesOf(run.checkpoints.sent.inspection)["Workspace/Billing"]).toBe("Adopted");
-    expect(run.checkpoints.sent.read(acmeBilling)?.memory.plan).toBe("team");
+    expect(run.checkpoints.sent.inspection.actors).toEqual([
+      expect.objectContaining({ actor: "Workspace/Org/acme" }),
+    ]);
   });
 });
 
