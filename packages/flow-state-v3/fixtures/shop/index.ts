@@ -1,4 +1,5 @@
 import { courierStories } from "./stories/courier.ts";
+import { quotaAtCheckout } from "./stories/storage.ts";
 import { tabStories } from "./stories/tabs.ts";
 import { shopFragments } from "./fragments.ts";
 import { actorRef } from "../../src/index.ts";
@@ -95,6 +96,7 @@ export const shop = manifest({
     waitsWhileBusy,
     quantityLost,
     quantityNotSaved,
+    quotaAtCheckout,
     removedLineAnswer,
     quantityClicks,
     manyShoppers,

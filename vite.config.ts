@@ -19,6 +19,10 @@ const frozen = [
   "tools/oxlint/**",
 ];
 
+// Requirements written before their build, red until it lands: type-checked and linted with the
+// rest, left out of the default run only, and run alone with `FLOW_PENDING=1 vp test run <path>`.
+const pendingTests = [`${production}/tests/pending/**`, `${production}/fixtures/*/pending/**`];
+const pendingRun = process.env["FLOW_PENDING"] === "1";
 
 // The stress runs (stress Stories, their reload sweeps, generated stress seeds) live in
 // `*.stress.test.ts` files: left out by default, and the only files run under FLOW_STRESS=1
@@ -432,6 +436,7 @@ export default defineConfig({
       ...frozenTests,
       `${production}/**/*.browser.test.ts`,
       ...(stressRun ? [] : [stressTests]),
+      ...(pendingRun ? [] : pendingTests),
     ],
     // Type tests (`*.test-d.ts`) run in the default suite: the package's tsc checks them, and an
     // exact `expectTypeOf` that fails is a failed test.

@@ -309,9 +309,14 @@ Stripe's 3-D Secure flow (<https://docs.stripe.com/payments/3d-secure>, not chec
       [cart.test.ts:5971][hy-cart] "restores the loaded cart after a change that fails while the first load is in
       flight". left: @task.V3.T21, needs R `cart`.
     - [x] Context with persistence and lanes. built: `shop/reloaded-mid-add`, `shop/chain`.
-    - [ ] Quota at checkout (step 13): left: @task.V3.T28, needs store adapters. Two tabs (step 14): left:
+    - [x] Quota at checkout (step 13): the full store refuses the payment's attempt, nothing is charged, and the
+      card is charged once when paid again. built: `shop/quota-at-checkout` (green at requirements: the feature
+      existed). Two tabs (step 14): left:
       @task.V3.T27, needs multi-tab ownership. A server-rendered page with an add in flight (step 18): left:
       @task.V3.T30, needs server rendering.
+    - [ ] A slow read (step 13): a second tab's load waits behind the first tab's held write; the adds made there
+      before it boots reach its cart in order (Host R18). red: `shop/booting-tab-adds`
+      (`fixtures/shop/pending/boot-queue.ts`).
     - [x] `CheckoutFlow` sends `CardChosen` and `PayRequested` to `Checkout/Pay`. No source. built:
       `shop/checkout-sends` (Actors R16).
     - [x] The send table's persisted rows through `Subscription`'s renewal: kept by work in flight, ended and restored
@@ -1036,9 +1041,14 @@ A workspace shell. Today's four machines stay; billing and reads are added. Sour
     - [x] A failed storage read starts with no persistence and never overwrites saved data; a refused write keeps the
       live state and saves the newest later (Restore R9). built: `session/refused-load-keeps-data`,
       `session/refused-write-retries`.
-    - [ ] A failed storage read with a sign-in queued. left: @task.V3.T28, needs a send before ready, which only a
-      slow store read allows; no handle exists before ready today (Pending D17 (merged; text at accf8012d)).
-    - [ ] Quota, a slow read and a non-durable store. left: @task.V3.T28, needs store adapters.
+    - [x] A failed storage read with a sign-in queued: StorageFailure first, then the sign-in, ending `NotSent {
+      NoPersistence }` (Pending D17 (merged; text at accf8012d)). built: the React case in
+      `tests/pending/adapters/boot-queue.test.ts` (green at requirements: React's pre-attach handles queue).
+    - [ ] Words made before ready keep their order across handles (Host R18): the settings bar's and the header's
+      renames, made while Inert and while booting; a closed bar's rename; a refused attach. red:
+      `tests/pending/adapters/boot-queue.test.ts` over `fixtures/session/settings-view.tsx`.
+    - [ ] Quota and a non-durable store: a second `layerMemory()` boots empty, builds of one Layer share. to build
+      in @task.V3.T28.
   - [x] **Variety:** singleton providers here, a keyed provider in `pay` (`Cart`, named by its owner). built:
     `session/usual`, `shop/browse`.
   - [ ] **Variety:** eager and lazy entries. left: @task.V3.T48, needs lazy entries.
@@ -1920,7 +1930,9 @@ migrations, kamp.us's draft storage, ui-sdk's tree tests.
     - [ ] A locked upload. Copies [test-common.js:730][tus-common] "should emit an error if an upload is locked".
     - [ ] E7: a garbage stored draft is never offered. Copies [draftStorage.unit.test.ts:81][kp-draft] "rejects a
       garbage / shape-mismatched stored value rather than offering it".
-    - [ ] Quota and a throwing store never throw into the editor (step 13). Copies [snapshot.test.ts:137][kp-snap]
+    - [ ] Quota and a throwing store never throw into the editor (step 13); quota built: `draft/save-quota` (green
+      at requirements); a store write that dies is refused `failed` and retried, the text kept: to build in
+      @task.V3.T28. Copies [snapshot.test.ts:137][kp-snap]
       "returns false (no throw) on a quota-exceeded setItem" and [draftStorage.unit.test.ts:94][kp-draft] "swallows a
       throwing storage rather than losing the in-memory draft". That the draft stays in memory: no source.
     - [ ] E1: an empty draft; E3: a long draft round-trips, timed.

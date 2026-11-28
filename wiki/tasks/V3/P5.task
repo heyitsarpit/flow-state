@@ -399,6 +399,44 @@ tasks
               @spec.Host.R6, @spec.Host.I8, @spec.Host.I9; the Invariants its tests check after every step are
               @spec.Records.I3 and @spec.Records.I5 (tests T1–T3, T5), @spec.Operations.I16 (tests T4, T5),
               @spec.Host.I8 to @spec.Host.I11, @spec.Host.I19, @spec.Host.I20 (tests T1, T2, T4, T5, T7–T9).
+        comment     2026-11-28T11:17:08Z
+            State inventory (requirements lead): S17 boot queue, one FIFO per Runtime, owner the binding port beside
+            owners/react-pool.ts's entry; React bridges and a Story's words on a booting tab write it (today each bridge
+            owns a buffer and attaches in effect order: the implicit machine to remove). S18 store connection per build,
+            owner platform/indexeddb.ts (Unopened | Opening | Open(claim) | Unavailable | Closed) and platform/memory.ts
+            (Open | Closed). S19 IndexedDB transaction, owner transact (Making | Committed | Answered), with one answer
+            chain per build (issue order). Unchanged owners: edge phase S7 (host/edge.ts), batch S10, life
+            (core/life.ts: a Send while Booting stays RuntimeNotReady for ensureActor/createActor). Tables: @spec.Host
+            algorithm, Boot queue, Store connection, Transaction (not copied here). Write order in one step: Boot step
+            (owed rows installed, its records marked, StorageFailure reported) -> its publication -> the drain, one
+            synchronous pass in order -> ready's waiters.
+        comment     2026-11-28T11:17:21Z
+            Requirements (one to one with the acceptance; reds run with FLOW_PENDING=1 vp test run <path>). A1 store
+            contract: RQ1 layerMemory exported from flow-state/persistence (red,
+            tests/pending/adapters/indexeddb.test.ts); RQ2 storeContract on the public layerMemory (switch
+            tests/restore/store-contract.test.ts to the route; guard today through Fake.storage.layer, the same
+            function); RQ3 layerIndexedDb in real Chrome and Safari (existing tests/browser/store.browser.test.ts, run
+            alone at the close). A2 boot queue (Host R18, I30, I31; tests/pending/adapters/boot-queue.test.ts over
+            fixtures/session/settings-view.tsx): RQ4 cross-handle order, Story of the wrong ending (red: Core); RQ5
+            words made while Inert and while Booting (red); RQ6 an attach refused at the drain stops only its handle
+            (red: badge ping lost, no boundary); RQ7 an unmounted shared handle's send still runs (red); RQ8 a Story's
+            words on a booting tab queue (red, shop/booting-tab-adds, tests/pending/adapters/booting-tab.test.ts); RQ9
+            disposal while booting drops the queue, the next Runtime runs none (guard); RQ10 failed read with a sign-in
+            queued: StorageFailure first, NotSent { NoPersistence } (guard, session catalog item). A3 step 13: RQ11
+            shop/quota-at-checkout and RQ12 draft/save-quota (built, green: the features existed); RQ13 slow read is
+            RQ8; RQ14 a store write that dies keeps the draft, and a second layerMemory() boots empty (to build,
+            guards). A4 Types: RQ15 tests/types/persistence.test-d.ts: layerIndexedDb({ database? }) and layerMemory()
+            are exactly Layer.Layer<Store, never, StoreScope>, both accepted by runtimeSetup with no annotation;
+            refusals database: 1, databse, layerMemory({ database }); helper leg none (a Layer has no declaration). A5
+            Correctness, Host R19, I32-I34 (indexeddb.test.ts on a stand-in indexedDB): RQ16 D1 completed-after-failed
+            refused aborted, Story of the wrong ending (red: closed); RQ17 a throwing request aborts the transaction
+            (red); RQ18 quota by name (guard); RQ19 answers in issue order (red); RQ20 a blocked open: disposal ends, a
+            late connection closed (red: ready and dispose hang). Records R20, I3, I5, Operations R1, I16, Host R5, R6,
+            I8-I11, I19, I20: no new rule here; covered by the existing Fake.storage (= layerMemory) suites; I32 extends
+            I8's order to the adapter. Real resources: the stand-in and happy-dom cannot show Safari D1-D3, real
+            blocked, quota on disk or bfcache; browser checks to add at the close: two apps on one database, a version
+            change mid-batch, a deletion while open. Counts: 11 reds, 3 pending guards, 2 built Stories, 9 type pins (6
+            exact, 3 refusals).
     T49
         title       Inspection and the flow-state/inspect route
         status      draft

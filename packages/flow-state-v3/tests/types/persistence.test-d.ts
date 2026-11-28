@@ -71,3 +71,46 @@ describe("WriteAhead R10, T5: a Story hides and shows its tab's page", () => {
     expectTypeOf<PageTransition>().toEqualTypeOf<{ readonly persisted: boolean }>();
   });
 });
+
+// The real `layerMemory`, reached through the one public word that is it today; once
+// flow-state/persistence exports it, these pins import it from there.
+const layerMemory = Fake.storage.layer;
+
+describe("Host R19; Persistence O1: the stores Flow ships are exact Store Layers", () => {
+  it("layerIndexedDb({ database? }) is a Store Layer that needs only the scope the Runtime provides", () => {
+    expectTypeOf(layerIndexedDb({ database: "shop" })).toEqualTypeOf<
+      Layer.Layer<Store, never, StoreScope>
+    >();
+    expectTypeOf(layerIndexedDb()).toEqualTypeOf<Layer.Layer<Store, never, StoreScope>>();
+    // @ts-expect-error Persistence O1: a database is named by a string
+    layerIndexedDb({ database: 1 });
+    // @ts-expect-error Persistence O1: a misspelt option is refused, never ignored
+    layerIndexedDb({ databse: "shop" });
+  });
+
+  it("layerMemory() is a Store Layer of the same exact type, and takes no option", () => {
+    expectTypeOf(layerMemory()).toEqualTypeOf<Layer.Layer<Store, never, StoreScope>>();
+    expectTypeOf(layerMemory).parameters.toEqualTypeOf<[]>();
+    // @ts-expect-error Host R19: the memory store has no database to name
+    layerMemory({ database: "shop" });
+  });
+
+  it("a persisted setup takes either store with no annotation and no cast", () => {
+    const inMemory = runtimeSetup({
+      app: drafts,
+      scope: "s",
+      persistence: {},
+      services: layerMemory(),
+    });
+
+    const inBrowser = runtimeSetup({
+      app: drafts,
+      scope: "s",
+      persistence: {},
+      services: layerIndexedDb({ database: "shop" }),
+    });
+
+    expectTypeOf(inMemory).toEqualTypeOf<RuntimeSetup<never, typeof drafts>>();
+    expectTypeOf(inBrowser).toEqualTypeOf<RuntimeSetup<never, typeof drafts>>();
+  });
+});

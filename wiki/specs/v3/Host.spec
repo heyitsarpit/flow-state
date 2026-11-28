@@ -169,6 +169,7 @@ requirements
         must    Before ready succeeds, every pre-attach handle's attach and send goes into the Runtime's one boot
                 queue, in the order made, across every handle of that Runtime; a local handle's props before attach
                 stay one replaceable patch that its attach entry carries as creation's props (React O2).
+                A Story's actor words on a tab whose open is still booting are that page's pre-attach words.
                 `ensureActor` and `createActor` still reject RuntimeNotReady. When ready succeeds the queue is
                 drained once: every entry is offered to the driver, in order, in one synchronous pass after the Boot
                 step installed the restored identities and their owed rows and before ready's waiters resume, so a
@@ -1122,7 +1123,9 @@ algorithm
             fakes.unheard(open); tab.listeners.clear(); locks.release(open)
             work.end(open's Owners); left.add(their leftovers); tab.life = Gone
 
-    Boot queue, one table over S17, for every pre-attach word of every handle of one Runtime (R18).
+    Boot queue, one table over S17, for every pre-attach word of every handle of one Runtime, a Story's words on a
+
+    booting tab included (R18).
         attach(h), send(h, event)
             Gathering: appended, in the order made
             Drained: runs at once, as any word of an open Runtime

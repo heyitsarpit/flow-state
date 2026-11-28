@@ -4,6 +4,7 @@ import { benchSeries, manifest } from "../manifest.ts";
 import { libraryOf } from "./app.ts";
 import { documentSamples, documentStories } from "./stories/document.ts";
 import { bootOver, releaseSamples, saveOut } from "./stories/releases.ts";
+import { saveQuota } from "./stories/storage.ts";
 import { samples, savedEntry, seededStress, stories } from "./stories/usual.ts";
 
 /**
@@ -13,7 +14,7 @@ export const draft = manifest({
   name: "draft",
   setup: draftFragments.setup,
   app: draftFragments.app,
-  stories: { ...stories, ...documentStories, saveOut, ...draftFragments.stories },
+  stories: { ...stories, ...documentStories, saveOut, saveQuota, ...draftFragments.stories },
   samples: [samples, documentSamples, releaseSamples, ...draftFragments.samples],
   // The release records stay out of the stress seeds: a Story mints Attempt ids from its one tab's
   // open count, so a later open mints the id a put record already holds and two Attempts share it.
