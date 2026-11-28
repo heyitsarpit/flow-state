@@ -671,6 +671,8 @@ algorithm
             `{ restartAt }` does the same past the new `at`, and an overflowed buffer repairs again instead of
             going Live, as an overflowed `Feed.done` does [decided: agent builder 2026-11-28]. Why: both dropped
             buffered items unseen. Reverse: go Live and emit `missed.Lost` for the dropped tail.
+            An overflowed `{ restartAt }` repairs from the bookmark it has: `at` stays and no `missed.Unproven`, as
+            the catch-up proves the range.
         Repairing `CatchUp` `Feed.more`              Repairing                   Deliver `pages`/`value`; next.
         Repairing `CatchUp` `Feed.done` (!overflowed) Live { call, proof }       Deliver, `at`, drain `> through`.
         Repairing `CatchUp` `Feed.done` (overflowed) Repairing                   Wait prior release, new CatchUp.

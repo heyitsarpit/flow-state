@@ -879,4 +879,107 @@ describe("Streams R6, I4: a handler's move during one delivery step", () => {
     expect(seqs).toEqual(all);
     expect(connection).toEqual(Option.some("Live"));
   });
+
+  it("Streams I6, R6: a restartAt mid-repair over an overflowed buffer repairs from the old bookmark, so every item is delivered once", () => {
+    const total = 1030;
+    const all = Array.from({ length: total }, (_, i) => i + 1);
+    const row = (seq: number) => ({ seq, text: "x" });
+    const catchUps = { count: 0 };
+
+    const { seqs, connection } = runRepairSignals(
+      "or",
+      () =>
+        Stream.make<ReadonlyArray<typeof RowItem.Type | ReturnType<typeof Feed.live<number>>>>(
+          Feed.live({ head: total }),
+        ).pipe(
+          Stream.concat(Stream.fromIterable(all.map(row))),
+          Stream.concat(Stream.make(Feed.live({ restartAt: 1025 }))),
+          Stream.concat(Stream.never),
+        ),
+      (from) =>
+        Effect.suspend(() => {
+          catchUps.count += 1;
+
+          return catchUps.count === 1
+            ? Effect.never
+            : Effect.succeed(
+                Feed.done({
+                  items: all
+                    .filter((seq) =>
+                      Option.match(from, { onNone: () => true, onSome: (at) => seq > at }),
+                    )
+                    .map(row),
+                  proof: "ok",
+                  through: total,
+                }),
+              );
+        }),
+    );
+
+    expect(seqs).toEqual(all);
+    expect(connection).toEqual(Option.some("Live"));
+  });
+
+  it.fails("Streams I4, R6: a handler's refetch that cuts a catch-up page short records the buffered live items as discarded too", () => {
+    const discarded: Array<number> = [];
+    const opens = { count: 0 };
+    const catchUpGate = Deferred.makeUnsafe<void>();
+
+    const layer = Layer.succeed(MovePort, {
+      open: () =>
+        Stream.sync(() => {
+          opens.count += 1;
+
+          return Feed.live({ head: 3 });
+        }).pipe(
+          Stream.concat(
+            opens.count === 0
+              ? Stream.make({ seq: 4, text: "d" }, { seq: 5, text: "e" })
+              : Stream.empty,
+          ),
+          Stream.concat(Stream.never),
+        ),
+      catchUp: (from) =>
+        Effect.andThen(
+          Deferred.await(catchUpGate),
+          Effect.succeed(Feed.done({ items: after(from), proof: "ok", through: 3 })),
+        ),
+    });
+
+    const M = roomMachine("refetch", 1);
+
+    const tab = tabClock(
+      Host.of({
+        hidden: () => false,
+        onHidden: () => () => undefined,
+        sessionSeed: "cp".padStart(32, "0"),
+        freezeValues: true,
+        workClock: Option.none(),
+        report: () => undefined,
+      }),
+      0,
+      () => {
+        throw new Error("cut page loop did not settle");
+      },
+    );
+
+    const { runtime } = buildRuntime(
+      { app: app({ id: "handler-moves-cut-page", machines: { m: M } }), services: layer },
+      tab.platform,
+      (evidence) => {
+        for (const e of evidence) if (e._tag === "DiscardedOnRelease") discarded.push(e.count);
+      },
+      Option.none(),
+    );
+
+    tab.perform(runtime.ready());
+    runtime.createActor(M, { input: {} });
+    tab.settle();
+    Deferred.doneUnsafe(catchUpGate, Exit.void);
+    tab.settle();
+    tab.perform(TestClock.adjust(Duration.millis(200)));
+    tab.perform(runtime.dispose());
+
+    expect(discarded.reduce((sum, n) => sum + n, 0)).toBe(4);
+  });
 });
