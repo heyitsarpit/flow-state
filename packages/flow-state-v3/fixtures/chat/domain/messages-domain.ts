@@ -9,6 +9,7 @@ import {
   transaction,
   write,
 } from "../../../src/index.ts";
+import { deleteMessage, send } from "../operations/writes.ts";
 import { chatMessagesStream } from "../streams/adapters.ts";
 import {
   ChatMessage,
@@ -97,8 +98,10 @@ export const markRead = transaction({
 
 /**
  * What chat's message operations mean for shared data: history pages oldest first, one message
- * (gone once deleted), the ranked inbox, an edit predicted on the message, a read mark predicted on
- * the thread's summary, and the thread's pushed messages applied to the messages they name.
+ * (gone once deleted), the ranked inbox, a post that answers with its message and predicts nothing
+ * (a pending post is the thread's own draft, shown apart), a delete confirmed as the message's
+ * tombstone, an edit predicted on the message, a read mark predicted on the thread's summary, and
+ * the thread's pushed messages applied to the messages they name.
  */
 export const ChatMessages = domain("Chat", {
   history: read(historyPage)
@@ -114,6 +117,10 @@ export const ChatMessages = domain("Chat", {
     .list(ThreadSummary, ({ output }) => output)
     .ignoring(["account"])
     .unaffectedBy(["unread"]),
+  send: write(send).one(ChatMessage),
+  deleteMessage: write(deleteMessage).confirms(({ input }) =>
+    ChatMessage.delete({ id: input.messageId }),
+  ),
   editMessage: write(editMessage)
     .one(ChatMessage)
     .predicts(({ input }) => ChatMessage.patch({ id: input.messageId }, { text: input.text })),

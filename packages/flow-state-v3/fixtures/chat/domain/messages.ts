@@ -1,6 +1,6 @@
 import { Context, type Effect, type Option, Schema } from "effect";
 import { entity } from "../../../src/index.ts";
-import type { Gone, NoResponse } from "../services.ts";
+import type { Gone, NoResponse, Removed } from "../services.ts";
 
 /**
  * A message as the chat service keeps it: its thread, author, text, when it was sent, and the
@@ -61,7 +61,8 @@ export class Stale extends Schema.TaggedError<Stale>()("Stale", { version: Schem
 
 /**
  * The chat service's message side: history pages, one message (`Gone` once deleted), the inbox
- * ranked by the server, an edit carrying the version it expects, and a thread marked read.
+ * ranked by the server, a post answering with the message as kept, keyed by its idempotency key, a
+ * delete (`Gone` once deleted), an edit carrying the version it expects, and a thread marked read.
  */
 export class ThreadMessagesApi extends Context.Service<
   ThreadMessagesApi,
@@ -75,6 +76,14 @@ export class ThreadMessagesApi extends Context.Service<
     readonly inbox: (input: {
       readonly account: string;
     }) => Effect.Effect<ReadonlyArray<typeof ThreadSummary.Record.Type>, NoResponse>;
+    readonly send: (
+      input: { readonly thread: string; readonly clientId: string; readonly text: string },
+      options: { readonly idempotencyKey: string },
+    ) => Effect.Effect<typeof ChatMessage.Record.Type, NoResponse>;
+    readonly remove: (
+      input: { readonly thread: string; readonly messageId: string },
+      options: { readonly idempotencyKey: string },
+    ) => Effect.Effect<typeof Removed.Type, Gone | NoResponse>;
     readonly edit: (
       input: { readonly thread: string; readonly messageId: string; readonly text: string },
       options: { readonly idempotencyKey: string; readonly ifMatch: Option.Option<number> },

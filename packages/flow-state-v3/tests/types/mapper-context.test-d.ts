@@ -23,14 +23,21 @@ describe("Operations R2: an ending mapper's context is inferred from its contrac
   it("a key holds only the contract's key fields", () => {
     send.outcomes({
       // @ts-expect-error Operations R2: `text` is in the send's input, not its key
-      success: Thread.E.Sent.from((v, { key }) => ({ clientId: key.text, id: v.id })),
+      success: Thread.E.Sent.from((_, { key }) => ({ clientId: key.text })),
       failure: {},
       unknown: Thread.E.SendUnsure,
     });
 
     expectTypeOf<Parameters<typeof send.outcomes>[0]["success"]>().toEqualTypeOf<
       Ending<
-        { readonly id: string; readonly thread: string; readonly author: string },
+        {
+          readonly id: string;
+          readonly thread: string;
+          readonly author: string;
+          readonly text: string;
+          readonly sentAt: number;
+          readonly version: number;
+        },
         string,
         MapperContext<
           { readonly thread: string; readonly clientId: string; readonly text: string },

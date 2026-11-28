@@ -1,4 +1,5 @@
 import { Layer } from "effect";
+import { ReplyStreamHttpLive } from "../streams/reply-stream.ts";
 import { chatDomainFakes } from "../server/domain-fakes.ts";
 import { ChatStreamsLive } from "../streams/adapters.ts";
 import { MessagesLive } from "../domain/messages-adapter.ts";
@@ -11,7 +12,7 @@ import { UploadsLive } from "../adapters/uploads.ts";
 import { Account, AccountMachine } from "../machines/account.ts";
 import { AttachmentMachine } from "../machines/attachment.ts";
 import { HubMachine } from "../machines/hub.ts";
-import { AssistantFake, HistoryFake, MessagesFake, UploadsFake } from "../server/layer.ts";
+import { AssistantFake, UploadsFake } from "../server/layer.ts";
 import { Uploads } from "../server/uploads.ts";
 import { beforeComposerSetup, generalBeforeComposer } from "./before-composer.ts";
 import { chatComposerSetup, general, hub, me } from "../grown-app.ts";
@@ -24,7 +25,7 @@ import { ResetThread, ResetThreadMachine } from "../machines/thread-release.ts";
 export const composerStory = (id: string) =>
   Story.app(chatComposerSetup, {
     id,
-    fixtures: [HistoryFake, MessagesFake, AssistantFake, UploadsFake, ...chatDomainFakes],
+    fixtures: [AssistantFake, UploadsFake, ...chatDomainFakes],
     runRules,
   });
 
@@ -166,7 +167,7 @@ export const uploadDisposedReattached = composerStory("chat/upload-disposed-reat
 export const composerDropped = (stored: ReadonlyMap<string, string>) =>
   Story.app(beforeComposerSetup, {
     id: "chat/composer-dropped",
-    fixtures: [HistoryFake, MessagesFake, AssistantFake, ...chatDomainFakes],
+    fixtures: [AssistantFake, ...chatDomainFakes],
     runRules,
   })
     .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
@@ -193,6 +194,7 @@ export const chatResetSetup = runtimeSetup({
     MessagesLive("https://chat.example"),
     UploadsLive("https://uploads.chat.example"),
     ChatStreamsLive,
+    ReplyStreamHttpLive("https://ai.example"),
     layerIndexedDb(),
   ),
   scope: "chat",
@@ -217,7 +219,7 @@ export const savedWriting = writing("chat/composer-saved").checkpoint("saved");
 export const resetAtBoot = (stored: ReadonlyMap<string, string>) =>
   Story.app(chatResetSetup, {
     id: "chat/composer-reset-at-boot",
-    fixtures: [HistoryFake, MessagesFake, AssistantFake, UploadsFake, ...chatDomainFakes],
+    fixtures: [AssistantFake, UploadsFake, ...chatDomainFakes],
     runRules,
   })
     .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))

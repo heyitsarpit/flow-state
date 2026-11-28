@@ -1,20 +1,23 @@
 import { Effect, Schema } from "effect";
 import { Outcome, transaction } from "../../../src/index.ts";
-import { AssistantApi, MessagesApi, UploadsApi } from "../services.ts";
+import { ChatMessage, ThreadMessagesApi } from "../domain/messages.ts";
+import { AssistantApi, Removed, UploadsApi } from "../services.ts";
 
 /**
- * Posts one message; a thread's sends go one at a time, in order. The server keys a message by its
- * client id, so a send tried again is the same message. A lost answer is unknown.
+ * Posts one message and answers with it as the server keeps it; a thread's sends go one at a time,
+ * in order. The server keys a message by its client id, so a send tried again is the same message.
+ * A lost answer is unknown.
  */
 export const send = transaction({
   id: "Chat/send",
   input: { thread: Schema.String, clientId: Schema.String, text: Schema.String },
+  output: ChatMessage.Record,
   key: ["thread"],
   concurrency: "serialize",
   idempotency: ["clientId"],
-  services: [MessagesApi],
+  services: [ThreadMessagesApi],
   commit: (input) =>
-    MessagesApi.use((api) => api.send(input, { idempotencyKey: input.clientId })).pipe(
+    ThreadMessagesApi.use((api) => api.send(input, { idempotencyKey: input.clientId })).pipe(
       Effect.catchTag("NoResponse", (e) => Outcome.unknown(e)),
     ),
 });
@@ -26,11 +29,12 @@ export const send = transaction({
 export const deleteMessage = transaction({
   id: "Chat/deleteMessage",
   input: { thread: Schema.String, messageId: Schema.String },
+  output: Removed,
   key: ["thread", "messageId"],
   concurrency: "reject",
-  services: [MessagesApi],
+  services: [ThreadMessagesApi],
   commit: (input, { attempt }) =>
-    MessagesApi.use((api) => api.remove(input, { idempotencyKey: attempt.id })).pipe(
+    ThreadMessagesApi.use((api) => api.remove(input, { idempotencyKey: attempt.id })).pipe(
       Effect.catchTag("NoResponse", (e) => Outcome.unknown(e)),
     ),
 });

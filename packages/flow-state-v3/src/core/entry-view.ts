@@ -3,7 +3,7 @@ import { Operation, type Previous, type Values } from "./compiled.ts";
 import { CallResult } from "./input.ts";
 import type { Channel } from "./vocabulary.ts";
 import type { AddressKey } from "./instances.ts";
-import type { AttemptId, CallId, IncarnationId, OwnedBy, ActorId } from "./world.ts";
+import type { AttemptId, CallId, IncarnationId, OwnedBy, ActorId, World } from "./world.ts";
 
 /**
  * A read entry's name: its contract and its key's canonical text. It still names an entry after
@@ -217,6 +217,23 @@ export const withOne = <V>(
  * A holder's text, unique across lives: its life, then its name.
  */
 export const holderText = (h: Holder) => `${h.life}\u0000${holderName(h)}`;
+
+/**
+ * Whether a holder's other hold still points at an entry: its slot when its placement lets go, or
+ * its placement when its slot does. One holder may look up and place the same read.
+ */
+export const heldElsewhere = (
+  world: World,
+  key: EntryKey,
+  h: Holder,
+  from: "slot" | "placement",
+) => {
+  if (from === "placement") return world.slots.get(h.life)?.get(holderName(h))?.value.entry === key;
+
+  const placed = world.placements.get(h.life)?.get(holderName(h))?.value;
+
+  return placed !== undefined && Placement.$is("Placed")(placed) && placed.entry === key;
+};
 
 /**
  * An entry's phase in its table, derived from its request: Idle, or Running with the request

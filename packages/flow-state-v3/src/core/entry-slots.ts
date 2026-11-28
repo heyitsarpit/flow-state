@@ -26,7 +26,7 @@ import { type AddressKey, subjectKeyOf } from "./instances.ts";
  */
 export type SlotParts = {
   readonly holdersOf: (key: EntryKey) => ReadonlyMap<string, Holder>;
-  readonly hold: (key: EntryKey, h: Holder, held: boolean) => void;
+  readonly hold: (key: EntryKey, h: Holder, held: boolean, from: "slot" | "placement") => void;
   readonly held: (
     key: EntryKey,
     incarnation: Incarnation,
@@ -164,14 +164,14 @@ export const makeEntrySlots = (tx: Tx, ledger: LedgerSteps, parts: SlotParts) =>
     if (Option.isSome(existing)) {
       if (existing.value.waiting) tx.act(Act.ReadReplaced({ operation: operation.name }));
 
-      if (existing.value.entry !== key) hold(existing.value.entry, h, false);
+      if (existing.value.entry !== key) hold(existing.value.entry, h, false, "slot");
     }
 
     const slot = { entry: key, actor: incarnation.actor, owner, waiting: false };
 
     held(key, incarnation, operation, input);
     setSlot(h, Option.some(slot));
-    hold(key, h, true);
+    hold(key, h, true, "slot");
     apply(key, Cue.Ask({ asker: Option.some({ h, slot }), refetch: false }));
   };
 
@@ -183,7 +183,7 @@ export const makeEntrySlots = (tx: Tx, ledger: LedgerSteps, parts: SlotParts) =>
 
     if (Option.isSome(slot)) {
       setSlot(h, Option.none());
-      hold(slot.value.entry, h, false);
+      hold(slot.value.entry, h, false, "slot");
     }
   };
 

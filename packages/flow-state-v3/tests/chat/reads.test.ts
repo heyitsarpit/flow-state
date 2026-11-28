@@ -1,6 +1,8 @@
 import { Predicate } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { general, hub, random, threadOf } from "../../fixtures/chat/app.ts";
+import { ChatMessages } from "../../fixtures/chat/domain/messages-domain.ts";
+import { Messages } from "../../fixtures/chat/domain/messages-server.ts";
 import { manyThreads, THREADS } from "../../fixtures/chat/stories/load.ts";
 import {
   echoInPreview,
@@ -11,32 +13,46 @@ import {
   releaseOverdue,
   postedMidRead,
   refreshAndLeave,
-  sentWriteInvalid,
   sentWritesHistory,
   unsureThenPosted,
   twoThreads,
   unsentEcho,
   usual,
 } from "../../fixtures/chat/stories/usual.ts";
-import { Chat } from "../../fixtures/chat/server/chat.ts";
 import type { Cut } from "../../src/host/testing/index.ts";
 
-// The chat app's reads, judged by what the chat server received (its call log) and what each actor
-// shows. Expected results are the entry table and slot cells of Operations' `algorithm`: equal
-// contract and key share one request (R3); data younger than `staleTime` serves an ask with no
-// request (R4, the "fresh" view); an entry's request runs while any hold remains and is released
-// when the last leaves (Releases); a released call past the disposal bound is an issue for holders
-// of its key (R8, I11). The history read's `staleTime` is 30 seconds.
+// The chat app's reads, judged by what the messages server received (its call log) and what each
+// actor shows. The thread's history is the messages domain's read alone (@plan.EntityDomains: a
+// pending create is a memory draft the view shows apart from the answer; creates return the record
+// and repair matching answers). Expected results are the entry table and slot cells of Operations'
+// `algorithm`: equal contract and key share one request (R3); data younger than `staleTime` serves
+// an ask with no request (R4, the "fresh" view); an entry's request runs while any hold remains and
+// is released when the last leaves (Releases); a released call past the disposal bound is an issue
+// for holders of its key (R8, I11); and EntityStore's `ResponseKindTable`: a send's success
+// installs its record, which enters the history, whose newest page is asked again. The history's
+// `staleTime` is 30 seconds; `general` starts with grace's m-1 and m-2.
 
+// The newest page's requests for a thread: the page the thread and the sidebar both read.
 const historyCalls = (cut: Cut, thread: string) =>
-  cut.read(Chat.history).filter((c) => c.input.thread === thread);
+  cut.read(Messages.page).filter((c) => c.input.thread === thread && c.input.before === null);
 
-const ids = (cut: Cut) => (cut.read(general)?.memory.messages ?? []).map((m) => m.id);
+const ids = (cut: Cut) => {
+  const snapshot = cut.read(general);
+
+  return snapshot === undefined
+    ? []
+    : (ChatMessages.history
+        .get(snapshot, { thread: "general" })
+        ?.pages.flat()
+        .map((m) => m.id) ?? []);
+};
+
+const pending = (cut: Cut) => (cut.read(general)?.memory.pending ?? []).map((p) => p.clientId);
 
 const codes = (cut: Cut) => (cut.read(hub)?.issues ?? []).map((i) => i.code);
 
 describe("chat history: one entry per thread (Operations R3, R4, R5)", () => {
-  it("Operations R3: the sidebar and the thread waiting on one thread's history share one request", async () => {
+  it("Operations R3: the sidebar and the thread waiting on one thread's newest page share one request", async () => {
     const run = await usual.run();
 
     expect(historyCalls(run.checkpoints.joining, "general")).toHaveLength(1);
@@ -44,17 +60,25 @@ describe("chat history: one entry per thread (Operations R3, R4, R5)", () => {
     expect(run.checkpoints.joined.read(hub)?.memory.preview).toBe("standup at ten");
   });
 
-  it("Operations R4, entry table (Ask Lookup, Idle, fresh): joining again ten seconds on is served from the entry, with no request", async () => {
+  it("ResponseKindTable (a write's first sighting enters): a send answered installs its message, the newest page is asked again, and the message leaves pending", async () => {
     const run = await usual.run();
 
-    expect(historyCalls(run.checkpoints["joined again"], "general")).toHaveLength(1);
+    expect(historyCalls(run.checkpoints.sent, "general")).toHaveLength(2);
+    expect(ids(run.checkpoints.sent)).toEqual(["m-1", "m-2", "m-3"]);
+    expect(pending(run.checkpoints.sent)).toEqual([]);
+  });
+
+  it("Operations R4, entry table (Ask Lookup, Idle, fresh): joining again ten seconds after the page landed is served from the entry, with no request", async () => {
+    const run = await usual.run();
+
+    expect(historyCalls(run.checkpoints["joined again"], "general")).toHaveLength(2);
     expect(ids(run.checkpoints["joined again"])).toEqual(["m-1", "m-2", "m-3"]);
   });
 
-  it("Operations R4, entry table (Ask Lookup, Idle, not fresh): joining once the history is 40 seconds old reads it again", async () => {
+  it("Operations R4, entry table (Ask Lookup, Idle, not fresh): joining once the page is 40 seconds old reads it again", async () => {
     const run = await usual.run();
 
-    expect(historyCalls(run.checkpoints.stale, "general")).toHaveLength(2);
+    expect(historyCalls(run.checkpoints.stale, "general")).toHaveLength(3);
     expect(ids(run.checkpoints.stale)).toEqual(["m-1", "m-2", "m-3"]);
   });
 
@@ -97,7 +121,7 @@ describe("chat history: one entry per thread (Operations R3, R4, R5)", () => {
   it(`Operations R3 under load: ${String(THREADS)} threads, each read by its thread and the sidebar, make one request each`, async () => {
     const run = await manyThreads.run();
 
-    expect(run.checkpoints.reading.read(Chat.history)).toHaveLength(THREADS);
+    expect(run.checkpoints.reading.read(Messages.page)).toHaveLength(THREADS);
     expect(
       Array.from({ length: THREADS }, (_, n) => run.checkpoints.read.read(threadOf(n))?.state),
     ).toEqual(Array.from({ length: THREADS }, () => "READY"));
@@ -123,7 +147,7 @@ describe("a released history read (Operations R8, I11)", () => {
     );
 
     const released = run.evidence.filter(
-      (e) => Predicate.isTagged(e, "Lane") && e.kind === "Released" && e.operation === "history",
+      (e) => Predicate.isTagged(e, "Lane") && e.kind === "Released",
     );
 
     // One call is released: the first read of general, left when the sidebar opened random.
@@ -139,15 +163,15 @@ describe("invalidate, refetch and clear on the history (Operations entry table, 
 
     expect(historyCalls(posted, "general")).toHaveLength(1);
     expect(historyCalls(joined, "general")).toHaveLength(2);
-    expect(ids(joined)).toEqual(["m-1", "m-2", "m-3"]);
+    expect(ids(joined)).toEqual(["m-1", "m-2", "m-lunch"]);
   });
 
-  it("Plan Operations O5 (unknown asks again once); entry table (Invalidate with no waiter; Ask Lookup, Running behind): the sidebar hears a read asked after the post", async () => {
+  it("Entry table (Invalidate, Idle placed; Ask Lookup, Running current): a lost send asks nothing again (it claims no record); the post's invalidation asks once, and the sidebar joins that read, hearing the server's last message", async () => {
     const run = await unsureThenPosted.run();
     const { unsure, previewed } = run.checkpoints;
 
-    expect(historyCalls(unsure, "general")).toHaveLength(2);
-    expect(historyCalls(previewed, "general")).toHaveLength(3);
+    expect(historyCalls(unsure, "general")).toHaveLength(1);
+    expect(historyCalls(previewed, "general")).toHaveLength(2);
     expect(previewed.read(hub)?.memory.preview).toBe("are you there");
   });
 
@@ -156,7 +180,7 @@ describe("invalidate, refetch and clear on the history (Operations entry table, 
     const { refreshed, reopened } = run.checkpoints;
 
     expect(historyCalls(refreshed, "general")).toHaveLength(2);
-    expect(ids(refreshed)).toEqual(["m-1", "m-2", "m-3"]);
+    expect(ids(refreshed)).toEqual(["m-1", "m-2", "m-lunch"]);
     expect(historyCalls(reopened, "general")).toHaveLength(3);
     expect(reopened.read(hub)?.memory.preview).toBe("lunch?");
   });
@@ -167,16 +191,19 @@ describe("a read's Defect as an issue (Operations, Issue view: Entry)", () => {
     const run = await historyDown.run();
     const { died, read } = run.checkpoints;
 
-    expect((died.read(general)?.issues ?? []).map((i) => i.summary)).toEqual([
-      'read history {"thread":"general"} raised Defect',
-    ]);
+    expect(
+      (died.read(general)?.issues ?? []).map((i) => i.summary.endsWith("raised Defect")),
+    ).toEqual([true]);
     expect(read.read(general)?.issues).toEqual([]);
     expect(ids(read)).toEqual(["m-1", "m-2"]);
   });
 
   it("Plan Operations O6 (resource tags): the thread's history row is Defect while its read has died, and Ready once a read lands", async () => {
     const run = await historyDown.run();
-    const tag = (cut: Cut) => [...(cut.read(general)?.operations.get("history")?.values() ?? [])];
+
+    const tag = (cut: Cut) => [
+      ...(cut.read(general)?.operations.get("Chat:history")?.values() ?? []),
+    ];
 
     expect(
       tag(run.checkpoints.died).map((row) => Predicate.hasProperty(row, "_tag") && row._tag),
@@ -187,43 +214,37 @@ describe("a read's Defect as an issue (Operations, Issue view: Entry)", () => {
   });
 });
 
-describe("a send's success write on the history (Plan Operations O3; entry table, Written)", () => {
-  it("Plan Operations O3; Operations R4, I9 (Written, Running): the send's write answers the sidebar waiting on a held read", async () => {
+describe("a send's success on the history (ResponseKindTable; entry table, Invalidate Running)", () => {
+  it("ResponseKindTable (a write's first sighting enters); Plan EntityDomains (membership appears only when an answer's refetch holds its key): a send answered leaves pending at once and asks the newest page again; the message joins the history only once that page lands", async () => {
     const run = await sentWritesHistory.run();
-    const { sent } = run.checkpoints;
+    const { sent, landed } = run.checkpoints;
 
-    expect(historyCalls(sent, "general")).toHaveLength(2);
-    expect(sent.read(hub)?.memory.preview).toBe("hello");
-    expect(run.evidence.filter((e) => Predicate.isTagged(e, "InvalidUpdate"))).toEqual([]);
-  });
-
-  it("Plan Operations O3 (InvalidUpdate), O5 (any invalid target rejects the whole batch): a send whose answer leaves the thread empty applies neither of its two writes, not even the valid one, is reported once, and succeeds", async () => {
-    const run = await sentWriteInvalid.run();
-    const { sent } = run.checkpoints;
-
-    expect(run.evidence.filter((e) => Predicate.isTagged(e, "InvalidUpdate"))).toHaveLength(1);
-    expect(sent.read(hub)?.memory.preview).toBe("");
-    expect(sent.read(general)?.memory.pending).toEqual([]);
-    expect(sent.read(general)?.memory.sent).toEqual({ "c-1": "m-3" });
+    expect(historyCalls(sent, "general").at(-1)?.status).toBe("held at request");
+    expect(pending(sent)).toEqual([]);
+    expect(ids(sent)).toEqual(["m-1", "m-2"]);
+    expect(ids(landed)).toEqual(["m-1", "m-2", "m-3"]);
   });
 });
 
-describe("a send's echo on the history (Plan Operations O5)", () => {
-  it("Plan Operations O5: a fresh history serves the sidebar with a held send's echo applied, with no request, and the message stays once sent", async () => {
+describe("a pending send, shown apart from the history (@plan.EntityDomains, no optimistic inserts)", () => {
+  it("Plan EntityDomains: a held send is pending in the thread; the fresh history serves the sidebar with no request and holds only the server's messages; once answered, the message joins the history and leaves pending", async () => {
     const run = await echoInPreview.run();
     const { previewed, sent } = run.checkpoints;
 
     expect(historyCalls(previewed, "general")).toHaveLength(1);
-    expect(previewed.read(hub)?.memory.preview).toBe("hello");
-    expect(sent.read(hub)?.memory.preview).toBe("hello");
+    expect(previewed.read(hub)?.memory.preview).toBe("standup at ten");
+    expect(pending(previewed)).toEqual(["c-1"]);
+    expect(ids(previewed)).toEqual(["m-1", "m-2"]);
+    expect(pending(sent)).toEqual([]);
     expect(ids(sent)).toEqual(["m-1", "m-2", "m-3"]);
   });
 
-  it("Plan Operations O5: a send cancelled on the wire takes its echo off the history, so the sidebar previews the server's last message", async () => {
+  it("Plan EntityDomains: a send cancelled on the wire leaves nothing pending, and the sidebar previews the server's last message", async () => {
     const run = await unsentEcho.run();
     const { previewed } = run.checkpoints;
 
     expect(previewed.read(hub)?.memory.preview).toBe("standup at ten");
+    expect(pending(previewed)).toEqual([]);
     expect(ids(previewed)).toEqual(["m-1", "m-2"]);
   });
 });

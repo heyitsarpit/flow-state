@@ -7,7 +7,7 @@ import {
   HttpClientResponse,
   HttpIncomingMessage,
 } from "effect/http";
-import { Gone, NoResponse } from "../services.ts";
+import { Gone, NoResponse, Removed } from "../services.ts";
 import { ChatMessage, HistoryPage, Stale, ThreadMessagesApi, ThreadSummary } from "./messages.ts";
 
 const lost = () => Effect.fail(new NoResponse());
@@ -16,8 +16,9 @@ const Version = Schema.Struct({ version: Schema.Number });
 
 /**
  * The chat service's message side over HTTP: history pages, one message (410 is `Gone`) and the
- * inbox by GET; `PATCH /messages/:id` with `If-Match`, a 412 being `Stale`; `POST
- * /threads/:thread/read`; anything else but a 2xx, or no answer, is `NoResponse`.
+ * inbox by GET; a post and a delete (404 is `Gone`) carrying their idempotency keys; `PATCH
+ * /messages/:id` with `If-Match`, a 412 being `Stale`; `POST /threads/:thread/read`; anything else
+ * but a 2xx, or no answer, is `NoResponse`.
  */
 export const MessagesHttp = (origin: string) =>
   Layer.effect(
@@ -76,6 +77,34 @@ export const MessagesHttp = (origin: string) =>
                   Effect.flatMap(HttpIncomingMessage.schemaBodyJson(Version)(r), (body) =>
                     Effect.fail(new Stale(body)),
                   ),
+                orElse: lost,
+              }),
+            ),
+            Effect.catchTags({ HttpClientError: lost, SchemaError: lost }),
+          ),
+        send: (input, { idempotencyKey }) =>
+          HttpClientRequest.post(`/threads/${encodeURIComponent(input.thread)}/messages`).pipe(
+            HttpClientRequest.setHeader("Idempotency-Key", idempotencyKey),
+            HttpClientRequest.bodyJsonUnsafe({ clientId: input.clientId, text: input.text }),
+            client.execute,
+            Effect.flatMap(
+              HttpClientResponse.matchStatus({
+                "2xx": (r) => HttpIncomingMessage.schemaBodyJson(ChatMessage.Record)(r),
+                orElse: lost,
+              }),
+            ),
+            Effect.catchTags({ HttpClientError: lost, SchemaError: lost }),
+          ),
+        remove: ({ thread, messageId }, { idempotencyKey }) =>
+          HttpClientRequest.delete(
+            `/threads/${encodeURIComponent(thread)}/messages/${encodeURIComponent(messageId)}`,
+          ).pipe(
+            HttpClientRequest.setHeader("Idempotency-Key", idempotencyKey),
+            client.execute,
+            Effect.flatMap(
+              HttpClientResponse.matchStatus({
+                "2xx": (r) => HttpIncomingMessage.schemaBodyJson(Removed)(r),
+                404: () => Effect.fail(new Gone()),
                 orElse: lost,
               }),
             ),

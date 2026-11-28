@@ -1,9 +1,8 @@
 import { Effect, Layer, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { ChatLive } from "../../fixtures/chat/adapters/chat.ts";
-import { Chat } from "../../fixtures/chat/server/chat.ts";
-import { MessagesFake } from "../../fixtures/chat/server/layer.ts";
-import { MessagesApi } from "../../fixtures/chat/services.ts";
+import { MessagesLive } from "../../fixtures/chat/domain/messages-adapter.ts";
+import { ThreadMessagesApi } from "../../fixtures/chat/domain/messages.ts";
+import { Messages, ThreadMessagesFake } from "../../fixtures/chat/domain/messages-server.ts";
 import { layerIndexedDb } from "../../src/host/persistence.ts";
 import { Story } from "../../src/host/testing/index.ts";
 import {
@@ -40,9 +39,9 @@ const timed = declare({
   input: { thread: Schema.String, clientId: Schema.String, text: Schema.String },
   key: ["thread"],
   concurrency: "reject",
-  services: [MessagesApi],
+  services: [ThreadMessagesApi],
   commit: (input: { readonly thread: string; readonly clientId: string; readonly text: string }) =>
-    MessagesApi.use((api) => api.send(input, { idempotencyKey: input.clientId })).pipe(
+    ThreadMessagesApi.use((api) => api.send(input, { idempotencyKey: input.clientId })).pipe(
       Effect.timeout("5 seconds"),
     ),
 });
@@ -78,7 +77,7 @@ const poster = actorRef(PosterMachine, "poster");
 
 const setup = runtimeSetup({
   app: app({ id: "poster", machines: { poster: PosterMachine } }),
-  services: loose(Layer.merge(ChatLive("https://chat.example"), layerIndexedDb())),
+  services: loose(Layer.merge(MessagesLive("https://chat.example"), layerIndexedDb())),
   scope: "poster",
   persistence: { captureMs: 0 },
 });
@@ -89,11 +88,11 @@ describe("a write's timeout (Operations R2, TimeoutIsUnknown)", () => {
   it("Operations R2, TimeoutIsUnknown: a post whose answer does not come within its 5-second timeout ends unknown, not as a failure", async () => {
     const run = await storyOf(setup, {
       id: "test/post-timeout",
-      fixtures: [MessagesFake],
+      fixtures: [ThreadMessagesFake],
       runRules: [],
     })
       .ensure(poster)
-      .world(Chat.send.hold())
+      .world(Messages.send.hold())
       // oxlint-disable-next-line flow-state/no-raw-event, lint-bomb/no-hand-tagged-literal -- the poster is built as plain JavaScript builds it, so no typed token exists to build its event
       .send(poster, { _tag: "Post" })
       .advance("4999 millis")

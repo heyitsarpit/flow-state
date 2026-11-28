@@ -12,6 +12,8 @@ import {
   usual,
 } from "../../fixtures/chat/stories/usual.ts";
 import { Chat } from "../../fixtures/chat/server/chat.ts";
+import { ChatMessages } from "../../fixtures/chat/domain/messages-domain.ts";
+import { Messages } from "../../fixtures/chat/domain/messages-server.ts";
 import type { Cut } from "../../src/host/testing/index.ts";
 import { played } from "../rules/played.ts";
 
@@ -23,15 +25,25 @@ import { played } from "../rules/played.ts";
 // reload a new one (R1, I16); the boot refuses a missing service by name (Operations' algorithm,
 // Rows: "the boot fails MissingService").
 
-const ids = (cut: Cut) => (cut.read(general)?.memory.messages ?? []).map((m) => m.id);
+// The thread's history as the messages domain holds it, oldest first.
+const ids = (cut: Cut) => {
+  const snapshot = cut.read(general);
+
+  return snapshot === undefined
+    ? []
+    : (ChatMessages.history
+        .get(snapshot, { thread: "general" })
+        ?.pages.flat()
+        .map((m) => m.id) ?? []);
+};
 
 const deleteIssues = (cut: Cut) =>
   (cut.read(general)?.issues ?? []).filter((i) => i.path.join(" ").includes("deleteMessage"));
 
-const sendKeys = (cut: Cut) => cut.read(Chat.send).map((c) => c.input.key);
+const sendKeys = (cut: Cut) => cut.read(Messages.send).map((c) => c.input.key);
 
 describe("a mapper's context (Operations R2)", () => {
-  it("Operations R2: a sent message takes the server's id through the mapper's `{ input }`", async () => {
+  it("Operations R2, ResponseKindTable: a sent message leaves pending through the mapper's `{ input }`, and its record, installed by the success, joins the history by the repair of its newest page", async () => {
     const run = await usual.run();
 
     expect(ids(run.checkpoints.sent)).toEqual(["m-1", "m-2", "m-3"]);
@@ -43,15 +55,11 @@ describe("a mapper's context (Operations R2)", () => {
     const run = await sendBurst.run();
     const sent = run.checkpoints.sent;
 
-    expect(run.checkpoints.queued.read(Chat.send)).toHaveLength(1);
-    expect(sent.read(Chat.send).map((c) => c.input.clientId)).toEqual(
+    expect(run.checkpoints.queued.read(Messages.send)).toHaveLength(1);
+    expect(sent.read(Messages.send).map((c) => c.input.clientId)).toEqual(
       Array.from({ length: BURST }, (_, n) => `c-${String(n)}`),
     );
-    expect(ids(sent)).toEqual([
-      "m-1",
-      "m-2",
-      ...Array.from({ length: BURST }, (_, n) => `m-${String(n + 3)}`),
-    ]);
+    expect(ids(sent).slice(-2)).toEqual([`m-${String(BURST + 1)}`, `m-${String(BURST + 2)}`]);
     expect(sent.read(general)?.memory.pending).toEqual([]);
   });
 });
@@ -65,11 +73,11 @@ describe("a delete's key (Operations R2)", () => {
 });
 
 describe("a refused ending's row and its issue (Operations R6, R11, I13)", () => {
-  it("Operations R11, Rows: a delete whose mapper throws is kept with one issue naming its operation", async () => {
+  it("Operations R11, Rows; EntityStepOrder: a delete whose mapper throws is kept with one issue naming its operation, while the store, which moves first, already holds its tombstone", async () => {
     const run = await deleteBadUndo.run();
 
     expect(deleteIssues(run.checkpoints.kept)).toHaveLength(1);
-    expect(ids(run.checkpoints.kept)).toEqual(["m-1", "m-2"]);
+    expect(ids(run.checkpoints.kept)).toEqual(["m-2"]);
   });
 
   it("Operations R6, I13, T4.1: another key's delete heard cleanly leaves the kept delete's issue standing", async () => {
@@ -78,7 +86,7 @@ describe("a refused ending's row and its issue (Operations R6, R11, I13)", () =>
     expect(
       deleteIssues(run.checkpoints["other deleted"]).map((i) => i.path.join(" ").includes("m-1")),
     ).toEqual([true]);
-    expect(ids(run.checkpoints["other deleted"])).toEqual(["m-1"]);
+    expect(ids(run.checkpoints["other deleted"])).toEqual([]);
   });
 
   it("Operations I13, Rows (letGo): letting the kept delete go closes its row and its issue", async () => {
@@ -99,7 +107,7 @@ describe("resends and keys (Operations R1, R15, I16; Records R3)", () => {
       reloaded,
       run.checkpoints["resent twice"],
       limit,
-    ].map((cut) => cut.read(Chat.send).length);
+    ].map((cut) => cut.read(Messages.send).length);
 
     expect(counts).toEqual([1, 2, 2, 3, 3]);
     expect(new Set(sendKeys(run.end)).size).toBe(1);
@@ -116,9 +124,9 @@ describe("resends and keys (Operations R1, R15, I16; Records R3)", () => {
 });
 
 describe("services at boot (Operations, Rows: MissingService)", () => {
-  it("Operations Rows, S7: a setup that lacks the history service is refused at boot, naming the read and the service", async () => {
+  it("Operations Rows, S7: a setup that lacks the messages service is refused at boot, naming the history read and the service", async () => {
     await expect(missingHistory().run()).rejects.toThrow(
-      /InvalidConfiguration.*Chat\/history needs the service .*HistoryApi/su,
+      /InvalidConfiguration.*Chat\/historyPage needs the service .*ThreadMessagesApi/su,
     );
   });
 });
@@ -128,6 +136,6 @@ describe("a declared idempotency (Plan Operations O1)", () => {
     const run = await played(resendLimit);
 
     expect(Predicate.hasProperty(send, "idempotency") && send.idempotency).toEqual(["clientId"]);
-    expect(run.end.read(Chat.send).map((c) => c.input.key)).toEqual(["c-1", "c-1", "c-1"]);
+    expect(run.end.read(Messages.send).map((c) => c.input.key)).toEqual(["c-1", "c-1", "c-1"]);
   });
 });

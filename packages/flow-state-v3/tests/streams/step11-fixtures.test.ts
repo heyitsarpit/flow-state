@@ -226,17 +226,19 @@ describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStrea
   it("Streams R8, R12, I8, R16, T4: chat streams recover Flapping on online, halt poison pill on Refused, host Presence under Hub with drop.at, verify T ask + S reply reload, and cover catchUp/missed/ReleaseOverdue", async () => {
     const chatFix = await import("../../fixtures/chat/streams/chat-streams.ts");
     const chatStories = await import("../../fixtures/chat/streams/chat-stream-stories.ts");
+    const { ChatMessage } = await import("../../fixtures/chat/domain/messages.ts");
+    const { Thread } = await import("../../fixtures/chat/machines/thread.ts");
     const flapRun = await chatStories.chatMessagesFlappingStory.run();
     const poisonRun = await chatStories.chatPoisonPillRefusedStory.run();
     const fullRun = await chatStories.chatPresenceAndReplyStory.run();
     const catchUpOverdueRun = await chatStories.chatMessagesCatchUpMissedAndOverdueStory.run();
 
-    expect(
-      flapRun.end.read(chatFix.generalStreamThread)?.memory.messages.map((m) => m.id),
-    ).toContain("m-1");
-    expect(
-      poisonRun.end.read(chatFix.generalStreamThread)?.memory.messages.map((m) => m.id),
-    ).toEqual(["m-1"]);
+    expect(flapRun.end.entity(ChatMessage, { id: "m-1" })).toEqual(
+      expect.objectContaining({ text: "back online" }),
+    );
+    expect(poisonRun.end.entity(ChatMessage, { id: "m-1" })).toEqual(
+      expect.objectContaining({ text: "ok-1" }),
+    );
     expect(poisonRun.evidence.some((e) => e._tag === "Issue" && e.code === "Defect")).toBe(true);
     expect(
       fullRun.checkpoints["presence-live"].read(chatFix.chatStreamsHub)?.memory.presence,
@@ -261,19 +263,17 @@ describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStrea
     expect(
       fullRun.evidence.some((e) => e._tag === "Reported" && e.code === "DuplicateSession"),
     ).toBe(true);
-    expect(fullRun.end.read(chatFix.generalStreamThread)?.memory.assistantAnswer).toContain(
-      "Summarize",
-    );
-    expect(fullRun.end.read(chatFix.generalStreamThread)?.memory.answer).toBe("Hi there");
+    expect(fullRun.end.read(chatFix.generalStreamThread)?.memory.answer).toContain("Summarize");
+    expect(fullRun.end.read(chatFix.generalStreamThread)?.memory.reply).toBe("Hi there");
     expect(
-      chatFix.ThreadWithStreams.O.messages.get(
+      Thread.O.auditMessages.get(
         fullRun.checkpoints["unplaced-after-leave"].read(chatFix.generalStreamThread)!.operations,
         { thread: "general" },
       ),
     ).toEqual(Option.none());
     expect(catchUpOverdueRun.end.read(chatFix.generalStreamThread)?.memory.gaps).toEqual([
-      "Lost",
-      "Unproven",
+      "audit-Lost",
+      "audit-Unproven",
     ]);
     expect(
       catchUpOverdueRun.checkpoints["overdue"]

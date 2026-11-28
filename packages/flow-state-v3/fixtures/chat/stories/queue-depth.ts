@@ -1,4 +1,5 @@
 import { Effect, Layer, Schema } from "effect";
+import { ReplyStreamHttpLive } from "../streams/reply-stream.ts";
 import { chatDomainFakes } from "../server/domain-fakes.ts";
 import { ChatStreamsLive } from "../streams/adapters.ts";
 import { MessagesLive } from "../domain/messages-adapter.ts";
@@ -19,8 +20,8 @@ import { ChatLive } from "../adapters/chat.ts";
 import { UploadsLive } from "../adapters/uploads.ts";
 import { chatGrownApp } from "../app.ts";
 import { send, upload } from "../operations/writes.ts";
-import { Chat } from "../server/chat.ts";
-import { AssistantFake, HistoryFake, MessagesFake, UploadsFake } from "../server/layer.ts";
+import { Messages } from "../domain/messages-server.ts";
+import { AssistantFake, UploadsFake } from "../server/layer.ts";
 import { Uploads } from "../server/uploads.ts";
 import { UploadsApi } from "../services.ts";
 
@@ -101,6 +102,7 @@ const queueSetup = runtimeSetup({
     MessagesLive("https://chat.example"),
     UploadsLive("https://uploads.chat.example"),
     ChatStreamsLive,
+    ReplyStreamHttpLive("https://ai.example"),
     layerIndexedDb(),
   ),
   scope: "chat",
@@ -110,20 +112,20 @@ const queueSetup = runtimeSetup({
 const queueStory = (id: string) =>
   Story.app(queueSetup, {
     id,
-    fixtures: [HistoryFake, MessagesFake, AssistantFake, UploadsFake, ...chatDomainFakes],
+    fixtures: [AssistantFake, UploadsFake, ...chatDomainFakes],
     runRules,
   }).ensure(queueActor);
 
 export const serializedOutstandingStory = queueStory("chat/serialized-outstanding")
-  .world(Chat.send.hold(), Chat.send.hold(), Chat.send.hold())
+  .world(Messages.send.hold(), Messages.send.hold(), Messages.send.hold())
   .send(queueActor, ChatQueue.E.Send({ thread: "general", clientId: "c-1", text: "first" }))
   .send(queueActor, ChatQueue.E.Send({ thread: "general", clientId: "c-2", text: "second" }))
   .send(queueActor, ChatQueue.E.Send({ thread: "general", clientId: "c-3", text: "third" }))
   .checkpoint("withQueuedHead")
-  .world(Chat.send.release())
+  .world(Messages.send.release())
   .checkpoint("afterFirstLands")
-  .world(Chat.send.release())
-  .world(Chat.send.release())
+  .world(Messages.send.release())
+  .world(Messages.send.release())
   .checkpoint("afterQueueDrains");
 
 export const unkeyedHeartbeatStory = queueStory("chat/unkeyed-heartbeat")

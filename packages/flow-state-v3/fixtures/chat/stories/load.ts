@@ -5,8 +5,8 @@ import { chatSetup, general, hub, me, random, threadOf } from "../app.ts";
 import { Account } from "../machines/account.ts";
 import { Hub } from "../machines/hub.ts";
 import { Thread } from "../machines/thread.ts";
-import { Chat } from "../server/chat.ts";
-import { AssistantFake, HistoryFake, MessagesFake, UploadsFake } from "../server/layer.ts";
+import { Messages } from "../domain/messages-server.ts";
+import { AssistantFake, UploadsFake } from "../server/layer.ts";
 import { longSend } from "./samples.ts";
 import { chatStory, signedIn } from "./usual.ts";
 
@@ -16,10 +16,10 @@ import { chatStory, signedIn } from "./usual.ts";
  */
 export const seededStress = Story.app(chatSetup, {
   id: "chat/stress-36",
-  fixtures: [HistoryFake, MessagesFake, AssistantFake, UploadsFake, ...chatDomainFakes],
+  fixtures: [AssistantFake, UploadsFake, ...chatDomainFakes],
   runRules,
 })
-  .world(Chat.undoLinks({ working: false }))
+  .world(Messages.undoLinks({ working: false }))
   .ensure(me)
   .world(Fake.storage.hold())
   .ensure(hub)
@@ -28,10 +28,10 @@ export const seededStress = Story.app(chatSetup, {
   .send(hub, Hub.E.Open({ thread: "general" }))
   .send(hub, Hub.E.Open({ thread: "general" }))
   .hide()
-  .world(Chat.undoLinks({ working: true }))
+  .world(Messages.undoLinks({ working: true }))
   .send(me, Account.E.SignIn({ who: "ada" }))
   .send(hub, Hub.E.Open({ thread: "random" }))
-  .world(Chat.history.hold(), Chat.history.cleanup("dies"))
+  .world(Messages.page.hold(), Messages.page.cleanup("dies"))
   .send(hub, Hub.E.Open({ thread: "general" }))
   .show()
   .send(general, Thread.E.Send({ clientId: "", text: "hello" }))
@@ -49,7 +49,7 @@ export const seededStress = Story.app(chatSetup, {
   .world(Fake.network.offline())
   .hide()
   .dispose(general, { how: "forget" })
-  .world(Chat.post({ thread: "general", author: "grace", text: "lunch?" }))
+  .world(Messages.post({ thread: "general", id: "m-grace", author: "grace", text: "lunch?" }))
   .send(general, Thread.E.LetGo({ messageId: "m-1" }))
   .freeze()
   .resume()
@@ -127,7 +127,7 @@ export const seededStress = Story.app(chatSetup, {
   .advance("56458 millis")
   .world(Fake.network.online())
   .advance("2 minutes")
-  .world(Chat.history.release())
+  .world(Messages.page.release())
   .advance("2 minutes")
   .advance("2 minutes");
 
@@ -151,10 +151,10 @@ export const sendBurst = Array.from({ length: BURST }, (_, n) => n)
       story.send(general, Thread.E.Send({ clientId: `c-${String(n)}`, text: `line ${String(n)}` })),
     signedIn(chatStory("chat/stress-send-burst"))
       .send(general, Thread.E.Join())
-      .world(Chat.send.hold()),
+      .world(Messages.send.hold()),
   )
   .checkpoint("queued")
-  .world(Chat.send.release())
+  .world(Messages.send.release())
   .checkpoint("sent");
 
 /**
@@ -166,11 +166,11 @@ export const manyThreads = Array.from({ length: THREADS }, (_, n) => threadOf(n)
     (story, thread, n) =>
       story
         .ensure(thread)
-        .world(Chat.history.hold())
+        .world(Messages.page.hold())
         .send(hub, Hub.E.Open({ thread: `t-${String(n)}` }))
         .send(thread, Thread.E.Join()),
     signedIn(chatStory("chat/stress-many-threads")),
   )
   .checkpoint("reading")
-  .world(...Array.from({ length: THREADS }, () => Chat.history.release()))
+  .world(...Array.from({ length: THREADS }, () => Messages.page.release()))
   .checkpoint("read");

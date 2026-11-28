@@ -30,38 +30,6 @@ export const Message = Schema.Struct({
 export const Removed = Schema.Struct({ messageId: Schema.String, undo: Schema.String });
 
 /**
- * The chat history service: a thread's messages, oldest first.
- */
-export class HistoryApi extends Context.Service<
-  HistoryApi,
-  {
-    readonly history: (input: {
-      readonly thread: string;
-    }) => Effect.Effect<{ readonly messages: ReadonlyArray<typeof Message.Type> }, NoResponse>;
-  }
->()("flow-state-v3/fixtures/chat/HistoryApi") {}
-
-/**
- * The messages service: posting and deleting, each request carrying its idempotency key.
- */
-export class MessagesApi extends Context.Service<
-  MessagesApi,
-  {
-    readonly send: (
-      input: { readonly thread: string; readonly clientId: string; readonly text: string },
-      options: { readonly idempotencyKey: string },
-    ) => Effect.Effect<
-      { readonly id: string; readonly thread: string; readonly author: string },
-      NoResponse
-    >;
-    readonly remove: (
-      input: { readonly thread: string; readonly messageId: string },
-      options: { readonly idempotencyKey: string },
-    ) => Effect.Effect<typeof Removed.Type, Gone | NoResponse>;
-  }
->()("flow-state-v3/fixtures/chat/MessagesApi") {}
-
-/**
  * The assistant service: one answer per question.
  */
 export class AssistantApi extends Context.Service<

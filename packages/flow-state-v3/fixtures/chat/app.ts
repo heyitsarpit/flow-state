@@ -1,4 +1,5 @@
 import { Layer } from "effect";
+import { ReplyStreamHttpLive } from "./streams/reply-stream.ts";
 import { InboxMachine } from "./machines/inbox.ts";
 import { MessagesLive } from "./domain/messages-adapter.ts";
 import { ChatStreamsLive } from "./streams/adapters.ts";
@@ -61,6 +62,7 @@ export const chatSetup = runtimeSetup({
     MessagesLive("https://chat.example"),
     UploadsLive("https://uploads.chat.example"),
     ChatStreamsLive,
+    ReplyStreamHttpLive("https://ai.example"),
     layerIndexedDb(),
   ),
   scope: "chat",

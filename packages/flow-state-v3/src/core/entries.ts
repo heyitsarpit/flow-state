@@ -15,6 +15,7 @@ import {
   type EntryKey,
   endingOf,
   type Holder,
+  heldElsewhere,
   holderText,
   matches,
   phaseOf,
@@ -94,10 +95,11 @@ export const makeEntries = (
   const unheldNow = (key: EntryKey, entry: Entry) =>
     holdersOf(key).size === 0 && entry.layers.length === 0;
 
-  const hold = (key: EntryKey, h: Holder, held: boolean) => {
+  const hold = (key: EntryKey, h: Holder, held: boolean, from: "slot" | "placement") => {
     const holders = new Map(holdersOf(key));
 
     if (held) holders.set(holderText(h), h);
+    else if (heldElsewhere(tx.world(), key, h, from)) return;
     else {
       holders.delete(holderText(h));
       touched.add(key);

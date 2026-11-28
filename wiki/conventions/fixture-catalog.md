@@ -1703,11 +1703,10 @@ checked here).
   - **step 8:** `createActor`, `disposeActor` (`Recipients`).
   - **step 12:** `guarded` (an edit proved by the message version); `entity`, `domain`, `read(...).list`/`.one`/`.byKey`
     (the `messages` domain); `predicts`, repair, `basedOn` (T `send` predicts); `.gone` tombstones (a deleted message);
-    `pagedBy`, `more` (history pages). Red at requirements in `fixtures/chat/pending/messages*.ts`, reshaped: `history`
-    and `send` stay plain on `Thread` (its call-site echo); the domain's new contracts (`historyPage`, `message`,
-    `inbox`, `editMessage`, `markRead`) serve `Thread`'s messages view (shown on `View`; the domain's `MessageList`
-    merged into `Thread`, one machine per concept) and `Inbox`, and `markRead` predicts in place of `send` (no
-    temporary ids). built: `chat/history-pages`, `chat/edit-confirmed`, `chat/edit-stale`,
+    `pagedBy`, `more` (history pages). The messages domain is `Thread`'s only history (`historyPage`, `message`,
+    `inbox`, `send`, `deleteMessage`, `editMessage`, `markRead`); `Thread` keeps its unanswered sends as a memory
+    draft shown apart, `send` returns its record and repairs the newest page, and the `Hub` preview reads the domain
+    (@plan.EntityDomains, no optimistic inserts; @task.V3.T24). built: `chat/history-pages`, `chat/edit-confirmed`, `chat/edit-stale`,
     `chat/edit-proved-by-version`, `chat/quoted-deleted`, `chat/read-mark-predicted`.
   - **step 11:** `stream` `delivers: "every"`, `position`, `catchUp` (S `messages`); `delivers: "latest"`,
     `Feed.callback`, `dropAt` (S `presence`); `reconnect`, `idleTime`, `Flapping`, `ReleaseOverdue` (S `messages`);
@@ -1732,12 +1731,13 @@ checked here).
       samples `chat`. `chat/release-overdue`: built, @task.V3.T123 (ReleaseOverdue).
     - [x] Pair sweep: passes since the read members joined the samples; chat is in the manifest's `pairs`
       (@task.V3.T122).
-    - [x] `chat/echo-in-preview` (`optimistic` echo of T `send` on R `history`, served to the sidebar). built:
-      @task.V3.T122.
-    - [x] built (@task.V3.T122): `history.invalidate`, `refetch`, `clear` (`chat/posted-mid-read`, Spec T4.4;
-      `unsure-then-posted`; `refresh-and-leave`); `send`'s `writes` (`chat/sent-writes-history`) and InvalidWrite
-      (`sent-write-invalid`); a cancelled send drops its echo (`unsent-echo`); a read's Defect issue
-      (`history-down`); samples drive `tests/generated/entries.test.ts`.
+    - [x] `chat/echo-in-preview`: a held send is a pending draft shown apart; the sidebar previews the server's
+      last message (step 12, @task.V3.T24). `optimistic` lives in `shop` (`tests/shop/mini-cart.test.ts`).
+    - [x] built (@task.V3.T122): `history.invalidate`, `refetch`, `clear` on the domain's history
+      (`chat/posted-mid-read`, Spec T4.4; `unsure-then-posted`; `refresh-and-leave`); a send's success repairs the
+      history (`chat/sent-writes-history`); `writes` and InvalidUpdate live in `session`
+      (`tests/session/shell-reads.test.ts`); a cancelled send leaves nothing pending (`unsent-echo`); a read's
+      Defect issue (`history-down`); samples drive `tests/generated/entries.test.ts`.
     - [x] built (@task.V3.T121): T `send` declares `idempotency` by client id (`tests/chat/endings.test.ts`);
       `Attachment`, T `upload` with `progress`: `chat/upload-progress`, `chat/upload-stopped`
       (`tests/chat/attachments.test.ts`), registered with samples `chat-attachments` (@task.V3.T123); mapper

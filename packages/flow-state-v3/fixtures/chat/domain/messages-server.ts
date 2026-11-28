@@ -1,6 +1,6 @@
 import { Effect, Exit, Layer, Option, Schema } from "effect";
 import { Fake } from "../../../src/host/testing/index.ts";
-import { Gone, NoResponse } from "../services.ts";
+import { Gone, NoResponse, Removed } from "../services.ts";
 import {
   ChatMessage,
   HistoryAt,
@@ -14,6 +14,10 @@ const MessagesTruth = Schema.Struct({
   messages: Schema.Record(Schema.String, ChatMessage.Record),
   summaries: Schema.Record(Schema.String, ThreadSummary.Record),
   seq: Schema.Number,
+  // Each post's idempotency key and the message it made, so a post tried again is the same one.
+  sent: Schema.Record(Schema.String, Schema.String),
+  undoLinks: Schema.Boolean,
+  pagesDown: Schema.Boolean,
 });
 
 type MessagesTruth = typeof MessagesTruth.Type;
@@ -35,12 +39,14 @@ const changed = (truth: MessagesTruth, message: typeof ChatMessage.Record.Type) 
 });
 
 /**
- * The chat server's message side: every message with its version, each thread's summary, and the
- * sequence the versions come from. Another member's post, edit or delete is a control.
+ * The chat server's message side: every message with its version, each thread's summary, the
+ * sequence the versions and post times come from, the messages each post key made, whether delete
+ * answers carry a working undo link and whether the history store is down, so a page read dies.
+ * Another member's post, edit or delete is a control; this device's user is `ada`.
  */
 export const Messages = Fake.server("Messages", {
   truth: MessagesTruth,
-  initial: { messages: {}, summaries: {}, seq: 0 },
+  initial: { messages: {}, summaries: {}, seq: 0, sent: {}, undoLinks: true, pagesDown: false },
   endpoints: {
     page: Fake.call({
       request: HistoryAt.fields,
@@ -49,6 +55,9 @@ export const Messages = Fake.server("Messages", {
       handle: (truth: MessagesTruth, { thread, before }) => {
         const all = newestFirst(truth, thread);
         const from = before === null ? 0 : Number(before);
+
+        if (truth.pagesDown)
+          return { truth, exit: Exit.die(new Error("the history store crashed")) };
 
         return {
           truth,
@@ -80,6 +89,63 @@ export const Messages = Fake.server("Messages", {
         truth,
         exit: Exit.succeed(Object.values(truth.summaries).toSorted((a, b) => b.unread - a.unread)),
       }),
+    }),
+    send: Fake.call({
+      idempotencyKey: "key",
+      request: {
+        thread: Schema.String,
+        clientId: Schema.String,
+        text: Schema.String,
+        key: Schema.String,
+      },
+      success: ChatMessage.Record,
+      failure: Schema.Never,
+      handle: (truth: MessagesTruth, { thread, text, key }) => {
+        const known = truth.messages[truth.sent[key] ?? ""];
+
+        if (known !== undefined) return { truth, exit: Exit.succeed(known) };
+
+        const id = `m-${String(truth.seq + 1)}`;
+
+        const message = {
+          id,
+          thread,
+          author: "ada",
+          text,
+          sentAt: truth.seq + 1,
+          version: truth.seq + 1,
+        };
+
+        const next = changed(truth, message);
+
+        return {
+          truth: { ...next, sent: { ...next.sent, [key]: id } },
+          exit: Exit.succeed(message),
+        };
+      },
+    }),
+    remove: Fake.call({
+      idempotencyKey: "key",
+      request: { thread: Schema.String, messageId: Schema.String, key: Schema.String },
+      success: Removed,
+      failure: Gone,
+      handle: (truth: MessagesTruth, { messageId }) => {
+        if (truth.messages[messageId] === undefined) return { truth, exit: Exit.fail(new Gone()) };
+
+        return {
+          truth: {
+            ...truth,
+            seq: truth.seq + 1,
+            messages: Object.fromEntries(
+              Object.entries(truth.messages).filter(([k]) => k !== messageId),
+            ),
+          },
+          exit: Exit.succeed({
+            messageId,
+            undo: truth.undoLinks ? `https://chat.example/undo/${messageId}` : "undo unavailable",
+          }),
+        };
+      },
     }),
     edit: Fake.call({
       idempotencyKey: "key",
@@ -149,6 +215,14 @@ export const Messages = Fake.server("Messages", {
         return held === undefined ? truth : changed(truth, { ...held, text });
       },
     ),
+    undoLinks: Fake.control({ working: Schema.Boolean }, (truth: MessagesTruth, { working }) => ({
+      ...truth,
+      undoLinks: working,
+    })),
+    pagesDown: Fake.control({ down: Schema.Boolean }, (truth: MessagesTruth, { down }) => ({
+      ...truth,
+      pagesDown: down,
+    })),
     deleteBy: Fake.control({ id: Schema.String }, (truth: MessagesTruth, { id }) => ({
       ...truth,
       seq: truth.seq + 1,
@@ -158,20 +232,30 @@ export const Messages = Fake.server("Messages", {
   lost: () => new NoResponse(),
 });
 
-/**
- * The messages port over its fake: an edit carries the version it expects, none for a message the
- * store has not seen.
- */
-export const ThreadMessagesFake = Layer.effect(
-  ThreadMessagesApi,
+// The messages port over its fake; `steadfast`, a network that will not stop a page read once
+// sent: interrupted, it still runs to its answer, as a fetch whose abort the server never sees.
+const threadMessagesApi = (steadfast: boolean) =>
   Effect.map(Messages, (messages) =>
     ThreadMessagesApi.of({
-      page: (input) => messages.page(input),
+      page: (input) =>
+        steadfast ? Effect.uninterruptible(messages.page(input)) : messages.page(input),
       message: (input) => messages.message(input),
       inbox: (input) => messages.inbox(input),
       edit: (input, { idempotencyKey, ifMatch }) =>
         messages.edit({ ...input, key: idempotencyKey, ifMatch: Option.getOrNull(ifMatch) }),
       markRead: (input) => messages.markRead(input),
+      send: (input, { idempotencyKey }) => messages.send({ ...input, key: idempotencyKey }),
+      remove: (input, { idempotencyKey }) => messages.remove({ ...input, key: idempotencyKey }),
     }),
-  ),
-);
+  );
+
+/**
+ * The messages port over its fake: an edit carries the version it expects, none for a message the
+ * store has not seen.
+ */
+export const ThreadMessagesFake = Layer.effect(ThreadMessagesApi, threadMessagesApi(false));
+
+/**
+ * The messages port over a network that will not stop a page read once sent.
+ */
+export const ThreadMessagesFakeSteadfast = Layer.effect(ThreadMessagesApi, threadMessagesApi(true));

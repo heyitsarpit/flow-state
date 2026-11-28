@@ -40,7 +40,7 @@ export type Placed = {
  * hold, a cue applied, a row owed, and the key text an input names.
  */
 export type PlacementParts = {
-  readonly hold: (key: EntryKey, h: Holder, held: boolean) => void;
+  readonly hold: (key: EntryKey, h: Holder, held: boolean, from: "slot" | "placement") => void;
   readonly holdersOf: (key: EntryKey) => ReadonlyMap<string, Holder>;
   readonly held: (
     key: EntryKey,
@@ -214,7 +214,7 @@ export const makeEntryPlacements = (tx: Tx, parts: PlacementParts) => {
 
     const previous = previousOf(current);
 
-    if (Option.isSome(at)) hold(at.value.entry, h, false);
+    if (Option.isSome(at)) hold(at.value.entry, h, false, "placement");
 
     held(key, incarnation, operation, input.success);
 
@@ -227,7 +227,7 @@ export const makeEntryPlacements = (tx: Tx, parts: PlacementParts) => {
     });
 
     setPlacement(h, Option.some(placed));
-    hold(key, h, true);
+    hold(key, h, true, "placement");
     apply(key, Cue.Ask({ asker: Option.none(), refetch: false }));
     shownAt({ h, placed }, key, placing, { previous, input: input.success });
   };
@@ -243,7 +243,7 @@ export const makeEntryPlacements = (tx: Tx, parts: PlacementParts) => {
     const previous = previousOf(current);
     const placed = Option.filter(current, Placement.$is("Placed"));
 
-    if (Option.isSome(placed)) hold(placed.value.entry, h, false);
+    if (Option.isSome(placed)) hold(placed.value.entry, h, false, "placement");
 
     setPlacement(h, Option.some(Placement.Left({ previous })));
   };

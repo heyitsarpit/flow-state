@@ -1,4 +1,5 @@
 import { UploadsLive } from "../adapters/uploads.ts";
+import { ReplyStreamHttpLive } from "../streams/reply-stream.ts";
 import { chatDomainFakes } from "../server/domain-fakes.ts";
 import { ChatStreamsLive } from "../streams/adapters.ts";
 import { MessagesLive } from "../domain/messages-adapter.ts";
@@ -10,7 +11,7 @@ import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../..
 import { ChatLive } from "../adapters/chat.ts";
 import { me } from "../app.ts";
 import { Account } from "../machines/account.ts";
-import { AssistantFake, HistoryFake, MessagesFake, UploadsFake } from "../server/layer.ts";
+import { AssistantFake, UploadsFake } from "../server/layer.ts";
 import { chatStory } from "./usual.ts";
 
 /**
@@ -50,6 +51,7 @@ export const sharedComputerSetup = runtimeSetup({
     MessagesLive("https://chat.example"),
     UploadsLive("https://uploads.chat.example"),
     ChatStreamsLive,
+    ReplyStreamHttpLive("https://ai.example"),
     layerIndexedDb(),
   ),
   scope: "chat",
@@ -67,7 +69,7 @@ export const sessionMe = actorRef(SessionAccountMachine, "me");
 export const sharedComputerOver = (id: string, stored: ReadonlyMap<string, string>) =>
   Story.app(sharedComputerSetup, {
     id,
-    fixtures: [HistoryFake, MessagesFake, AssistantFake, UploadsFake, ...chatDomainFakes],
+    fixtures: [AssistantFake, UploadsFake, ...chatDomainFakes],
     runRules,
   })
     .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))

@@ -5,7 +5,8 @@ import {
   chatMessagesStream,
   PresenceStreamApi,
 } from "../streams/adapters.ts";
-import { fakeChatPresence } from "../streams/chat-streams.ts";
+import { fakeChatPresence, fakeChatReply } from "../streams/chat-streams.ts";
+import { ReplyStreamApi } from "../streams/reply-stream.ts";
 
 /**
  * The deterministic pushed messages the Stories emit.
@@ -13,11 +14,12 @@ import { fakeChatPresence } from "../streams/chat-streams.ts";
 export const fakePushed = Fake.stream(chatMessagesStream);
 
 /**
- * A thread's messages view as fakes: the messages domain's server, its pushed messages and the
- * presence stream beside them.
+ * A thread's messages as fakes: the messages domain's server, its pushed messages, the presence
+ * stream beside them and the assistant's streamed replies.
  */
 export const chatDomainFakes = [
   ThreadMessagesFake,
   fakePushed.layer(ChatMessagesStreamApi),
   fakeChatPresence.layer(PresenceStreamApi),
+  fakeChatReply.layer(ReplyStreamApi),
 ] as const;

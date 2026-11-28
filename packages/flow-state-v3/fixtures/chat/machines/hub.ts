@@ -1,12 +1,13 @@
 import { Schema } from "effect";
 import { definition, deny, Flow, machine } from "../../../src/index.ts";
-import { history } from "../operations/reads.ts";
+import { ChatMessages } from "../domain/messages-domain.ts";
 import { ChatPresenceTrait } from "../streams/presence.ts";
 import { Account } from "./account.ts";
 
 /**
- * The sidebar: the thread the user has open, its latest message as a preview, read from the same
- * history the thread itself shows, and who is typing in it while it is open.
+ * The sidebar: the thread the user has open, its latest message as a preview, read from the newest
+ * page of the messages domain's history the thread itself shows, and who is typing in it while it
+ * is open.
  */
 export const Hub = definition({
   id: "Chat/Hub",
@@ -19,12 +20,14 @@ export const Hub = definition({
   },
   context: { who: Flow.context(Account.M.who) },
   operations: ({ E }) => ({
-    history: history.outcomes({
-      success: E.Previewed.from((v) => ({ last: v.messages.at(-1)?.text ?? "" })),
-      failure: {
-        NoResponse: E.PreviewFailed,
-        Defect: E.PreviewFailed,
-        Interrupted: E.PreviewFailed,
+    Chat: ChatMessages.outcomes({
+      history: {
+        value: E.Previewed.from((page) => ({ last: page.messages.at(-1)?.text ?? "" })),
+        failure: {
+          NoResponse: E.PreviewFailed,
+          Defect: E.PreviewFailed,
+          Interrupted: E.PreviewFailed,
+        },
       },
     }),
   }),
@@ -41,7 +44,7 @@ export const HubMachine = machine(Hub, ({ S, O }) => ({
       target: S.OPEN,
       guard: [({ context }) => (context.who ?? "") !== "" || deny("SignedOut")],
       updateMemory: ({ event }) => ({ thread: event.thread, preview: "" }),
-      actions: [O.history.lookup(({ event }) => ({ thread: event.thread }))],
+      actions: [O.Chat.history.lookup(({ event }) => ({ thread: event.thread, before: null }))],
     },
     Previewed: { updateMemory: ({ event }) => ({ preview: event.last }) },
     PreviewFailed: { updateMemory: () => ({ preview: "offline" }) },

@@ -5,6 +5,7 @@ import { Attachment } from "../machines/attachment.ts";
 import { Hub } from "../machines/hub.ts";
 import { Thread } from "../machines/thread.ts";
 import { Chat } from "../server/chat.ts";
+import { Messages } from "../domain/messages-server.ts";
 import { Uploads } from "../server/uploads.ts";
 import { attachmentStory } from "./attachments.ts";
 import { chatStory } from "./usual.ts";
@@ -25,16 +26,16 @@ export const samples = samplesOf({
   story: chatStory("chat/samples"),
   names: {
     setup: "chatSetup",
-    fixtures: ["HistoryFake", "MessagesFake", "AssistantFake", "...chatDomainFakes"],
+    fixtures: ["AssistantFake", "...chatDomainFakes"],
   },
   actors: { me, hub, general, random },
   servers: { Chat },
-  failures: [Chat.undoLinks({ working: false }), Chat.thinking({ thread: "general" })],
+  failures: [Messages.undoLinks({ working: false }), Chat.thinking({ thread: "general" })],
   landedFailures: [],
   values: { longSend },
   controls: [
-    Chat.undoLinks({ working: true }),
-    Chat.post({ thread: "general", author: "grace", text: "lunch?" }),
+    Messages.undoLinks({ working: true }),
+    Messages.post({ thread: "general", id: "m-grace", author: "grace", text: "lunch?" }),
   ],
   steps: (story) =>
     story

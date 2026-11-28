@@ -312,6 +312,39 @@ describe("repair per answer kind, never cascading (EntityStore R8, I10, T7)", ()
     );
   });
 
+  it("ResponseKindTable (repair, stale): a frame moves a to version 2; the ranked list's repair answers version 1, older than the store, so the lists holding a are only marked stale: nothing more is asked, and the next reader refetches, its own older answer asking once more as a repair", async () => {
+    const { ledgerStory, teller, Teller, Account, LedgerServer, fakeFeed } =
+      await import("./ledger.ts");
+
+    const run = await ledgerStory("ledger/repair-stale-marks")
+      .ensure(teller("t1"))
+      .send(teller("t1"), Teller.E.Watch({ branch: "north", min: 60 }))
+      .send(teller("t1"), Teller.E.WatchRanked({ branch: "north" }))
+      .world(fakeFeed.live({ branch: "north" }, { proof: "ok" }))
+      .checkpoint("watching")
+      .world(
+        fakeFeed.emit(
+          { branch: "north" },
+          { kind: "account", seq: 2, id: "a", balance: 120, version: 2 },
+        ),
+      )
+      .checkpoint("repaired")
+      .ensure(teller("t2"))
+      .send(teller("t2"), Teller.E.WatchRanked({ branch: "north" }))
+      .checkpoint("read-again")
+      .run();
+
+    const ranked = (cut: Cut) => cut.read(LedgerServer.ranked).length;
+
+    expect(run.checkpoints.repaired.entity(Account, { id: "a" })).toEqual(
+      expect.objectContaining({ balance: 120, version: 2 }),
+    );
+    expect(ranked(run.checkpoints.repaired)).toBe(ranked(run.checkpoints.watching) + 1);
+    // The new reader's plain read answers version 1 too, older than the store: it asks its holders
+    // once more as a repair (the plain-read stale row), and that repair asks nothing further.
+    expect(ranked(run.checkpoints["read-again"])).toBe(ranked(run.checkpoints.repaired) + 2);
+  });
+
   it("ResponseKindTable (forced ask, leave): the forced repair asks the loader (no answer is refetching); its answer moves a record in both lists carrying it, which are marked stale, not asked again, and refetched by their next reader", async () => {
     const { ledgerStory, teller, Teller, LedgerServer } = await import("./ledger.ts");
 

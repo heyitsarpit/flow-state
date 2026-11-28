@@ -832,6 +832,13 @@ tasks
             - Reviewer focus: `step.ts` Open loop (`recheckLanes`, `drain`, `yieldCheck`),
               `entity-repairs.ts#affectedBy` own-chain skip, `changes` counting every first sighting, `markStale` on
               Running entries.
+        comment     2026-11-28T08:57:54Z
+            [decided: agent orchestrator 2026-11-28] Chat history is the messages domain alone: Thread keeps its
+            unanswered sends in memory as its echo, shown apart from the domain's history; history and the Hub preview
+            read only the domain; send becomes a domain write whose success returns the record and repairs page 1; the
+            plain history read, the View gate and the viewing memory go. Why: @plan.EntityDomains (a pending create is a
+            memory draft the view shows apart from the answer; no optimistic inserts). Reverse: B, a predicted create
+            that enters matching lists (needs the user).
     T27
         title       Multi-tab
         status      draft

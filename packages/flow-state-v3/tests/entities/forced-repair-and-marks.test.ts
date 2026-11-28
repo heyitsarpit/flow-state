@@ -122,21 +122,22 @@ describe("the forced repair (EntityStore R9, I12, ForcedRepairTable)", () => {
     const { ChatMessagesStreamApi, PresenceStreamApi } =
       await import("../../fixtures/chat/streams/adapters.ts");
 
-    const { fakeChatPresence } = await import("../../fixtures/chat/streams/chat-streams.ts");
+    const { fakeChatPresence, fakeChatReply } =
+      await import("../../fixtures/chat/streams/chat-streams.ts");
 
-    const { AssistantFake, HistoryFake, MessagesFake, UploadsFake } =
-      await import("../../fixtures/chat/server/layer.ts");
+    const { ReplyStreamApi } = await import("../../fixtures/chat/streams/reply-stream.ts");
+
+    const { AssistantFake, UploadsFake } = await import("../../fixtures/chat/server/layer.ts");
 
     const run = await Story.app(chatMessagesSetup, {
       id: "chat/read-mark-no-carrier",
       fixtures: [
-        HistoryFake,
-        MessagesFake,
         AssistantFake,
         UploadsFake,
         ThreadMessagesFake,
         fakePushed.layer(ChatMessagesStreamApi),
         fakeChatPresence.layer(PresenceStreamApi),
+        fakeChatReply.layer(ReplyStreamApi),
       ],
       runRules,
     })

@@ -3,14 +3,15 @@ import { ThreadMessagesFake } from "../domain/messages-server.ts";
 import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
 import { runRules } from "../../rules.ts";
 import { Chat } from "../server/chat.ts";
-import { HistoryFake, MessagesFake, AssistantFake, UploadsFake } from "../server/layer.ts";
+import { AssistantFake, UploadsFake } from "../server/layer.ts";
 import { ChatStreamError } from "./errors.ts";
 import { ChatMessagesStreamApi, PresenceStreamApi } from "./adapters.ts";
 import { Account } from "../machines/account.ts";
 import { Hub } from "../machines/hub.ts";
+import { Thread } from "../machines/thread.ts";
+import { Messages } from "../domain/messages-server.ts";
 import { ReplyStreamApi } from "./reply-stream.ts";
 import {
-  ThreadWithStreams,
   chatStreamsHub,
   chatStreamsMe,
   chatStreamsSetup,
@@ -22,8 +23,6 @@ import {
 } from "./chat-streams.ts";
 
 const chatStreamFixtures = [
-  HistoryFake,
-  MessagesFake,
   AssistantFake,
   UploadsFake,
   fakeChatMessages.layer(ChatMessagesStreamApi),
@@ -41,7 +40,7 @@ export const chatMessagesFlappingStory = Story.app(chatStreamsSetup, {
   runRules,
 })
   .ensure(generalStreamThread)
-  .send(generalStreamThread, ThreadWithStreams.E.Join())
+  .send(generalStreamThread, Thread.E.Join())
   .world(Fake.network.offline())
   .advance("10 seconds")
   .checkpoint("flapping")
@@ -55,7 +54,7 @@ export const chatMessagesFlappingStory = Story.app(chatStreamsSetup, {
   );
 
 /**
- * Story of wrong ending: a mid-batch `Change.Refused` halts before the offending item (`bookmark.at` stays at `#0`) without issuing `AckStreamPull`.
+ * Story of wrong ending: on the audit copy, whose items each run a turn, a mid-batch `Change.Refused` halts before the offending item (`bookmark.at` stays at `#0`) without issuing `AckStreamPull`.
  */
 export const chatPoisonPillRefusedStory = Story.app(chatStreamsSetup, {
   id: "chat/messages-poison-pill-refused",
@@ -63,8 +62,9 @@ export const chatPoisonPillRefusedStory = Story.app(chatStreamsSetup, {
   runRules,
 })
   .ensure(generalStreamThread)
-  .send(generalStreamThread, ThreadWithStreams.E.Join())
-  .send(generalStreamThread, ThreadWithStreams.E.SetPoison({ active: true }))
+  .send(generalStreamThread, Thread.E.Join())
+  .send(generalStreamThread, Thread.E.SetPoison({ active: true }))
+  .send(generalStreamThread, Thread.E.ToggleShadowMessages())
   .world(fakeChatMessages.live({ thread: "general" }, { proof: "ok" }))
   .world(
     fakeChatMessages.emit(
@@ -98,11 +98,11 @@ export const chatPresenceAndReplyStory = Story.app(chatStreamsSetup, {
   .world(fakeChatPresence.down({ thread: "general" }))
   .world(fakeChatPresence.down({ thread: "dm-1" }))
   .checkpoint("presence-dropped")
-  .send(generalStreamThread, ThreadWithStreams.E.Join())
-  .send(generalStreamThread, ThreadWithStreams.E.ToggleShadowMessages())
+  .send(generalStreamThread, Thread.E.Join())
+  .send(generalStreamThread, Thread.E.ToggleShadowMessages())
   .checkpoint("duplicate-session")
-  .send(generalStreamThread, ThreadWithStreams.E.Ask({ question: "Summarize" }))
-  .send(generalStreamThread, ThreadWithStreams.E.AskReply({ runId: "run-1", prompt: "Summarize" }))
+  .send(generalStreamThread, Thread.E.Ask({ question: "Summarize" }))
+  .send(generalStreamThread, Thread.E.AskReply({ runId: "run-1", prompt: "Summarize" }))
   .world(fakeChatReply.live({ thread: "general", runId: "run-1" }, { proof: "ok" }))
   .world(
     fakeChatReply.emit(
@@ -118,12 +118,12 @@ export const chatPresenceAndReplyStory = Story.app(chatStreamsSetup, {
       { seq: 2, kind: "text-delta", delta: "there" },
     ),
   )
-  .send(generalStreamThread, ThreadWithStreams.E.StopReply())
-  .send(generalStreamThread, ThreadWithStreams.E.Leave())
+  .send(generalStreamThread, Thread.E.StopReply())
+  .send(generalStreamThread, Thread.E.Leave())
   .checkpoint("unplaced-after-leave");
 
 /**
- * Story: `messages` catches up via `Feed.gone` (`missed.Lost`) and `Feed.live({ restartAt })` (`missed.Unproven`), then holds `ReleaseOverdue` on unplace until `close`.
+ * Story: the audit copy of the pushed messages catches up via `Feed.gone` (`missed.Lost`) and `Feed.live({ restartAt })` (`missed.Unproven`), then holds `ReleaseOverdue` on unplace until `close`.
  */
 export const chatMessagesCatchUpMissedAndOverdueStory = Story.app(chatStreamsSetup, {
   id: "chat/messages-catchup-missed-overdue",
@@ -131,7 +131,8 @@ export const chatMessagesCatchUpMissedAndOverdueStory = Story.app(chatStreamsSet
   runRules,
 })
   .ensure(generalStreamThread)
-  .send(generalStreamThread, ThreadWithStreams.E.Join())
+  .send(generalStreamThread, Thread.E.ToggleShadowMessages())
+  .send(generalStreamThread, Thread.E.Join())
   .world(fakeChatMessages.live({ thread: "general" }, { head: 2 }))
   .world(
     fakeChatMessages.catchUpPage(
@@ -146,7 +147,7 @@ export const chatMessagesCatchUpMissedAndOverdueStory = Story.app(chatStreamsSet
   .world(fakeChatMessages.live({ thread: "general" }, { restartAt: 2 }))
   .world(fakeChatMessages.ignoreAbort({ thread: "general" }))
   .world(fakeChatMessages.live({ thread: "general" }, { proof: "ok" }))
-  .send(generalStreamThread, ThreadWithStreams.E.Leave())
+  .send(generalStreamThread, Thread.E.Leave())
   .advance("6 seconds")
   .checkpoint("overdue")
   .world(fakeChatMessages.close({ thread: "general" }))
@@ -155,12 +156,12 @@ export const chatMessagesCatchUpMissedAndOverdueStory = Story.app(chatStreamsSet
 /**
  * Sample event asking the chat assistant a question.
  */
-export const askAssistantEvent = ThreadWithStreams.E.Ask({ question: "Summarize standup" });
+export const askAssistantEvent = Thread.E.Ask({ question: "Summarize standup" });
 
 /**
  * Sample event streaming an AI reply chunk sequence.
  */
-export const askReplyStreamEvent = ThreadWithStreams.E.AskReply({ runId: "r1", prompt: "Hi" });
+export const askReplyStreamEvent = Thread.E.AskReply({ runId: "r1", prompt: "Hi" });
 
 /**
  * Sample event opening the hub on general thread.
@@ -180,8 +181,6 @@ export const chatStreamsSamples = samplesOf({
   names: {
     setup: "chatStreamsSetup",
     fixtures: [
-      "HistoryFake",
-      "MessagesFake",
       "AssistantFake",
       "UploadsFake",
       "fakeChatMessages.layer(ChatMessagesStreamApi)",
@@ -191,9 +190,9 @@ export const chatStreamsSamples = samplesOf({
     ],
   },
   actors: { chatStreamsHub, dmPresenceMonitor, generalStreamThread },
-  servers: { Chat },
+  servers: { Chat, Messages },
   failures: [
-    Chat.undoLinks({ working: false }),
+    Messages.undoLinks({ working: false }),
     Chat.thinking({ thread: "general" }),
     fakeChatMessages.down({ thread: "general" }, "ws-drop"),
     fakeChatMessages.fail(
@@ -204,7 +203,7 @@ export const chatStreamsSamples = samplesOf({
   landedFailures: [],
   values: { askAssistantEvent, askReplyStreamEvent, openHubEvent },
   controls: [
-    Chat.post({ thread: "general", author: "grace", text: "lunch?" }),
+    Messages.post({ thread: "general", id: "m-lunch", author: "grace", text: "lunch?" }),
     fakeChatMessages.live({ thread: "general" }, { proof: "ok" }),
     fakeChatMessages.emit(
       { thread: "general" },
@@ -219,8 +218,8 @@ export const chatStreamsSamples = samplesOf({
       .ensure(dmPresenceMonitor)
       .ensure(generalStreamThread)
       .send(chatStreamsHub, openHubEvent)
-      .send(generalStreamThread, ThreadWithStreams.E.Join())
+      .send(generalStreamThread, Thread.E.Join())
       .send(generalStreamThread, askAssistantEvent)
       .send(generalStreamThread, askReplyStreamEvent)
-      .send(generalStreamThread, ThreadWithStreams.E.StopReply()),
+      .send(generalStreamThread, Thread.E.StopReply()),
 });
