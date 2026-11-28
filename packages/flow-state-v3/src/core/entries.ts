@@ -275,6 +275,7 @@ export const makeEntries = (
 
       // A domain read's records go to the entity store before the ending is heard.
       entityStore.readSettled(
+        key,
         entry.contract,
         entry.key,
         ReadEnding.$match(ending, {
@@ -503,7 +504,14 @@ export const makeEntries = (
     tx.replace("holders", new Map());
   };
 
+  /**
+   * The entity store repairs an answer: its entry is invalidated, asked again while placed, with
+   * one trailing request while one runs.
+   */
+  const invalidateEntry = (key: EntryKey) => apply(key, Cue.Invalidate());
+
   return {
+    invalidateEntry,
     lookup: slots.lookup,
     place,
     unplace,

@@ -11,7 +11,8 @@ import type {
   EntityMeta,
   Instruction,
 } from "./entity-meta.ts";
-import { evalWhere } from "./entity-eval.ts";
+import { evalWhere, fieldsRead } from "./entity-eval.ts";
+import type { EntryKey } from "./entry-view.ts";
 import { FieldPatch, Instruction as Instr } from "./entity-meta.ts";
 import { asItIs } from "./frozen.ts";
 import {
@@ -50,6 +51,14 @@ import {
 // The identity a store's report names in place of an actor's.
 const STORE = "__store__";
 
+// One record's confirmed change, for the repairs it may call for.
+type Delta = {
+  readonly entity: string;
+  readonly ek: EntityKey;
+  readonly before: Option.Option<Values>;
+  readonly after: Option.Option<Values>;
+};
+
 /**
  * How an answer reached the store: a read asked at a position, a write's success positioned at its
  * first send, or a pushed frame positioned at the step it lands.
@@ -76,6 +85,7 @@ export const makeEntityStore = (
   tx: Tx,
   persistence: Persistence,
   wake: (lane: LaneId) => void,
+  invalidate: (entry: EntryKey) => void,
 ) => {
   const registry = () => registryOf(tx.machines);
   const state = () => tx.world().entityStore;
@@ -172,6 +182,7 @@ export const makeEntityStore = (
    */
   const install = (meta: EntityMeta, records: ReadonlyArray<Values>, source: Source) => {
     const changed: Array<EntityKey> = [];
+    const deltas: Array<Delta> = [];
 
     for (const record of records) {
       const keyText = meta.keyText.run(record);
@@ -250,8 +261,13 @@ export const makeEntityStore = (
         ),
       );
 
-      if (anyChange) changed.push(ek);
+      if (anyChange) {
+        changed.push(ek);
+        deltas.push({ entity: meta.id, ek, before: valuesOf(before), after: valuesOf(state().records.get(ek)) });
+      }
     }
+
+    if (!source.repair) repairFor(deltas);
 
     return changed;
   };
@@ -300,12 +316,13 @@ export const makeEntityStore = (
    * `.byKey` read leaves a tombstone at the read's position, which places its record too.
    */
   // FLOW_STATE_ALLOW_UNKNOWN: a lookup's output is the contract's own.
+  // A read's own answer repairs no other answer here: a write's success and a frame do.
   const readLanded = (read: DomainRead, input: Values, output: unknown, asked: number) => {
     const records = Result.try(() => read.records.run({ output, input }));
 
     if (Result.isFailure(records)) return;
 
-    install(read.entity, records.success, { position: asked, kind: "read", repair: false });
+    install(read.entity, records.success, { position: asked, kind: "read", repair: true });
     placed(
       records.success.flatMap((r) =>
         Option.toArray(
@@ -348,13 +365,124 @@ export const makeEntityStore = (
    * A read entry's call settled: a domain read's records are installed before its ending is heard.
    */
   // FLOW_STATE_ALLOW_UNKNOWN: a lookup's output or error is the contract's own.
-  const readSettled = (contract: string, input: Values, outcome: { readonly value: Option.Option<unknown>; readonly failure: Option.Option<string> }, asked: number) => {
+  const readSettled = (
+    entry: EntryKey,
+    contract: string,
+    input: Values,
+    outcome: { readonly value: Option.Option<unknown>; readonly failure: Option.Option<string> },
+    asked: number,
+  ) => {
     const read = registry().reads.get(contract);
 
     if (read === undefined) return;
 
+    // A repair's response updates records but repairs nothing more (zero cascade).
+    const repair = state().repairing.has(entry);
+
+    if (repair) repaired(entry);
+
     Option.map(outcome.value, (value) => readLanded(read, input, value, asked));
     Option.map(outcome.failure, (reason) => readFailed(read, input, reason, asked));
+  };
+
+  // ── repairs (`ThreeValuedWhereAndRepair`, `RepairChainTable`).
+
+  // What a record reads as for a condition: its confirmed fields and key, or nothing when absent.
+  const readerOf = (record: Option.Option<Values>) => (field: string) =>
+    Option.flatMap(record, (r) => (Object.hasOwn(r, field) ? Option.some(r[field]) : Option.none()));
+
+  const valuesOf = (record: EntityRecord | undefined) =>
+    record === undefined || !EntityRecord.$is("Present")(record)
+      ? Option.none<Values>()
+      : Option.some({
+          ...record.key,
+          ...Object.fromEntries([...record.fields].map(([name, f]) => [name, f.value])),
+        });
+
+  // Whether an answer is affected by a record's change, by its read's kind.
+  const affects = (read: DomainRead, input: Values, records: ReadonlyArray<Values>, delta: Delta) => {
+    const ek = delta.ek;
+    const holds = records.some((r) =>
+      Option.exists(read.entity.keyText.run(r), (text) => entityKeyOf(read.entity.id, text) === ek),
+    );
+    const before = delta.before;
+    const after = delta.after;
+    const changed = (field: string) =>
+      !schemaEquivalent(Option.getOrUndefined(readerOf(before)(field)), Option.getOrUndefined(readerOf(after)(field)));
+    const judge = (r: Option.Option<Values>) =>
+      Option.isNone(r)
+        ? ("No" as const)
+        : Option.match(read.where, { onNone: () => "Maybe" as const, onSome: (w) => evalWhere(w, readerOf(r), input) });
+    const was = Option.isNone(before) ? (holds ? "Yes" : "No") : judge(before);
+    const now = judge(after);
+    const membership = was !== now || (was === "Maybe" && (Option.isNone(before) !== Option.isNone(after) || Option.match(read.where, { onNone: () => false, onSome: (w) => [...fieldsRead(w)].some(changed) })));
+    const fields = [...new Set([...Object.keys(Option.getOrElse(before, () => ({}))), ...Object.keys(Option.getOrElse(after, () => ({})))])];
+
+    const KINDS = {
+      one: () => holds && Option.isNone(after),
+      unorderedList: () => membership,
+      orderedList: () =>
+        membership ||
+        (now === "Yes" && Option.exists(read.order, (o) => o.terms.some((t) => changed(t.field)))),
+      serverRankedList: () =>
+        membership ||
+        ((now === "Yes" || holds) && fields.some((f) => !read.unaffectedBy.includes(f) && changed(f))),
+      derived: () => membership || read.derivedFrom.some(changed),
+    } as const satisfies Record<DomainRead["kind"], () => boolean>;
+
+    return KINDS[read.kind]();
+  };
+
+  // A base change's repairs: each placed answer it affects is invalidated, at most `repairSlots`
+  // at once; one already repairing gets its one trailing refetch from the entry's table.
+  const repairFor = (deltas: ReadonlyArray<Delta>) => {
+    if (deltas.length === 0) return;
+
+    for (const [key, entry] of tx.world().entries) {
+      const read = registry().reads.get(entry.contract);
+      const placed = (tx.world().holders.get(key)?.size ?? 0) > 0;
+
+      if (read === undefined || !placed || Option.isNone(entry.data)) continue;
+
+      const output = entry.data.value.value;
+      const records = Result.getOrElse(
+        Result.try(() => read.records.run({ output, input: entry.key })),
+        () => [],
+      );
+
+      if (deltas.some((d) => d.entity === read.entity.id && affects(read, entry.key, records, d)))
+        startRepair(key);
+    }
+  };
+
+  const startRepair = (key: EntryKey) => {
+    if (state().repairing.has(key)) {
+      invalidate(key);
+
+      return;
+    }
+
+    if (state().repairing.size >= RuntimeDefaults.repairSlots) {
+      if (!state().repairWaiting.includes(key))
+        set({ ...state(), repairWaiting: [...state().repairWaiting, key] });
+
+      return;
+    }
+
+    set({ ...state(), repairing: new Set(state().repairing).add(key) });
+    invalidate(key);
+  };
+
+  // A repair's response landed: its slot frees for the oldest waiting repair.
+  const repaired = (key: EntryKey) => {
+    const repairing = new Set(state().repairing);
+    repairing.delete(key);
+
+    const [next, ...rest] = state().repairWaiting;
+
+    set({ ...state(), repairing, repairWaiting: rest });
+
+    if (next !== undefined) startRepair(next as EntryKey);
   };
 
   // ── claims and record queues.

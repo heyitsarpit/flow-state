@@ -156,6 +156,9 @@ export type EntityStoreState = {
   readonly forced: ReadonlyMap<EntityKey, ForcedRepair>;
   readonly calls: ReadonlyMap<CallId, StoreCall>;
   readonly kept: ReadonlyArray<KeptClaim>;
+  // The answers a repair runs on, at most `repairSlots`, and those waiting for a slot, in order.
+  readonly repairing: ReadonlySet<string>;
+  readonly repairWaiting: ReadonlyArray<string>;
   readonly rev: number;
 };
 
@@ -193,6 +196,8 @@ export const emptyEntityStore = (): EntityStoreState => ({
   forced: new Map(),
   calls: new Map(),
   kept: [],
+  repairing: new Set(),
+  repairWaiting: [],
   rev: 0,
 });
 
