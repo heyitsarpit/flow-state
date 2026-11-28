@@ -637,3 +637,7 @@ note 2026-11-28T00:57:46Z
 note 2026-11-28T02:30:46Z
     User widened orchestrator authority (2026-11-28, Epic Authority tag): small public API and correctness calls are
     made and listed for the user. Q7 A and Q8 A decided and sent to the T24 requirements lead's fix round 2.
+
+note 2026-11-28T02:58:16Z
+    @task.V3.T24 requirements PASS in round 3 (68867aeea): 118 reds, Spec tables hardened, Q7/Q8 decided by
+    orchestrator. Fresh Opus building lead started on the slice build.
