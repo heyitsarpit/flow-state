@@ -1604,6 +1604,29 @@ tasks
         comment     2026-11-28T16:31:25Z
             [decided: agent orchestrator 2026-11-28] The fixture catalog's CancelMissed rows read pending T172 until the
             build lands, then built. Why: the catalog claimed a code built nowhere. Reverse: none.
+        comment     2026-11-28T16:39:48Z
+            Requirements review (reviewing lead, 2026-11-28): ISSUES. 3 blocking gaps, each a lost or wrong ending with
+            no red.
+            - B1 (I26): a handle miss on an Idle lane lets Kept rows and a carried part go today (`lanes.ts#cancel`, no
+              handle compare); `nothingLeft` has no Kept row and asserts only memory/state. Add a Kept-row (and carried)
+              miss red.
+            - B2 (I27, I28): no red for a displaced `Cancelling` call answering definitely (success writes not applied
+              on the displaced `settle` path) or for a Displace ending its layers at once (`lanes.ts#apply` head-id
+              change). The cell `it.fails` cover the channel only; add a core red or record it owed until T29.
+            - B3 (T8): no must-not for a saved handle releasing the head restored after a reload; `staleAfterReload`
+              tests only the stale miss. Holds: 20 reds and 4 `it.fails` fail for the stated reasons with FLOW_PENDING=1
+              (`staleGiveUp` shows the promoted push "unknown Cancelled"); 8 must-nots pass; `it.fails` titled by I27;
+              NaN-key InvalidKey and refused-value InvalidUpdate are in R18 and asserted right; built-ahead types fine
+              until the build. Fix before build, non-blocking: rulings not encoded (Spec Q21/Q22 still open, no pin that
+              `notSent:` gets `_tag`; Streams R5 still says a throwing select is `Defect`, against the UserClosure
+              ruling, and no throwing-select case; catalog row 95 still `U`); T16 says "UNSURE", R27 and the test say
+              "OPEN.UNSURE"; I31 writes-nothing unasserted; KeyRequired idle/get and InvalidUpdate
+              throw/no-list/empty-list cases; null handle; pin at `operations-claims.test-d.ts:163` aims at missing
+              `repo`. `construction-value.test.ts`: T154 red (0b6298bd8, `twice`), now raised at `construct()` by
+              `admitApp` (65ea92835), not T48 or T172. Sidecars: spec-checker 16 (accepted 11, changed 2, rejected 3:
+              singular select is right, it.fails helper proven by the passing row); adversary 9 (accepted 4 into B1/B2,
+              rejected 5: key-cancel release and disposal are existing rows, seeds differ per open, key-cancel
+              CancelMissed is spec, retry keeps the head id).
 
     T173
         title       Runtime and boot guards
