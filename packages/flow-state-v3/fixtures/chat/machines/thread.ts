@@ -1,7 +1,6 @@
 import { Schema } from "effect";
 import { definition, deny, Flow, machine } from "../../../src/index.ts";
 import { ask } from "../operations/writes.ts";
-import { chatMessagesStream, StreamedChatMessage } from "../streams/adapters.ts";
 import { chatReplyStream, ReplyChunk } from "../streams/reply-stream.ts";
 import { Account } from "./account.ts";
 import { Composer } from "./composer.ts";
@@ -18,7 +17,7 @@ const Pending = Schema.Struct({
  * One chat thread, named by its id: its history is the messages domain's; the messages the user
  * sent that the server has not answered yet are kept here, each under its client id, and shown
  * apart from the history; the undo links of deleted messages, the assistant's last answer, the
- * chunks of a streamed reply, the gaps its pushed messages missed, and a notice.
+ * chunks of a streamed reply and its text, and a notice.
  */
 export const Thread = definition({
   id: "Chat/Thread",
@@ -48,10 +47,8 @@ export const Thread = definition({
     Edit: { messageId: Schema.String, text: Schema.String },
     RetryEdit: { messageId: Schema.String },
     LeaveEdit: { messageId: Schema.String },
-    ToggleShadowMessages: {},
     AskReply: { runId: Schema.String, prompt: Schema.String },
     StopReply: {},
-    SetPoison: { active: Schema.Boolean },
   },
   internalEvents: {
     Joined: { clientIds: Schema.Array(Schema.String) },
@@ -70,9 +67,6 @@ export const Thread = definition({
     EditStale: { messageId: Schema.String },
     EditUnsure: Flow.uncertain({ messageId: Schema.String }),
     Read: {},
-    LiveMessageArrived: { msg: StreamedChatMessage },
-    MessagesGap: { kind: Schema.String },
-    MessagesFailed: { why: Schema.String },
     ReplyChunkReceived: { chunk: ReplyChunk },
     ReplyGap: { kind: Schema.String },
     ReplyFailed: { why: Schema.String },
@@ -87,16 +81,11 @@ export const Thread = definition({
     replyTo: Flow.initial(Schema.String, ""),
     drafts: Flow.initial(Schema.Record(Schema.String, Schema.String), {}),
     quote: Flow.initial(Schema.String, ""),
-    // Whether an audit copy of the pushed messages is heard beside them.
-    shadowMessages: Flow.initial(Schema.Boolean, false),
     activeRunId: Flow.initial(Schema.String, ""),
     activePrompt: Flow.initial(Schema.String, ""),
     // The streamed reply's chunks while it streams, and its text, kept once the stream is left.
     chunks: Flow.initial(Schema.Array(ReplyChunk), []),
     reply: Flow.initial(Schema.String, ""),
-    // Whether a pushed message reading POISON is refused in its turn.
-    poisonNext: Flow.initial(Schema.Boolean, false),
-    gaps: Flow.initial(Schema.Array(Schema.String), []),
   },
   traits: { composer: Composer.resetOn(Schema.String) },
   context: { author: Flow.context(Account.M.who) },
@@ -136,23 +125,6 @@ export const Thread = definition({
         unknown: E.EditUnsure.from((_, { input }) => ({ messageId: input.messageId })),
       },
       markRead: { success: E.Read, failure: {}, unknown: Flow.ignore },
-    }),
-    auditMessages: chatMessagesStream.outcomes({
-      fills: false,
-      value: E.LiveMessageArrived.from((msg) => ({ msg })),
-      missed: {
-        Unproven: E.MessagesGap.from(() => ({ kind: "audit-Unproven" })),
-        Lost: E.MessagesGap.from(() => ({ kind: "audit-Lost" })),
-        Reset: E.MessagesGap.from(() => ({ kind: "audit-Reset" })),
-      },
-      failure: {
-        ChatStreamError: E.MessagesFailed.from((e) => ({ why: `audit:${e.message}` })),
-        Closed: E.MessagesFailed.from(() => ({ why: "audit-Closed" })),
-        Silent: E.MessagesFailed.from(() => ({ why: "audit-Silent" })),
-        Flapping: E.MessagesFailed.from(() => ({ why: "audit-Flapping" })),
-        Defect: E.MessagesFailed.from(() => ({ why: "audit-Defect" })),
-        Interrupted: E.MessagesFailed.from(() => ({ why: "audit-Interrupted" })),
-      },
     }),
     reply: chatReplyStream.outcomes({
       fills: "chunks",
@@ -277,9 +249,6 @@ export const threadMachineOf = (resetOn: (replyTo: string) => string) =>
       // The server's push that someone posted: the history is stale, read again by whoever waits.
       Posted: { actions: [O.Chat.history.invalidate(newest)] },
       Refresh: { actions: [O.Chat.history.refetch] },
-      ToggleShadowMessages: {
-        updateMemory: ({ memory }) => ({ shadowMessages: !memory.shadowMessages }),
-      },
       AskReply: {
         updateMemory: ({ event }) => ({
           activeRunId: event.runId,
@@ -289,23 +258,6 @@ export const threadMachineOf = (resetOn: (replyTo: string) => string) =>
         }),
       },
       StopReply: { updateMemory: () => ({ activeRunId: "", activePrompt: "" }) },
-      SetPoison: { updateMemory: ({ event }) => ({ poisonNext: event.active }) },
-      // A pushed message is checked in its turn: one reading POISON is refused while asked to.
-      LiveMessageArrived: {
-        updateMemory: ({ event, memory }) => {
-          if (memory.poisonNext && event.msg.text === "POISON")
-            throw new Error("poison message rejected in turn");
-
-          return {};
-        },
-      },
-      MessagesGap: {
-        updateMemory: ({ event, memory }) => ({
-          gaps: [...memory.gaps, event.kind],
-          notice: `msg-gap:${event.kind}`,
-        }),
-      },
-      MessagesFailed: { updateMemory: ({ event }) => ({ notice: `msg-fail:${event.why}` }) },
       ReplyChunkReceived: {
         updateMemory: ({ event, memory }) => ({
           reply:
@@ -325,7 +277,6 @@ export const threadMachineOf = (resetOn: (replyTo: string) => string) =>
       READY: {
         activities: [
           O.Chat.history.subscribe(newest),
-          O.auditMessages.subscribe(byThread, { when: ({ memory }) => memory.shadowMessages }),
           O.Chat.pushed.subscribe(byThread),
           O.reply.subscribe(
             ({ memory }) => ({

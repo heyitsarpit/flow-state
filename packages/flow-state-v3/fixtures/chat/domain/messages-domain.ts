@@ -128,11 +128,14 @@ export const ChatMessages = domain("Chat", {
     .one(ThreadSummary)
     .predicts(({ input }) => ThreadSummary.patch({ thread: input.thread }, { unread: 0 })),
   pushed: listen(chatMessagesStream)
-    .as([ChatMessage], (frame) =>
-      ChatMessage.delta(
+    .as([ChatMessage], (frame) => {
+      // A pushed message that names none is malformed: its whole batch is refused.
+      if (frame.id === "") throw new Error("a pushed message names no message");
+
+      return ChatMessage.delta(
         { id: frame.id },
         { author: frame.author, text: frame.text, version: frame.seq },
-      ),
-    )
+      );
+    })
     .covers(({ record, input }) => eq(record.thread, input.thread)),
 });

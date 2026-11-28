@@ -54,7 +54,9 @@ export const chatMessagesFlappingStory = Story.app(chatStreamsSetup, {
   );
 
 /**
- * Story of wrong ending: on the audit copy, whose items each run a turn, a mid-batch `Change.Refused` halts before the offending item (`bookmark.at` stays at `#0`) without issuing `AckStreamPull`.
+ * Story of the wrong ending: the pushed messages feed the store; a batch holding a message that
+ * names none is refused whole (`ListenTable`), so the message after it is never applied, while the
+ * batch before it stands.
  */
 export const chatPoisonPillRefusedStory = Story.app(chatStreamsSetup, {
   id: "chat/messages-poison-pill-refused",
@@ -63,14 +65,17 @@ export const chatPoisonPillRefusedStory = Story.app(chatStreamsSetup, {
 })
   .ensure(generalStreamThread)
   .send(generalStreamThread, Thread.E.Join())
-  .send(generalStreamThread, Thread.E.SetPoison({ active: true }))
-  .send(generalStreamThread, Thread.E.ToggleShadowMessages())
   .world(fakeChatMessages.live({ thread: "general" }, { proof: "ok" }))
   .world(
     fakeChatMessages.emit(
       { thread: "general" },
       { seq: 1, id: "m-1", author: "grace", text: "ok-1" },
-      { seq: 2, id: "m-2", author: "mallory", text: "POISON" },
+    ),
+  )
+  .world(
+    fakeChatMessages.emit(
+      { thread: "general" },
+      { seq: 2, id: "", author: "mallory", text: "names no message" },
       { seq: 3, id: "m-3", author: "grace", text: "after-poison" },
     ),
   );
@@ -99,8 +104,6 @@ export const chatPresenceAndReplyStory = Story.app(chatStreamsSetup, {
   .world(fakeChatPresence.down({ thread: "dm-1" }))
   .checkpoint("presence-dropped")
   .send(generalStreamThread, Thread.E.Join())
-  .send(generalStreamThread, Thread.E.ToggleShadowMessages())
-  .checkpoint("duplicate-session")
   .send(generalStreamThread, Thread.E.Ask({ question: "Summarize" }))
   .send(generalStreamThread, Thread.E.AskReply({ runId: "run-1", prompt: "Summarize" }))
   .world(fakeChatReply.live({ thread: "general", runId: "run-1" }, { proof: "ok" }))
@@ -123,7 +126,7 @@ export const chatPresenceAndReplyStory = Story.app(chatStreamsSetup, {
   .checkpoint("unplaced-after-leave");
 
 /**
- * Story: the audit copy of the pushed messages catches up via `Feed.gone` (`missed.Lost`) and `Feed.live({ restartAt })` (`missed.Unproven`), then holds `ReleaseOverdue` on unplace until `close`.
+ * Story: the pushed messages feeding the store catch up via `Feed.gone` (`missed.Lost`) and `Feed.live({ restartAt })` (`missed.Unproven`), then holds `ReleaseOverdue` on unplace until `close`.
  */
 export const chatMessagesCatchUpMissedAndOverdueStory = Story.app(chatStreamsSetup, {
   id: "chat/messages-catchup-missed-overdue",
@@ -131,7 +134,6 @@ export const chatMessagesCatchUpMissedAndOverdueStory = Story.app(chatStreamsSet
   runRules,
 })
   .ensure(generalStreamThread)
-  .send(generalStreamThread, Thread.E.ToggleShadowMessages())
   .send(generalStreamThread, Thread.E.Join())
   .world(fakeChatMessages.live({ thread: "general" }, { head: 2 }))
   .world(

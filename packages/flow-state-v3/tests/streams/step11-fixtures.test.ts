@@ -228,6 +228,7 @@ describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStrea
     const chatStories = await import("../../fixtures/chat/streams/chat-stream-stories.ts");
     const { ChatMessage } = await import("../../fixtures/chat/domain/messages.ts");
     const { Thread } = await import("../../fixtures/chat/machines/thread.ts");
+    const { Messages } = await import("../../fixtures/chat/domain/messages-server.ts");
     const flapRun = await chatStories.chatMessagesFlappingStory.run();
     const poisonRun = await chatStories.chatPoisonPillRefusedStory.run();
     const fullRun = await chatStories.chatPresenceAndReplyStory.run();
@@ -239,7 +240,7 @@ describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStrea
     expect(poisonRun.end.entity(ChatMessage, { id: "m-1" })).toEqual(
       expect.objectContaining({ text: "ok-1" }),
     );
-    expect(poisonRun.evidence.some((e) => e._tag === "Issue" && e.code === "Defect")).toBe(true);
+    expect(poisonRun.evidence.some((e) => e._tag === "InvalidUpdate")).toBe(true);
     expect(
       fullRun.checkpoints["presence-live"].read(chatFix.chatStreamsHub)?.memory.presence,
     ).toEqual(expect.objectContaining({ typing: ["ada"] }));
@@ -260,21 +261,20 @@ describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStrea
         }),
       ),
     );
-    expect(
-      fullRun.evidence.some((e) => e._tag === "Reported" && e.code === "DuplicateSession"),
-    ).toBe(true);
     expect(fullRun.end.read(chatFix.generalStreamThread)?.memory.answer).toContain("Summarize");
     expect(fullRun.end.read(chatFix.generalStreamThread)?.memory.reply).toBe("Hi there");
     expect(
-      Thread.O.auditMessages.get(
+      Thread.O.reply.get(
         fullRun.checkpoints["unplaced-after-leave"].read(chatFix.generalStreamThread)!.operations,
-        { thread: "general" },
+        { thread: "general", runId: "run-1" },
       ),
     ).toEqual(Option.none());
-    expect(catchUpOverdueRun.end.read(chatFix.generalStreamThread)?.memory.gaps).toEqual([
-      "audit-Lost",
-      "audit-Unproven",
-    ]);
+    // ListenTable: the gone page's item lands in the store, and each gap repairs the subscribed
+    // history page, so it is asked again after the join's read.
+    expect(catchUpOverdueRun.end.entity(ChatMessage, { id: "m-2" })).toEqual(
+      expect.objectContaining({ text: "kept" }),
+    );
+    expect(catchUpOverdueRun.end.read(Messages.page).length).toBeGreaterThan(1);
     expect(
       catchUpOverdueRun.checkpoints["overdue"]
         .read(chatFix.generalStreamThread)
