@@ -283,6 +283,7 @@ const restored = (actor: ActorId, operation: Operation, where: Where, lane: Read
           onSome: (write) => write.entities.map((e) => e.id),
         }),
       );
+
       const droppedClaims = saved.claims.filter((c) => !declared.has(c.entity));
 
       return {

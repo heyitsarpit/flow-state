@@ -58,11 +58,11 @@ export type WhereRefs<F extends Fields, I> = {
 };
 
 // The parts of a read contract.
-type InputOf<Ct> = Ct extends Resource<infer F, infer _A, infer _E, infer _R, infer _K>
-  ? StructType<F>
-  : never;
+type InputOf<Ct> =
+  Ct extends Resource<infer F, infer _A, infer _E, infer _R, infer _K> ? StructType<F> : never;
 
-type OutputOf<Ct> = Ct extends Resource<infer _F, infer A, infer _E, infer _R, infer _K> ? A : never;
+type OutputOf<Ct> =
+  Ct extends Resource<infer _F, infer A, infer _E, infer _R, infer _K> ? A : never;
 
 type ErrorOf<Ct> = Ct extends Resource<infer _F, infer _A, infer E, infer _R, infer _K> ? E : never;
 
@@ -81,12 +81,18 @@ type EntityId<E> = E extends { readonly id: infer Id extends string } ? Id : str
 
 type EntityFields<E> = E extends Entity<string, infer F, infer _PK, infer _V> ? F : never;
 
-type EntityKey<E> = E extends Entity<string, infer F, infer PK, infer _V> ? EntityKeyOf<F, PK> : never;
+type EntityKey<E> =
+  E extends Entity<string, infer F, infer PK, infer _V> ? EntityKeyOf<F, PK> : never;
 
 /**
  * A finished domain read: a read of contract `C` naming records of entity `E`, of kind `K`.
  */
-export type DomainReadEntry<C extends string, E extends string, Ct, K extends ReadKind> = Branded<"domainEntry"> & {
+export type DomainReadEntry<
+  C extends string,
+  E extends string,
+  Ct,
+  K extends ReadKind,
+> = Branded<"domainEntry"> & {
   readonly verb: "read";
   readonly kind: K;
   // A phantom type: the contract id, the entity id and the contract.
@@ -97,7 +103,9 @@ export type DomainReadEntry<C extends string, E extends string, Ct, K extends Re
  * A `.one` read being built: one record of the entity, with its loader key and gone tag.
  */
 export type ReadOne<Ct, E> = DomainReadEntry<IdOf<Ct>, EntityId<E>, Ct, "one"> & {
-  readonly byKey: (key: (context: { readonly input: InputOf<Ct> }) => EntityKey<E>) => ReadOne<Ct, E>;
+  readonly byKey: (
+    key: (context: { readonly input: InputOf<Ct> }) => EntityKey<E>,
+  ) => ReadOne<Ct, E>;
   readonly gone: (tag: FailureTag<ErrorOf<Ct>>) => ReadOne<Ct, E>;
 };
 
@@ -105,14 +113,15 @@ export type ReadOne<Ct, E> = DomainReadEntry<IdOf<Ct>, EntityId<E>, Ct, "one"> &
  * A list read being built: its condition, order, pages, and the inputs it reads so far (`U`), and
  * whether `.unaffectedBy` narrowed its repairs (`N`).
  */
-export type ReadList<Ct, E, K extends ReadKind, U extends string, N extends boolean> = DomainReadEntry<
-  IdOf<Ct>,
-  EntityId<E>,
+export type ReadList<
   Ct,
-  K
-> & {
+  E,
+  K extends ReadKind,
+  U extends string,
+  N extends boolean,
+> = DomainReadEntry<IdOf<Ct>, EntityId<E>, Ct, K> & {
   readonly "~uses"?: () => U;
-  readonly where: <X extends WhereExpr<string>>(
+  readonly where: <X extends WhereExpr>(
     condition: (refs: WhereRefs<EntityFields<E>, InputOf<Ct>>) => X,
   ) => ReadList<Ct, E, K, U | InputsOfAll<X>, N>;
   readonly orderBy: K extends "serverRankedList"
@@ -122,7 +131,10 @@ export type ReadList<Ct, E, K extends ReadKind, U extends string, N extends bool
     : never;
   readonly pagedBy: <P extends keyof InputOf<Ct> & string>(
     cursor: P,
-    next: (context: { readonly output: OutputOf<Ct>; readonly input: InputOf<Ct> }) => InputOf<Ct>[P],
+    next: (context: {
+      readonly output: OutputOf<Ct>;
+      readonly input: InputOf<Ct>;
+    }) => InputOf<Ct>[P],
   ) => ReadList<Ct, E, K, U | P, N>;
   readonly unordered: K extends "serverRankedList"
     ? N extends false
@@ -141,7 +153,9 @@ export type ReadList<Ct, E, K extends ReadKind, U extends string, N extends bool
  * A read declared on a contract, before it names its records.
  */
 export type ReadStart<Ct> = {
-  readonly one: <E extends Entity<string, Fields, ReadonlyArray<string>, string>>(entity: E) => ReadOne<Ct, E>;
+  readonly one: <E extends Entity<string, Fields, ReadonlyArray<string>, string>>(
+    entity: E,
+  ) => ReadOne<Ct, E>;
   readonly list: <E extends Entity<string, Fields, ReadonlyArray<string>, string>>(
     entity: E,
     records: (context: {
@@ -156,21 +170,41 @@ export type ReadStart<Ct> = {
 };
 
 // The parts of a write contract.
-type WriteInputOf<Ct> = Ct extends Transaction<infer F, infer _A, infer _E, infer _R, infer _K, infer _P, infer _C, infer _I>
-  ? StructType<F>
-  : never;
+type WriteInputOf<Ct> =
+  Ct extends Transaction<
+    infer F,
+    infer _A,
+    infer _E,
+    infer _R,
+    infer _K,
+    infer _P,
+    infer _C,
+    infer _I
+  >
+    ? StructType<F>
+    : never;
 
-type WriteOutputOf<Ct> = Ct extends Transaction<infer _F, infer A, infer _E, infer _R, infer _K, infer _P, infer _C, infer _I>
-  ? A
-  : never;
+type WriteOutputOf<Ct> =
+  Ct extends Transaction<
+    infer _F,
+    infer A,
+    infer _E,
+    infer _R,
+    infer _K,
+    infer _P,
+    infer _C,
+    infer _I
+  >
+    ? A
+    : never;
 
 /**
  * What a write's `predicts` or `confirms` returns: one instruction, or a list.
  */
 export type Instructions<I> =
-  | AnyInstruction<string>
-  | (AnyInstruction<string> & { readonly "~input"?: (input: I) => void })
-  | ReadonlyArray<AnyInstruction<string> & { readonly "~input"?: (input: I) => void }>;
+  | AnyInstruction
+  | (AnyInstruction & { readonly "~input"?: (input: I) => void })
+  | ReadonlyArray<AnyInstruction & { readonly "~input"?: (input: I) => void }>;
 
 /**
  * A domain write: what its success answers with, what it predicts and what it confirms.
@@ -179,7 +213,9 @@ export type DomainWriteEntry<Ct> = Branded<"domainEntry"> & {
   readonly verb: "write";
   // A phantom type: the contract.
   readonly "~write"?: () => Ct;
-  readonly one: <E extends Entity<string, Fields, ReadonlyArray<string>, string>>(entity: E) => DomainWriteEntry<Ct>;
+  readonly one: <E extends Entity<string, Fields, ReadonlyArray<string>, string>>(
+    entity: E,
+  ) => DomainWriteEntry<Ct>;
   readonly list: <E extends Entity<string, Fields, ReadonlyArray<string>, string>>(
     entity: E,
     records: (context: {
@@ -198,13 +234,33 @@ export type DomainWriteEntry<Ct> = Branded<"domainEntry"> & {
   ) => DomainWriteEntry<Ct>;
 };
 
-type StreamItemOf<Ct> = Ct extends StreamContract<infer _I, infer A, infer _K, infer _E, infer _R, infer _D, infer _P, infer _H>
-  ? A
-  : never;
+type StreamItemOf<Ct> =
+  Ct extends StreamContract<
+    infer _I,
+    infer A,
+    infer _K,
+    infer _E,
+    infer _R,
+    infer _D,
+    infer _P,
+    infer _H
+  >
+    ? A
+    : never;
 
-type StreamInputOf<Ct> = Ct extends StreamContract<infer I, infer _A, infer _K, infer _E, infer _R, infer _D, infer _P, infer _H>
-  ? I
-  : never;
+type StreamInputOf<Ct> =
+  Ct extends StreamContract<
+    infer I,
+    infer _A,
+    infer _K,
+    infer _E,
+    infer _R,
+    infer _D,
+    infer _P,
+    infer _H
+  >
+    ? I
+    : never;
 
 /**
  * A domain listen: how a stream's items become record changes, and the answers it covers.
@@ -215,14 +271,16 @@ export type DomainListenEntry<Ct> = Branded<"domainEntry"> & {
   readonly "~listen"?: () => Ct;
   readonly as: (
     entities: ReadonlyArray<Entity<string, Fields, ReadonlyArray<string>, string>>,
-    change: (item: StreamItemOf<Ct>) => AnyInstruction<string> | ReadonlyArray<AnyInstruction<string>>,
+    change: (
+      item: StreamItemOf<Ct>,
+    ) => AnyInstruction | ReadonlyArray<AnyInstruction>,
   ) => DomainListenEntry<Ct>;
   readonly covers: (
     condition: (refs: {
       // oxlint-disable-next-line lint-bomb/no-explicit-any -- a listen may cover several entities; its condition reads any of their fields
       readonly record: { readonly [field: string]: FieldRef<string, any> };
       readonly input: InputRefs<StreamInputOf<Ct>>;
-    }) => WhereExpr<string>,
+    }) => WhereExpr,
   ) => DomainListenEntry<Ct>;
 };
 
@@ -238,7 +296,10 @@ export type AnyDomainEntry =
  * The read inputs a list read leaves uncovered: those its condition, order, pages and `ignoring`
  * never read.
  */
-export type Uncovered<X> = X extends { readonly "~uses"?: () => infer U; readonly "~read"?: () => readonly [string, string, infer Ct] }
+export type Uncovered<X> = X extends {
+  readonly "~uses"?: () => infer U;
+  readonly "~read"?: () => readonly [string, string, infer Ct];
+}
   ? Exclude<keyof InputOf<Ct> & string, U>
   : never;
 
@@ -260,7 +321,9 @@ type ContractOfEntry<X> = X extends { readonly "~read"?: () => readonly [string,
  * write is bound only when named, and a read or listen named or not.
  */
 export type DomainEndings<Es, Id extends string> = {
-  readonly [K in keyof Es]?: ContractOfEntry<Es[K]> extends { readonly outcomes: (endings: infer X, ...rest: infer _R) => unknown }
+  readonly [K in keyof Es]?: ContractOfEntry<Es[K]> extends {
+    readonly outcomes: (endings: infer X, ...rest: infer _R) => unknown;
+  }
     ? X extends infer Y
       ? Y & { readonly "~id"?: Id }
       : never
@@ -279,19 +342,64 @@ export type DomainReadBound = {
 /**
  * The bound operation of one domain entry.
  */
-export type BoundOfEntry<X> = X extends { readonly "~read"?: () => readonly [string, string, infer Ct] }
+export type BoundOfEntry<X> = X extends {
+  readonly "~read"?: () => readonly [string, string, infer Ct];
+}
   ? Ct extends Resource<infer F, infer A, infer E, infer R, infer K>
     ? Bound<"read", R, StructType<F>, KeyRecord<F, K>, string, never, Concurrency, A, E> &
         Placed<A> &
         DomainReadBound
     : never
   : X extends { readonly "~write"?: () => infer Ct }
-    ? Ct extends Transaction<infer F, infer _A, infer _E, infer R, infer K, infer P, infer C, infer Idem>
-      ? Bound<"write", R, StructType<F>, KeyRecord<F, K>, string, P, C, never, never, KeyedByOf<F, Idem>>
+    ? Ct extends Transaction<
+        infer F,
+        infer _A,
+        infer _E,
+        infer R,
+        infer K,
+        infer P,
+        infer C,
+        infer Idem
+      >
+      ? Bound<
+          "write",
+          R,
+          StructType<F>,
+          KeyRecord<F, K>,
+          string,
+          P,
+          C,
+          never,
+          never,
+          KeyedByOf<F, Idem>
+        >
       : never
     : X extends { readonly "~listen"?: () => infer Ct }
-      ? Ct extends StreamContract<infer I, infer A, infer K, infer E, infer R, "every", infer Pos, infer _H>
-        ? Bound<"stream", R, I, K, string, unknown, Concurrency, unknown, unknown, unknown, "every", Pos, false> & {
+      ? Ct extends StreamContract<
+          infer I,
+          infer A,
+          infer K,
+          infer E,
+          infer R,
+          "every",
+          infer Pos,
+          infer _H
+        >
+        ? Bound<
+            "stream",
+            R,
+            I,
+            K,
+            string,
+            unknown,
+            Concurrency,
+            unknown,
+            unknown,
+            unknown,
+            "every",
+            Pos,
+            false
+          > & {
             readonly "~stream"?: () => readonly [A, E, "every", Pos, false];
           }
         : never
@@ -301,11 +409,9 @@ export type BoundOfEntry<X> = X extends { readonly "~read"?: () => readonly [str
  * Each entry a domain binding holds: every read and listen, and each write its endings name.
  */
 export type BoundEntries<Es, X> = {
-  readonly [K in keyof Es as Es[K] extends { readonly verb: "write" }
-    ? K extends keyof X
-      ? K
-      : never
-    : K]: BoundOfEntry<Es[K]>;
+  readonly [
+    K in keyof Es as Es[K] extends { readonly verb: "write" } ? (K extends keyof X ? K : never) : K
+  ]: BoundOfEntry<Es[K]>;
 };
 
 /**
@@ -333,7 +439,9 @@ export type Domain<Id extends string, Es> = Branded<"domain"> & {
   readonly id: Id;
   readonly entries: Es;
 } & {
-  readonly [K in keyof Es]: Es[K] extends { readonly "~read"?: () => readonly [string, string, infer Ct] }
+  readonly [K in keyof Es]: Es[K] extends {
+    readonly "~read"?: () => readonly [string, string, infer Ct];
+  }
     ? {
         readonly get: (
           snapshot: EntitySnapshot,
@@ -344,7 +452,11 @@ export type Domain<Id extends string, Es> = Branded<"domain"> & {
 };
 
 // oxlint-disable-next-line lint-bomb/no-explicit-any -- an entry's record type is read through its entity, whatever the entity
-type EntityRecordOfEntry<X> = X extends ReadOne<any, infer E> | ReadList<any, infer E, any, any, any> ? StructType<EntityFields<E>> : Readonly<Record<string, unknown>>;
+type EntityRecordOfEntry<X> = X extends
+  | ReadOne<any, infer E>
+  | ReadList<any, infer E, any, any, any>
+  ? StructType<EntityFields<E>>
+  : Readonly<Record<string, unknown>>;
 
 export type { AnyResource, AnyStream, AnyTransaction };
 
@@ -366,17 +478,18 @@ export type OperationsEntry<Id extends string = string> =
  * A definition's operations with each bound domain's entries flattened to `<name>:<entry>`.
  */
 export type FlatOperations<O> = {
-  readonly [K in keyof O as O[K] extends DomainBinding<infer _B> | Branded<"domain"> ? never : K]: O[K];
+  readonly [
+    K in keyof O as O[K] extends DomainBinding<infer _B> | Branded<"domain"> ? never : K
+  ]: O[K];
 } & UnionToIntersection<
   {
     readonly [K in keyof O]: O[K] extends DomainBinding<infer B>
       ? { readonly [E in keyof B as `${K & string}:${E & string}`]: B[E] }
       : O[K] extends Branded<"domain"> & { readonly entries: infer Es }
         ? {
-            readonly [E in keyof BoundEntries<Es, Record<never, never>> as `${K & string}:${E & string}`]: BoundEntries<
-              Es,
-              Record<never, never>
-            >[E];
+            readonly [
+              E in keyof BoundEntries<Es, Record<never, never>> as `${K & string}:${E & string}`
+            ]: BoundEntries<Es, Record<never, never>>[E];
           }
         : Record<never, never>;
   }[keyof O]

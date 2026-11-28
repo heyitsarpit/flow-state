@@ -51,7 +51,11 @@ const compare = (op: "eq" | "gt" | "gte" | "lt" | "lte", a: Read, b: Read): Eval
   if (op === "eq") {
     if (Predicate.isDate(a) || Predicate.isDate(b)) return "Maybe";
 
-    if (Predicate.isNumber(a) && Predicate.isNumber(b) && !(Number.isFinite(a) && Number.isFinite(b)))
+    if (
+      Predicate.isNumber(a) &&
+      Predicate.isNumber(b) &&
+      !(Number.isFinite(a) && Number.isFinite(b))
+    )
       return "Maybe";
 
     return a === b ? "Yes" : "No";
@@ -61,7 +65,13 @@ const compare = (op: "eq" | "gt" | "gte" | "lt" | "lte", a: Read, b: Read): Eval
   const y = comparable(b);
 
   // Two Dates at the same millisecond may differ below it: the store cannot tell.
-  if (Predicate.isDate(a) && Predicate.isDate(b) && Option.isSome(x) && Option.isSome(y) && x.value === y.value)
+  if (
+    Predicate.isDate(a) &&
+    Predicate.isDate(b) &&
+    Option.isSome(x) &&
+    Option.isSome(y) &&
+    x.value === y.value
+  )
     return "Maybe";
 
   if (Option.isNone(x) || Option.isNone(y)) {

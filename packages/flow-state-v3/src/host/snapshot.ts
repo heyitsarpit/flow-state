@@ -333,11 +333,7 @@ export const snapshotIn = (
   return made;
 };
 
-const snapshotAt = (
-  world: World,
-  machines: Machines,
-  actor: ActorId,
-): Option.Option<Snapshot> => {
+const snapshotAt = (world: World, machines: Machines, actor: ActorId): Option.Option<Snapshot> => {
   const key = actorKey(actor);
   const compiled = machines.get(actor.machine);
   const live = world.incarnations.get(key);

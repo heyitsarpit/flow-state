@@ -60,7 +60,8 @@ export const makeLaneMembers = (
       Lookup: ({ input }) => {
         // A paged domain read looked up without its cursor asks its chain's next page: `more`.
         const paged = Option.flatMap(operation.domain, (entry) =>
-          DomainEntry.$is("Read")(entry) && Option.isSome(entry.read.pagedBy) &&
+          DomainEntry.$is("Read")(entry) &&
+          Option.isSome(entry.read.pagedBy) &&
           !Object.hasOwn(input, entry.read.pagedBy.value.field)
             ? Option.some(entry.read)
             : Option.none(),

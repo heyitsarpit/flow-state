@@ -282,5 +282,7 @@ export const entityDetail = (
 ) =>
   Object.entries(evidence)
     .filter(([k]) => k !== "_tag")
-    .map(([k, v]) => `${k}=${Option.isOption(v) ? String(Option.getOrElse(v, () => "")) : String(v)}`)
+    .map(
+      ([k, v]) => `${k}=${Option.isOption(v) ? String(Option.getOrElse(v, () => "")) : String(v)}`,
+    )
     .join(" ");

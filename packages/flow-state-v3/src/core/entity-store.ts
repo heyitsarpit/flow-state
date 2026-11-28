@@ -174,9 +174,7 @@ export const makeEntityStore = (
               stale: false,
             };
 
-          tx.act(
-            Act.ContestedField({ entity: meta.id, key: keyText, field: name }),
-          );
+          tx.act(Act.ContestedField({ entity: meta.id, key: keyText, field: name }));
 
           return {
             field: Option.some({ ...s, contested: Option.some(tx.mintPosition()) }),
@@ -184,6 +182,7 @@ export const makeEntityStore = (
             contested: true,
           };
         }
+
         case "Incomparable":
           return source.position < s.position
             ? { field: stored, stale: true }
@@ -202,6 +201,7 @@ export const makeEntityStore = (
       if (read === undefined || Option.isNone(entry.data)) continue;
 
       const output = entry.data.value.value;
+
       const records = Result.getOrElse(
         Result.try(() => read.records.run({ output, input: entry.key })),
         () => [],
@@ -256,7 +256,9 @@ export const makeEntityStore = (
         }
       }
 
-      const present = before !== undefined && EntityRecord.$is("Present")(before) ? before : undefined;
+      const present =
+        before !== undefined && EntityRecord.$is("Present")(before) ? before : undefined;
+
       const fields = new Map(present?.fields ?? []);
       let anyStale = false;
       let anyContest = false;
@@ -315,7 +317,9 @@ export const makeEntityStore = (
             fields,
             unconfirmed,
             foreignAt:
-              versionMoved && source.kind !== "write" ? tx.mintPosition() : (present?.foreignAt ?? -1),
+              versionMoved && source.kind !== "write"
+                ? tx.mintPosition()
+                : (present?.foreignAt ?? -1),
           }),
         ),
       );
@@ -324,7 +328,12 @@ export const makeEntityStore = (
 
       if (anyChange) {
         changed.push(ek);
-        deltas.push({ entity: meta.id, ek, before: valuesOf(before), after: valuesOf(state().records.get(ek)) });
+        deltas.push({
+          entity: meta.id,
+          ek,
+          before: valuesOf(before),
+          after: valuesOf(state().records.get(ek)),
+        });
       }
     }
 
@@ -382,7 +391,8 @@ export const makeEntityStore = (
       ),
     );
 
-    if (!source.repair) repairFor([{ entity: meta.id, ek, before: valuesOf(before), after: Option.none() }]);
+    if (!source.repair)
+      repairFor([{ entity: meta.id, ek, before: valuesOf(before), after: Option.none() }]);
   };
 
   /**
@@ -417,6 +427,7 @@ export const makeEntityStore = (
     const order = read.order.value;
     const sign = (a: Values, b: Values) => compareByOrder(order, read.entity.primaryKey, a, b);
     const named = (r: Values) => read.entity.primaryKey.map((k) => String(r[k])).join("/");
+
     const broken = records.slice(1).flatMap((r, i) => {
       const before = records[i];
 
@@ -426,7 +437,9 @@ export const makeEntityStore = (
     if (broken.length === 0) return;
 
     set({ ...state(), serverRanked: new Set(state().serverRanked).add(read.contract) });
-    tx.act(Act.HiddenOrder({ domain: read.domain, entry: read.entry, records: [...new Set(broken)] }));
+    tx.act(
+      Act.HiddenOrder({ domain: read.domain, entry: read.entry, records: [...new Set(broken)] }),
+    );
   };
 
   const readFailed = (read: DomainRead, input: Values, reason: string, asked: number) => {
@@ -440,7 +453,11 @@ export const makeEntityStore = (
           {
             onFailure: () => false,
             onSuccess: (key) => {
-              tombstone(read.entity, key, Option.none(), { position: asked, kind: "read", repair: false });
+              tombstone(read.entity, key, Option.none(), {
+                position: asked,
+                kind: "read",
+                repair: false,
+              });
               placed(
                 Option.toArray(
                   Option.map(read.entity.keyText.run(key), (text) =>
@@ -485,7 +502,9 @@ export const makeEntityStore = (
 
   // What a record reads as for a condition: its confirmed fields and key, or nothing when absent.
   const readerOf = (record: Option.Option<Values>) => (field: string) =>
-    Option.flatMap(record, (r) => (Object.hasOwn(r, field) ? Option.some(r[field]) : Option.none()));
+    Option.flatMap(record, (r) =>
+      Object.hasOwn(r, field) ? Option.some(r[field]) : Option.none(),
+    );
 
   const valuesOf = (record: EntityRecord | undefined) =>
     record === undefined || !EntityRecord.$is("Present")(record)
@@ -496,23 +515,53 @@ export const makeEntityStore = (
         });
 
   // Whether an answer is affected by a record's change, by its read's kind.
-  const affects = (read: DomainRead, input: Values, records: ReadonlyArray<Values>, delta: Delta) => {
+  const affects = (
+    read: DomainRead,
+    input: Values,
+    records: ReadonlyArray<Values>,
+    delta: Delta,
+  ) => {
     const ek = delta.ek;
+
     const holds = records.some((r) =>
       Option.exists(read.entity.keyText.run(r), (text) => entityKeyOf(read.entity.id, text) === ek),
     );
+
     const before = delta.before;
     const after = delta.after;
+
     const changed = (field: string) =>
-      !schemaEquivalent(Option.getOrUndefined(readerOf(before)(field)), Option.getOrUndefined(readerOf(after)(field)));
+      !schemaEquivalent(
+        Option.getOrUndefined(readerOf(before)(field)),
+        Option.getOrUndefined(readerOf(after)(field)),
+      );
+
     const judge = (r: Option.Option<Values>) =>
       Option.isNone(r)
         ? ("No" as const)
-        : Option.match(read.where, { onNone: () => "Maybe" as const, onSome: (w) => evalWhere(w, readerOf(r), input) });
+        : Option.match(read.where, {
+            onNone: () => "Maybe" as const,
+            onSome: (w) => evalWhere(w, readerOf(r), input),
+          });
+
     const was = Option.isNone(before) ? (holds ? "Yes" : "No") : judge(before);
     const now = judge(after);
-    const membership = was !== now || (was === "Maybe" && (Option.isNone(before) !== Option.isNone(after) || Option.match(read.where, { onNone: () => false, onSome: (w) => [...fieldsRead(w)].some(changed) })));
-    const fields = [...new Set([...Object.keys(Option.getOrElse(before, () => ({}))), ...Object.keys(Option.getOrElse(after, () => ({})))])];
+
+    const membership =
+      was !== now ||
+      (was === "Maybe" &&
+        (Option.isNone(before) !== Option.isNone(after) ||
+          Option.match(read.where, {
+            onNone: () => false,
+            onSome: (w) => [...fieldsRead(w)].some(changed),
+          })));
+
+    const fields = [
+      ...new Set([
+        ...Object.keys(Option.getOrElse(before, () => ({}))),
+        ...Object.keys(Option.getOrElse(after, () => ({}))),
+      ]),
+    ];
 
     const KINDS = {
       one: () => holds && Option.isNone(after),
@@ -522,7 +571,8 @@ export const makeEntityStore = (
         (now === "Yes" && Option.exists(read.order, (o) => o.terms.some((t) => changed(t.field)))),
       serverRankedList: () =>
         membership ||
-        ((now === "Yes" || holds) && fields.some((f) => !read.unaffectedBy.includes(f) && changed(f))),
+        ((now === "Yes" || holds) &&
+          fields.some((f) => !read.unaffectedBy.includes(f) && changed(f))),
       derived: () => membership || read.derivedFrom.some(changed),
     } as const satisfies Record<DomainRead["kind"], () => boolean>;
 
@@ -545,7 +595,8 @@ export const makeEntityStore = (
   const firstPageOf = (read: DomainRead, key: EntryKey, input: Values) =>
     Option.match(read.pagedBy, {
       onNone: () => key,
-      onSome: ({ field }) => Option.getOrElse(entryOf(read, { ...input, [field]: null }), () => key),
+      onSome: ({ field }) =>
+        Option.getOrElse(entryOf(read, { ...input, [field]: null }), () => key),
     });
 
   // A base change's repairs: each placed answer it affects is repaired, at most `repairSlots` at
@@ -562,6 +613,7 @@ export const makeEntityStore = (
       if (read === undefined || !placed || Option.isNone(entry.data)) continue;
 
       const output = entry.data.value.value;
+
       const records = Result.getOrElse(
         Result.try(() => read.records.run({ output, input: entry.key })),
         () => [],
@@ -583,7 +635,10 @@ export const makeEntityStore = (
 
     if (running !== undefined) {
       if (running.pages > 1)
-        set({ ...state(), repairing: new Map(state().repairing).set(key, { ...running, restart: true }) });
+        set({
+          ...state(),
+          repairing: new Map(state().repairing).set(key, { ...running, restart: true }),
+        });
       else invalidate(key);
 
       return;
@@ -598,6 +653,7 @@ export const makeEntityStore = (
 
     const entry = tx.world().entries.get(key);
     const read = entry === undefined ? undefined : registry().reads.get(entry.contract);
+
     const pages =
       entry === undefined || read === undefined
         ? 1
@@ -605,7 +661,12 @@ export const makeEntityStore = (
 
     set({
       ...state(),
-      repairing: new Map(state().repairing).set(key, { asking: key, page: 1, pages, restart: false }),
+      repairing: new Map(state().repairing).set(key, {
+        asking: key,
+        page: 1,
+        pages,
+        restart: false,
+      }),
     });
     invalidate(key);
   };
@@ -614,29 +675,39 @@ export const makeEntityStore = (
   const restartRun = (first: string, run: RepairRun) => {
     set({
       ...state(),
-      repairing: new Map(state().repairing).set(first, { ...run, asking: first, page: 1, restart: false }),
+      repairing: new Map(state().repairing).set(first, {
+        ...run,
+        asking: first,
+        page: 1,
+        restart: false,
+      }),
     });
-    invalidate(first as EntryKey);
+    invalidate(first);
   };
 
   // A page after the first is asked by the store, placed or not: the chain it belongs to is held.
   const askPage = (read: DomainRead, key: EntryKey) =>
-    Option.map(Option.filter(Option.fromUndefinedOr(tx.world().entries.get(key)), () => !disposing()), (entry) =>
-      Option.map(Option.fromUndefinedOr(registry().readOps.get(read.contract)), ({ machine, operation }) => {
-        const call = tx.mint("call");
+    Option.map(
+      Option.filter(Option.fromUndefinedOr(tx.world().entries.get(key)), () => !disposing()),
+      (entry) =>
+        Option.map(
+          Option.fromUndefinedOr(registry().readOps.get(read.contract)),
+          ({ machine, operation }) => {
+            const call = tx.mint("call");
 
-        tx.command(Command.Lookup({ call, machine, operation, input: entry.key }));
-        putCall(
-          call,
-          Option.some({
-            contract: read.contract,
-            input: entry.key,
-            records: [],
-            asked: tx.mintPosition(),
-            page: Option.some(key),
-          }),
-        );
-      }),
+            tx.command(Command.Lookup({ call, machine, operation, input: entry.key }));
+            putCall(
+              call,
+              Option.some({
+                contract: read.contract,
+                input: entry.key,
+                records: [],
+                asked: tx.mintPosition(),
+                page: Option.some(key),
+              }),
+            );
+          },
+        ),
     );
 
   // The repair whose page an entry is: its first page's key and its run.
@@ -649,11 +720,22 @@ export const makeEntityStore = (
    * which leaves the previous chain stale.
    */
   // FLOW_STATE_ALLOW_UNKNOWN: a page's output is the contract's own.
-  const repaired = (first: string, run: RepairRun, read: DomainRead, input: Values, output: Option.Option<unknown>) => {
+  const repaired = (
+    first: string,
+    run: RepairRun,
+    read: DomainRead,
+    input: Values,
+    output: Option.Option<unknown>,
+  ) => {
     const next = Option.flatMap(output, (out) =>
       Option.flatMap(read.pagedBy, ({ field, next: cursorOf }) =>
         Option.flatMap(
-          Option.fromNullishOr(Result.getOrElse(Result.try(() => cursorOf.run({ output: out, input })), () => null)),
+          Option.fromNullishOr(
+            Result.getOrElse(
+              Result.try(() => cursorOf.run({ output: out, input })),
+              () => null,
+            ),
+          ),
           (cursor) => entryOf(read, { ...input, [field]: cursor }),
         ),
       ),
@@ -668,7 +750,11 @@ export const makeEntityStore = (
     if (Option.isSome(next) && run.page < run.pages && tx.world().entries.has(next.value)) {
       set({
         ...state(),
-        repairing: new Map(state().repairing).set(first, { ...run, asking: next.value, page: run.page + 1 }),
+        repairing: new Map(state().repairing).set(first, {
+          ...run,
+          asking: next.value,
+          page: run.page + 1,
+        }),
       });
       askPage(read, next.value);
 
@@ -682,7 +768,7 @@ export const makeEntityStore = (
 
     set({ ...state(), repairing, repairWaiting: rest });
 
-    if (waiting !== undefined) startRepair(waiting as EntryKey);
+    if (waiting !== undefined) startRepair(waiting);
   };
 
   // ── claims and record queues.
@@ -694,9 +780,7 @@ export const makeEntityStore = (
     if (record === undefined || !EntityRecord.$is("Present")(record)) return Option.none();
 
     return Option.flatMap(meta.version, (v) =>
-      Option.flatMap(Option.fromUndefinedOr(record.fields.get(v)), (f) =>
-        Option.some(f.value),
-      ),
+      Option.flatMap(Option.fromUndefinedOr(record.fields.get(v)), (f) => Option.some(f.value)),
     );
   };
 
@@ -705,7 +789,12 @@ export const makeEntityStore = (
    * the version it is predicted over. A prediction that throws claims nothing and is reported; the
    * write is still sent.
    */
-  const claimsFor = (actor: ActorId, operation: string, input: Values, attempt: Option.Option<AttemptId>) => {
+  const claimsFor = (
+    actor: ActorId,
+    operation: string,
+    input: Values,
+    attempt: Option.Option<AttemptId>,
+  ) => {
     const op = tx.machines.get(actor.machine)?.operations.get(operation);
     const write = op === undefined ? Option.none<DomainWrite>() : domainWriteOf(op);
 
@@ -716,10 +805,10 @@ export const makeEntityStore = (
     if (Result.isFailure(predicted)) {
       tx.act(
         Act.PredictionFault({
-            operation,
-            attempt: Option.getOrElse(attempt, () => ""),
-            field: Option.none(),
-          }),
+          operation,
+          attempt: Option.getOrElse(attempt, () => ""),
+          field: Option.none(),
+        }),
       );
 
       return [];
@@ -753,9 +842,7 @@ export const makeEntityStore = (
       }
     }
 
-    return [...byKey.entries()]
-      .toSorted(([a], [b]) => byCodeUnits(a, b))
-      .map(([, claim]) => claim);
+    return [...byKey.entries()].toSorted(([a], [b]) => byCodeUnits(a, b)).map(([, claim]) => claim);
   };
 
   // The fields of a patch whose prediction faults over the record now: one that throws (a write to
@@ -930,7 +1017,13 @@ export const makeEntityStore = (
   const marksOf = (ek: EntityKey) => state().marks.get(ek) ?? [];
 
   // An unknown kept its head: a Held mark per record it claims, its prediction still shown.
-  const held = (lane: LaneId, actor: ActorId, operation: string, head: Head, predicting: boolean) => {
+  const held = (
+    lane: LaneId,
+    actor: ActorId,
+    operation: string,
+    head: Head,
+    predicting: boolean,
+  ) => {
     const op = tx.machines.get(actor.machine)?.operations.get(operation);
     const write = op === undefined ? Option.none<DomainWrite>() : domainWriteOf(op);
 
@@ -956,7 +1049,8 @@ export const makeEntityStore = (
       ]);
 
       // While its forced repair runs, the unknown holds the record's queue: the wait is named.
-      if (predicting) tx.act(Act.RecordHeld({ entity: claim.entity, key: claim.keyText, attempt: head.id }));
+      if (predicting)
+        tx.act(Act.RecordHeld({ entity: claim.entity, key: claim.keyText, attempt: head.id }));
     }
   };
 
@@ -965,10 +1059,12 @@ export const makeEntityStore = (
   const giveUp = (head: Head) => {
     for (const claim of head.claims) {
       const ek = entityKeyOf(claim.entity, claim.keyText);
+
       const asking = Option.exists(
         Option.fromUndefinedOr(state().forced.get(ek)),
         ForcedRepair.$is("Asking"),
       );
+
       const marked = marksOf(ek).some(
         (m) => EntityMark.$is("Held")(m) && m.attempt === head.id && Option.isNone(m.givenUpAt),
       );
@@ -991,18 +1087,27 @@ export const makeEntityStore = (
   // later success of its contract on the same record.
   const prove = (ek: EntityKey, success: Option.Option<string>) => {
     const record = state().records.get(ek);
+
     const version = Option.flatMap(
       Option.flatMap(Option.fromUndefinedOr(record), (r) => metaOf(r.entity)),
       (meta) => baseVersionOf(meta, ek),
     );
+
     const proved = (m: EntityMark) =>
       EntityMark.$is("Quiet")(m) &&
       m.guarded &&
       (Option.contains(success, m.contract) ||
         (Option.isSome(m.basedOn) &&
-          Option.exists(version, (v) => compareEntityVersion(v, m.basedOn.pipe(Option.getOrUndefined)) === "Greater")));
+          Option.exists(
+            version,
+            (v) => compareEntityVersion(v, m.basedOn.pipe(Option.getOrUndefined)) === "Greater",
+          )));
 
-    if (marksOf(ek).some(proved)) putMarks(ek, marksOf(ek).filter((m) => !proved(m)));
+    if (marksOf(ek).some(proved))
+      putMarks(
+        ek,
+        marksOf(ek).filter((m) => !proved(m)),
+      );
   };
 
   // Its own Attempt's success ends a held mark.
@@ -1074,15 +1179,24 @@ export const makeEntityStore = (
     if (disposing() || [...state().calls.values()].some((c) => c.records.includes(ek))) return;
 
     Option.map(carrierOf(ek), ({ contract, input }) =>
-      Option.map(Option.fromUndefinedOr(registry().readOps.get(contract)), ({ machine, operation }) => {
-        const call = tx.mint("call");
+      Option.map(
+        Option.fromUndefinedOr(registry().readOps.get(contract)),
+        ({ machine, operation }) => {
+          const call = tx.mint("call");
 
-        tx.command(Command.Lookup({ call, machine, operation, input }));
-        putCall(
-          call,
-          Option.some({ contract, input, records: [ek], asked: tx.mintPosition(), page: Option.none() }),
-        );
-      }),
+          tx.command(Command.Lookup({ call, machine, operation, input }));
+          putCall(
+            call,
+            Option.some({
+              contract,
+              input,
+              records: [ek],
+              asked: tx.mintPosition(),
+              page: Option.none(),
+            }),
+          );
+        },
+      ),
     );
   };
 
@@ -1097,13 +1211,17 @@ export const makeEntityStore = (
     if (out === undefined || out.length === 0) return true;
 
     const view = recordView(tx.world(), tx.machines, meta.id, record, Option.none());
+
     const claimed = new Set(
       [...tx.world().lanes.values()].flatMap((lane) =>
         out.includes(lane.head.id)
-          ? lane.head.claims.flatMap((c) => (entityKeyOf(c.entity, c.keyText) === ek ? c.fields : []))
+          ? lane.head.claims.flatMap((c) =>
+              entityKeyOf(c.entity, c.keyText) === ek ? c.fields : [],
+            )
           : [],
       ),
     );
+
     const echo =
       view !== undefined &&
       !Predicate.hasProperty(view, "_tag") &&
@@ -1128,7 +1246,9 @@ export const makeEntityStore = (
       if (read.entity.id !== record.entity || Option.isNone(read.byKey)) continue;
 
       const at = registry().readOps.get(read.contract);
-      const op = at === undefined ? undefined : tx.machines.get(at.machine)?.operations.get(at.operation);
+
+      const op =
+        at === undefined ? undefined : tx.machines.get(at.machine)?.operations.get(at.operation);
 
       if (op !== undefined && op.inputFields.every((f) => read.entity.primaryKey.includes(f)))
         return Option.some({
@@ -1150,17 +1270,23 @@ export const makeEntityStore = (
     disposing()
       ? undefined
       : Option.match(carrierOf(ek), {
-      onNone: () => settleForced(ek, true),
-      onSome: ({ contract, input }) =>
-        Option.map(Option.fromUndefinedOr(registry().readOps.get(contract)), ({ machine, operation }) => {
-          const call = tx.mint("call");
-          const asked = tx.mintPosition();
+          onNone: () => settleForced(ek, true),
+          onSome: ({ contract, input }) =>
+            Option.map(
+              Option.fromUndefinedOr(registry().readOps.get(contract)),
+              ({ machine, operation }) => {
+                const call = tx.mint("call");
+                const asked = tx.mintPosition();
 
-          tx.command(Command.Lookup({ call, machine, operation, input }));
-          putCall(call, Option.some({ contract, input, records: [ek], asked, page: Option.none() }));
-          putForced(ek, Option.some(ForcedRepair.Asking({ asks, askedAt: asked })));
-        }),
-    });
+                tx.command(Command.Lookup({ call, machine, operation, input }));
+                putCall(
+                  call,
+                  Option.some({ contract, input, records: [ek], asked, page: Option.none() }),
+                );
+                putForced(ek, Option.some(ForcedRepair.Asking({ asks, askedAt: asked })));
+              },
+            ),
+        });
 
   /**
    * A record's forced repair asked (`ForcedRepairTable`): one prioritized lookup; news joins a
@@ -1183,13 +1309,16 @@ export const makeEntityStore = (
     unkeep(ek);
 
     const marks = marksOf(ek);
+
     const touched = new Set(
       marks.flatMap((m) => (EntityMark.$is("Held")(m) && m.predicting ? m.fields : [])),
     );
 
     putMarks(
       ek,
-      marks.map((m) => (EntityMark.$is("Held")(m) && m.predicting ? { ...m, predicting: false } : m)),
+      marks.map((m) =>
+        EntityMark.$is("Held")(m) && m.predicting ? { ...m, predicting: false } : m,
+      ),
     );
 
     // The forced repair that ran at a give-up quiets the given-up mark, as a read asked after it.
@@ -1214,7 +1343,12 @@ export const makeEntityStore = (
     const front = (state().queues.get(ek) ?? [])[0];
     const head = front === undefined ? undefined : tx.world().lanes.get(front.lane)?.head;
 
-    if (front !== undefined && head !== undefined && head.id === front.attempt && Phase.$is("Held")(head.phase)) {
+    if (
+      front !== undefined &&
+      head !== undefined &&
+      head.id === front.attempt &&
+      Phase.$is("Held")(head.phase)
+    ) {
       const queues = new Map(state().queues);
       const rest = (queues.get(ek) ?? []).slice(1);
 
@@ -1232,16 +1366,15 @@ export const makeEntityStore = (
     for (const ek of eks) {
       const forced = state().forced.get(ek);
 
-      if (
-        forced !== undefined &&
-        (ForcedRepair.$is("Overdue")(forced) || asked >= forced.askedAt)
-      )
+      if (forced !== undefined && (ForcedRepair.$is("Overdue")(forced) || asked >= forced.askedAt))
         settleForced(
           ek,
           false,
           // Its own ask quiets every mark given up while it ran; another read only those given
           // up before it was asked.
-          ForcedRepair.$is("Asking")(forced) && forced.askedAt === asked ? Number.POSITIVE_INFINITY : asked,
+          ForcedRepair.$is("Asking")(forced) && forced.askedAt === asked
+            ? Number.POSITIVE_INFINITY
+            : asked,
         );
 
       quiet(ek, asked);
@@ -1286,7 +1419,7 @@ export const makeEntityStore = (
     if (read === undefined) return true;
 
     if (Option.isSome(asked.page)) {
-      pageSettled(asked.page.value as EntryKey, read, asked, result);
+      pageSettled(asked.page.value, read, asked, result);
 
       return true;
     }
@@ -1303,7 +1436,8 @@ export const makeEntityStore = (
         for (const ek of asked.records) {
           const forced = state().forced.get(ek);
 
-          if (forced !== undefined && ForcedRepair.$is("Asking")(forced)) askForced(ek, forced.asks);
+          if (forced !== undefined && ForcedRepair.$is("Asking")(forced))
+            askForced(ek, forced.asks);
         }
       },
     });
@@ -1430,7 +1564,9 @@ export const makeEntityStore = (
 
       // A sent head displaced to settle keeps its entries until its ending lands.
       const settling = [...tx.world().displaced.values()].some(
-        (d) => d.head.id === head.id && (Phase.$is("OnWire")(d.head.phase) || Phase.$is("Cancelling")(d.head.phase)),
+        (d) =>
+          d.head.id === head.id &&
+          (Phase.$is("OnWire")(d.head.phase) || Phase.$is("Cancelling")(d.head.phase)),
       );
 
       if (!settling) freed.push(...leave(head.id));
@@ -1453,7 +1589,8 @@ export const makeEntityStore = (
           if (Phase.$is("Held")(head.phase)) {
             held(lane, actor, operation, head, true);
 
-            for (const claim of head.claims) requestForced(entityKeyOf(claim.entity, claim.keyText));
+            for (const claim of head.claims)
+              requestForced(entityKeyOf(claim.entity, claim.keyText));
           }
         },
       );
@@ -1475,10 +1612,7 @@ export const makeEntityStore = (
 
     // A guarded write sent over a base a read or frame had already moved, which the server took
     // anyway, contradicts its guard: reported once.
-    if (
-      write.value.guarded &&
-      head.claims.some((c) => c.staleBase && Option.isSome(c.basedOn))
-    )
+    if (write.value.guarded && head.claims.some((c) => c.staleBase && Option.isSome(c.basedOn)))
       tx.act(Act.GuardContradicted({ operation, attempt: head.id }));
 
     const source: Source = {
@@ -1486,6 +1620,7 @@ export const makeEntityStore = (
       kind: "write",
       repair: false,
     };
+
     const seq = Option.getOrElse(head.started, () => tx.world().counter);
     const carried = new Map<EntityKey, ReadonlySet<string>>();
 
@@ -1529,7 +1664,8 @@ export const makeEntityStore = (
       for (const name of claim.fields) {
         const field = fields.get(name);
 
-        if (has.has(name) && field !== undefined) fields.set(name, { ...field, settled: Math.max(field.settled, seq + 1) });
+        if (has.has(name) && field !== undefined)
+          fields.set(name, { ...field, settled: Math.max(field.settled, seq + 1) });
         else if (!has.has(name)) unconfirmed.set(name, tx.world().counter);
       }
 
@@ -1575,7 +1711,13 @@ export const makeEntityStore = (
       persistence.saveEntry(key, Option.none());
 
       if (reported)
-        tx.act(Act.Reported({ code: "EntityDiscarded", record: Option.some(key), reason: "no field read" }));
+        tx.act(
+          Act.Reported({
+            code: "EntityDiscarded",
+            record: Option.some(key),
+            reason: "no field read",
+          }),
+        );
     };
 
     const put = (ek: EntityKey, record: EntityRecord) =>
@@ -1629,7 +1771,9 @@ export const makeEntityStore = (
       const dropped: Array<string> = [];
 
       for (const [name, field] of Object.entries(body.fields)) {
-        const value = meta.valueFields.includes(name) ? decodeField(meta, name, field.value) : Option.none();
+        const value = meta.valueFields.includes(name)
+          ? decodeField(meta, name, field.value)
+          : Option.none();
 
         if (Option.isNone(value)) {
           dropped.push(name);
@@ -1641,11 +1785,23 @@ export const makeEntityStore = (
           Option.flatMap(meta.version, (v) => decodeField(meta, v, ver)),
         );
 
-        fields.set(name, { value: value.value, version, position: 0, settled: -1, contested: Option.none() });
+        fields.set(name, {
+          value: value.value,
+          version,
+          position: 0,
+          settled: -1,
+          contested: Option.none(),
+        });
       }
 
       if (dropped.length > 0)
-        tx.act(Act.Reported({ code: "FieldDropped", record: Option.some(key), reason: `dropped ${dropped.join(", ")}` }));
+        tx.act(
+          Act.Reported({
+            code: "FieldDropped",
+            record: Option.some(key),
+            reason: `dropped ${dropped.join(", ")}`,
+          }),
+        );
 
       if (fields.size === 0 && meta.valueFields.length > 0) {
         discard(key, true);
@@ -1837,7 +1993,10 @@ export const makeEntityStore = (
    * queues. Returns whether the call was one.
    */
   // FLOW_STATE_ALLOW_UNKNOWN: a call's value is the contract's own.
-  const forgottenAnswered = (call: CallId, ending: { readonly channel: string; readonly value: unknown }) => {
+  const forgottenAnswered = (
+    call: CallId,
+    ending: { readonly channel: string; readonly value: unknown },
+  ) => {
     const sent = state().settling.get(call);
 
     if (sent === undefined) return false;
@@ -1848,7 +2007,14 @@ export const makeEntityStore = (
 
     const { id, lane } = sent;
 
-    laneMoved(id, lane.actor, lane.operation, Option.some(lane.head), Option.none(), Option.some(ending));
+    laneMoved(
+      id,
+      lane.actor,
+      lane.operation,
+      Option.some(lane.head),
+      Option.none(),
+      Option.some(ending),
+    );
 
     return true;
   };
@@ -1860,10 +2026,16 @@ export const makeEntityStore = (
     const held = new Set<EntityKey>();
     const s = state();
 
-    for (const key of [...s.queues.keys(), ...s.marks.keys(), ...s.forced.keys(), ...s.unechoed.keys()])
+    for (const key of [
+      ...s.queues.keys(),
+      ...s.marks.keys(),
+      ...s.forced.keys(),
+      ...s.unechoed.keys(),
+    ])
       held.add(key);
 
-    for (const kept of s.kept) for (const c of kept.claims) held.add(entityKeyOf(c.entity, c.keyText));
+    for (const kept of s.kept)
+      for (const c of kept.claims) held.add(entityKeyOf(c.entity, c.keyText));
 
     for (const lane of tx.world().lanes.values())
       for (const c of lane.head.claims) held.add(entityKeyOf(c.entity, c.keyText));
@@ -1887,7 +2059,11 @@ export const makeEntityStore = (
   const stepEnds = (before: World) => {
     const world = tx.world();
 
-    if (world.entityStore === before.entityStore && world.entries === before.entries && world.lanes === before.lanes)
+    if (
+      world.entityStore === before.entityStore &&
+      world.entries === before.entries &&
+      world.lanes === before.lanes
+    )
       return;
 
     const held = heldRecords();
@@ -1909,7 +2085,10 @@ export const makeEntityStore = (
         tx.clearAlarm(Alarm.CollectEntity({ record: ek }));
       }
 
-    if (unheld.size !== state().unheld.size || [...unheld].some(([k, v]) => state().unheld.get(k) !== v))
+    if (
+      unheld.size !== state().unheld.size ||
+      [...unheld].some(([k, v]) => state().unheld.get(k) !== v)
+    )
       set({ ...state(), unheld });
   };
 

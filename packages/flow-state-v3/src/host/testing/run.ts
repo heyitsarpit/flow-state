@@ -2086,8 +2086,7 @@ export const startRun = <Names extends string>(
           ),
         ),
       alarms: [...world.alarms.keys()],
-      entity: (target, key) =>
-        recordView(world, machines, target.id, key, Option.none()) as never,
+      entity: (target, key) => recordView(world, machines, target.id, key, Option.none()) as never,
       read,
     };
   };

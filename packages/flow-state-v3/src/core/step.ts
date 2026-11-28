@@ -71,6 +71,7 @@ export const step = (machines: Machines, world0: World, input: Input, env: Env) 
   }
 
   const ledger = makeLedger(tx, persistence);
+
   const store = makeEntityStore(
     tx,
     persistence,
@@ -78,6 +79,7 @@ export const step = (machines: Machines, world0: World, input: Input, env: Env) 
     (entry) => entries.invalidateEntry(entry),
     (entry, value) => entries.writePage(entry, value),
   );
+
   const entries = makeEntries(tx, ledger, persistence, store);
 
   const releases = makeReleases(

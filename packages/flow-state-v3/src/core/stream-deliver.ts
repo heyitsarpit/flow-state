@@ -562,5 +562,9 @@ export type StreamDelivery = ReturnType<typeof makeStreamDelivery>;
 export type ListenSink = {
   // FLOW_STATE_ALLOW_UNKNOWN: a stream item is the contract's own, mapped by the listen.
   readonly frame: (listen: DomainListen, input: Values, item: unknown) => void;
-  readonly gap: (listen: DomainListen, input: Values, kind: "Unproven" | "Lost" | "Reset" | "End" | "Release") => void;
+  readonly gap: (
+    listen: DomainListen,
+    input: Values,
+    kind: "Unproven" | "Lost" | "Reset" | "End" | "Release",
+  ) => void;
 };

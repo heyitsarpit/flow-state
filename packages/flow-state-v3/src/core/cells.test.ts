@@ -17,7 +17,7 @@ const head = (phase: Phase, sent = false) => ({
   phase,
   progress: Option.none(),
   started: Option.none(),
-    claims: [],
+  claims: [],
 });
 
 const phases = {

@@ -220,7 +220,10 @@ export const makeMoves = (
           retryCount: head.retryCount,
           mayHaveApplied: sentBefore(head),
         },
-        basedOn: head.claims.length === 1 ? Option.flatMap(Option.fromUndefinedOr(head.claims[0]), (c) => c.basedOn) : Option.none(),
+        basedOn:
+          head.claims.length === 1
+            ? Option.flatMap(Option.fromUndefinedOr(head.claims[0]), (c) => c.basedOn)
+            : Option.none(),
       }),
     );
   };
@@ -232,7 +235,8 @@ export const makeMoves = (
     // every record queue it joined; once first, its claims are rebased over the records now.
     if (waiting.head.claims.length > 0 && !store.first(waiting.head)) {
       // A retry behind another holder waits as it is, sent when first, never rebased.
-      if (!resend) setLane(at.id, { ...waiting, head: { ...waiting.head, phase: Phase.WaitRecord() } });
+      if (!resend)
+        setLane(at.id, { ...waiting, head: { ...waiting.head, phase: Phase.WaitRecord() } });
 
       return;
     }
@@ -241,6 +245,7 @@ export const makeMoves = (
       !resend && Phase.$is("WaitRecord")(waiting.head.phase)
         ? { ...waiting, head: store.rebased(waiting.head) }
         : waiting;
+
     const sendCount = lane.head.retryCount + (resend ? 1 : 0);
 
     // A head not yet sent whose Runtime lost the store, such as one promoted after the loss, is
@@ -280,7 +285,12 @@ export const makeMoves = (
 
   // A new head; a domain write's head claims the records its prediction names.
   // RETURN_TYPE: a new head of the World's Head contract.
-  const headFor = (at: At, input: Values, owner: OwnedBy, seq: Option.Option<number> = Option.none()): Head => {
+  const headFor = (
+    at: At,
+    input: Values,
+    owner: OwnedBy,
+    seq: Option.Option<number> = Option.none(),
+  ): Head => {
     const id = tx.mintAttempt();
     const started = Option.getOrElse(seq, () => tx.mintPosition());
 
@@ -313,7 +323,11 @@ export const makeMoves = (
       return;
     }
 
-    setLane(at.id, { ...lane, head: headFor(at, next.input, next.owner, Option.some(next.seq)), queue: rest });
+    setLane(at.id, {
+      ...lane,
+      head: headFor(at, next.input, next.owner, Option.some(next.seq)),
+      queue: rest,
+    });
   };
 
   // The call or ticket a displaced head waits on: its interrupted call, or its storage ticket.

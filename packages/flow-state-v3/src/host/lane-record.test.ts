@@ -61,7 +61,7 @@ const restoredFrom = (
       phase: Phase.OnWire({ call: Brand.nominal<CallId>()("call-1") }),
       progress: Option.none(),
       started: Option.none(),
-    claims: [],
+      claims: [],
     },
     queue: Array.from({ length: queued }, () => ({ input, owner: OwnedBy.Root(), seq: 0 })),
   };

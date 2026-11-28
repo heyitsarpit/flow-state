@@ -99,7 +99,11 @@ export const EntityRecord = Data.taggedEnum<EntityRecord>();
 /**
  * A write's place in a record's queue: its lane and Attempt, and its mint position.
  */
-export type QueueEntry = { readonly lane: LaneId; readonly attempt: AttemptId; readonly seq: number };
+export type QueueEntry = {
+  readonly lane: LaneId;
+  readonly attempt: AttemptId;
+  readonly seq: number;
+};
 
 /**
  * A record's uncertainty about one write: held while its unknown is kept, given up once released
@@ -280,7 +284,10 @@ export const ENTITY_FORMAT = 9;
 /**
  * A saved entity record's envelope: the one Shape its writer encodes and the boot decodes.
  */
-export const EntityEnvelope = Schema.Struct({ body: SavedEntity, format: Schema.Literal(ENTITY_FORMAT) });
+export const EntityEnvelope = Schema.Struct({
+  body: SavedEntity,
+  format: Schema.Literal(ENTITY_FORMAT),
+});
 
 // FLOW_STATE_ALLOW_UNKNOWN: a field value or version, encoded by its field's JSON codec.
 const encodeField = (meta: EntityMeta, field: string, value: unknown) =>

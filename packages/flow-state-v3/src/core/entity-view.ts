@@ -197,6 +197,7 @@ export const claimsOn = (
     const claim = Option.fromUndefinedOr(
       kept.claims.find((c) => entityKeyOf(c.entity, c.keyText) === ek),
     );
+
     const op = machines.get(kept.machine)?.operations.get(kept.operation);
     const write = op === undefined ? Option.none<DomainWrite>() : domainWriteOf(op);
 
@@ -320,9 +321,8 @@ export const recordView = (
   const present = record;
   const keyValues = present?.key ?? Object.fromEntries(meta.primaryKey.map((k) => [k, key[k]]));
   const fields = present?.fields ?? new Map<string, ConfirmedField>();
-  const values: Record<string, unknown> = {
-    ...Object.fromEntries(meta.primaryKey.map((k) => [k, keyValues[k]])),
-  };
+
+  const values: Record<string, unknown> = Object.fromEntries(meta.primaryKey.map((k) => [k, keyValues[k]]));
 
   for (const [name, field] of fields) values[name] = field.value;
 
@@ -339,7 +339,10 @@ export const recordView = (
     }
 
     for (const instruction of claim.instructions) {
-      if (!Instruction.$is("Patch")(instruction) || !instructionKeys(meta, instruction).includes(ek))
+      if (
+        !Instruction.$is("Patch")(instruction) ||
+        !instructionKeys(meta, instruction).includes(ek)
+      )
         continue;
 
       for (const [name, patch] of instruction.fields) {
@@ -356,16 +359,15 @@ export const recordView = (
         }
 
         const beneath = freeze({ ...values });
+
         const next = FieldPatch.$match(patch, {
           Value: ({ value }) => Result.succeed(value),
           Compute: ({ compute }) => Result.try(() => compute(beneath, freeze(claim.input))),
         });
+
         const schema = meta.schemas[name];
 
-        if (
-          Result.isSuccess(next) &&
-          (schema === undefined || Schema.is(schema)(next.success))
-        ) {
+        if (Result.isSuccess(next) && (schema === undefined || Schema.is(schema)(next.success))) {
           values[name] = next.success;
           predicted.add(name);
           uncomputed.delete(name);
@@ -435,6 +437,7 @@ export const compareByOrder = (
   for (const { field, direction } of order.terms) {
     const x = a[field];
     const y = b[field];
+
     const by =
       x instanceof Date && y instanceof Date
         ? x.getTime() - y.getTime()
@@ -472,7 +475,11 @@ export const pagesOf = (
     onSome: ({ field, next }) => {
       let at: Values = { ...input, [field]: input[field] ?? null };
 
-      for (let page = landedAt(world, machines, read, at); Option.isSome(page); page = landedAt(world, machines, read, at)) {
+      for (
+        let page = landedAt(world, machines, read, at);
+        Option.isSome(page);
+        page = landedAt(world, machines, read, at)
+      ) {
         pages.push({ input: at, output: page.value });
 
         const cursor = Result.getOrElse(
@@ -552,7 +559,9 @@ export const answerView = (
       onNone: () => views,
       onSome: (order) =>
         views.toSorted((a, b) =>
-          a[0] === undefined || b[0] === undefined ? 0 : compareByOrder(order, read.entity.primaryKey, a[0], b[0]),
+          a[0] === undefined || b[0] === undefined
+            ? 0
+            : compareByOrder(order, read.entity.primaryKey, a[0], b[0]),
         ),
     }),
     stale: false,

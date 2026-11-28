@@ -72,28 +72,33 @@ const endingFindings = (
     isMade("ignore")(e) && Option.isSome(internalsOf<BoundInternals>("bound", bound).domain)
       ? []
       : Option.match(endingOf(e), {
-      onNone: () => [invalid(["operations", name, ...place], "WrongKind", { about: "ending" })],
-      onSome: ({ event, from }) => {
-        if (Option.isSome(from)) {
-          const checked = checkCallbackArg(from.value, ["operations", name, ...place], "ending");
+          onNone: () => [invalid(["operations", name, ...place], "WrongKind", { about: "ending" })],
+          onSome: ({ event, from }) => {
+            if (Option.isSome(from)) {
+              const checked = checkCallbackArg(
+                from.value,
+                ["operations", name, ...place],
+                "ending",
+              );
 
-          if (Result.isFailure(checked)) {
-            if (Option.isSome(checked.failure.thrown)) causes.push(checked.failure.thrown.value);
+              if (Result.isFailure(checked)) {
+                if (Option.isSome(checked.failure.thrown))
+                  causes.push(checked.failure.thrown.value);
 
-            return checked.failure.findings;
-          }
-        }
+                return checked.failure.findings;
+              }
+            }
 
-        return Object.hasOwn(internal, event)
-          ? []
-          : [
-              invalid(["operations", name, ...place], "UnknownEvent", {
-                about: "internalEvent",
-                name: event,
-              }),
-            ];
-      },
-    }),
+            return Object.hasOwn(internal, event)
+              ? []
+              : [
+                  invalid(["operations", name, ...place], "UnknownEvent", {
+                    about: "internalEvent",
+                    name: event,
+                  }),
+                ];
+          },
+        }),
   );
 
 // RETURN_TYPE: the findings this construction reports: a key field outside the input, or one that may be absent.

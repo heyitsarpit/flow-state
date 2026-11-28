@@ -8,7 +8,11 @@ import type { Values } from "./compiled-slots.ts";
 export type EntityReader = {
   readonly rev: number;
   // FLOW_STATE_ALLOW_UNKNOWN: a record's view has the type its entity's face states.
-  readonly record: (entity: string, key: Values, pick: Option.Option<ReadonlyArray<string>>) => unknown;
+  readonly record: (
+    entity: string,
+    key: Values,
+    pick: Option.Option<ReadonlyArray<string>>,
+  ) => unknown;
   // FLOW_STATE_ALLOW_UNKNOWN: an answer's view has the type its domain read's face states.
   readonly answer: (domain: string, entry: string, input: Values) => unknown;
 };
@@ -33,4 +37,3 @@ export const entityReaderOf = (snapshot: unknown) =>
   Predicate.isObject(snapshot)
     ? Option.fromUndefinedOr(readers.get(snapshot))
     : Option.none<EntityReader>();
-

@@ -242,7 +242,13 @@ const workShare = (compiled: Compiled, actor: ActorId, live: boolean, work: Save
       ...carriedReport(work.key, read.carried),
       ...unbound,
       ...(read.droppedClaims.length > 0
-        ? [{ code: "FieldDropped" as const, record: work.key, reason: `dropped claims ${listed(read.droppedClaims)}` }]
+        ? [
+            {
+              code: "FieldDropped" as const,
+              record: work.key,
+              reason: `dropped claims ${listed(read.droppedClaims)}`,
+            },
+          ]
         : []),
     ],
     dirty: read.dirty || work.older ? [[work.key, Mark.Work({ actor })]] : [],

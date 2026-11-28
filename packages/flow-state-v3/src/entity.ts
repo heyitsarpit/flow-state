@@ -141,11 +141,15 @@ export const entity = door<
   if (!Predicate.isString(id) || id === "") refuse(String(id), "id", "MissingField");
 
   const names = Object.keys(fields);
-  const primaryKey = Predicate.isString(config.primaryKey) ? [config.primaryKey] : config.primaryKey;
+
+  const primaryKey = Predicate.isString(config.primaryKey)
+    ? [config.primaryKey]
+    : config.primaryKey;
 
   if (primaryKey.length === 0) refuse(id, "primaryKey", "MissingField");
 
-  for (const field of primaryKey) if (!names.includes(field)) refuse(id, "primaryKey", "UnknownField");
+  for (const field of primaryKey)
+    if (!names.includes(field)) refuse(id, "primaryKey", "UnknownField");
 
   const version = Option.fromUndefinedOr(config.version);
 
@@ -169,7 +173,9 @@ export const entity = door<
     primaryKey,
     version,
     valueFields,
-    optional: new Set(names.filter((n) => SchemaAST.isOptional(fields[n]?.ast ?? Schema.Never.ast))),
+    optional: new Set(
+      names.filter((n) => SchemaAST.isOptional(fields[n]?.ast ?? Schema.Never.ast)),
+    ),
     schemas: fields,
     json: Record.map(fields, (f) => Schema.toCodecJson(f)),
     keyText: slot(`entity.${id}.keyText`, codecs.textOfKey),
@@ -185,42 +191,48 @@ export const entity = door<
     Record: Schema.Struct(fields),
     Key: Schema.Struct(Struct.pick(fields, primaryKey)),
     Order: {},
-    order: entry(`${id}.order`, (build: (record: Values, ops: OrderOps) => ReadonlyArray<OrderTermOf<string>>) => {
-      const terms = build(fieldRefsOf(names), orderOps).map((t) => ({
-        field: t.field,
-        direction: t.direction,
-      }));
+    order: entry(
+      `${id}.order`,
+      (build: (record: Values, ops: OrderOps) => ReadonlyArray<OrderTermOf<string>>) => {
+        const terms = build(fieldRefsOf(names), orderOps).map((t) => ({
+          field: t.field,
+          direction: t.direction,
+        }));
 
-      const last = terms.at(-1);
-      const named = new Set(terms.map((t) => t.field));
+        const last = terms.at(-1);
+        const named = new Set(terms.map((t) => t.field));
 
-      if (
-        last === undefined ||
-        !primaryKey.includes(last.field) ||
-        primaryKey.some((k) => !named.has(k))
-      )
-        refuse(id, "order", "IncompleteOrderTail");
+        if (
+          last === undefined ||
+          !primaryKey.includes(last.field) ||
+          primaryKey.some((k) => !named.has(k))
+        )
+          refuse(id, "order", "IncompleteOrderTail");
 
-      if (Option.exists(version, (v) => named.has(v))) refuse(id, "order", "VersionInOrder");
+        if (Option.exists(version, (v) => named.has(v))) refuse(id, "order", "VersionInOrder");
 
-      // A field that takes a string orders by the server's collation, which the store cannot
-      // check: only key fields may.
-      for (const t of terms) {
-        const schema = fields[t.field];
+        // A field that takes a string orders by the server's collation, which the store cannot
+        // check: only key fields may.
+        for (const t of terms) {
+          const schema = fields[t.field];
 
-        if (!primaryKey.includes(t.field) && schema !== undefined && Schema.is(schema)(""))
-          refuse(id, "order", "WrongKind");
-      }
+          if (!primaryKey.includes(t.field) && schema !== undefined && Schema.is(schema)(""))
+            refuse(id, "order", "WrongKind");
+        }
 
-      return { entity: id, terms };
-    }),
+        return { entity: id, terms };
+      },
+    ),
     patch: entry(`${id}.patch`, (key: Values | ReadonlyArray<Values>, patch: Values) => {
-      if (Option.exists(version, (v) => Object.hasOwn(patch, v))) refuse(id, "patch", "VersionInPatch");
+      if (Option.exists(version, (v) => Object.hasOwn(patch, v)))
+        refuse(id, "patch", "VersionInPatch");
 
       return Instruction.Patch({
         entity: id,
         keys: (Array.isArray(key) ? key : [key]).map(keyOf),
-        fields: Object.entries(patch).map(([field, value]) => [field, fieldPatchOf(value)] as const),
+        fields: Object.entries(patch).map(
+          ([field, value]) => [field, fieldPatchOf(value)] as const,
+        ),
       });
     }),
     delete: entry(`${id}.delete`, (key: Values, options?: { readonly version?: unknown }) =>

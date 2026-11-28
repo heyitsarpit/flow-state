@@ -473,6 +473,7 @@ export const operationsOfConfig = (
   // A domain bound by `Domain.outcomes` is flattened: each of its entries is an operation named
   // `<name>:<entry>`, and its handle sits at `O.<name>.<entry>`. A dot would name a fragment's.
   const nested = new Map<string, readonly [string, string]>();
+
   // FLOW_STATE_ALLOW_UNKNOWN: what the callback returned, each value decoded next.
   const flat: Record<string, unknown> = Object.fromEntries(
     Object.entries(isUnknownObject(called.success) ? called.success : {}).flatMap(([name, value]) =>

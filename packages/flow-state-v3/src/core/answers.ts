@@ -14,12 +14,7 @@ import type { EntityStore } from "./entity-store.ts";
  * Host answers: a call's settlement is routed by where the call is, the one place that decides
  * who hears an answer; a store's answer invokes or refuses the sends waiting on it.
  */
-export const makeAnswers = (
-  tx: Tx,
-  lanes: LaneSteps,
-  entries: EntrySteps,
-  store: EntityStore,
-) => {
+export const makeAnswers = (tx: Tx, lanes: LaneSteps, entries: EntrySteps, store: EntityStore) => {
   const { clearAlarm } = tx;
 
   // FLOW_STATE_ALLOW_UNKNOWN: an ending's value is the call's own, mapped at admission.

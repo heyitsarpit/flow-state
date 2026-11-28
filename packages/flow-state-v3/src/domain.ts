@@ -65,25 +65,21 @@ const operandOf = (value: unknown) => {
 const termsOf = (terms: ReadonlyArray<unknown>) =>
   terms.flatMap((t) => Option.toArray(conditionOf(t)));
 
-type UsesOf<T extends ReadonlyArray<WhereExpr<string>>> =
+type UsesOf<T extends ReadonlyArray<WhereExpr>> =
   T[number] extends WhereExpr<infer U> ? U : never;
 
 /**
  * All of the conditions hold.
  */
-export const and = builder(
-  "and",
-  <const T extends ReadonlyArray<WhereExpr<string>>>(...terms: T) =>
-    lazy<UsesOf<T>>(() => Where.And({ terms: termsOf(terms) })),
+export const and = builder("and", <const T extends ReadonlyArray<WhereExpr>>(...terms: T) =>
+  lazy<UsesOf<T>>(() => Where.And({ terms: termsOf(terms) })),
 );
 
 /**
  * Any of the conditions holds.
  */
-export const or = builder(
-  "or",
-  <const T extends ReadonlyArray<WhereExpr<string>>>(...terms: T) =>
-    lazy<UsesOf<T>>(() => Where.Or({ terms: termsOf(terms) })),
+export const or = builder("or", <const T extends ReadonlyArray<WhereExpr>>(...terms: T) =>
+  lazy<UsesOf<T>>(() => Where.Or({ terms: termsOf(terms) })),
 );
 
 /**
@@ -305,13 +301,18 @@ const writeFace = (draft: WriteDraft) => {
       verb: "write" as const,
       one: builder("write.one", (entity: Held) =>
         next({
-          output: Option.some({ entity: metaOf(entity), records: ({ output }) => [output as Values] }),
+          output: Option.some({
+            entity: metaOf(entity),
+            records: ({ output }) => [output as Values],
+          }),
         }),
       ),
       list: builder(
         "write.list",
-        (entity: Held, records: (context: { output: Held; input: Values }) => ReadonlyArray<Values>) =>
-          next({ output: Option.some({ entity: metaOf(entity), records }) }),
+        (
+          entity: Held,
+          records: (context: { output: Held; input: Values }) => ReadonlyArray<Values>,
+        ) => next({ output: Option.some({ entity: metaOf(entity), records }) }),
       ),
       predicts: builder("write.predicts", (predict: (context: { input: Values }) => Held) =>
         next({ predicts: Option.some(predict) }),
@@ -505,7 +506,7 @@ const guardedOf = (contract: Held) =>
 
 // The inputs a list read never reads: not in its condition, its pages or `ignoring`.
 const uncoveredOf = (draft: ReadDraft) => {
-  const used = new Set<string>([...draft.ignoring]);
+  const used = new Set<string>(draft.ignoring);
 
   const walk = (w: Where): void =>
     Where.$match(w, {
@@ -688,7 +689,11 @@ export const domainEntriesOf = (value: Held): Option.Option<Readonly<Record<stri
   if (isMade("domainBinding")(value) && Predicate.hasProperty(value, "entries"))
     return Option.some(value.entries as Readonly<Record<string, Held>>);
 
-  if (isMade("domain")(value) && Predicate.hasProperty(value, "outcomes") && Predicate.isFunction(value.outcomes))
+  if (
+    isMade("domain")(value) &&
+    Predicate.hasProperty(value, "outcomes") &&
+    Predicate.isFunction(value.outcomes)
+  )
     return domainEntriesOf(value.outcomes({}));
 
   return Option.none();
