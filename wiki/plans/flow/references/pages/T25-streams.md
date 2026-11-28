@@ -40,7 +40,7 @@ refetch and repair. @spec.Streams R1–R16 and I1–I11 hold on production, show
 
 ## Review the diff
 
-- The whole slice: `hunk diff afae84f45 HEAD -- packages/flow-state-v3 wiki/specs`
+- The whole slice: `hunk diff afae84f45 c7c4cfada -- packages/flow-state-v3 wiki/specs`
 - Requirements: `hunk diff 1f420eaf0^ afae84f45 -- packages/flow-state-v3`
 - First build (Gemini): `hunk diff afae84f45 6f76f1300 -- packages/flow-state-v3`
 - Leftovers and file splits: `hunk diff 6f76f1300 29d4ca0cb -- packages/flow-state-v3`

@@ -44,7 +44,7 @@ one machine per concept.
 
 ## Review the diff
 
-- The whole slice: `hunk diff 1d06f23dc HEAD -- packages/flow-state-v3 wiki/specs`
+- The whole slice: `hunk diff 1d06f23dc 2c56126f3 -- packages/flow-state-v3 wiki/specs`
 - Requirements and Spec repairs: `hunk diff 1d06f23dc 6a545b54a`
 - Build (four builders): `hunk diff 68867aeea de23326f7 -- packages/flow-state-v3`
 - Close-review fix rounds: `hunk diff de23326f7 7eecaeb7c -- packages/flow-state-v3 wiki/specs`
