@@ -101,8 +101,8 @@ export const checkFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/cli/check.ts",
-        find: "    found: appFindings(app, ruledById).filter(({ finding }) => !silenced(finding, config.silence)),",
-        replace: "    found: appFindings(app, ruledById),",
+        find: "          ({ finding }) => !silenced(finding, config.silence),",
+        replace: "          () => true,",
       },
     ],
   },

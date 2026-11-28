@@ -207,8 +207,8 @@ export const toolingFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/testing/run.ts",
-        find: "      (e) => compiledOf(machineOf(e)).id === actor.machine,",
-        replace: '      (e) => compiledOf(machineOf(e)).id !== "",',
+        find: "    Object.values(subject.config.app.machines).some((e) => entryIdOf(e) === actor.machine)",
+        replace: '    Object.values(subject.config.app.machines).some((e) => entryIdOf(e) !== "")',
       },
     ],
   },

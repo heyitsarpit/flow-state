@@ -259,8 +259,8 @@ export const admissionFaults: ReadonlyArray<Fault> = [
     [RESTORE],
     "the boot forgets what it kept, so a send on a kept work record is acknowledged",
     BOOT,
-    '    tx.replace("kept", new Map(admitted.kept));',
-    '    tx.replace("kept", new Map());',
+    '    for (const [key, unread] of admitted.kept) tx.put("kept", key, unread);',
+    '    for (const [key, unread] of [...admitted.kept].filter(() => false)) tx.put("kept", key, unread);',
   ),
   // Sends, cancels, disposal and forget over what the boot did not read.
   fault(
