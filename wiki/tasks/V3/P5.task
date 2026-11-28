@@ -296,6 +296,29 @@ tasks
             - Left, with why: R11 hydrate and lazy adoption, I14, I15 need @task.V3.T115 and @task.V3.T48; R15/I17 (a
               store defect fails closed) is reachable only by a planted fault, outside the loop (the user, 2026-11-26);
               Spec Q7 (yield) and Q8 (unordered lists) are the user's, so neither reading is pinned.
+        comment     2026-11-28T01:52:53Z
+            Requirements → Builder at `0bd1c196e` (guidance, not a contract): 100 red Stories (`FLOW_PENDING=1` 0/100,
+            each for a missing word), type pins green (269/269), `nub run check` 0/0.
+
+            - **Start:** @spec.EntityStore `algorithm` tables (`EntityStepOrder` first); modules per its `realization`.
+              Tests reach `compareEntityVersion` and `evalWhere` through `src/host/internals.ts` (tests may not import
+              core); `Cut.entity(Entity, key)` is the checkpoint read; `RuntimeDefaults` gains `repairSlots`,
+              `forcedRepairMaxAsks`, `entityGcTime`.
+            - **Promotion:** `tests/pending/entities/` to `tests/entities/`; each `fixtures/*/pending/` file into its
+              layout slot (`card.ts`/entity beside the contracts, `*-services.ts` into `services.ts`, `*-server.ts` into
+              `server/`, `*-adapter.ts` into `adapters/`, `*-stories.ts` into `stories/`); kanban's pending `Board` and
+              `moveCard` replace `machines/board.ts` and `operations/writes.ts` (the one edit). In the pins delete each
+              "EntityStore builds" line and turn each `INVERTED:` comment into its `@ts-expect-error`.
+            - **Seams:** `StoreListen` chunks, gaps, failures and closes call `entity-listen.ts` inside the landing
+              step; `Command.DeliverStoreBatch`/`NotifyStoreGap` stop being the store's path (`ListenTable`). An
+              interrupted ask must reach the core as interrupted, not failed: `host/pagehide-calls.ts` resumes on any
+              public call. `FORMAT = 9`.
+            - **Gotchas:** fixtures read `basedOn` as `Option<version>` for a one-record write (the Spec names no type;
+              pin it); entity `Kanban/Card` shares its id with the `Card` trait (separate namespaces); `FLOW_PENDING=1
+              vp lint` on pending paths is drowned in type noise from unbuilt words, so read only non-type rules.
+            - **Spec:** `e7ed1da7b` (step order, five state tables, forget gives marks up, interrupted asks, no-carrier
+              settle, frames in their landing step) and `0bd1c196e` (who opens a listen entry). Q7 and Q8 are open for
+              the user.
     T27
         title       Multi-tab
         status      draft
