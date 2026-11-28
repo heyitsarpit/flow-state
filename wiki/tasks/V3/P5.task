@@ -705,6 +705,27 @@ tasks
             [decided: agent orchestrator 2026-11-29] defineConfig({ digestKey }) is accepted as the project key Q4
             names, with NoDigestKey, TraceSections, TraceFilters, Digested and DigestedEvidence. Why: the revised Q4
             ruling needs a config home. Reverse: an environment variable only.
+        comment     2026-11-28T22:08:30Z
+            Requirements re-review, fix round 1 (reviewing lead, 2026-11-29, at 99745c43b): ISSUES, one blocker. Re-ran
+            with FLOW_PENDING=1: 102 checks, 95 red for the expected reason (stubs, missing cut members, the refused
+            digestKey exiting 2, raw values printed today), 2 must-holds, 5 route-guard checks pass.
+            - Blocker: R10's reason for Error messages is unsound. Diagnostics R9 covers Causes only, yet verdict.ts:324
+              and :486 put an Error's message, and :328 Cause.pretty, into verdict summaries that StoryFailed.message
+              and story run print; trace-sanitize.ts:145 prints Error messages in traces. A rule or callback throwing an
+              Error with the card leaks it today. Add that red (story run output and render(trace) carry no card), or
+              record a true reason and route the R9 breach to its owner.
+            - Held: leak reds 1 (traceView, CLI json, sensitive actor and record key, summary, compare, story run); Q4
+              (two module registries are a fair stand-in: the no-key test forces a module-scope key, so the keyed test
+              proves digestKey is read and a key from the Story id and seed fails); Q1 reds; Q6 consistent (the
+              acceptance's 'typed, not unknown' waits on the user's Q6); records 6; pins and bare-import guard 7.
+            - render(model) constants: the reason holds, though the real cause is that DomainModel carries no
+              conditions; reword at build.
+            - For the build (CLI fit, not blocking): the mockup-13 note 'PayWith sends Checkout/Pay ...' needs a place
+              on SendModel; mockup 12's provider instances (Shop/Cart[owner=main]) need a key on ContextReadModel; no
+              red checks the mermaid flowchart of sends and context reads, and the story run red never checks the exit
+              code. Sidecar (1 Haiku, blind): 19 findings; 4 accepted (Error.message, sends, instances, story run exit),
+              15 rejected as weak-but-sufficient or already settled (vi.resetModules: the test pair needs a module-scope
+              key; the test key literal is a fixture).
     T29
         title       The rest of Story and Fake, and `story describe`
         status      draft
