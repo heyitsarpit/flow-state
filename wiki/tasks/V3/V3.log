@@ -642,3 +642,8 @@ note 2026-11-28T11:32:31Z
     User asked for a Plan-delivery audit after the entity-gaps pass found Plan items missing from shipped code. Opus
     audit lead started with Haiku waves over all 17 Plans, Specs, Tasks and fixtures; report to
     the plan-delivery-audit proposal.
+
+note 2026-11-28T11:42:55Z
+    User approved an entity store redesign with the new words it needs (2026-11-28), after the cross-model entity-gaps
+    review confirmed shipped correctness bugs. Opus design lead started; the redesign slice slots after T28, before
+    T138.
