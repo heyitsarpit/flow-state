@@ -699,6 +699,12 @@ tasks
             Builds on @task.V3.T169's shared JSON envelope, sanitizer and step-grouped text layouts for `check`, `story`
             and `trace` (@proposal.cli-output-and-code-mode, accepted 2026-11-26); this Task tunes visual polish, mocks
             and `graph`/`explain` layouts for user acceptance.
+        comment     2026-11-28T20:40:23Z
+            [decided: user 2026-11-29] "trace and graph should have all the features that current cli has after T170":
+            the redesigned trace and graph views keep every flag, mode and piece of information the CLI shows after T170
+            (--step, --actor, --issues, --all, --full, --format json, traceView, the verdict, step grouping, tab
+            labels); new defaults may move detail behind an existing flag, never drop it. Why: no regression. Reverse:
+            allow drops.
     T30
         title       React and Next.js bindings
         status      draft

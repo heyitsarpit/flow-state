@@ -3337,6 +3337,10 @@ tasks
             **CLI graph and explain** [deferred: user 2026-11-25] "cli and debugger will stay deferred": out of the P4
             Order; its requirements (58 reds, pending tests) and the nine accepted answers stay as written. Reopen if:
             the user asks, or the debugger ladder reopens (the two share trace output and internal names).
+        comment     2026-11-28T20:40:24Z
+            [decided: user 2026-11-29] flow graph keeps text, JSON and Mermaid (a state diagram per machine and a
+            flowchart of sends and context reads), and its text view keeps every feature the CLI has after T170. Why:
+            the user's word. Reverse: drop a format.
 
     T155
         title       Test reporter: what matters first
