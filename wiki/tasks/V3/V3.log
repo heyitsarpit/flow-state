@@ -694,3 +694,7 @@ note 2026-11-28T19:48:50Z
 note 2026-11-28T20:34:03Z
     @task.V3.T170 done (close PASS after fixes at 4774440be). T164 starts before T154 while the user picks the graph
     format; drafts for T31 Q1/Q2 are in references/cli-formats/drafts/.
+
+note 2026-11-28T21:02:44Z
+    @task.V3.T164 done by the Haiku swarm (f8a990da2): 855 _tag comparisons to 0, both lint rules on; page written.
+    Next: @task.V3.T49 inspection (requirements lead).

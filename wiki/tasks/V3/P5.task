@@ -503,7 +503,7 @@ tasks
               @spec.Host.I8 to @spec.Host.I11, @spec.Host.I19, @spec.Host.I20 (tests T1, T2, T4, T5, T7–T9).
     T49
         title       Inspection and the flow-state/inspect route
-        status      draft
+        status      in_progress
         priority    medium
 
         blocked_by  [@task.V3.T21, @T24, @T25, @T48]
@@ -1357,37 +1357,6 @@ tasks
             - The suite passes; no behaviour change (a refactor).
             - Correctness: a refactor that adds no feature, so no fixture or Story is added; Types: none, no public
               word changes.
-        comment     2026-11-26T08:58:22Z
-            Routed from T167's close review (9c2042f8c), small: a row under a Retired subject is carried Unread while
-            specs.log says rows split alike (align the note or the code); lane-moves.ts has a local waitOf shadowing
-            world.ts's; comments in sweep-load.stress.test.ts and sweep.ts claim the default suite sweeps menuBusy;
-            loose Actors I29 and Records R14 citations; a trailing space at Records.spec:682.
-        comment     2026-11-28T02:36:31Z
-            [decided: user 2026-11-28] Run shape: one Opus building lead plans the migration in disjoint file sets; up
-            to 8 Haiku coders edit in parallel, each with an acceptance check (its files' lint:tagged count and affected
-            tests); the lead reads every diff, runs the gates and commits; no requirements phase and no close review.
-            Overrides, for T164 only, the Epic's 'sidecars never write production code' and 'one close review'. The
-            faults acceptance item is dropped per the 2026-11-26 deferral. Why: a mechanical refactor with no behaviour
-            change. Reverse: the standard builder and close review.
-        comment     2026-11-28T21:02:10Z
-            Done at b365442b9 (98e4c7a21 core, bdf58e2db fixtures, b7e371f5f tests, b365442b9 lint).
-            no-hand-tagged-literal was already 0 (1fa24c6ba); no-tag-literal-comparison went 855 to 0 outside
-            prototypes, then both rules on in vite.config.ts; lint:tagged and its config deleted.
-            - Guards: Data.taggedEnum $is/$match, Schema isAnyOf/match, Cause.isFailReason. New values: Checked and
-              Scheduled in timers.ts (the duplicate in schedule-decision.ts dropped), SavedArming (toTaggedUnion),
-              FeedSignalTag, CellOutcome; internals.ts re-exports StepShown, PartCause, WorldWord, StreamWord,
-              CellOutcome for tests.
-            - Predicate.isTagged stays where no importable union exists: fixtures (public imports only), bench Report
-              and command-palette Entry (plain Schema.Union), foreign shapes in src (Schema AST, SchemaIssue, HttpBody,
-              Arbitrary result, CLI event, SavedEntity).
-            - Overlap: no-tag-literal-comparison now leaves Effect values to no-manual-tag-comparison; rule
-              tests updated.
-            - Disables for no-tag-literal-comparison: 5, all type tests whose assertion is the comparison
-              (turn-parts.test-d.ts x4, endings.test-d.ts x1). no-hand-tagged-literal: 52, unchanged from 1fa24c6ba,
-              each with its reason.
-            - Gates: check:fix then check 0/0; lint:rules pass; faults.test.ts finds fresh (12 find strings updated);
-              full nub run test 51 failed, the same files as the pre-change baseline (53: cli
-              graph/explain/walk/outputs/silenced, catalog, construction-value, silent-drops); wk check below.
     T98
         title       Raw-throw class: one general solution for construction trust and public refusals
         status      done
