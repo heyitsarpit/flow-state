@@ -928,6 +928,11 @@ tasks
               })`. Pinned two-sided under @convention.public-types (PT7).
             - Correctness: @spec.EntityStore applies in full (fixture apps, Story plus the Story of the wrong ending,
               two-sided type pins, a Story of the wrong ending per new runtime rule).
+        comment     2026-11-28T00:54:26Z
+            [decided: user 2026-11-28] T24's requirements lead reviews @spec.EntityStore before writing requirements:
+            silent table rows, ordering of writes within one step, and endings lost or doubled under reload, pagehide
+            and handler-driven moves, the gaps T25's Streams Spec had. Why: Streams Spec gaps cost T25 five review
+            rounds. Reverse: requirements straight from the Spec.
     T27
         title       Multi-tab
         status      draft
