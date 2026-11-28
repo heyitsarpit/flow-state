@@ -442,6 +442,11 @@ A sync client whose three remotes differ only in lane policy. Kept as it is. Sou
     deep queue, no ending lost (`Lanes/serialize` well past the old 64 queued).
   - **step 7:** release 2 changes the `sync` key: the old-key lane is carried and other keys send. `NotSent {
     OldVersion }` and `previous` holds: cut: @plan.Pending D42.
+  - **Operations claims (@task.V3.T172):** `Lanes/pushes`, a push queue (`serialize` per repository) that keeps the
+    unsure push's Attempt (`push.Attempt`) and gives up from its notice with `O.push.cancel(key, { attempt })`; an
+    optimistic remote head (R `Git/remote-head`); `check` of a dismiss names `NotInState`; `remoteHead.get`. Red in
+    `fixtures/lanes/pending/pushes.ts`: a stale give-up after promotion, after a reload, with another key, with
+    nothing left; a stop on the wire keeps the head; the head read passively. Left: samples and a load Story.
 - **Scenarios:**
   - [x] **Usual and load:** `usual`, `seededStress`, `nearBound` (12 queued) (have). built: `lanes/usual`,
     `lanes/stress-36`, `lanes/stress-near-bound`.
@@ -1424,6 +1429,9 @@ A smart-home dashboard. Source: ui-sdk's toast pause reasons for `pausedBy`; Sup
     `liveReadings`); `Feed.multiplex`, `DuplicateSession`, `UnplacedStream` (one connection for every room). built:
     `home/live-readings-duplicate-session`, `home/live-readings-silent`, `home/live-readings-release-overdue`, and
     the 256-room and `missed` Stories in `tests/streams/step11-fixtures.test.ts`.
+  - **Operations claims (@task.V3.T172):** `Home/RoomPicker`, a wall panel whose `liveReadings` select names no room
+    until one is picked: `SelectedNoKey` while it names none. Red in `fixtures/home/pending/room-picker.ts`
+    (`home/room-picker-pick-and-clear`). Left: samples, and a second app.
   - **step 16:** `inspect`, `trace.export`/`trace.import`, sinks, redaction (schedule events).
 - **Scenarios:**
   - [x] **Fragments (@task.V3.T109, @task.V3.T110, built):** `Sensor`

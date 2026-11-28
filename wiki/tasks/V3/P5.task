@@ -1517,6 +1517,52 @@ tasks
               `guard(path?, g)`; `key` and `item` refused as memory names in a trait placed with `.each`
               (`ReservedField`); a declined `S.X` element reads `{ code: "NotInState", context: { state } }`, pinned by
               a test. Each holds, or is moved out with a recorded reason.
+        comment     2026-11-28T16:29:48Z
+            Requirements (requirements lead, 2026-11-28): 15 claims, each a requirement or a recorded move; reds in
+            `tests/pending/operations/`, `src/core/cells.test.ts` (it.fails), pins
+            in `tests/types/operations-claims.test-d.ts`.
+
+            Claims -> rule -> check:
+            - C1 `cancel(k, { attempt })` acts only on that Attempt, else `CancelMissed` -> @spec.Operations R16, I26 ->
+              `cancel-by-attempt`: stale give-up after promotion (wrong ending: B cancelled), after a reload, other key,
+              nothing left; held head released (must-not).
+            - C2 a definite answer beats the cancel -> R16, I27 -> 4 `it.fails` in `src/core/cells.test.ts` (Story waits
+              for Story frames) plus the interruption row.
+            - C3 an interrupt ends nothing (optimistic stays) -> R16, I28 -> `stopOnWire` (wrong ending: head
+              drops back).
+            - C4 `Flow.NotSent`, `Flow.Unknown` values -> R17, I29 -> values landed (Schema.TaggedUnion);
+              `tests/write-lanes/endings-values.test.ts` green; pins. Q21 (notSent mapper gets `{ why }`) open.
+            - C5 DuplicatePlacement, C6 VerbMismatch, C7 KeyRequired -> R18 -> `checks.test.ts`, flag and must-not each.
+            - C8 KeyOmitsInput -> R18 -> `key-omits.test.ts` (CLI project).
+            - C9 InvalidKey, C10 InvalidWrite = InvalidUpdate (Operations.plan:144, 367, merged D41) -> R18, I30 ->
+              `write-batch.test.ts` (today a NaN key is accepted and a refused value is written).
+            - C11 SelectedNoKey -> R18, @spec.Streams R5 -> `selected-no-key.test.ts` (`Home/RoomPicker`).
+            - C12 `contract.get(snapshot, input)` kept -> R19, I31 -> `passive-read.test.ts`; type lands, runtime
+              returns undefined until built.
+            - C13 `handler(path, h)`, `guard(path?, g)` -> moved out, Operations Q23: no event, shape or Spec; a design
+              or a cut (Plan edit) for the orchestrator.
+            - C14 `key`/`item` reserved in a `.each` trait -> @spec.Types R16 -> `checks.test.ts`.
+            - C15 `NotInState` `{ state }` -> @spec.Changes R27 -> `cancel-by-attempt` (path `"OPEN.UNSURE"`).
+
+            State inventory (cancel path), one owner each: lane head and queue: `cells.ts#table` via `lane-moves`;
+            displaced calls: `lane-moves` Displace; `CancelMissed`: `lanes.ts` only (`cancel` on a handle miss, `settle`
+            on a definite answer on Cancelling); owed rows: `ledger.ts`; optimistic layers: `entries.attemptEnded`, at
+            the ending only; Kept rows and carried parts: `lanes.ts#cancel`, key cancel or matching handle only; the
+            handle: user memory or an event field, decoded by `push.Attempt`.
+
+            Transition (lane L of key k; key cancel | handle = head(L) | handle != head(L), no L, or null): Idle: Kept
+            let go, carried cleared | n/a | CancelMissed only. Acknowledging: Withdrawing | same | CancelMissed. Unsent,
+            WaitRecord: NotSent Cancelled, promote | same | CancelMissed. Withdrawing, Cancelling: stay | stay |
+            CancelMissed. Recapturing, Resending, Held: Released, promote | same | CancelMissed. OnWire: Interrupt to
+            Cancelling | same | CancelMissed. Answered on Cancelling (displaced too): success as is + CancelMissed +
+            promote; failure as OnWire + CancelMissed; Interrupted: unknown Cancelled held; own unknown or Defect as
+            is, held.
+
+            Fixture proof: cancel by Attempt (R16): fixture lanes (changed), machine `Lanes/pushes`, journey push queue;
+            usual `headShown`; load and structure: none yet; samples: none yet (E8 reload in `staleAfterReload`);
+            combos: optimistic read, reload; sources: none; red: B cancelled. SelectedNoKey (R18): fixture home
+            (changed), `Home/RoomPicker`; red: no issue. Specs in range: Operations R16-R19, Types R16, Changes R27,
+            Streams R5.
 
     T173
         title       Runtime and boot guards

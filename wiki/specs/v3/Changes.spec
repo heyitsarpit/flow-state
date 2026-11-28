@@ -167,6 +167,14 @@ requirements
                 runs right after it,
                 in the same `apply`, without a condition.
 
+    R27  A state-token denial names its state
+        source  @plan.Machines.O4.
+        must    In `check(snapshot, event)`'s `Denied` reasons, a declined state-token guard element reads `{ code:
+                "NotInState", context: { state } }`, `state` being the token's path as `InState` holds it (`"UNSURE"`,
+                `"CHECKOUT.PAY"`), in the reasons' order, deepest level first. **The path, not the leaf**
+                [decided: agent requirements 2026-11-28] Why: a leaf name repeats under two compounds; the path is
+                what the token names. Reverse: the leaf name.
+
 open
     Q1  Nothing is built. Every check below is an obligation of @task.V3.T119, @task.V3.T109, @task.V3.T110, 
         @task.V3.T76, @task.V3.T127 and @task.V3.T128.
@@ -474,6 +482,8 @@ invariants
 
     I17  Order of ends: in `endOrder`, a consumer precedes each provider it is bound to and a child precedes its host. 
          [@R9, @R24]
+
+    I18  A `NotInState` reason's context is `{ state }`, the declined token's path. [@R27]
 
 operations
     runTurn(input: TurnInput) -> TurnResult
@@ -1101,6 +1111,7 @@ coverage
     @R24   enforced_by [@I17]                        proven_by [@T13]
     @R25   enforced_by [@I13]                        proven_by [@T13]
     @R26   enforced_by [@I14]                        proven_by [@T11]
+    @R27   enforced_by [@I18]                        proven_by [@T16]
 
 tests
     T1  Level 0, the tables as data. `reconcile`, the walk's write rule, the rounds, the holder table and `Begin` from 
@@ -1189,3 +1200,5 @@ tests
     T15  Callback inputs: for every callback of fixture `desk`, `check` builds from a snapshot the record `readsOf` 
          builds from the incarnation; a fragment's record has no context. Planted fault `reads-built-twice` (a second
              builder for one callback) fails it. [@R22]
+    T16  State-token denial: `check` on the push queue's give-up while it is not unsure is `Denied` with `{ code: 
+         "NotInState", context: { state: "UNSURE" } }`; while unsure it is `Allowed`. [@I18]

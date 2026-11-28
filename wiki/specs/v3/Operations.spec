@@ -104,6 +104,74 @@ requirements
                 view of a lane, derived from its head: `Idle`, `InFlight` or `Held { retryCount }`. A guard in a
                 fragment reads its own copy's lane, and reads the lanes as they were before the turn.
 
+    R16  A cancel aimed at one Attempt hits only that Attempt
+        source  @plan.Operations.O7; @plan.Operations.O3.
+        must    `O.x.cancel(key, { attempt })` acts only when `attempt` names the addressable head of the lane `key`
+                names, and then exactly as a key cancel would. Otherwise no lane, queue, Kept row, carried part or
+                ending changes, nothing is promoted, and evidence `CancelMissed` is recorded: a handle of an Attempt
+                that ended, was released, superseded or displaced, or that heads another key's lane, never touches
+                the newer one. A handle select that gives `null` names no Attempt, so it misses. A handle is the 
+                Attempt itself (from a
+                row, a mapper's `attempt` or memory), typed by its contract, and a contract's `Attempt` Schema
+                decodes it, so a handle kept in saved memory names its Attempt after a reload.
+                Members run in action order, so the handle is compared with the head the earlier members left.
+                A call a cancel interrupted ends by its fiber's Exit: a success or failure it answered first is
+                delivered as it is, its success writes applied, `CancelMissed` recorded, and the next commit
+                promoted; only an interruption that wins ends unknown `Cancelled` and holds the lane. A displaced
+                `Cancelling` Attempt that answers definitely delivers that answer. Interrupting a call ends nothing:
+                its optimistic changes stay until its ending decides them (@plan.Operations.O5).
+                **The definite answer beats the cancel** [decided: agent requirements 2026-11-28] the user's
+                2026-11-12 Q2 B, which the code drifted from (`cells.ts` turns every answer on `Cancelling` into
+                unknown `Cancelled`, and the Interrupt move ends the optimistic layers at once). Why: a landed
+                success read as unknown holds the lane on a write that happened and drops its success writes.
+                Reverse: unknown `Cancelled` for every answer on `Cancelling`, a Plan edit for the user.
+
+    R17  Flow's endings are values
+        source  @plan.Operations.O3.
+        must    `Flow.NotSent` and `Flow.Unknown` are runtime values, not types only: each a tagged union by `_tag`
+                (`Match.tag` and its own `match` work on it) with a constructor per tag, and each a Schema that
+                encodes and decodes every tag with its fields. `Flow.NotSent`'s tags are `Decline`'s (`ModuleDisabled`
+                joins with the entity store's module defect, @task.V3.T171); `Flow.Unknown`'s are `Unknown`'s nine,
+                `Abandoned` included (@spec.EntityStore Q7). **One value, the Schema's tagged union** [decided: agent 
+                requirements
+                2026-11-28] each is a `Schema.TaggedUnion`, whose Type is today's tagged enum. Why: Effect's one value
+                that is both the Schema and the matcher; no second list of tags. Reverse: a `Data.taggedEnum` beside a
+                separate Schema.
+
+    R18  Operation declarations are checked whole
+        source  @plan.Operations.O1; @plan.Operations.O2; @plan.Operations.O3; @plan.Operations.O4;
+                @plan.Operations.O5; @plan.Machines.O5; @plan.CommandLine.O5.
+        must    Each rule has one `CHECKS` row or one evidence, and flags exactly its case:
+                - `DuplicatePlacement` (error, machine): one operation placed in two activities lists that can be
+                    active together (one state's list twice, or a state's and its ancestor's); sibling states never, nor
+                    (once built) placements a `when` of state tokens makes exclusive.
+                - `VerbMismatch` (error, machine): a `resource` operation mapped by `success` placed with
+                    `subscribe`, or mapped by `value` asked with `lookup`; a domain read's `value` is not a verb.
+                - `KeyRequired` (error, machine): a key-less `retry`, `cancel` or `retryable` of a keyed write
+                    outside a handler of an event that operation alone maps (a key-less `cancel` in a fragment's
+                    `whenAbandoned` is the release on leave, not this); a key-less `idle` or `get` of a keyed operation 
+                        anywhere.
+                - `KeyOmitsInput` (warning, definition): a `resource` whose `key` leaves out an input field.
+                - `InvalidKey` (evidence): a change in a write batch (`writes`, `optimistic`) whose key has no
+                    valid form; the whole batch applies nothing, at the offending path. Never for size; a commit's
+                    input or key with no form is `NotSent { Unencodable }`, not this.
+                - `InvalidUpdate` (evidence): a change whose value the read's Schema refuses, or a `writes` that
+                    throws or returns no list; the whole batch applies nothing and the commit still succeeds. A
+                    change left out of the list and an empty list are no-ops, not this.
+                - `SelectedNoKey` (issue): a stream placement's select returning `undefined` (under `.each`, not a
+                    list) releases what was placed and shows one issue while the placement's last run gave no key; a
+                    select that throws
+                    keeps what is placed and is not this issue.
+                `InvalidWrite` is not a code: @plan.Operations.O5's merged amendment named it `InvalidUpdate`.
+
+    R19  A passive read
+        source  @plan.Operations.O6; @plan.Operations.V3; @plan.Operations.V10.
+        must    `resource.get(snapshot, input)` returns the row `O.x.get` would show for that key (the lane shape: 
+                data, tag, `predicted`, `key`) at that
+                snapshot's store revision, or `undefined` when the snapshot's store has no entry for the key. It
+                creates, holds, refreshes and starts nothing, and an older snapshot answers from its own revision.
+                An input whose key has no valid form throws one `FlowError` (`InvalidKey`).
+
 open
     Q1  A read's key is its whole input. For a `resource`, `key` orders the input's fields for partial-key matching and 
         names every field. Trace of the alternative (a partial key with the input stored on the entry): two
@@ -208,6 +276,22 @@ open
     Q20  The lane policy table (`core/lanes.ts`) is in no design; it is written from the code. Blocks the Spec of the
         operation-endings Task.
         outcome  Write the table from `core/lanes.ts`; run the alarm order in a model.
+
+    Q21  A `notSent:` mapper receives `{ why }` today; @plan.Operations.O3 says it receives a `Flow.NotSent`, a
+        value tagged by `_tag`. Trace: `E.NotSent.from((n) => ({ why: n.why }))` (62 fixture mappers) against
+        `E.NotSent.from((n) => ({ why: n._tag }))`. Changes how user code looks, so the orchestrator's or the
+        user's call.
+        outcome  Open; R17 holds either way.
+
+    Q22  The handle's Schema has no decided name or home. R16 writes it as the contract's `Attempt` (`push.Attempt`),
+        typed by the contract's input and key; the Plan's "unreadable, unforgeable" handle would be a branded value
+        Flow alone decodes.
+        outcome  Open, a public word for the orchestrator; R16's rule does not depend on the name.
+
+    Q23  @plan.Machines.O1's `handler(path, h)` and `guard(path?, g)` name no event, no shape and no Spec, and
+        fixtures type shared code from the definition today (`typeof Pay.Memory.Type`).
+        outcome  Moved out of @task.V3.T172: a design or a cut for the orchestrator (a cut is a Plan edit, the
+                 user's yes).
 
 model
     Operations = one `transaction` (a write, with a lane) or one `resource` (a read, with entries) of a contract;
@@ -421,6 +505,23 @@ invariants
     I25  An ask, a refetch and a cancel reach their slot by `slots[life][operation]` and their entry by 
          `entries[contract][key]`; no operation scans every read. [@R14]
 
+    I26  A cancel with a handle changes a lane only when the handle's id is that lane's head id and the lane is the one 
+         its key names; otherwise the lanes, queues, Kept rows, carried parts and the ledger are unchanged and
+        one `CancelMissed` is recorded. [@R16]
+
+    I27  A success or failure a call answered while its head was `Cancelling`, displaced or not, is delivered as the 
+         OnWire cell would; unknown `Cancelled` is owed only for a call whose Exit is the interruption. [@R16]
+
+    I28  An interrupt ends no Attempt: optimistic changes and store marks move only at the Attempt's ending. [@R16]
+
+    I29  Every `Flow.NotSent` and `Flow.Unknown` value decodes from its own encoding with the same tag and fields. 
+         [@R17]
+
+    I30  A write batch applies all its changes or none; an `InvalidKey` or `InvalidUpdate` batch changes no entry and 
+         no layer. [@R18]
+
+    I31  `resource.get` writes nothing: no entry, hold, slot, request or alarm differs after it. [@R19]
+
 operations
     settled(call, result)
         requires  The host settles each call it started exactly once (`owners.ts:197` ends a task of a closing Owner
@@ -515,6 +616,11 @@ operations
         ensures  `lanes.viewOf`: the one reader of a lane for a guard, a member (`retry`, `cancel`) and `O.x.get`; the 
                  `LaneView` of
                  the guard table.
+
+    cancel(incarnation, operation, key, own, subject, attempt)
+        requires  `attempt` is `Option<AttemptId>`: none for a key cancel.
+        ensures   With a handle that names the head of the lane `key` names: the Cancel cell, as a key cancel. With
+                  any other handle: nothing changes; evidence `CancelMissed`. Without the option: today's key cancel.
 
 algorithm
     Moves inside one cell run in the order written. Invariants hold at the end of every step.
@@ -649,6 +755,26 @@ algorithm
         unchanged.
         Taken unchanged: `Bound<"read">` without `concurrency`; a Compiled operation lists its services, and the boot
         fails `MissingService`, naming operation and service, when the Runtime's Context lacks one.
+
+    Cancel by Attempt. The handle is compared before the Cancel cell, at the member's place in action order. By
+        the lane the key names (no lane | head id = handle | head id differs):
+        key cancel: Idle's cell (Kept rows let go, a carried part cleared) | the Cancel cell | the Cancel cell.
+        cancel with a handle: `CancelMissed`, nothing else | the Cancel cell | `CancelMissed`, nothing else.
+        A handle of a displaced Attempt names no head (the displaced call is in `displaced`), so it misses. After a
+        restore a saved head keeps its id, so a saved handle still names it: `Held` is released, as a key cancel
+        would. A queued commit has no Attempt and so no handle.
+        The Answered row on `Cancelling` (and on a displaced `Cancelling` call) by the call's result:
+        success: owed as it is, success writes applied, `CancelMissed`, promote.
+        failure: as the OnWire cell, `CancelMissed`: a first send's failure promotes; after an unknown send it is
+            `StillUnknown` and held.
+        unknown `Interrupted`: unknown `Cancelled`, held (a displaced call is owed it and holds nothing).
+        the call's own unknown or `Defect`: owed as it is, held (a displaced call: owed only).
+        Interrupt moves the head to `Cancelling` and ends nothing: `entries.attemptEnded` runs at the ending.
+        Who writes what: the lane by `cells.ts#table` through `lane-moves`; `CancelMissed` by `lanes.ts` alone: 
+            `cancel`,
+        the one place that compares a handle, and `settle` for a definite answer on `Cancelling`; the handle itself is 
+            user memory or an event field, decoded by the
+        contract's `Attempt` Schema.
 
     Guards read one view. `lanes.viewOf` (`core/lanes.ts:355`) stays the only reader of a lane for a guard, a member
         (`retry`, `cancel`) and `O.x.get`. Its lane is found by the part's subject (`subjectOf` of `Changes`), the
@@ -1039,6 +1165,10 @@ coverage
     @R13   enforced_by [@I18]                                    proven_by [@T6]
     @R14   enforced_by [@I25]                                    proven_by [@T7]
     @R15   enforced_by [@I21]                                    proven_by [@T4, @T5]
+    @R16   enforced_by [@I26, @I27, @I28]                        proven_by [@T8]
+    @R17   enforced_by [@I29]                                    proven_by [@T9]
+    @R18   enforced_by [@I30]                                    proven_by [@T10]
+    @R19   enforced_by [@I31]                                    proven_by [@T11]
 
 tests
     T1  Reads model, Level 0, pure: the entry table, the slot rules, releases and the dispatch, coded literally, with a 
@@ -1113,3 +1243,18 @@ tests
         entries; `issuesOf` per publish; owed rows at a start and an end. The catalog's step 4 fixtures (`subscribe`,
             `refetch`, `invalidate`, `setData`, `clear`) come before the entries Task, or the table is tested by the
             generator alone. [@I25]
+    T8  Cancel by Attempt (`lanes`' push queue): a stale handle after its Attempt resolved and the next push was 
+        promoted records `CancelMissed` and the promoted push lands (the wrong ending: it is cancelled); a handle of
+            the `Held` head releases it and promotes; a handle saved in memory releases the head restored after a
+            reload; a handle with another repository's key misses; a handle with nothing left misses and lets no
+            Kept row go. The `Cancelling` cells against a success, a failure and the interruption. Type pins: the
+            option takes its own contract's Attempt or `null`, not another's or a string. [@I26, @I27]
+    T9  Flow's values: every tag of `Flow.NotSent` and `Flow.Unknown` built, matched by `Match.tag`, encoded and 
+        decoded back. [@I29]
+    T10  Checks: a must-flag and a must-not-flag case per R18 row: two placements in one state, a state and its 
+         ancestor, and siblings; a `success` read placed and a domain `value` read looked up; a key-less cancel in a
+             public handler, in its own ending's handler and in `whenAbandoned`; a resource key leaving a field out; a
+             `writes` key with no form, a value its read refuses, and a valid batch; a stream select giving
+             `undefined`, one throwing and one keyed. [@I30]
+    T11  Passive read: `get` at an old and a new checkpoint, for a key with no entry, and for an invalid key; the calls 
+         and entries are the same before and after. [@I31]

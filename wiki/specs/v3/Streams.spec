@@ -94,14 +94,19 @@ requirements
         source  @plan.Operations.O4, @spec.Changes, @spec.Operations, @task.V3.T25.
         must    Stream placements evaluate alongside Read placements inside `@spec.Changes` (`placings.ts` /
                 `placements.ts` / `apply.ts` `decide`, after `write`, before `members`) across root and `Live`
-                fragment scopes (skipping `Frozen`, deeper `holderName` wins). Singular `subscribe` returning
-                `undefined` cleanly unplaces without error. Throwing in `select` or `when`, a `.each` `select` returning
-                non-array, or a `.each` element lacking key fields keeps/records via `Placement` in `issues-of.ts` with
-                the existing catalog `IssueCode: "Defect"` (`IssueSource.Placement({ operation })`) — never inventing
-                new `IssueCode`s outside `vocabulary.ts` (`@spec.Operations` R13). Multiple active placements of the
-                same `(actor, subject, operation, keyText)` share ONE `StreamSession` via refcounted `StreamHolders`
-                (`0 -> 1` opens, `1 -> 0` releases) and deliver **ONCE per chunk** to that `(actor, subject,
-                operation)` — never `H` times per chunk (distinct keys in `.each` own separate `StreamSession`s).
+                fragment scopes (skipping `Frozen`, deeper `holderName` wins). A `select` returning `undefined`
+                (under `.each`, a non-array) releases what was placed with one `SelectedNoKey` issue
+                (@spec.Operations R18), added to `vocabulary.ts`. Throwing in `select` or `when`, or a `.each` element
+                lacking key fields, keeps/records via `Placement` in `issues-of.ts` with `IssueCode: "Defect"`
+                (`IssueSource.Placement({ operation })`) — never inventing `IssueCode`s outside `vocabulary.ts`
+                (`@spec.Operations` R13). One operation placed twice where both can be active is refused at
+                construction (`DuplicatePlacement`, @spec.Operations R18); refcounted `StreamHolders` (`0 -> 1`
+                opens, `1 -> 0` releases) hand a session over between placements inside one step and deliver
+                **ONCE per chunk** to that `(actor, subject, operation)` (distinct keys in `.each` own separate
+                `StreamSession`s). **Plan over the built shape** [decided: agent requirements 2026-11-28] the clean
+                unplace and the two shared placements contradicted @plan.Operations.O4 (`SelectedNoKey`) and
+                @plan.Machines.O5 (`DuplicatePlacement`). Why: the Plan is the user's; neither reading loses an
+                ending. Reverse: restore both and amend the two Plan sentences (the user's yes).
 
     R6  Explicit session lifecycle, `Waiting`, `refetch`, and `DuplicateSession`
         source  @plan.Operations.O4, @plan.Runtime.O6, @task.V3.T25.

@@ -1047,3 +1047,13 @@ note 2026-11-28T15:03:17Z
     @spec.Host R20, S20, Lazy entry table: Adopt rebinds live consumers of a closure's providers; until then the slot
     reports MissingContextProvider. S20 owner and Boot row match bind-at-construction and texts until adoption.
     @spec.Records admit keeps a lazy provider's saved name (@task.V3.T48 fix).
+
+note 2026-11-28T16:00:06Z
+    @spec.Operations gains R16 (cancel by Attempt; a definite answer beats the cancel; an interrupt ends nothing), R17
+    (Flow.NotSent and Flow.Unknown values), R18 (operation checks), R19 (resource.get), I26-I31, T8-T11, Q21-Q23
+    (@task.V3.T172).
+
+note 2026-11-28T16:00:06Z
+    @spec.Streams R5: a select giving undefined is SelectedNoKey, and two placements of one operation active together
+    are DuplicatePlacement, as the Plans say. @spec.Changes R27 (NotInState names its state path), @spec.Types R16 (key
+    and item reserved in a .each trait) (@task.V3.T172).

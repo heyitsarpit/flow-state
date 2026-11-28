@@ -137,6 +137,13 @@ requirements
                 pin of today's limit names the row that flips it, and each typed reader has a run that reads the same
                 value.
 
+    R16  A copy's reserved memory names
+        source  @plan.Machines.O2.
+        must    A trait placed with `.each` refuses a memory field named `key` or `item` (`ReservedField`, an error, at 
+                the
+                placement's path, naming the field), since a copy's `input` reads `{ memory, item, key }`; the same
+                trait placed once, or a field whose name only starts with either, is not refused.
+
 open
     Q1  Construction returns a value instead of throwing for a finding. Overturns `machine()` throwing 
         (@plan.Machines.O1 as written) and the earlier ruling to keep the throw. Limited by Q12: a definition with a
@@ -753,6 +760,8 @@ invariants
     I14  Stage decides refusal. A construction row with severity `error` is exactly what makes a machine `Refused`; a
         graph row never does, and a warning never blocks a definition, a contract or a machine. [@R11, @R12]
 
+    I15  A `.each` placement's trait has no memory field named `key` or `item`. [@R16]
+
 operations
     definition(config)
         ensures  Returns `Definition<..., Sch>`; never raises for a finding. Raises only for an argument of the wrong
@@ -1010,6 +1019,7 @@ coverage
     @R13   enforced_by [@I4]               proven_by [@T7]
     @R14   enforced_by [@I10, @I11]        proven_by [@T2, @T5]
     @R15   enforced_by [@I3]               proven_by [@T1, @T2]
+    @R16   enforced_by [@I15]              proven_by [@T11]
 
 tests
     T1  Type patches. Each is a planted change to a type that must turn a named two-sided test red: `KeyOfDecl` 
@@ -1072,3 +1082,5 @@ tests
             [@I4, @I6, @I7, @I8, @I9, @I10, @I11, @I12, @I14]
     T10  Bench. The build adds `construct.small`, `.wide` and `.deep`, and records check time after each build step.
             [@I10]
+    T11  Reserved copy names: a trait with memory `key`, and one with `item`, placed with `.each` are refused with 
+         `ReservedField`; the same traits placed once, and a field `keyName`, are not. [@I15]
