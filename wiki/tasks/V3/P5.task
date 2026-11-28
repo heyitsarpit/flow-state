@@ -560,6 +560,19 @@ tasks
             (27 cases plus billing's 11 and features' 4 failing at import), 10 type pins green. Gotcha: (3) waits 50 ms
             of real time for the first open's capture to land, and releases the held post at the end; if the build lands
             captures differently, wait on the store instead.
+        comment     2026-11-28T13:53:30Z
+            Requirements re-review, fix round ed01011ea (reviewing lead, 1 Haiku sidecar): PASS, with one condition for
+            the build. 42 reds fail on app refusing the lazy entry (WrongKind). 1: billing.test.ts:71 reads globex's
+            saved name after billing adopts (default is empty), so a replacing install fails. 2: endings.test.ts:77-78
+            reads the saved tier through plan and banner, so a Boot that binds after admission fails. 3:
+            endings.test.ts:138 tells the unknown once after two refusals; a partial install or a write by the refusal
+            changes that count. 4: endings.test.ts:171-175 refuses the copy in the listener, with one plan actor. Spec:
+            Records' Source.Adopt row and R20's operation ids are right. Condition: endings.test.ts:117 waits 50 ms of
+            real time. Before promotion, the Poster completes a Deferred when the post starts, and the test awaits the
+            first Runtime's capture with a deterministic step, its dispose or pagehide, never a timer. Fake.storage.hold
+            holds writes, so it doesn't fit. Advice: a held eager ending beside an adoption (the lanes map) and an owed
+            SavedPlan still have no red. Sidecar: 12 findings; accepted 3, 7, 8, 9; changed 2, 5, 6, 11 (the ending
+            count covers bytes); rejected 1 (lazyEntries is [] until the build), 10, 12 (code pinned by construction).
     T28
         title       Host adapters: IndexedDB and in-memory
         status      done
