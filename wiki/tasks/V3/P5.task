@@ -306,7 +306,7 @@ tasks
             T49 now ships first. Why: the user has not read the proposal yet. Reverse: build T27 before T49.
     T48
         title       Lazy features
-        status      in_progress
+        status      review
         priority    medium
 
 
@@ -586,6 +586,36 @@ tasks
             holds writes, so it doesn't fit. Advice: a held eager ending beside an adoption (the lanes map) and an owed
             SavedPlan still have no red. Sidecar: 12 findings; accepted 3, 7, 8, 9; changed 2, 5, 6, 11 (the ending
             count covers bytes); rejected 1 (lazyEntries is [] until the build), 10, 12 (code pinned by construction).
+        comment     2026-11-28T14:43:57Z
+            **Builder → Close Reviewer** at 25e549ea8 (build 9e3c9d3a6, hardening 4c7ed57f8, faults 25e549ea8): ready
+            for close review. Gates: `nub run check` 0/0; types 287/287 (`LazyEntry`, `lazyEntries` exact); `docs:build`
+            ok; `wk check` valid; full `nub run test` at HEAD 28014 pass / 55 fail: 52 in T154's 8 files (same counts as
+            a worktree at ae51627d4), plus 3 timeouts under load (walk "every fixture", 2 outputs, reminders fork), all
+            baseline counts when run alone. Red → green: tests/lazy adoption 18/18, billing 11/11, check 6/6, endings
+            3/3 + 1 new red (held eager ending beside an adoption), features 4/4; type pins 10/10 (promoted from
+            tests/pending/lazy; projects to tests/cli/projects/lazy-*; Stories to
+            fixtures/{session,wizard,kanban}/stories, in their manifests). Build: host/entries.ts owns S20 (bound object
+            in the host catalog; Adopted read from the core catalog), checks a closure in the call (EntryMismatch,
+            construction codes, services, the call's own ensure) and offers one core `Adopt` step: `install` adds
+            dormant texts (World.dormant) beside the World's own and wakes owed identities. Sends to an unbound lazy id
+            drop `NotAdopted` in the core; `flow check` loads every entry (EntryLoadFailed, EntryMismatch, collisions,
+            LazyHeldEagerly, LoaderNotImport warnings). Rulings (builder decisions, each tagged with Why and Reverse
+            beside its text): eager-held closures bind at construction; the call's word is the input right behind
+            `Adopt` (Host R20 table); World.dormant keeps texts (Records S4); billing-beside-restored reads the restored
+            record (checkpoint reads show records); billing-closed-stays-adopted drops `NoRecord` (disposal removes
+            records for any machine); kanban Story adds two columns (columns were []); the refused-closure test awaits
+            the store's write of the ledger's work record (dispose waits the 5 s bound; pagehide needs a document).
+            Sidecars (3 Haiku): spec 1 accepted (disposeActor life order), 2 rejected (eager createActor parity), 3
+            rejected (undeclared machine is ForeignActorRef), 4 changed (Adopted read from the core catalog); adversary
+            1 = spec 4, 2 accepted (bound send decodes), 3 accepted (Story forget holds), 4 accepted (create holds after
+            its input checks), 5 accepted (foreign ref refused before hold); quality 3/6/7/8/10 accepted (one table map,
+            heldOf, entryIdOf, one silence list), 2 changed (memo checks each machine), 4/5 changed, 13 accepted,
+            1/9/11/14/15 rejected (precedent WeakMaps, distinct inputs, host-owned catalog, house comment style, Spec
+            terms). Catalog: step-15 cells marked U for session, wizard, kanban; scenarios built. Left: claim 31 (no
+            lazy-only persisted read); mix and pair sweeps not given lazy samples; entity lazy adoption is T171's,
+            hydration T115's. Reviewer focus: entries.ts hold/bind vs a queued Adopt (listener and dying Runtime);
+            install's additive puts under Adopt; driver catalog swap; check.ts LITERAL_IMPORT accepting Vite's SSR
+            import name.
     T28
         title       Host adapters: IndexedDB and in-memory
         status      done
