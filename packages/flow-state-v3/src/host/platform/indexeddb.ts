@@ -378,6 +378,16 @@ type Link = Data.TaggedEnum<{
 
 const Link = Data.taggedEnum<Link>();
 
+// Whether the build's connection is still `db`, open.
+const connectedTo = (link: MutableRef.MutableRef<Link>, db: Database) =>
+  Link.$match(MutableRef.get(link), {
+    Unopened: () => false,
+    Opening: () => false,
+    Open: (open) => open.db === db,
+    Unavailable: () => false,
+    Closed: () => false,
+  });
+
 // Opens the database, creating its one object store on first use, and moves the build's link by
 // the open's answer: open, or unavailable; an open answered after the build closed is closed at
 // once. A `blocked` open gives no answer: the boot reports the silence and waits. A connection
@@ -407,9 +417,7 @@ const startOpen = (
     if (!Link.$is("Opening")(MutableRef.get(link))) return db.close();
 
     const closed = () => {
-      const current = MutableRef.get(link);
-
-      if (Link.$is("Open")(current) && current.db === db) MutableRef.set(link, Link.Closed());
+      if (connectedTo(link, db)) MutableRef.set(link, Link.Closed());
     };
 
     db.onversionchange = () => {
@@ -507,9 +515,7 @@ export const layerIndexedDb = (
           Opening: ({ opened }) => Effect.andThen(Deferred.await(opened), load),
           Open: ({ db }) =>
             Effect.map(loadAll(answers, db, place), (loaded) => {
-              const current = MutableRef.get(link);
-
-              if (Link.$is("Open")(current) && current.db === db)
+              if (connectedTo(link, db))
                 MutableRef.set(link, Link.Open({ db, claim: Option.some(loaded.claim) }));
 
               return loaded.records;
