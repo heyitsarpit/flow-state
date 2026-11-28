@@ -761,6 +761,37 @@ tasks
                  sharing a repair's request being tagged as a repair, kept as advice; 3 rejected (a frame at Lower has
                  nothing to refetch; confirming reads may be repairs; an unplaced answer in flight holds its slot only
                  until it lands); 3 confirmations.
+        comment     2026-11-28T08:29:51Z
+            Builder 4 stop at 3d63d7b3a before fix round 2, near its context limit: nothing of round 2 is built. Tree
+            clean; status stays as the coordinator set it. Start a fresh builder from this note.
+
+            - Code map: repair flag = `Request.Running.repair` (code:packages/flow-state-v3/src/core/entries.ts#start)
+              and `StoreCall.repair` (code:packages/flow-state-v3/src/core/entity-store-context.ts#ask); the judge's
+              effects are in code:packages/flow-state-v3/src/core/entity-judge.ts#installOne (`changes`, `asksAgain`);
+              routing in code:packages/flow-state-v3/src/core/entity-repairs.ts#repairHolding; yield re-check is
+              `waitersRecheck` (code:packages/flow-state-v3/src/core/entity-store.ts), called from `headNow` (head goes
+              Held) and `dispose` in code:packages/flow-state-v3/src/core/incarnations.ts.
+            - Item 1, proposed yield trigger set for `RecordQueueTable` (one owner: `entity-queues.ts`, a `recheck` over
+              every WaitRecord head): dispose; forget; end by grace (`incarnations.ts#end`, not covered today); a head
+              reaching the front after the one ahead leaves (`leave`/`releaseHeldFront`/`wakeFront` paths); a head going
+              Held; boot restore (`restoredHeld`) and reload. One Story per trigger in `tests/entities/timings.test.ts`
+              beside `ledger/late-unbind-yields`.
+            - Item 2, proposed response-kind × effect rows for @spec.EntityStore (`ThreeValuedWhereAndRepair` / judge 2b
+              / ContestTable): plain read: stale → repair holders; contest → repair holders; enter (first sighting
+              counts) → repair lists it joins; leave → repair; cascade yes. Repair page/response and forced ask: stale
+              and contest → mark affected answers stale only (no ask); enter/leave → mark stale; cascade none (I10).
+              Frame: stale → none; contest → repair holders; enter/leave → repair; cascade yes. Code today: first
+              sighting by a read makes no delta (`changes`), and repair responses mark nothing stale; both are the rows
+              to change. Check the paged-chain Stories (filters "matching change", "early settle"): a page loading new
+              cards must not count as an enter for its own chain.
+            - Item 3: drop `history` (code:packages/flow-state-v3/fixtures/chat/operations/reads.ts) from `Thread` and
+              the `View` gate and `viewing` memory; `Joined`, `send`'s `writes`/optimistic echo move to the domain's
+              `ChatMessages.history`; rewrite the chat Stories' expectations from the Spec.
+            - Item 4: merge `Kanban/BoardWithEvents` into `machines/board.ts`, `Chat/ThreadWithStreams` into
+              `machines/thread.ts`, `Chat/HubWithStreams` into `machines/hub.ts`; keep the stream Stories
+              (tests/streams) green.
+            - Then one blind Haiku sidecar (effort high) on both tables against @spec.EntityStore; gates: check 0/0,
+              type tests, full suite alone (baseline 53 + walk load timeout), `wk check`.
     T27
         title       Multi-tab
         status      draft
