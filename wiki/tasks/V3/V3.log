@@ -652,3 +652,8 @@ note 2026-11-28T12:52:22Z
 note 2026-11-28T12:52:23Z
     @task.V3.T28 done: close re-review PASS (ffb6afea4), Chrome and Safari 58/58; page T28-host-adapters, eviction run.
     Next slice: @task.V3.T48 lazy features (entity-domain lazy adoption moved to T171).
+
+note 2026-11-28T13:08:19Z
+    User approved two more Plan edits: LaneRekeyed removed (no build re-keys by identity version), and Persistence O5
+    carries a lane boot cannot address (removed operation, renamed contract, undecodable key) instead of quarantining
+    it.

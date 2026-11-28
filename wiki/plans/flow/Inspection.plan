@@ -134,7 +134,7 @@ outcomes
         UnusedWireRule is a Story-derived diagnostic.
 
         Boot reports and evidence named by the owner plans appear here: TurnStorm, StorageSilent, ObligationCarried and
-        Stale, and, all proposed names, RecordUndecodable, UnboundLane, LaneRekeyed, LaneRekeyCollision,
+        Stale, and, all proposed names, RecordUndecodable, UnboundLane,
         HoldWithoutRecord, HoldForgotten, RecordShapeChanged, FieldDropped, RecordHeld, RepairOverdue, GuardContradicted
         and SelectedNoKey.
 
