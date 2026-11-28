@@ -524,6 +524,29 @@ tasks
             **Claim 31 left** [decided: agent orchestrator 2026-11-28]: no fixture reads a lazy-only contract; the build
             checks the `Dormant` cache cell where it admits entry records. Why: no catalog row asks for one. Reverse: a
             persisted read on Billing.
+        comment     2026-11-28T13:45:06Z
+            Requirements review (reviewing lead, 2 Haiku sidecars): ISSUES. Q7 call, claims 1-52 and moves (T115, T30,
+            T49 by word), claims 10 and 31, the 9 type pins (green, two-sided, exact) and the 38 reds (WrongKind, CLI
+            exit, CATALOG; billing and features fail at import on module-level app, bodies assert Spec values) hold;
+            silent-drops is T154's baseline (home, search, session rename). Type surface ahead of app is fine until the
+            build; the close review checks app accepts it. Blocking, each a lost or doubled ending no red reaches:
+            1. Adoption adds (Records install, Host R20 'Adoption adds', Records T10, Host T12 'lost when another entry
+               is adopted'): no Story restores another identity, not started or owed, and reads it after billing adopts;
+               fixtures/session/pending/billing.ts billingDormant ensures globex before adoption and acme's record is
+               default, so a replacing install passes. Add one with a saved non-default or held eager identity read
+               after adoption.
+            2. Eager-held lazy machine with a saved record (Host R20 Boot row): adoption.test.ts:234 has no persistence;
+               binding after admission leaves its groups Dormant under an Adopted entry, never installed. Add a
+               persisted banner+plan Story with an owed or saved plan.
+            3. Refused closure over dormant bytes (I35, T12 'one refused whole'): adoption.test.ts:152 has no
+               persistence; a partial install wakes the unknown, the retry tells it twice. Add a billing refusal (second
+               object) then the real ensure: unknown heard once, bytes unchanged.
+            4. 'Check in the call' reason: two objects of one Inactive id from a listener in one driver run;
+               adoption.test.ts:215 uses an Adopted id. Add it. Spec: Records.spec:783 precedence 'position, Source.Boot
+               or Adopt' marks the Dormant column impossible, against install under Adopt (Records.spec:530); R20 omits
+               operation ids from the closure check (claim 21). Advice: another owner's pre-ready send (R20), a later
+               closure meeting an Adopted member, a load counter in a Story (claim 44, features.test.ts:46), loads read
+               after a tick, Inactive disposeActor adopting.
     T28
         title       Host adapters: IndexedDB and in-memory
         status      done
