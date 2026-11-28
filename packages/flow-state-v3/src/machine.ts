@@ -1,3 +1,4 @@
+import { operationUseFindings } from "./core/operation-use.ts";
 import { Option, Predicate, Result, Schema } from "effect";
 import { walkerOf } from "./core/boundary.ts";
 import { nameSchemaOf } from "./core/identity.ts";
@@ -238,46 +239,50 @@ const compileReady = (
   const memory = memoryCodec(fields);
   const memoryJson = structOf(Object.fromEntries(fields.map((f) => [f.name, f.json])));
 
-  return Construction.Built({
-    compiled: {
-      id: definition.id,
-      persist: definition.persist,
-      initial: index.initial,
-      states: index.states,
-      root: walked.root,
-      rootSchedules: walked.rootSchedules,
-      rootPlacements: walked.rootPlacements,
-      handledTags: index.handledTags,
-      events: eventsOf(definition),
-      props: propsEntryOf(declaration.props),
-      emits: new Map(
-        Object.entries(declaration.emits).map(
-          ([name, f]) => [name, { ...payloadOf(f), public: false, uncertain: false }] as const,
-        ),
+  const compiled: Compiled = {
+    id: definition.id,
+    persist: definition.persist,
+    initial: index.initial,
+    states: index.states,
+    root: walked.root,
+    rootSchedules: walked.rootSchedules,
+    rootPlacements: walked.rootPlacements,
+    handledTags: index.handledTags,
+    events: eventsOf(definition),
+    props: propsEntryOf(declaration.props),
+    emits: new Map(
+      Object.entries(declaration.emits).map(
+        ([name, f]) => [name, { ...payloadOf(f), public: false, uncertain: false }] as const,
       ),
-      memory,
-      memoryJson,
-      operations: new Map([
-        ...Object.entries(declaration.operations).map(
-          ([name, bound]) => [name, operationOf(name, bound)] as const,
-        ),
-        ...slots.flatMap((s) => qualifiedOperations(s.name, s.fragment)),
-      ]),
-      context: new Map(context),
-      schedules: scheduleCodecsOf(declaration.schedules),
-      wiring: new Map<string, ActorId>(),
-      slots,
-      fragment,
-      rules: Option.none(),
-      [InternalsId]: {
-        fields,
-        walk: walkerOf(memoryJson),
-        identity: walkerOf(nameSchemaOf(fields)),
-        reactions: contextReactions.map(reactionOf),
-        propReactions: propReactions.map(reactionOf),
-      },
+    ),
+    memory,
+    memoryJson,
+    operations: new Map([
+      ...Object.entries(declaration.operations).map(
+        ([name, bound]) => [name, operationOf(name, bound)] as const,
+      ),
+      ...slots.flatMap((s) => qualifiedOperations(s.name, s.fragment)),
+    ]),
+    context: new Map(context),
+    schedules: scheduleCodecsOf(declaration.schedules),
+    wiring: new Map<string, ActorId>(),
+    slots,
+    fragment,
+    rules: Option.none(),
+    [InternalsId]: {
+      fields,
+      walk: walkerOf(memoryJson),
+      identity: walkerOf(nameSchemaOf(fields)),
+      reactions: contextReactions.map(reactionOf),
+      propReactions: propReactions.map(reactionOf),
     },
-  });
+  };
+
+  const [misused, ...moreMisused] = operationUseFindings(compiled);
+
+  return misused === undefined
+    ? Construction.Built({ compiled })
+    : Construction.Refused({ findings: [misused, ...moreMisused], cause: Option.none() });
 };
 
 /**

@@ -113,6 +113,22 @@ const savedNeverKept = (compiled: Compiled) =>
       : [],
   );
 
+// A resource whose key leaves out an input field: inputs that differ there share one entry.
+const keyOmitsInput = (compiled: Compiled) =>
+  [...compiled.operations.values()].flatMap((operation) => {
+    if (operation._tag !== "Read" || Option.isSome(operation.domain)) return [];
+    const omitted = operation.inputFields.filter((field) => !operation.keyFields.includes(field));
+
+    return omitted.length === 0
+      ? []
+      : [
+          invalid([compiled.id, "operations", operation.name, "key"], "KeyOmitsInput", {
+            name: operation.contract,
+            other: omitted.join(", "),
+          }),
+        ];
+  });
+
 // A machine and every fragment it places, below it at any depth, each once.
 const placedIn = (compiled: Compiled) => {
   const all = [compiled];
@@ -135,6 +151,7 @@ export const machineWarnings = (compiled: Compiled) => {
   return [
     // A machine's operations hold its fragments' too, by their qualified names.
     ...savedNeverKept(compiled),
+    ...keyOmitsInput(compiled),
     ...placedIn(compiled).flatMap((at) => [
       ...fanOutNeverHandled(at).map(({ machine, at: where, slot, event }) =>
         invalid([machine, ...segmentsOf(where)], "FanOutNeverHandled", {

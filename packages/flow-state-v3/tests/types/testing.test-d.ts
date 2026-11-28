@@ -63,7 +63,8 @@ type Warned =
   | "ExitUnreachable"
   | "CancelOnOwnedLane"
   | "SavedNeverKept"
-  | "SharedTransaction";
+  | "SharedTransaction"
+  | "KeyOmitsInput";
 
 // The warnings once the reachability and producer walk reports its three (CommandLine O5).
 type Walked = Warned | "UnhandledEvent" | "StateUnreachable" | "EventNeverProduced";

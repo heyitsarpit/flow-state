@@ -311,6 +311,7 @@ export const operationOf = (name: string, bound: Bound) => {
     return Operation.Read({
       ...shared,
       success,
+      verb: bound.kind === "read" ? bound.verb : defect(`the read ${name} is bound as a write`),
       services,
       staleTime: internals.staleTime,
       gcTime: internals.gcTime,

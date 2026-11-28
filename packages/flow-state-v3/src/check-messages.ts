@@ -241,6 +241,26 @@ const CHECK_MESSAGES = {
       "Give every declared reason its callback in paused.",
     ),
   Unfilled: (_, details) => unfilled(details),
+  DuplicatePlacement: (path, { name }) =>
+    said(
+      `${where(path)} places ${name ?? "an operation"} where another placement of it is active too`,
+      "Place the operation once on the path to each state, in the outermost state that needs it, or as one keyed .each placement.",
+    ),
+  VerbMismatch: (path, { name, other }) =>
+    said(
+      `${where(path)} asks ${name ?? "a resource"} with ${other ?? "a verb"}, but its endings map the other verb's data`,
+      "Map a placed resource's data with value and a looked-up resource's with success, or ask it with the verb its mapping names.",
+    ),
+  KeyRequired: (path, { name }) =>
+    said(
+      `${where(path)} names no key of ${name ?? "a keyed write"}, so no lane can be named`,
+      "Pass the key, or use the key-less member only in the handler of an ending that operation alone maps.",
+    ),
+  KeyOmitsInput: (path, { name, other }) =>
+    said(
+      `${name ?? where(path)}'s key leaves out its input field ${other ?? ""}, so two inputs that differ there share one entry`,
+      "Name every input field in the resource's key.",
+    ),
   LeavesPlacement: (path, { name, other }) =>
     said(
       `${where(path)} moves out of ${other ?? "the state"}, where ${name ?? "a slot"} is placed, in the turn it reaches it`,

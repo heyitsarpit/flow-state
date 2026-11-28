@@ -321,15 +321,19 @@ export const writeHandle = (
   cancel: keylessOrKeyed("Cancel", owner, operation),
   idle: builder(
     `O.${operation}.idle`,
+    // A key-less idle reaches here only from an untyped caller; the machine's checks refuse it
+    // for a keyed operation.
     // RETURN_TYPE: the GuardToken protocol every guard returns.
-    (select: (input: GuardArg<Values, never>) => Values): GuardToken =>
+    (...selects: ReadonlyArray<(input: GuardArg<Values, never>) => Values>): GuardToken =>
       guard(owner, operation, (at, path) =>
-        Result.map(checkCallbackArg(select, path, "guard"), (fn) =>
-          Guard.Idle({
-            operation,
-            key: slot<(input: GuardInput) => Values>(`${at}.key`, fn),
-          }),
-        ),
+        selects.length === 0
+          ? Result.succeed(Guard.Idle({ operation, key: Option.none() }))
+          : Result.map(checkCallbackArg(selects[0], path, "guard"), (fn) =>
+              Guard.Idle({
+                operation,
+                key: Option.some(slot<(input: GuardInput) => Values>(`${at}.key`, fn)),
+              }),
+            ),
       ),
   ),
   retryable: builder(

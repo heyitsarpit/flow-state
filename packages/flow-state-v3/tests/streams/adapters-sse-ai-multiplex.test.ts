@@ -532,7 +532,7 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
     }
   });
 
-  it("Streams R4, R9, R10, I1, I5, T3: 1,050-chunk burst delivers once per shared holder behind AckStreamPull backpressure and coalesces synchronous latest pulls into one turn", async () => {
+  it("Streams R4, R9, R10, I1, I5, T3: 1,050-chunk burst delivers each chunk once to its one placement behind AckStreamPull backpressure and coalesces synchronous latest pulls into one turn", async () => {
     const { stream } = await import("../../src/index.ts");
 
     const order: Array<string | { readonly published: unknown }> = [];
@@ -751,10 +751,7 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
       default: S.READY,
       states: {
         READY: {
-          activities: [
-            O.burst.subscribe(() => ({ room: "shared" })),
-            O.burst.subscribe(() => ({ room: "shared" })),
-          ],
+          activities: [O.burst.subscribe(() => ({ room: "shared" }))],
         },
       },
       on: {

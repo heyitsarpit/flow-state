@@ -53,7 +53,7 @@ describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStrea
     ]);
   });
 
-  it("Streams R5, R7, I1, I3, R16, T4: player/speakerState delivers once for shared holders, sets drop.at on down, and settles ReleaseOverdue past 5s via close", async () => {
+  it("Streams R5, R7, I1, I3, R16, T4: player/speakerState delivers each chunk once, sets drop.at on down, and settles ReleaseOverdue past 5s via close", async () => {
     const playerFix = await import("../../fixtures/player/streams/speaker-stream.ts");
     const sharedRun = await playerFix.speakerSharedDeliveryStory.run();
     const overdueRun = await playerFix.speakerReleaseOverdueStory.run();

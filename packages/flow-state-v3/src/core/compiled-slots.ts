@@ -50,7 +50,8 @@ export type GuardInput = {
 export type Guard = Data.TaggedEnum<{
   InState: { state: string };
   Check: { check: Slot<(input: GuardInput) => true | Denial> };
-  Idle: { operation: string; key: Slot<(input: GuardInput) => Values> };
+  // A key-less idle, which only an untyped caller writes, is refused for a keyed operation.
+  Idle: { operation: string; key: Option.Option<Slot<(input: GuardInput) => Values>> };
   Retryable: {
     operation: string;
     key: Option.Option<Slot<(input: GuardInput) => Values>>;

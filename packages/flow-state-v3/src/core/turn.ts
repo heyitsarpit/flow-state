@@ -220,9 +220,7 @@ const guardCheck = (guard: Guard, input: TurnInput, read: GuardRead) =>
       ),
     Idle: ({ operation, key }) =>
       verdictOf(
-        Result.map(recordFrom(key, read), (k) =>
-          idleVerdict(input.lane(input.at, operation, Option.some(k))),
-        ),
+        Result.map(keyOf(key, read), (k) => idleVerdict(input.lane(input.at, operation, k))),
       ),
     Retryable: ({ operation, key, times }) =>
       verdictOf(

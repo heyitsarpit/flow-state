@@ -1,5 +1,5 @@
 import { Option, Result, Schema, SchemaAST } from "effect";
-import type { Compiled, Values } from "./core/compiled.ts";
+import { type Compiled, InternalsId, type Values } from "./core/compiled.ts";
 import { intakeWithCause, safeIsSchema } from "./core/intake.ts";
 import type { EventFields } from "./definition.ts";
 import { builder, entry } from "./entry.ts";
@@ -182,6 +182,8 @@ export const raiseOf = (value: unknown) =>
     owner: card.owner,
   }));
 
+const COPY_FIELDS = new Set(["key", "item"]);
+
 const decodedPlacementOf = (
   raw: PlacementInternals,
   name: string,
@@ -217,6 +219,15 @@ const decodedPlacementOf = (
   }
 
   const safe = parsed.success.value;
+
+  // A copy's callbacks read `key` and `item` beside its memory, so its memory may name neither.
+  for (const field of placement.fragment[InternalsId].fields)
+    if (COPY_FIELDS.has(field.name))
+      findings.push(
+        invalid([...slotPath(name, at), "memory", field.name], "ReservedField", {
+          name: field.name,
+        }),
+      );
 
   return {
     ...placement,

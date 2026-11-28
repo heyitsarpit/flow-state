@@ -165,18 +165,18 @@ export const SpeakerMachine = machine(Speaker, ({ S }) => ({
 }));
 
 /**
- * Secondary room controller subscribing to the same `speakerState` contract to verify intra-app operation sharing or intra-actor multiple placements.
+ * A second room controller watching the same `speakerState` contract as the speaker, from its one
+ * placement.
  */
 export const SpeakerMonitor = definition({
   id: "Music/SpeakerMonitor",
   states: ["WATCHING"],
-  events: { ToggleSecondHolder: {} },
+  events: {},
   internalEvents: {
     Seen: { trackId: Schema.String, volume: Schema.Number },
   },
   memory: {
     room: Flow.input(Schema.String),
-    dualHold: Flow.initial(Schema.Boolean, true),
     seenCount: Flow.initial(Schema.Number, 0),
   },
   operations: ({ E }) => ({
@@ -195,22 +195,16 @@ export const SpeakerMonitor = definition({
 });
 
 /**
- * Machine mounting two active placements of `O.speakerState.subscribe` when `dualHold` is true.
+ * The monitor places `O.speakerState.subscribe` once, while it watches.
  */
 export const SpeakerMonitorMachine = machine(SpeakerMonitor, ({ S, O }) => ({
   default: S.WATCHING,
   states: {
     WATCHING: {
-      activities: [
-        O.speakerState.subscribe(({ memory }) => ({ room: memory.room })),
-        O.speakerState.subscribe(({ memory }) => ({ room: memory.room }), {
-          when: ({ memory }) => memory.dualHold,
-        }),
-      ],
+      activities: [O.speakerState.subscribe(({ memory }) => ({ room: memory.room }))],
     },
   },
   on: {
-    ToggleSecondHolder: { updateMemory: ({ memory }) => ({ dualHold: !memory.dualHold }) },
     Seen: { updateMemory: ({ memory }) => ({ seenCount: memory.seenCount + 1 }) },
   },
 }));
@@ -244,7 +238,7 @@ export const musicWithSpeakerSetup = runtimeSetup({
 export const loungeSpeaker = actorRef(SpeakerMachine, { room: "lounge" });
 
 /**
- * Lounge speaker monitor actor ref exercising shared-holder refcounting.
+ * Lounge speaker monitor actor ref.
  */
 export const loungeSpeakerMonitor = actorRef(SpeakerMonitorMachine, { room: "lounge" });
 
@@ -254,7 +248,8 @@ export const loungeSpeakerMonitor = actorRef(SpeakerMonitorMachine, { room: "lou
 export const fakeSpeakerState = Fake.stream(speakerState);
 
 /**
- * Story: two placements of the same `(actor, operation, key)` receive ONE delivery per chunk and survive dropping one holder (`2 -> 1`), plus disconnect `drop.at`.
+ * Story: the monitor's one placement receives one delivery per chunk, and a disconnect sets
+ * `drop.at` while keeping the last value.
  */
 export const speakerSharedDeliveryStory = Story.app(musicWithSpeakerSetup, {
   id: "player/speaker-shared-delivery",
@@ -264,7 +259,6 @@ export const speakerSharedDeliveryStory = Story.app(musicWithSpeakerSetup, {
   .ensure(loungeSpeakerMonitor)
   .world(fakeSpeakerState.live({ room: "lounge" }, { proof: "s1" }))
   .world(fakeSpeakerState.emit({ room: "lounge" }, { trackId: "t1", playing: true, volume: 40 }))
-  .send(loungeSpeakerMonitor, SpeakerMonitor.E.ToggleSecondHolder())
   .world(fakeSpeakerState.emit({ room: "lounge" }, { trackId: "t2", playing: true, volume: 65 }))
   .advance("400 millis")
   .world(fakeSpeakerState.down({ room: "lounge" }))
@@ -317,12 +311,7 @@ export const muteSpeakerEvent = Speaker.E.Mute();
 export const unmuteSpeakerEvent = Speaker.E.Unmute();
 
 /**
- * Sample event toggling the second monitor holder.
- */
-export const toggleDualMonitorEvent = SpeakerMonitor.E.ToggleSecondHolder();
-
-/**
- * Generated sample seed for `speakerState` shared-holder and disconnect scenarios.
+ * Generated sample seed for `speakerState`'s placement and disconnect scenarios.
  */
 export const speakerStreamSamples = samplesOf({
   id: "player-speaker",
@@ -343,7 +332,7 @@ export const speakerStreamSamples = samplesOf({
     fakeSpeakerState.fail({ room: "lounge" }, new SpeakerLost()),
   ],
   landedFailures: [],
-  values: { muteSpeakerEvent, unmuteSpeakerEvent, toggleDualMonitorEvent },
+  values: { muteSpeakerEvent, unmuteSpeakerEvent },
   controls: [
     fakeSpeakerState.live({ room: "lounge" }, { proof: "s1" }),
     fakeSpeakerState.emit({ room: "lounge" }, { trackId: "t1", playing: true, volume: 40 }),
@@ -353,6 +342,5 @@ export const speakerStreamSamples = samplesOf({
       .ensure(loungeSpeaker)
       .ensure(loungeSpeakerMonitor)
       .send(loungeSpeaker, muteSpeakerEvent)
-      .send(loungeSpeaker, unmuteSpeakerEvent)
-      .send(loungeSpeakerMonitor, toggleDualMonitorEvent),
+      .send(loungeSpeaker, unmuteSpeakerEvent),
 });

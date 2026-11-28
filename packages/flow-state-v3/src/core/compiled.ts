@@ -336,6 +336,8 @@ export type Operation = Data.TaggedEnum<{
       readonly decode: Slot<SavedCodec["decode"]>;
     }>;
     call: Slot<Lookup>;
+    // The one verb its mapping offers: `value` maps a placement's data, `success` a lookup's.
+    verb: "subscribe" | "lookup";
     // None when a domain read ignores its data.
     success: Option.Option<Mapping>;
     failure: ReadonlyMap<string, Option.Option<Mapping>>;
