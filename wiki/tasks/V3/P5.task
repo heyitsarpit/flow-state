@@ -16,12 +16,12 @@ description
 
     **Order:** @task.V3.T169, @task.V3.T98, @task.V3.T114, @task.V3.T106, @task.V3.T25, @task.V3.T24, @task.V3.T28,
     @task.V3.T48, @task.V3.T115, @task.V3.T170, @task.V3.T164, @task.V3.T30, @task.V3.T116, @task.V3.T49, @task.V3.T29,
-    @task.V3.T108, @task.V3.T27, @task.V3.T31: the fixture catalog's steps 11 to 18 (T108, split from T30, waits on its
-    proposal), with T31 last since it ends on the user's acceptance (re-plan section 8, the user, 2026-11-18). T98
-    (construction trust, moved here from P9 by hand, the user, 2026-11-25; wk has no move) comes first: every feature
-    builds on constructed values. Streams come before the entity store, and lazy features (T48) before server data
-    (T115); re-planned by the breakdown review, the orchestrator, 2026-11-20. A `blocked_by` link is a real dependency
-    only; where several Tasks are ready, take the earliest in this order.
+    @task.V3.T108, @task.V3.T27, @task.V3.T31 (@task.V3.T171 deferred): the fixture catalog's steps 11 to 18 (T108,
+    split from T30, waits on its proposal), with T31 last since it ends on the user's acceptance (re-plan section 8, the
+    user, 2026-11-18). T98 (construction trust, moved here from P9 by hand, the user, 2026-11-25; wk has no move) comes
+    first: every feature builds on constructed values. Streams come before the entity store, and lazy features (T48)
+    before server data (T115); re-planned by the breakdown review, the orchestrator, 2026-11-20. A `blocked_by` link is
+    a real dependency only; where several Tasks are ready, take the earliest in this order.
 
     **Verified by:** per feature, Story tests, run rules and compile-time tests written from its Spec;
     skill:check-runtime where users touch it; skill:check-task per Task.
@@ -290,7 +290,7 @@ tasks
         status      draft
         priority    medium
 
-        parent      [@T138]
+
         blocked_by  [@task.V3.T109, @task.V3.T92, @task.V3.T56, @T98]
         satisfies   [
                     @plan.LazyFeatures.O1,
@@ -1088,7 +1088,7 @@ tasks
         title       Server data: dehydrate, hydrate and the merge table
         status      draft
         priority    high
-        parent      [@T138]
+
 
         blocked_by  [@T24, @T98, @T48, @T28]
         satisfies   [
@@ -1159,6 +1159,13 @@ tasks
               @spec.Records.R17, @spec.Records.R18, @spec.Records.I19, @spec.Operations.R12, @spec.Operations.I24; the
               Invariants its tests check after every step are @spec.Records.I14, @spec.Records.I19 (tests T10),
               @spec.Operations.I24 (tests T4).
+        comment     2026-11-28T12:43:13Z
+            [decided: user 2026-11-28] "split that part off separately into the later entity task": T115 designs the
+            whole merge table as one owner module and builds every non-entity row (actors, resources, stream rows, lazy
+            entries, drafts and predictions surviving); the entity rows (confirmed entity data, pages, hasMore,
+            staleness, version merge, contested field, stale-with-cause-hydrate) are written in the Spec but built by
+            @task.V3.T171 on its Answer shape. Why: entity hydration on today's store would be rebuilt after the
+            redesign. Reverse: build all rows here.
     T116
         title       Next.js host proofs
         status      draft
@@ -1184,6 +1191,10 @@ tasks
             - Correctness: no v3 Spec covers this yet; when its Spec exists, the Epic's Correctness item applies in full
               (fixture app, Story plus the Story of the wrong ending, two-sided type pins, a Story of the wrong ending
               per new runtime rule).
+        comment     2026-11-28T12:43:14Z
+            [decided: agent orchestrator 2026-11-28] Runs after T30 and T115 without entity hydration; its
+            entity-hydration proof is built with @task.V3.T171. Why: T115's entity rows moved to T171. Reverse: T116
+            waits for T171.
 
     T125
         title       Entity store: confirmed records
@@ -1309,7 +1320,7 @@ tasks
 
     T138
         title       Slice: Lazy features and hydrate
-        status      draft
+        status      tombstone
         priority    high
         description
             Execution slice: its children run together through one requirements phase, requirements review, build and
@@ -1320,6 +1331,8 @@ tasks
             [decided: user 2026-11-28] The requirements lead settles Lazy Q7 and Hydrate H4 as part of the requirements
             phase (no separate design pass), and checks whether @task.V3.T115 depends on @task.V3.T28's boot queue
             before the build. Why: the user folded the design pass into requirements. Reverse: a separate design pass.
+        deletion_reason
+            Split 2026-11-28 - T48 and T115 run as their own slices and T115 entity rows moved to T171
 
     T139
         title           Slice: The lock and channels
@@ -1513,3 +1526,11 @@ tasks
             **Risk:** the shipped store still has the confirmed drifts until this lands (`confirms` drops `Patch`/`Row`,
             omitted fields kept, `stale` always false, `serverMatches` without fields, no `disposeEntityStore`);
             @task.V3.T115's hydrate installs records into it.
+        comment     2026-11-28T12:43:22Z
+            [decided: user 2026-11-28] T171 also owns the entity rows of @task.V3.T115's merge table (transfer of
+            confirmed entity data, pages, hasMore and staleness; version merge, contested-field and
+            stale-with-cause-hydrate rows), added to T115's merge module, plus @task.V3.T116's entity-hydration proof.
+            Why: split from T115 so hydration is not built twice. Reverse: T115 builds them.
+        comment     2026-11-28T12:43:23Z
+            [decided: agent orchestrator 2026-11-28] Entity-domain lazy adoption (@spec.EntityStore R11's rest, I14,
+            I15) moves here from @task.V3.T48. Why: lazy domains install into the store's shape. Reverse: T48 builds it.
