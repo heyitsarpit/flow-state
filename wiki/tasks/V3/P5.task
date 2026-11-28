@@ -890,6 +890,32 @@ tasks
         comment     2026-11-28T00:50:07Z
             Orchestrator accepts the builder's I8 call: a refused follow-up leaves the feed Live and the item accepted;
             the orchestrator's earlier Defect suggestion is its Reverse. 2026-11-28.
+        comment     2026-11-28T00:55:36Z
+            PASS (re-review 5) on `3d448c39e`: both blockers are fixed, no ending is lost or doubled, and the follow-up
+            refusal is still reported. Verified: tests/streams 57/57, tests/types 261/261, `nub run check` 0/0; every
+            round5 probe is green.
+
+              - **Refused follow-up (I8):** the feed stays Live and delivers `[1,2,3]`, and Off/On reopens `from: 3`
+                with no repeat. The consumer's own refusal still surfaces as `Issue Defect` at
+                `on.Copy[0].updateMemory`, so nothing is swallowed.
+              - **Proof mid-repair:** the buffer past `at` is delivered through the delivery step. A page `[1,2,3]`
+                whose first handler refetches records `DiscardedOnRelease { count: 2 }` exactly once.
+              - **Overflow, then proof or `restartAt`:** a fresh catch-up runs and the buffer is not also replayed. A
+                reload keeps only the per-item bookmark, so it resumes without doubling. A `restartAt` behind the
+                bookmark resets `at` and replays the buffer past it, which is the same redelivery a `restartAt` declares
+                at Connecting.
+              - **Nits:**
+                - an overflowed `restartAt` takes the head path (`stream-signals.ts:169-171`): it never sets `at =
+                  restartAt` or emits `missed.Unproven`, and the catch-up runs from the old `at`. Nothing is lost (the
+                  catch-up delivers or says Gone), but either record the restart before repairing or say in the table
+                  that overflow ignores it;
+                - items still in the buffer when a handler's move cuts a catch-up page short are dropped without
+                  `DiscardedOnRelease`; only the page's own tail is counted (`stream-deliver.ts:405-412`);
+                - no Story covers an overflowed `restartAt`.
+              - **Sidecar (blind, 5 findings):** 2 changed to nits (an overflowed `restartAt` repairs from the old `at`;
+                a later Gone can then replay the buffer behind the restart); 1 accepted as a nit (the buffer dropped
+                without evidence); 1 accepted (the missing Story); 1 rejected (decision tags in the Spec carry dates
+                by convention).
     T24
         title       Entity store
         status      draft
