@@ -311,7 +311,7 @@ export const makeEntries = (
     },
   };
 
-  const unheld = (key: EntryKey, entry: Entry) => {
+  const collectOrWait = (key: EntryKey, entry: Entry) => {
     const { gcTime } = timesOf(entry);
 
     if (gcTime <= 0) return collected(key, entry);
@@ -320,16 +320,16 @@ export const makeEntries = (
     tx.setAlarm(Alarm.Collect({ entry: key }), now() + gcTime);
   };
 
+  // An entry lost its last hold: collected now or after its gcTime, and a repair asking it ends.
+  const unheld = (key: EntryKey, entry: Entry) => {
+    collectOrWait(key, entry);
+    entityStore.requestDropped(key);
+  };
+
   const lastHoldLeft: Row<"LastHoldLeft"> = {
     Idle: unheld,
-    Current: (key, entry) => {
-      unheld(key, release(key, entry));
-      entityStore.requestDropped(key);
-    },
-    Behind: (key, entry) => {
-      unheld(key, release(key, entry));
-      entityStore.requestDropped(key);
-    },
+    Current: (key, entry) => unheld(key, release(key, entry)),
+    Behind: (key, entry) => unheld(key, release(key, entry)),
   };
 
   const collectDue: Row<"CollectDue"> = {
