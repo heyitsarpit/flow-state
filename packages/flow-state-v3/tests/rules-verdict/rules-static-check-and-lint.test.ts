@@ -283,9 +283,9 @@ describe("Rules V5, V6, O8: flow check terminals, RuleSubjectUnreachable, RulesB
       expect(bypassApps).toHaveLength(2);
 
       expect(explainedBare.code).toBe(0);
-      expect(explainedBare.stdout).toContain("no rules");
+      expect(explainedBare.stdout).toContain("CheckRules/BareOnly · 0 rules");
       expect(explainedRuled.code).toBe(0);
-      expect(explainedRuled.stdout).toContain("invariant Positive");
+      expect(/invariant +Positive/u.test(explainedRuled.stdout)).toBe(true);
 
       for (const badKey of ["TerminalLeft", "RuleSubjectUnreachable", "RulesBypassed"]) {
         const badSilenceDir = join(root, `silence-${badKey}`);
