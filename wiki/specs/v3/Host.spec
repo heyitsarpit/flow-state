@@ -8,7 +8,11 @@ provides      publish, final, quiescent, subscribe, deliver, transition, storyCo
 derives_from  [
               @plan.React.O2,
               @plan.React.O3,
+              @plan.Runtime.O2,
               @plan.Runtime.O6,
+              @plan.Persistence.O1,
+              @plan.Persistence.O3,
+              @plan.Persistence.O5,
               @plan.Persistence.O6,
               @plan.Testing.O1,
               @plan.Testing.O2,
@@ -160,6 +164,57 @@ requirements
                 frozen page runs no task; the user's final tab design (2026-11-25, on @task.V3.T112). Reverse: Story
                 pages with no freeze, as before.
 
+    R18  Words made before ready keep their order
+        source  @plan.Runtime.O2, @plan.Persistence.O5, @plan.React.O2.
+        must    Before ready succeeds, every pre-attach handle's word (an attach, a send, a local actor's props) goes
+                into the Runtime's one boot queue, in the order the words are made, across every handle of that
+                Runtime; `ensureActor` and `createActor` still reject RuntimeNotReady. When ready succeeds the queue
+                is drained once, synchronously, before ready's waiters resume and before any later word: each entry
+                in order, after the boot step installed the restored identities and their owed rows, so a restored
+                ending runs before a queued send. A storage read that failed boots without persistence and still
+                drains: StorageFailure is reported before the first queued word runs, and a queued send's commit of
+                a persisted identity ends `NotSent { NoPersistence }`. An attach the drain refuses raises to its
+                owner, as an attach after ready does, and drops its handle's later entries. A shared handle that
+                unmounted before the drain leaves its sends in the queue, and each goes through the send table, so
+                it restores, delivers or drops with `SendTargetAbsent` evidence, never silently; a local handle's
+                entries go with it, since its actor never existed. When ready fails, or disposal starts before ready
+                succeeded, the queue is dropped whole: nothing in it runs and nothing is written. A death (a reload,
+                a close, a `pagehide` the page does not come back from) drops the queue with the page: a queued word
+                never committed, so no Attempt or ending exists for it, and the next boot runs none of it. A hide, a
+                freeze and a resume keep the queue. The queue holds what the page's words made; the boot's load
+                follows `storageSilent`, reported and then waited for.
+                [decided: agent requirements 2026-11-28] Why: each React bridge buffered its own words and attached
+                in effect order (children first), so a child's `Checkout` made after a parent's `AddLine` reached
+                the cart first, a checkout of an empty cart. Reverse: per-handle buffers, attached in effect order.
+
+    R19  A platform store's connection and transactions answer once, truthfully
+        source  @plan.Persistence.O1, @plan.Persistence.O3, @plan.Persistence.O6.
+        must    `layerIndexedDb({ database? })` and `layerMemory()` are the `Store` Layers Flow ships, both exported
+                from `flow-state/persistence`, both meeting R16 and `storeContract`. `database` defaults to
+                `flow-state/<app id>`; records sit under `[app, scope, key]`, so two apps given one `database` never
+                see each other's records, and a release that changes `database` boots empty, leaving the old
+                database unread. Each build holds one connection, by the table in `algorithm`, Store connection: it
+                opens at the build's load, inside the boot's load task, so an open that another connection blocks
+                is reported at `storageSilent` like any slow load and a disposal during it ends; an open that
+                cannot complete (no IndexedDB, a version or open error) refuses the load `failed`, so the Runtime
+                boots without persistence. A version change or deletion asked by another connection closes it at
+                once, a transaction already started still taking its own answer; its Layer's scope closes it; a
+                closed connection refuses every later call `closed`. Each load, batch and clear is one readwrite
+                transaction with strict durability, committed as it is made and answered once, by the table in
+                `algorithm`, Transaction: landed only when it completed and every request in it succeeded; a throw
+                while its requests are made aborts it before the refusal, so no part of it lands; a completed
+                transaction with a failed request (Safari D1) is refused `aborted`. `layerMemory()` is one store per
+                call: every build of that Layer value loads what earlier builds landed, a second call is another,
+                empty store, and nothing outlives the process. Neither adapter reads a clock, retries or times out:
+                the edge retries and the boot reports silence.
+                [decided: agent requirements 2026-11-28] Why: a `closed` refusal closes the edge for good, so a
+                Safari page back from the bfcache would end every later persisted commit `NotSent { NoPersistence }`
+                on a connection that may be open; `aborted` is retried, and a really closed connection says
+                `closed` on the retry. Reverse: the failed request's own reason.
+                [decided: agent requirements 2026-11-28] Why: the connection opened while the services Layer was
+                built, outside the load task, so a blocked open hung ready with no report and held disposal (the
+                acquire is uninterruptible). Reverse: open at build.
+
 open
     Q1  Nothing is built, and the package sequences of `tests` are not written. The executable model checked the tables 
         of the first revision; the revised ones (several flying batches, the hidden retry, the quiet capture,
@@ -269,7 +324,8 @@ model
         rules, and two rule sets under one id would make the verdict depend on the walk's order. Reverse: each
         constructor walks for itself; the last value wins.
 
-    RuleSources = tooling rules (`UnusedWireRule`, `CleanupLeft`, `PublicationDrift`, `RuleThrew`, `TerminalLeft`; named in
+    RuleSources = tooling rules (`UnusedWireRule`, `CleanupLeft`, `PublicationDrift`, `RuleThrew`, `TerminalLeft`; 
+        named in
         `testing/verdict.ts`, judged by `verdictOf` over the run); project run rules (pure `runRules` list that
         `fixtures/rules.ts` exports and Stories import, no test-runner import; judged by `verdictOf`
         over the run and its `RunIndex`); machine rules (the `.rules(build)` of the values the run holds; judged by
@@ -310,6 +366,15 @@ model
             `verdictOf`, `ruleCoverage` (exported from `flow-state/testing`, the Story route's package export). Not 
                 saved.
         S16 Proved terminals, per ruled value: a memo. Owner `storyCompiled`. Reader `storyCompiled`. Not saved.
+        S17 Boot queue, per Runtime: `Gathering(entries) | Drained | Dropped`, entries `Attach | Send | Props` in
+            arrival order. Owner the binding port (one per Runtime, beside `owners/react-pool.ts`'s entry). Reader its
+            drain. Not saved.
+        S18 Store connection, per store build: `Unopened | Opening | Open(claim: Option<number>) | Unavailable |
+            Closed`. Owner `platform/indexeddb.ts` (all five), `platform/memory.ts` (`Open`, `Closed`). Readers the 
+                build's
+            calls. Not saved (IndexedDB saves the claim count and mark beside the records).
+        S19 Transaction, per IndexedDB load, batch or clear: `Making | Committed | Answered`. Owner
+            `platform/indexeddb.ts` `transact`. Reader the call's fiber. Not saved.
         Not state: the verdict (derived from the finished run), the outcome table, `left` (a read of S9 to S11 and the
         Owners at the end), the Model and the `Turn` (`Changes`').
 
@@ -510,6 +575,21 @@ invariants
 
     I29  A frozen tab runs nothing until it resumes or dies, and its death issues no batch. [@R17]
 
+    I30  The words the drain runs are the queued words, each once, in the order made across every handle of the
+        Runtime: none runs before the Boot step, and none after a word made once ready succeeded. [@R18]
+
+    I31  Once ready failed, or disposal started before ready succeeded, no queued word runs and no batch carries a
+        mark of one; after a death the next boot runs none of the dead page's queued words. [@R18]
+
+    I32  A store build answers each call once; a batch lands whole iff its transaction completed with every request
+        succeeded, and a refused or aborted batch lands nothing. [@R19, @R16]
+
+    I33  Only `closed` and `fenced` refusals are for good: a closed build lands nothing more, and a completed
+        transaction with a failed request is refused `aborted`, never `closed` or `fenced`. [@R19, @R6]
+
+    I34  An open that never answers delays only the load: the boot reports it at `storageSilent`, and a disposal
+        during it ends, with any connection it later gets closed at once. [@R19, @R18]
+
 operations
     publish(q: Quiescent, p: Unpublished) -> Published
         ensures  The only writer of S1 and S2: compares, then writes, then notifies, then delivers emits. One call
@@ -551,7 +631,8 @@ operations
         ensures  Judges the run rules, the tooling rules and the run's machine rules over the evidence, each rule's
                  `broken` in its own `Result.try` (`RuleThrew`). [@R8, @R12]
 
-    propertyTest(samples, { profile, seeds }) -> Promise<PropertyResult<Ds, R>> (rejects PropertyTestFailed<S, R> | StoryScriptFault)
+    propertyTest(samples, { profile, seeds }) -> Promise<PropertyResult<Ds, R>> (rejects PropertyTestFailed<S, R> | 
+                 StoryScriptFault)
         ensures  Every seed runs. [@R14]
 
     sequencesOf(atoms, depth)
@@ -918,7 +999,9 @@ algorithm
     never-broke rule. Script fault: the whole test rejects `StoryScriptFault` at once (the generator or a sample is
 
     wrong). After the last seed: resolves `PropertyResult<Ds, R>` if every seed passed; else rejects
+
     `PropertyTestFailed<S, R> { result: { seed, completedRuns, failures, evidence } }` typed from `Ds`.
+
     Every seed runs: the seed list is the contract, and a rule broken only at seed 7 must show beside seed 2's.
 
     Shrinking stays per first failure, so cost grows with distinct failures, not seeds.
@@ -1027,6 +1110,78 @@ algorithm
                 store.abort(b)
             fakes.unheard(open); tab.listeners.clear(); locks.release(open)
             work.end(open's Owners); left.add(their leftovers); tab.life = Gone
+
+    Boot queue, one table over S17, for every pre-attach word of every handle of one Runtime (R18).
+        attach(h), send(h, event), props(local h, patch)
+            Gathering: appended, in the order made
+            Drained: runs at once, as any word of an open Runtime
+            Dropped: the closed Runtime's answer (a send or props rejects RuntimeDisposed)
+        unmount(h)
+            Gathering, shared h: its attach and props entries removed; its sends stay
+            Gathering, local h: every entry of h removed
+            Drained, Dropped: the release, as today
+        ready succeeds (after the Boot step and its publication, before ready's waiters resume)
+            Gathering: each entry in order (an attach ensures, and a refusal raises to its owner and drops h's later
+                entries; a send goes through the send table; a props patch applies); then Drained
+            Drained, Dropped: unreachable (one bootstrap per Runtime)
+        ready fails, or disposal starts while Inert or Booting
+            Gathering: Dropped; nothing runs, nothing is written
+        death of the page (reload, close, a `pagehide` with no return)
+            any: gone with the page's memory; the next boot starts Gathering, empty
+        hide, freeze, resume, a `pageshow` back from the cache: no change
+
+        The drain runs inside the slice that opens the Runtime's binding, so no word made after ready succeeded
+        runs before a queued one, and a restored owed row, installed by the Boot step, runs before every queued
+        send. A storage read that failed reports StorageFailure in the Boot step, before the drain.
+
+    Store connection, one table over S18 per build (`layerMemory` starts `Open(none)` at build and has no
+
+    `Unopened`, `Opening` or `Unavailable` row).
+        load
+            Unopened: Opening (IndexedDB `open(database, 1)`, its store created on first use); the load waits
+            Opening: waits for the open's answer
+            Open(_): one transaction claims and reads (Transaction); landed: Open(some(claim)); refused: unchanged
+            Unavailable: refused `failed`
+            Closed: refused `closed`
+        open answered
+            Opening, success: Open(none), with its `versionchange` handler set; the waiting load runs
+            Opening, error, version error, or no IndexedDB: Unavailable; the waiting load refused `failed`
+            Opening, `blocked`: Opening; no answer, so the boot reports at `storageSilent` and waits
+        write, clear
+            Unopened, Open(none): refused `fenced` (no claim)
+            Open(some(c)): one transaction, fenced by c (Transaction)
+            Opening: unreachable (the boot writes only after its load answered)
+            Unavailable: refused `failed`
+            Closed: refused `closed`
+        versionchange (another connection asks to upgrade or delete the database)
+            Open(_): Closed; a transaction already started still answers
+        the browser closes the connection (an eviction)
+            Open(_): Closed; the next call's InvalidStateError is refused `closed`
+        the Layer's scope closes (the Runtime releases its services)
+            Opening: Closed; the load's task is interrupted, and an open answered later is closed at once
+            Open(_): Closed
+            Unopened, Unavailable, Closed: Closed
+
+    Transaction, one table over S19 per IndexedDB load, batch or clear.
+        start
+            -: `transaction("records", "readwrite", { durability: "strict" })`; a throw: Answered, refused by its
+                name
+        making
+            Making: each request made, counted; then `commit()` (a load makes its claim and reads in its count
+                read's success, then commits); Committed
+            Making, a throw from a request or from `commit()`: `abort()`, then Answered, refused by its name
+        complete
+            Committed, every request succeeded: Answered, landed (a load: its claim and records)
+            Committed, a request failed: Answered, refused `aborted` (Safari D1: a bfcache page's requests fail,
+                then the transaction completes)
+        abort
+            Making, Committed: Answered, refused with the first failed request's reason, else the transaction's
+                error's
+        any event
+            Answered: no change (answered once)
+
+        Reason by error name: `QuotaExceededError` quota; `InvalidStateError` closed; `AbortError` aborted;
+        `ConstraintError` (only the fence's add raises it) fenced; any other, or none, failed.
 
 composition
     flow
@@ -1154,6 +1309,8 @@ coverage
     @R15   enforced_by [@I24]                            open_by [@Q1, @Q5]
     @R16   enforced_by [@I27, @I28]                      open_by [@Q1]
     @R17   enforced_by [@I29]                            open_by [@Q1]
+    @R18   enforced_by [@I30, @I31]                      open_by [@Q1]
+    @R19   enforced_by [@I32, @I33, @I34]                open_by [@Q1]
 
 tests
     T1  Levels. (1) The executable model: the three tables (publication, edge, tabs) as plain functions, every sequence 
@@ -1220,3 +1377,16 @@ tests
             page can send, is the script fault `AlreadyHidden`); wizard's `reloadedPastHold` (a reload is a death and a 
                 boot). No fixture runs two tabs today;
             `shop/back-twice-close` is the first. [@R5, @R6, @R7]
+    T10  Boot queue, through `FlowProvider` over a store whose load waits on a gate: words made while Inert, while
+            Booting and after ready; two components sending to one actor, the child's effect first; a shared handle
+            unmounted before the drain; an attach refused at the drain; a failed load with a sign-in queued (session);
+            ready failing; a disposal while Booting; a remount after a death running nothing twice. Wrong ending: the
+            child's `Checkout` before the parent's `AddLine`. [@I30, @I31]
+    T11  Store adapters: `storeContract` on `layerMemory()` from `flow-state/persistence` in Node and on
+            `layerIndexedDb()` in real Chrome and Safari; the Transaction table on a stub connection (D1 refused
+            `aborted`, a request that throws aborts, quota by name, answered once); a blocked open on a stub `indexedDB`
+            (reported at `storageSilent`, a disposal ends); in real browsers a version change mid-batch, a deletion 
+                while
+            open, two apps on one `database`. Wrong ending: a bfcache batch refused `closed`, after which every 
+                persisted
+            commit ends `NotSent { NoPersistence }`. [@I32, @I33, @I34]

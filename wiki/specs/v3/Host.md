@@ -251,10 +251,25 @@ them 2026-11-22, all as recommended (A), and the trace beside each is the reason
 13. **A hung store holds disposal until `disposalBound`.** [decided: agent orchestrator 2026-11-22] A: no write
     timeout (the user's "no arbitrary limits"); disposal's existing bound ends it and the waiting tickets are answered
     false. B: a disposal ticket skips the hung batch, issuing behind it at once. Why: no arbitrary limits. Reverse: B.
+14. **One boot queue per Runtime, in the order words are made.** [decided: agent requirements 2026-11-28] Trace B
+    (today): `CheckoutFlow`'s parent page sends `AddLine` to `Cart` before ready, then its child pay button sends
+    `Checkout`; at ready the child's effect attaches first, so the cart hears `Checkout` empty and declines it, then
+    takes the line. A: one queue (R18, S17) drains `AddLine`, then `Checkout`. Why: B delivers a wrong ending.
+    Reverse: per-handle buffers.
+15. **IndexedDB opens at the load, not at the Layer's build.** [decided: agent requirements 2026-11-28] Trace B
+    (today): another connection blocks the open; the services Layer never finishes building, so `ready` hangs with
+    no `LoadSilent` and a disposal waits on the uninterruptible acquire. A: the open is inside the load task: silence
+    reported at `storageSilent`, a disposal interrupts it. Why: B is a hang. Reverse: open at build.
+16. **A completed transaction with a failed request is refused `aborted`.** [decided: agent requirements
+    2026-11-28] Trace B (today): a Safari page enters the bfcache in `pagehide`; its batch's puts fail
+    `InvalidStateError`, the transaction completes, the refusal is `closed`, the edge goes `Closed`, and after the
+    page returns every persisted commit ends `NotSent { NoPersistence }`. A: `aborted`, retried; a really closed
+    connection says `closed` on the retry. Why: B ends work on a connection that may be open. Reverse: B.
 
 Every departure: 1 (the "drained slice" rule), 2 (the placement of run rules), 3 (once per step), 4 (the core's `Out`),
 5 (today's reload), 6 (today's `propertyTest`), 7 and 11 (today's edge), 8 and 12 (the earlier switch table), 10
-(today's capture), 13 (today's hung write).
+(today's capture), 13 (today's hung write), 14 (per-handle pre-attach buffers), 15 (the open at
+build), 16 (a failed request's own reason).
 
 ## 7. Open holes
 
