@@ -647,3 +647,7 @@ note 2026-11-28T11:42:55Z
     User approved an entity store redesign with the new words it needs (2026-11-28), after the cross-model entity-gaps
     review confirmed shipped correctness bugs. Opus design lead started; the redesign slice slots after T28, before
     T138.
+
+note 2026-11-28T11:48:40Z
+    @task.V3.T28 requirements PASS (13b45a18f, Safari D1 case in the browser suite). Plan-delivery audit committed
+    (a86c43e89): 51 unowned claims; entity rows sent to the redesign lead. T28 building lead started.
