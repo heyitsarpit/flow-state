@@ -188,8 +188,7 @@ export default defineConfig({
       "lint-bomb/no-mutable-closure-state-in-effect": "error",
       "lint-bomb/no-discarded-effect-error": "error",
       "lint-bomb/no-option-to-array-loop": "error",
-      // Off until the cleanup Task migrates `_tag` comparisons; run on demand.
-      "lint-bomb/no-tag-literal-comparison": "off",
+      "lint-bomb/no-tag-literal-comparison": "error",
       "lint-bomb/no-module-level-mutable-state": ["error", { sourceRoots: productionCode }],
       "lint-bomb/no-module-mocking": "error",
       "lint-bomb/no-nested-conditional-expression": "error",

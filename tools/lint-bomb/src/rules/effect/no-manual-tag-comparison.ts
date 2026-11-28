@@ -1,6 +1,6 @@
 import { defineRule } from "@oxlint/plugins";
 
-import type { ESTree } from "@oxlint/plugins";
+import type { ESTree, SourceCode } from "@oxlint/plugins";
 
 import {
 	broadEffectErrorTagDepth,
@@ -9,6 +9,13 @@ import {
 	isTagMember,
 	tagMemberFromComparison,
 } from "../../shared/effect/tagged-values.ts";
+
+/** Whether this rule reports a `_tag` member: an Effect value's tag outside a broad error handler. */
+export const isEffectValueTag = (sourceCode: SourceCode, node: ESTree.MemberExpression): boolean => {
+	const parameter = getBroadEffectHandlerParameter(sourceCode, node);
+	const caught = parameter !== undefined && broadEffectErrorTagDepth(sourceCode, node, parameter) !== null;
+	return !caught && isEffectTaggedValue(sourceCode, node.object);
+};
 
 export const noManualTagComparisonRule = defineRule({
 	meta: {
@@ -25,29 +32,14 @@ export const noManualTagComparisonRule = defineRule({
 		},
 	},
 	createOnce(context) {
-		const isEffectTagMember = (node: ESTree.MemberExpression): boolean =>
-			isEffectTaggedValue(context.sourceCode, node.object);
-		const belongsToCaughtError = (node: ESTree.MemberExpression): boolean => {
-			const parameter = getBroadEffectHandlerParameter(context.sourceCode, node);
-			return parameter !== undefined && broadEffectErrorTagDepth(context.sourceCode, node, parameter) !== null;
-		};
-
 		return {
 			BinaryExpression(node: ESTree.BinaryExpression) {
 				const tagMember = tagMemberFromComparison(node);
-				if (
-					tagMember === undefined ||
-					belongsToCaughtError(tagMember) ||
-					!isEffectTagMember(tagMember)
-				) return;
+				if (tagMember === undefined || !isEffectValueTag(context.sourceCode, tagMember)) return;
 				context.report({ node, messageId: "manualComparison" });
 			},
 			SwitchStatement(node: ESTree.SwitchStatement) {
-				if (
-					!isTagMember(node.discriminant) ||
-					belongsToCaughtError(node.discriminant) ||
-					!isEffectTagMember(node.discriminant)
-				) return;
+				if (!isTagMember(node.discriminant) || !isEffectValueTag(context.sourceCode, node.discriminant)) return;
 				context.report({ node, messageId: "manualSwitch" });
 			},
 		};

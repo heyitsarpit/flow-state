@@ -123,8 +123,6 @@ Rules that misfire on a library with public types:
 
 - `no-object-freeze`: `warn`. Snapshots published to React may need freezing by contract, and
   the matcher flags every reference.
-- `no-hand-tagged-literal`, `no-tag-literal-comparison`: `off` until a cleanup Task migrates the sites (156 literals and
-  596 comparisons, 2026-11-25). Run them on demand with a scratch config that turns them to `error`.
 - `prefer-effect-native-tagged-types`: `warn`. `Compiled` and records are JSON data (D194), so
   Schema owns those variants. The rule can't resolve imported models, so it would report each
   module.

@@ -1426,7 +1426,7 @@ Two tests of `{{subject}}`'s tag in one chain leave every other tag to a default
 ## no-tag-literal-comparison
 
 Opt-in: off in lint-bomb's own config. Scope with `exceptPaths`. Syntactic: it has no type information, so it reports any value.
-Overlaps `no-manual-tag-comparison` on Effect values (both report).
+Leaves Effect values to `no-manual-tag-comparison`, so a site reports once.
 
 ### Prescription
 

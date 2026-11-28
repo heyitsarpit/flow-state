@@ -4,10 +4,14 @@ import type { ESTree } from "@oxlint/plugins";
 
 import { isPathWithin } from "../../shared/module-path.ts";
 import { isTagMember, tagMemberFromComparison } from "../../shared/effect/tagged-values.ts";
+import { isEffectValueTag } from "./no-manual-tag-comparison.ts";
 
 type RuleOptions = [{ exceptPaths?: string[] }];
 
-/** Flag `x._tag === "Name"` and `switch (x._tag)` on any value; syntax cannot tell which union owns it. */
+/**
+ * Flag `x._tag === "Name"` and `switch (x._tag)` on any value; syntax cannot tell which union owns it.
+ * An Effect value's tag is left to `no-manual-tag-comparison`, whose message names its guard, so a site reports once.
+ */
 export const noTagLiteralComparisonRule = defineRule({
 	meta: {
 		type: "suggestion",
@@ -38,11 +42,12 @@ export const noTagLiteralComparisonRule = defineRule({
 				return !skipFile;
 			},
 			BinaryExpression(node: ESTree.BinaryExpression) {
-				if (tagMemberFromComparison(node) === undefined) return;
+				const tagMember = tagMemberFromComparison(node);
+				if (tagMember === undefined || isEffectValueTag(context.sourceCode, tagMember)) return;
 				context.report({ node, messageId: "compare" });
 			},
 			SwitchStatement(node: ESTree.SwitchStatement) {
-				if (!isTagMember(node.discriminant)) return;
+				if (!isTagMember(node.discriminant) || isEffectValueTag(context.sourceCode, node.discriminant)) return;
 				context.report({ node, messageId: "dispatch" });
 			},
 		};
