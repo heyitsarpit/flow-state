@@ -117,6 +117,7 @@ export type EntityMark = Data.TaggedEnum<{
     basedOn: Option.Option<unknown>;
     guarded: boolean;
     contract: string;
+    removal: boolean;
     // Whether its prediction still shows: until its record's forced repair settles or a reload.
     predicting: boolean;
     givenUpAt: Option.Option<number>;

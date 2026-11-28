@@ -272,6 +272,8 @@ describe("record queues across actors (EntityStore R5, I6, I7, RecordQueueTable)
       .world(LedgerServer.adjust.drop())
       .send(teller("t1"), Teller.E.Adjust({ account: "a", by: 5 }))
       .dispose(teller("t1"), { how: "forget" })
+      // Held on the wire: its success, carrying balance, would make the given-up mark quiet.
+      .world(LedgerServer.adjust.hold())
       .send(teller("t2"), Teller.E.Adjust({ account: "a", by: 7 }))
       .checkpoint("forgotten")
       .run();

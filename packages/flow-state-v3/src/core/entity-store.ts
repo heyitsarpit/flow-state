@@ -349,14 +349,24 @@ export const makeEntityStore = (
     const ek = entityKeyOf(meta.id, keyText.value);
     const before = state().records.get(ek);
 
+    const storedVersion =
+      before === undefined
+        ? Option.none()
+        : EntityRecord.$match(before, {
+            Tombstone: ({ version: v }) => v,
+            Present: () => baseVersionOf(meta, ek),
+          });
+
+    // A versioned delete not past the version the store holds is stale.
     if (
-      before !== undefined &&
-      EntityRecord.$is("Tombstone")(before) &&
-      Option.isSome(before.version) &&
+      Option.isSome(storedVersion) &&
       Option.isSome(version) &&
-      compareEntityVersion(version.value, before.version.value) !== "Greater"
-    )
+      compareEntityVersion(version.value, storedVersion.value) !== "Greater"
+    ) {
+      if (before !== undefined && EntityRecord.$is("Present")(before)) stale(meta, keyText.value);
+
       return;
+    }
 
     putRecord(
       ek,
@@ -567,6 +577,8 @@ export const makeEntityStore = (
   // A repair is due on an answer: one running gets its trailing refetch, or a paged rebuild starts
   // again from page 1 once the page it asks lands; with no free slot it waits its turn.
   const startRepair = (key: EntryKey) => {
+    if (disposing()) return;
+
     const running = state().repairing.get(key);
 
     if (running !== undefined) {
@@ -609,7 +621,7 @@ export const makeEntityStore = (
 
   // A page after the first is asked by the store, placed or not: the chain it belongs to is held.
   const askPage = (read: DomainRead, key: EntryKey) =>
-    Option.map(Option.fromUndefinedOr(tx.world().entries.get(key)), (entry) =>
+    Option.map(Option.filter(Option.fromUndefinedOr(tx.world().entries.get(key)), () => !disposing()), (entry) =>
       Option.map(Option.fromUndefinedOr(registry().readOps.get(read.contract)), ({ machine, operation }) => {
         const call = tx.mint("call");
 
@@ -937,6 +949,7 @@ export const makeEntityStore = (
           basedOn: claim.basedOn,
           guarded: Option.exists(write, (w) => w.guarded),
           contract: op?.contract ?? operation,
+          removal: claim.kind === "Delete",
           predicting,
           givenUpAt: Option.none(),
         }),
@@ -1058,7 +1071,7 @@ export const makeEntityStore = (
 
   // One confirming read of a doubted record through its carrier, unless one is already out.
   const confirmRead = (ek: EntityKey) => {
-    if ([...state().calls.values()].some((c) => c.records.includes(ek))) return;
+    if (disposing() || [...state().calls.values()].some((c) => c.records.includes(ek))) return;
 
     Option.map(carrierOf(ek), ({ contract, input }) =>
       Option.map(Option.fromUndefinedOr(registry().readOps.get(contract)), ({ machine, operation }) => {
@@ -1134,7 +1147,9 @@ export const makeEntityStore = (
 
   // One ask of a record's forced repair through its carrier; with no carrier it settles at once.
   const askForced = (ek: EntityKey, asks: number) =>
-    Option.match(carrierOf(ek), {
+    disposing()
+      ? undefined
+      : Option.match(carrierOf(ek), {
       onNone: () => settleForced(ek, true),
       onSome: ({ contract, input }) =>
         Option.map(Option.fromUndefinedOr(registry().readOps.get(contract)), ({ machine, operation }) => {
@@ -1163,7 +1178,7 @@ export const makeEntityStore = (
    * A record's forced repair settled: its held predictions end, the queue a held head holds at its
    * front is released, and with no carrier the touched fields are dropped so the next reader asks.
    */
-  const settleForced = (ek: EntityKey, noCarrier: boolean) => {
+  const settleForced = (ek: EntityKey, noCarrier: boolean, quietBy = Number.POSITIVE_INFINITY) => {
     putForced(ek, Option.none());
     unkeep(ek);
 
@@ -1178,7 +1193,7 @@ export const makeEntityStore = (
     );
 
     // The forced repair that ran at a give-up quiets the given-up mark, as a read asked after it.
-    if (!noCarrier) quiet(ek, Number.POSITIVE_INFINITY);
+    if (!noCarrier) quiet(ek, quietBy);
 
     if (noCarrier) {
       const record = state().records.get(ek);
@@ -1221,7 +1236,13 @@ export const makeEntityStore = (
         forced !== undefined &&
         (ForcedRepair.$is("Overdue")(forced) || asked >= forced.askedAt)
       )
-        settleForced(ek, false);
+        settleForced(
+          ek,
+          false,
+          // Its own ask quiets every mark given up while it ran; another read only those given
+          // up before it was asked.
+          ForcedRepair.$is("Asking")(forced) && forced.askedAt === asked ? Number.POSITIVE_INFINITY : asked,
+        );
 
       quiet(ek, asked);
 
@@ -1234,18 +1255,20 @@ export const makeEntityStore = (
     putMarks(
       ek,
       marksOf(ek).map((m) =>
-        EntityMark.$is("Held")(m) && Option.exists(m.givenUpAt, (s) => asked >= s)
-          ? EntityMark.Quiet({
-              attempt: m.attempt,
-              fields: m.fields,
-              basedOn: m.basedOn,
-              guarded: m.guarded,
-              contract: m.contract,
-              removal: false,
-            })
-          : m,
+        EntityMark.$is("Held")(m) && Option.exists(m.givenUpAt, (s) => asked >= s) ? quieted(m) : m,
       ),
     );
+
+  // A given-up mark made quiet: unconfirmed on the fields it touched, or on the record it deleted.
+  const quieted = (m: Extract<EntityMark, { readonly _tag: "Held" }>) =>
+    EntityMark.Quiet({
+      attempt: m.attempt,
+      fields: m.fields,
+      basedOn: m.basedOn,
+      guarded: m.guarded,
+      contract: m.contract,
+      removal: m.removal,
+    });
 
   /**
    * A call the store asked settled: its records installed, or its failure counted against its
@@ -1397,16 +1420,20 @@ export const makeEntityStore = (
       const letGo =
         Phase.$is("Held")(head.phase) || Option.exists(ending, (e) => e.channel === "unknown");
 
-      if (letGo) {
-        giveUp(head);
-        keep(actor, operation, head);
-      }
+      if (letGo) keep(actor, operation, head);
+
+      // A head that leaves other than by its success gives its held mark up: a retry that then
+      // failed leaves no mark held with no head.
+      if (!Option.exists(ending, (e) => e.channel === "success")) giveUp(head);
 
       unsent(head, !letGo);
 
       // A sent head displaced to settle keeps its entries until its ending lands.
-      if (![...tx.world().displaced.values()].some((d) => d.head.id === head.id))
-        freed.push(...leave(head.id));
+      const settling = [...tx.world().displaced.values()].some(
+        (d) => d.head.id === head.id && (Phase.$is("OnWire")(d.head.phase) || Phase.$is("Cancelling")(d.head.phase)),
+      );
+
+      if (!settling) freed.push(...leave(head.id));
     });
 
     // A head the lane promoted in this move was made before the ending's records were installed:
@@ -1527,7 +1554,24 @@ export const makeEntityStore = (
       Option.map(metaOf(claim.entity), (meta) =>
         putRecord(ek, meta, Option.some({ ...record, fields, unconfirmed })),
       );
+
+      // A predicted field the success does not carry stays unconfirmed until a read confirms it.
+      if (claim.fields.some((name) => !has.has(name))) confirmRead(ek);
     }
+
+    // A later success carrying every field of a given-up mark makes it quiet.
+    for (const [ek, has] of carried)
+      putMarks(
+        ek,
+        marksOf(ek).map((m) =>
+          EntityMark.$is("Held")(m) &&
+          m.attempt !== head.id &&
+          Option.isSome(m.givenUpAt) &&
+          m.fields.every((f) => has.has(f))
+            ? quieted(m)
+            : m,
+        ),
+      );
 
     clearMark(head);
 
