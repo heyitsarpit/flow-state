@@ -665,3 +665,7 @@ note 2026-11-28T13:33:56Z
 note 2026-11-28T13:45:41Z
     @task.V3.T48 requirements review ISSUES (58eef60d6): 4 unreached lost or doubled endings around adoption and saved
     records, 2 Spec fixes. Fix round sent to the requirements lead.
+
+note 2026-11-28T13:54:00Z
+    @task.V3.T48 requirements PASS (a048e6bfa; build must replace the 50 ms sleep with a Deferred). Building lead
+    started.
