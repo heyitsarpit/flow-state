@@ -3306,25 +3306,12 @@ tasks
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
               follow the public types convention (@convention.public-types); each new runtime rule has a Story of its
               wrong ending.
-        comment     2026-11-25T01:33:45Z
-            [decided: agent orchestrator 2026-11-25] From @proposal.check-rules-audit: drop the six check rows that can
-            never fire (MissingEvents, BareFunction, MissingService, PropsOnSharedActor, NameNeedsInput, WrongProvider)
-            and the dead data (CHECKS' unread stage column, the KeyOutsideInput twin, the dead KEPT PersistWithoutOutput
-            entry); give the seven stand-alone codes CHECKS rows; the UnencodableMemory spike goes to P5. New codes,
-            app() as a value, Q6 and Q7 wait for the user. Why: the user delegated the clear calls; these remove dead
-            code and change no public name. Reverse: keep the rows.
         comment     2026-11-25T01:39:29Z
             [decided: user 2026-11-25] "accepted": @proposal.check-rules-audit Q1-Q7 as recommended: build
             UnhandledEvent for endings and schedule sends (the reaction row renamed ReactionUnhandled), StateUnreachable
             and EventNeverProduced, and fix the fixtures they flag (four silent drops such as Search/ResultList stuck in
             LOADING, the dead CartLoaded handler in cells); app() returns a value like machine(); reword names only
             (Q6); Pending D19's money-write warning withdrawn. Built in this Task with graph and explain.
-        comment     2026-11-25T01:45:01Z
-            [decided: agent orchestrator 2026-11-25] From @proposal.cli-commands-audit Q6 and Q7: build the reachability
-            and producer walk once here, read by check, graph and explain; trace redacts keys and payloads as
-            trace.export does (a shipped defect against CommandLine O5). Q1 (print Turn's cause, steps and skipped,
-            grouped by Step) goes to @task.V3.T29. Why: delegated clear calls, no new public name. Reverse: separate
-            walks; raw trace.
         comment     2026-11-25T02:01:01Z
             [decided: user 2026-11-25] "accepted": @proposal.cli-commands-audit Q2, Q3 and Q10 as recommended: one
             --format text|json|mermaid flag and one JSON envelope on every command; Compiled is the Model, with JSON as
@@ -3335,92 +3322,6 @@ tasks
             unescaped line; a test that no fixture's JSON carries internal ids, keys or timer names; acceptance runs
             check, graph, explain and trace on every fixture app, each exiting cleanly with JSON parsing against the one
             envelope, which carries a version. The goal: clean output, each line something a user needs.
-        comment     2026-11-25T03:30:50Z
-            Carried from the Errors and CLI close (@task.V3.T134): setup.ts#noStore says failed with no store call; the
-            stopped doc names the fact's timing loosely; the late forget's unreachable Delete arm; two non-doc comments
-            and the dropped Runtime.forget span in close.ts.
-        comment     2026-11-25T04:27:15Z
-            State inventory (requirements lead): eleven states, one owner each, in @proposal.graph-explain-requirements
-            section 1. The one writer composes data, redaction, renderer and escaping onto one stream; the one walk in
-            src/core feeds check, graph and explain.
-        comment     2026-11-25T04:27:17Z
-            Requirements (requirements lead): 54 reds and two type limit pins, mapped to the acceptance in
-            @proposal.graph-explain-requirements section 2, faults planned in section 3. Files:
-            code:packages/flow-state-v3/tests/cli/graph.test.ts, explain.test.ts, outputs.test.ts, walk.test.ts,
-            tests/stories/silent-drops.test.ts, src/catalog.test.ts; projects walk, twice, forged. Q1 to Q9 wait for
-            the user.
-        comment     2026-11-25T04:27:25Z
-            [decided: agent requirements lead 2026-11-25] Types is not none: silence gains UnhandledEvent,
-            StateUnreachable and EventNeverProduced; ReactionUnhandled is refused (limit pins in
-            code:packages/flow-state-v3/tests/types/testing.test-d.ts). Why: WarningReason types defineConfig's silence.
-            Reverse: the walk's warnings cannot be silenced.
-        comment     2026-11-25T04:27:27Z
-            [decided: agent requirements lead 2026-11-25] Dropping the six check rows means check never runs or reports
-            them, as @proposal.check-rules-audit section 2 says; the four the Runtime raises stay InvalidConfiguration
-            reasons. Why: Types R12 derives the reasons from CHECKS. Reverse: a separate table of runtime reasons.
-        comment     2026-11-25T04:27:29Z
-            Found while writing the reds: trace prints U+202E, U+2028, U+2029 and U+0085 raw (project forged) and
-            sign-in's refresh token in clear; Checkout/Pay is one id in two apps (cells, shop), so a bare operand is
-            ambiguous; both CartLoaded handlers have no producer.
-        comment     2026-11-25T04:36:27Z
-            Requirements review (independent reviewer, 2026-11-25): ISSUES. The 54 reds fail for the intended reason
-            (graph and explain exit 2 as unknown subcommands; the rest on the missing envelope, walk, rows and app
-            value); the fixes below are to the tests, not the build.
-        comment     2026-11-25T04:36:28Z
-            R1 (high): the planned fault mermaid-id-from-leaf is not caught: Walk/Collide leaf ids {A_B, A, B} are
-            distinct and no fixture has two states sharing a last segment (probed). Add a same-leaf pair to Collide and
-            assert ids equal its state count (graph.test.ts:392, :370).
-        comment     2026-11-25T04:36:29Z
-            R2 (high): usefulness is checked one way only, so extra output passes: explain lineWith passes a one-line
-            dump; check text maps findings to lines, never lines to findings (outputs.test.ts:268); graph text ignores
-            the machine id (graph.test.ts:132). Assert exclusions and the reverse mapping.
-        comment     2026-11-25T04:36:30Z
-            R3 (medium): graph.test.ts:374 reads Node.leaf, the leaf its defaults reach (compiled.ts:403), so compound
-            states are never checked as nodes; arrows match by event substring, not from and to (:379, :422). A state
-            arrow direction is the transition, so the record kept-1 does not hold.
-        comment     2026-11-25T04:36:31Z
-            R4 (medium): loose hand-written edges: Player history passes a target with history false
-            (graph.test.ts:208); PlayGroup never names its event (:214); Home/Room arm and disarm events unasserted
-            (:217); explain never asserts skipped (explain.test.ts:116); OFF check leans on a trailing space (:96).
-        comment     2026-11-25T04:36:32Z
-            R5 (medium): redaction is tested on one secret: add sync/usual tok-docs, an event payload kept in a
-            Flow.private field (fixtures/sync/machines/repo.ts:17); JSON leaks match only the quoted whole value
-            (outputs.test.ts:186); INTERNAL lacks owed/ keys (record-key.ts:44).
-        comment     2026-11-25T04:36:33Z
-            R6 (medium): no test or re-pointing for D47 proof (trace --at; trace has no --at flag), and no absence check
-            for the six dropped check rows (src/catalog.test.ts).
-        comment     2026-11-25T04:36:34Z
-            R7 (low): public names in no question: Mermaid refused on non-graph commands (outputs.test.ts:97) against
-            D49 "every command takes text|json|mermaid"; marker words shadowed, unreached, unsourced, handled, skipped,
-            unseen and from root. Tests also follow the Q1, Q2, Q5, Q6 and Q8 recommendations, as the record says.
-        comment     2026-11-25T04:36:35Z
-            R8 (low): testing.test-d.ts:89 and :93 name T154; "renamed" and "new name" narrate a change
-            (catalog.test.ts:288, explain.test.ts:121, :125). Status checked on graph alone (outputs.test.ts:79); text
-            default passes on empty output (:114); findingsOf drops a finding with no help (:249); the stored-text title
-            says digest, against Q3 B.
-        comment     2026-11-25T04:36:36Z
-            Questions affected: Q1 should say a schedule name is user-written and prints, while timer and owed records
-            are internal (the user said "timer names"); Q2 should list the marker words; Q3 should say whether event
-            payloads kept in private fields are redacted; Q5 should cover --format mermaid on other commands.
-        comment     2026-11-25T04:36:37Z
-            Sidecar log (5 Haiku, high), each re-read in the code: accepted as R1 to R8 (the fault escape verified by
-            probe). Changed: temp-name comments and arrayContaining at :94 to low; partial token leak folded into R5.
-            Rejected: the six in the next comment.
-        comment     2026-11-25T04:36:38Z
-            Rejected sidecar claims: identity exemption at outputs.test.ts:157 is by design (identities stay readable);
-            the clean-app regex is sound, as a clean app prints no machine; Collide ids>=3 catches the A_B and A.B
-            collision; test header comments are the tests convention and cite Spec rules; no wrong-ending Story is
-            runnable for StateUnreachable; checks.ts:55 is the red the catalog test pins.
-        comment     2026-11-25T04:49:12Z
-            Requirements fix round (requirements lead): R1 to R8 fixed in the tests; 58 reds, each in the intended files
-            (suite 27759 passed). The leaf-id fault is caught: Walk/Collide gains C.B, and a probe feeding mermaidOf
-            last-name ids gives 4 ids for 5 states. Record and questions updated
-            in @proposal.graph-explain-requirements.
-        comment     2026-11-25T04:49:14Z
-            [decided: agent requirements lead 2026-11-25] The six runtime-only reasons leave CHECKS and stay
-            InvalidConfiguration reasons, which derive from CHECKS plus them
-            (code:packages/flow-state-v3/src/catalog.test.ts). Why: the review asked that the dropped rows be gone, and
-            the Runtime still raises them. Reverse: keep them as rows check never reports.
         comment     2026-11-25T06:21:55Z
             [decided: user 2026-11-25] "accepted, record this": @proposal.graph-explain-requirements Q1-Q9 as
             recommended (Q1 A, Q2 A with its marker words, Q3 B, Q4 A, Q5 A both, Q6 A, Q7 B, Q8 A, Q9 A); D49 amended

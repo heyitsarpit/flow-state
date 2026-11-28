@@ -57,6 +57,11 @@ proposed:
     requirements review only because each line expected an error; lifted, real fixtures gave about 320 type errors.
     The requirements review compiles each positive pin once against a stub of the public words, and the builder
     lifts pins at its first checkpoint, not at promotion.
+29. **Moving a test to new wiring can silently flip the rule it pins** (slice T24): the poison-pill Story moved from an
+    actor stream to a domain listen and began pinning the opposite rule, leaving Streams R12 with no Story. A moved
+    Story keeps its old rule covered somewhere, named in the hand-over.
+30. **Fixture merges are part of the slice, not a follow-up** (slice T24): parallel machines for one concept hid two
+    coverage losses and a shaped-to-pass gate; one machine per concept from the requirements commit avoids it.
 
 ## Already merged
 

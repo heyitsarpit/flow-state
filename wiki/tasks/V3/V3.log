@@ -1,75 +1,5 @@
 log V3
 
-note 2026-11-25T01:08:40Z
-    [decided: user 2026-11-25] "compressed outputs is a goal": agents read command output compressed (minimal reporter,
-    failures and summary only), sidecars report in 20 lines at most; instructions edited.
-
-note 2026-11-25T01:13:03Z
-    [decided: user 2026-11-25] "for this round agents get 6 compactions limit": leads in the Errors and CLI slice work
-    through six compactions; and the test output keeps Vitest's format but shows only what matters (content, not
-    format).
-
-note 2026-11-25T01:27:04Z
-    [decided: user 2026-11-25] "you can make some calls that makes sense and defer some stuff to me": on the check-rules
-    audit the orchestrator may drop or merge redundant rules and route clear additions to T22, T154 or T106; new public
-    codes or concepts wait for the user.
-
-note 2026-11-25T01:33:40Z
-    Check-rules audit in (847ea76a): dead rows and data dropped and CHECKS rows added via @task.V3.T154; new codes
-    (UnhandledEvent, StateUnreachable, EventNeverProduced), app() as a value, D19 withdrawal wait for the user.
-
-note 2026-11-25T01:39:33Z
-    [decided: user 2026-11-25] Check-rules audit accepted (new codes, app() as a value, D19 withdrawn); built in
-    @task.V3.T154. Audits of explain, graph, story and trace started.
-
-note 2026-11-25T06:21:57Z
-    T154's nine answers accepted (on T154); T154 builds after Host A and Host B, which come next. Hourly wake cancelled
-    by the user.
-
-note 2026-11-25T06:41:07Z
-    Host foundations consult (Fable) accepted by the user, Q1-Q10 as recommended; recorded on @task.V3.T135 and
-    @task.V3.T136, Plan change queued as @plan.Pending D50. Read the consult before Host A.
-
-note 2026-11-25T06:48:46Z
-    [decided: user 2026-11-25] Host A split in three slices (on @task.V3.T135): A1 T135/T112, A2 @task.V3.T156, A3 T111;
-    driver ownership to T156. P4 Order updated.
-
-note 2026-11-25T07:08:04Z
-    [decided: user 2026-11-25] Host A1 stays whole (proposal host-a1-split Q1 B): rotate the builder on compactions
-    instead of splitting; Q2 and Q3 open.
-
-note 2026-11-25T07:11:02Z
-    Amendment (2026-11-25, user): slices are not split for size; a lead near its fourth compaction rotates; Tasks merge
-    when scope is similar. Commit: f06d3eb28.
-
-note 2026-11-25T07:14:33Z
-    [decided: user 2026-11-25] Story tab names declared by a typed tabs option on Story.app (on @task.V3.T112); sent to
-    the requirements lead.
-
-note 2026-11-25T07:53:38Z
-    [decided: user 2026-11-25] Tab words end in Tab with the tab first; inTab added; Fake.http per server; server words
-    with a times option (on @task.V3.T112).
-
-note 2026-11-25T08:17:43Z
-    [decided: user 2026-11-25] Final tab design (on @task.V3.T112): Tab values, optional tab on plain verbs,
-    openTab/inTab/closeTab kept.
-
-note 2026-11-25T08:30:29Z
-    [decided: user 2026-11-25] O7 kept for Host A (on @task.V3.T112); takeover on close opened as
-    @proposal.tab-takeover, its design lead waits for a free slot.
-
-note 2026-11-25T08:31:49Z
-    [decided: user 2026-11-25] "launch an opus and do it now": @proposal.tab-takeover's design lead runs beside the Host
-    A requirements lead (a second lead, user's call).
-
-note 2026-11-25T09:33:56Z
-    [deferred: user 2026-11-25] The multi-tab model (keep O7's exclusion and revise takeover, or one owner serving every
-    tab) is decided at P5's start; see @proposal.tab-takeover. Reopen if: P5 starts.
-
-note 2026-11-25T10:34:17Z
-    [decided: user 2026-11-25] SecondTabNoPersistence joins the code list; a fake-server name clash gets its own message
-    (on @task.V3.T112).
-
 note 2026-11-25T10:44:11Z
     Orchestrator ruling, 2026-11-25: T156's dead incarnation quarantine path and its four faults are deleted,
     not built (on @task.V3.T156).
@@ -695,3 +625,11 @@ note 2026-11-28T09:56:10Z
 note 2026-11-28T10:20:42Z
     @task.V3.T24 re-review 3 ISSUES (9d73e541b): one blocker, Streams R12/I8 lost its Story to the listen move; bookmark
     reason vs code. Small fix round 4 sent to builder 6.
+
+note 2026-11-28T10:41:38Z
+    Evicted 17 notes older than 2026-11-25 (naive eviction, the user, 2026-11-26); commit
+    2c56126f3 holds them.
+
+note 2026-11-28T10:41:48Z
+    @task.V3.T24 slice done: close re-review 4 PASS (2c56126f3); page T24-entity-store, loop findings 28-30 proposed,
+    eviction run. Next slice: @task.V3.T138 (T48 lazy, T115 hydrate), design folded into requirements.
