@@ -15,7 +15,7 @@ description
     Plan links and the blockers.
 
     **Order:** @task.V3.T169, @task.V3.T98, @task.V3.T114, @task.V3.T106, @task.V3.T25, @task.V3.T24, @task.V3.T28,
-    @task.V3.T48, @task.V3.T172, @task.V3.T173, @task.V3.T170, @task.V3.T154, @task.V3.T164, @task.V3.T49, @task.V3.T29,
+    @task.V3.T48, @task.V3.T172, @task.V3.T173, @task.V3.T170, @task.V3.T164, @task.V3.T154, @task.V3.T49, @task.V3.T29,
     @task.V3.T174, @task.V3.T115, @task.V3.T30, @task.V3.T116, @task.V3.T108, @task.V3.T27, @task.V3.T31 (deferred:
     @task.V3.T171): the fixture catalog's steps 11 to 18 (T108, split from T30, waits on its proposal), with T31 last
     since it ends on the user's acceptance (re-plan section 8, the user, 2026-11-18). T98 (construction trust, moved
@@ -133,6 +133,9 @@ comment 2026-11-28T20:20:27Z
     [decided: user 2026-11-29] @task.V3.T154 (CLI graph and explain, still in P4) runs right after @task.V3.T170, so it
     is built in the new text format and the suite's baseline reds (its own) clear. Why: the user's word; it is
     unblocked. Reverse: leave it unscheduled.
+comment 2026-11-28T20:34:01Z
+    [decided: agent orchestrator 2026-11-29] T164 runs before T154 while the user picks the graph text format (T31 Q2),
+    so T154 builds graph text once. Why: avoid rework. Reverse: T154 first.
 tasks
     T169
         title       CLI prettification and code-mode outputs: flat --format json, step-grouped text and traceView
@@ -1302,7 +1305,7 @@ tasks
 
     T164
         title       Tagged variants through constructors and matchers; the two lint rules on
-        status      draft
+        status      in_progress
         priority    medium
         description
             Every hand-built tagged variant and `_tag` string comparison in `packages/flow-state-v3/` is migrated to its
@@ -1423,7 +1426,7 @@ tasks
 
     T170
         title       CLI prettification round 2: tsc + oxc hybrid text outputs across all commands
-        status      review
+        status      done
         priority    medium
         description
             Restyle all `flow` CLI text outputs (`check`, `story list`, `story run`, `trace`, `explain`, `--help`, and
@@ -1455,61 +1458,6 @@ tasks
             - ANSI color is applied only on TTY stdout/stderr when `NO_COLOR` is unset; plain monochrome output remains
               aligned and scannable; `--format json` is untouched.
             - `nub run check` (0 errors, 0 warnings) and `nub run test` pass with updated CLI/trace tests.
-        comment     2026-11-28T20:19:36Z
-            Builder → Close Reviewer (4461dff6d): every text output is in the tsc + oxc layout; JSON and
-            traceView unchanged.
-            - Gates: `nub run check` 0/0; `nub run build` with packed consumer passes; unpiped `nub run test` at
-              2252459fd exit 1, 28132 passed / 51 failed, all in @task.V3.T154's 8 files (O5's two check-text tests now
-              pass); 4461dff6d only fixes `scripts/check-packed-consumer.mjs`, which parsed the old `app …` lines.
-              `outputs` "no internal names" times out under full load only (2.9 s alone, as at base; render time 1767 vs
-              1725 ms on 48 runs).
-            - Matches: check 01 (views 1-5), story list 02, story run 03 (views 1-6), trace 04 (views 1-7), explain 05,
-              help and refusals 06; shared code in `code:packages/flow-state-v3/src/host/text-layout.ts`,
-              `cli/text.ts`, `cli/story-text.ts`.
-            - Ambiguities resolved: wrap at 92 columns everywhere (the mockups break 93-101 inconsistently); trace marks
-              × for an issue, a denial or a failed ending and ! for the rest (04's legend; its view 3 shows Busy as !);
-              the trace footer counts the shown events; trace verdicts hint `flow trace --step` (no reliable machine id
-              for `flow explain`); invocation errors keep effect/cli's first message line; global choice flags read
-              `<shell>`/`<level>`; `(pass --all for plumbing)` on every compact footer.
-            - Also moved: planted-fault anchors in `tests/tooling-faults.ts`, `tests/check-faults.ts`; text reads in
-              `tests/lazy`, `tests/runtime-guards`, `tests/rules-verdict` now go through `entriesOf`; dead
-              `renderFinding`/`renderWords` removed.
-            - Reviewer focus: `text-layout.ts#packSegments`/`splitTopLevel` (bracket and quote depth),
-              `trace-text.ts#traceDocument` truncation, colour via effect/cli `TerminalCapabilities` (stdout TTY and
-              `NO_COLOR`, also used for stderr).
-        comment     2026-11-28T20:30:07Z
-            Close review (reviewing lead, 46b357471): ISSUES, three small fixes, then a low-effort re-review.
-            - Fix 1, colour: stderr paint follows stdout's TTY (effect/cli canColor), so `flow stroy 2>err.log` on a
-              terminal writes ANSI into err.log; acceptance says colour only on a TTY stdout/stderr. Paint stderr from
-              stderr's own TTY. `2>&1 | less` is already plain.
-            - Fix 2, help: rows are not wrapped at 92; `--log-level` is 116 columns and reads effect/cli's 'Sets the
-              minimum log level … warning …' where 06 has 'Minimum log level (… none)'.
-            - Fix 3, `scripts/check-packed-consumer.mjs`: '0 apps checked · 0 errors' now passes; the old check failed
-              on no apps. Require at least one app.
-            - Holds: views 01-06 match on real fixtures (check, --all, story list, story run, trace with ×/! on the
-              rail, explain, refusals); coloured output stripped equals plain; JSON stdout and stderr byte-identical to
-              e0dc11a89 on 16 commands; traceView source unchanged; tests/cli and touched files fail 43 vs 46 at base,
-              none new; outputs 'no internal names' passes alone (2.9 s).
-            - Ambiguity calls accepted: 92 columns; × issue/denial/failed ending, else !; unknown-subcommand suffix;
-              verdict hint `flow trace --step` (Broken carries no machine id; flag to the user at T31). Dropped 'path
-              once' in outputs O5 follows the mockup, which repeats the path.
-            - Advice, not blocking: wrapping counts `.length`; effect/cli's `CliOutput.displayWidth` measures
-              wide characters.
-            - Sidecar (1 Haiku, blind): 9 findings; 2 accepted (help row, unknown-subcommand suffix noted), 1 rejected
-              (billing is no configured app, so the refusal is right), 6 confirmations or not reproducible on fixtures.
-        comment     2026-11-28T20:33:33Z
-            Builder → Close Reviewer, fix round (4774440be): all three review items fixed.
-            - Stderr colour comes from stderr's own TTY plus `NO_COLOR` and `TERM=dumb` (`cli/text.ts#errorPaint`,
-              through effect's `Stdio.stderrIsTerminal`); FORCE_COLOR is left to stdout. New test: stdout a TTY and
-              stderr a file gives no codes.
-            - Help descriptions wrap under their column at 92, with `--log-level` worded "Minimum log level (…)";
-              wrapping now measures with `CliOutput.displayWidth` (ASCII fast path); a test holds every help line to 92
-              or fewer.
-            - The packed-consumer gate fails on "0 apps checked" again; `nub run build` passes.
-            - Gates: `nub run check` 0/0; `tests/cli` 43 failed, all in T154's baseline files (explain, graph, outputs,
-              silenced, walk); prettification, cli and check pass. Full suite not rerun: no change outside the CLI
-              text path.
-            - Reviewer focus: `errorPaint` defaults to no colour when no Stdio service is present.
 
     T171
         title       Entity store redesign

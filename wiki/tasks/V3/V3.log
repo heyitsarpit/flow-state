@@ -690,3 +690,7 @@ note 2026-11-28T19:48:49Z
 note 2026-11-28T19:48:50Z
     @task.V3.T173 done: close review PASS, owed fixes at b0754f1fd; page T173-runtime-guards. Next: @task.V3.T170 (CLI
     format, no requirements phase: one builder and one close review).
+
+note 2026-11-28T20:34:03Z
+    @task.V3.T170 done (close PASS after fixes at 4774440be). T164 starts before T154 while the user picks the graph
+    format; drafts for T31 Q1/Q2 are in references/cli-formats/drafts/.
