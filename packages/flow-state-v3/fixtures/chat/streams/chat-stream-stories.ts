@@ -1,4 +1,5 @@
 import { Feed } from "../../../src/index.ts";
+import { ThreadMessagesFake } from "../domain/messages-server.ts";
 import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
 import { runRules } from "../../rules.ts";
 import { Chat } from "../server/chat.ts";
@@ -26,6 +27,7 @@ const chatStreamFixtures = [
   fakeChatMessages.layer(ChatMessagesStreamApi),
   fakeChatPresence.layer(PresenceStreamApi),
   fakeChatReply.layer(ReplyStreamApi),
+  ThreadMessagesFake,
 ];
 
 /**
@@ -181,6 +183,7 @@ export const chatStreamsSamples = samplesOf({
       "fakeChatMessages.layer(ChatMessagesStreamApi)",
       "fakeChatPresence.layer(PresenceStreamApi)",
       "fakeChatReply.layer(ReplyStreamApi)",
+      "ThreadMessagesFake",
     ],
   },
   actors: { chatStreamsHub, dmPresenceMonitor, generalStreamThread },

@@ -109,15 +109,15 @@ describe("the forced repair (EntityStore R9, I12, ForcedRepairTable)", () => {
     const { Story } = await import("../../src/host/testing/index.ts");
     const { runRules } = await import("../../fixtures/rules.ts");
 
-    const { chatMessagesSetup, MessageList, messagesOf } =
-      await import("../../fixtures/chat/domain/messages-domain.ts");
+    const { chatSetup: chatMessagesSetup, general } = await import("../../fixtures/chat/app.ts");
+    const { Thread } = await import("../../fixtures/chat/machines/thread.ts");
 
     const { ThreadSummary } = await import("../../fixtures/chat/domain/messages.ts");
 
     const { Messages, ThreadMessagesFake } =
       await import("../../fixtures/chat/domain/messages-server.ts");
 
-    const { fakePushed } = await import("../../fixtures/chat/domain/messages-stories.ts");
+    const { fakePushed } = await import("../../fixtures/chat/server/domain-fakes.ts");
 
     const { ChatMessagesStreamApi, PresenceStreamApi } =
       await import("../../fixtures/chat/streams/adapters.ts");
@@ -141,8 +141,8 @@ describe("the forced repair (EntityStore R9, I12, ForcedRepairTable)", () => {
       runRules,
     })
       .world(Messages.markRead.drop())
-      .ensure(messagesOf("general"))
-      .send(messagesOf("general"), MessageList.E.Open())
+      .ensure(general)
+      .send(general, Thread.E.Open())
       .checkpoint("unsure")
       .run();
 

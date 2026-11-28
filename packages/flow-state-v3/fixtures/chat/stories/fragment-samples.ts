@@ -17,7 +17,7 @@ export const composerSamples = samplesOf({
   story: composerStory("chat-composer/samples"),
   names: {
     setup: "chatComposerSetup",
-    fixtures: ["HistoryFake", "MessagesFake", "AssistantFake", "UploadsFake"],
+    fixtures: ["HistoryFake", "MessagesFake", "AssistantFake", "UploadsFake", "...chatDomainFakes"],
   },
   actors: { me, general },
   servers: { Uploads },

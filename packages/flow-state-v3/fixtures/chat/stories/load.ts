@@ -1,4 +1,5 @@
 import { Fake, Story } from "../../../src/host/testing/index.ts";
+import { chatDomainFakes } from "../server/domain-fakes.ts";
 import { runRules } from "../../rules.ts";
 import { chatSetup, general, hub, me, random, threadOf } from "../app.ts";
 import { Account } from "../machines/account.ts";
@@ -15,7 +16,7 @@ import { chatStory, signedIn } from "./usual.ts";
  */
 export const seededStress = Story.app(chatSetup, {
   id: "chat/stress-36",
-  fixtures: [HistoryFake, MessagesFake, AssistantFake, UploadsFake],
+  fixtures: [HistoryFake, MessagesFake, AssistantFake, UploadsFake, ...chatDomainFakes],
   runRules,
 })
   .world(Chat.undoLinks({ working: false }))

@@ -1,4 +1,7 @@
 import { Layer } from "effect";
+import { chatDomainFakes } from "../server/domain-fakes.ts";
+import { ChatStreamsLive } from "../streams/adapters.ts";
+import { MessagesLive } from "../domain/messages-adapter.ts";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
 import { Fake, Story } from "../../../src/host/testing/index.ts";
 import { runRules } from "../../rules.ts";
@@ -21,7 +24,7 @@ import { ResetThread, ResetThreadMachine } from "../machines/thread-release.ts";
 export const composerStory = (id: string) =>
   Story.app(chatComposerSetup, {
     id,
-    fixtures: [HistoryFake, MessagesFake, AssistantFake, UploadsFake],
+    fixtures: [HistoryFake, MessagesFake, AssistantFake, UploadsFake, ...chatDomainFakes],
     runRules,
   });
 
@@ -163,7 +166,7 @@ export const uploadDisposedReattached = composerStory("chat/upload-disposed-reat
 export const composerDropped = (stored: ReadonlyMap<string, string>) =>
   Story.app(beforeComposerSetup, {
     id: "chat/composer-dropped",
-    fixtures: [HistoryFake, MessagesFake, AssistantFake],
+    fixtures: [HistoryFake, MessagesFake, AssistantFake, ...chatDomainFakes],
     runRules,
   })
     .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
@@ -187,7 +190,9 @@ export const chatResetSetup = runtimeSetup({
   }),
   services: Layer.mergeAll(
     ChatLive("https://chat.example"),
+    MessagesLive("https://chat.example"),
     UploadsLive("https://uploads.chat.example"),
+    ChatStreamsLive,
     layerIndexedDb(),
   ),
   scope: "chat",
@@ -212,7 +217,7 @@ export const savedWriting = writing("chat/composer-saved").checkpoint("saved");
 export const resetAtBoot = (stored: ReadonlyMap<string, string>) =>
   Story.app(chatResetSetup, {
     id: "chat/composer-reset-at-boot",
-    fixtures: [HistoryFake, MessagesFake, AssistantFake, UploadsFake],
+    fixtures: [HistoryFake, MessagesFake, AssistantFake, UploadsFake, ...chatDomainFakes],
     runRules,
   })
     .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))

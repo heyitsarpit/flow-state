@@ -1,33 +1,21 @@
-import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { samplesOf, Story } from "../../../src/host/testing/index.ts";
 import { runRules } from "../../rules.ts";
 import { me } from "../app.ts";
 import { Account } from "../machines/account.ts";
 import { AssistantFake, HistoryFake, MessagesFake, UploadsFake } from "../server/layer.ts";
-import {
-  ChatMessagesStreamApi,
-  PresenceStreamApi,
-  chatMessagesStream,
-} from "../streams/adapters.ts";
-import { fakeChatPresence } from "../streams/chat-streams.ts";
-import { chatMessagesSetup, MessageList, messagesOf, myInbox } from "./messages-domain.ts";
-import { Messages, ThreadMessagesFake } from "./messages-server.ts";
-
-/**
- * The deterministic pushed messages the Stories emit.
- */
-export const fakePushed = Fake.stream(chatMessagesStream);
+import { chatSetup as chatMessagesSetup, general } from "../app.ts";
+import { myInbox } from "../machines/inbox.ts";
+import { Thread } from "../machines/thread.ts";
+import { chatDomainFakes, fakePushed } from "../server/domain-fakes.ts";
+import { Messages } from "./messages-server.ts";
 
 const fixtures = [
   HistoryFake,
   MessagesFake,
   AssistantFake,
   UploadsFake,
-  ThreadMessagesFake,
-  fakePushed.layer(ChatMessagesStreamApi),
-  fakeChatPresence.layer(PresenceStreamApi),
-];
-
-const general = messagesOf("general");
+  ...chatDomainFakes,
+] as const;
 
 const posted = (n: number) =>
   Messages.post({
@@ -48,9 +36,10 @@ export const historyPages = Array.from({ length: 45 }, (_, i) => i + 1)
   .ensure(me)
   .send(me, Account.E.SignIn({ who: "ana" }))
   .ensure(general)
+  .send(general, Thread.E.View())
   .checkpoint("newest")
-  .send(general, MessageList.E.Older())
-  .send(general, MessageList.E.Older())
+  .send(general, Thread.E.Older())
+  .send(general, Thread.E.Older())
   .checkpoint("all");
 
 /**
@@ -63,8 +52,9 @@ export const editConfirmed = Story.app(chatMessagesSetup, {
 })
   .world(posted(1))
   .ensure(general)
+  .send(general, Thread.E.View())
   .world(Messages.edit.hold())
-  .send(general, MessageList.E.Edit({ messageId: "m1", text: "hello, edited" }))
+  .send(general, Thread.E.Edit({ messageId: "m1", text: "hello, edited" }))
   .checkpoint("predicted")
   .world(Messages.edit.release())
   .checkpoint("confirmed");
@@ -80,8 +70,9 @@ export const editStale = Story.app(chatMessagesSetup, {
 })
   .world(posted(1))
   .ensure(general)
+  .send(general, Thread.E.View())
   .world(Messages.editBy({ id: "m1", text: "theirs" }))
-  .send(general, MessageList.E.Edit({ messageId: "m1", text: "mine" }))
+  .send(general, Thread.E.Edit({ messageId: "m1", text: "mine" }))
   .checkpoint("refused");
 
 /**
@@ -96,10 +87,11 @@ export const editProvedByVersion = Story.app(chatMessagesSetup, {
 })
   .world(posted(1))
   .ensure(general)
+  .send(general, Thread.E.View())
   .world(fakePushed.live({ thread: "general" }, { proof: "ok" }))
   .world(Messages.edit.drop())
-  .send(general, MessageList.E.Edit({ messageId: "m1", text: "hello, edited" }))
-  .send(general, MessageList.E.LeaveEdit({ messageId: "m1" }))
+  .send(general, Thread.E.Edit({ messageId: "m1", text: "hello, edited" }))
+  .send(general, Thread.E.LeaveEdit({ messageId: "m1" }))
   .checkpoint("given-up")
   .world(
     fakePushed.emit({ thread: "general" }, { seq: 1, id: "m1", author: "ana", text: "hello 1" }),
@@ -126,8 +118,9 @@ export const quotedDeleted = Story.app(chatMessagesSetup, {
   .world(posted(1), posted(2))
   .world(Messages.page.hold())
   .ensure(general)
+  .send(general, Thread.E.View())
   .world(Messages.deleteBy({ id: "m1" }))
-  .send(general, MessageList.E.Quote({ messageId: "m1" }))
+  .send(general, Thread.E.Quote({ messageId: "m1" }))
   .checkpoint("gone")
   .world(Messages.page.release())
   .checkpoint("old-page-landed");
@@ -146,7 +139,8 @@ export const readMarkPredicted = Story.app(chatMessagesSetup, {
   .checkpoint("unread")
   .world(Messages.markRead.hold())
   .ensure(general)
-  .send(general, MessageList.E.Open())
+  .send(general, Thread.E.View())
+  .send(general, Thread.E.Open())
   .checkpoint("predicted")
   .world(Messages.markRead.release())
   .checkpoint("read");
@@ -178,9 +172,9 @@ export const chatMessagesSamples = samplesOf({
   failures: [Messages.editBy({ id: "m1", text: "changed elsewhere" })],
   landedFailures: [],
   values: {
-    editFirst: MessageList.E.Edit({ messageId: "m1", text: "edited" }),
-    editEmpty: MessageList.E.Edit({ messageId: "m2", text: "" }),
-    editLong: MessageList.E.Edit({ messageId: "m1", text: "x".repeat(4096) }),
+    editFirst: Thread.E.Edit({ messageId: "m1", text: "edited" }),
+    editEmpty: Thread.E.Edit({ messageId: "m2", text: "" }),
+    editLong: Thread.E.Edit({ messageId: "m1", text: "x".repeat(4096) }),
   },
   controls: [
     Messages.editBy({ id: "m2", text: "changed elsewhere" }),
@@ -190,8 +184,9 @@ export const chatMessagesSamples = samplesOf({
   steps: (story) =>
     story
       .ensure(general)
+      .send(general, Thread.E.View())
       .ensure(myInbox)
-      .send(general, MessageList.E.Edit({ messageId: "m1", text: "edited" }))
-      .send(general, MessageList.E.Quote({ messageId: "m2" }))
-      .send(general, MessageList.E.Older()),
+      .send(general, Thread.E.Edit({ messageId: "m1", text: "edited" }))
+      .send(general, Thread.E.Quote({ messageId: "m2" }))
+      .send(general, Thread.E.Older()),
 });

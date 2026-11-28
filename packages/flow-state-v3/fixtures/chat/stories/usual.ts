@@ -1,4 +1,5 @@
 import { Duration } from "effect";
+import { chatDomainFakes } from "../server/domain-fakes.ts";
 import { Story } from "../../../src/host/testing/index.ts";
 import { runRules } from "../../rules.ts";
 import { RuntimeDefaults } from "../../../src/index.ts";
@@ -21,7 +22,7 @@ import {
 export const chatStory = (id: string) =>
   Story.app(chatSetup, {
     id,
-    fixtures: [HistoryFake, MessagesFake, AssistantFake, UploadsFake],
+    fixtures: [HistoryFake, MessagesFake, AssistantFake, UploadsFake, ...chatDomainFakes],
     runRules,
   });
 
@@ -186,7 +187,7 @@ export const askTwice = joined("chat/ask-twice")
 export const releaseOverdue = signedIn(
   Story.app(chatSetup, {
     id: "chat/release-overdue",
-    fixtures: [HistoryFakeSteadfast, MessagesFake, AssistantFake, UploadsFake],
+    fixtures: [HistoryFakeSteadfast, MessagesFake, AssistantFake, UploadsFake, ...chatDomainFakes],
     runRules,
   }),
 )
@@ -310,7 +311,7 @@ export const missingHistory = () =>
   Story.app(chatSetup, {
     id: "chat/missing-history",
     // @ts-expect-error Operations O1: a setup that lacks a listed service does not compile
-    fixtures: [MessagesFake, AssistantFake],
+    fixtures: [MessagesFake, AssistantFake, ...chatDomainFakes],
     runRules,
   })
     .ensure(me)

@@ -1,4 +1,7 @@
 import { Effect, Layer, Schema } from "effect";
+import { chatDomainFakes } from "../server/domain-fakes.ts";
+import { ChatStreamsLive } from "../streams/adapters.ts";
+import { MessagesLive } from "../domain/messages-adapter.ts";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
 import { Story } from "../../../src/host/testing/index.ts";
 import { runRules } from "../../rules.ts";
@@ -95,7 +98,9 @@ const queueSetup = runtimeSetup({
   app: chatQueueApp,
   services: Layer.mergeAll(
     ChatLive("https://chat.example"),
+    MessagesLive("https://chat.example"),
     UploadsLive("https://uploads.chat.example"),
+    ChatStreamsLive,
     layerIndexedDb(),
   ),
   scope: "chat",
@@ -105,7 +110,7 @@ const queueSetup = runtimeSetup({
 const queueStory = (id: string) =>
   Story.app(queueSetup, {
     id,
-    fixtures: [HistoryFake, MessagesFake, AssistantFake, UploadsFake],
+    fixtures: [HistoryFake, MessagesFake, AssistantFake, UploadsFake, ...chatDomainFakes],
     runRules,
   }).ensure(queueActor);
 

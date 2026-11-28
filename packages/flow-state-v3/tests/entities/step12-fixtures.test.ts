@@ -123,11 +123,11 @@ describe("chat's messages domain (EntityStore R16, T12)", () => {
   it("history pages load newest first and show oldest first, 45 messages over three pages", async () => {
     const { historyPages } = await import("../../fixtures/chat/domain/messages-stories.ts");
 
-    const { ChatMessages, messagesOf } =
-      await import("../../fixtures/chat/domain/messages-domain.ts");
+    const { ChatMessages } = await import("../../fixtures/chat/domain/messages-domain.ts");
+    const { general } = await import("../../fixtures/chat/app.ts");
 
     const run = await historyPages.run();
-    const snapshot = run.checkpoints.all.read(messagesOf("general"));
+    const snapshot = run.checkpoints.all.read(general);
 
     const ids =
       snapshot === undefined

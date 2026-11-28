@@ -23,7 +23,10 @@ export const longSend = Thread.E.Send({ clientId: "c-3", text: "x".repeat(10_000
 export const samples = samplesOf({
   id: "chat",
   story: chatStory("chat/samples"),
-  names: { setup: "chatSetup", fixtures: ["HistoryFake", "MessagesFake", "AssistantFake"] },
+  names: {
+    setup: "chatSetup",
+    fixtures: ["HistoryFake", "MessagesFake", "AssistantFake", "...chatDomainFakes"],
+  },
   actors: { me, hub, general, random },
   servers: { Chat },
   failures: [Chat.undoLinks({ working: false }), Chat.thinking({ thread: "general" })],

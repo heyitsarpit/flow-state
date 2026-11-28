@@ -1,4 +1,6 @@
 import { Layer } from "effect";
+import { ChatStreamsLive } from "./streams/adapters.ts";
+import { MessagesLive } from "./domain/messages-adapter.ts";
 import { layerIndexedDb } from "../../src/host/persistence.ts";
 import { actorRef, app, runtimeSetup } from "../../src/index.ts";
 import { ChatLive } from "./adapters/chat.ts";
@@ -44,7 +46,9 @@ export const chatComposerSetup = runtimeSetup({
   app: chatComposerApp,
   services: Layer.mergeAll(
     ChatLive("https://chat.example"),
+    MessagesLive("https://chat.example"),
     UploadsLive("https://uploads.chat.example"),
+    ChatStreamsLive,
     layerIndexedDb(),
   ),
   scope: "chat",

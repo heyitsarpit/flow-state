@@ -1,4 +1,6 @@
 import { Layer, Schema } from "effect";
+import { ChatStreamsLive } from "../streams/adapters.ts";
+import { MessagesLive } from "../domain/messages-adapter.ts";
 import {
   actorRef,
   app,
@@ -253,7 +255,12 @@ export const beforeComposerSetup = runtimeSetup({
       thread: { machine: ThreadBeforeComposerMachine, context: { author: me } },
     },
   }),
-  services: Layer.merge(ChatLive("https://chat.example"), layerIndexedDb()),
+  services: Layer.mergeAll(
+    ChatLive("https://chat.example"),
+    MessagesLive("https://chat.example"),
+    ChatStreamsLive,
+    layerIndexedDb(),
+  ),
   scope: "chat",
   persistence: { captureMs: 0 },
 });

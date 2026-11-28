@@ -5,6 +5,7 @@ import { ask, deleteMessage, send } from "../operations/writes.ts";
 import { Message } from "../services.ts";
 import { Account } from "./account.ts";
 import { Composer } from "./composer.ts";
+import { ChatMessages } from "../domain/messages-domain.ts";
 
 /**
  * One chat thread, named by its id: its messages as last read, with the ones the user sent since
@@ -33,6 +34,13 @@ export const Thread = definition({
     StopAll: {},
     RetryAll: {},
     Discard: {},
+    View: {},
+    Open: {},
+    Older: {},
+    Quote: { messageId: Schema.String },
+    Edit: { messageId: Schema.String, text: Schema.String },
+    RetryEdit: { messageId: Schema.String },
+    LeaveEdit: { messageId: Schema.String },
   },
   internalEvents: {
     Joined: { messages: Schema.Array(Message) },
@@ -45,6 +53,12 @@ export const Thread = definition({
     Answered: { answer: Schema.String },
     AskRefused: { why: Schema.String },
     AskUnsure: Flow.uncertain({}),
+    Quoted: { text: Schema.String },
+    QuoteGone: {},
+    Edited: { messageId: Schema.String },
+    EditStale: { messageId: Schema.String },
+    EditUnsure: Flow.uncertain({ messageId: Schema.String }),
+    Read: {},
   },
   memory: {
     thread: Flow.input(Schema.String),
@@ -57,6 +71,9 @@ export const Thread = definition({
     notice: Flow.initial(Schema.String, ""),
     replyTo: Flow.initial(Schema.String, ""),
     drafts: Flow.initial(Schema.Record(Schema.String, Schema.String), {}),
+    // Whether the thread's messages view is shown, reading its pages from the messages domain.
+    viewing: Flow.initial(Schema.Boolean, false),
+    quote: Flow.initial(Schema.String, ""),
   },
   traits: { composer: Composer.resetOn(Schema.String) },
   context: { author: Flow.context(Account.M.who) },
@@ -100,6 +117,18 @@ export const Thread = definition({
       notSent: E.AskRefused.from((n) => ({ why: n.why })),
       unknown: E.AskUnsure,
     }),
+    Chat: ChatMessages.outcomes({
+      message: {
+        value: E.Quoted.from((m) => ({ text: m.text })),
+        failure: { Gone: E.QuoteGone, NoResponse: Flow.ignore },
+      },
+      editMessage: {
+        success: E.Edited.from((m) => ({ messageId: m.id })),
+        failure: { Stale: E.EditStale.from((_, { input }) => ({ messageId: input.messageId })) },
+        unknown: E.EditUnsure.from((_, { input }) => ({ messageId: input.messageId })),
+      },
+      markRead: { success: E.Read, failure: {}, unknown: Flow.ignore },
+    }),
   }),
 });
 
@@ -133,6 +162,45 @@ export const ThreadMachine = machine(Thread, ({ S, E, O }) => ({
     },
   },
   on: {
+    View: { updateMemory: () => ({ viewing: true }) },
+    // Opening a thread marks it read: a machine body has no entry actions, so the view sends Open.
+    Open: { actions: [O.Chat.markRead.commit(byThread)] },
+    Older: { actions: [O.Chat.history.more(byThread)] },
+    Quote: { actions: [O.Chat.message.lookup(({ event }) => ({ id: event.messageId }))] },
+    Edit: {
+      actions: [
+        O.Chat.editMessage.commit(({ memory, event }) => ({
+          thread: memory.thread,
+          messageId: event.messageId,
+          text: event.text,
+        })),
+      ],
+    },
+    RetryEdit: {
+      actions: [
+        O.Chat.editMessage.retry(({ memory, event }) => ({
+          thread: memory.thread,
+          messageId: event.messageId,
+        })),
+      ],
+    },
+    LeaveEdit: {
+      actions: [
+        O.Chat.editMessage.cancel(({ memory, event }) => ({
+          thread: memory.thread,
+          messageId: event.messageId,
+        })),
+      ],
+    },
+    Quoted: { updateMemory: ({ event }) => ({ quote: event.text }) },
+    QuoteGone: { updateMemory: () => ({ notice: "that message was deleted" }) },
+    Edited: { updateMemory: ({ event }) => ({ notice: `${event.messageId} edited` }) },
+    // A refused edit reads the message again, so the view shows what the server holds now.
+    EditStale: {
+      updateMemory: ({ event }) => ({ notice: `${event.messageId} changed meanwhile` }),
+      actions: [O.Chat.message.lookup(({ event }) => ({ id: event.messageId }))],
+    },
+    EditUnsure: { updateMemory: ({ event }) => ({ notice: `not sure ${event.messageId} saved` }) },
     Reply: { updateMemory: ({ event }) => ({ replyTo: event.to }) },
     Type: { raise: [E.composer.Type.from(({ event }) => ({ text: event.text }))] },
     Attach: {
@@ -159,8 +227,23 @@ export const ThreadMachine = machine(Thread, ({ S, E, O }) => ({
     JoinFailed: { updateMemory: () => ({ notice: "offline" }) },
   },
   states: {
-    JOINING: {},
+    JOINING: {
+      activities: [
+        // While the messages view is shown, its pages and the pushed messages come from the domain.
+        O.Chat.history.subscribe(({ memory }) => ({ thread: memory.thread, before: null }), {
+          when: ({ memory }) => memory.viewing,
+        }),
+        O.Chat.pushed.subscribe(byThread, { when: ({ memory }) => memory.viewing }),
+      ],
+    },
     READY: {
+      activities: [
+        // While the messages view is shown, its pages and the pushed messages come from the domain.
+        O.Chat.history.subscribe(({ memory }) => ({ thread: memory.thread, before: null }), {
+          when: ({ memory }) => memory.viewing,
+        }),
+        O.Chat.pushed.subscribe(byThread, { when: ({ memory }) => memory.viewing }),
+      ],
       on: {
         Send: {
           guard: [({ context }) => (context.author ?? "") !== "" || deny("SignedOut")],

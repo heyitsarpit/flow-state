@@ -1,4 +1,5 @@
 import { Layer, Schema } from "effect";
+import { MessagesLive } from "../domain/messages-adapter.ts";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
 import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../../src/index.ts";
 import { Fake } from "../../../src/host/testing/index.ts";
@@ -321,6 +322,7 @@ export const chatStreamsSetup = runtimeSetup({
   app: chatStreamsApp,
   services: Layer.mergeAll(
     ChatLive("https://chat.example"),
+    MessagesLive("https://chat.example"),
     UploadsLive("https://uploads.chat.example"),
     ChatStreamsLive,
     ReplyStreamHttpLive("https://ai.example"),

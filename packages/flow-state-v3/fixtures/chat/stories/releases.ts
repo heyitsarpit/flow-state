@@ -1,4 +1,7 @@
 import { UploadsLive } from "../adapters/uploads.ts";
+import { chatDomainFakes } from "../server/domain-fakes.ts";
+import { ChatStreamsLive } from "../streams/adapters.ts";
+import { MessagesLive } from "../domain/messages-adapter.ts";
 import { Layer, Schema } from "effect";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
 import { Fake, Story } from "../../../src/host/testing/index.ts";
@@ -44,7 +47,9 @@ export const sharedComputerSetup = runtimeSetup({
   app: app({ id: "chat", machines: { account: SessionAccountMachine } }),
   services: Layer.mergeAll(
     ChatLive("https://chat.example"),
+    MessagesLive("https://chat.example"),
     UploadsLive("https://uploads.chat.example"),
+    ChatStreamsLive,
     layerIndexedDb(),
   ),
   scope: "chat",
@@ -62,7 +67,7 @@ export const sessionMe = actorRef(SessionAccountMachine, "me");
 export const sharedComputerOver = (id: string, stored: ReadonlyMap<string, string>) =>
   Story.app(sharedComputerSetup, {
     id,
-    fixtures: [HistoryFake, MessagesFake, AssistantFake, UploadsFake],
+    fixtures: [HistoryFake, MessagesFake, AssistantFake, UploadsFake, ...chatDomainFakes],
     runRules,
   })
     .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))

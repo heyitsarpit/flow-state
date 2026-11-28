@@ -1,4 +1,7 @@
 import { Layer } from "effect";
+import { InboxMachine } from "./machines/inbox.ts";
+import { MessagesLive } from "./domain/messages-adapter.ts";
+import { ChatStreamsLive } from "./streams/adapters.ts";
 import { actorRef, app, runtimeSetup } from "../../src/index.ts";
 import { layerIndexedDb } from "../../src/host/persistence.ts";
 import { ChatLive } from "./adapters/chat.ts";
@@ -34,7 +37,8 @@ export const random = actorRef(ThreadMachine, { thread: "random" });
 export const threadOf = (n: number) => actorRef(ThreadMachine, { thread: `t-${String(n)}` });
 
 /**
- * The chat app: the account, the sidebar and each thread, every one reading the signed-in user.
+ * The chat app: the account, the sidebar, each thread and the inbox, every one reading the
+ * signed-in user.
  */
 export const chatApp = app({
   id: "chat",
@@ -42,17 +46,21 @@ export const chatApp = app({
     account: AccountMachine,
     hub: { machine: HubMachine, context: { who: me } },
     thread: { machine: ThreadMachine, context: { author: me } },
+    inboxes: { machine: InboxMachine, context: { who: me } },
   },
 });
 
 /**
- * The chat app's real setup: the chat server over HTTP, persisted, each capture written at once.
+ * The chat app's real setup: the chat server and its messages over HTTP, its streams, persisted,
+ * each capture written at once.
  */
 export const chatSetup = runtimeSetup({
   app: chatApp,
   services: Layer.mergeAll(
     ChatLive("https://chat.example"),
+    MessagesLive("https://chat.example"),
     UploadsLive("https://uploads.chat.example"),
+    ChatStreamsLive,
     layerIndexedDb(),
   ),
   scope: "chat",
