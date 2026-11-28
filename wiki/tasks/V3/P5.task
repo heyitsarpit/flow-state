@@ -1009,6 +1009,27 @@ tasks
               - No sidecars this round.
               - Reviewer focus: `savesPosition` dropping a saved listen bookmark on restore as a dropped path, the
                 `@ts-expect-error` on the ledger `.as` line, the in-session listen bookmark still used for catch-up.
+        comment     2026-11-28T10:40:03Z
+            Close re-review 4 (33951874c, code 7eecaeb7c): PASS (reviewing lead, 1 Haiku sidecar). All four probes pass;
+            entities, streams, chat and draft 292/292 and nub run check clean at HEAD.
+              1. R12 Story: draft/ops-poison-op-refused pins the halt. Ops stay [1] at the refusal, the session is Down
+                 with Defect, the stored bookmark is 1, and a skip-and-continue runtime would show [1,3] and fail.
+                 No-ack can't be seen through Fake streams (only the real-adapter tests see acks), and resumed re-emits
+                 2 and 3 itself, so re-delivery from the held bookmark is unproven: advice.
+              2. Legacy bookmark, probed: an actor record from the earlier format-9 shape, with a saved listen bookmark
+                 added, restores its memory and entity records whole, and only the position drops (one FieldDropped; the
+                 actor is rewritten). The in-session position used for catch-up fits 'no bookmark': @plan.Operations.O4
+                 defines a bookmark as the saved partition. Streams R12's scope line should say 'no saved position'.
+              3. The @ts-expect-error on the ledger feed's .as is a real refusal (.as takes only the listed entity ids).
+                 But a two-sided pin in tests/types/entity-domain.test-d.ts should own it, and the shared feed shouldn't
+                 carry a suppression that would hide any later error on that line: give the memo mapping its own listen
+                 entry. Advice, fix at the next touch. Advice: the repair-contest Story's +2 comes from the plain-read
+                 stale row (the fake frame for a leaves the server at version 1), not the contest row its comment names,
+                 but it still tells stale (+2) from fresh (+0). One input that makes an answer due twice adds a trailing
+                 refetch. Sidecar 10: 3 confirmations (halt, unlisted arm, type refusal), 4 accepted as advice (no-ack,
+                 re-delivery, single-batch premise, the legacy path's missing Story, which I probed), 1 accepted as the
+                 wording note, 1 rejected (the stale effect is asserted through the next reader's refetch), 1 import
+                 check clean.
     T27
         title       Multi-tab
         status      draft
