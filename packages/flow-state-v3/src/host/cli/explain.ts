@@ -8,11 +8,24 @@ import { machineOf, type App } from "../runtime.ts";
 import type { StoryRun } from "../testing/run.ts";
 import { Horizon, type StoryFailed, type Verdict } from "../testing/verdict.ts";
 import type { JsonValue } from "../trace-sanitize.ts";
-import { render } from "../trace.ts";
+import { traceDocument } from "../trace-text.ts";
+import {
+  counted,
+  footer,
+  framed,
+  markOf,
+  type Paint,
+  railLines,
+  optionalText,
+  present,
+  railList,
+  sectionHeader,
+} from "../text-layout.ts";
 import { traceViewOfTrace, type TraceViewOptions } from "../trace-view.ts";
 import type { Found } from "./discover.ts";
 import { configAt } from "./discover.ts";
 import { type EnvelopeStatus, writeJsonOut } from "./envelope.ts";
+import { currentPaint } from "./text.ts";
 
 /**
  * Failure raised when a CLI Story verdict or trace contains broken rules, `neverBroke`, or hits
@@ -52,39 +65,109 @@ const collectById = (apps: ReadonlyArray<{ readonly app: App }>) => {
   return byId;
 };
 
-/**
- * Formats a {@link Verdict} into compact human-readable lines for CLI `story run` and `trace`.
- */
-export const formatVerdictLines = (verdict: Verdict) => {
-  const lines: Array<string> = [];
+const UNFINISHED = {
+  Settle: "settle limit reached before queued work drained",
+  Turns: "turn limit reached before the run went quiet",
+} as const;
 
-  for (const b of verdict.broken) {
-    lines.push(
-      `  broken ${escaped(b.rule)} (step ${b.step}, at ${escaped(b.at)}): ${escaped(b.summary)}`,
-    );
-  }
+const horizonItem = (horizon: Horizon) =>
+  Horizon.$match(horizon, {
+    Pending: ({ pending }) => ({
+      subject: `pending (${pending.map(escaped).join(", ")})`,
+      text: "pending operations prevented final verdict evaluation",
+      help: "Advance virtual time or release held endpoints before finishing the Story.",
+    }),
+    NoEvidence: () => ({
+      subject: "no evidence",
+      text: "the run recorded no evidence for its rules to judge",
+      help: "Exercise the behaviour the rules check, or drop the rules from this Story.",
+    }),
+    Unshared: () => ({
+      subject: "unshared fixtures",
+      text: "the run's fixtures are not shared, so its rules cannot judge it",
+      help: "Share the fixtures the rules read with the run.",
+    }),
+    Arbitrary: ({ reason }) => ({
+      subject: escaped(reason),
+      text: "the run ended where its rules cannot judge it",
+      help: "Finish the Story in a quiet state before its rules judge it.",
+    }),
+  });
 
-  for (const nb of verdict.neverBroke) {
-    lines.push(`  neverBroke ${escaped(nb)}`);
-  }
+const verdictItems = (verdict: Verdict, storyId: string) => {
+  const story = escaped(storyId);
 
-  if (Option.isSome(verdict.unfinished)) {
-    lines.push(`  unfinished: ${verdict.unfinished.value}`);
-  }
+  return [
+    ...verdict.broken.map((b) => ({
+      mark: "error" as const,
+      label: "broken",
+      subject: `${escaped(b.rule)}  step ${b.step} · ${escaped(b.at)}`,
+      text: escaped(b.summary),
+      close: {
+        label: "next" as const,
+        text: `flow trace ${story} --step ${Math.max(0, b.step - 1)}..${b.step}`,
+      },
+    })),
+    ...verdict.neverBroke.map((rule) => ({
+      mark: "warn" as const,
+      label: "neverBroke",
+      subject: escaped(rule),
+      text: "declared in expectBroken, but never broke during a completed quiet run",
+      close: {
+        label: "help" as const,
+        text: `Remove ${escaped(rule)} from expectBroken, or exercise the failing path.`,
+      },
+    })),
+    ...Option.toArray(verdict.unfinished).map((limit) => ({
+      mark: "warn" as const,
+      label: "unfinished",
+      subject: limit,
+      text: UNFINISHED[limit],
+      close: { label: "next" as const, text: `flow trace ${story} --issues` },
+    })),
+    ...Option.toArray(verdict.inconclusive).map((horizon) => {
+      const { subject, text, help } = horizonItem(horizon);
 
-  if (Option.isSome(verdict.inconclusive)) {
-    const label = Horizon.$match(verdict.inconclusive.value, {
-      Pending: ({ pending }) => `pending (${pending.map(escaped).join(", ")})`,
-      NoEvidence: () => "no evidence",
-      Unshared: () => "unshared fixtures",
-      Arbitrary: ({ reason }) => escaped(reason),
-    });
-
-    lines.push(`  inconclusive: ${label}`);
-  }
-
-  return lines;
+      return {
+        mark: "warn" as const,
+        label: "inconclusive",
+        subject,
+        text,
+        close: { label: "help" as const, text: help },
+      };
+    }),
+  ];
 };
+
+/**
+ * Frames a {@link Verdict}'s broken rules, `neverBroke` rules, unfinished limit and inconclusive
+ * horizon for CLI `story run` and `trace`, each item followed by a blank line.
+ */
+export const verdictLines = (verdict: Verdict, storyId: string, paint: Paint) => {
+  const items = verdictItems(verdict, storyId);
+  const width = Math.max(...items.map((item) => item.label.length)) + 2;
+
+  return items.flatMap((item) => [
+    ...framed(
+      `  ${markOf(item.mark, paint)} ${paint.bold(item.label.padEnd(width))}${item.subject}`,
+      railLines(item.text),
+      item.close,
+      paint,
+    ),
+    "",
+  ]);
+};
+
+/**
+ * What a {@link Verdict} found, counted: `1 broken rule, 1 neverBroke`.
+ */
+export const verdictCounts = (verdict: Verdict) =>
+  present([
+    verdict.broken.length === 0 ? "" : counted(verdict.broken.length, "broken rule"),
+    verdict.neverBroke.length === 0 ? "" : `${verdict.neverBroke.length} neverBroke`,
+    optionalText(verdict.unfinished, (limit) => `unfinished: ${limit}`),
+    Option.isSome(verdict.inconclusive) ? "inconclusive" : "",
+  ]).join(", ");
 
 // RETURN_TYPE: unifies the four Horizon variants as a plain JsonValue.
 const horizonToJson = (h: Horizon): JsonValue =>
@@ -168,8 +251,22 @@ export const emitStoryVerdictFailure = Effect.fn("emitStoryVerdictFailure")(func
     return yield* new StoryVerdictFailed({ verdict: failed.verdict });
   }
 
+  const paint = yield* currentPaint;
+  const mark = status === "incomplete" ? "warn" : "error";
   const label = status === "incomplete" ? "INCOMPLETE" : "FAILED";
-  const lines = [`story ${escaped(story.id)}  ${label}`, ...formatVerdictLines(failed.verdict)];
+  const id = escaped(story.id);
+
+  const lines = [
+    sectionHeader(`story ${id}`, `${markOf(mark, paint)} ${paint.bold(label)}`, paint),
+    ...verdictLines(failed.verdict, story.id, paint),
+    ...footer(
+      mark,
+      status === "incomplete"
+        ? `${id} incomplete · ${Option.match(failed.verdict.unfinished, { onNone: () => "", onSome: (limit) => `unfinished: ${limit}` })}`
+        : `${id} failed · ${verdictCounts(failed.verdict)}`,
+      paint,
+    ),
+  ];
 
   yield* Console.log(lines.join("\n"));
 
@@ -198,10 +295,26 @@ export const emitTraceVerdictFailure = Effect.fn("emitTraceVerdictFailure")(func
     return yield* new StoryVerdictFailed({ verdict: failed.verdict });
   }
 
-  const rendered = render(failed.run.trace, "text", { ...viewOptions, limit });
-  const verdictLines = formatVerdictLines(failed.verdict);
+  const paint = yield* currentPaint;
+  const options = { ...viewOptions, limit };
+  const view = traceViewOfTrace(failed.run.trace, {}, options);
+  const { body } = traceDocument(view, options, paint);
+  const counts = verdictCounts(failed.verdict);
+  const id = view.summary.story;
 
-  yield* Console.log([rendered.replace(/\n$/u, ""), "verdict:", ...verdictLines].join("\n"));
+  const lines = [
+    ...body,
+    "",
+    sectionHeader("verdict", counts, paint),
+    ...verdictLines(failed.verdict, id, paint),
+    ...footer(
+      status === "incomplete" ? "warn" : "error",
+      `${id} ${status === "incomplete" ? "incomplete" : "failed"} · ${counts}`,
+      paint,
+    ),
+  ];
+
+  yield* Console.log(lines.join("\n"));
 
   return yield* new StoryVerdictFailed({ verdict: failed.verdict });
 });
@@ -232,7 +345,17 @@ export const explain = Effect.fn("explain")(function* (options: {
       return;
     }
 
-    yield* Console.log(`${escaped(target.id)}: no rules`);
+    const paint = yield* currentPaint;
+    const id = escaped(target.id);
+
+    yield* Console.log(
+      [
+        sectionHeader(id, "0 rules", paint),
+        ...railList(["no invariants, turn rules, or terminals declared"], paint),
+        "",
+        ...footer("ok", `explained ${id}`, paint),
+      ].join("\n"),
+    );
 
     return;
   }
@@ -258,20 +381,51 @@ export const explain = Effect.fn("explain")(function* (options: {
     return;
   }
 
-  const invLines = rules.invariants.map(
-    (inv) =>
-      `  invariant ${escaped(inv.name)}${Option.match(inv.state, { onNone: () => "", onSome: (s) => ` (in ${escaped(s)})` })}`,
+  const paint = yield* currentPaint;
+  const id = escaped(target.id);
+
+  const rows = [
+    ...rules.invariants.map((inv) => ({
+      kind: "invariant",
+      name: escaped(inv.name),
+      scope: optionalText(inv.state, (state) => `in ${escaped(state)}`),
+    })),
+    ...rules.turns.map((trn) => ({
+      kind: "turn",
+      name: escaped(trn.name),
+      scope: optionalText(trn.on, (event) => `on ${escaped(event)}`),
+    })),
+  ];
+
+  const nameWidth = Math.max(0, ...rows.map((row) => row.name.length)) + 2;
+
+  const terminals = rules.terminals.length === 0 ? "none" : rules.terminals.map(escaped).join(", ");
+
+  const header = [
+    counted(rules.invariants.length, "invariant"),
+    counted(rules.turns.length, "turn"),
+    counted(rules.terminals.length, "terminal"),
+  ].join(", ");
+
+  yield* Console.log(
+    [
+      sectionHeader(id, header, paint),
+      ...railList(
+        [
+          ...rows.map(
+            (row) =>
+              `${paint.cyan(row.kind.padEnd(11))}${
+                row.scope === ""
+                  ? paint.bold(row.name)
+                  : `${paint.bold(row.name.padEnd(nameWidth))}${paint.dim(row.scope)}`
+              }`,
+          ),
+          `${paint.cyan("terminals".padEnd(11))}${terminals}`,
+        ],
+        paint,
+      ),
+      "",
+      ...footer("ok", `explained ${id}`, paint),
+    ].join("\n"),
   );
-
-  const trnLines = rules.turns.map(
-    (trn) =>
-      `  turn ${escaped(trn.name)}${Option.match(trn.on, { onNone: () => "", onSome: (e) => ` (on ${escaped(e)})` })}`,
-  );
-
-  const termLine =
-    rules.terminals.length === 0
-      ? "  terminals: none"
-      : `  terminals: ${rules.terminals.map(escaped).join(", ")}`;
-
-  yield* Console.log([escaped(target.id), ...invLines, ...trnLines, termLine].join("\n"));
 });

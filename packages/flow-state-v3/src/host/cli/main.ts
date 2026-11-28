@@ -2,13 +2,13 @@
 import { Console, Data, Effect, Layer, Option, Path, Result } from "effect";
 import { Argument, CliOutput, Command, Flag } from "effect/cli";
 import { type FlowError, flowError } from "../../error.ts";
-import { escaped, renderAll, renderWords } from "../../render.ts";
-import { type RunFault, runFaultDetails, type StoryRun } from "../testing/run.ts";
+import { escaped } from "../../render.ts";
+import { type RunFault, runFaultDetails } from "../testing/run.ts";
 import { StoryFailed } from "../testing/verdict.ts";
-import { recentTraceLines } from "../trace-text.ts";
-import { actorDisplayName, type JsonValue } from "../trace-sanitize.ts";
+import { recentTraceLines, traceDocument } from "../trace-text.ts";
+import type { Paint } from "../text-layout.ts";
+import type { JsonValue } from "../trace-sanitize.ts";
 import { type StepRange, traceViewOfTrace, type TraceViewOptions } from "../trace-view.ts";
-import { render } from "../trace.ts";
 import { check } from "./check.ts";
 import { discover, type Found } from "./discover.ts";
 import {
@@ -24,15 +24,15 @@ import {
   writeJsonErr,
   writeJsonOut,
 } from "./envelope.ts";
+import { refusalText, storyListText, storyRunPassText } from "./story-text.ts";
+import { currentPaint, diagnosticBlocks, textPresenterLayer } from "./text.ts";
 
 class StoryRunRefused extends Data.TaggedError("StoryRunRefused")<{
   readonly command: string;
   readonly error: FlowError;
   readonly data: JsonValue;
-  readonly text: string;
+  readonly text: (paint: Paint) => string;
 }> {}
-
-const plural = (count: number, word: string) => (count === 1 ? word : `${word}s`);
 
 // A Story id no Story of the config has.
 const unknownStory = (id: string) =>
@@ -53,17 +53,21 @@ const commandDied = flowError([
 ]);
 
 // Every diagnostic of a refusal, printed for people on stderr, the exit code 2.
-const refused = (error: FlowError) => Effect.as(Console.error(renderAll(error, "text")), 2);
+const refused = (error: FlowError) =>
+  Effect.flatMap(currentPaint, (paint) =>
+    Effect.as(Console.error(diagnosticBlocks(error, paint)), 2),
+  );
 
-const document = (texts: ReadonlyArray<string>) => Console.log(texts.join("\n"));
+const VERSION = "0.0.0";
 
 const projectRoot = Flag.String("project-root").pipe(
-  Flag.withDescription("The folder that holds flow.config.ts"),
+  Flag.withDescription('The folder that holds flow.config.ts (default: ".")'),
   Flag.withDefault("."),
 );
 
 const formatFlag = Flag.Literals("format", ["text", "json"]).pipe(
-  Flag.withDescription("Output format: text or json"),
+  Flag.withDescription('Output format: text or json (default: "text")'),
+  Flag.withMetavar("text|json"),
   Flag.withDefault("text"),
 );
 
@@ -71,8 +75,13 @@ const appFlag = Flag.optional(Flag.String("app")).pipe(
   Flag.withDescription("Filter to one app id from flow.config.ts"),
 );
 
+const cleanFlag = Flag.Boolean("all").pipe(
+  Flag.withDescription("Include clean apps"),
+  Flag.withDefault(false),
+);
+
 const allFlag = Flag.Boolean("all").pipe(
-  Flag.withDescription("Include clean apps or internal/routine plumbing events"),
+  Flag.withDescription("Include internal/routine plumbing events"),
   Flag.withDefault(false),
 );
 
@@ -95,7 +104,7 @@ const actorFlag = Flag.optional(Flag.String("actor")).pipe(
 );
 
 const limitFlag = Flag.Int("limit").pipe(
-  Flag.withDescription("Maximum trace body lines in text mode (0 for unlimited)"),
+  Flag.withDescription("Maximum trace body lines in text mode, 0 for unlimited (default: 200)"),
   Flag.withDefault(200),
 );
 
@@ -189,29 +198,13 @@ const buildStoryRunRefusal = (
     },
   });
 
-  const recentLines = Option.match(details.trace, {
-    onNone: () => [],
-    onSome: (t) => recentTraceLines(t, 10),
-  });
-
-  const nowNote = now === null ? "" : ` (@${now}ms)`;
-  const whereText = step !== null && step >= 0 ? `at step ${step}${nowNote}` : "(before step 0)";
-
-  const hint =
-    step !== null && step >= 0
-      ? `  next: flow trace ${escaped(story.id)} --step ${Math.max(0, step - 1)}..${step}`
-      : `  next: flow trace ${escaped(story.id)} --issues`;
-
-  const lines = [
-    `story ${escaped(story.id)}  FAILED ${whereText}`,
-    `  ${details.code}: ${escaped(details.summary)}`,
-  ];
-
-  if (recentLines.length > 0) lines.push("  recent:", ...recentLines);
-
-  lines.push(hint);
-
-  const text = lines.join("\n");
+  const text = (paint: Paint) =>
+    refusalText(
+      story.id,
+      { code: details.code, summary: details.summary, step: details.step, now: details.now },
+      Option.match(details.trace, { onNone: () => [], onSome: (t) => recentTraceLines(t, 10) }),
+      paint,
+    );
 
   const data: JsonValue = includePartialData
     ? {
@@ -251,28 +244,6 @@ const runOnce = (command: "story run" | "trace", story: Found, includePartialDat
       : buildStoryRunRefusal(command, story, fault, includePartialData),
   );
 
-const formatStoryRunPass = (id: string, ran: StoryRun<string>) => {
-  const view = traceViewOfTrace(ran.trace, ran.checkpoints);
-  const s = view.summary;
-
-  const summary = `story ${escaped(id)}  ok  (${s.steps} ${plural(s.steps, "step")}, ${s.turns} ${plural(s.turns, "turn")}, ${s.denials} ${plural(s.denials, "denial")}, ${s.issues} ${plural(s.issues, "issue")})`;
-
-  const width = view.checkpoints.reduce((max, cp) => Math.max(max, cp.name.length), 0);
-
-  const checkpoints = view.checkpoints.map((cp) => {
-    const actors = Object.entries(cp.actors)
-      .map(([actor, snap]) => `${actorDisplayName(actor, false)}=${snap.state}`)
-      .join(", ");
-
-    const unsettled = ran.checkpoints[cp.name]?.unsettled.length ?? 0;
-    const unsettledSuffix = unsettled === 0 ? "" : ` (${unsettled} unsettled)`;
-
-    return `  checkpoint ${cp.name.padEnd(width)}  #${String(cp.seq).padEnd(3)}  @${cp.now}ms   ${actors}${unsettledSuffix}`;
-  });
-
-  return [summary, ...checkpoints].join("\n");
-};
-
 const list = Command.make(
   "list",
   { projectRoot, app: appFlag, format: formatFlag },
@@ -286,13 +257,7 @@ const list = Command.make(
           })),
         });
 
-      return found.length === 0
-        ? Console.log("")
-        : document(
-            found.map(({ id, app: storyApp }) =>
-              renderWords([id, Option.getOrElse(storyApp, () => "-")]),
-            ),
-          );
+      return Effect.flatMap(currentPaint, (paint) => Console.log(storyListText(found, app, paint)));
     }),
 ).pipe(Command.withDescription("Name every Story the config lists, with its app"));
 
@@ -324,7 +289,7 @@ const run = Command.make(
         return;
       }
 
-      yield* Console.log(formatStoryRunPass(story.id, ran));
+      yield* Console.log(storyRunPassText(story.id, ran, yield* currentPaint));
     }),
 ).pipe(Command.withDescription("Run a Story once and print its checkpoints"));
 
@@ -369,16 +334,21 @@ const trace = Command.make(
         return;
       }
 
-      const rendered = render(ran.trace, "text", buildTextOptions(viewOptions, validLimit));
+      const textOptions = buildTextOptions(viewOptions, validLimit);
 
-      // The text render ends with one newline of its own; `Console.log` adds that one.
-      yield* document([rendered.replace(/\n$/u, "")]);
+      const { body, footer: end } = traceDocument(
+        traceViewOfTrace(ran.trace, {}, textOptions),
+        textOptions,
+        yield* currentPaint,
+      );
+
+      yield* Console.log([...body, "", ...end].join("\n"));
     }),
 ).pipe(Command.withDescription("Run a Story once and print its trace"));
 
 const checked = Command.make(
   "check",
-  { projectRoot, app: appFlag, all: allFlag, format: formatFlag },
+  { projectRoot, app: appFlag, all: cleanFlag, format: formatFlag },
   (options) => check(options),
 ).pipe(Command.withDescription("Check every app the config lists and print each finding"));
 
@@ -393,7 +363,7 @@ const flow = Command.make("flow").pipe(
     checked,
     explained,
     Command.make("story").pipe(
-      Command.withDescription("List and run Stories"),
+      Command.withDescription("List and run Stories (list, run)"),
       Command.withSubcommands([list, run]),
     ),
     trace,
@@ -450,15 +420,17 @@ const jsonPresenterLayer = (fallbackCommand: string) =>
 export const main = (argv: ReadonlyArray<string>) => {
   const wantsJson = wantsJsonFormat(argv);
   const leafCommand = commandLeafOf(argv);
-  const presenterLayer = wantsJson ? jsonPresenterLayer(leafCommand) : Layer.empty;
+  const presenterLayer = wantsJson ? jsonPresenterLayer(leafCommand) : textPresenterLayer(VERSION);
 
-  return Command.runWith(flow, { version: "0.0.0" })(argv).pipe(
+  return Command.runWith(flow, { version: VERSION })(argv).pipe(
     Effect.provide(presenterLayer),
     Effect.as(0),
     Effect.catchTag("ChecksFailed", () => Effect.succeed(1)),
     Effect.catchTag("StoryVerdictFailed", () => Effect.succeed(1)),
     Effect.catchTag("StoryRunRefused", ({ command: cmd, error, data, text }) =>
-      wantsJson ? printFailureEnvelope(cmd, error, data) : Effect.as(Console.error(text), 2),
+      wantsJson
+        ? printFailureEnvelope(cmd, error, data)
+        : Effect.flatMap(currentPaint, (paint) => Effect.as(Console.error(text(paint)), 2)),
     ),
     Effect.catchTag("FlowError", (error) =>
       wantsJson ? printFailureEnvelope(leafCommand, error, null) : refused(error),

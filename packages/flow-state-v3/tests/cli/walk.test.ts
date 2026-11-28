@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
+import { entriesOf } from "./output.ts";
 import { cli } from "./run.ts";
 
 // The warnings `flow check` derives from one reachability and producer walk over each Compiled
@@ -14,7 +15,7 @@ const projectRoot = fileURLToPath(new URL("../..", import.meta.url));
 const at = (root: string) => ["--project-root", root];
 
 const linesWith = (stdout: string, facts: ReadonlyArray<string>) =>
-  stdout.split("\n").filter((line) => facts.every((fact) => line.includes(fact)));
+  entriesOf(stdout).filter((line) => facts.every((fact) => line.includes(fact)));
 
 describe("UnhandledEvent: something sends it, no state handles it (CommandLine O5)", () => {
   it("CommandLine O5: a save's success no state handles and a schedule's send no state handles each warn, naming the machine and the event; the check exits 0", async () => {

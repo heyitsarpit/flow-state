@@ -82,6 +82,25 @@ export const named = (line: string, name: string) =>
   new RegExp(`(?<![\\w.[\\]/-])${escapedForPattern(name)}(?![\\w.[\\]/-])`, "u").test(line);
 
 /**
+ * Each entry of a command's text: a framed item (its anchor line, the rail lines under it and its
+ * closing hint) as one line with its frame and wrapping removed, and every other line as it is.
+ * A finding's facts are read from its entry, never from one wrapped line.
+ */
+export const entriesOf = (text: string) =>
+  text
+    .split("\n")
+    .reduce<Array<string>>((entries, line) => {
+      const last = entries.at(-1);
+      const continues = last !== undefined && /^ {2}(?:[│╰]| {2})/u.test(line);
+
+      return continues
+        ? [...entries.slice(0, -1), `${last} ${line.replace(/^\s*(?:│|╰─)?/u, "")}`]
+        : [...entries, line];
+    }, [])
+    .map((entry) => entry.replace(/\s+/gu, " ").trim())
+    .filter((entry) => entry !== "");
+
+/**
  * The line that names every one of `facts` and none of `others`, or none: a line carries one fact.
  */
 export const lineWith = (

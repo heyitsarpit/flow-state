@@ -102,21 +102,3 @@ export const renderAll = entry("renderAll", (error: FlowError, format: Format = 
 
   return format === "json" ? `[${each.join(",")}]` : each.join(BETWEEN[format]);
 });
-
-/**
- * Prints one finding of `flow check` on one line: its severity, its code, its path, where it is
- * written, its summary and its details (its reason among them), every unsafe character escaped.
- */
-export const renderFinding = (
-  diagnostic: Diagnostic,
-  severity: string,
-  written: ReadonlyArray<string>,
-) =>
-  [severity, diagnostic.code, placeOf(diagnostic), ...written.map(escaped)].join(" ") +
-  `; ${escaped(diagnostic.summary)} (${detailsOf(diagnostic)})`;
-
-/**
- * Prints words on one line, separated by spaces, every unsafe character escaped: for a line a
- * command prints beside its Diagnostics.
- */
-export const renderWords = (words: ReadonlyArray<string>) => words.map(escaped).join(" ");

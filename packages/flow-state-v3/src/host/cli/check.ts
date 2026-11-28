@@ -7,7 +7,7 @@ import { CHECKS, type CheckReason, type WarningReason } from "../../core/checks.
 import { appWarnings, machineWarnings } from "../../core/warnings.ts";
 import type { Machine } from "../../definition.ts";
 import { diagnosticOf, type Diagnostic, type Finding, invalid } from "../../error.ts";
-import { escaped, renderFinding, renderWords } from "../../render.ts";
+import { escaped } from "../../render.ts";
 import type { App } from "../runtime.ts";
 import { isMade } from "../../made.ts";
 import { heldOf } from "../entries.ts";
@@ -16,6 +16,18 @@ import type { Silence } from "../testing/config.ts";
 import { writeJsonOut } from "./envelope.ts";
 import { configAt, unknownApp } from "./discover.ts";
 import { type Location, locator } from "./locate.ts";
+import { currentPaint } from "./text.ts";
+import {
+  counted,
+  footer,
+  framed,
+  markOf,
+  markOfCounts,
+  type Paint,
+  present,
+  railLines,
+  sectionHeader,
+} from "../text-layout.ts";
 
 /**
  * `flow check` found an error: the command printed its findings and exits 1.
@@ -227,22 +239,58 @@ const appFindings = (
   ]);
 };
 
-const writtenAt = (location: Option.Option<Location>) =>
-  Option.match(location, {
-    onNone: () => [],
-    onSome: ({ file, export: name, line }) => [
-      `at ${Option.match(line, { onNone: () => file, onSome: (n) => `${file}:${n}` })}`,
-      name,
-    ],
+// The lazy entries an app line names as loaded and checked with it.
+const lazyNote = (app: App) => {
+  const ids = lazyEntriesOf(app).map(({ entry }) => escaped(entry.id));
+
+  return ids.length === 0 ? "" : ` · lazy ${ids.join(", ")}`;
+};
+
+const tally = (errors: number, warnings: number) =>
+  `${counted(errors, "error")}, ${counted(warnings, "warning")}`;
+
+// An app header's counts: the nonzero ones only.
+const nonzeroTally = (errors: number, warnings: number) =>
+  present([
+    errors === 0 ? "" : counted(errors, "error"),
+    warnings === 0 ? "" : counted(warnings, "warning"),
+  ]).join(", ");
+
+// One finding framed: `× error  Reason  file:line`, its path and export, its summary and its help.
+const findingBlock = (
+  diagnostic: Diagnostic,
+  reason: string,
+  severity: "error" | "warning",
+  location: Option.Option<Location>,
+  reasonWidth: number,
+  paint: Paint,
+) => {
+  const mark =
+    severity === "error"
+      ? `${markOf("error", paint)} ${paint.bold(paint.red("error"))}  `
+      : `${markOf("warn", paint)} ${paint.bold(paint.yellow("warn"))}   `;
+
+  const where = Option.match(location, {
+    onNone: () => "",
+    onSome: ({ file, line }) =>
+      escaped(Option.match(line, { onNone: () => file, onSome: (n) => `${file}:${n}` })),
   });
 
-const plural = (count: number, word: string) => (count === 1 ? word : `${word}s`);
+  const place = diagnostic.path.map((segment) => escaped(String(segment))).join(".");
 
-// The lazy entries an app line names as loaded and checked with it.
-const lazyWords = (app: App) => {
-  const ids = lazyEntriesOf(app).map(({ entry }) => entry.id);
+  const exported = Option.match(location, {
+    onNone: () => "",
+    onSome: (l) => paint.dim(` · export ${escaped(l.export)}`),
+  });
 
-  return ids.length === 0 ? [] : ["(lazy", `${ids.join(", ")})`];
+  return framed(
+    where === ""
+      ? `  ${mark}${paint.bold(reason)}`
+      : `  ${mark}${paint.bold(reason.padEnd(reasonWidth))}${where}`,
+    [`${place}${exported}`, ...railLines(escaped(diagnostic.summary))],
+    { label: "help", text: escaped(diagnostic.help) },
+    paint,
+  );
 };
 
 /**
@@ -377,46 +425,74 @@ export const check = Effect.fn("check")(function* (options: CheckOptions) {
     return;
   }
 
-  const hiddenNote =
-    !options.all && cleanCount > 0
-      ? ` (${cleanCount} clean ${plural(cleanCount, "app")} hidden; pass --all to list)`
-      : "";
-
-  const summaryLine = renderWords([
-    `${totalApps} ${plural(totalApps, "app")} checked:`,
-    `${totalErrors} ${plural(totalErrors, "error")},`,
-    `${totalWarnings} ${plural(totalWarnings, "warning")}${hiddenNote}`,
-  ]);
-
+  const paint = yield* currentPaint;
   const visibleApps = options.all ? apps : apps.filter(({ found }) => found.length > 0);
 
-  const lines = [
-    summaryLine,
-    ...visibleApps.flatMap(({ app, found }) => {
-      const appErrors = errorsOf(found);
-      const appWarningsCount = found.length - appErrors;
+  const reasonOf = (finding: Finding) =>
+    finding.code === "InvalidConfiguration" && finding.details.reason !== undefined
+      ? finding.details.reason
+      : finding.code;
 
+  const reasonWidth =
+    Math.max(
+      0,
+      ...apps.flatMap(({ found }) => found.map(({ finding }) => reasonOf(finding).length)),
+    ) + 2;
+
+  const idWidth = Math.max(0, ...apps.map(({ app }) => app.id.length)) + 2;
+
+  const blocks = (found: (typeof apps)[number]["found"]) =>
+    found.flatMap(({ finding, owner, id }) => [
+      ...findingBlock(
+        diagnosticOf(finding, Option.none()),
+        reasonOf(finding),
+        severityOf(finding),
+        locationOf(owner, id, finding.path),
+        reasonWidth,
+        paint,
+      ),
+      "",
+    ]);
+
+  const sections = visibleApps.flatMap(({ app, found }) => {
+    const appErrors = errorsOf(found);
+    const appWarnings = found.length - appErrors;
+    const id = escaped(app.id);
+
+    if (options.all)
       return [
-        renderWords([
-          "app",
-          app.id,
-          `${appErrors} ${plural(appErrors, "error")},`,
-          `${appWarningsCount} ${plural(appWarningsCount, "warning")}`,
-          ...lazyWords(app),
-        ]),
-        ...found.map(
-          ({ finding, owner, id }) =>
-            `  ${renderFinding(
-              diagnosticOf(finding, Option.none()),
-              severityOf(finding),
-              writtenAt(locationOf(owner, id, finding.path)),
-            )}`,
-        ),
+        `${paint.bold(id.padEnd(idWidth))}${markOf(markOfCounts(appErrors, appWarnings), paint)} ${tally(appErrors, appWarnings)}${paint.dim(lazyNote(app))}`,
+        ...blocks(found),
       ];
-    }),
-  ];
 
-  yield* Console.log(lines.join("\n"));
+    return [
+      `${sectionHeader(id, nonzeroTally(appErrors, appWarnings), paint)}${paint.dim(lazyNote(app))}`,
+      ...blocks(found),
+    ];
+  });
+
+  const scope = Option.match(options.app, {
+    onNone: () => counted(totalApps, "app"),
+    onSome: (id) => escaped(id),
+  });
+
+  const hiddenNote =
+    !options.all && cleanCount > 0
+      ? paint.dim(`  (${counted(cleanCount, "clean app")} hidden; pass --all to list)`)
+      : "";
+
+  const mark = markOfCounts(totalErrors, totalWarnings);
+  const summary = `${scope} checked · ${tally(totalErrors, totalWarnings)}`;
+
+  if (sections.length === 0) yield* Console.log(`${markOf(mark, paint)} ${summary}`);
+  else {
+    // A clean app's line under --all closes no block, so the footer needs its own blank line.
+    const spacer = sections.at(-1) === "" ? [] : [""];
+
+    yield* Console.log(
+      [...sections, ...spacer, ...footer(mark, `${summary}${hiddenNote}`, paint)].join("\n"),
+    );
+  }
 
   if (totalErrors > 0) return yield* new ChecksFailed({ errors: totalErrors });
 });

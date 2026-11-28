@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
+import { entriesOf } from "./output.ts";
 import { cli } from "./run.ts";
 
 // KeyOmitsInput (Operations R18; CommandLine O5): a resource whose key leaves out an input field
@@ -10,7 +11,7 @@ const project = fileURLToPath(new URL("./projects/key-omits", import.meta.url));
 describe("KeyOmitsInput (Operations R18)", () => {
   it("Operations R18: a resource keyed by the account alone, though its input names the currency, warns once, and the check exits 0", async () => {
     const checked = await cli(["check", "--all", "--project-root", project]);
-    const lines = checked.stdout.split("\n").filter((line) => line.includes("KeyOmitsInput"));
+    const lines = entriesOf(checked.stdout).filter((line) => line.includes("KeyOmitsInput"));
 
     expect(checked.code).toBe(0);
     expect(lines).toHaveLength(1);

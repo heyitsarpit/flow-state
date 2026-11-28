@@ -5,6 +5,7 @@ import { manifests } from "../../fixtures/index.ts";
 import { switchedOn } from "../switches.ts";
 import {
   documentOf,
+  entriesOf,
   fixtureMachines,
   internalIn,
   json,
@@ -274,7 +275,7 @@ describe("text and JSON describe one result; every line is one a user needs (Com
         return { path, reason, help: Predicate.isString(d["help"]) ? d["help"] : "" };
       });
 
-  it("CommandLine O5: every finding the JSON holds is one text line naming its reason, its path once, and its help", async () => {
+  it("CommandLine O5: every finding the JSON holds is one text entry naming its reason, its path, and its help", async () => {
     const root = project("warnings");
 
     const [text, data] = await Promise.all([
@@ -283,24 +284,19 @@ describe("text and JSON describe one result; every line is one a user needs (Com
     ]);
 
     const findings = Option.match(data.out, { onNone: () => [], onSome: (d) => findingsOf(d) });
-    const lines = text.stdout.split("\n");
+    const lines = entriesOf(text.stdout);
 
     const unmatched = findings.filter(({ path, reason, help }) => {
       const line = lines.find((l) => l.includes(reason) && l.includes(path));
 
-      return (
-        help === "" ||
-        line === undefined ||
-        !line.includes(help) ||
-        (path !== "" && line.split(path).length !== 2)
-      );
+      return help === "" || line === undefined || !line.includes(help);
     });
 
     expect(findings.length > 0).toBe(true);
     expect(unmatched).toEqual([]);
   });
 
-  it("CommandLine O5: every text line of check is one finding of its JSON, but for one summary line: an extra line, or one holding two findings, fails", async () => {
+  it("CommandLine O5: every text entry of check is one finding of its JSON, but for its app headers and its footer: an extra entry, or one holding two findings, fails", async () => {
     const extra: Array<string> = [];
 
     for (const root of [project("warnings"), project("errors"), projectRoot]) {
@@ -316,13 +312,17 @@ describe("text and JSON describe one result; every line is one a user needs (Com
           ({ path, reason }) => line.includes(reason) && (path === "" || line.includes(path)),
         );
 
-      const lines = text.stdout.split("\n").filter((line) => line.trim() !== "");
+      // An app's header and the footer's divider and summary own no finding.
+      const frame = (line: string) =>
+        /^[\w-]+ · |^[\w-]+ [×!✓] \d+ errors?,|^─+$|^[×!✓] (?!error |warn )/u.test(line);
+
+      const lines = entriesOf(text.stdout).filter((line) => !frame(line));
       const shared = lines.filter((line) => ownerOf(line).length > 1);
       const unowned = lines.filter((line) => ownerOf(line).length === 0);
 
       if (Option.isNone(data.out) || lines.length === 0) extra.push(`${root}: no result`);
 
-      extra.push(...[...shared, ...unowned.slice(1)].map((line) => `${root}: ${line}`));
+      extra.push(...[...shared, ...unowned].map((line) => `${root}: ${line}`));
     }
 
     expect(extra).toEqual([]);

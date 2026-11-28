@@ -220,9 +220,9 @@ export const toolingFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/cli/main.ts",
-        find: 'const rendered = render(ran.trace, "text", buildTextOptions(viewOptions, validLimit));',
+        find: "        traceViewOfTrace(ran.trace, {}, textOptions),",
         replace:
-          'const rendered = render({ ...ran.trace, events: ran.trace.events.slice(0, -1) }, "text", buildTextOptions(viewOptions, validLimit));',
+          "        traceViewOfTrace({ ...ran.trace, events: ran.trace.events.slice(0, -1) }, {}, textOptions),",
       },
     ],
   },
@@ -233,7 +233,7 @@ export const toolingFaults: ReadonlyArray<Fault> = [
     rule: "CommandLine O2",
     edits: [
       {
-        file: "src/host/cli/main.ts",
+        file: "src/host/cli/story-text.ts",
         find: "    const actors = Object.entries(cp.actors)",
         replace: "    const actors = Object.entries(cp.actors).slice(0, 0)",
       },
@@ -261,9 +261,8 @@ export const toolingFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/cli/main.ts",
-        find: 'const refused = (error: FlowError) => Effect.as(Console.error(renderAll(error, "text")), 2);',
-        replace:
-          'const refused = (error: FlowError) => Effect.as(Console.error(renderAll(error, "text")), 0);',
+        find: "    Effect.as(Console.error(diagnosticBlocks(error, paint)), 2),",
+        replace: "    Effect.as(Console.error(diagnosticBlocks(error, paint)), 0),",
       },
     ],
   },

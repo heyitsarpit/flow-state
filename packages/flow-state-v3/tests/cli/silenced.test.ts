@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
+import { entriesOf } from "./output.ts";
 import { cli } from "./run.ts";
 
 // SharedTransaction silenced per transaction in flow.config.ts: the same app that warns in
@@ -9,7 +10,7 @@ import { cli } from "./run.ts";
 const root = fileURLToPath(new URL("./projects/silenced", import.meta.url));
 
 const lines = (stdout: string, facts: ReadonlyArray<string>) =>
-  stdout.split("\n").filter((line) => facts.every((fact) => line.includes(fact)));
+  entriesOf(stdout).filter((line) => facts.every((fact) => line.includes(fact)));
 
 describe("a silenced warning (CommandLine O5, O6)", () => {
   it("CommandLine O5: SharedTransaction silenced for Warnings/charge is not printed; Warnings/refund and FanOutNeverHandled still are", async () => {

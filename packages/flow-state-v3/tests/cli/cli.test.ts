@@ -44,7 +44,7 @@ describe("flow trace", () => {
 });
 
 describe("flow story run", () => {
-  const plural = (count: number, word: string) => (count === 1 ? word : `${word}s`);
+  const counted = (count: number, word: string) => `${count} ${count === 1 ? word : `${word}s`}`;
 
   for (const story of every)
     it(`CommandLine O2: story run ${story.id} prints the direct run's checkpoints`, async () => {
@@ -55,27 +55,40 @@ describe("flow story run", () => {
       expect(view.checkpoints.map((cp) => cp.name)).toEqual(names);
 
       const s = view.summary;
-      const summary = `story ${story.id}  ok  (${s.steps} ${plural(s.steps, "step")}, ${s.turns} ${plural(s.turns, "turn")}, ${s.denials} ${plural(s.denials, "denial")}, ${s.issues} ${plural(s.issues, "issue")})`;
-      const width = view.checkpoints.reduce((max, cp) => Math.max(max, cp.name.length), 0);
 
-      const lines = view.checkpoints.map((cp) => {
-        const actors = Object.entries(cp.actors)
-          .map(([actor, snap]) => `${actor}=${snap.state}`)
-          .join(", ");
-
-        const unsettled = direct.checkpoints[cp.name]?.unsettled.length ?? 0;
-        const suffix = unsettled === 0 ? "" : ` (${unsettled} unsettled)`;
-
-        return `  checkpoint ${cp.name.padEnd(width)}  #${String(cp.seq).padEnd(3)}  @${cp.now}ms   ${actors}${suffix}`;
-      });
+      const totals = [
+        counted(s.steps, "step"),
+        counted(s.turns, "turn"),
+        counted(s.denials, "denial"),
+        counted(s.issues, "issue"),
+      ].join(", ");
 
       const printed = await cli(["story", "run", story.id, ...at]);
+      const [head = "", ...checkpoints] = printed.stdout.split(/\n(?= {2}(?:│|╰─) checkpoint )/u);
 
-      expect(printed).toEqual({
-        code: 0,
-        stdout: [summary, ...lines, ""].join("\n"),
-        stderr: "",
+      // Each checkpoint's printed text, its wrapped lines joined: its name, sequence, time and every
+      // actor's state.
+      const shown = checkpoints.map((text) => text.replace(/\s+/gu, " "));
+
+      const missing = view.checkpoints.filter((cp, index) => {
+        const text = shown[index] ?? "";
+        const actors = Object.entries(cp.actors).map(([actor, snap]) => `${actor}=${snap.state}`);
+
+        return (
+          !text.includes(`checkpoint ${cp.name} `) ||
+          !text.includes(`#${cp.seq} `) ||
+          !text.includes(`@${cp.now}ms`) ||
+          actors.some((actor) => !text.includes(actor))
+        );
       });
+
+      expect([printed.code, printed.stderr]).toEqual([0, ""]);
+      expect(head.split("\n")[0]).toBe(`story ${story.id} · ✓ ok  (${totals})`);
+      expect(shown).toHaveLength(view.checkpoints.length);
+      expect(missing).toEqual([]);
+      expect(printed.stdout).toContain(
+        `✓ ${story.id} passed · ${counted(view.checkpoints.length, "checkpoint")}`,
+      );
     });
 });
 
@@ -87,7 +100,26 @@ describe("flow story list", () => {
     expect(printed.code).toBe(0);
     expect(printed.stderr).toBe("");
     expect(printed.stdout.endsWith("\n")).toBe(true);
-    expect(printed.stdout.split("\n").toSorted()).toEqual(["", ...expected].toSorted());
+
+    // Each listed id with the app its section's header names.
+    const listed = printed.stdout.split("\n").reduce<{
+      readonly app: string;
+      readonly pairs: ReadonlyArray<string>;
+    }>(
+      ({ app, pairs }, line) => {
+        const header = /^(\S+) · \d+ stor(?:y|ies)$/u.exec(line);
+        const item = /^ {2}(?:│|╰─) (\S+)$/u.exec(line);
+
+        if (header?.[1] !== undefined) return { app: header[1], pairs };
+
+        return item?.[1] === undefined
+          ? { app, pairs }
+          : { app, pairs: [...pairs, `${item[1]} ${app}`] };
+      },
+      { app: "", pairs: [] },
+    ).pairs;
+
+    expect(listed.toSorted()).toEqual(expected.toSorted());
   });
 });
 

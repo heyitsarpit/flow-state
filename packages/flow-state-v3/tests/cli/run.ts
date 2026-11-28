@@ -12,6 +12,7 @@ import {
   Stream,
   Terminal,
 } from "effect";
+import { TerminalCapabilities } from "effect/cli";
 import { ChildProcessSpawner } from "effect/process";
 import { TestConsole } from "effect/testing";
 import { main } from "../../src/host/cli/main.ts";
@@ -28,9 +29,9 @@ const text = (lines: ReadonlyArray<unknown>) =>
 
 /**
  * Runs `flow` over `argv` with a real file system glob and file reads and a test console: its exit code and
- * everything it wrote to stdout and stderr.
+ * everything it wrote to stdout and stderr. The terminal shows no colour unless `color` says it does.
  */
-export const cli = async (argv: ReadonlyArray<string>) => {
+export const cli = async (argv: ReadonlyArray<string>, { color = false } = {}) => {
   const environment = Layer.mergeAll(
     FileSystem.layerNoop({
       readFileString: (file) =>
@@ -96,6 +97,11 @@ export const cli = async (argv: ReadonlyArray<string>) => {
       ChildProcessSpawner.make(() => unused),
     ),
     TestConsole.layer,
+    Layer.succeed(TerminalCapabilities.TerminalCapabilities, {
+      canColor: color,
+      canAnimate: false,
+      canPrompt: false,
+    }),
   );
 
   // oxlint-disable-next-line lint-bomb/no-effect-runner-in-domain -- a test runs the CLI once, at its edge

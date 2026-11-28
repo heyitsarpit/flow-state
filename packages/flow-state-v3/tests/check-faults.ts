@@ -47,9 +47,9 @@ export const checkFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/cli/check.ts",
-        find: "      `at ${Option.match(line, { onNone: () => file, onSome: (n) => `${file}:${n}` })}`,",
+        find: "      escaped(Option.match(line, { onNone: () => file, onSome: (n) => `${file}:${n}` })),",
         replace:
-          "      `at ${Option.match(line, { onNone: () => `${file}:1`, onSome: (n) => `${file}:${n}` })}`,",
+          "      escaped(Option.match(line, { onNone: () => `${file}:1`, onSome: (n) => `${file}:${n}` })),",
       },
     ],
   },

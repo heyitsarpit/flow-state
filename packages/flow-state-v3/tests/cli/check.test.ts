@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import { Predicate } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { manifests } from "../../fixtures/index.ts";
+import { entriesOf } from "./output.ts";
 import { cli } from "./run.ts";
 
 // `flow check` (CommandLine O1, O3, O5, O6; Types R4, R5, R11, I6,
@@ -14,13 +15,12 @@ const project = (name: string) => fileURLToPath(new URL(`./projects/${name}`, im
 
 const at = (root: string) => ["--project-root", root];
 
-// The stdout line that names every one of `facts`, or none; a pattern fact must match.
+// The stdout entry (a finding's whole block, or another line) that names every one of `facts`, or
+// none; a pattern fact must match.
 const lineWith = (stdout: string, facts: ReadonlyArray<string | RegExp>) =>
-  stdout
-    .split("\n")
-    .find((line) =>
-      facts.every((fact) => (Predicate.isString(fact) ? line.includes(fact) : fact.test(line))),
-    );
+  entriesOf(stdout).find((line) =>
+    facts.every((fact) => (Predicate.isString(fact) ? line.includes(fact) : fact.test(line))),
+  );
 
 // A stack frame, an Effect fiber id or a source location: what a Cause or a stack prints.
 const LEAKS = [/\n\s+at /u, /#\d+/u, /\.(?:ts|js|mjs):\d+:\d+/u];
@@ -77,7 +77,7 @@ describe("findings reported whole (Types R4, R11, I6; CommandLine O5)", () => {
       lineWith(checked.stdout, [...pump, "KeysMissing"]) === undefined,
       lineWith(checked.stdout, [...pump, "RestartOnMissing"]) === undefined,
     ]).toEqual([false, false]);
-    expect(lineWith(checked.stdout, ["app", "errors"])).toContain("6 errors");
+    expect(lineWith(checked.stdout, ["errors ·"])).toContain("6 errors");
   });
 
   it("Types R11: a module of machines with findings loads: no authoring constructor raises, so check names them rather than ConfigLoadFailed", async () => {
@@ -107,7 +107,7 @@ describe("a finding says where (Types R5, Q7; Diagnostics O4)", () => {
     const checked = await cli(["check", ...at(project("warnings"))]);
 
     expect(
-      lineWith(checked.stdout, ["ExitUnreachable", /app\.ts:108\b/u, /\bConfirm;/u]),
+      lineWith(checked.stdout, ["ExitUnreachable", /app\.ts:108\b/u, /\bexport Confirm\b/u]),
     ).toBeDefined();
   });
 
@@ -115,8 +115,8 @@ describe("a finding says where (Types R5, Q7; Diagnostics O4)", () => {
     const checked = await cli(["check", ...at(project("warnings"))]);
 
     expect([
-      lineWith(checked.stdout, ["Warnings/charge", /\bcharge;/u]) === undefined,
-      lineWith(checked.stdout, ["Warnings/refund", /\bwarnings;/u]) === undefined,
+      lineWith(checked.stdout, ["Warnings/charge", /\bexport charge\b/u]) === undefined,
+      lineWith(checked.stdout, ["Warnings/refund", /\bexport warnings\b/u]) === undefined,
     ]).toEqual([false, false]);
   });
 
@@ -148,7 +148,7 @@ describe("warnings never fail the check (CommandLine O5)", () => {
 
 describe("what is not a warning (CommandLine O5)", () => {
   const linesWith = (stdout: string, facts: ReadonlyArray<string>) =>
-    stdout.split("\n").filter((line) => facts.every((fact) => line.includes(fact)));
+    entriesOf(stdout).filter((line) => facts.every((fact) => line.includes(fact)));
 
   it("CommandLine O5: an exit a reachable state takes is not reported; the unreachable one is, once, though two machines place its subroutine", async () => {
     const checked = await cli(["check", ...at(project("warnings"))]);
