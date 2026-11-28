@@ -640,6 +640,9 @@ tasks
               finished as @plan.Testing states. Each holds, or is moved out with a recorded reason.
             - Claims named by @proposal.plan-delivery-audit-2 (weak evidence): a test forces propertyTest's
               1,000-candidate bound. Each holds, or is moved out with a recorded reason.
+            - Owed from @task.V3.T172 (Spec @spec.Operations T8): with Story frames, a displaced `Cancelling` call that
+              answers definitely applies its success writes, shown by a Story; flip the cell's owed case. It holds, or
+              is moved out with a recorded reason.
         comment     2026-11-25T02:01:02Z
             [decided: user 2026-11-25] "accepted": @proposal.cli-commands-audit Q4, Q5 A and Q8: trace --view refusals;
             Evidence Denied.at and guard and a schedule Turn.cause now, Emitted.listeners later with the Host; machine
@@ -1483,6 +1486,10 @@ tasks
             - Claims named by @proposal.plan-delivery-audit-2 (item 7): `clear` is refused on a domain-fed read (a check
               reason and a `.test-d.ts` pin); writes allow `invalidate` only. Each holds, or is moved out with a
               recorded reason.
+
+            **Owed from @task.V3.T172's close review:** the displaced settle path hands the entity store the raw
+            channel instead of `StillUnknown`, so a write that may have applied releases its held marks and queued
+            writes as if it had failed; the redesign's response-kind table owns the fix.
         comment     2026-11-28T12:43:22Z
             [decided: user 2026-11-28] T171 also owns the entity rows of @task.V3.T115's merge table (transfer of
             confirmed entity data, pages, hasMore and staleness; version merge, contested-field and
@@ -1494,7 +1501,7 @@ tasks
 
     T172
         title       Operations claims: cancel by attempt, outcome values, passive get, key checks
-        status      review
+        status      done
         priority    high
         description
             Build the Operations claims @proposal.plan-delivery-audit found unbuilt and unowned (rows 9, 13, 18, 19).
@@ -1517,236 +1524,6 @@ tasks
               `guard(path?, g)`; `key` and `item` refused as memory names in a trait placed with `.each`
               (`ReservedField`); a declined `S.X` element reads `{ code: "NotInState", context: { state } }`, pinned by
               a test. Each holds, or is moved out with a recorded reason.
-        comment     2026-11-28T16:29:48Z
-            Requirements (requirements lead, 2026-11-28): 15 claims, each a requirement or a recorded move; reds in
-            `tests/pending/operations/`, `src/core/cells.test.ts` (it.fails), pins
-            in `tests/types/operations-claims.test-d.ts`.
-
-            Claims -> rule -> check:
-            - C1 `cancel(k, { attempt })` acts only on that Attempt, else `CancelMissed` -> @spec.Operations R16, I26 ->
-              `cancel-by-attempt`: stale give-up after promotion (wrong ending: B cancelled), after a reload, other key,
-              nothing left; held head released (must-not).
-            - C2 a definite answer beats the cancel -> R16, I27 -> 4 `it.fails` in `src/core/cells.test.ts` (Story waits
-              for Story frames) plus the interruption row.
-            - C3 an interrupt ends nothing (optimistic stays) -> R16, I28 -> `stopOnWire` (wrong ending: head
-              drops back).
-            - C4 `Flow.NotSent`, `Flow.Unknown` values -> R17, I29 -> values landed (Schema.TaggedUnion);
-              `tests/write-lanes/endings-values.test.ts` green; pins. Q21 (notSent mapper gets `{ why }`) open.
-            - C5 DuplicatePlacement, C6 VerbMismatch, C7 KeyRequired -> R18 -> `checks.test.ts`, flag and must-not each.
-            - C8 KeyOmitsInput -> R18 -> `key-omits.test.ts` (CLI project).
-            - C9 InvalidKey, C10 InvalidWrite = InvalidUpdate (Operations.plan:144, 367, merged D41) -> R18, I30 ->
-              `write-batch.test.ts` (today a NaN key is accepted and a refused value is written).
-            - C11 SelectedNoKey -> R18, @spec.Streams R5 -> `selected-no-key.test.ts` (`Home/RoomPicker`).
-            - C12 `contract.get(snapshot, input)` kept -> R19, I31 -> `passive-read.test.ts`; type lands, runtime
-              returns undefined until built.
-            - C13 `handler(path, h)`, `guard(path?, g)` -> moved out, Operations Q23: no event, shape or Spec; a design
-              or a cut (Plan edit) for the orchestrator.
-            - C14 `key`/`item` reserved in a `.each` trait -> @spec.Types R16 -> `checks.test.ts`.
-            - C15 `NotInState` `{ state }` -> @spec.Changes R27 -> `cancel-by-attempt` (path `"OPEN.UNSURE"`).
-
-            State inventory (cancel path), one owner each: lane head and queue: `cells.ts#table` via `lane-moves`;
-            displaced calls: `lane-moves` Displace; `CancelMissed`: `lanes.ts` only (`cancel` on a handle miss, `settle`
-            on a definite answer on Cancelling); owed rows: `ledger.ts`; optimistic layers: `entries.attemptEnded`, at
-            the ending only; Kept rows and carried parts: `lanes.ts#cancel`, key cancel or matching handle only; the
-            handle: user memory or an event field, decoded by `push.Attempt`.
-
-            Transition (lane L of key k; key cancel | handle = head(L) | handle != head(L), no L, or null): Idle: Kept
-            let go, carried cleared | n/a | CancelMissed only. Acknowledging: Withdrawing | same | CancelMissed. Unsent,
-            WaitRecord: NotSent Cancelled, promote | same | CancelMissed. Withdrawing, Cancelling: stay | stay |
-            CancelMissed. Recapturing, Resending, Held: Released, promote | same | CancelMissed. OnWire: Interrupt to
-            Cancelling | same | CancelMissed. Answered on Cancelling (displaced too): success as is + CancelMissed +
-            promote; failure as OnWire + CancelMissed; Interrupted: unknown Cancelled held; own unknown or Defect as
-            is, held.
-
-            Fixture proof: cancel by Attempt (R16): fixture lanes (changed), machine `Lanes/pushes`, journey push queue;
-            usual `headShown`; load and structure: none yet; samples: none yet (E8 reload in `staleAfterReload`);
-            combos: optimistic read, reload; sources: none; red: B cancelled. SelectedNoKey (R18): fixture home
-            (changed), `Home/RoomPicker`; red: no issue. Specs in range: Operations R16-R19, Types R16, Changes R27,
-            Streams R5.
-        comment     2026-11-28T16:30:36Z
-            Hand-over, requirements -> builder (guidance, not a contract): specs 7d0f00de2, tests d3ba01e47; check 0/0.
-            - Reds: 20 in `tests/pending/operations/` (FLOW_PENDING=1; 8 must-not pass) + 4 `it.fails` in
-              `src/core/cells.test.ts`; pins in `tests/types/operations-claims.test-d.ts`; R17 values built, green.
-            - Start: `core/lanes.ts#cancel` (handle compare; one `CancelMissed` writer with `settle`), `handles.ts`
-              keylessOrKeyed (a 2nd arg is ignored today, so a handle cancel acts as a key cancel), `cells.ts`
-              Cancelling Answered row, the Interrupt branch in `lanes.ts#apply` (`attemptEnded` runs too early), checks
-              in `core/checks.ts`.
-            - Promotion: pushes Stories to `fixtures/lanes/stories/` and `Lanes/pushes` into `lanesGrown`; RoomPicker
-              into home's app; key-omits project to `tests/cli/projects/`; flip the 4 `it.fails` and the Cancelling rows
-              above them.
-            - Gotchas: DuplicatePlacement refuses player's `SpeakerMonitorMachine` (two placements in WATCHING) and
-              retires its shared-holder Story path (Streams R5 repaired to the Plan); `resource.get` stub returns
-              undefined; a NaN key encodes today (`write-batch`); `construction-value.test.ts` fails at HEAD from T48's
-              `admitApp`, not T172.
-            - Sidecars: adversary 17 findings (accepted 6: the Cancelling success, the early `attemptEnded`, a miss
-              letting Kept rows go, displaced success, serialize and latest stale hits; rest out of range or existing),
-              spec-checker 15 (accepted 11 as wording, rejected 4), fixture parity 19 (accepted 7, rejected 9, 3 left as
-              gaps: samples, load Story, second app).
-            - For the orchestrator: Q21 notSent mapper `{ why }` vs `_tag` (62 mappers); Q22 the handle Schema's name
-              (`push.Attempt` today); Q23 handler/guard cut or design; the DuplicatePlacement vs Streams call above; the
-              catalog matrix claims `CancelMissed` used in 4 apps, built nowhere; UserClosure vs `Defect` on a
-              throwing select.
-        comment     2026-11-28T16:31:23Z
-            [decided: agent orchestrator 2026-11-28] The notSent: mapper receives a Flow.NotSent value tagged by _tag,
-            as @plan.Operations says and Operations R17 makes it a value; the 62 fixture mappers move in the build. Why:
-            one ending shape. Reverse: keep { why }.
-        comment     2026-11-28T16:31:24Z
-            [decided: agent orchestrator 2026-11-28] A write handle's Attempt Schema is named push.Attempt
-            (handle.Attempt). Why: locality, the Schema sits on the handle it decodes for. Reverse: a top-level export.
-        comment     2026-11-28T16:31:24Z
-            [decided: agent orchestrator 2026-11-28] DuplicatePlacement holds as the Plan says: player's
-            SpeakerMonitorMachine moves to one placement (or a keyed .each) in the build, keeping its shared-session
-            Story if a valid shape expresses it, else recording it as left. Why: the check guards double sessions.
-            Reverse: exempt the fixture.
-        comment     2026-11-28T16:31:25Z
-            [decided: agent orchestrator 2026-11-28] A select that throws reports UserClosure, as the Plan says, in
-            T172's build with a Story. Why: user code failing is a UserClosure, not a Flow defect. Reverse: keep Defect.
-        comment     2026-11-28T16:31:25Z
-            [decided: agent orchestrator 2026-11-28] The fixture catalog's CancelMissed rows read pending T172 until the
-            build lands, then built. Why: the catalog claimed a code built nowhere. Reverse: none.
-        comment     2026-11-28T16:39:48Z
-            Requirements review (reviewing lead, 2026-11-28): ISSUES. 3 blocking gaps, each a lost or wrong ending with
-            no red.
-            - B1 (I26): a handle miss on an Idle lane lets Kept rows and a carried part go today (`lanes.ts#cancel`, no
-              handle compare); `nothingLeft` has no Kept row and asserts only memory/state. Add a Kept-row (and carried)
-              miss red.
-            - B2 (I27, I28): no red for a displaced `Cancelling` call answering definitely (success writes not applied
-              on the displaced `settle` path) or for a Displace ending its layers at once (`lanes.ts#apply` head-id
-              change). The cell `it.fails` cover the channel only; add a core red or record it owed until T29.
-            - B3 (T8): no must-not for a saved handle releasing the head restored after a reload; `staleAfterReload`
-              tests only the stale miss. Holds: 20 reds and 4 `it.fails` fail for the stated reasons with FLOW_PENDING=1
-              (`staleGiveUp` shows the promoted push "unknown Cancelled"); 8 must-nots pass; `it.fails` titled by I27;
-              NaN-key InvalidKey and refused-value InvalidUpdate are in R18 and asserted right; built-ahead types fine
-              until the build. Fix before build, non-blocking: rulings not encoded (Spec Q21/Q22 still open, no pin that
-              `notSent:` gets `_tag`; Streams R5 still says a throwing select is `Defect`, against the UserClosure
-              ruling, and no throwing-select case; catalog row 95 still `U`); T16 says "UNSURE", R27 and the test say
-              "OPEN.UNSURE"; I31 writes-nothing unasserted; KeyRequired idle/get and InvalidUpdate
-              throw/no-list/empty-list cases; null handle; pin at `operations-claims.test-d.ts:163` aims at missing
-              `repo`. `construction-value.test.ts`: T154 red (0b6298bd8, `twice`), now raised at `construct()` by
-              `admitApp` (65ea92835), not T48 or T172. Sidecars: spec-checker 16 (accepted 11, changed 2, rejected 3:
-              singular select is right, it.fails helper proven by the passing row); adversary 9 (accepted 4 into B1/B2,
-              rejected 5: key-cancel release and disposal are existing rows, seeds differ per open, key-cancel
-              CancelMissed is spec, retry keeps the head id).
-        comment     2026-11-28T16:49:33Z
-            Fix round 1 hand-over, requirements -> builder: 3 blockers have reds; rulings encoded; check 0/0.
-            - B1: `nothingLeft` now keeps an ending (a retry hint the client cannot read throws in the `Limited`
-              mapper), and a missed give-up must leave its Ending issue (today it is let go). Carried part not given a
-              red: no key a cancel can name equals a carried part's undecodable key text in this fixture; owed to the
-              build with a narrowing release.
-            - B2: `tagReplaced` (new `Lanes/tag`, cancel policy, optimistic `update`, steadfast fake): the replaced
-              tag's layer stays (today "a1b2c3+" not "++"). Displaced success writes: `it.fails` in `cells.test.ts`,
-              owed until T29's frames (Operations T8).
-            - B3: `giveUpRestored` (must-not, holds today). Also: `noNotice` (null handle, red), `pickGarbled`
-              (UserClosure, today no issue), keyless idle (today WrongKind), `not-sent-value` (`_tag`, red) with a limit
-              pin, writes that throw or return no list (InvalidUpdate, built) and an empty list (must-not), I31
-              asserted, pin at :163 re-aimed.
-            - Counts: 25 reds and 12 passing must-nots in `tests/pending/operations/`; 5 `it.fails` in `cells.test.ts`.
-            - Correction to the first hand-over: `construction-value.test.ts` is T154's red (0b6298bd8, `twice`), raised
-              at `construct()` by `admitApp` (65ea92835), not T48's.
-            - Build notes: `Lanes/tag` and the `Limited` mapper are new in `fixtures/lanes/machines/pushes.ts`; catalog
-              `CancelMissed` rows read pending T172 until built.
-        comment     2026-11-28T16:55:49Z
-            Requirements re-review, fix round 1 (reviewing lead, 2026-11-28): ISSUES, one blocker. B1, B2 and B3
-            are closed.
-            - Blocker: `pickGarbled` (Streams R5 UserClosure) can never pass. Room-picker's select
-              (`fixtures/home/pending/room-picker.ts:49-51`) decodes nothing, so `"%E0"` just places a new key and no
-              correct build throws. Make the select throw on that room, as its doc says (for
-              example `decodeURIComponent`).
-            - B1 holds: `nothingLeft` fails because the kept ending's own issue (`InvalidTurn` at
-              `operations.push.failure.RateLimited`) is let go. The carried-part claim is refuted by reading the code
-              (no probe run): a lane whose key decodes but whose head or queue input, or unknown ending, does not read
-              is carried under that same key text (`admit-work.ts:153-170, 326-343`). The `lanes.ts` Idle branch
-              (372-386) clears it for any cancel naming the key. Not blocking: the B1 red forces the handle compare
-              ahead of that branch. The build adds a carried-part miss red (an upgraded input over stored records, as in
-              `tests/draft/releases.test.ts`) or records why not.
-            - B2 holds: `tagReplaced` red ("a1b2c3+" against "++"); the displaced success writes are owed in Spec T8.
-              The new displaced `it.fails` repeats the first cell input (no displaced flag), so retitle or drop it. B3
-              holds: `giveUpRestored` passes.
-            - New reds fail for their stated reasons: null handle (unknown Cancelled), key-less idle (WrongKind) and the
-              `notSent:` limit pin naming T172.
-            - Leaving out a `KeyRequired` for `get` is fine: `get` is a call, not a placement, and a bad key is R19's
-              `InvalidKey`. Remove `get` from R18's `KeyRequired` row.
-            - Stale text, fix before build: Operations R11 and CallbackInputs still say `notSent` gets `{ why }` and a
-              throwing select is `Failed` with no code. Streams R5 should add `UserClosure` to `vocabulary.ts`. Changes
-              T16 says give-up where the test checks `Dismiss`. `EntityStore.md:305,500` drops `UserClosure` (T171's
-              to reconcile).
-            - Counts: 25 reds, 12 passing must-nots, 5 `it.fails`. Sidecar 12: accepted 6, changed 1 (carried), rejected
-              5 (the kept issue is the kept ending's; must-not means "must not miss"; the :181 pin now fires on `branch`
-              only; `{ state }` is a valid snapshot; T29 owns Story frames).
-        comment     2026-11-28T16:58:26Z
-            Fix round 2 hand-over: the re-review's blocker is closed; check 0/0; 26 reds and 13 passing must-nots in
-            tests/pending/operations/, 4 it.fails in cells.test.ts.
-            - pickGarbled: the room picker's select now decodes the room (decodeURIComponent), so a garbled link really
-              throws; the red reads Defect today, wants UserClosure.
-            - Carried part: carriedRecords (an older build's push of flow whose saved rest repeats the key field, so
-              admit carries it under flow's key); carriedKept red (today the give-up lets it go and the push is sent),
-              carriedHolds must-not (Rejected with no cancel).
-            - Dropped the displaced it.fails (repeats the Cancelling success row); Spec R18 drops the key-less get;
-              R11-row notSent, Streams R5 vocabulary and Changes T16 fixed.
-        comment     2026-11-28T16:58:47Z
-            Requirements PASS (orchestrator, 2026-11-28): the re-review's last blocker at c5cea1001 (pickGarbled's
-            select never threw) is fixed exactly as asked at b0acf6b02 (decodeURIComponent; diff read), with the
-            carried-part red and the Spec text fixes. Build starts.
-        comment     2026-11-28T17:51:33Z
-            Hand-over, Builder -> Close Reviewer: T172 built at cf4b58eaf; 26 reds green, 13 must-nots hold, cells and
-            pins pass.
-            - Gates at cf4b58eaf: `nub run check` 0/0; `nub run test` alone, unpiped: 28090 passed, 54 failed, all in
-              T154's 8 baseline files (catalog 5, explain 12, graph 21, outputs 7, silenced 1, walk 6,
-              construction-value 1, silent-drops 1; walk and silent-drops match HEAD~ alone). Type tests run in it; `nub
-              run docs:build` and `generate-api-reference --check` pass.
-            - Red -> green: `tests/operations/cancel-by-attempt` 7 -> 0 (+1 Changes R27), `checks` 9 -> 0, `write-batch`
-              2 -> 0 (+1 new optimistic InvalidKey red, proven red), `passive-read` 2 -> 0, `selected-no-key` 2 -> 0,
-              `not-sent-value` 1 -> 0, `tests/cli/key-omits` 1 -> 0; `src/core/cells.test.ts` 4 `it.fails` flipped, 3
-              Cancelling rows now deliver as OnWire.
-            - Owner of the cancel path: `lanes.ts#cancel` compares the handle before any Kept or carried let-go and is
-              the one `CancelMissed` act; `cells.ts#beatsCancel` marks a definite answer on Cancelling (lane and
-              `lane-displaced.ts`). Only a Displace keeps layers past the lane; a release ends them.
-            - Rulings: 63 `notSent:` mappers read `_tag` (tsc-driven rewrite); player's monitor and the burst test place
-              their stream once, the shared-holder (2 -> 1) path left (no valid shape); catalog `CancelMissed` rows read
-              built; a throwing select is `UserClosure` (live-only code, records format unchanged).
-            - Builder calls: a NaN or infinite key field has no form (commits decline Unencodable); a key-less success
-              write is `InvalidKey`, not `InvalidUpdate` (`shell-reads` test moved with R18); `stopOnWire` holds the
-              head re-ask, since an unknown's refetch rightly decides the look; `KeyOmitsInput` is silenceable.
-            - Owed: displaced success writes to T29 (Spec T8); the displaced settle path hands the store the raw
-              channel, not StillUnknown (pre-existing, entity store); `InvalidKey` evidence names no path; I31 test
-              checks memory and calls only.
-            - Sidecars (4 Haiku, high): spec check 17 (accepted 15, rejected 2: handle decode happens at memory's
-              Schema; held-head question answered); adversary 5 (accepted 1: a release keeps its layer; rejected 3:
-              cancel-policy evidence-only is the WriteLanes row, garbage handle refuses the turn as any select,
-              coverage; 1 left as owed); mapper check 16 (accepted 3 stale texts, rest confirm); checks 8 (accepted 2:
-              optimistic InvalidKey, KeyOmitsInput once; rejected 4: idle is write-only, a wrong-shaped select is
-              UserClosure, get's row edge, fragment-root case covered by code; 2 left as owed).
-            - Reviewer focus: `lanes.ts#apply` layer rule (Displace only) against I28 and release on leave;
-              `operation-use.ts` KeyRequired "operation alone maps"; `entry-writes.ts#succeeded` all-or-nothing order.
-        comment     2026-11-28T18:02:25Z
-            Close review (reviewing lead, 2026-11-28): PASS at cf4b58eaf. `nub run check` 0/0. Operations, cells, types,
-            write-lanes, streams and shell-reads green; the 45 tests/cli failures sit in T154 files plus `silenced`
-            ("silence.FanOutNeverHandled is missing"), which also fails at b0acf6b02.
-            - Cancel owner: `lanes.ts#cancel` compares the handle before any Kept or carried let-go, and a miss only
-              acts `CancelMissed`. `carriedKept` and `nothingLeft` prove both. No double: the displaced path reports no
-              Lane act. The Spec's who-writes row should name all 3 sites (cancel, the Answered report in
-              `evidence-of.ts`, `lane-displaced.ts`).
-            - Builder calls match the Spec: NaN or infinite key gives `Unencodable` (R18: a commit key with no form); a
-              key-less success write and an optimistic batch give `InvalidKey` (R18 names `writes` and `optimistic`);
-              `stopOnWire`'s re-ask hold shows the layer kept past the interrupt (old code fails it).
-            - The cell flips are real fixes in `cells.ts#answered`, not weaker tests. The displaced success-writes gap
-              is owed in Spec T8 (@task.V3.T29). Add a pointer on T29 so it reopens.
-            - Player: the lost path, one actor holding a stream twice at once, is what `DuplicatePlacement` forbids, so
-              nothing valid is lost. The in-step handover between sibling placements (Streams R5) had no test before
-              either; worth one in T29 or a stream Task.
-            - The `notSent:` migration only swaps `why` for `_tag` and passes the same string; no behaviour change.
-              `succeeded` checks keys, judges every target, then applies. KeyRequired's "operation alone maps" is
-              `mappersOf(tag)` naming only that operation.
-            - Displaced settle gives the entity store the raw channel instead of `StillUnknown`: pre-existing (old
-              `settle` did the same). Not a lost machine ending, but a may-have-applied domain write frees held marks
-              and queues. T171's; record it there.
-            - Owed, recorded only in the hand-over: `InvalidKey` evidence has no path (R18 says "at the offending
-              path"); the I31 test is partial. Put both in the Spec or on a Task.
-            - No outside imports or temporary names; no re-created Effect features (`nonFinite` is a small walk).
-            - Sidecars: blind 8 (accepted 5, changed 1: who-writes is a record fix; rejected 2:
-              `cancel({onDispose},{attempt})` has no overload in the types, and the Unknown tag lists are tied by
-              `satisfies`); adversary 5 (accepted 2 as T171/T29 pointers; rejected 3: releasing a Held head is the
-              key-cancel row, plus 2 probes found no fault).
 
     T173
         title       Runtime and boot guards
@@ -1788,3 +1565,5 @@ tasks
               `PredictionNotRetained`, `UnresolvedHold`, `DuplicateListen`, `InputFieldForm`, `UnboundedBridge`,
               `ActorAbsent`, `AlreadyEntered`, `NotEntered`, `NothingHeld`, `NoConnection` are each built or listed for
               the user. Each holds, or is moved out with a recorded reason.
+            - From @task.V3.T172's close review: `InvalidKey` evidence names the offending key path. It holds, or is
+              moved out with a recorded reason.

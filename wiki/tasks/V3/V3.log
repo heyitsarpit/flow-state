@@ -1,21 +1,5 @@
 log V3
 
-note 2026-11-25T17:14:16Z
-    [deferred: user 2026-11-25] Debugger ladder T157-T163 paused before its evaluation and taken out of the P4 Order (on
-    @task.V3.T157). Reopen if: the user asks. Host B runs next, before the browser slice.
-
-note 2026-11-25T17:17:21Z
-    [deferred: user 2026-11-25] T154 (CLI graph and explain) stays deferred with the debugger (@task.V3.T154).
-    Reopen if: the user asks. After Host B: the browser slice, then type parity or P5.
-
-note 2026-11-25T17:19:17Z
-    [decided: user 2026-11-25] "okay accepted": type parity (@task.V3.T148) runs after the browser slice and before P5.
-    Why: P5 builds on those public types. Reverse: type parity as P5's first slice.
-
-note 2026-11-25T17:31:32Z
-    [decided: user 2026-11-25] R23 as recommended (no ref quarantine; pagehide cleanup report in @task.V3.T111). Pages
-    read: slices T134 (Errors and CLI) and T135 (Host A) closed.
-
 note 2026-11-25T18:04:31Z
     Host B requirements review ISSUES at cd800d81b: the faults runner counts a timeout under load as a catch (earlier
     parallel verdicts may hold made-up catches); fix round sent; T146 acceptance amended.
@@ -685,3 +669,11 @@ note 2026-11-28T16:31:45Z
 
 note 2026-11-28T16:58:48Z
     @task.V3.T172 requirements PASS (b0acf6b02): 26 reds, 13 must-nots, 4 it.fails. Building lead started.
+
+note 2026-11-28T18:03:14Z
+    Evicted 4 notes older than 2026-11-25 (naive eviction, the user, 2026-11-26); commit
+    391c78b04 holds them.
+
+note 2026-11-28T18:03:15Z
+    @task.V3.T172 done: close review PASS (391c78b04); owed items routed to T29, T171, T174; page
+    T172-operations-claims. Next slice: @task.V3.T173 (runtime and boot guards).

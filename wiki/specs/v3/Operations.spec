@@ -772,9 +772,8 @@ algorithm
         unknown `Interrupted`: unknown `Cancelled`, held (a displaced call is owed it and holds nothing).
         the call's own unknown or `Defect`: owed as it is, held (a displaced call: owed only).
         Interrupt moves the head to `Cancelling` and ends nothing: `entries.attemptEnded` runs at the ending.
-        Who writes what: the lane by `cells.ts#table` through `lane-moves`; `CancelMissed` by `lanes.ts` alone: 
-            `cancel`,
-        the one place that compares a handle, and `settle` for a definite answer on `Cancelling`; the handle itself is 
+        Who writes what: the lane by `cells.ts#table` through `lane-moves`; `CancelMissed` by `lanes.ts#cancel`, the one place
+        that compares a handle, and for a definite answer on `Cancelling` by `lanes.ts#settle` and `lane-displaced.ts`; the handle itself is 
             user memory or an event field, decoded by the
         contract's `Attempt` Schema.
 

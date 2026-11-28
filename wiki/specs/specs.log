@@ -1071,3 +1071,7 @@ note 2026-11-28T16:58:26Z
     @spec.Operations R18 drops the key-less get from KeyRequired (a type error), the notSent mapper row reads
     Flow.NotSent, T8 adds the carried lane kept by a missed cancel; @spec.Streams R5 vocabulary note names UserClosure;
     @spec.Changes T16 names the dismiss (@task.V3.T172).
+
+note 2026-11-28T18:02:58Z
+    @spec.Operations: CancelMissed is written by lanes.ts#cancel and, for a definite answer on Cancelling,
+    lanes.ts#settle and lane-displaced.ts (T172 close review).

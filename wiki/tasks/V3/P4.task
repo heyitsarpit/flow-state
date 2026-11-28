@@ -3473,9 +3473,6 @@ tasks
               the evaluation's own: every false root cause and a third of the rest checked against the transcript by the
               lead; no fixture feature. Types: none, the prototype adds no public word.
 
-        comment     2026-11-25T17:03:56Z
-            Blocked by T112 and T156 (the code the recorder sits beside), not by slice T135, whose close waits on the
-            user reading the previous page. Orchestrator, 2026-11-25.
         comment     2026-11-25T17:14:02Z
             **Debugger ladder** [deferred: user 2026-11-25] "okay go to Host B": paused after about 20 minutes, before
             the evaluation, to spend the limited time and tokens on Host B and the core slices; T157 to T163 leave the
