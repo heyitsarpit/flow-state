@@ -687,6 +687,20 @@ tasks
             flow.config.ts (read from the environment, never committed); with no key set, a per-process random key and a
             one-time warning that digests will not repeat across runs. Live Runtimes keep a fresh random key. Why:
             repeat-stable without a derivable key. Reverse: per-process only.
+        comment     2026-11-28T22:01:16Z
+            Hand-over, requirements fix round 1 (HEAD 99745c43b). All 7 blockers encoded: 97 checks in
+            tests/pending/inspection, 95 red for the expected reason (a refusing stub, a missing cut member, an
+            UnknownField digestKey, or the raw value printed today), 2 must-holds; route guard 6 tests pass. nub run
+            check 0/0; default suite 51 failures, the T154 baseline. Rulings: Q1 inspectWith/typeFactsOf stubs in
+            code:packages/flow-state-v3/src/host/inspect-facts.ts (internals only); Q4 defineConfig digestKey is typed
+            and still refused by DefineConfigSchema, so digest-key.test fails until the builder admits it and threads it
+            to runs; Q6 trace.import throws. Model members for flow graph: R2 and model.test's last describe over the
+            grown shop (facts from fixture sources). Leak reds added: traceView and the CLI trace json with checkpoints,
+            an actor named by a sensitive input (Shop/SavedCard), summary, compare, a sensitive record key (Bank/Payees
+            nicknames), story run json; recorded reasons in R10 for Error.message (Diagnostics R9) and render(model)
+            constants (no fixture until T171). Traps: a fresh module registry (vi.resetModules) stands in for a second
+            process; the CLI projects are tests/pending/inspection/projects/cards and cards-keyed (a test key); Model
+            event names compared as strings carry a lint disable with reason.
     T29
         title       The rest of Story and Fake, and `story describe`
         status      draft
