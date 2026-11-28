@@ -288,6 +288,7 @@ export const makeIncarnations = (
     }
 
     removeActor(actor);
+    store.waitersRecheck();
   };
 
   const asObject = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Json));

@@ -218,6 +218,8 @@ export type StoreCall = {
   readonly input: Values;
   readonly records: ReadonlyArray<EntityKey>;
   readonly asked: number;
+  // Whether the answer is a repair's, which repairs nothing more (I10): set when it is asked.
+  readonly repair: boolean;
   // A paged answer's rebuild: the entry of the page asked, which takes its data.
   readonly page: Option.Option<string>;
 };

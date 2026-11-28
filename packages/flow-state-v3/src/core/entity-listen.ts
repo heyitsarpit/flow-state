@@ -66,7 +66,9 @@ export const makeEntityListen = (
   const confirmRead = (ek: EntityKey) => {
     if (disposing() || [...state().calls.values()].some((c) => c.records.includes(ek))) return;
 
-    Option.map(carrierOf(ek), ({ contract, input }) => ask(contract, input, [ek], Option.none()));
+    Option.map(carrierOf(ek), ({ contract, input }) =>
+      ask(contract, input, [ek], Option.none(), true),
+    );
   };
 
   // A record placed with no write left unechoed on it is no longer doubted.

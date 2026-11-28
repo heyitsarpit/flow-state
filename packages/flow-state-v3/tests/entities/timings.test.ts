@@ -142,6 +142,28 @@ describe("a write's timings against the store (EntityStore RecordQueueTable, T4,
 });
 
 describe("an unbound hold yields (EntityStore Q7, RecordQueueTable)", () => {
+  it("Story of the wrong ending, Q7 (late unbind): a write already waiting is sent once the hold in front of it is disposed", async () => {
+    const { ledgerStory, teller, Teller, LedgerServer } = await import("./ledger.ts");
+
+    const run = await ledgerStory("ledger/late-unbind-yields")
+      .ensure(teller("t1"))
+      .ensure(teller("t2"))
+      .send(teller("t1"), Teller.E.Look({ id: "a" }))
+      .world(LedgerServer.account.never())
+      .world(LedgerServer.adjust.drop())
+      .send(teller("t1"), Teller.E.Adjust({ account: "a", by: 5 }))
+      .send(teller("t2"), Teller.E.Adjust({ account: "a", by: 7 }))
+      .checkpoint("waiting")
+      .dispose(teller("t1"))
+      .checkpoint("yielded")
+      .run();
+
+    expect(run.checkpoints.waiting.read(LedgerServer.adjust).map((c) => c.input.by)).toEqual([5]);
+    expect(run.checkpoints.yielded.read(LedgerServer.adjust).map((c) => c.input.by)).toEqual([
+      5, 7,
+    ]);
+  });
+
   it("Story of the wrong ending, Q7: a live write never stalls behind an unbound hold; the hold yields, its mark stays uncertain while the live write is out, turns quiet on that write's success carrying the field, and unknown { Abandoned } is told when the identity is adopted again", async () => {
     const { ledgerStory, teller, Teller, Account, LedgerServer } = await import("./ledger.ts");
 

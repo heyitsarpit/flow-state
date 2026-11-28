@@ -169,7 +169,15 @@ export const makeEntries = (
       }),
     );
 
-    return { ...entry, request: Request.Running({ call, asked: tx.mintPosition(), again: false }) };
+    return {
+      ...entry,
+      request: Request.Running({
+        call,
+        asked: tx.mintPosition(),
+        again: false,
+        repair: entityStore.repairAsks(key),
+      }),
+    };
   };
 
   // The releasing calls: a holder's identity is its slot's or its placement's.
@@ -272,11 +280,16 @@ export const makeEntries = (
 
       const ending = endingOf(result);
 
+      const repair = Request.$match(entry.request, {
+        Idle: () => false,
+        Running: (r) => r.repair,
+      });
+
       put(key, { ...entry, request: Request.Idle() });
 
       // A domain read's records go to the entity store before the ending is heard; a repair the
       // store starts again from this entry asks on the idle entry.
-      entityStore.readSettled(key, entry.contract, entry.key, ending, asked);
+      entityStore.readSettled(key, entry.contract, entry.key, ending, asked, repair);
 
       const after = tx.world().entries.get(key) ?? { ...entry, request: Request.Idle() };
 

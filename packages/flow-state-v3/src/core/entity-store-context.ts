@@ -139,6 +139,7 @@ export const makeStoreContext = (tx: Tx, persistence: Persistence) => {
     input: Values,
     records: ReadonlyArray<EntityKey>,
     page: Option.Option<EntryKey>,
+    repair: boolean,
   ) =>
     Option.map(
       Option.fromUndefinedOr(registry().readOps.get(contract)),
@@ -149,7 +150,14 @@ export const makeStoreContext = (tx: Tx, persistence: Persistence) => {
         tx.command(Command.Lookup({ call, machine, operation, input }));
         set({
           ...state(),
-          calls: new Map(state().calls).set(call, { contract, input, records, asked, page }),
+          calls: new Map(state().calls).set(call, {
+            contract,
+            input,
+            records,
+            asked,
+            page,
+            repair,
+          }),
         });
 
         return asked;

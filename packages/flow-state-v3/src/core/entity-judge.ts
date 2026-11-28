@@ -11,7 +11,6 @@ import {
 import { type Delta, type Source, type StoreContext, versionIn } from "./entity-store-context.ts";
 import { compareEntityVersion, schemaEquivalent } from "./entity-version.ts";
 import { compareByOrder } from "./entity-pages.ts";
-import type { EntryKey } from "./entry-view.ts";
 import { Act } from "./evidence-of.ts";
 
 /**
@@ -23,7 +22,7 @@ export type JudgePorts = {
   readonly prove: (ek: EntityKey, success: Option.Option<string>) => void;
   readonly placed: (eks: ReadonlyArray<EntityKey>, asked: number) => void;
   readonly repairFor: (deltas: ReadonlyArray<Delta>) => void;
-  readonly invalidate: (entry: EntryKey) => void;
+  readonly repairHolding: (eks: ReadonlyArray<EntityKey>) => void;
 };
 
 // One field's judgement: what the store keeps, whether the answer was stale, and whether it
@@ -47,8 +46,8 @@ const judged = (field: Option.Option<ConfirmedField>, stale: boolean) => ({
  * this module.
  */
 export const makeEntityJudge = (ctx: StoreContext, ports: JudgePorts) => {
-  const { tx, persistence, state, set, stale, answersHolding, valuesOf, baseVersionOf } = ctx;
-  const { prove, placed, repairFor, invalidate } = ports;
+  const { tx, persistence, state, set, stale, valuesOf, baseVersionOf } = ctx;
+  const { prove, placed, repairFor, repairHolding } = ports;
 
   const putRecord = (ek: EntityKey, meta: EntityMeta, record: Option.Option<EntityRecord>) => {
     const records = new Map(state().records);
@@ -196,6 +195,19 @@ export const makeEntityJudge = (ctx: StoreContext, ports: JudgePorts) => {
       ),
     );
 
+  // A record a read sees first is news to the store, not a change on the server.
+  const changes = (held: boolean, judgedFields: { readonly anyChange: boolean }, source: Source) =>
+    held ? judgedFields.anyChange : source.kind !== "read";
+
+  // A contest, or a read older than what the store holds, asks the answers carrying the record
+  // again as a repair; a repair's response asks nothing (I10).
+  const asksAgain = (
+    judgedFields: { readonly anyContest: boolean; readonly anyStale: boolean },
+    source: Source,
+  ) =>
+    !source.repair &&
+    (judgedFields.anyContest || (judgedFields.anyStale && source.kind === "read"));
+
   // One record of an answer judged and installed; returns its delta when its fields changed and
   // whether it opened a contest.
   const installOne = (meta: EntityMeta, keyText: string, record: Values, source: Source) => {
@@ -255,10 +267,9 @@ export const makeEntityJudge = (ctx: StoreContext, ports: JudgePorts) => {
       after: valuesOf(Option.fromUndefinedOr(state().records.get(ek))),
     });
 
-    // A contest asks the answers carrying the record again; a repair's response asks nothing.
     return {
-      delta: Option.filter(delta, () => judgedFields.anyChange || present === undefined),
-      contested: judgedFields.anyContest && !source.repair,
+      delta: Option.filter(delta, () => changes(present !== undefined, judgedFields, source)),
+      contested: asksAgain(judgedFields, source),
     };
   };
 
@@ -282,7 +293,7 @@ export const makeEntityJudge = (ctx: StoreContext, ports: JudgePorts) => {
 
     if (!source.repair) repairFor(deltas);
 
-    for (const key of answersHolding((ek) => contests.includes(ek))) invalidate(key);
+    if (contests.length > 0) repairHolding(contests);
   };
 
   // A confirmed delete: a tombstone at its version or position, which a versioned entity keeps.
@@ -351,13 +362,19 @@ export const makeEntityJudge = (ctx: StoreContext, ports: JudgePorts) => {
    */
   // A read's own answer repairs no other answer here: a write's success and a frame do.
   // FLOW_STATE_ALLOW_UNKNOWN: a lookup's output is the contract's own.
-  const readLanded = (read: DomainRead, input: Values, output: unknown, asked: number) => {
+  const readLanded = (
+    read: DomainRead,
+    input: Values,
+    output: unknown,
+    asked: number,
+    repair: boolean,
+  ) => {
     const records = Result.try(() => read.records.run({ output, input }));
 
     if (Result.isFailure(records)) return;
 
     checkOrder(read, records.success);
-    install(read.entity, records.success, { position: asked, kind: "read", repair: true });
+    install(read.entity, records.success, { position: asked, kind: "read", repair });
     placed(
       records.success.flatMap((r) =>
         Option.toArray(
@@ -391,7 +408,13 @@ export const makeEntityJudge = (ctx: StoreContext, ports: JudgePorts) => {
     );
   };
 
-  const readFailed = (read: DomainRead, input: Values, reason: string, asked: number) => {
+  const readFailed = (
+    read: DomainRead,
+    input: Values,
+    reason: string,
+    asked: number,
+    repair: boolean,
+  ) => {
     if (!Option.contains(read.gone, reason)) return false;
 
     return Option.match(read.byKey, {
@@ -405,7 +428,7 @@ export const makeEntityJudge = (ctx: StoreContext, ports: JudgePorts) => {
               tombstone(read.entity, key, Option.none(), {
                 position: asked,
                 kind: "read",
-                repair: false,
+                repair,
               });
               placed(
                 Option.toArray(

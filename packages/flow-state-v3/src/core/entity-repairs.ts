@@ -4,7 +4,7 @@ import { RuntimeDefaults } from "./defaults.ts";
 import type { EntityJudge } from "./entity-judge.ts";
 import type { DomainRead } from "./entity-meta.ts";
 import { evalWhere, fieldsRead } from "./entity-eval.ts";
-import { entityKeyOf, type RepairRun, type StoreCall } from "./entity-record.ts";
+import { type EntityKey, entityKeyOf, type RepairRun, type StoreCall } from "./entity-record.ts";
 import type { Delta, StoreContext } from "./entity-store-context.ts";
 import { schemaEquivalent } from "./entity-version.ts";
 import { pagesOf } from "./entity-pages.ts";
@@ -24,7 +24,7 @@ export const makeEntityRepairs = (
   // FLOW_STATE_ALLOW_UNKNOWN: a page's data is the read's own value.
   writePage: (entry: EntryKey, value: unknown) => void,
 ) => {
-  const { tx, registry, state, set, disposing, readerOf, entryOf, ask } = ctx;
+  const { tx, registry, state, set, disposing, readerOf, entryOf, ask, answersHolding } = ctx;
   const { readLanded } = judge;
 
   // Whether an answer is affected by a record's change, by its read's kind.
@@ -171,7 +171,38 @@ export const makeEntityRepairs = (
       }),
     });
     invalidate(key);
+
+    // A slot is held only while its ask is out: an answer nothing places asks nothing.
+    if (!asksNow(key)) endRun(key);
   };
+
+  /**
+   * Records whose answers must be asked again (a contest, a read older than the store): each
+   * answer that holds one is repaired, so its response repairs nothing more; one nothing places
+   * is only marked stale.
+   */
+  const repairHolding = (eks: ReadonlyArray<EntityKey>) => {
+    const held = new Set(eks);
+
+    for (const key of answersHolding((ek) => held.has(ek)))
+      Option.match(
+        Option.filter(
+          Option.fromUndefinedOr(tx.world().entries.get(key)),
+          () => (tx.world().holders.get(key)?.size ?? 0) > 0,
+        ),
+        {
+          onNone: () => invalidate(key),
+          onSome: (entry) =>
+            Option.match(Option.fromUndefinedOr(registry().reads.get(entry.contract)), {
+              onNone: () => invalidate(key),
+              onSome: (read) => startRepair(firstPageOf(read, key, entry.key)),
+            }),
+        },
+      );
+  };
+
+  // Whether the store asks an answer's request as a repair now.
+  const repairAsks = (key: EntryKey) => runAsking(key) !== undefined;
 
   // A repair ends: its slot goes to the first repair waiting for one.
   const endRun = (first: string) => {
@@ -220,7 +251,7 @@ export const makeEntityRepairs = (
   const askPage = (read: DomainRead, key: EntryKey) =>
     Option.map(
       Option.filter(Option.fromUndefinedOr(tx.world().entries.get(key)), () => !disposing()),
-      (entry) => ask(read.contract, entry.key, [], Option.some(key)),
+      (entry) => ask(read.contract, entry.key, [], Option.some(key), true),
     );
 
   // The repair whose page an entry is: its first page's key and its run.
@@ -288,7 +319,7 @@ export const makeEntityRepairs = (
 
     CallResult.$match(result, {
       Success: ({ value }) => {
-        readLanded(read, asked.input, value, asked.asked);
+        readLanded(read, asked.input, value, asked.asked, asked.repair);
         writePage(key, value);
         repaired(first, current, read, asked.input, Option.some(value));
       },
@@ -299,7 +330,16 @@ export const makeEntityRepairs = (
     });
   };
 
-  return { repairFor, restartRun, requestDropped, runAsking, repaired, pageSettled };
+  return {
+    repairFor,
+    repairHolding,
+    repairAsks,
+    restartRun,
+    requestDropped,
+    runAsking,
+    repaired,
+    pageSettled,
+  };
 };
 
 /**

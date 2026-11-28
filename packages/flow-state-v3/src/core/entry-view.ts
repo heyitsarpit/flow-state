@@ -26,7 +26,8 @@ export const entryKeyOf = (contract: string, keyText: string) =>
  */
 export type Request = Data.TaggedEnum<{
   Idle: {};
-  Running: { call: CallId; asked: number; again: boolean };
+  // `repair`: the store asked this request as a repair, decided when it was asked.
+  Running: { call: CallId; asked: number; again: boolean; repair: boolean };
 }>;
 
 /**

@@ -164,7 +164,7 @@ export const makeEntityMarks = (
     Option.match(carrierOf(ek), {
       onNone: () => settleForced(ek, true),
       onSome: ({ contract, input }) =>
-        Option.map(ask(contract, input, [ek], Option.none()), (askedAt) =>
+        Option.map(ask(contract, input, [ek], Option.none(), true), (askedAt) =>
           putForced(ek, Option.some(ForcedRepair.Asking({ asks, askedAt }))),
         ),
     });

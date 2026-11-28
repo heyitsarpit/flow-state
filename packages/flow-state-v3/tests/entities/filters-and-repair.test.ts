@@ -233,6 +233,66 @@ describe("repair per answer kind, never cascading (EntityStore R8, I10, T7)", ()
     );
   });
 
+  it("RepairChainTable (idle, a repair is due): an answer only a one-off lookup holds asks nothing and holds no slot, so later list repairs all start", async () => {
+    const { ledgerStory, teller, Teller, LedgerServer, fakeFeed } = await import("./ledger.ts");
+
+    const run = await ledgerStory("ledger/lookup-holds-no-slot")
+      .ensure(teller("t0"))
+      .send(teller("t0"), Teller.E.Watch({ branch: "north", min: 0 }))
+      .send(teller("t0"), Teller.E.WatchRanked({ branch: "north" }))
+      .world(fakeFeed.live({ branch: "north" }, { proof: "ok" }))
+      .ensure(teller("t1"))
+      .send(teller("t1"), Teller.E.Look({ id: "a" }))
+      .ensure(teller("t2"))
+      .send(teller("t2"), Teller.E.Look({ id: "b" }))
+      .ensure(teller("t3"))
+      .send(teller("t3"), Teller.E.Look({ id: "c" }))
+      .world(fakeFeed.emit({ branch: "north" }, { kind: "closed", seq: 4, id: "a", version: 4 }))
+      .world(fakeFeed.emit({ branch: "north" }, { kind: "closed", seq: 5, id: "b", version: 5 }))
+      .world(fakeFeed.emit({ branch: "north" }, { kind: "closed", seq: 6, id: "c", version: 6 }))
+      .checkpoint("closed")
+      .world(LedgerServer.branch.hold(), LedgerServer.ranked.hold())
+      .world(
+        fakeFeed.emit(
+          { branch: "north" },
+          { kind: "account", seq: 7, id: "d", balance: 70, version: 7 },
+        ),
+      )
+      .checkpoint("due")
+      .world(LedgerServer.branch.release(), LedgerServer.ranked.release())
+      .run();
+
+    expect([
+      run.checkpoints.due.read(LedgerServer.branch).length -
+        run.checkpoints.closed.read(LedgerServer.branch).length,
+      run.checkpoints.due.read(LedgerServer.ranked).length -
+        run.checkpoints.closed.read(LedgerServer.ranked).length,
+    ]).toEqual([1, 1]);
+  });
+
+  it("EntityStore I10, ThreeValuedWhereAndRepair: a plain read that moves a record out of a list repairs the list; only a repair's response repairs nothing", async () => {
+    const { ledgerStory, teller, Teller, Account, LedgerServer, fakeFeed } =
+      await import("./ledger.ts");
+
+    const run = await ledgerStory("ledger/read-repairs")
+      .ensure(teller("t1"))
+      .send(teller("t1"), Teller.E.Watch({ branch: "north", min: 60 }))
+      .world(fakeFeed.live({ branch: "north" }, { proof: "ok" }))
+      .checkpoint("watching")
+      .world(LedgerServer.setBalance({ id: "a", balance: 10 }))
+      .ensure(teller("t2"))
+      .send(teller("t2"), Teller.E.Look({ id: "a" }))
+      .checkpoint("looked")
+      .run();
+
+    expect(run.checkpoints.looked.entity(Account, { id: "a" })).toEqual(
+      expect.objectContaining({ balance: 10 }),
+    );
+    expect(run.checkpoints.looked.read(LedgerServer.branch).length).toBe(
+      run.checkpoints.watching.read(LedgerServer.branch).length + 1,
+    );
+  });
+
   it("EntityStore I10: a repair's response updates copies and marks newly affected answers stale but starts no further lookup", async () => {
     const { cardPagesRepaired } = await import("../../fixtures/kanban/domain/cards-stories.ts");
     const { Cards } = await import("../../fixtures/kanban/domain/cards-server.ts");
