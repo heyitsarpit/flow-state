@@ -526,6 +526,10 @@ tasks
             `host/inspect.ts`; code:wiki/specs/v3/Host.md); @spec.Operations.R8,
             @spec.Operations.I11 (code:wiki/specs/v3/Operations.md).
 
+            **CLI fit:** the cut and `inspect(app)` model carry what the accepted mockups `07`-`13` in
+            `wiki/plans/flow/references/cli-formats/` print (see `00-noise-budget-and-feasibility.md`, Now and Small
+            rows), so T31 and @task.V3.T154 render without a second reader.
+
             The linked Spec is pre-coding analysis: follow it as best-guess guidance for how to build, not a strict
             contract; it should help a lot. Where building shows it wrong, fix the Spec and log the change
             in `wiki/specs/specs.log`.
@@ -608,6 +612,10 @@ tasks
             @plan.Machines.O7, @convention.where-a-value-lives, @task.V3.T63, @task.V3.T69, @task.V3.T70; @spec.Host.R9,
             @spec.Host.R13, @spec.Host.I22, @spec.Host.I23 (code:wiki/specs/v3/Host.md).
 
+            **CLI outputs:** `trace <artifact>` queries and `story describe` print in @task.V3.T170's layout under
+            `wiki/plans/flow/references/cli-formats/00-noise-budget-and-feasibility.md`, matching the nearest accepted
+            mockup (04, 07, 08).
+
             The linked Spec is pre-coding analysis: follow it as best-guess guidance for how to build, not a strict
             contract; it should help a lot. Where building shows it wrong, fix the Spec and log the change
             in `wiki/specs/specs.log`.
@@ -670,6 +678,12 @@ tasks
 
             **Read first:** @plan.CommandLine.O3, skill:interview; @spec.Types.R4, @spec.Types.R5
             (code:wiki/specs/v3/Types.md); @spec.Host.R13 (code:wiki/specs/v3/Host.md).
+
+            **Build to these (accepted 2026-11-29):** reference mockups in `wiki/plans/flow/references/cli-formats/`:
+            `07-trace.txt` (default trace), `08-trace-flags.txt` (every flag kept), `09-trace-story.txt` (`--view
+            story`), `10-trace-at.txt` (`--at <checkpoint>`), under the rules in `00-noise-budget-and-feasibility.md`,
+            printed through `src/host/text-layout.ts` and `src/host/cli/text.ts` as @task.V3.T170 does for 01-06; update
+            the `tests/cli/` and trace text snapshots to match; `--format json` and `traceView` unchanged.
 
             The linked Spec is pre-coding analysis: follow it as best-guess guidance for how to build, not a strict
             contract; it should help a lot. Where building shows it wrong, fix the Spec and log the change

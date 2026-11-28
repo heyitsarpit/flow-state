@@ -3292,6 +3292,12 @@ tasks
             **Read first:** @task.V3.T22 (its requirements comments tagged for this Task), @plan.CommandLine,
             @spec.Types (Q7), code:packages/flow-state-v3/src/host/cli/main.ts.
 
+            **Build to these (accepted 2026-11-29):** reference mockups in `wiki/plans/flow/references/cli-formats/`:
+            `11-graph-machine.txt`, `12-graph-app.txt` and `13-graph-mermaid.md`, plus `05-explain.txt` for explain,
+            under `00-noise-budget-and-feasibility.md`, rendering `inspect(app)` (@task.V3.T49) through `src/host/text-
+            layout.ts` and `src/host/cli/text.ts` as @task.V3.T170 does; check the Mermaid by rendering it; tests state
+            each output by hand.
+
             May change: `packages/flow-state-v3/src/host/cli/`, `tests/`, `fixtures/`. Evidence: this Task's comments.
         acceptance
             - `flow graph` prints every state, edge and placement of a definition, checked edge by edge, not by
@@ -3339,8 +3345,8 @@ tasks
             recommended (Q1 A, Q2 A with its marker words, Q3 B, Q4 A, Q5 A both, Q6 A, Q7 B, Q8 A, Q9 A); D49 amended
             in @plan.Pending. The build runs after Host A and Host B.
         comment     2026-11-25T17:17:10Z
-            **CLI graph and explain** [deferred: user 2026-11-25] "cli and debugger will stay deferred": out of the P4
-            Order; its requirements (58 reds, pending tests) and the nine accepted answers stay as written. Reopen if:
+            **CLI graph and explain** (deferred by the user 2026-11-25, "cli and debugger will stay deferred"; reopened by
+            the user 2026-11-29, now in the P5 Order after T49): its requirements (58 reds, pending tests) and the nine accepted answers stay as written. Reopen if:
             the user asks, or the debugger ladder reopens (the two share trace output and internal names).
         comment     2026-11-28T20:40:24Z
             [decided: user 2026-11-29] flow graph keeps text, JSON and Mermaid (a state diagram per machine and a
