@@ -525,6 +525,11 @@ tasks
             promotion per the hand-over map, pins (delete build lines, INVERTED to @ts-expect-error, operations-endings
             Abandoned and ModuleDisabled), held-lane-handover:156, the three Spec advice items; (6) check:fix and check
             0/0, docs:build, full suite at HEAD, sidecar reviews, hand-over.
+        comment     2026-11-28T04:01:02Z
+            Builder update at 59df8831f: 69 of 118 green; basic list repair landed (kinds, repairSlots cap, no cascade).
+            Step (1) of the resume note now leaves paged chain rebuild (restart, early settle, failed and interrupted
+            pages), HiddenOrder and repair from a read's Lower answer; the rest of the order stands. Full suite:
+            baseline 54 plus only the promotion-bound pins (tooling, census, entity-domain).
     T27
         title       Multi-tab
         status      draft
