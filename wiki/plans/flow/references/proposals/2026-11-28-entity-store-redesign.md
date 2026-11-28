@@ -957,6 +957,12 @@ drafts retired on history holding `clientId`), transfers (confirms row, `alsoCha
 
 ## Open questions
 
+**Plan-changing answers (Q2, Q6, Q9 take A).** [decided: user 2026-11-28] "will accept recommendation". Why: each
+Plan reading loops or never finishes. Reverse: keep the Plan's reading.
+
+**Internal answers (Q1, Q3, Q4, Q5, Q7, Q8 take A).** [decided: agent orchestrator 2026-11-28] under the user's
+delegation. Why: each is the reading that loses no ending and invents no answer. Reverse: the B options below.
+
 1. **Q1 Empty as a state.** The direction asked for explicit `Empty`. A: `Landed` with zero keys is the empty
    answer; `Pending` is "not landed" (store facts, derive views) (recommended). B: a fifth state `Empty`, written
    on every landing that holds no key.
