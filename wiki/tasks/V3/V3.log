@@ -661,3 +661,7 @@ note 2026-11-28T13:08:19Z
 note 2026-11-28T13:33:56Z
     @task.V3.T48 requirements committed (5234eefd3): Lazy Q7 decided (adoption is a driver step), Host R20/R21, 52 named
     claims, 38 reds. Orchestrator ruled LazyEntry, RuntimeCut.lazyEntries and the claim moves; review follows.
+
+note 2026-11-28T13:45:41Z
+    @task.V3.T48 requirements review ISSUES (58eef60d6): 4 unreached lost or doubled endings around adoption and saved
+    records, 2 Spec fixes. Fix round sent to the requirements lead.
