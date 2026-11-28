@@ -68,6 +68,9 @@ tasks
             - Peers, `sideEffects`, removed surfaces and InvalidConfiguration help are checked on the tarball
               (@plan.Package.O2, @plan.Package.O3).
             - The packed-consumer check @task.V3.T23 added passes on the release tarball with every route rule.
+            - Claims named by @proposal.plan-delivery-audit (rows 26, 36, D1, D2): `Attempt` exported as a Schema value;
+              the `no-bare-export` and `rules-argument` lints shipped or recorded as internal; the Effect peer is the
+              built 4.1.4 and the React peer range is decided. Each holds, or is moved out with a recorded reason.
     T39
         title       Release as far as the user asks
         status      draft

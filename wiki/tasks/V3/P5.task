@@ -732,6 +732,9 @@ tasks
               @spec.Host.I6, @spec.Operations.R8, @spec.Operations.I11; the Invariants its tests check after every step
               are @spec.Host.I2, @spec.Host.I3, @spec.Host.I6 (tests T1, T6, T8), @spec.Operations.I4,
               @spec.Operations.I11, @spec.Operations.I22 (tests T1, T2, T4, T5).
+            - Claims named by @proposal.plan-delivery-audit (row 28): buffered `attachInspector` (`drain`, `snapshot`,
+              capacity codes), `render`, trace projections, `appFingerprint`, `TypeFactsUnavailable` (@plan.Inspection).
+              Each holds, or is moved out with a recorded reason.
         comment     2026-11-27T14:27:20Z
             [decided: user 2026-11-27] No longer held by @proposal.react-instrumentation-bippy: it is superseded by
             @proposal.ui-bridge, which only @task.V3.T108 builds. Why: the accepted design needs no React
@@ -797,6 +800,13 @@ tasks
               (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Host.R9,
               @spec.Host.R13, @spec.Host.I22, @spec.Host.I23; the Invariants its tests check after every step are
               @spec.Host.I17, @spec.Host.I22, @spec.Host.I23.
+            - Claims named by @proposal.plan-delivery-audit (rows 16, 22-25, 29, 32): `checkReplays` and `audit` Runtime
+              options with `HiddenFilter` and `UndeclaredEffect`, a configurable `repairSlots`; `Fake.Refused`,
+              `Fake.Closed`, `DuplicateFixture`, `StoryFakeError`; Story `setContext`, `reset(subject)`, `advance(d, {
+              suspended })`; `checkpoint(name, { at: { settled } })`, `serverView`, `quietWithin`, `AmbiguousRead`,
+              `SubjectAbsent`; the `StoryInvalidCommand` family; `--overwrite` with no-clobber atomic artifact writes;
+              `trace <artifact>` queries (`--attempt`, `--read`, `--entity`, `--sequence`). Each holds, or is moved out
+              with a recorded reason.
         comment     2026-11-25T02:01:02Z
             [decided: user 2026-11-25] "accepted": @proposal.cli-commands-audit Q4, Q5 A and Q8: trace --view refusals;
             Evidence Denied.at and guard and a schedule Turn.cause now, Emitted.listeners later with the Host; machine
@@ -840,6 +850,8 @@ tasks
               (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Types.R4,
               @spec.Types.R5, @spec.Host.R13; the Invariants its tests check after every step are @spec.Types.I6,
               @spec.Types.I9 (tests T4, T6, T8, T9) and @spec.Host.I22.
+            - Claims named by @proposal.plan-delivery-audit (rows 30-31): `--app` on `run`, `trace` and `explain`; exit
+              130 on SIGINT and 143 on SIGTERM (@plan.CommandLine). Each holds, or is moved out with a recorded reason.
         comment     2026-11-26T11:30:00Z
             Builds on @task.V3.T169's shared JSON envelope, sanitizer and step-grouped text layouts for `check`, `story`
             and `trace` (@proposal.cli-output-and-code-mode, accepted 2026-11-26); this Task tunes visual polish, mocks
@@ -902,6 +914,8 @@ tasks
               @spec.Host.R3, @spec.Host.R15, @spec.Host.I3, @spec.Host.I4, @spec.Host.I24, @spec.Changes.R19,
               @spec.Changes.R20; the Invariants its tests check after every step are @spec.Host.I2 to @spec.Host.I4,
               @spec.Host.I6, @spec.Host.I24 (tests T1, T6, T8), @spec.Changes.I5, @spec.Changes.I14, @spec.Changes.I16.
+            - Claims named by @proposal.plan-delivery-audit (row 21): `useNow(every)` (@plan.React, @plan.Package). It
+              holds, or is moved out with a recorded reason.
         comment     2026-11-27T14:27:18Z
             [decided: user 2026-11-27] No longer held by @proposal.react-instrumentation-bippy: it is superseded by
             @proposal.ui-bridge, which only @task.V3.T108 builds. Why: the accepted design needs no React
@@ -1078,6 +1092,9 @@ tasks
             - Correctness: no v3 Spec covers this yet; when its Spec exists, the Epic's Correctness item applies in full
               (fixture app, Story plus the Story of the wrong ending, two-sided type pins, a Story of the wrong ending
               per new runtime rule).
+            - Claims named by @proposal.plan-delivery-audit (row 27): `source()`, `Surface.ensure`, `FlowProvider`'s
+              `surface` prop, `play()` pacing `maxWait` and `minDwell` (@plan.Presentation). Each holds, or is moved out
+              with a recorded reason.
 
     T114
         title       Run verdict: what fails a run
@@ -1223,6 +1240,9 @@ tasks
               @spec.Records.R17, @spec.Records.R18, @spec.Records.I19, @spec.Operations.R12, @spec.Operations.I24; the
               Invariants its tests check after every step are @spec.Records.I14, @spec.Records.I19 (tests T10),
               @spec.Operations.I24 (tests T4).
+            - Claims named by @proposal.plan-delivery-audit (row 20): a `sensitive: true` annotation is treated like
+              `Schema.Redacted` and kept off the client base (@plan.FlowState, @plan.ServerRendering). It holds, or is
+              moved out with a recorded reason.
         comment     2026-11-28T12:43:13Z
             [decided: user 2026-11-28] "split that part off separately into the later entity task": T115 designs the
             whole merge table as one owner module and builds every non-entity row (actors, resources, stream rows, lazy
