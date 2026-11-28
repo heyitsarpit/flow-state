@@ -24,22 +24,22 @@ export {
   and,
   between,
   contains,
-  domain,
   eq,
   gt,
   gte,
   isNull,
-  listen,
   lt,
   lte,
   not,
   oneOf,
   or,
   overlaps,
-  read,
   serverMatches,
-  write,
-} from "./domain.ts";
+} from "./domain-where.ts";
+
+export { domain } from "./domain.ts";
+
+export { listen, read, write } from "./domain-entries.ts";
 
 export type {
   AnswerView,

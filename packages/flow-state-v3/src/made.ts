@@ -459,7 +459,7 @@ export const isMade = (kind: Kind) => (value: Held) => Result.isSuccess(madeOf(k
 /**
  * The internals of a value a door already read as made: for code past the door.
  */
-export const internalsOf = <I>(kind: Kind, value: Container) =>
+export const internalsOf = <I>(kind: Kind, value: Held) =>
   Result.getOrElse(madeOf<I>(kind)(value, []), (finding) =>
     defect(`${kind} internals refused: ${finding.code}`),
   ).internals;
@@ -467,7 +467,7 @@ export const internalsOf = <I>(kind: Kind, value: Container) =>
 /**
  * The owner of a value a door already read as made.
  */
-export const ownerOf = (kind: Kind, value: Container) =>
+export const ownerOf = (kind: Kind, value: Held) =>
   Result.getOrElse(madeOf(kind)(value, []), (finding) =>
     defect(`${kind} owner refused: ${finding.code}`),
   ).owner;

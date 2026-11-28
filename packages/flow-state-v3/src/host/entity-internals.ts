@@ -2,7 +2,7 @@ import { Option, Predicate } from "effect";
 import type { Values } from "../core/compiled-slots.ts";
 import { evalWhere } from "../core/entity-eval.ts";
 import { Operand, Where } from "../core/entity-meta.ts";
-import { conditionOfExpr } from "../domain.ts";
+import { conditionOf } from "../domain-where.ts";
 
 // FLOW_STATE_ALLOW_UNKNOWN: an operand a test wrote by hand: a field's name on the left, or
 // `{ input }` naming an input.
@@ -20,6 +20,7 @@ const handWritten = (operand: Operand, left: boolean) =>
     },
   });
 
+// RETURN_TYPE: a recursive rewrite names its own result.
 const handWrittenWhere = (where: Where): Where =>
   Where.$match(where, {
     And: ({ terms }) => Where.And({ terms: terms.map(handWrittenWhere) }),
@@ -53,7 +54,7 @@ const handWrittenWhere = (where: Where): Where =>
  */
 // FLOW_STATE_ALLOW_UNKNOWN: a condition the combinators built, read by its hidden data.
 export const evalWhereOf = (expr: unknown, record: Values, input: Values) =>
-  Option.match(conditionOfExpr(expr), {
+  Option.match(conditionOf(expr), {
     onNone: () => "Maybe" as const,
     onSome: (where) =>
       evalWhere(
