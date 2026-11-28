@@ -1527,7 +1527,7 @@ tasks
 
     T173
         title       Runtime and boot guards
-        status      draft
+        status      in_progress
         priority    high
         description
             Build the runtime and boot guards @proposal.plan-delivery-audit found unbuilt and unowned (rows 8, 10, 12).
