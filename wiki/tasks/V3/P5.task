@@ -670,6 +670,17 @@ tasks
             **refused-closure test** [decided: agent builder 2026-11-28]: the first open's save is awaited as the
             store's write of the ledger's work record. Why: a dispose waits the 5 s disposal bound for the unanswered
             post, and a pagehide needs a document. Reverse: a dispose, once it interrupts calls without the bound.
+        comment     2026-11-28T15:13:27Z
+            Close re-review, fix round f34d4ce57 (reviewing lead, no sidecar): PASS. nub run check is clean, tests/lazy
+            passes 45 of 45, and no dated or Task strings are in the package diff. I ran my probe again with a second
+            reload (repro is scratchpad zz.ts): reload, then Ping; reload, then Ping; then adopt the plan, set it to
+            pro, reload, and ensure. (1) Before adoption the notice reports MissingContextProvider after each reload,
+            reads its last selection ('team') instead of {}, and takes each Ping once (pings 1, then 2). (2) Adoption
+            binds the saved provider Lazy/SavedPlan/main: the tier is team, the issue clears, and a later Set to pro
+            reaches the notice. A default to a lazy machine binds it at construction, so with a lazy provider still
+            Inactive no default can compete. (3) No ending is lost or doubled: pings stay 2 through adoption and reload,
+            and no evidence is dropped. (4) The stored record keeps the provider by name through both reloads, so the
+            issue reappears after each boot until adoption; keeping it out of the saved issue codes hides nothing.
     T28
         title       Host adapters: IndexedDB and in-memory
         status      done
