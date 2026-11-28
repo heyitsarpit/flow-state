@@ -163,7 +163,7 @@ tasks
               two-sided in `tests/types/` under @convention.public-types.
     T25
         title       Streams
-        status      in_progress
+        status      review
         priority    high
 
         blocked_by  [@task.V3.T21, @task.V3.T92, @task.V3.T56, @T98]
@@ -803,6 +803,31 @@ tasks
               5) Nit, a failed multiplex acquire skips cleanup: it's the same state only if the RcRef acquire's
                  Scope.addFinalizer runs after a connect failure; check that, fold it in if so.
               6) Gates, hand-over comment, status review.
+        comment     2026-11-28T00:24:35Z
+            Builder to Close Reviewer, delivery-step redesign: HEAD 44196b984 (tested at this SHA).
+            - Gates: nub run check 0/0; tests/streams 53/53, tests/types green; docs:build exit 0; wk check valid. nub
+              run test exits 1: 27694 passed, 53 failed, all in @task.V3.T154's 8 files.
+            - Ruling (@spec.Streams R6 tag): one owner of the per-item order,
+              code:packages/flow-state-v3/src/core/stream-moves.ts#makeStreamMoves. A delivery's turn runs with its
+              moves (refetch, unplace, scope end or freeze, actor end) held as StreamMove data; the taken item's
+              bookmark lands (catch-up per item, which loses no ending); the moves apply in order; the session fence
+              (stream-session.ts#stillDelivering, the I4 rule) stops the old call. Moved, movedBy, deliverMapped and
+              ChunkDeliveryResult are deleted.
+            - Red to green: ee920a2e3 (7 red handler-moves Stories) to 5ebf8975d; 7cbd2bae2 (a refused latest value then
+              a re-place, red: suppressed) to 0c600fe70. The refetch-then-reload Story (5ebf8975d) pins correct
+              behaviour, green on the old core too.
+            - Also in 0c600fe70: latest last/heard land only when taken; a held refetch applies only to the incarnation
+              that made it; a held unplace whose key was placed again in the same delivery opens a fresh session (no
+              Story: needs a same-actor follow-up turn inside one delivery); a nested hold is a defect; openFresh is the
+              one new-session constructor.
+            - Not folded: the multiplex failed-acquire nit is the host subscriber map, not this state; still open.
+            - Sidecars (3 Haiku, blind): spec check 10 (1 accepted, 2 rejected: a refused turn applies no Change so
+              holds no moves; no try/finally needed, a throw ends the step's closure); endings 7 (3 accepted, 1 Story; 3
+              rejected: serve counting a follow-up's refusal is pre-existing, Waiting with open false is a closing
+              runtime); ownership 14 (4 accepted; rejected: a Stop item relies on the I4 per-item fence by design, an
+              explicit StepEnd union fights the lint rule).
+            - Reviewer focus: stream-moves.ts during and unplaceNow; deliverStep in stream-deliver.ts; deliverEach and
+              handleCatchUpSettled in stream-repair.ts.
     T24
         title       Entity store
         status      draft
