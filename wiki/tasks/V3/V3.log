@@ -637,3 +637,8 @@ note 2026-11-28T10:41:48Z
 note 2026-11-28T11:19:03Z
     @task.V3.T28 requirements committed (e2a5e4522; Host R18 boot queue, R19 adapters): 20 requirements, 11 reds. Lead's
     small calls accepted (test-only pending exclusion, PT8 line to fix). Requirements review started.
+
+note 2026-11-28T11:32:31Z
+    User asked for a Plan-delivery audit after the entity-gaps pass found Plan items missing from shipped code. Opus
+    audit lead started with Haiku waves over all 17 Plans, Specs, Tasks and fixtures; report to
+    @proposal.plan-delivery-audit.
