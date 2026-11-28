@@ -1419,7 +1419,7 @@ tasks
 
     T170
         title       CLI prettification round 2: tsc + oxc hybrid text outputs across all commands
-        status      in_progress
+        status      review
         priority    medium
         description
             Restyle all `flow` CLI text outputs (`check`, `story list`, `story run`, `trace`, `explain`, `--help`, and
@@ -1451,6 +1451,28 @@ tasks
             - ANSI color is applied only on TTY stdout/stderr when `NO_COLOR` is unset; plain monochrome output remains
               aligned and scannable; `--format json` is untouched.
             - `nub run check` (0 errors, 0 warnings) and `nub run test` pass with updated CLI/trace tests.
+        comment     2026-11-28T20:19:36Z
+            Builder → Close Reviewer (4461dff6d): every text output is in the tsc + oxc layout; JSON and
+            traceView unchanged.
+            - Gates: `nub run check` 0/0; `nub run build` with packed consumer passes; unpiped `nub run test` at
+              2252459fd exit 1, 28132 passed / 51 failed, all in @task.V3.T154's 8 files (O5's two check-text tests now
+              pass); 4461dff6d only fixes `scripts/check-packed-consumer.mjs`, which parsed the old `app …` lines.
+              `outputs` "no internal names" times out under full load only (2.9 s alone, as at base; render time 1767 vs
+              1725 ms on 48 runs).
+            - Matches: check 01 (views 1-5), story list 02, story run 03 (views 1-6), trace 04 (views 1-7), explain 05,
+              help and refusals 06; shared code in `code:packages/flow-state-v3/src/host/text-layout.ts`,
+              `cli/text.ts`, `cli/story-text.ts`.
+            - Ambiguities resolved: wrap at 92 columns everywhere (the mockups break 93-101 inconsistently); trace marks
+              × for an issue, a denial or a failed ending and ! for the rest (04's legend; its view 3 shows Busy as !);
+              the trace footer counts the shown events; trace verdicts hint `flow trace --step` (no reliable machine id
+              for `flow explain`); invocation errors keep effect/cli's first message line; global choice flags read
+              `<shell>`/`<level>`; `(pass --all for plumbing)` on every compact footer.
+            - Also moved: planted-fault anchors in `tests/tooling-faults.ts`, `tests/check-faults.ts`; text reads in
+              `tests/lazy`, `tests/runtime-guards`, `tests/rules-verdict` now go through `entriesOf`; dead
+              `renderFinding`/`renderWords` removed.
+            - Reviewer focus: `text-layout.ts#packSegments`/`splitTopLevel` (bracket and quote depth),
+              `trace-text.ts#traceDocument` truncation, colour via effect/cli `TerminalCapabilities` (stdout TTY and
+              `NO_COLOR`, also used for stderr).
 
     T171
         title       Entity store redesign
