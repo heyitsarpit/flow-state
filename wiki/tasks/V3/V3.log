@@ -657,3 +657,7 @@ note 2026-11-28T13:08:19Z
     User approved two more Plan edits: LaneRekeyed removed (no build re-keys by identity version), and Persistence O5
     carries a lane boot cannot address (removed operation, renamed contract, undecodable key) instead of quarantining
     it.
+
+note 2026-11-28T13:33:56Z
+    @task.V3.T48 requirements committed (5234eefd3): Lazy Q7 decided (adoption is a driver step), Host R20/R21, 52 named
+    claims, 38 reds. Orchestrator ruled LazyEntry, RuntimeCut.lazyEntries and the claim moves; review follows.
