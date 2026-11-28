@@ -182,6 +182,18 @@ export const LedgerServer = Fake.server("Ledger", {
         return held === undefined ? truth : bump(truth, { ...held, balance });
       },
     ),
+    // A change written past the version, as a server that forgets to bump it does: the same
+    // version now answers a different value.
+    setBalanceQuietly: Fake.control(
+      { id: Schema.String, balance: Schema.Number },
+      (truth: Truth, { id, balance }) => {
+        const held = truth.accounts[id];
+
+        return held === undefined
+          ? truth
+          : { ...truth, accounts: { ...truth.accounts, [id]: { ...held, balance } } };
+      },
+    ),
     close: Fake.control({ id: Schema.String }, (truth: Truth, { id }) => ({
       ...truth,
       seq: truth.seq + 1,

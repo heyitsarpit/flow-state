@@ -345,6 +345,39 @@ describe("repair per answer kind, never cascading (EntityStore R8, I10, T7)", ()
     expect(ranked(run.checkpoints["read-again"])).toBe(ranked(run.checkpoints.repaired) + 2);
   });
 
+  it("Story of the wrong ending, ResponseKindTable (repair, contest opened): the server changes b without bumping its version; a frame moving a makes both lists repair, and their answers carry b at the same version with another value: one ContestedField, the stored value stays, the holders are only marked stale, and nothing more is asked", async () => {
+    const { ledgerStory, teller, Teller, Account, LedgerServer, fakeFeed } =
+      await import("./ledger.ts");
+
+    const run = await ledgerStory("ledger/repair-contest-marks-stale")
+      .ensure(teller("t1"))
+      .send(teller("t1"), Teller.E.Watch({ branch: "north", min: 0 }))
+      .send(teller("t1"), Teller.E.WatchRanked({ branch: "north" }))
+      .world(fakeFeed.live({ branch: "north" }, { proof: "ok" }))
+      .checkpoint("watching")
+      .world(LedgerServer.setBalanceQuietly({ id: "b", balance: 55 }))
+      .world(
+        fakeFeed.emit(
+          { branch: "north" },
+          { kind: "account", seq: 2, id: "a", balance: 120, version: 2 },
+        ),
+      )
+      .checkpoint("contested")
+      .advance("1 second")
+      .checkpoint("quiet")
+      .run();
+
+    const asked = (cut: Cut) =>
+      cut.read(LedgerServer.branch).length + cut.read(LedgerServer.ranked).length;
+
+    expect(run.evidence.filter((e) => e._tag === "ContestedField")).toHaveLength(1);
+    expect(run.checkpoints.contested.entity(Account, { id: "b" })).toEqual(
+      expect.objectContaining({ balance: 50, version: 1 }),
+    );
+    expect(asked(run.checkpoints.contested)).toBe(asked(run.checkpoints.watching) + 2);
+    expect(asked(run.checkpoints.quiet)).toBe(asked(run.checkpoints.contested));
+  });
+
   it("ResponseKindTable (forced ask, leave): the forced repair asks the loader (no answer is refetching); its answer moves a record in both lists carrying it, which are marked stale, not asked again, and refetched by their next reader", async () => {
     const { ledgerStory, teller, Teller, LedgerServer } = await import("./ledger.ts");
 
