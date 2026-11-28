@@ -63,12 +63,30 @@ export const makeStreamSignals = (
       Down: () => Option.none<CallId>(),
     });
 
+  const replayAfterRepair = (
+    prior: StreamSession,
+    next: StreamSession,
+    op: StreamOp,
+    end: StepEnd,
+    // FLOW_STATE_ALLOW_UNKNOWN: the position buffered items must pass to be delivered.
+    watermark: Option.Option<unknown>,
+    deliverTurn: StreamTurnDeliver,
+  ) =>
+    signalEnd(
+      next,
+      end !== "Halt" && StreamPhase.$is("Repairing")(prior.phase)
+        ? replayBuffered(next, op, prior.phase.buffered, watermark, deliverTurn)
+        : end,
+    );
+
   const finishGapSignal = (
     session: StreamSession,
     op: StreamOp,
     call: CallId,
     idleDueAt: Option.Option<number>,
     wasResetPending: boolean,
+    // FLOW_STATE_ALLOW_UNKNOWN: the bookmark's position after the signal.
+    watermark: Option.Option<unknown>,
     deliverTurn: StreamTurnDeliver,
   ) => {
     writeBookmark(session.target, session.operation, session.keyText, (b) => ({
@@ -86,7 +104,14 @@ export const makeStreamSignals = (
 
     tx.putStream(next);
 
-    return signalEnd(next, emitGap(next, op, wasResetPending ? "Reset" : "Unproven", deliverTurn));
+    return replayAfterRepair(
+      session,
+      next,
+      op,
+      emitGap(next, op, wasResetPending ? "Reset" : "Unproven", deliverTurn),
+      watermark,
+      deliverTurn,
+    );
   };
 
   const applyLiveProof = (
@@ -117,13 +142,13 @@ export const makeStreamSignals = (
 
     tx.putStream(next);
 
-    const end = wasResetPending ? emitGap(next, op, "Reset", deliverTurn) : "Continue";
-
-    return signalEnd(
+    return replayAfterRepair(
+      session,
       next,
-      end === "Continue" && StreamPhase.$is("Repairing")(session.phase)
-        ? replayBuffered(next, op, session.phase.buffered, watermark, deliverTurn)
-        : end,
+      op,
+      wasResetPending ? emitGap(next, op, "Reset", deliverTurn) : ("Continue" as const),
+      watermark,
+      deliverTurn,
     );
   };
 
@@ -141,8 +166,9 @@ export const makeStreamSignals = (
 
     const call = activeCall.value;
     const idleDueAt = setIdleAlarm(session, op, session.idleGraceApplied);
+    const overflowed = StreamPhase.$is("Repairing")(session.phase) && session.phase.overflowed;
 
-    if (Option.isSome(sig.restartAt)) {
+    if (Option.isSome(sig.restartAt) && !overflowed) {
       writeBookmark(session.target, session.operation, session.keyText, (b) => ({
         ...b,
         at: sig.restartAt,
@@ -150,10 +176,18 @@ export const makeStreamSignals = (
         resetPending: false,
       }));
 
-      return finishGapSignal(session, op, call, idleDueAt, bookmark.resetPending, deliverTurn);
+      return finishGapSignal(
+        session,
+        op,
+        call,
+        idleDueAt,
+        bookmark.resetPending,
+        sig.restartAt,
+        deliverTurn,
+      );
     }
 
-    if (Option.isSome(sig.proof))
+    if (Option.isSome(sig.proof) && !overflowed)
       return applyLiveProof(
         session,
         op,
@@ -194,7 +228,15 @@ export const makeStreamSignals = (
       resetPending: false,
     }));
 
-    return finishGapSignal(session, op, call, idleDueAt, bookmark.resetPending, deliverTurn);
+    return finishGapSignal(
+      session,
+      op,
+      call,
+      idleDueAt,
+      bookmark.resetPending,
+      bookmark.at,
+      deliverTurn,
+    );
   };
 
   const applySignal = (

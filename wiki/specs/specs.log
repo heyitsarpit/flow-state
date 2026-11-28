@@ -952,3 +952,7 @@ note 2026-11-28T00:22:42Z
 note 2026-11-28T00:37:02Z
     @spec.Streams state table, Repairing `Feed.live` mid-repair: a proof delivers the buffered items past `at` in order,
     then Live (@task.V3.T25).
+
+note 2026-11-28T00:46:30Z
+    @spec.Streams state table: a restartAt mid-repair replays the buffer past the new `at`; an overflowed buffer repairs
+    again on a proof or restartAt (@task.V3.T25).

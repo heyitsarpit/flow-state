@@ -184,8 +184,7 @@ export const makeStreamRepair = (
       ? ("Lost" as const)
       : Option.getOrUndefined(Option.liftPredicate("Reset" as const, () => wasResetPending));
 
-    if (gapKind !== undefined && emitGap(liveSession, op, gapKind, deliverTurn) !== "Continue")
-      return;
+    if (gapKind !== undefined && emitGap(liveSession, op, gapKind, deliverTurn) === "Halt") return;
 
     replayBuffered(liveSession, op, buffered, watermark, deliverTurn);
   };
