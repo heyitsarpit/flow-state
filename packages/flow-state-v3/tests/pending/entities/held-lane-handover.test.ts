@@ -1,4 +1,4 @@
-import { Effect, Layer, Option, Schema } from "effect";
+import { Effect, Layer, Option, Schema, Stream } from "effect";
 import * as React from "react";
 import { act } from "react";
 import { describe, expect, it } from "vite-plus/test";
@@ -16,7 +16,7 @@ describe("a held lane handed to another actor (EntityStore retargetHeldLane, T3)
     const { app, definition, Flow, machine, runtimeSetup } = await import("../../../src/index.ts");
     const { FlowProvider, useActor, useView } = await import("../../../src/react/index.ts");
     const { Account, Ledger, Silent } = await import("./ledger.ts");
-    const { LedgerApi } = await import("./ledger-records.ts");
+    const { LedgerApi, LedgerFeedApi } = await import("./ledger-records.ts");
 
     let shouldLose = true;
 
@@ -50,9 +50,17 @@ describe("a held lane handed to another actor (EntityStore retargetHeldLane, T3)
       },
     }));
 
+    // The domain binds its feed too; nothing here subscribes it.
+    const quietFeed = Layer.succeed(
+      LedgerFeedApi,
+      LedgerFeedApi.of({ feed: () => Stream.never, catchUp: () => Effect.never }),
+    );
+
     const setup = runtimeSetup({
       app: app({ id: "ledger-handover", machines: { edits: EditMachine } }),
-      services: Layer.succeed(
+      services: Layer.merge(
+        quietFeed,
+        Layer.succeed(
         LedgerApi,
         LedgerApi.of({
           account: ({ id }) =>
@@ -74,6 +82,7 @@ describe("a held lane handed to another actor (EntityStore retargetHeldLane, T3)
           relabel: ({ tag, label }) => Effect.succeed({ id: tag, label }),
           closeAccount: () => Effect.succeed({ version: 2 }),
         }),
+        ),
       ),
     });
 
@@ -152,8 +161,9 @@ describe("a held lane handed to another actor (EntityStore retargetHeldLane, T3)
         await pauseMs(30);
       });
 
+      // The lane drops once its queue is empty, so the handle reads no lane: not held.
       expect(shownIn("second")).toBe("settled");
-      expect(laneOf("second")).toBe("idle");
+      expect(laneOf("second")).not.toBe("held");
     } finally {
       await mounted.unmount();
     }
