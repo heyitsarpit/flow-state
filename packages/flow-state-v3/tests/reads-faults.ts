@@ -280,7 +280,7 @@ export const readsFaults: ReadonlyArray<Fault> = [
   },
   {
     name: "optimistic-not-applied",
-    tests: ["tests/chat/reads.test.ts"],
+    tests: ["tests/shop/mini-cart.test.ts", "tests/session/shell-reads.test.ts"],
     says: "a reader sees confirmed data alone, with no live optimistic update applied",
     rule: "Plan Operations O5",
     edits: [
@@ -346,7 +346,7 @@ export const readsFaults: ReadonlyArray<Fault> = [
   },
   {
     name: "invalid-write-applied",
-    tests: ["tests/chat/reads.test.ts"],
+    tests: ["tests/session/shell-reads.test.ts"],
     says: "a success write with no valid key goes unreported",
     rule: "Plan Operations O3 (InvalidUpdate)",
     edits: [
@@ -359,7 +359,7 @@ export const readsFaults: ReadonlyArray<Fault> = [
   },
   {
     name: "batch-partly-applied",
-    tests: ["tests/chat/reads.test.ts"],
+    tests: ["tests/session/shell-reads.test.ts"],
     says: "a batch with an invalid target is reported but its valid targets apply",
     rule: "Plan Operations O5 (any invalid target rejects the whole batch)",
     edits: [

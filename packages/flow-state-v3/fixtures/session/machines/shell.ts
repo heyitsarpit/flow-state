@@ -42,12 +42,15 @@ export const Shell = definition({
     renameTeam: renameTeam.outcomes(
       { success: E.Renamed, failure: {}, unknown: E.RenameUnsure },
       {
-        writes: ({ value }) => [
-          teams.update({ org: value.org ?? "" }, (current) => ({
-            ...current,
-            names: { ...current.names, [value.team]: value.name },
-          })),
-        ],
+        // The renamed team's row in the org the answer names and in the org it was renamed
+        // from, which differ when the server moves the team: one batch, applied whole or not at all.
+        writes: ({ value, input }) =>
+          [value.org ?? "", input.org].map((org) =>
+            teams.update({ org }, (current) => ({
+              ...current,
+              names: { ...current.names, [value.team]: value.name },
+            })),
+          ),
       },
     ),
   }),

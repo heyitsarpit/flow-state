@@ -46,10 +46,15 @@ describe("the shell's reads (Operations entry table; Plan Operations O3, O5)", (
     expect(run.checkpoints.renamed.read(Workspace.teams)).toHaveLength(1);
   });
 
-  it("Plan Operations O3 (InvalidUpdate): a write whose key the answer leaves out applies nothing, is reported, and the rename succeeds", async () => {
+  it("Story of the wrong ending, Plan Operations O3 (InvalidUpdate), O5 (any invalid target rejects the whole batch): a legacy answer leaves out the org, so one of the rename's two writes has no key; neither applies, not even the valid one for the org it was renamed from, it is reported once, and the rename succeeds", async () => {
     const run = await invalidWrite.run();
+    const renamed = run.checkpoints.renamed;
 
     expect(run.evidence.filter((e) => Predicate.isTagged(e, "InvalidUpdate"))).toHaveLength(1);
+    // Nothing applied: the value event fires only on confirmed data, so the shell still holds the
+    // old name; the success keeps the optimistic look (O5), and no read was asked again.
+    expect(renamed.read(shell)?.memory.teams["core"]).toBe("Core");
+    expect(renamed.read(Workspace.teams)).toHaveLength(1);
     expect(run.checkpoints.renamed.read(shell)?.memory.notice).toBe("");
   });
 
