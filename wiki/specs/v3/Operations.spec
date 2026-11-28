@@ -292,8 +292,7 @@ open
 
     Q23  @plan.Machines.O1's `handler(path, h)` and `guard(path?, g)` name no event, no shape and no Spec, and
         fixtures type shared code from the definition today (`typeof Pay.Memory.Type`).
-        outcome  Moved out of @task.V3.T172: a design or a cut for the orchestrator (a cut is a Plan edit, the
-                 user's yes).
+        outcome  Deferred by the user to @revisit.revisit (2026-11-28); moved out of @task.V3.T172.
 
 model
     Operations = one `transaction` (a write, with a lane) or one `resource` (a read, with entries) of a contract;

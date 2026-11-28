@@ -218,3 +218,11 @@ Deferred items.
   tasks between phases"). wk has no move command, so T98 was moved from P9 to P5 by hand (84120b3c3): cut the block,
   fix short `@Tn` references the move breaks, then `wk format --write` and `wk check`. The change belongs in the wk
   CLI source, outside this repository. Reopen if: the next Task needs moving, or the user picks up wk work.
+
+- **Definition `handler(path, h)` and `guard(path?, g)`** [deferred: user 2026-11-28] (2026-11-28, the user: "they
+  do look good so i want to put them in revisit.md"). @plan.Machines.O1 promises helpers that type shared handler and
+  guard code as if written at a state path (the root when omitted); nothing builds them and the Plan names no context
+  rule. Today shared code types itself from `typeof X.Memory.Type` (`fixtures/sign-in/machines/session.ts`). Design
+  needs the context a detached handler gets at each path (event, ports, tokens). Moved out of @task.V3.T172 as
+  @spec.Operations Q23. Reopen if: shared handlers keep repeating long `typeof` signatures across fixtures, or the
+  user picks it up.
