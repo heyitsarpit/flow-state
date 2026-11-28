@@ -13,7 +13,7 @@ import type {
   Instruction,
 } from "./entity-meta.ts";
 import { evalWhere, fieldsRead } from "./entity-eval.ts";
-import { type EntryKey, entryKeyOf } from "./entry-view.ts";
+import { type EntryKey, entryKeyOf, ReadEnding } from "./entry-view.ts";
 import { FieldPatch, Instruction as Instr } from "./entity-meta.ts";
 import { asItIs } from "./frozen.ts";
 import {
@@ -478,13 +478,13 @@ export const makeEntityStore = (
 
   /**
    * A read entry's call settled: a domain read's records are installed before its ending is heard.
+   * A repair's first page that was interrupted starts its repair again; the entry is idle by then.
    */
-  // FLOW_STATE_ALLOW_UNKNOWN: a lookup's output or error is the contract's own.
   const readSettled = (
     entry: EntryKey,
     contract: string,
     input: Values,
-    outcome: { readonly value: Option.Option<unknown>; readonly failure: Option.Option<string> },
+    ending: ReadEnding,
     asked: number,
   ) => {
     const read = registry().reads.get(contract);
@@ -492,12 +492,22 @@ export const makeEntityStore = (
     if (read === undefined) return;
 
     // A repair's response updates records but repairs nothing more (zero cascade).
-    const run = runAsking(entry);
+    const run = Option.fromUndefinedOr(runAsking(entry));
+    const settle = (output: Option.Option<unknown>) =>
+      Option.map(run, ([first, current]) => repaired(first, current, read, input, output));
 
-    Option.map(outcome.value, (value) => readLanded(read, input, value, asked));
-    Option.map(outcome.failure, (reason) => readFailed(read, input, reason, asked));
-
-    if (run !== undefined) repaired(run[0], run[1], read, input, outcome.value);
+    ReadEnding.$match(ending, {
+      Landed: ({ value }) => {
+        readLanded(read, input, value, asked);
+        settle(Option.some(value));
+      },
+      Failed: ({ reason }) => {
+        readFailed(read, input, reason, asked);
+        settle(Option.none());
+      },
+      Defect: () => settle(Option.none()),
+      Interrupted: () => Option.map(run, ([first, current]) => restartRun(first, current)),
+    });
   };
 
   // ── repairs (`ThreeValuedWhereAndRepair`, `RepairChainTable`).

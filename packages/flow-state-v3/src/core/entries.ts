@@ -271,31 +271,24 @@ export const makeEntries = (
       if (CallResult.$is("Defect")(result)) tx.act(Act.Defect());
 
       const ending = endingOf(result);
-      const idle = { ...entry, request: Request.Idle() };
 
-      // A domain read's records go to the entity store before the ending is heard.
-      entityStore.readSettled(
-        key,
-        entry.contract,
-        entry.key,
-        ReadEnding.$match(ending, {
-          Landed: ({ value }) => ({ value: Option.some(value), failure: Option.none() }),
-          Failed: ({ reason }) => ({ value: Option.none(), failure: Option.some(reason) }),
-          Defect: () => ({ value: Option.none(), failure: Option.none() }),
-          Interrupted: () => ({ value: Option.none(), failure: Option.none() }),
-        }),
-        asked,
-      );
+      put(key, { ...entry, request: Request.Idle() });
+
+      // A domain read's records go to the entity store before the ending is heard; a repair the
+      // store starts again from this entry asks on the idle entry.
+      entityStore.readSettled(key, entry.contract, entry.key, ending, asked);
+
+      const after = tx.world().entries.get(key) ?? { ...entry, request: Request.Idle() };
 
       // A placement sees landed data once it changes, and every landed ending that is not data.
       if (ReadEnding.$is("Landed")(ending)) {
-        const next = confirmed(idle, ending.value, asked);
+        const next = confirmed(after, ending.value, asked);
 
         put(key, next);
         oweWaiters(key, next, ReadEnding.Landed({ value: viewOf(next, ending.value) }));
         show(key, next);
       } else {
-        const next = { ...idle, last: Option.some(ending) };
+        const next = { ...after, last: Option.some(ending) };
 
         put(key, next);
         oweWaiters(key, next, ending);
