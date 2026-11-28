@@ -211,12 +211,18 @@ const positionShare = (
 
 // What a group's work carries, reported by its key.
 // RETURN_TYPE: a report list, so both branches give RecordReports.
-const carriedReport = (key: string, carried: Carried): ReadonlyArray<RecordReport> =>
+// Saved claims a boot could not restore, reported once for the record.
+const droppedReport = (record: string, dropped: ReadonlyArray<string>) =>
+  dropped.length === 0
+    ? []
+    : [{ code: "FieldDropped" as const, record, reason: `dropped claims ${listed(dropped)}` }];
+
+const carriedReport = (key: string, carried: Carried) =>
   carried.length === 0
     ? []
     : [
         {
-          code: "ObligationCarried",
+          code: "ObligationCarried" as const,
           record: key,
           reason: `${carried.length} carried: ${listed(carried.map((c) => `${placeText(c.place)} (${c.why})`))}`,
         },
@@ -241,15 +247,7 @@ const workShare = (compiled: Compiled, actor: ActorId, live: boolean, work: Save
     reports: [
       ...carriedReport(work.key, read.carried),
       ...unbound,
-      ...(read.droppedClaims.length > 0
-        ? [
-            {
-              code: "FieldDropped" as const,
-              record: work.key,
-              reason: `dropped claims ${listed(read.droppedClaims)}`,
-            },
-          ]
-        : []),
+      ...droppedReport(work.key, read.droppedClaims),
     ],
     dirty: read.dirty || work.older ? [[work.key, Mark.Work({ actor })]] : [],
     owing: read.rows.length > 0 && live ? [actor] : [],

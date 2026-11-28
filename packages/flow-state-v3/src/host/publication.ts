@@ -55,7 +55,7 @@ const sameStore = (a: Snapshot, b: Snapshot) =>
   Option.getOrUndefined(Option.map(entityReaderOf(a), (r) => r.rev)) ===
   Option.getOrUndefined(Option.map(entityReaderOf(b), (r) => r.rev));
 
-const reuse = (was: Option.Option<Shown>, next: Snapshot): Snapshot =>
+const reuse = (was: Option.Option<Shown>, next: Snapshot) =>
   Option.match(was, {
     onNone: () => next,
     onSome: (shown) =>

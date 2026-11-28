@@ -18,12 +18,12 @@ export type EntityReader = {
 };
 
 // Each snapshot's reader, off the snapshot itself: a snapshot is compared and frozen as data.
-const readers = new WeakMap<object, EntityReader>();
+const readers = new WeakMap<WeakKey, EntityReader>();
 
 /**
  * Gives a snapshot its entity reader.
  */
-export const withEntityReader = <S extends object>(snapshot: S, reader: EntityReader) => {
+export const withEntityReader = <S extends WeakKey>(snapshot: S, reader: EntityReader) => {
   readers.set(snapshot, reader);
 
   return snapshot;

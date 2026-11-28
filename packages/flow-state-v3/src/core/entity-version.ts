@@ -36,7 +36,7 @@ export const compareEntityVersion = (
   incoming: unknown,
   // FLOW_STATE_ALLOW_UNKNOWN: a stored version, of its entity's version field's type, or absent.
   stored: unknown,
-): VersionOrder => {
+) => {
   const missingIn = incoming === undefined;
   const missingStored = stored === undefined;
 

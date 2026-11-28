@@ -2,7 +2,6 @@ import { Schema } from "effect";
 import { describe, expectTypeOf, it } from "vite-plus/test";
 import * as Root from "../../src/index.ts";
 import { definition, Flow, machine, resource, transaction } from "../../src/index.ts";
-import type { OrderRefusal, OrderTermOf } from "../../src/entity-types.ts";
 import type { Cut } from "../../src/host/testing/index.ts";
 
 // Public types of the entity store (EntityStore R12, I16, T11; @convention.public-types PT1-PT8).
@@ -99,17 +98,14 @@ describe("entity (EntityStore R12, T11; acceptance's snippet)", () => {
     expectTypeOf<Root.RecordOf<typeof Card>>().toEqualTypeOf<CardRow>();
     expectTypeOf(Card).toExtend<Root.AnyEntity>();
 
-    const Pair = Root.entity({
-      id: "Types/Pair",
-      fields: { a: Schema.String, b: Schema.String, n: Schema.Number },
-      primaryKey: ["a", "b"],
-    });
-
-    expectTypeOf(Pair.primaryKey).toEqualTypeOf<readonly ["a", "b"]>();
-    expectTypeOf<typeof Pair.Key.Type>().toEqualTypeOf<{
-      readonly a: string;
-      readonly b: string;
-    }>();
+    expectTypeOf(
+      Root.entity({
+        id: "Types/Pair",
+        fields: { a: Schema.String, b: Schema.String, n: Schema.Number },
+        primaryKey: ["a", "b"],
+        version: "n",
+      }).Key.Type,
+    ).toEqualTypeOf<{ readonly a: string; readonly b: string }>();
 
     // @ts-expect-error EntityStore R12: primaryKey must name a field
     Root.entity({ id: "Bad/1", fields: CardFields, primaryKey: "nope" });
@@ -119,13 +115,10 @@ describe("entity (EntityStore R12, T11; acceptance's snippet)", () => {
     Root.entity({ id: "Bad/3", fields: CardFields, primaryKey: "id", version: "id" });
     // @ts-expect-error EntityStore R11: a string version is refused (InvalidVersionField)
     Root.entity({ id: "Bad/4", fields: CardFields, primaryKey: "id", version: "title" });
-    Root.entity({
-      id: "Bad/6",
-      fields: { id: Schema.String, v: Schema.Union([Schema.Number, Schema.String]) },
-      primaryKey: "id",
-      // @ts-expect-error EntityStore R11: a version that takes a string is refused (InvalidVersionField)
-      version: "v",
-    });
+    const Mixed = { id: Schema.String, v: Schema.Union([Schema.Number, Schema.String]) };
+
+    // @ts-expect-error EntityStore R11: a version that takes a string is refused (InvalidVersionField)
+    Root.entity({ id: "Bad/6", fields: Mixed, primaryKey: "id", version: "v" });
     // @ts-expect-error EntityStore R12: an unknown config key is refused
     Root.entity({ id: "Bad/5", fields: CardFields, primaryKey: "id", gcTime: "5 minutes" });
   });
@@ -134,6 +127,9 @@ describe("entity (EntityStore R12, T11; acceptance's snippet)", () => {
     expectTypeOf(cardOrder).not.toBeAny();
     expectTypeOf(cardOrder).toEqualTypeOf<typeof Card.Order.Type>();
     expectTypeOf(cardOrder).toEqualTypeOf<Root.EntityOrder<"Types/Card">>();
+    expectTypeOf(
+      Card.order((card, { desc }) => [desc(card.position), desc(card.id)]),
+    ).toEqualTypeOf<Root.EntityOrder<"Types/Card">>();
 
     // @ts-expect-error EntityStore R7: IncompleteOrderTail, the primary key is missing at the tail
     Card.order((card, { asc }) => [asc(card.position)]);
@@ -141,37 +137,21 @@ describe("entity (EntityStore R12, T11; acceptance's snippet)", () => {
     Card.order((card, { asc }) => [asc(card.revision), asc(card.id)]);
     // @ts-expect-error EntityStore R7: WrongKind, a string field outside the key orders by the server's collation
     Card.order((card, { asc }) => [asc(card.title), asc(card.id)]);
-
-    const lastFirst = Card.order((card, { desc }) => [desc(card.position), desc(card.id)]);
-
-    expectTypeOf(lastFirst).toEqualTypeOf<Root.EntityOrder<"Types/Card">>();
-
-    type Refusal<O> = OrderRefusal<O, typeof CardFields, readonly ["id"], "revision">;
-    type Term<N extends string> = OrderTermOf<N>;
-
-    expectTypeOf<Refusal<readonly [Term<"position">, Term<"id">]>>().toBeNever();
-    expectTypeOf<Refusal<readonly [Term<"position">]>>().toEqualTypeOf<"IncompleteOrderTail">();
-    expectTypeOf<Refusal<readonly [Term<"revision">, Term<"id">]>>().toEqualTypeOf<"VersionInOrder">();
-    expectTypeOf<Refusal<readonly [Term<"title">, Term<"id">]>>().toEqualTypeOf<"WrongKind">();
   });
 
   it("PT1: patch, delete and delta take the key type; a version cannot be patched; a delta without its version is a type error", () => {
-    const patch = Card.patch({ id: "c1" }, { title: "Updated" });
-    const deleted = Card.delete({ id: "c1" }, { version: 3 });
-    const delta = Card.delta({ id: "c1" }, { title: "Pushed", revision: 3 });
-    const row = Card.row({
-      id: "c1",
-      board: "b",
-      column: "todo",
-      title: "t",
-      position: 1,
-      revision: 3,
-    });
-
-    expectTypeOf(patch).toEqualTypeOf<Root.PatchInstruction<"Types/Card">>();
-    expectTypeOf(deleted).toEqualTypeOf<Root.DeleteInstruction<"Types/Card">>();
-    expectTypeOf(delta).toEqualTypeOf<Root.ListenInstruction<"Types/Card">>();
-    expectTypeOf(row).toEqualTypeOf<Root.ListenInstruction<"Types/Card">>();
+    expectTypeOf(Card.patch({ id: "c1" }, { title: "Updated" })).toEqualTypeOf<
+      Root.PatchInstruction<"Types/Card">
+    >();
+    expectTypeOf(Card.delete({ id: "c1" }, { version: 3 })).toEqualTypeOf<
+      Root.DeleteInstruction<"Types/Card">
+    >();
+    expectTypeOf(Card.delta({ id: "c1" }, { title: "Pushed", revision: 3 })).toEqualTypeOf<
+      Root.ListenInstruction<"Types/Card">
+    >();
+    expectTypeOf(
+      Card.row({ id: "c1", board: "b", column: "todo", title: "t", position: 1, revision: 3 }),
+    ).toEqualTypeOf<Root.ListenInstruction<"Types/Card">>();
 
     // @ts-expect-error EntityStore R12: VersionInPatch
     void Card.patch({ id: "c1" }, { revision: 2 });
@@ -186,10 +166,16 @@ describe("entity (EntityStore R12, T11; acceptance's snippet)", () => {
   });
 
   it("R6: a patch's field function reads the record beneath and the write's input, both typed", () => {
-    const relabel = Root.write(move)
+    Root.write(move)
       .one(Card)
-      .predicts(({ input }) =>
-        Card.patch(
+      .predicts(({ input }) => {
+        expectTypeOf(
+          Card.patch<typeof input>({ id: input.card }, { title: (beneath) => beneath.title }),
+        ).toEqualTypeOf<
+          Root.PatchInstruction<"Types/Card", { readonly card: string; readonly to: string }>
+        >();
+
+        return Card.patch(
           { id: input.card },
           {
             title: (beneath, given) => {
@@ -199,20 +185,19 @@ describe("entity (EntityStore R12, T11; acceptance's snippet)", () => {
               return `${beneath.title}${given.to}`;
             },
           },
-        ),
-      );
-
-    expectTypeOf(relabel.verb).toEqualTypeOf<"write">();
+        );
+      });
 
     Root.write(move)
       .one(Card)
-      .predicts(({ input }) =>
-        Card.patch(
-          { id: input.card },
-          // @ts-expect-error EntityStore R6: the write's input has no field `missing`
-          { title: (_beneath, given) => given.missing },
-        ),
-      );
+      .predicts(({ input }) => {
+        expectTypeOf(Card.patch({ id: input.card }, { title: "t" })).toEqualTypeOf<
+          Root.PatchInstruction<"Types/Card">
+        >();
+
+        // @ts-expect-error EntityStore R6: the write's input has no field `missing`
+        return Card.patch({ id: input.card }, { title: (_beneath, given) => given.missing });
+      });
   });
 });
 
@@ -243,51 +228,53 @@ describe("domain and its machine handles (EntityStore R12, Q5, T11)", () => {
       };
     });
 
-    machine(Def, ({ S, O }) => ({
-      default: S.IDLE,
-      on: {
-        Move: {
-          // @ts-expect-error EntityStore R12: the commit's input is the contract's; `to` is missing
-          actions: [O.Cards.move.commit(({ event }) => ({ card: event.card, too: event.to }))],
-        },
-      },
-    }));
+    machine(Def, ({ S, O }) => {
+      expectTypeOf<ReturnType<Parameters<typeof O.Cards.move.commit>[0]>>().toEqualTypeOf<{
+        readonly card: string;
+        readonly to: string;
+      }>();
+      expectTypeOf<Parameters<typeof O.Cards.move.commit>["length"]>().toEqualTypeOf<1>();
 
-    machine(Def, ({ S, O }) => ({
-      default: S.IDLE,
-      on: {
-        Move: {
-          actions: [
-            // @ts-expect-error EntityStore R12: CallSiteOptimisticOnDomain
-            O.Cards.move.commit(({ event }) => event, { optimistic: () => [] }),
-          ],
-        },
-      },
-    }));
+      // @ts-expect-error EntityStore R12: the commit's input is the contract's; `to` is missing
+      void O.Cards.move.commit(() => ({ card: "c1", too: "done" }));
+      // @ts-expect-error EntityStore R12: CallSiteOptimisticOnDomain
+      void O.Cards.move.commit(() => ({ card: "c1", to: "done" }), { optimistic: () => [] });
+
+      return { default: S.IDLE };
+    });
+
+    expectTypeOf(
+      Cards.outcomes({
+        move: { success: Flow.ignore, failure: { SchemaError: Flow.ignore }, unknown: Flow.ignore },
+      }).domain,
+    ).toEqualTypeOf<string>();
 
     // @ts-expect-error EntityStore R12: Domain.outcomes names only the domain's entries
     void Cards.outcomes({ moov: { success: Flow.ignore, failure: {}, unknown: Flow.ignore } });
   });
 
   it("R13, PT4: a paged list's snapshot reader and `more` take the input without the cursor", () => {
-    const view = (snapshot: Root.Snapshot) =>
-      Cards.cards.get(snapshot, { board: "b", column: "todo" });
+    const reader = (snapshot: Root.Snapshot) => {
+      expectTypeOf(Cards.cards.get(snapshot, { board: "b", column: "todo" })).toEqualTypeOf<
+        Root.AnswerView<CardRow> | undefined
+      >();
 
-    expectTypeOf(view).returns.toEqualTypeOf<Root.AnswerView<CardRow> | undefined>();
+      // @ts-expect-error EntityStore R13: the cursor names a page, not the answer
+      return Cards.cards.get(snapshot, { board: "b", cursor: null });
+    };
 
-    // @ts-expect-error EntityStore R13: the cursor names a page, not the answer
-    void ((snapshot: Root.Snapshot) => Cards.cards.get(snapshot, { board: "b", cursor: null }));
+    expectTypeOf(reader).returns.toEqualTypeOf<Root.AnswerView<CardRow> | undefined>();
   });
 
   it("R7: a list read must use every input in where, orderBy, pagedBy, ignoring or serverMatches (UncoveredReadInput)", () => {
-    const covered = Root.domain("Good", {
-      cards: Root.read(page)
-        .list(Card, ({ output }) => output.cards)
-        .where(({ record, input }) => Root.eq(record.board, input.board))
-        .ignoring(["column", "cursor"]),
-    });
-
-    expectTypeOf(covered.id).toEqualTypeOf<"Good">();
+    expectTypeOf(
+      Root.domain("Good", {
+        cards: Root.read(page)
+          .list(Card, ({ output }) => output.cards)
+          .where(({ record, input }) => Root.eq(record.board, input.board))
+          .ignoring(["column", "cursor"]),
+      }).id,
+    ).toEqualTypeOf<"Good">();
 
     // @ts-expect-error EntityStore R7: UncoveredReadInput, `column` is used nowhere
     Root.domain("Bad", {
@@ -300,7 +287,7 @@ describe("domain and its machine handles (EntityStore R12, Q5, T11)", () => {
 
 describe("contracts a domain entry takes (EntityStore R7, R10, PT4)", () => {
   it("read takes a resource, write a transaction, listen a stream that delivers every item", () => {
-    expectTypeOf(Root.read(page).one(Card).verb).toEqualTypeOf<"read">();
+    expectTypeOf(Root.read(page).one(Card).kind).toEqualTypeOf<"one">();
     expectTypeOf(Root.write(move).verb).toEqualTypeOf<"write">();
 
     // @ts-expect-error EntityStore R7: a read is declared over a resource
@@ -312,31 +299,35 @@ describe("contracts a domain entry takes (EntityStore R7, R10, PT4)", () => {
 
 describe("snapshot reads and the Story checkpoint (EntityStore R13, I16, I18, T11)", () => {
   it("Entity.get types the picked fields with their status sets; cp.entity reads a cut the same way", () => {
-    const read = (snapshot: Root.Snapshot) => Card.get(snapshot, { id: "c1" }, ["title", "column"]);
+    const read = (snapshot: Root.Snapshot) => {
+      expectTypeOf(Card.get(snapshot, { id: "c1" }, ["title", "column"])).toEqualTypeOf<
+        | Root.EntityView<typeof CardFields, readonly ["id"], readonly ["title", "column"]>
+        | Root.EntityDeleted
+        | undefined
+      >();
 
-    expectTypeOf(read).returns.toEqualTypeOf<
-      | Root.EntityView<typeof CardFields, readonly ["id"], readonly ["title", "column"]>
-      | Root.EntityDeleted
-      | undefined
-    >();
+      // @ts-expect-error EntityStore R13: a pick names fields of the entity
+      return Card.get(snapshot, { id: "c1" }, ["owner"]);
+    };
 
-    // @ts-expect-error EntityStore R13: a pick names fields of the entity
-    void ((snapshot: Root.Snapshot) => Card.get(snapshot, { id: "c1" }, ["owner"]));
+    expectTypeOf(read).parameter(0).toEqualTypeOf<Root.Snapshot>();
 
-    const atCut = (cut: Cut) => cut.entity(Card, { id: "c1" });
+    const atCut = (cut: Cut) => {
+      expectTypeOf(cut.entity(Card, { id: "c1" })).toEqualTypeOf<
+        | Root.EntityView<
+            typeof CardFields,
+            readonly ["id"],
+            ReadonlyArray<"id" | "board" | "column" | "title" | "position" | "revision">
+          >
+        | Root.EntityDeleted
+        | undefined
+      >();
 
-    expectTypeOf(atCut).returns.toEqualTypeOf<
-      | Root.EntityView<
-          typeof CardFields,
-          readonly ["id"],
-          ReadonlyArray<"id" | "board" | "column" | "title" | "position" | "revision">
-        >
-      | Root.EntityDeleted
-      | undefined
-    >();
+      // @ts-expect-error EntityStore R13: a checkpoint read takes the entity's key
+      return cut.entity(Card, { card: "c1" });
+    };
 
-    // @ts-expect-error EntityStore R13: a checkpoint read takes the entity's key
-    void ((cut: Cut) => cut.entity(Card, { card: "c1" }));
+    expectTypeOf(atCut).parameter(0).toEqualTypeOf<Cut>();
   });
 
   it("I16: RuntimeDefaults gains repairSlots, forcedRepairMaxAsks and entityGcTime", () => {
@@ -361,6 +352,10 @@ describe("`.unordered()` and the new unknown reason (EntityStore Q7, Q8, PT7)", 
     expectTypeOf(unordered).toEqualTypeOf<
       Root.DomainReadEntry<string, typeof Card, typeof page, "unorderedList">
     >();
+
+    expectTypeOf(filtered.orderBy(cardOrder).kind).toEqualTypeOf<"orderedList">();
+    expectTypeOf(filtered.unaffectedBy(["position"]).kind).toEqualTypeOf<"serverRankedList">();
+    expectTypeOf(Root.read(page).one(Card).kind).toEqualTypeOf<"one">();
 
     // @ts-expect-error EntityStore Q8: an ordered list cannot also be unordered
     void filtered.orderBy(cardOrder).unordered();

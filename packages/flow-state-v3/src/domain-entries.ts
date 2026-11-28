@@ -31,7 +31,10 @@ export type ContractFace = {
 };
 
 // A callback of an entry, from the context its place passes.
-type Records = (context: { readonly output: Held; readonly input: Values }) => ReadonlyArray<Values>;
+type Records = (context: {
+  readonly output: Held;
+  readonly input: Values;
+}) => ReadonlyArray<Values>;
 
 type Instructions = Instruction | ReadonlyArray<Instruction>;
 
@@ -72,7 +75,9 @@ type ListenDraft = {
   readonly contract: ContractFace;
   readonly entities: ReadonlyArray<EntityMeta>;
   readonly map: Option.Option<(item: Held) => Instructions>;
-  readonly covers: Option.Option<(refs: { readonly record: Values; readonly input: Values }) => Held>;
+  readonly covers: Option.Option<
+    (refs: { readonly record: Values; readonly input: Values }) => Held
+  >;
 };
 
 /**
@@ -178,10 +183,8 @@ const listenFace = (draft: ListenDraft) => {
     ENTRY,
     {
       verb: "listen" as const,
-      as: builder(
-        "listen.as",
-        (entities: ReadonlyArray<Held>, map: (item: Held) => Instructions) =>
-          next({ entities: entities.map(metaOf), map: Option.some(map) }),
+      as: builder("listen.as", (entities: ReadonlyArray<Held>, map: (item: Held) => Instructions) =>
+        next({ entities: entities.map(metaOf), map: Option.some(map) }),
       ),
       covers: builder(
         "listen.covers",

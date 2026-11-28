@@ -322,7 +322,9 @@ export const recordView = (
   const keyValues = present?.key ?? Object.fromEntries(meta.primaryKey.map((k) => [k, key[k]]));
   const fields = present?.fields ?? new Map<string, ConfirmedField>();
 
-  const values: Record<string, unknown> = Object.fromEntries(meta.primaryKey.map((k) => [k, keyValues[k]]));
+  const values: Record<string, unknown> = Object.fromEntries(
+    meta.primaryKey.map((k) => [k, keyValues[k]]),
+  );
 
   for (const [name, field] of fields) values[name] = field.value;
 

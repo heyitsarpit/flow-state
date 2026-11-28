@@ -1,6 +1,6 @@
 import type { Fields } from "../../contract-types.ts";
 import { recordView } from "../../core/entity-view.ts";
-import type { Entity, EntityDeleted, EntityKeyOf, EntityView } from "../../entity-types.ts";
+import type { Entity, EntityKeyOf, EntityRecordView } from "../../entity-types.ts";
 import {
   Cause,
   Context,
@@ -181,11 +181,11 @@ export type Cut<Ds extends AnyDefinition = AnyDefinition> = {
   readonly alarms: ReadonlyArray<string>;
   // A record's view at the cut, as `Entity.get` reads it with every field: its confirmed fields with
   // live predictions over them and each field's status; undefined for a record the store lacks.
-  // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- as `Entity.get`: undefined for a record the store does not hold
   readonly entity: <F extends Fields, PK extends ReadonlyArray<keyof F & string>, V extends string>(
     entity: Entity<string, F, PK, V>,
     key: EntityKeyOf<F, PK>,
-  ) => EntityView<F, PK, ReadonlyArray<keyof F & string>> | EntityDeleted | undefined;
+    // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- as `Entity.get`: undefined for a record the store does not hold
+  ) => EntityRecordView<F, PK, ReadonlyArray<keyof F & string>>;
   readonly read: {
     // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the Plan's read: undefined for an absent actor
     <R extends ActorRef<Ds>>(ref: R): SnapshotOf<R> | undefined;
@@ -2086,7 +2086,14 @@ export const startRun = <Names extends string>(
           ),
         ),
       alarms: [...world.alarms.keys()],
-      entity: (target, key) => recordView(world, machines, target.id, key, Option.none()) as never,
+      entity: (target, key) =>
+        // SAFETY: the store's view of the target entity's record, built from the fields its own meta names.
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the store keeps records erased; the cut's face restores the entity's types
+        recordView(world, machines, target.id, key, Option.none()) as EntityRecordView<
+          typeof target.Record.fields,
+          typeof target.primaryKey,
+          ReadonlyArray<keyof typeof target.Record.fields & string>
+        >,
       read,
     };
   };

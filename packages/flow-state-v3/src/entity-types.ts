@@ -14,7 +14,11 @@ export type KeyTuple<PK> = PK extends string ? readonly [PK] : PK;
 
 // Whether a field's type takes a string, as the runtime's check of a version or an order term
 // reads it: any union with a string, or an unknown.
-type TakesString<T> = unknown extends T ? true : [Extract<T, string>] extends [never] ? false : true;
+type TakesString<T> = unknown extends T
+  ? true
+  : [Extract<T, string>] extends [never]
+    ? false
+    : true;
 
 /**
  * The fields of an entity that may be its version: a field outside the primary key whose type
@@ -207,6 +211,16 @@ export type EntityView<
 export type EntityDeleted = { readonly _tag: "Deleted"; readonly uncertain: boolean };
 
 /**
+ * What `Entity.get` and a checkpoint's `entity` read of one record: its view, a delete that hides
+ * it, or `undefined` for a record the store does not hold.
+ */
+export type EntityRecordView<
+  F extends Fields,
+  PK extends ReadonlyArray<keyof F & string>,
+  S extends ReadonlyArray<keyof F & string>,
+> = EntityView<F, PK, S> | EntityDeleted | undefined;
+
+/**
  * What `Entity.get` reads: a published snapshot.
  */
 export type EntitySnapshot = { readonly state: string };
@@ -241,19 +255,28 @@ export type Entity<
     key: EntityKeyOf<F, PK> | ReadonlyArray<EntityKeyOf<F, PK>>,
     fields: PatchFields<F, PK, V, I>,
   ) => PatchInstruction<Id, I>;
-  readonly delete: (
-    key: EntityKeyOf<F, PK>,
-    // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: a delete without a version is a prediction
-    options?: { readonly version: FieldType<F, V> },
-  ) => DeleteInstruction<Id>;
+  readonly delete: {
+    (key: EntityKeyOf<F, PK>): DeleteInstruction<Id>;
+    (
+      key: EntityKeyOf<F, PK>,
+      options: { readonly version: FieldType<F, V> },
+    ): DeleteInstruction<Id>;
+  };
   readonly delta: (key: EntityKeyOf<F, PK>, fields: DeltaFields<F, PK, V>) => ListenInstruction<Id>;
   readonly row: (record: StructType<F>) => ListenInstruction<Id>;
-  readonly get: <const S extends ReadonlyArray<keyof F & string> = ReadonlyArray<keyof F & string>>(
-    snapshot: EntitySnapshot,
-    key: EntityKeyOf<F, PK>,
-    // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: no pick reads every field
-    pick?: S,
-  ) => EntityView<F, PK, S> | EntityDeleted | undefined;
+  readonly get: {
+    (
+      snapshot: EntitySnapshot,
+      key: EntityKeyOf<F, PK>,
+      // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the Plan's read: undefined for a record the store does not hold
+    ): EntityRecordView<F, PK, ReadonlyArray<keyof F & string>>;
+    <const S extends ReadonlyArray<keyof F & string>>(
+      snapshot: EntitySnapshot,
+      key: EntityKeyOf<F, PK>,
+      pick: S,
+      // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the Plan's read: undefined for a record the store does not hold
+    ): EntityRecordView<F, PK, S>;
+  };
 };
 
 /**
@@ -284,7 +307,12 @@ export type FieldsOf<E> = E extends {
  * An entity's primary key, as a tuple of field names.
  */
 export type PrimaryKeyOf<E> = E extends {
-  readonly "~entity"?: () => readonly [string, Fields, infer PK extends ReadonlyArray<string>, unknown];
+  readonly "~entity"?: () => readonly [
+    string,
+    Fields,
+    infer PK extends ReadonlyArray<string>,
+    unknown,
+  ];
 }
   ? PK
   : never;

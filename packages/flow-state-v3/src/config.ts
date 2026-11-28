@@ -476,9 +476,12 @@ export const operationsOfConfig = (
 
   // FLOW_STATE_ALLOW_UNKNOWN: what the callback returned, each value decoded next.
   const flat: Record<string, unknown> = Object.fromEntries(
-    Object.entries(isUnknownObject(called.success) ? called.success : {}).flatMap(([name, value]) =>
+    // FLOW_STATE_ALLOW_UNKNOWN: an operation as the callback returned it, decoded next.
+    Object.entries(isUnknownObject(called.success) ? called.success : {}).flatMap<
+      readonly [string, unknown]
+    >(([name, value]) =>
       Option.match(domainEntriesOf(value), {
-        onNone: (): ReadonlyArray<readonly [string, unknown]> => [[name, value]],
+        onNone: () => [[name, value] as const],
         onSome: (entries) =>
           Object.entries(entries).map(([entry, bound]) => {
             nested.set(`${name}:${entry}`, [name, entry]);

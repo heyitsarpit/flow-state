@@ -314,11 +314,7 @@ export const entityReaderAt = (world: World, machines: Machines) => ({
 const withReader = (snapshot: Option.Option<Snapshot>, world: World, machines: Machines) =>
   Option.map(snapshot, (s) => withEntityReader(s, entityReaderAt(world, machines)));
 
-export const snapshotIn = (
-  world: World,
-  machines: Machines,
-  actor: ActorId,
-): Option.Option<Snapshot> => {
+export const snapshotIn = (world: World, machines: Machines, actor: ActorId) => {
   const key = actorKey(actor);
   const known = snapshotsOf.get(world)?.get(key);
 
@@ -333,7 +329,7 @@ export const snapshotIn = (
   return made;
 };
 
-const snapshotAt = (world: World, machines: Machines, actor: ActorId): Option.Option<Snapshot> => {
+const snapshotAt = (world: World, machines: Machines, actor: ActorId) => {
   const key = actorKey(actor);
   const compiled = machines.get(actor.machine);
   const live = world.incarnations.get(key);

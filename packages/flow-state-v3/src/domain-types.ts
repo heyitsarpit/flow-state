@@ -161,9 +161,7 @@ export type ReadList<
  * A read declared on a contract, before it names its records.
  */
 export type ReadStart<Ct> = {
-  readonly one: <E extends AnyEntity>(
-    entity: E,
-  ) => ReadOne<Ct, E>;
+  readonly one: <E extends AnyEntity>(entity: E) => ReadOne<Ct, E>;
   readonly list: <E extends AnyEntity>(
     entity: E,
     records: (context: {
@@ -229,9 +227,7 @@ export type DomainWriteEntry<Ct> = Branded<"domainEntry"> & {
   readonly verb: "write";
   // A phantom type: the contract.
   readonly "~write"?: () => Ct;
-  readonly one: <E extends AnyEntity>(
-    entity: E,
-  ) => DomainWriteEntry<Ct>;
+  readonly one: <E extends AnyEntity>(entity: E) => DomainWriteEntry<Ct>;
   readonly list: <E extends AnyEntity>(
     entity: E,
     records: (context: {
@@ -293,7 +289,9 @@ export type DomainListenEntry<Ct, E = never> = Branded<"domainEntry"> & {
     entities: Es,
     change: (
       item: StreamItemOf<Ct>,
-    ) => AnyInstruction<IdOfEntity<Es[number]>> | ReadonlyArray<AnyInstruction<IdOfEntity<Es[number]>>>,
+    ) =>
+      | AnyInstruction<IdOfEntity<Es[number]>>
+      | ReadonlyArray<AnyInstruction<IdOfEntity<Es[number]>>>,
   ) => DomainListenEntry<Ct, Es[number]>;
   readonly covers: (
     condition: (refs: {
@@ -327,7 +325,9 @@ export type Uncovered<X> = X extends {
  */
 export type UncoveredReads<Es> = { readonly [K in keyof Es]: Uncovered<Es[K]> }[keyof Es];
 
-type ContractOfEntry<X> = X extends { readonly "~read"?: () => readonly [string, unknown, infer Ct] }
+type ContractOfEntry<X> = X extends {
+  readonly "~read"?: () => readonly [string, unknown, infer Ct];
+}
   ? Ct
   : X extends { readonly "~write"?: () => infer Ct }
     ? Ct
@@ -426,21 +426,7 @@ export type BoundOfEntry<X> = X extends {
           infer Pos,
           infer _H
         >
-        ? Bound<
-            "stream",
-            R,
-            I,
-            K,
-            string,
-            unknown,
-            Concurrency,
-            unknown,
-            unknown,
-            unknown,
-            "every",
-            Pos,
-            false
-          > & {
+        ? Bound<"stream", R, I, K, string, never, "reject", A, E, never, "every", Pos, false> & {
             readonly "~stream"?: () => readonly [A, E, "every", Pos, false];
           }
         : never
@@ -488,6 +474,7 @@ export type Domain<Id extends string, Es> = Branded<"domain"> & {
         readonly get: (
           snapshot: EntitySnapshot,
           input: Flat<Omit<InputOf<Ct>, P>>,
+          // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the Plan's read: undefined for an answer no lane holds
         ) => AnswerView<EntityRecordOfEntry<Es[K]>> | undefined;
       }
     : Record<never, never>;
@@ -527,6 +514,7 @@ type UnionToIntersection<U> = (U extends any ? (x: U) => void : never) extends (
  * `Domain.outcomes`.
  */
 export type OperationsEntry<Id extends string = string> =
+  // FLOW_STATE_ALLOW_UNKNOWN: a bound operation may require any service.
   | Bound<"write" | "read" | "stream", unknown, Values, Values, Id>
   | DomainBinding<Readonly<Record<string, Bound>>>
   | (Branded<"domain"> & { readonly entries: Readonly<Record<string, AnyDomainEntry>> });

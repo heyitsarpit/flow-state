@@ -1,16 +1,18 @@
-import { Option, Predicate, Record, Schema, SchemaAST, Struct } from "effect";
+import { Option, Predicate, Record, Result, Schema, SchemaAST, Struct } from "effect";
 import { codecsOf } from "./contract.ts";
 import type { Fields } from "./contract-types.ts";
 import type { Values } from "./core/compiled-slots.ts";
 import { type EntityMeta, FieldPatch, Instruction } from "./core/entity-meta.ts";
 import { entityReaderOf } from "./core/entity-snapshot.ts";
 import type { CheckReason } from "./core/checks.ts";
+import { FieldSchema, intakeWithCause } from "./core/intake.ts";
 import { door, entry } from "./entry.ts";
 import { slot } from "./handles.ts";
-import { flowError, invalid, raise } from "./error.ts";
+import { flowError, invalid, raise, refuseWithCause } from "./error.ts";
 import type {
   AnyEntity,
   Entity,
+  FieldRef,
   KeyTuple,
   OrderOps,
   OrderTermOf,
@@ -71,29 +73,63 @@ export const isInputRef = (value: unknown): value is { readonly input: string } 
 /**
  * The store's reading of an entity a door was given.
  */
-export const entityMetaOf = (value: AnyEntity) =>
-  internalsOf<EntityMeta>("entity", value);
+export const entityMetaOf = (value: AnyEntity) => internalsOf<EntityMeta>("entity", value);
 
-type EntityConfig = {
-  readonly id: string;
-  readonly fields: Fields;
-  readonly primaryKey: string | ReadonlyArray<string>;
-  readonly version?: string | undefined;
-};
+const EntityConfigSchema = Schema.Struct({
+  id: Schema.String,
+  fields: Schema.Record(Schema.String, FieldSchema),
+  primaryKey: Schema.Union([Schema.String, Schema.Array(Schema.String)]),
+  version: Schema.optionalKey(Schema.UndefinedOr(Schema.String)),
+});
+
+// FLOW_STATE_ALLOW_UNKNOWN: a value a builder was handed, read before it is trusted.
+type Held = unknown;
 
 const refuse = (id: string, field: string, reason: CheckReason) =>
   raise(flowError([invalid(["entity", id, field], reason, { name: id })]));
 
-const orderOps: OrderOps = {
-  asc: (field) => ({ field: field.field, direction: "asc" }) as never,
-  desc: (field) => ({ field: field.field, direction: "desc" }) as never,
-};
+// The owner of every order term: terms belong to no definition.
+const ORDER = Symbol.for("flow-state/OrderTerm");
 
-// FLOW_STATE_ALLOW_UNKNOWN: a field's patch, a value or a function of the record beneath.
-const fieldPatchOf = (value: unknown) =>
-  Predicate.isFunction(value)
+const termOf =
+  (direction: "asc" | "desc") =>
+  <N extends string, T>(field: FieldRef<N, T>) =>
+    made("orderTerm", ORDER, { field: field.field, direction }, direction);
+
+const orderOps: OrderOps = { asc: termOf("asc"), desc: termOf("desc") };
+
+// A field patch's function, of the record beneath and the write's input.
+const isComputed = (value: Held): value is (beneath: Values, input: Held) => Held =>
+  Predicate.isFunction(value);
+
+const fieldPatchOf = (value: Held) =>
+  isComputed(value)
     ? FieldPatch.Compute({ compute: (beneath, input) => value(beneath, input) })
     : FieldPatch.Value({ value });
+
+// The primary key names fields; the version, when named, is a field outside the key that takes no
+// string, since only such a field compares by order.
+const checkKeys = (
+  id: string,
+  fields: Fields,
+  primaryKey: ReadonlyArray<string>,
+  version: Option.Option<string>,
+) => {
+  const names = Object.keys(fields);
+
+  if (primaryKey.length === 0) refuse(id, "primaryKey", "MissingField");
+
+  if (primaryKey.some((field) => !names.includes(field))) refuse(id, "primaryKey", "UnknownField");
+
+  Option.map(version, (field) => {
+    if (!names.includes(field)) refuse(id, "version", "UnknownField");
+
+    const schema = fields[field];
+
+    if (primaryKey.includes(field) || (schema !== undefined && Schema.is(schema)("")))
+      refuse(id, "version", "InvalidVersionField");
+  });
+};
 
 /**
  * Declares an entity: a server record type with its fields, its primary key and, optionally, the
@@ -136,10 +172,16 @@ export const entity = door<
     // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: an entity without a version is compared by position
     readonly version?: V;
   }) => Entity<Id, F, KeyTuple<PK>, V>
->("entity", (config: EntityConfig) => {
+>("entity", (raw: Held) => {
+  const parsed = intakeWithCause(EntityConfigSchema, raw, [], "entity");
+
+  if (Result.isFailure(parsed))
+    return refuseWithCause(parsed.failure.findings, parsed.failure.thrown);
+
+  const config = parsed.success.value;
   const { id, fields } = config;
 
-  if (!Predicate.isString(id) || id === "") refuse(String(id), "id", "MissingField");
+  if (id === "") refuse(id, "id", "MissingField");
 
   const names = Object.keys(fields);
 
@@ -147,23 +189,9 @@ export const entity = door<
     ? [config.primaryKey]
     : config.primaryKey;
 
-  if (primaryKey.length === 0) refuse(id, "primaryKey", "MissingField");
-
-  for (const field of primaryKey)
-    if (!names.includes(field)) refuse(id, "primaryKey", "UnknownField");
-
   const version = Option.fromUndefinedOr(config.version);
 
-  if (Option.isSome(version)) {
-    if (!names.includes(version.value)) refuse(id, "version", "UnknownField");
-
-    if (primaryKey.includes(version.value)) refuse(id, "version", "InvalidVersionField");
-
-    const schema = fields[version.value];
-
-    // A string version is refused: only a field that takes no string compares by order.
-    if (schema !== undefined && Schema.is(schema)("")) refuse(id, "version", "InvalidVersionField");
-  }
+  checkKeys(id, fields, primaryKey, version);
 
   const codecs = codecsOf(fields, primaryKey);
   const valueFields = names.filter((n) => !primaryKey.includes(n));
@@ -236,12 +264,14 @@ export const entity = door<
         ),
       });
     }),
-    delete: entry(`${id}.delete`, (key: Values, options?: { readonly version?: unknown }) =>
-      Instruction.Delete({
-        entity: id,
-        key: keyOf(key),
-        version: Option.fromUndefinedOr(options?.version),
-      }),
+    delete: entry(
+      `${id}.delete`,
+      (key: Values, ...options: ReadonlyArray<{ readonly version: Held }>) =>
+        Instruction.Delete({
+          entity: id,
+          key: keyOf(key),
+          version: Option.map(Option.fromUndefinedOr(options[0]), (o) => o.version),
+        }),
     ),
     delta: entry(`${id}.delta`, (key: Values, patch: Values) =>
       Instruction.Delta({ entity: id, key: keyOf(key), fields: patch }),
@@ -249,11 +279,10 @@ export const entity = door<
     row: entry(`${id}.row`, (record: Values) => Instruction.Row({ entity: id, record })),
     get: entry(
       `${id}.get`,
-      // FLOW_STATE_ALLOW_UNKNOWN: a snapshot handed to a public reader.
-      (snapshot: unknown, key: Values, pick?: ReadonlyArray<string>) =>
+      (snapshot: Held, key: Values, ...pick: ReadonlyArray<ReadonlyArray<string>>) =>
         Option.match(entityReaderOf(snapshot), {
           onNone: () => undefined,
-          onSome: (reader) => reader.record(id, keyOf(key), Option.fromUndefinedOr(pick)),
+          onSome: (reader) => reader.record(id, keyOf(key), Option.fromUndefinedOr(pick[0])),
         }),
     ),
   };

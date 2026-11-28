@@ -44,7 +44,6 @@ type StreamCard = {
   readonly internals: BoundInternals;
 };
 
-
 // The core's reading of one finished entry.
 const coreEntryOf = (domain: string, name: string, draft: Draft) => {
   const contract = draft.contract.id;
@@ -313,4 +312,3 @@ export const domainEntriesOf = (value: Held) =>
 // What a domain or a domain binding keeps in its card: its entries bound, a bare domain's with no
 // endings mapped.
 type BoundEntriesCard = { readonly entries: Readonly<Record<string, Container>> };
-

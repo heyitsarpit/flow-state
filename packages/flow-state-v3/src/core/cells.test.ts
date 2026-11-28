@@ -82,6 +82,12 @@ const allOf = (move: string) => Object.fromEntries(states.map((s) => [s, move]))
 // Each row is written from WriteLanes `algorithm` `cell` (the Spec's input on the left, in
 // today's cue and move names), for the cells that exist under reject and the cancel policy.
 // A Kept row's decline and its let-go on cancel come before the table (WriteLanes R6, R14).
+// A WaitRecord head is a never-sent head as Unsent is, except that its turn's end sends nothing.
+const waitRecordOf = (row: {
+  readonly cue: string;
+  readonly expected: Readonly<Record<string, string>>;
+}) => (row.cue === "turn-ended" ? "Stay" : (row.expected["Unsent"] ?? "Stay"));
+
 const rows: ReadonlyArray<{
   readonly cue: string;
   readonly of: Cue;
@@ -296,16 +302,9 @@ const rows: ReadonlyArray<{
     expected: { ...allOf("Stay"), WaitRecord: "Flush acknowledge", Resending: "Flush capture" },
   },
 ].map((row) =>
-  // A WaitRecord head is a never-sent head as Unsent is, except that its turn's end sends nothing.
   row.cue === "record-free"
     ? row
-    : {
-        ...row,
-        expected: {
-          ...row.expected,
-          WaitRecord: row.cue === "turn-ended" ? "Stay" : (row.expected["Unsent"] ?? "Stay"),
-        },
-      },
+    : { ...row, expected: { ...row.expected, WaitRecord: waitRecordOf(row) } },
 );
 
 describe("the write lane's table (WriteLanes algorithm cell)", () => {

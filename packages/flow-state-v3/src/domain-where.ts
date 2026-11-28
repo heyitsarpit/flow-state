@@ -35,8 +35,7 @@ const operandOf = (value: Held) => {
 const termsOf = (terms: ReadonlyArray<Held>) =>
   terms.flatMap((t) => Option.toArray(conditionOf(t)));
 
-type UsesOf<T extends ReadonlyArray<WhereExpr>> =
-  T[number] extends WhereExpr<infer U> ? U : never;
+type UsesOf<T extends ReadonlyArray<WhereExpr>> = T[number] extends WhereExpr<infer U> ? U : never;
 
 /**
  * All of the conditions hold.
