@@ -113,16 +113,11 @@ export const createLocalBridge = <D extends AnyDefinition>(
 
   const placeholderActor: ActorId = { machine: compiled.id, name: "" };
 
-  // A send once the boot queue drained or dropped: to the live actor, else the disposed Runtime's
-  // answer, else held until this handle's own attach.
   const sendNow = (checked: { readonly tag: string; readonly payload: Values }) =>
     Option.match(liveAttached(), {
       onNone: () => {
-        const verdict = driver.verdict(Input.Props({ actor: placeholderActor, patch: {} }));
-
-        if (Verdict.$is("Reject")(verdict) && verdict.code === "RuntimeDisposed")
-          driver.send(placeholderActor, checked.tag, checked.payload);
-        else pendingSends.push(checked);
+        if (isEntryOpen(entry)) pendingSends.push(checked);
+        else driver.send(placeholderActor, checked.tag, checked.payload);
       },
       onSome: ({ actor }) => {
         driver.send(actor, checked.tag, checked.payload);
@@ -141,10 +136,9 @@ export const createLocalBridge = <D extends AnyDefinition>(
         });
 
       attachment.reserve();
-      entry.internals.bootQueue.offer(BootWord.Send({ owner: handle, run: queued }), {
-        Drained: () => sendNow(checked),
-        Dropped: () => sendNow(checked),
-      });
+      entry.internals.bootQueue.offer(BootWord.Send({ owner: handle, run: queued }), () =>
+        sendNow(checked),
+      );
     },
     setProps: (patch: PropsPatchOf<D>) => {
       const checked = checkedProps(compiled, patch, `setProps of ${compiled.id}`);
@@ -238,7 +232,7 @@ export const createLocalBridge = <D extends AnyDefinition>(
   const attachment = bridgeAttach(
     entry,
     handle,
-    "all",
+    (queue, owner) => queue.withdrawAll(owner),
     () => runAttach(),
     () =>
       Option.match(liveAttached(), {

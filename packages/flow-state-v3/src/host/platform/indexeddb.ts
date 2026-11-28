@@ -209,10 +209,11 @@ const transact = <A>(
       answer(Effect.fail(Option.getOrElse(failed, () => refusedBy(tx.error)))),
     );
 
-    // Refused by what was thrown, then aborted, so nothing made so far lands.
+    // Aborted, so nothing made so far lands, then refused by what was thrown.
     const abandon = (error: StorageFailure) => {
-      answer(Effect.fail(error));
+      failed = Option.some(error);
       Result.try({ try: () => tx.abort(), catch: refusedBy });
+      answer(Effect.fail(error));
     };
 
     const making = (body: () => void) => () => {

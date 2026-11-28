@@ -44,6 +44,17 @@ import {
 
 type EmptyOptions = Record<string, never>;
 
+// An attach the boot queue's drain refused, thrown in the next render so the component's
+// ErrorBoundary receives it, as an attach after ready raises from its effect.
+// FLOW_STATE_ALLOW_UNKNOWN: whatever the attach threw.
+const useRaiseInRender = () => {
+  const [refused, setRefused] = useState(Option.none<ReadyFailure>());
+
+  if (Option.isSome(refused)) throwReadyFailure(refused.value);
+
+  return useCallback((thrown: unknown) => setRefused(Option.some({ thrown })), []);
+};
+
 /**
  * Props of {@link FlowProvider}: either a managed {@link RuntimeSetup} or an externally constructed
  * {@link Runtime}, never both and never neither.
@@ -206,15 +217,13 @@ export function useActorByRef<D extends AnyDefinition>(
     [entry, ensureMode, ref?.machine, target?.name],
   );
 
-  const [refused, setRefused] = useState(Option.none<ReadyFailure>());
-
-  if (Option.isSome(refused)) throwReadyFailure(refused.value);
+  const raise = useRaiseInRender();
 
   useEffect(() => {
     if (ensured === null) return undefined;
 
-    return ensured.attach((thrown) => setRefused(Option.some({ thrown })));
-  }, [ensured]);
+    return ensured.attach(raise);
+  }, [ensured, raise]);
 
   const subscribeLookup = useCallback(
     (listener: () => void) => (lookup === null ? () => undefined : lookup.subscribe(listener)),
@@ -268,11 +277,9 @@ export function useActor<D extends AnyDefinition>(
     [entry, machine, key],
   );
 
-  const [refused, setRefused] = useState(Option.none<ReadyFailure>());
+  const raise = useRaiseInRender();
 
-  if (Option.isSome(refused)) throwReadyFailure(refused.value);
-
-  useEffect(() => bridge.attach((thrown) => setRefused(Option.some({ thrown }))), [bridge]);
+  useEffect(() => bridge.attach(raise), [bridge, raise]);
 
   return bridge.handle;
 }

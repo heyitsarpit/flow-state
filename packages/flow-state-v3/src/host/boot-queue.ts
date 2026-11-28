@@ -2,12 +2,12 @@ import { Data, MutableRef, Result } from "effect";
 
 /**
  * Whose words a queued word is: a React handle, or a Story's actor on its tab. An attach the drain
- * refuses drops every later word of its handle.
+ * refuses drops every later word of its owner.
  */
 export type WordOwner = WeakKey | string;
 
 /**
- * One word made before ready (Host S17): an attach, which the drain may refuse, or a send.
+ * One word made before ready: an attach, which the drain may refuse, or a send.
  */
 export type BootWord = Data.TaggedEnum<{
   Attach: {
@@ -33,12 +33,22 @@ type Phase = Data.TaggedEnum<{
 const Phase = Data.taggedEnum<Phase>();
 
 /**
- * A Runtime's one boot queue (Host R18, S17): every word made before ready, by every handle and a
- * booting tab's Story, in the order made. Ready's success drains it once, in one synchronous pass;
- * a failed ready, a disposal before ready, or the page's death drops it whole.
+ * A Runtime's one boot queue: every word made before ready, by every handle and a booting tab's
+ * Story, in the order made. Ready's success drains it once, in one synchronous pass; a failed
+ * ready, a disposal before ready, or the page's death drops it whole.
  */
 export const makeBootQueue = () => {
   const phase = MutableRef.make<Phase>(Phase.Gathering({ words: [] }));
+
+  const gathered = (use: (words: Array<BootWord>) => void) =>
+    Phase.$match(MutableRef.get(phase), {
+      Gathering: ({ words }) => use(words),
+      Drained: () => undefined,
+      Dropped: () => undefined,
+    });
+
+  const keepOnly = (keep: (word: BootWord) => boolean) =>
+    gathered((words) => void words.splice(0, words.length, ...words.filter(keep)));
 
   return {
     /**
@@ -46,73 +56,66 @@ export const makeBootQueue = () => {
      */
     gathering: () => Phase.$is("Gathering")(MutableRef.get(phase)),
     /**
-     * Appends `word` while the queue gathers; once drained or dropped, the word is the caller's to
-     * run as any word of that life.
+     * Queues `word` while the queue gathers, an attach ahead of its owner's queued sends, so they
+     * never precede it; once drained or dropped, `otherwise` runs it as any word of that life.
      */
-    offer: (
-      word: BootWord,
-      otherwise: { readonly Drained: () => void; readonly Dropped: () => void },
-    ) =>
+    offer: (word: BootWord, otherwise: () => void) =>
       Phase.$match(MutableRef.get(phase), {
-        Gathering: ({ words }) => void words.push(word),
-        Drained: otherwise.Drained,
-        Dropped: otherwise.Dropped,
+        Gathering: ({ words }) => {
+          const first = BootWord.$is("Attach")(word)
+            ? words.findIndex((w) => w.owner === word.owner)
+            : -1;
+
+          if (first < 0) words.push(word);
+          else words.splice(first, 0, word);
+        },
+        Drained: otherwise,
+        Dropped: otherwise,
       }),
     /**
-     * An owner's unmount before the drain: its attach alone leaves (a shared handle's sends stay),
-     * or every word of it (a local handle, whose actor never existed).
+     * A shared handle's unmount before the drain: its attach leaves, its sends stay.
      */
-    withdraw: (owner: WordOwner, which: "attach" | "all") => {
-      const current = MutableRef.get(phase);
-
-      if (!Phase.$is("Gathering")(current)) return;
-
-      const { words } = current;
-
-      const kept = words.filter(
-        (w) => w.owner !== owner || (which === "attach" && BootWord.$is("Send")(w)),
-      );
-
-      words.splice(0, words.length, ...kept);
-    },
+    withdrawAttach: (owner: WordOwner) =>
+      keepOnly((w) => w.owner !== owner || BootWord.$is("Send")(w)),
+    /**
+     * A local handle's unmount before the drain: every word of it leaves, since its actor never
+     * existed.
+     */
+    withdrawAll: (owner: WordOwner) => keepOnly((w) => w.owner !== owner),
     /**
      * Offers every queued word in order, words made meanwhile included; an attach refused raises
-     * to its owner and drops that owner's later words. Then drained.
+     * to its owner and drops that owner's later words. A drop meanwhile stops it. Then drained.
      */
-    drain: () => {
-      const current = MutableRef.get(phase);
+    drain: () =>
+      gathered((words) => {
+        const refused = new Set<WordOwner>();
 
-      if (!Phase.$is("Gathering")(current)) return;
+        for (
+          let word = words.shift();
+          word !== undefined && Phase.$is("Gathering")(MutableRef.get(phase));
+          word = words.shift()
+        ) {
+          if (refused.has(word.owner)) continue;
 
-      const { words } = current;
-      const refused = new Set<WordOwner>();
+          BootWord.$match(word, {
+            Attach: ({ owner, run, refused: raise }) => {
+              const ran = Result.try({ try: run, catch: (thrown) => thrown });
 
-      for (let n = 0; n < words.length; n++) {
-        const word = words[n];
+              if (Result.isFailure(ran)) {
+                refused.add(owner);
+                raise(ran.failure);
+              }
+            },
+            Send: ({ run }) => run(),
+          });
+        }
 
-        if (word === undefined || refused.has(word.owner)) continue;
-
-        BootWord.$match(word, {
-          Attach: ({ owner, run, refused: raise }) => {
-            const ran = Result.try({ try: run, catch: (thrown) => thrown });
-
-            if (Result.isFailure(ran)) {
-              refused.add(owner);
-              raise(ran.failure);
-            }
-          },
-          Send: ({ run }) => run(),
-        });
-      }
-
-      MutableRef.set(phase, Phase.Drained());
-    },
+        if (Phase.$is("Gathering")(MutableRef.get(phase))) MutableRef.set(phase, Phase.Drained());
+      }),
     /**
      * Drops a queue still gathering: nothing in it runs. A drained queue stays drained.
      */
-    drop: () => {
-      if (Phase.$is("Gathering")(MutableRef.get(phase))) MutableRef.set(phase, Phase.Dropped());
-    },
+    drop: () => gathered(() => MutableRef.set(phase, Phase.Dropped())),
   };
 };
 

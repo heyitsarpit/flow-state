@@ -1,11 +1,11 @@
-import { Option, Predicate } from "effect";
+import { Data, MutableRef, Option, Predicate } from "effect";
 import { admitted } from "../core/intake.ts";
 import type { Compiled, Values } from "../core/compiled.ts";
 import type { AnyDefinition } from "../definition.ts";
 import type { EventOf } from "../derive.ts";
 import type { EmitHandlersOf } from "../emit-types.ts";
 import { flowError, raise } from "../error.ts";
-import { BootWord, type WordOwner } from "./boot-queue.ts";
+import { type BootQueue, BootWord, type WordOwner } from "./boot-queue.ts";
 import { isEntryOpen, type ProviderEntry } from "./owners/react-pool.ts";
 
 export const bridgeOwners = new WeakMap<WeakKey, ProviderEntry>();
@@ -85,25 +85,27 @@ export const flushEmits = <D extends AnyDefinition>(
     if (!record.cancelled) record.stop = Option.some(attach(record.handlers));
 };
 
+type Attachment = Data.TaggedEnum<{ Unqueued: {}; Queued: {}; Attached: {} }>;
+
+const Attachment = Data.taggedEnum<Attachment>();
+
 /**
- * A React actor bridge's attach. Before ready it takes its place in the Runtime's boot queue at
- * the handle's first word, its mount or a send made before it, so its own sends never precede it;
- * an attach the drain refuses goes to the component. Once drained, a mount attaches at once while
- * the Runtime is open. Unmounting releases an attached handle, or withdraws a queued attach
- * (`which` says whether the handle's queued sends go too).
+ * A React actor bridge's attach. Before ready it takes its place in the Runtime's boot queue, ahead
+ * of the handle's own queued sends; an attach the drain refuses goes to the component. Once
+ * drained, a mount attaches at once while the Runtime is open. Unmounting releases an attached
+ * handle, or withdraws a queued attach with `withdraw`.
  */
 export const bridgeAttach = (
   entry: ProviderEntry,
   owner: WordOwner,
-  which: "attach" | "all",
+  withdraw: (queue: BootQueue, owner: WordOwner) => void,
   runAttach: () => void,
   onDetach: () => void,
 ) => {
   const { bootQueue } = entry.internals;
+  const attachment = MutableRef.make<Attachment>(Attachment.Unqueued());
 
-  const life = {
-    queued: false,
-    attached: false,
+  const component = {
     // FLOW_STATE_ALLOW_UNKNOWN: whatever the attach threw at the drain, raised to the component.
     raise: Option.none<(thrown: unknown) => void>(),
     // FLOW_STATE_ALLOW_UNKNOWN: a refusal heard before the component's mount took its raise.
@@ -111,46 +113,53 @@ export const bridgeAttach = (
   };
 
   const attachNow = () => {
-    if (life.attached) return;
+    if (Attachment.$is("Attached")(MutableRef.get(attachment))) return;
 
     runAttach();
-    life.attached = true;
+    MutableRef.set(attachment, Attachment.Attached());
   };
 
   // FLOW_STATE_ALLOW_UNKNOWN: whatever the attach threw at the drain.
   const refused = (thrown: unknown) => {
-    life.refusal = Option.some(thrown);
-    Option.map(life.raise, (raise) => raise(thrown));
+    MutableRef.set(attachment, Attachment.Unqueued());
+    component.refusal = Option.some(thrown);
+    Option.match(component.raise, { onNone: () => undefined, onSome: (raise) => raise(thrown) });
   };
 
-  const reserve = () => {
-    if (life.queued || !bootQueue.gathering()) return;
-
-    life.queued = true;
-    bootQueue.offer(BootWord.Attach({ owner, run: attachNow, refused }), {
-      Drained: () => undefined,
-      Dropped: () => undefined,
+  const queue = () =>
+    Attachment.$match(MutableRef.get(attachment), {
+      Unqueued: () => {
+        bootQueue.offer(BootWord.Attach({ owner, run: attachNow, refused }), () => undefined);
+        MutableRef.set(attachment, Attachment.Queued());
+      },
+      Queued: () => undefined,
+      Attached: () => undefined,
     });
-  };
 
   return {
-    reserve,
+    /**
+     * The handle's place in the boot queue, taken by a send made before its mount.
+     */
+    reserve: () => {
+      if (bootQueue.gathering()) queue();
+    },
+    attached: () => Attachment.$is("Attached")(MutableRef.get(attachment)),
     // FLOW_STATE_ALLOW_UNKNOWN: whatever the attach threw at the drain, raised to the component.
     mount: (raise: (thrown: unknown) => void) => {
-      life.raise = Option.some(raise);
-      Option.map(life.refusal, raise);
+      component.raise = Option.some(raise);
+      Option.match(component.refusal, { onNone: () => undefined, onSome: raise });
 
-      if (bootQueue.gathering()) reserve();
+      if (bootQueue.gathering()) queue();
       else if (isEntryOpen(entry)) attachNow();
 
       return () => {
-        life.raise = Option.none();
-
-        if (life.attached) {
-          life.attached = false;
-          onDetach();
-        } else if (life.queued) bootQueue.withdraw(owner, which);
-        life.queued = false;
+        component.raise = Option.none();
+        Attachment.$match(MutableRef.get(attachment), {
+          Unqueued: () => undefined,
+          Queued: () => withdraw(bootQueue, owner),
+          Attached: onDetach,
+        });
+        MutableRef.set(attachment, Attachment.Unqueued());
       };
     },
   };

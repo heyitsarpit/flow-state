@@ -13,7 +13,7 @@ import type { EmitHandlersOf } from "../emit-types.ts";
 import { FlowError, flowError, flowErrorOf, raise } from "../error.ts";
 import { type Actor, isHandle, linkOf } from "./actor-handle.ts";
 import { BootWord } from "./boot-queue.ts";
-import type { ProviderEntry, ReadyFailure } from "./owners/react-pool.ts";
+import { isEntryOpen, type ProviderEntry, type ReadyFailure } from "./owners/react-pool.ts";
 import {
   bridgeAttach,
   bridgeOwners,
@@ -145,7 +145,6 @@ export const createSharedBridge = <D extends AnyDefinition>(
     return fallbackCache.snap;
   };
 
-  const state = { attached: false };
   const pendingSends: Array<{ readonly tag: string; readonly payload: Values }> = [];
   const pendingEmits: Array<QueuedEmit<D>> = [];
   const listeners = new Set<() => void>();
@@ -161,8 +160,6 @@ export const createSharedBridge = <D extends AnyDefinition>(
       liveUnsub = Option.some(driver.publication.subscribe(actor, notifyAll));
   };
 
-  // Where a send goes: the actor this handle's attach ensured, else the ref's own identity, as a
-  // send of an unmounted handle goes through the send table.
   const target = { actor };
 
   const handle: Actor<D> = {
@@ -172,12 +169,9 @@ export const createSharedBridge = <D extends AnyDefinition>(
       const run = () => driver.send(target.actor, checked.tag, checked.payload);
 
       attachment.reserve();
-      entry.internals.bootQueue.offer(BootWord.Send({ owner: handle, run }), {
-        Drained: () => {
-          if (state.attached) driver.send(actor, checked.tag, checked.payload);
-          else pendingSends.push(checked);
-        },
-        Dropped: run,
+      entry.internals.bootQueue.offer(BootWord.Send({ owner: handle, run }), () => {
+        if (attachment.attached() || !isEntryOpen(entry)) run();
+        else pendingSends.push(checked);
       });
     },
     getSnapshot: () => {
@@ -239,7 +233,6 @@ export const createSharedBridge = <D extends AnyDefinition>(
     const live = ensuredActor === actor ? preLive : handles.shared(ref.machine, ensuredActor);
     staged.commit();
     liveHandle = Option.some(live);
-    state.attached = true;
     ensurePublicationSub();
     flushEmits(pendingEmits, (handlers) => live.onEmit(handlers));
 
@@ -250,10 +243,9 @@ export const createSharedBridge = <D extends AnyDefinition>(
   const attachment = bridgeAttach(
     entry,
     handle,
-    "attach",
+    (queue, owner) => queue.withdrawAttach(owner),
     () => runAttach(),
     () => {
-      state.attached = false;
       driver.input(Input.Release({ actor, use: "component" }));
     },
   );

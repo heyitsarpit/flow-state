@@ -2,7 +2,7 @@ import { Cause, Deferred, Effect, Exit, Fiber, Layer, Option } from "effect";
 import * as React from "react";
 import { act } from "react";
 import { describe, expect, it } from "vite-plus/test";
-import { guestSession, workspace } from "../../fixtures/session/app.ts";
+import { coreTeam, guestSession, workspace } from "../../fixtures/session/app.ts";
 import { Team, TeamMachine } from "../../fixtures/session/machines/team.ts";
 import { IdentityFake } from "../../fixtures/session/server/layer.ts";
 import { SettingsPage, SettingsShell } from "../../fixtures/session/settings-view.tsx";
@@ -147,6 +147,52 @@ describe("words made before ready keep their order across handles (Host R18, I30
     } finally {
       await view.unmount();
       await Effect.runPromise(runtime.dispose());
+    }
+  });
+});
+
+// Names the team once, from a layout effect, which runs before the handle's own attach effect;
+// StrictMode's second mount sends nothing more.
+function NamedOnMount({ name }: { readonly name: string }) {
+  const team = useActorByRef(coreTeam, {});
+  const sent = React.useRef(false);
+
+  React.useLayoutEffect(() => {
+    if (sent.current) return;
+    sent.current = true;
+    team.send(Team.E.Rename({ name }));
+  }, [team, name]);
+
+  return null;
+}
+
+describe("a handle's attach comes before its own queued sends (Host R18; React O2)", () => {
+  it("Host R18, React O2 (Story of the wrong ending): under StrictMode's remount, a rename sent from a layout effect before the load answers still names the team", async () => {
+    const gate = Deferred.makeUnsafe<void>();
+
+    const view = await renderInDom(
+      React.createElement(
+        React.StrictMode,
+        null,
+        React.createElement(
+          FlowProvider,
+          { setup: setupOver("boot-strict", durable(), gate) },
+          React.createElement(NamedOnMount, { name: "Platform" }),
+          React.createElement(SettingsShell, { closable: false }),
+        ),
+      ),
+    );
+
+    try {
+      await act(async () => {
+        Deferred.doneUnsafe(gate, Exit.void);
+        await pauseMs(30);
+      });
+
+      // Wrong ending: the remount's attach queued behind the kept rename, which finds no team.
+      expect(teamName(view.container)).toBe("Platform");
+    } finally {
+      await view.unmount();
     }
   });
 });

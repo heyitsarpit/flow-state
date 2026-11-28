@@ -80,6 +80,7 @@ import {
   actorIdOf,
   type ActorRef,
   buildRuntime,
+  internalsOf,
   type RuntimeConfig,
   shareSnapshotBacking,
   type Snapshot,
@@ -1800,24 +1801,24 @@ export const startRun = <Names extends string>(
     });
   };
 
-  // What a booting open's drain refused: the next step's script fault.
-  // FLOW_STATE_ALLOW_UNKNOWN: whatever the queued attach threw.
+  // FLOW_STATE_ALLOW_UNKNOWN: whatever a booting open's queued attach threw.
   const drainRefusals: Array<unknown> = [];
 
-  // A word on an open still booting waits in its boot queue with the page's other pre-attach
-  // words (Host R18), owned by its actor; otherwise it runs now.
-  const pageWord = (on: Opened, kind: "attach" | "send", owner: string, run: () => void) =>
-    on.built.bootQueue.offer(
-      kind === "attach"
-        ? BootWord.Attach({ owner, run, refused: (thrown) => void drainRefusals.push(thrown) })
-        : BootWord.Send({ owner, run }),
-      { Drained: run, Dropped: run },
+  const queueOf = (on: Opened) => internalsOf(on.built.runtime).bootQueue;
+
+  const pageAttach = (on: Opened, owner: string, run: () => void) =>
+    queueOf(on).offer(
+      BootWord.Attach({ owner, run, refused: (thrown) => void drainRefusals.push(thrown) }),
+      run,
     );
+
+  const pageSend = (on: Opened, owner: string, run: () => void) =>
+    queueOf(on).offer(BootWord.Send({ owner, run }), run);
 
   // An ensure passes the Runtime's admission, as the public ensureActor does, with the ref's
   // context overrides; an ensure again after a reload passes it with the ones it was first given.
   const attach = (on: Opened, actor: ActorId, context: Wiring) =>
-    pageWord(on, "attach", actorKey(actor), () =>
+    pageAttach(on, actorKey(actor), () =>
       on.built.driver.input(
         Input.Ensure({
           actor,
@@ -1844,7 +1845,7 @@ export const startRun = <Names extends string>(
     const made = machineNamed(machine);
     const actor = { machine, name: `${LOCAL_PREFIX}${String(counted(page.tab.name))}` };
 
-    pageWord(page.opened, "attach", actorKey(actor), () =>
+    pageAttach(page.opened, actorKey(actor), () =>
       page.opened.built.admission.createLocal(made, { input, props }, "story"),
     );
 
@@ -1894,7 +1895,7 @@ export const startRun = <Names extends string>(
     const open = tabOf(page);
     const openKey = `${open.name}:${open.open}`;
     store.dying(open);
-    page.opened.built.bootQueue.drop();
+    queueOf(page.opened).drop();
 
     if (page.life !== "Frozen" && death.hide) {
       dyingTabs.add(openKey);
@@ -1950,10 +1951,12 @@ export const startRun = <Names extends string>(
 
   // A step ends with every live open idle and no handler fault.
   const settled = (n: number) => {
-    const [refusal] = drainRefusals.splice(0);
+    const refusals = drainRefusals.splice(0);
 
-    if (refusal !== undefined)
-      scriptFault(`step ${n}: a queued word was refused: ${Formatter.format(refusal)}`);
+    if (refusals.length > 0)
+      scriptFault(
+        `step ${n}: queued words were refused: ${refusals.map((r) => Formatter.format(r)).join("; ")}`,
+      );
 
     for (const page of livePages())
       if (page.life !== "Frozen" && !page.opened.idle())
@@ -2289,10 +2292,10 @@ export const startRun = <Names extends string>(
         own(actor);
 
         if (!Predicate.hasProperty(event, "_tag") || !Predicate.isString(event._tag))
-          return pageWord(tab, "send", actorKey(actor), () => tab.built.driver.send(actor, "", {}));
+          return pageSend(tab, actorKey(actor), () => tab.built.driver.send(actor, "", {}));
 
         const { _tag, ...payload } = event;
-        pageWord(tab, "send", actorKey(actor), () => tab.built.driver.send(actor, _tag, payload));
+        pageSend(tab, actorKey(actor), () => tab.built.driver.send(actor, _tag, payload));
       },
       dispose: ({ actor, how }) => {
         live(page, "dispose");

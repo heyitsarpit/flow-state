@@ -423,6 +423,7 @@ export const buildRuntime = <R = never, A extends App = App>(
           });
 
           if (Result.isFailure(started)) {
+            bootQueue.drop();
             yield* Deferred.fail(booted, started.failure);
 
             return yield* Effect.fail(started.failure);
@@ -430,7 +431,6 @@ export const buildRuntime = <R = never, A extends App = App>(
 
           driver.listen();
 
-          // A boot that did not drain the queue failed: its words never run.
           return yield* Effect.uninterruptible(boot()).pipe(
             Effect.ensuring(Effect.sync(bootQueue.drop)),
             Effect.exit,
@@ -526,7 +526,7 @@ export const buildRuntime = <R = never, A extends App = App>(
     admission,
   });
 
-  return { runtime, driver, admission, bootQueue };
+  return { runtime, driver, admission };
 };
 
 /**
