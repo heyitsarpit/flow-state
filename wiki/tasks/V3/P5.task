@@ -614,6 +614,20 @@ tasks
         comment     2026-11-28T06:28:13Z
             [decided: agent builder 2026-11-28] Domain.outcomes takes Flow.ignore for success or value; failure maps
             stay exhaustive, fixtures fixed. Why: the store takes the value without an event. Reverse: require an event.
+        comment     2026-11-28T07:23:19Z
+            [decided: agent orchestrator 2026-11-28] Fixture layout: a per-app `domain/` folder holds the domain
+            declarations, but each app keeps one machine per concept, so kanban's domain `Board`/`moveCard` must replace
+            `machines/board.ts` and `operations/writes.ts` (extend-first, @convention.fixtures); same check for chat and
+            transfers. Why: duplicate machines drift, and the catalog extends existing apps. Reverse: keep
+            parallel machines.
+        comment     2026-11-28T07:23:20Z
+            [decided: agent orchestrator 2026-11-28] The `pending` exclusions in `vite.config.ts` and the package
+            tsconfig, and `FLOW_PENDING` (no test or script used it), are deleted (817f374b5). Why: dead config is a
+            second place for a fact. Reverse: restore the exclusions for the next requirements phase.
+        comment     2026-11-28T07:23:20Z
+            [decided: agent orchestrator 2026-11-28] `Domain.outcomes` accepts `Flow.ignore` for `success`/`value`;
+            failure maps stay exhaustive. Why: a small public API change the store needs no event for. Reverse: require
+            an event.
     T27
         title       Multi-tab
         status      draft
