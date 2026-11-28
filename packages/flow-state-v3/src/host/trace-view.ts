@@ -164,6 +164,7 @@ const stepKindCount = (evidence: Evidence) => {
     InvalidInput: () => "other" as const,
     RefetchDropped: () => "other" as const,
     InvalidUpdate: () => "other" as const,
+    InvalidKey: () => "other" as const,
     SendTargetAbsent: () => "other" as const,
     Paused: () => "other" as const,
     Resumed: () => "other" as const,

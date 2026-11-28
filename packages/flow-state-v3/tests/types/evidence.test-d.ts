@@ -243,6 +243,8 @@ describe("Diagnostics R2, R7: a diagnostic's details are the keys its code write
       | "StorageFailure"
       | "CleanupFailed"
       | "ReleaseOverdue"
+      | "UserClosure"
+      | "SelectedNoKey"
       | undefined
     >();
     expectTypeOf(diagnostic.details.slot).toEqualTypeOf<string | null | undefined>();

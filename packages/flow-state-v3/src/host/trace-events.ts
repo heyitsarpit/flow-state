@@ -281,6 +281,12 @@ export const buildEvidenceEvent = (
       actor: escaped(Option.getOrElse(store, () => actorKey(actor))),
       op: escaped(operation),
     }),
+    InvalidKey: ({ actor, store, operation }) => ({
+      ...base,
+      kind: "invalidKey" as const,
+      actor: escaped(Option.getOrElse(store, () => actorKey(actor))),
+      op: escaped(operation),
+    }),
     SendTargetAbsent: ({ actor, event, reason, sender }) => ({
       ...base,
       kind: "sendTargetAbsent" as const,

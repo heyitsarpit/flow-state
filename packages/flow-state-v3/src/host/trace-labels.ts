@@ -73,6 +73,7 @@ export const buildAliases = (events: ReadonlyArray<TraceEvent>, includeAll: bool
       InvalidInput: () => undefined,
       RefetchDropped: () => undefined,
       InvalidUpdate: () => undefined,
+      InvalidKey: () => undefined,
       SendTargetAbsent: () => undefined,
       Denied: () => undefined,
       Paused: () => undefined,

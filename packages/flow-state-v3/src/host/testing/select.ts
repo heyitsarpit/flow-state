@@ -307,6 +307,7 @@ const NAMES_EVENT = {
   InvalidInput: false,
   RefetchDropped: false,
   InvalidUpdate: false,
+  InvalidKey: false,
   SendTargetAbsent: true,
   Denied: true,
   Paused: false,

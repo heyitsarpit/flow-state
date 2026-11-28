@@ -1,6 +1,6 @@
 import { Data, Option } from "effect";
 import type { ReportCode } from "./catalog.ts";
-import type { Channel, IssueCode } from "./vocabulary.ts";
+import type { Channel, LiveIssueCode } from "./vocabulary.ts";
 import type { ActorId } from "./world.ts";
 import type { Values } from "./compiled.ts";
 import type { Input } from "./input.ts";
@@ -183,8 +183,15 @@ export type Evidence = Data.TaggedEnum<{
   InvalidInput: { actor: Who; operation: string };
   // A refetch whose life had neither slot nor active placement: nothing was asked.
   RefetchDropped: { actor: Who; operation: string };
-  // A success write or listener frame whose key or version has no valid form, or whose callback threw.
+  // A success write or listener frame whose value its read refuses or whose version has no valid
+  // form, or a writer that threw or gave no list.
   InvalidUpdate: {
+    actor: Who;
+    store: Option.Option<string>;
+    operation: string;
+  };
+  // A success write batch with a change whose key has no valid form: nothing applied.
+  InvalidKey: {
     actor: Who;
     store: Option.Option<string>;
     operation: string;
@@ -205,7 +212,7 @@ export type Evidence = Data.TaggedEnum<{
     attempt: Option.Option<string>;
   };
   Issue: {
-    code: IssueCode;
+    code: LiveIssueCode;
     ending: Option.Option<CleanupOf>;
     slot: Option.Option<string>;
   };

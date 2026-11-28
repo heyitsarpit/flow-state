@@ -18,11 +18,11 @@ import { shownMemory, shownOf, shownState } from "../core/shown.ts";
 import { create } from "../core/tree.ts";
 import { actorLifecycleOf, type Lifecycle, restingLifecycleOf } from "../core/life.ts";
 import { type AnyRow, idleWriteRow, isWriteRow } from "../core/rows.ts";
-import { readRowsOf } from "../core/read-rows.ts";
+import { entryRowAt, readRowsOf } from "../core/read-rows.ts";
 import { streamRowsOf } from "../core/stream-rows.ts";
 import type { Machines } from "../core/tx.ts";
 import type { DetailsOf } from "../core/catalog.ts";
-import type { IssueCode } from "../core/vocabulary.ts";
+import type { LiveIssueCode } from "../core/vocabulary.ts";
 import {
   type ActivationId,
   type ActorId,
@@ -91,7 +91,13 @@ const ISSUE_FINDING = {
     path,
     details,
   }),
-} as const satisfies Record<IssueCode, (path: Place, details: IssueDetails) => Finding>;
+  UserClosure: (path: Place, details: IssueDetails) => ({ code: "UserClosure", path, details }),
+  SelectedNoKey: (path: Place, details: IssueDetails) => ({
+    code: "SelectedNoKey",
+    path,
+    details,
+  }),
+} as const satisfies Record<LiveIssueCode, (path: Place, details: IssueDetails) => Finding>;
 
 // An open issue as the Diagnostic a snapshot shows: its identity and source in the path, the
 // refusal and the callback slot that failed in details.
@@ -315,6 +321,7 @@ export const entityReaderAt = (world: World, machines: Machines) => ({
     recordView(world, machines, entity, key, pick),
   answer: (domain: string, entry: string, input: Values) =>
     answerView(world, machines, domain, entry, input),
+  entry: (contract: string, keyText: string) => entryRowAt(world, machines, contract, keyText),
 });
 
 // A snapshot with its entity reader, off its face.

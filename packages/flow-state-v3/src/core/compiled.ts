@@ -338,6 +338,9 @@ export type Operation = Data.TaggedEnum<{
     call: Slot<Lookup>;
     // The one verb its mapping offers: `value` maps a placement's data, `success` a lookup's.
     verb: "subscribe" | "lookup";
+    // Whether its output Schema accepts a value a write gives it; none when it declares none.
+    // FLOW_STATE_ALLOW_UNKNOWN: a written value is checked here, before it is trusted.
+    accepts: Option.Option<Slot<(data: unknown) => boolean>>;
     // None when a domain read ignores its data.
     success: Option.Option<Mapping>;
     failure: ReadonlyMap<string, Option.Option<Mapping>>;

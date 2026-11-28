@@ -2,8 +2,9 @@ import { Option, Predicate } from "effect";
 import type { Values } from "./compiled-slots.ts";
 
 /**
- * How a snapshot reads entity records: a record's view by its entity id and key, a picked set of
- * fields, or none to read all; and a domain read's answer by its domain entry and input.
+ * How a snapshot reads the store it was taken at: an entity record's view by its entity id and
+ * key, a picked set of fields, or none to read all; a domain read's answer by its domain entry and
+ * input; and a resource's row by its key.
  */
 export type EntityReader = {
   readonly rev: number;
@@ -15,6 +16,9 @@ export type EntityReader = {
   ) => unknown;
   // FLOW_STATE_ALLOW_UNKNOWN: an answer's view has the type its domain read's face states.
   readonly answer: (domain: string, entry: string, input: Values) => unknown;
+  // A read contract's row by its key's text, none when the store has no entry for it.
+  // FLOW_STATE_ALLOW_UNKNOWN: a row has the type its resource's face states.
+  readonly entry: (contract: string, keyText: string) => Option.Option<unknown>;
 };
 
 // Each snapshot's reader, off the snapshot itself: a snapshot is compared and frozen as data.

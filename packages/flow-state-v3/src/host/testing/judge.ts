@@ -574,6 +574,7 @@ const handleRuntimeEvidence = (
     InvalidInput: ignore,
     RefetchDropped: ignore,
     InvalidUpdate: ignore,
+    InvalidKey: ignore,
     SendTargetAbsent: ignore,
     Denied: ignore,
     Paused: ignore,

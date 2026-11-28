@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { PayMachine } from "../../../fixtures/services/shop/machines/pay.ts";
-import { ThreadMachine } from "../../../fixtures/chat/machines/thread.ts";
+import { PayMachine } from "../../fixtures/services/shop/machines/pay.ts";
+import { ThreadMachine } from "../../fixtures/chat/machines/thread.ts";
 import {
   definition,
   Flow,
@@ -10,9 +10,9 @@ import {
   resource,
   trait,
   transaction,
-} from "../../../src/index.ts";
-import { loose } from "../../../src/test/loose.ts";
-import { started } from "../../refusals.ts";
+} from "../../src/index.ts";
+import { loose } from "../../src/test/loose.ts";
+import { started } from "../refusals.ts";
 
 // One must-flag and one must-not-flag case per check, from Operations R18 (DuplicatePlacement,
 // VerbMismatch, KeyRequired) and Types R16 (ReservedField for a copy's `key` and `item`). Each

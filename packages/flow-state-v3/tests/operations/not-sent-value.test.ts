@@ -1,10 +1,10 @@
 import { Effect, Predicate, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { runRules } from "../../../fixtures/rules.ts";
-import { GitLive } from "../../../fixtures/services/git/adapters/git.ts";
-import { Git } from "../../../fixtures/services/git/server/git.ts";
-import { GitFake } from "../../../fixtures/services/git/server/layer.ts";
-import { GitApi } from "../../../fixtures/services/git/services.ts";
+import { runRules } from "../../fixtures/rules.ts";
+import { GitLive } from "../../fixtures/services/git/adapters/git.ts";
+import { Git } from "../../fixtures/services/git/server/git.ts";
+import { GitFake } from "../../fixtures/services/git/server/layer.ts";
+import { GitApi } from "../../fixtures/services/git/services.ts";
 import {
   actorRef,
   app,
@@ -14,8 +14,8 @@ import {
   Outcome,
   runtimeSetup,
   transaction,
-} from "../../../src/index.ts";
-import { Story } from "../../../src/host/testing/index.ts";
+} from "../../src/index.ts";
+import { Story } from "../../src/host/testing/index.ts";
 
 // Operations R17 with the orchestrator's ruling on Q21: a `notSent:` mapper receives a
 // Flow.NotSent value tagged by `_tag`. A sync is refused while one is out; the client shows the tag.

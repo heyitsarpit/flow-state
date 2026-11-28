@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect";
-import { app, definition, Flow, machine, resource } from "../../../../../src/index.ts";
+import { app, definition, Flow, machine, resource } from "../../../../src/index.ts";
 
 // A balance read keyed by the account alone though its answer depends on the currency too, and a
 // rates read whose key names both fields: `flow check` warns on the first only.

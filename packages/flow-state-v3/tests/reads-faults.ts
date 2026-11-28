@@ -339,34 +339,34 @@ export const readsFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/entry-writes.ts",
-        find: "        onSome: (d) => updated(d.value),",
-        replace: "        onSome: () => Cue.Invalidate(),",
+        find: "      onSome: (d) => updated(d.value),",
+        replace: "      onSome: () => Cue.Invalidate(),",
       },
     ],
   },
   {
     name: "invalid-write-applied",
     tests: ["tests/session/shell-reads.test.ts"],
-    says: "a success write with no valid key goes unreported",
-    rule: "Plan Operations O3 (InvalidUpdate)",
+    says: "a success write with no valid key goes unreported, and the batch's valid targets apply",
+    rule: "Operations R18, I30 (InvalidKey)",
     edits: [
       {
         file: "src/core/entry-writes.ts",
-        find: "      if (!isReadWrites(writes) || writes.some((w) => Option.isNone(w.keyText)))",
-        replace: "      if (!isReadWrites(writes))",
+        find: "        return writes.some((w) => Option.isNone(w.keyText))",
+        replace: "        return writes.some(() => false)",
       },
     ],
   },
   {
     name: "batch-partly-applied",
-    tests: ["tests/session/shell-reads.test.ts"],
-    says: "a batch with an invalid target is reported but its valid targets apply",
-    rule: "Plan Operations O5 (any invalid target rejects the whole batch)",
+    tests: ["tests/operations/write-batch.test.ts"],
+    says: "a batch with a value its read refuses is reported but still applies",
+    rule: "Operations R18, I30 (InvalidUpdate)",
     edits: [
       {
         file: "src/core/entry-writes.ts",
-        find: "      else for (const { at, ws } of byEntry(writes, actor))",
-        replace: "      if (isReadWrites(writes)) for (const { at, ws } of byEntry(writes, actor))",
+        find: '            return refuse("InvalidUpdate");',
+        replace: '            refuse("InvalidUpdate");',
       },
     ],
   },

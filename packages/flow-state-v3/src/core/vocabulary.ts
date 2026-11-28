@@ -62,10 +62,26 @@ export const IssueCode = Schema.Literals([
 export type IssueCode = typeof IssueCode.Type;
 
 /**
+ * Every code a refusal or a live issue names: the saved ones, and a stream placement's, which is
+ * never saved since it is read again from its select: a select that threw (`UserClosure`) or named
+ * no key (`SelectedNoKey`).
+ */
+export const LiveIssueCode = Schema.Literals([
+  ...IssueCode.literals,
+  "UserClosure",
+  "SelectedNoKey",
+]);
+
+/**
+ * The decoded {@link LiveIssueCode}.
+ */
+export type LiveIssueCode = typeof LiveIssueCode.Type;
+
+/**
  * The codes of a live incarnation's open issues: a saved one's, or a context slot bound to a
  * provider of a lazy machine not adopted, which is never saved.
  */
-export type OpenIssueCode = IssueCode | "MissingContextProvider";
+export type OpenIssueCode = LiveIssueCode | "MissingContextProvider";
 
 /**
  * The nine ways a write's outcome can be uncertain.

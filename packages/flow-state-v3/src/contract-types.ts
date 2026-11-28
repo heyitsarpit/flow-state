@@ -485,6 +485,9 @@ export type BoundInternals = (
       readonly gcTime: number;
       // How a persisted read's saved data is written and read back; none when it is not saved.
       readonly saved: Option.Option<SavedCodec>;
+      // Whether its output Schema accepts a value a write gives it; none when it declares none.
+      // FLOW_STATE_ALLOW_UNKNOWN: a written value is checked here, before it is trusted.
+      readonly accepts: Option.Option<(data: unknown) => boolean>;
     }
   | {
       readonly kind: "stream";

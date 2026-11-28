@@ -34,6 +34,7 @@ import {
 import { nestedSchedulesStory } from "./stories/nested-schedules.ts";
 import { eachCopiesNoLeakStory, instanceRecheckedStory } from "./stories/schedules.ts";
 import { stories } from "./stories/usual.ts";
+import { pickAndClear, pickGarbled } from "./stories/room-picker.ts";
 
 /**
  * The home fixture, as every runner reads it.
@@ -69,6 +70,8 @@ export const home = manifest({
     instanceRecheckedStory,
     eachCopiesNoLeakStory,
     nestedSchedulesStory,
+    pickAndClear,
+    pickGarbled,
     ...homeFragments.stories,
   },
   samples: [samples, hubSamples, tripSamples, readingsSamples, ...homeFragments.samples],

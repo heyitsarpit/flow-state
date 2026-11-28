@@ -6,6 +6,21 @@ import { benchPoint, benchSeries, manifest } from "../manifest.ts";
 import { lanesGrown, lanesGrownSetup } from "./app.ts";
 import { recordSamples, samples, seededStress, stories, stressSamples } from "./stories/usual.ts";
 import { negativeZero, twoSpellings } from "./stories/edges.ts";
+import {
+  carriedHolds,
+  carriedKept,
+  dismissStates,
+  giveUpHeld,
+  giveUpRestored,
+  headShown,
+  noNotice,
+  nothingLeft,
+  otherRepository,
+  staleAfterReload,
+  staleGiveUp,
+  stopOnWire,
+  tagReplaced,
+} from "./stories/pushes.ts";
 import { crowd4, crowdOf, serializeDeepOf } from "./stories/load.ts";
 import {
   answeredWhileDisposing,
@@ -33,6 +48,19 @@ export const lanes = manifest({
     reloadedWithWork,
     twoSpellings,
     negativeZero,
+    staleGiveUp,
+    giveUpHeld,
+    staleAfterReload,
+    otherRepository,
+    nothingLeft,
+    giveUpRestored,
+    noNotice,
+    tagReplaced,
+    stopOnWire,
+    dismissStates,
+    headShown,
+    carriedKept,
+    carriedHolds,
   },
   samples: [samples, recordSamples, releaseSamples],
   stressSamples: [stressSamples, recordSamples, releaseSamples],

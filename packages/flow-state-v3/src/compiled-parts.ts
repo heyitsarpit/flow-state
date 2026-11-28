@@ -325,6 +325,10 @@ export const operationOf = (name: string, bound: Bound) => {
         }),
       ),
       call: slot<Lookup>(place, internals.call),
+      // FLOW_STATE_ALLOW_UNKNOWN: a written value is checked here, before it is trusted.
+      accepts: Option.map(internals.accepts, (is) =>
+        slot<(data: unknown) => boolean>(`operations.${name}.output`, is),
+      ),
     });
 
   return bound.kind === "write"

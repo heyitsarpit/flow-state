@@ -1,6 +1,7 @@
 import { Duration, Option, Predicate, Result, Schedule, Schema, SchemaAST } from "effect";
 import { encodeCanonical } from "./core/codec.ts";
-import { codecsOf, ErasedEndingSchema, ServiceKeySchema } from "./contract.ts";
+import { codecsOf } from "./contract-codecs.ts";
+import { ErasedEndingSchema, ServiceKeySchema } from "./contract.ts";
 import type { ErasedEnding, Fields, SchemaSpec } from "./contract-types.ts";
 import { flowError, invalid, raise, refuseWithCause } from "./error.ts";
 import type { Ignore } from "./flow.ts";

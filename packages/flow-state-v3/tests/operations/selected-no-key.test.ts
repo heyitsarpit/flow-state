@@ -1,11 +1,7 @@
 import { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import {
-  hallPanel,
-  pickAndClear,
-  pickGarbled,
-  RoomPicker,
-} from "../../../fixtures/home/pending/room-picker.ts";
+import { RoomPicker } from "../../fixtures/home/machines/room-picker.ts";
+import { hallPanel, pickAndClear, pickGarbled } from "../../fixtures/home/stories/room-picker.ts";
 
 // SelectedNoKey (Operations R18; Streams R5): a stream placement's select that names no key
 // releases what was placed and shows one issue while it names none; a keyed run shows none.

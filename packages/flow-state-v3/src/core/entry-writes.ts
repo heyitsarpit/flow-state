@@ -150,11 +150,7 @@ export const makeEntryWrites = (
   // the updates applied in order to the confirmed data, or Invalidate when data landed after the
   // commit started or there is none to update; a first write that gives the data itself lands on
   // an entry with no data at all.
-  const written = (
-    { key, entry }: { readonly key: EntryKey; readonly entry: Entry },
-    ws: ReadonlyArray<ReadWrite>,
-    started: Option.Option<number>,
-  ) => {
+  const judged = (entry: Entry, ws: ReadonlyArray<ReadWrite>, started: Option.Option<number>) => {
     const confirmed = Option.filter(entry.data, (d) =>
       Option.exists(d.asked, (asked) => Option.exists(started, (s) => asked <= s)),
     );
@@ -165,17 +161,14 @@ export const makeEntryWrites = (
     const updated = (base: unknown) =>
       Cue.Written({ value: ws.reduce((value, w) => applied(w.update, value), base) });
 
-    apply(
-      key,
-      Option.match(confirmed, {
-        onNone: () => (empty ? updated(undefined) : Cue.Invalidate()),
-        onSome: (d) => updated(d.value),
-      }),
-    );
+    return Option.match(confirmed, {
+      onNone: () => (empty ? updated(undefined) : Cue.Invalidate()),
+      onSome: (d) => updated(d.value),
+    });
   };
 
-  // A batch's writes by the entry each names, in order; a `set()` on an uncached key creates its
-  // entry before writing, while an `update()` on an absent entry applies nothing.
+  // A batch's writes by the entry each names, in order; a `set()` on an uncached key names the
+  // entry it creates, while an `update()` on an absent entry applies nothing.
   const byEntry = (writes: ReadonlyArray<ReadWrite>, actor: ActorId) => {
     const named = new Map<EntryKey, { at: { key: EntryKey; entry: Entry }; ws: ReadWrite[] }>();
 
@@ -189,51 +182,99 @@ export const makeEntryWrites = (
 
       const at = current !== undefined ? Option.some(current.at) : ensuredEntryOf(w, actor);
 
-      if (Option.isSome(at)) {
-        if (!tx.world().entries.has(at.value.key)) {
-          put(at.value.key, at.value.entry);
-          touch(at.value.key);
-        }
-
+      if (Option.isSome(at))
         named.set(at.value.key, {
           at: at.value,
           ws: [...(named.get(at.value.key)?.ws ?? []), w],
         });
-      }
     }
 
     return [...named.values()];
   };
 
+  // Whether the read an entry belongs to accepts the value written to it.
+  const accepted = (entry: Entry, cue: Cue) =>
+    !Cue.$is("Written")(cue) ||
+    Option.match(
+      Option.flatMap(
+        Option.fromUndefinedOr(
+          tx.machines.get(entry.read.machine)?.operations.get(entry.read.operation),
+        ),
+        (op) => (Operation.$is("Read")(op) ? op.accepts : Option.none()),
+      ),
+      {
+        onNone: () => true,
+        onSome: (accepts) =>
+          Result.getOrElse(
+            Result.try(() => accepts.run(cue.value)),
+            () => false,
+          ),
+      },
+    );
+
+  // The batch a `writes` gives, or the code that refuses it whole: no list or a throw is
+  // InvalidUpdate, a change whose key has no valid form InvalidKey.
+  // FLOW_STATE_ALLOW_UNKNOWN: a success's value is the contract's own, typed at `writes`.
+  const batchOf = (operation: Operation, head: Head, value: unknown) =>
+    Option.map(
+      Operation.$is("Write")(operation) ? operation.writes : Option.none(),
+      // RETURN_TYPE: both refusal codes and the batch in one Result, whichever branch returns.
+      (slot): Result.Result<ReadonlyArray<ReadWrite>, "InvalidUpdate" | "InvalidKey"> => {
+        const writes = Result.getOrElse(
+          Result.try(() => slot.run({ value, input: head.input })),
+          () => undefined,
+        );
+
+        if (!isReadWrites(writes)) return Result.fail("InvalidUpdate");
+
+        return writes.some((w) => Option.isNone(w.keyText))
+          ? Result.fail("InvalidKey")
+          : Result.succeed(writes);
+      },
+    );
+
   /**
    * A write's Attempt succeeded: its operation's success writes, from the answer and the input, are
    * applied before its ending is heard, as one batch: every target is checked before any applies,
-   * and each entry is judged once. A batch with a target whose key has no valid form, or a `writes`
-   * that throws or returns something else, applies nothing and is reported once; the commit still
-   * succeeds.
+   * and each entry is judged once. A batch with a target whose key has no valid form
+   * (`InvalidKey`), a value its read's Schema refuses, or a `writes` that throws or returns
+   * something else (`InvalidUpdate`), applies nothing and is reported once; the commit still
+   * succeeds. An empty list applies nothing and reports nothing.
    */
   // FLOW_STATE_ALLOW_UNKNOWN: a success's value is the contract's own, typed at `writes`.
   const succeeded = (actor: ActorId, operation: Operation, head: Head, value: unknown) => {
-    if (!Operation.$is("Write")(operation)) return;
-
-    if (Option.isSome(operation.writes)) {
-      const slot = operation.writes.value;
-
-      const writes = Result.getOrElse(
-        Result.try(() => slot.run({ value, input: head.input })),
-        () => undefined,
+    const refuse = (code: "InvalidUpdate" | "InvalidKey") =>
+      tx.act(
+        (code === "InvalidKey" ? Act.InvalidKey : Act.InvalidUpdate)({
+          actor,
+          store: Option.none(),
+          operation: operation.name,
+        }),
       );
 
-      if (!isReadWrites(writes) || writes.some((w) => Option.isNone(w.keyText)))
-        tx.act(
-          Act.InvalidUpdate({
-            actor,
-            store: Option.none(),
-            operation: operation.name,
-          }),
-        );
-      else for (const { at, ws } of byEntry(writes, actor)) written(at, ws, head.started);
-    }
+    Option.map(batchOf(operation, head, value), (batch) =>
+      Result.match(batch, {
+        onFailure: refuse,
+        onSuccess: (writes) => {
+          const judgedAll = byEntry(writes, actor).map(({ at, ws }) => ({
+            at,
+            cue: judged(at.entry, ws, head.started),
+          }));
+
+          if (!judgedAll.every(({ at, cue }) => accepted(at.entry, cue)))
+            return refuse("InvalidUpdate");
+
+          for (const { at, cue } of judgedAll) {
+            if (!tx.world().entries.has(at.key)) {
+              put(at.key, at.entry);
+              touch(at.key);
+            }
+
+            apply(at.key, cue);
+          }
+        },
+      }),
+    );
   };
 
   /**

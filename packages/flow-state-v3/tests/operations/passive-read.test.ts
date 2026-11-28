@@ -1,9 +1,10 @@
 import { Result } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { headShown, pushesClient } from "../../../fixtures/lanes/pending/pushes.ts";
-import { remoteHead } from "../../../fixtures/services/git/operations/reads.ts";
-import { Git } from "../../../fixtures/services/git/server/git.ts";
-import { FlowError } from "../../../src/index.ts";
+import { pushesClient } from "../../fixtures/lanes/app.ts";
+import { headShown } from "../../fixtures/lanes/stories/pushes.ts";
+import { remoteHead } from "../../fixtures/services/git/operations/reads.ts";
+import { Git } from "../../fixtures/services/git/server/git.ts";
+import { FlowError } from "../../src/index.ts";
 
 // Operations R19, I31: `resource.get(snapshot, input)` reads the entry a snapshot's store held,
 // starts and holds nothing, and throws for a key with no form.

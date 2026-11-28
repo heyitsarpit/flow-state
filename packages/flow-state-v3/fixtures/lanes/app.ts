@@ -3,6 +3,7 @@ import { actorRef, app, runtimeSetup } from "../../src/index.ts";
 import { GitLive } from "../services/git/adapters/git.ts";
 import { CancelMachine, LatestMachine, SerializeMachine } from "./machines/clients.ts";
 import { PagedMachine } from "./machines/paged.ts";
+import { PushesMachine } from "./machines/pushes.ts";
 import { layerIndexedDb } from "../../src/host/persistence.ts";
 
 /**
@@ -39,7 +40,8 @@ export const serializeClient = actorRef(SerializeMachine, "serialize-1");
 export const cancelClient = actorRef(CancelMachine, "cancel-1");
 
 /**
- * The lanes app grown with a paged history client, whose lane keys hold numbers.
+ * The lanes app grown with a paged history client, whose lane keys hold numbers, and a push queue
+ * whose give-up names the push it means.
  */
 export const lanesGrown = app({
   id: "lanes",
@@ -48,6 +50,7 @@ export const lanesGrown = app({
     serialize: SerializeMachine,
     cancel: CancelMachine,
     paged: PagedMachine,
+    pushes: PushesMachine,
   },
 });
 
@@ -71,3 +74,8 @@ export const secondSerialize = actorRef(SerializeMachine, "serialize-2");
  * The paged history client.
  */
 export const pagedClient = actorRef(PagedMachine, "paged-1");
+
+/**
+ * The push queue the stories use.
+ */
+export const pushesClient = actorRef(PushesMachine, "pushes-1");

@@ -12,7 +12,7 @@ import {
   type Reported,
   type SendDrop,
 } from "./evidence.ts";
-import type { IssueCode } from "./vocabulary.ts";
+import type { LiveIssueCode } from "./vocabulary.ts";
 import { type ActorId, Command, type Incarnation, Phase } from "./world.ts";
 import type { CleanupOf, Why } from "./evidence.ts";
 import { shownState } from "./shown.ts";
@@ -61,7 +61,7 @@ export type Act = Data.TaggedEnum<{
   };
   Resumed: { actor: ActorId; schedule: string; key: Option.Option<Values>; dueAt: number };
   Refused: {
-    code: IssueCode;
+    code: LiveIssueCode;
     actor: ActorId;
     ending: Option.Option<RowRef>;
     slot: Option.Option<string>;
@@ -113,6 +113,11 @@ export type Act = Data.TaggedEnum<{
   InvalidInput: { actor: ActorId; operation: string };
   RefetchDropped: { actor: ActorId; operation: string };
   InvalidUpdate: {
+    actor: ActorId;
+    store: Option.Option<string>;
+    operation: string;
+  };
+  InvalidKey: {
     actor: ActorId;
     store: Option.Option<string>;
     operation: string;
@@ -291,6 +296,7 @@ export const evidenceOf = (act: Act): ReadonlyArray<Evidence> =>
     InvalidUpdate: ({ actor, store, operation }) => [
       Evidence.InvalidUpdate({ actor, store, operation }),
     ],
+    InvalidKey: ({ actor, store, operation }) => [Evidence.InvalidKey({ actor, store, operation })],
     Silent: ({ operation, attempt }) => [
       Evidence.Lane({ kind: "StorageSilent", operation, attempt: Option.some(attempt) }),
     ],

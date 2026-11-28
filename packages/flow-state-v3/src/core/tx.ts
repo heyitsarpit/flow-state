@@ -1,4 +1,4 @@
-import type { IssueCode } from "./vocabulary.ts";
+import type { LiveIssueCode } from "./vocabulary.ts";
 import { Brand, Data, Option, Result, Struct } from "effect";
 import { RuntimeDefaults } from "./defaults.ts";
 import { makeTxAlarms } from "./alarms.ts";
@@ -466,7 +466,7 @@ export const makeTx = (machines: Machines, world0: World, env: Env) => {
     setProvider: (provider: World["provider"]) => void (world.provider = provider),
     noPersistence: () => void (world.persistence = false),
     act: (a: Act) => void evidence.push(...evidenceOf(a)),
-    refuse: <I extends Pick<Issue, "slot"> & { readonly code: IssueCode }>(
+    refuse: <I extends Pick<Issue, "slot"> & { readonly code: LiveIssueCode }>(
       actor: ActorId,
       issue: I,
       ending: Parameters<typeof Act.Refused>[0]["ending"] = Option.none(),

@@ -1,5 +1,5 @@
 import { Option, Predicate, Record, Result, Schema, SchemaAST, Struct } from "effect";
-import { codecsOf } from "./contract.ts";
+import { codecsOf } from "./contract-codecs.ts";
 import type { Fields } from "./contract-types.ts";
 import type { Values } from "./core/compiled-slots.ts";
 import { type EntityMeta, FieldPatch, Instruction } from "./core/entity-meta.ts";

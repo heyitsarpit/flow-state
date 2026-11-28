@@ -368,10 +368,28 @@ export const MESSAGES: { readonly [C in Code]: Wording<C> } = {
       `${name ?? "an operation"} and ${first ?? "another"} both write ${contract ?? "one contract"}`,
       "Declare one write operation per write contract.",
     ),
+  InvalidKey: (_, { name }) =>
+    said(
+      `the key given to ${name ?? "a read"} has no valid form`,
+      "Give every key field a value its Schema encodes: a finite number, a string with no lone surrogate.",
+    ),
   KeyFieldOptional: (_, { name, other }) =>
     said(
       `${name ?? "an operation"}'s key field ${other ?? ""} is optional`,
       "Make every key field of the contract's input required.",
+    ),
+  UserClosure: (path, details) =>
+    details.slot === undefined || details.slot === null
+      ? issueSaid(path, details, "Fix the callback; what it placed stays placed meanwhile.")
+      : issueSaid(
+          path,
+          details,
+          "Fix the callback the slot names; what it placed stays placed meanwhile.",
+        ),
+  SelectedNoKey: (path, details) =>
+    said(
+      `${String(path.at(-1) ?? "a placement")}'s select${details.slot === undefined || details.slot === null ? "" : ` at ${details.slot}`} named no key, so nothing is placed`,
+      "Give the placement a `when` to stand it down, or return a key from its select.",
     ),
   ReleaseOverdue: (path, details) =>
     details.refused === undefined

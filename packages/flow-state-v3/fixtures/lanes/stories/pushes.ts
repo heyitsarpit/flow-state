@@ -1,36 +1,13 @@
-import { Layer } from "effect";
-import { actorRef, app, runtimeSetup } from "../../../src/index.ts";
-import { layerIndexedDb } from "../../../src/host/persistence.ts";
 import { Fake, Story } from "../../../src/host/testing/index.ts";
 import { runRules } from "../../rules.ts";
-import { GitLive } from "../../services/git/adapters/git.ts";
 import { Git } from "../../services/git/server/git.ts";
 import { GitFake } from "../../services/git/server/layer.ts";
+import { lanesGrownSetup, pushesClient } from "../app.ts";
 import { GitFakeSteadfast } from "../server/layer.ts";
-import { Pushes, PushesMachine } from "../machines/pushes.ts";
-
-/**
- * The lanes app with the push queue alone, until the queue joins the grown app.
- */
-export const lanesPushes = app({ id: "lanes", machines: { pushes: PushesMachine } });
-
-/**
- * The push queue's real setup: the Git host over HTTP, persisted, each capture written at once.
- */
-export const lanesPushesSetup = runtimeSetup({
-  app: lanesPushes,
-  services: Layer.merge(GitLive("https://git.example"), layerIndexedDb()),
-  scope: "lanes",
-  persistence: { captureMs: 0 },
-});
-
-/**
- * The push queue the stories use.
- */
-export const pushesClient = actorRef(PushesMachine, "pushes-1");
+import { Pushes } from "../machines/pushes.ts";
 
 const pushesStory = (id: string) =>
-  Story.app(lanesPushesSetup, { id, fixtures: [GitFake], runRules }).ensure(pushesClient);
+  Story.app(lanesGrownSetup, { id, fixtures: [GitFake], runRules }).ensure(pushesClient);
 
 const flow = { repo: "flow" };
 
@@ -146,7 +123,7 @@ export const noNotice = pushesStory("lanes/pushes-no-notice")
  * Over a network that runs a sent tag to its answer, a tag is out when a newer tag replaces it:
  * the older tag's mark stays under the newer one until the older call ends.
  */
-export const tagReplaced = Story.app(lanesPushesSetup, {
+export const tagReplaced = Story.app(lanesGrownSetup, {
   id: "lanes/pushes-tag-replaced",
   fixtures: [GitFakeSteadfast],
   runRules,
@@ -188,7 +165,7 @@ export const dismissStates = pushesStory("lanes/pushes-dismiss-states")
 /**
  * The remote head is asked when the queue opens, its answer held, and shown once it lands.
  */
-export const headShown = Story.app(lanesPushesSetup, {
+export const headShown = Story.app(lanesGrownSetup, {
   id: "lanes/pushes-head-shown",
   fixtures: [GitFake],
   runRules,
@@ -219,7 +196,7 @@ export const carriedRecords: ReadonlyArray<readonly [string, string]> = [
  * Over those records, a give-up names no push: it misses, and the carried lane still holds
  * `flow`, so a new push of `flow` is turned away.
  */
-export const carriedKept = Story.app(lanesPushesSetup, {
+export const carriedKept = Story.app(lanesGrownSetup, {
   id: "lanes/pushes-carried-kept",
   fixtures: [GitFake],
   runRules,
@@ -235,7 +212,7 @@ export const carriedKept = Story.app(lanesPushesSetup, {
 /**
  * Over the same records, with no give-up, a new push of `flow` is turned away by the carried lane.
  */
-export const carriedHolds = Story.app(lanesPushesSetup, {
+export const carriedHolds = Story.app(lanesGrownSetup, {
   id: "lanes/pushes-carried-holds",
   fixtures: [GitFake],
   runRules,

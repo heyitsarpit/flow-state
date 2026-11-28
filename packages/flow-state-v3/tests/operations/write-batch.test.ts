@@ -1,10 +1,10 @@
 import { Option, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { runRules } from "../../../fixtures/rules.ts";
-import { SearchLive } from "../../../fixtures/search/adapters/search.ts";
-import { saveSearch } from "../../../fixtures/search/operations/writes.ts";
-import { SearchFake } from "../../../fixtures/search/server/layer.ts";
-import { SearchApi } from "../../../fixtures/search/services.ts";
+import { runRules } from "../../fixtures/rules.ts";
+import { SearchLive } from "../../fixtures/search/adapters/search.ts";
+import { saveSearch } from "../../fixtures/search/operations/writes.ts";
+import { SearchFake } from "../../fixtures/search/server/layer.ts";
+import { SearchApi } from "../../fixtures/search/services.ts";
 import {
   actorRef,
   app,
@@ -14,10 +14,10 @@ import {
   type ReadWrite,
   resource,
   runtimeSetup,
-} from "../../../src/index.ts";
-import { Story } from "../../../src/host/testing/index.ts";
-import { loose } from "../../../src/test/loose.ts";
-import { endings } from "../../checkout.ts";
+} from "../../src/index.ts";
+import { Story } from "../../src/host/testing/index.ts";
+import { loose } from "../../src/test/loose.ts";
+import { endings } from "../checkout.ts";
 
 // InvalidKey and InvalidUpdate (Operations R18, I30): a write batch applies all its changes or
 // none. A change whose key has no form is InvalidKey, a value the read's Schema refuses is

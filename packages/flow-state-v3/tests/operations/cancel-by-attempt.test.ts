@@ -1,6 +1,7 @@
 import { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { Pushes } from "../../../fixtures/lanes/machines/pushes.ts";
+import { pushesClient } from "../../fixtures/lanes/app.ts";
+import { Pushes } from "../../fixtures/lanes/machines/pushes.ts";
 import {
   carriedHolds,
   carriedKept,
@@ -11,14 +12,13 @@ import {
   tagReplaced,
   nothingLeft,
   otherRepository,
-  pushesClient,
   staleAfterReload,
   staleGiveUp,
   stopOnWire,
-} from "../../../fixtures/lanes/pending/pushes.ts";
-import { check } from "../../../src/index.ts";
-import { endings, laneFacts } from "../../checkout.ts";
-import { played } from "../../rules/played.ts";
+} from "../../fixtures/lanes/stories/pushes.ts";
+import { check } from "../../src/index.ts";
+import { endings, laneFacts } from "../checkout.ts";
+import { played } from "../rules/played.ts";
 
 // Expected results come from Operations R16 (cancel by Attempt; the definite answer beats the
 // cancel; an interrupt ends nothing) and Changes R27 (a state-token denial names its state).

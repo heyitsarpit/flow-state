@@ -66,6 +66,9 @@ const PLAN_CODES = [
   "DuplicateSession",
   "EntryMismatch",
   "EntryLoadFailed",
+  "InvalidKey",
+  "UserClosure",
+  "SelectedNoKey",
 ] as const;
 
 // Report codes no Plan names, put to the user: allowed until the answer, then

@@ -3,6 +3,7 @@ import { type Compiled, Operation, type Values } from "./compiled.ts";
 import {
   type Entry,
   type EntryKey,
+  entryKeyOf,
   entryView,
   type Holder,
   Placement,
@@ -82,6 +83,22 @@ const rowOf = (entry: Entry, keyFields: ReadonlyArray<string>) => {
       }),
   });
 };
+
+/**
+ * The row a read contract's entry shows at a world, by its key's text: none when the world's
+ * store has no entry for it. A passive read: nothing is created, held or asked.
+ */
+export const entryRowAt = (world: World, machines: Machines, contract: string, keyText: string) =>
+  Option.flatMap(
+    Option.fromUndefinedOr(world.entries.get(entryKeyOf(contract, keyText))),
+    (entry) =>
+      Option.map(
+        Option.fromUndefinedOr(
+          machines.get(entry.read.machine)?.operations.get(entry.read.operation),
+        ),
+        (op) => cachedRowOf(op, entry),
+      ),
+  );
 
 /**
  * The entries an incarnation holds, by its slots and placements, each with the operation that

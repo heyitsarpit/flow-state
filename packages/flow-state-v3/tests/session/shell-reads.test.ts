@@ -13,7 +13,7 @@ import {
 // The workspace shell's placed profile and teams. Expected results: a refetch on a placed read asks
 // its entry again (Operations, entry table: Ask Refetch); a commit's optimistic value shows at start
 // and the operation's `writes` lands on success (Plan Operations O3, O5); a write with no valid key
-// applies nothing and reports InvalidUpdate while the commit succeeds (Plan Operations O3); signing
+// applies nothing and reports InvalidKey while the commit succeeds (Operations R18); signing
 // out clears the profile (Operations, Clear).
 
 describe("the shell's reads (Operations entry table; Plan Operations O3, O5)", () => {
@@ -46,11 +46,11 @@ describe("the shell's reads (Operations entry table; Plan Operations O3, O5)", (
     expect(run.checkpoints.renamed.read(Workspace.teams)).toHaveLength(1);
   });
 
-  it("Story of the wrong ending, Plan Operations O3 (InvalidUpdate), O5 (any invalid target rejects the whole batch): a legacy answer leaves out the org, so one of the rename's two writes has no key; neither applies, not even the valid one for the org it was renamed from, it is reported once, and the rename succeeds", async () => {
+  it("Story of the wrong ending, Operations R18 (InvalidKey), O5 (any invalid target rejects the whole batch): a legacy answer leaves out the org, so one of the rename's two writes has no key; neither applies, not even the valid one for the org it was renamed from, it is reported once, and the rename succeeds", async () => {
     const run = await invalidWrite.run();
     const renamed = run.checkpoints.renamed;
 
-    expect(run.evidence.filter((e) => Predicate.isTagged(e, "InvalidUpdate"))).toHaveLength(1);
+    expect(run.evidence.filter((e) => Predicate.isTagged(e, "InvalidKey"))).toHaveLength(1);
     // Nothing applied: the value event fires only on confirmed data, so the shell still holds the
     // old name; the success keeps the optimistic look (O5), and no read was asked again.
     expect(renamed.read(shell)?.memory.teams["core"]).toBe("Core");

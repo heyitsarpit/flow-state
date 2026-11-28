@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
-import { cli } from "../../cli/run.ts";
+import { cli } from "./run.ts";
 
 // KeyOmitsInput (Operations R18; CommandLine O5): a resource whose key leaves out an input field
 // warns; one whose key names every field does not, and a warning never fails the check.

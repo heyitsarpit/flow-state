@@ -1,6 +1,6 @@
 import { Schema, Struct } from "effect";
 import { CheckReason, Subject } from "./checks.ts";
-import { IssueCode } from "./vocabulary.ts";
+import { LiveIssueCode } from "./vocabulary.ts";
 
 /**
  * How a code's diagnostics are classed: always as one class, or by the Cause each one carries.
@@ -10,7 +10,7 @@ export type ClassRule = "Failure" | "Defect" | "Interruption" | "ByCause";
 const opt = Schema.optionalKey;
 
 // What an issue's diagnostic carries: the refusal it records and the callback slot that raised it.
-const issue = { refused: opt(IssueCode), slot: opt(Schema.NullOr(Schema.String)) };
+const issue = { refused: opt(LiveIssueCode), slot: opt(Schema.NullOr(Schema.String)) };
 
 // A name a finding is about, and a second one it is compared with.
 const named = { name: opt(Schema.String), other: opt(Schema.String) };
@@ -167,7 +167,10 @@ export const CATALOG = {
     first: opt(Schema.String),
   }),
   KeyFieldOptional: row("Failure", named),
+  InvalidKey: row("Failure", named),
   ReleaseOverdue: row("Failure", issue),
+  UserClosure: row("Failure", issue),
+  SelectedNoKey: row("Failure", issue),
   StorageFailure: {
     class: "Failure",
     report: true as const,

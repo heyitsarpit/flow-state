@@ -1,12 +1,12 @@
-import { Context, Duration, type Effect, Option, Predicate, Result, Schema, Struct } from "effect";
-import { type Walker, walkerOf } from "./core/boundary.ts";
+import { Context, Duration, type Effect, Option, Predicate, Result, Schema } from "effect";
 import { DurationObject, FieldSchema, intakeWithCause, isPlainCallback } from "./core/intake.ts";
-import { writeJson } from "./core/codec.ts";
+import { codecsOf } from "./contract-codecs.ts";
+import { entityReaderOf } from "./core/entity-snapshot.ts";
 import { attemptSchemaOf } from "./contract-attempt.ts";
 import type { Concurrency, ReadWrite, SavedCodec, Values } from "./core/compiled.ts";
 import type { OutputSchema, PersistOptions } from "./contract-reads.ts";
 import { door, entry } from "./entry.ts";
-import { endingOf, jsonStructOf } from "./events.ts";
+import { endingOf } from "./events.ts";
 import { flowError, invalid, raise, refuseWithCause } from "./error.ts";
 import { slot } from "./handles.ts";
 import { type Container, isMade, made } from "./made.ts";
@@ -152,33 +152,6 @@ export const endingsOf = (bound: Bound) => {
   endings.push(...unknownEndingsOf(bound.unknown));
 
   return endings;
-};
-
-// A key's text from a value's key fields, by its key's walker: its key fields in name order as
-// JSON text, the bytes `JSON.stringify` writes, with no call stack; none when they have no encoded
-// form.
-export const keyTextBy =
-  // FLOW_STATE_ALLOW_UNKNOWN: a key's walker, typed by its key fields.
-  (key: Walker<unknown, unknown>, fields: ReadonlyArray<string>) => (value: Values) =>
-    Result.getSuccess(Result.flatMap(key.encode(Struct.pick(value, fields)), writeJson));
-
-/**
- * The codecs a bound contract carries: its input, its input as JSON, and its key's text (its key
- * fields in name order, as JSON), with the JSON form that text is written from.
- */
-export const codecsOf = <F extends Fields>(fields: F, key: ReadonlyArray<keyof F & string>) => {
-  const input = Schema.Struct(fields);
-  const keyJson = jsonStructOf(Struct.pick(fields, [...key].toSorted()));
-
-  return {
-    face: {
-      input,
-      inputJson: jsonStructOf(fields),
-      keyText: Schema.fromJsonString(keyJson),
-      keyJson,
-    },
-    textOfKey: keyTextBy(walkerOf(keyJson), key),
-  };
 };
 
 // FLOW_STATE_ALLOW_UNKNOWN: an untrusted service entry checked safely with Context.isKey.
@@ -499,7 +472,20 @@ export const resource = door<
       staleTime: safe.staleTime,
       gcTime: safe.gcTime,
       lookup: entry(`${safe.id}.lookup`, safe.lookup),
-      get: entry(`${safe.id}.get`, (_snapshot: Values, _input: Values) => undefined),
+      get: entry(`${safe.id}.get`, (snapshot: Values, input: Values) =>
+        Option.match(codecs.textOfKey(input), {
+          onNone: () =>
+            raise(
+              flowError([
+                { code: "InvalidKey", path: [safe.id, "get"], details: { name: safe.id } },
+              ]),
+            ),
+          onSome: (text) =>
+            Option.getOrUndefined(
+              Option.flatMap(entityReaderOf(snapshot), (reader) => reader.entry(safe.id, text)),
+            ),
+        }),
+      ),
       // FLOW_STATE_ALLOW_UNKNOWN: key and value validated by the contract's Schema.
       set: entry(`${safe.id}.set`, (key: Values, value: unknown) => ({
         contract: safe.id,
@@ -545,6 +531,9 @@ export const resource = door<
               staleTime: Duration.toMillis(safe.staleTime),
               gcTime: Duration.toMillis(safe.gcTime),
               saved,
+              accepts: Option.map(Option.fromUndefinedOr(safe.output), (output) =>
+                Schema.is(output),
+              ),
               textOfKey: codecs.textOfKey,
               services: safe.services,
               domain: Option.none(),

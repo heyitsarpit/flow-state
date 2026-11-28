@@ -20,6 +20,7 @@ import { Thermostat } from "../server/thermostat.ts";
 import { SensorsHttp } from "../adapters/sensors.ts";
 import { ThermostatHttp } from "../adapters/thermostat.ts";
 import { homeProbesApp } from "../grown-app.ts";
+import { RoomPickerMachine } from "../machines/room-picker.ts";
 import { Sensor as SensorTrait } from "../machines/sensor.ts";
 import {
   HomeReadingsSocket,
@@ -223,7 +224,8 @@ export const MultiRoomMonitorMachine = machine(MultiRoomMonitor, ({ S, O }) => (
 }));
 
 /**
- * Home app extended with multiplexed `liveReadings`, companion `roomAlerts`, and 256-room monitor under the home app id.
+ * Home app extended with multiplexed `liveReadings`, companion `roomAlerts`, the 256-room monitor and
+ * the hall's room picker, under the home app id.
  */
 export const homeLiveReadingsApp = app({
   id: "home",
@@ -231,6 +233,7 @@ export const homeLiveReadingsApp = app({
     ...homeProbesApp.machines,
     streamRooms: RoomWithReadingsMachine,
     monitor: MultiRoomMonitorMachine,
+    picker: RoomPickerMachine,
   },
 });
 

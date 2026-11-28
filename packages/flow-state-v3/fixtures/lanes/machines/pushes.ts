@@ -64,8 +64,8 @@ export const Pushes = definition({
     Pushed: {},
     Limited: { retryAfterMs: Schema.Number },
     Tagged: {},
-    TagUnsure: Flow.uncertain({}),
-    NotSent: { why: Schema.String },
+    TagUnsure: Flow.uncertain({ ending: Flow.Unknown }),
+    NotSent: { ending: Flow.NotSent },
     Unsure: Flow.uncertain({ attempt: push.Attempt }),
     HeadRead: { head: Schema.String },
     HeadUnread: {},
@@ -81,7 +81,7 @@ export const Pushes = definition({
       failure: {
         RateLimited: E.Limited.from((e) => ({ retryAfterMs: retryHintOf(e.retryAfterMs) })),
       },
-      notSent: E.NotSent.from((n) => ({ why: n._tag })),
+      notSent: E.NotSent.from((ending) => ({ ending })),
       unknown: E.Unsure.from((_, { attempt }) => ({ attempt })),
     }),
     tag: tag.outcomes({
@@ -89,7 +89,7 @@ export const Pushes = definition({
       failure: {
         RateLimited: E.Limited.from((e) => ({ retryAfterMs: retryHintOf(e.retryAfterMs) })),
       },
-      unknown: E.TagUnsure,
+      unknown: E.TagUnsure.from((ending) => ({ ending })),
     }),
     head: remoteHead.outcomes({
       value: E.HeadRead.from((v) => ({ head: v.head })),

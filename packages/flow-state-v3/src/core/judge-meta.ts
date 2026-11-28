@@ -221,6 +221,7 @@ const CARRIES_JUDGE_META = {
   InvalidInput: false,
   RefetchDropped: false,
   InvalidUpdate: false,
+  InvalidKey: false,
   SendTargetAbsent: false,
   Denied: false,
   Paused: false,

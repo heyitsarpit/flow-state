@@ -257,6 +257,7 @@ export type TraceViewEvent<
     | { readonly kind: "invalidInput"; readonly actor: string; readonly op: string }
     | { readonly kind: "refetchDropped"; readonly actor: string; readonly op: string }
     | { readonly kind: "invalidUpdate"; readonly actor: string; readonly op: string }
+    | { readonly kind: "invalidKey"; readonly actor: string; readonly op: string }
     | {
         readonly kind: "sendTargetAbsent";
         readonly actor: string;

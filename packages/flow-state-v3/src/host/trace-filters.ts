@@ -20,6 +20,7 @@ const ISSUE_KINDS = new Set<string>([
   "invalidInput",
   "refetchDropped",
   "invalidUpdate",
+  "invalidKey",
   "sendTargetAbsent",
   "listRepair",
   "holdForgotten",

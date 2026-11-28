@@ -375,7 +375,7 @@ describe("Streams R2, R5, R6, T6: outcomes(), fills validation, Placement Defect
     expect(findingsOf(goodCountDef)).toEqual([]);
   });
 
-  it("Streams R5, T6: throwing select or malformed .each key/array emits IssueCode Defect via Placement without new IssueCode", async () => {
+  it("Streams R5, T6: a throwing select, or a malformed .each list, shows UserClosure via its Placement", async () => {
     const v3 = await import("../../src/index.ts");
 
     const feed = v3.stream({
@@ -462,18 +462,18 @@ describe("Streams R2, R5, R6, T6: outcomes(), fills validation, Placement Defect
       .run();
 
     const evidenceIssues = run.evidence.filter(
-      (ev) => ev._tag === "Issue" && ev.code === "Defect" && Option.isSome(ev.ending),
+      (ev) => ev._tag === "Issue" && ev.code === "UserClosure" && Option.isSome(ev.ending),
     );
 
     const issuesOne = run.end.read(refOne)?.issues ?? [];
     const issuesTwo = run.end.read(refTwo)?.issues ?? [];
 
     expect(evidenceIssues.length).toBeGreaterThanOrEqual(2);
-    expect(issuesOne.some((i) => i.code === "Defect" && i.path.includes("placement feed"))).toBe(
-      true,
-    );
     expect(
-      issuesTwo.some((i) => i.code === "Defect" && i.path.includes("placement eachFeed")),
+      issuesOne.some((i) => i.code === "UserClosure" && i.path.includes("placement feed")),
+    ).toBe(true);
+    expect(
+      issuesTwo.some((i) => i.code === "UserClosure" && i.path.includes("placement eachFeed")),
     ).toBe(true);
 
     expect("DuplicateSession" in CATALOG && CATALOG.DuplicateSession.report).toBe(true);

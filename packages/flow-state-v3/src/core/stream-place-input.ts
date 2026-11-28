@@ -5,29 +5,31 @@ import type { StreamOp } from "./stream-bookmarks.ts";
 import type { Tx } from "./tx.ts";
 import { type Incarnation, type Issue, IssueSource } from "./world.ts";
 
-const recordPlacementDefect = (
+// A placement's issue, kept while its select's last run gives it; a refusal is recorded too.
+const recordPlacementIssue = (
   tx: Tx,
   incarnation: Incarnation,
   operation: string,
-  slot: string,
+  issue: { readonly code: "Defect" | "UserClosure" | "SelectedNoKey"; readonly slot: string },
   hName: string,
   nextPlacementIssues: Map<string, Issue>,
 ) => {
   nextPlacementIssues.set(hName, {
     source: IssueSource.Placement({ operation }),
-    code: "Defect",
-    slot: Option.some(slot),
+    code: issue.code,
+    slot: Option.some(issue.slot),
   });
   tx.refuse(
     incarnation.actor,
-    { code: "Defect", slot: Option.some(slot) },
+    { code: issue.code, slot: Option.some(issue.slot) },
     Option.some({ operation, attempt: Option.none() }),
   );
 };
 
 /**
  * A stream placement's input and key text, read from its select once per decision; a select that
- * throws or yields no key records a placement `Defect` and places nothing.
+ * throws keeps what it placed and records `UserClosure`; one that names no key places nothing and
+ * records `SelectedNoKey`; a key with no valid form records a placement `Defect`.
  */
 export const resolvePlacementInput = (
   tx: Tx,
@@ -44,11 +46,11 @@ export const resolvePlacementInput = (
   });
 
   if (Result.isFailure(rawResult)) {
-    recordPlacementDefect(
+    recordPlacementIssue(
       tx,
       incarnation,
       entry.holder.operation,
-      rawResult.failure,
+      { code: "UserClosure", slot: rawResult.failure },
       hName,
       nextPlacementIssues,
     );
@@ -57,7 +59,14 @@ export const resolvePlacementInput = (
   }
 
   if (Option.isNone(rawResult.success)) {
-    nextPlacementIssues.delete(hName);
+    recordPlacementIssue(
+      tx,
+      incarnation,
+      entry.holder.operation,
+      { code: "SelectedNoKey", slot: entry.placing.select.slot },
+      hName,
+      nextPlacementIssues,
+    );
 
     return Option.none();
   }
@@ -66,11 +75,11 @@ export const resolvePlacementInput = (
   const kt = readKeyOf(op, admitted);
 
   if (Option.isNone(kt)) {
-    recordPlacementDefect(
+    recordPlacementIssue(
       tx,
       incarnation,
       entry.holder.operation,
-      entry.placing.select.slot,
+      { code: "Defect", slot: entry.placing.select.slot },
       hName,
       nextPlacementIssues,
     );
