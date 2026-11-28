@@ -3,7 +3,7 @@ import { laneText, ownerText } from "./record-key.ts";
 import type { Ledger, OwedId } from "./ledger.ts";
 import { type Claim, emptyEntityStore, type EntityStoreState } from "./entity-record.ts";
 import { Life } from "./life.ts";
-import type { IssueCode } from "./vocabulary.ts";
+import type { OpenIssueCode } from "./vocabulary.ts";
 import type { SavedSchedules, ScheduleMap } from "./record-shape.ts";
 import type { Operation, Values } from "./compiled.ts";
 import type { Selected } from "./slots.ts";
@@ -254,7 +254,7 @@ export const sourceText = (source: IssueSource) =>
  */
 export type Issue = {
   readonly source: IssueSource;
-  readonly code: IssueCode;
+  readonly code: OpenIssueCode;
   readonly slot: Option.Option<string>;
 };
 

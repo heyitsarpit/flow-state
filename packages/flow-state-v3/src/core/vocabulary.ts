@@ -62,6 +62,12 @@ export const IssueCode = Schema.Literals([
 export type IssueCode = typeof IssueCode.Type;
 
 /**
+ * The codes of a live incarnation's open issues: a saved one's, or a context slot bound to a
+ * provider of a lazy machine not adopted, which is never saved.
+ */
+export type OpenIssueCode = IssueCode | "MissingContextProvider";
+
+/**
  * The nine ways a write's outcome can be uncertain.
  */
 export type Unknown = Data.TaggedEnum<{

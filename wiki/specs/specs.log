@@ -1042,3 +1042,8 @@ note 2026-11-28T13:49:01Z
 note 2026-11-28T14:36:32Z
     @spec.Host R20 and table: eager-held lazy closures bind at construction; inspection shows Adopted from the Adopt
     step (core catalog), the word follows it. @spec.Records S4: World.dormant keeps texts by key (@task.V3.T48 build).
+
+note 2026-11-28T15:03:17Z
+    @spec.Host R20, S20, Lazy entry table: Adopt rebinds live consumers of a closure's providers; until then the slot
+    reports MissingContextProvider. S20 owner and Boot row match bind-at-construction and texts until adoption.
+    @spec.Records admit keeps a lazy provider's saved name (@task.V3.T48 fix).

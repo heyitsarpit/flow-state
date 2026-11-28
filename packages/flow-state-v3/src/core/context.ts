@@ -126,12 +126,25 @@ export const makeContext = (tx: Tx, needs: ContextNeeds) => {
   const clear = (issues: ReadonlyArray<StoredIssue>, source: StoredSource) =>
     openOf(issues, source) ? [OutcomeEdit.Clear({ source })] : [];
 
+  // A slot bound to a provider of a lazy machine not adopted, which cannot start, reports until
+  // adoption binds it; its last selection stays.
+  const waiting = (consumer: Selecting) =>
+    [...consumer.bound]
+      .filter(([, provider]) => !tx.machines.has(provider.machine))
+      .flatMap(([slot]) =>
+        raise(consumer.issues, {
+          source: IssueSource.Context({ slot }),
+          code: "MissingContextProvider",
+          slot: Option.none(),
+        }),
+      );
+
   // Each slot's selection from its provider's current reads, through its Schema. A slot none of
   // whose reads changed keeps its selection and runs no select, unless its last select failed; a
   // select that throws, or returns what its Schema cannot encode, keeps the slot's last selection
   // and raises one issue.
   const selected = (compiled: Compiled, consumer: Selecting) => {
-    const outcomes: Array<OutcomeEdit> = [];
+    const outcomes: Array<OutcomeEdit> = [...waiting(consumer)];
     // In declaration order, whatever order a record held them in.
     const values = new Map<string, Selected>();
 
@@ -498,7 +511,9 @@ export const makeContext = (tx: Tx, needs: ContextNeeds) => {
         OutcomeEdit.$match(edit, {
           Raise: ({ issue }) => [
             ...issues.filter((i) => !Equal.equals(i.source, issue.source)),
-            tx.refuse(incarnation.actor, issue),
+            issue.code === "MissingContextProvider"
+              ? issue
+              : tx.refuse(incarnation.actor, { ...issue, code: issue.code }),
           ],
           Clear: ({ source }) =>
             issues.some((i) => Equal.equals(i.source, source))

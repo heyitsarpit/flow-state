@@ -170,11 +170,12 @@ type SavedWork = Option.Option.Value<Group["work"]>;
 // changes, or reset.
 const positionShare = (
   machines: ReadonlyMap<string, Compiled>,
+  lazy: ReadonlySet<string>,
   compiled: Compiled,
   named: Named,
   position: SavedPosition,
 ) =>
-  Result.match(resolvePosition(machines, compiled, named.actor, named.input, position.body), {
+  Result.match(resolvePosition(machines, compiled, named.actor, named.input, position.body, lazy), {
     onFailure: (q) => ({ ...nothing, kept: [[position.key, q]] }) satisfies Share,
     onSuccess: ({ record, dropped, corruptBookmarks }) => {
       // A stamp alone never makes a record dirty: the text is compared under its own stamp.
@@ -283,6 +284,7 @@ const byMachine = (machines: ReadonlyMap<string, Compiled>, key: string, fate: F
 // RETURN_TYPE: a Share, so its pairs are typed as the admission joins them.
 const groupShare = (
   machines: ReadonlyMap<string, Compiled>,
+  lazy: ReadonlySet<string>,
   settled: ReadonlyMap<string, Fate>,
   group: Group,
 ): Share => {
@@ -305,7 +307,7 @@ const groupShare = (
 
   const position = Option.match(group.position, {
     onNone: () => nothing,
-    onSome: (p) => positionShare(machines, compiled, named.value, p),
+    onSome: (p) => positionShare(machines, lazy, compiled, named.value, p),
   });
 
   const work = Option.match(group.work, {
@@ -338,6 +340,7 @@ const groupShare = (
  *   field that does not read resets.
  * - A position leaf whose name is gone or does not read is dropped and reported; a work part whose
  *   names do not read is carried byte for byte, its lane key still held, and reported.
+ * - A provider a record names whose machine is in `lazy`, not loaded, is kept by its saved name.
  * - Each record's report names its key, once per boot: RecordKept for a newer group or an
  *   undeclared machine, RecordNotPersisted for a machine no longer persisted, and for a record that
  *   failed to read RecordShapeChanged when its stamp is another definition's, else
@@ -346,10 +349,13 @@ const groupShare = (
 export const admit = (
   machines: ReadonlyMap<string, Compiled>,
   stored: ReadonlyMap<string, string>,
+  lazy: ReadonlySet<string> = new Set(),
 ) => {
   const { groups, kept: settled } = structure(machines, stored);
 
-  const share = groups.map((group) => groupShare(machines, settled, group)).reduce(joined, nothing);
+  const share = groups
+    .map((group) => groupShare(machines, lazy, settled, group))
+    .reduce(joined, nothing);
 
   const kept = new Map(
     [...settled, ...share.kept].map(([key, judged]) => {

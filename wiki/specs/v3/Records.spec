@@ -520,6 +520,7 @@ algorithm
         for (owner, g) in s.groups:
             m = app.machine(owner.machine)   undeclared -> Kept(Orphan);
                 lazy, not loaded -> dormant[owner] = g;
+            a provider a position names whose machine is lazy, not loaded: kept by its saved name, unread
                 m.persist is false -> Kept(NotPersisted) for every key of the group
             name = m.saved.name.decode(owner.nameText) and encodes back   else Kept(Name)
             position: resolve each PositionShape map by its RefRow against m.saved

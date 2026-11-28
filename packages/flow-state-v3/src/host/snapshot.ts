@@ -95,14 +95,20 @@ const ISSUE_FINDING = {
 
 // An open issue as the Diagnostic a snapshot shows: its identity and source in the path, the
 // refusal and the callback slot that failed in details.
-const issueOf = (actor: ActorId, issue: Issue) =>
-  diagnosticOf(
-    ISSUE_FINDING[issue.code]([actor.machine, actor.name, sourceText(issue.source)], {
-      refused: issue.code,
-      slot: Option.getOrNull(issue.slot),
-    }),
+// A slot bound to a provider of a lazy machine not adopted is shown as the provider it lacks.
+const issueOf = (actor: ActorId, issue: Issue) => {
+  const path = [actor.machine, actor.name, sourceText(issue.source)];
+
+  return diagnosticOf(
+    issue.code === "MissingContextProvider"
+      ? { code: "MissingContextProvider", path, details: {} }
+      : ISSUE_FINDING[issue.code](path, {
+          refused: issue.code,
+          slot: Option.getOrNull(issue.slot),
+        }),
     Option.none(),
   );
+};
 
 type UnreadDetails = DetailsOf<"RecordKept">;
 

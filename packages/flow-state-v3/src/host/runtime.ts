@@ -216,8 +216,10 @@ export const buildRuntime = <R = never, A extends App = App>(
     running: machines,
     services: () => services,
     catalog: () => driver.machines,
-    runs: () => Verdict.$is("Run")(driver.verdict(Input.Adopt({ machines: [] }))),
-    offer: (adopted) => driver.offer(Input.Adopt({ machines: adopted }), "adopt"),
+    runs: () =>
+      Verdict.$is("Run")(driver.verdict(Input.Adopt({ machines: [], inactive: new Set() }))),
+    offer: (adopted) =>
+      driver.offer(Input.Adopt({ machines: adopted, inactive: entries.inactive() }), "adopt"),
     compile,
   });
 

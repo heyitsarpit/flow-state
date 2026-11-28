@@ -8,7 +8,7 @@ import {
   Source,
   type Values,
 } from "./compiled.ts";
-import { actorNamed, namesOf } from "./record-names.ts";
+import { actorNamed, namedOf, namesOf, providerOf } from "./record-names.ts";
 import { parseOwner } from "./record-key.ts";
 import { type Position, type ScheduleMap, strictly } from "./record-shape.ts";
 import { declaredIn } from "./schedule-plan.ts";
@@ -343,22 +343,6 @@ const selectionOf = (declared: ContextSlot, entry: Slot) =>
   });
 
 // A saved provider read by its slot's provider machine's name codec, or none saved.
-const providerOf = (machines: ReadonlyMap<string, Compiled>, declared: ContextSlot, entry: Slot) =>
-  Option.match(Option.fromUndefinedOr(entry.provider), {
-    onNone: () => Result.succeed(Option.none<ActorId>()),
-    onSome: (p) =>
-      Option.match(
-        Option.filter(
-          actorNamed(machines, p.machine, p.name),
-          () => p.machine === declared.provider,
-        ),
-        {
-          onNone: () => Result.fail("provider"),
-          onSome: (a) => Result.succeed(Option.some<ActorId>(a.actor)),
-        },
-      ),
-  });
-
 type Slots = {
   readonly context: Map<string, ActorId>;
   readonly seen: Map<string, Selected>;
@@ -395,6 +379,7 @@ const baselinesOf = (
 // selection does not read.
 const slotsOf = (
   machines: ReadonlyMap<string, Compiled>,
+  lazy: ReadonlySet<string>,
   compiled: Compiled,
   slots: Position["slots"],
 ) => {
@@ -405,7 +390,7 @@ const slotsOf = (
 
     if (declared === undefined) return [`slots.${slot}`];
 
-    const provider = providerOf(machines, declared, entry);
+    const provider = providerOf(machines, lazy, declared, entry);
     const selection = selectionOf(declared, entry);
 
     if (Result.isFailure(provider) || Result.isFailure(selection)) return [`slots.${slot}`];
@@ -424,6 +409,7 @@ const slotsOf = (
 // name codec.
 const wiringOf = (
   machines: ReadonlyMap<string, Compiled>,
+  lazy: ReadonlySet<string>,
   owned: string,
   owner: ActorId,
   wired: Position["graph"][string],
@@ -433,7 +419,7 @@ const wiringOf = (
 
   const dropped = Object.entries(wired).flatMap(([slot, p]) => {
     const read = Option.filter(
-      actorNamed(machines, p.machine, p.name),
+      namedOf(machines, lazy, p.machine, p.name),
       () => declaring?.context.get(slot)?.provider === p.machine,
     );
 
@@ -448,7 +434,11 @@ const wiringOf = (
 };
 
 // The saved wiring of providers that keep no record of their own, each owner read as an identity.
-const graphOf = (machines: ReadonlyMap<string, Compiled>, graph: Position["graph"]) => {
+const graphOf = (
+  machines: ReadonlyMap<string, Compiled>,
+  lazy: ReadonlySet<string>,
+  graph: Position["graph"],
+) => {
   const read = new Map<string, ReadonlyMap<string, ActorId>>();
 
   const dropped = Object.entries(graph).flatMap(([owned, wired]) => {
@@ -461,7 +451,7 @@ const graphOf = (machines: ReadonlyMap<string, Compiled>, graph: Position["graph
     if (Option.isNone(owner) || machines.get(owner.value.actor.machine)?.persist === true)
       return [`graph.${owned}`];
 
-    const wiring = wiringOf(machines, owned, owner.value.actor, wired);
+    const wiring = wiringOf(machines, lazy, owned, owner.value.actor, wired);
     read.set(owned, wiring.bound);
 
     return wiring.dropped;
@@ -482,14 +472,15 @@ export const resolvePosition = (
   actor: ActorId,
   input: Values,
   body: Position,
+  lazy: ReadonlySet<string>,
 ) =>
   Option.match(namesOf(compiled).state(body.state), {
     onNone: () => Result.fail(Fate.Reset({ why: "State", detail: `state ${body.state}` })),
     onSome: (state) =>
       Result.map(memoryOf(compiled, body.memory), (memory) => {
         const schedules = schedulesOf(compiled, body.schedules);
-        const slots = slotsOf(machines, compiled, body.slots);
-        const graph = graphOf(machines, body.graph);
+        const slots = slotsOf(machines, lazy, compiled, body.slots);
+        const graph = graphOf(machines, lazy, body.graph);
         const instances = instancesOf(compiled, body.instances);
         const rootBookmarks = bookmarksOf(compiled, body.bookmarks, "bookmarks");
 

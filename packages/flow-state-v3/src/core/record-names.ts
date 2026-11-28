@@ -1,7 +1,9 @@
 import { type Address, addressOf, scopeAt } from "./instances.ts";
 import { type Brand, Option, Predicate, Result, Schema } from "effect";
 import { parseCanonical, writeJson } from "./codec.ts";
-import type { Compiled, Operation } from "./compiled.ts";
+import type { Compiled, ContextSlot, Operation } from "./compiled.ts";
+import type { Position } from "./record-shape.ts";
+import type { ActorId } from "./world.ts";
 import { decodeName } from "./identity.ts";
 
 type Json = Schema.Json;
@@ -201,3 +203,42 @@ export const operationNamed = (compiled: Compiled, contract: string, stepped: bo
     ),
   );
 };
+
+/**
+ * A provider identity a record names: read by its machine's name codec, or kept as saved when its
+ * machine is a lazy one not adopted, whose codec is not loaded; its own start reads it then.
+ */
+export const namedOf = (
+  machines: ReadonlyMap<string, Compiled>,
+  lazy: ReadonlySet<string>,
+  machine: string,
+  name: string,
+) =>
+  !machines.has(machine) && lazy.has(machine)
+    ? Option.some({ actor: { machine, name } })
+    : actorNamed(machines, machine, name);
+
+/**
+ * The provider a saved slot names, when its machine is the slot's declared provider's; none when
+ * the slot saved none.
+ */
+export const providerOf = (
+  machines: ReadonlyMap<string, Compiled>,
+  lazy: ReadonlySet<string>,
+  declared: ContextSlot,
+  entry: Position["slots"][string],
+) =>
+  Option.match(Option.fromUndefinedOr(entry.provider), {
+    onNone: () => Result.succeed(Option.none<ActorId>()),
+    onSome: (p) =>
+      Option.match(
+        Option.filter(
+          namedOf(machines, lazy, p.machine, p.name),
+          () => p.machine === declared.provider,
+        ),
+        {
+          onNone: () => Result.fail("provider"),
+          onSome: (a) => Result.succeed(Option.some<ActorId>(a.actor)),
+        },
+      ),
+  });

@@ -109,10 +109,6 @@ const eagerLedgerApp = app({
   },
 });
 
-// [decided: agent builder 2026-11-28] The first open's save is awaited as the store's own write of
-// the ledger's work record, not through its dispose: a dispose waits out the disposal bound (5 s)
-// for the post that never answers, and a pagehide needs a document. Why: a deterministic step with
-// no timer. Reverse: a dispose, once a dispose interrupts calls without the bound.
 const ledgerOpens = async (opened: typeof ledgerApp | typeof eagerLedgerApp) => {
   const started = await Effect.runPromise(Deferred.make<void>());
   const saved = await Effect.runPromise(Deferred.make<void>());

@@ -279,9 +279,19 @@ requirements
                 **Adopted reads the core's catalog** [decided: agent builder 2026-11-28]: the call binds the
                 machine in the host's catalog (the object an id is bound to); inspection shows `Adopted` once the
                 queued `Adopt` step added the machine to the core's catalog, so I39 holds for every read. The
-                call's own word is the next driver input, offered right behind `Adopt`, so nothing else runs
-                between them. Why: a step skipped by a dying Runtime leaves no `Adopted` entry the core lacks.
-                Reverse: the word inside the `Adopt` step.
+                call's own word is the next driver input it offers: with the driver idle, `Adopt` runs and
+                publishes at once, so its listeners, and every word they make, run before the call's word; with
+                the driver running, the word queues right behind `Adopt`. Why: a step skipped by a dying Runtime
+                leaves no `Adopted` entry the core lacks. Reverse: the word inside the `Adopt` step.
+                **Restored consumers of lazy providers** [decided: agent builder 2026-11-28]: a record whose saved
+                wiring names a provider of an `Inactive` entry keeps that provider by its saved name (Records
+                `admit`). The consumer restores and runs; that slot keeps its last selection and reports
+                `MissingContextProvider` on its context source, never a silent empty read. The `Adopt` step
+                rebinds every live consumer bound to a provider in its closure: it ensures the provider with the
+                consumer's context use and owes the consumer one context update, which reads the provider and
+                clears the report. Why: holding the consumer dormant instead would hold its owed endings, drop
+                its sends, and start a waiting provider fresh through a chain; a reported slot loses no ending.
+                Reverse: keep such a consumer dormant beside its provider.
                 Reads never adopt: `getSnapshot`, `inspect(runtime)`, a Story checkpoint, a capture. A send never
                 adopts and never creates: a send to an entry not `Adopted` drops with `SendTargetAbsent { NotAdopted
                 }`, whether or not a dormant record exists; a send to an `Adopted` entry follows the send table
@@ -485,9 +495,11 @@ model
         S19 Transaction, per IndexedDB load, batch or clear: `Making | Committed | Answered`. Owner
             `platform/indexeddb.ts` `transact`. Reader the call's fiber. Not saved.
         S20 Lazy entry, per lazy entry per Runtime: `Inactive | Adopted(machine)`. Owner the Runtime's entry table
-            (`host/entries.ts`, new), written only by a holding call whose check passed and by the `Boot` step, by the
-            table in `algorithm`, Lazy entry; the World's catalog of compiled machines mirrors it, gaining a closure
-            in the `Adopt` step that call offers at once. Readers the send table (`NotAdopted`, from the World's
+            (`host/entries.ts`), which binds the machine object to its id, written only at construction (a closure
+            eager wiring holds) and by a holding call whose check passed, by the table in `algorithm`, Lazy entry;
+            `Adopted` is read from the core's catalog of compiled machines, which the `Adopt` step that call
+            offers fills, and which holds an eager-held closure from construction. Readers the send table 
+                (`NotAdopted`, from the World's
             catalog), admission (`admit` treats an `Adopted` machine as loaded), `inspect(runtime)`, hydration's
             transfer (@task.V3.T115). Not saved: every Runtime starts `Inactive`.
         Not state: the verdict (derived from the finished run), the outcome table, `left` (a read of S9 to S11 and the
@@ -1340,7 +1352,7 @@ algorithm
                 binds it: `Adopted(o)` with its closure
         Boot step
             Inactive, held by an eager entry's wiring: none: bound at construction, its groups admitted as loaded
-            Inactive, not held: `Inactive`; its groups `Dormant`, structure read, bytes kept
+            Inactive, not held: `Inactive`; its records `Dormant`: their texts kept by key, unread until adoption
         holding call holding o
             Inactive, closure checks: `Adopted(o)` with its closure, bound in the call; `Adopt` offered: catalog,
                 `admit(Source.Adopt)`, `install`, owed identities woken, in one step; the call's word next
@@ -1348,6 +1360,9 @@ algorithm
                 code); no key, actor or publication changes
             Adopted(o): no change; the word runs as for an eager machine
             Adopted(p), p not o: no change; the call throws `EntryMismatch`; no actor
+        Adopt step, a live consumer bound to a provider in the closure
+            any: the provider ensured with the consumer's context use; the consumer owed one context update; its
+                `MissingContextProvider` report clears
         holding call refused by the life (`RuntimeNotReady`, stopped, disposed)
             any: no change
         send (a handle's, an action's, a queued one, a Story's)

@@ -419,8 +419,8 @@ export const makeIncarnations = (
   // the next capture; each record's report; and a wake for each identity owed an ending whose
   // position was restored. It calls no user code and fires no event: the start of each identity
   // it wakes delivers what it is owed.
-  const install = (stored: ReadonlyMap<string, string>) => {
-    const admitted = admit(tx.machines, stored);
+  const install = (stored: ReadonlyMap<string, string>, lazy: ReadonlySet<string>) => {
+    const admitted = admit(tx.machines, stored, lazy);
 
     for (const record of admitted.records) tx.put("records", actorKey(record.actor), record);
 
@@ -467,21 +467,36 @@ export const makeIncarnations = (
 
     tx.replace("dormant", new Map(records.filter(([key]) => isDormant(key))));
 
-    return install(new Map(records.filter(([key]) => !isDormant(key))));
+    return install(new Map(records.filter(([key]) => !isDormant(key))), lazy);
   };
 
   /**
    * Adopts lazy machines the catalog now holds: their dormant records are judged and installed
    * beside every other identity's, and each owed identity is woken once.
    */
-  const adopt = (machines: ReadonlySet<string>) => {
+  const adopt = (machines: ReadonlySet<string>, inactive: ReadonlySet<string>) => {
     const owned = [...tx.world().dormant].filter(([key]) =>
       Option.exists(machineOfKey(key), (machine) => machines.has(machine)),
     );
 
     for (const [key] of owned) tx.drop("dormant", key);
 
-    return install(new Map(owned));
+    const installed = install(new Map(owned), inactive);
+
+    // A live consumer bound to a provider of an adopted machine, which could not start before, has
+    // that provider ensured with its use, and reads its context at the next update.
+    for (const incarnation of [...tx.world().incarnations.values()].toSorted(byStart)) {
+      const waiting = [...incarnation.bound.values()].filter(
+        (provider) => machines.has(provider.machine) && incarnationOf(provider) === undefined,
+      );
+
+      for (const provider of waiting)
+        ensure(provider, Option.some("context"), "create", Option.none());
+
+      if (waiting.length > 0) tx.owe(incarnation.actor);
+    }
+
+    return installed;
   };
 
   // A local actor's props patch waits in its mailbox, at the back, until it is served; an actor

@@ -221,8 +221,8 @@ export const step = (machines: Machines, world0: World, input: Input, env: Env) 
     // Reported only: the boot waits on its load, since nothing bounds a wait on storage.
     LoadSilent: () =>
       tx.act(Act.Reported({ code: "StorageSilent", record: Option.none(), reason: "load" })),
-    Adopt: ({ machines: adopted }) =>
-      restoredHeld(incarnations.adopt(new Set(adopted.map((compiled) => compiled.id)))),
+    Adopt: ({ machines: adopted, inactive }) =>
+      restoredHeld(incarnations.adopt(new Set(adopted.map((compiled) => compiled.id)), inactive)),
     Ensure: ({ actor, use, start, wiring }) => incarnations.ensure(actor, use, start, wiring),
     Create: ({ actor, input: given, props, use }) => incarnations.create(actor, given, props, use),
     Props: ({ actor, patch }) => incarnations.setProps(actor, patch),
