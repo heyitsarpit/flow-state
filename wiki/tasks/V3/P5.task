@@ -960,6 +960,32 @@ tasks
                 audit copy in cb159650e.
               - Reviewer focus: `listenFrame`'s validate-then-apply order, `listen.entities` (not the store's metas) as
                 the declared set, the per-frame missing-version drop kept inside a batch.
+        comment     2026-11-28T10:20:06Z
+            Close re-review 3 (e4fd32e87, code 94707127a): ISSUES (1 blocking; reviewing lead, 1 Haiku sidecar).
+            Affected suites 750/750; nub run check clean. All four probes pass.
+              1. Streams R12/I8 lost its only Story. chat/messages-poison-pill-refused now pins EntityStore R10's
+                 opposite (the store goes on, m-3 applies), and no other Story drives a live every-stream turn refused
+                 mid-batch: bookmark held before the item, the rest halted, no AckStreamPull, Down { Defect }.
+                 (catch-up-restart.test.ts:135 covers only a refused catch-up page.) step11-fixtures.test.ts:226 still
+                 claims 'halt poison pill on Refused'. Add an actor-stream Story with a mapper or turn that refuses, and
+                 fix the title. Held: the whole-batch rule (two targets in one batch; shell memory moves only on
+                 confirmed data, so a partial apply fails the test), the repointed faults, the leave check restored and
+                 reached, the exemption limited to Posted with the first call answered, the repair contest (one
+                 ContestedField, stored value kept, nothing more asked), draft retirement by client id across rejoin,
+                 refresh and reload. R10 ruling: accepted. Under Streams R12, a refused item holds the bookmark and
+                 re-delivers, so a poison item would loop to Flapping and stop the feed. Under R10, only the refused
+                 item's frames are lost, valid items around it apply, and no refused frame applies (mapped whole before
+                 any applies). But the Why is wrong: an actor-subscribed listen does keep a bookmark
+                 (code:packages/flow-state-v3/src/core/stream-deliver.ts, the listen branch), against
+                 @plan.EntityDomains ('with no bookmark'). Fix the code or the Why, and add a line to Streams R12
+                 scoping it to actor turns. Contradictions: neither blocks. R12 and R10 govern different consumers once
+                 scoped. The version-less delta dropped alone is @plan.EntityDomains' own rule; R10's 'frames that must
+                 apply together share one item' should name that exception. Advice: assert the stale mark in the
+                 repair-contest Story; add a Story for the unlisted-entity arm; a draft whose message lands beyond the
+                 newest page waits for an Older page; the trailing exemption reads only final status. Sidecar 16: 1
+                 accepted as the bookmark note, 2 accepted as advice (stale-mark assert, unlisted arm), 3 rejected (the
+                 shell assert does catch a partial apply; cross-thread client ids and '' ids are not real cases), the
+                 rest confirm or are advice.
     T27
         title       Multi-tab
         status      draft
