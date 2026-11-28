@@ -653,3 +653,7 @@ note 2026-11-27T22:59:33Z
 note 2026-11-27T23:58:37Z
     @task.V3.T25 re-review 3 ISSUES (4699384de): refetch fix doubled an item and kept delivering on a moved call. Third
     blocking round in session delivery: one redesign ordered (queued handler moves, stories and transition table first).
+
+note 2026-11-28T00:03:12Z
+    @task.V3.T25 builder rotated at context limit (c62a18466; 7 red handler-move Stories at ee920a2e3, inventory
+    posted). Fresh Opus building lead started on the delivery redesign from the resume comment.
