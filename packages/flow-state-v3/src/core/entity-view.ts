@@ -1,13 +1,6 @@
-import { Option, Predicate, Result, Schema, Struct } from "effect";
+import { Array as Arr, Data, Option, Result, Schema } from "effect";
 import type { Compiled, Operation, Values } from "./compiled.ts";
-import type {
-  DomainListen,
-  DomainRead,
-  DomainWrite,
-  EntityMeta,
-  OrderSpec,
-} from "./entity-meta.ts";
-import { entryKeyOf } from "./entry-view.ts";
+import type { DomainListen, DomainRead, DomainWrite, EntityMeta } from "./entity-meta.ts";
 import { DomainEntry, FieldPatch, Instruction } from "./entity-meta.ts";
 import {
   type Claim,
@@ -20,7 +13,7 @@ import {
 import { evalWhere, fieldsRead } from "./entity-eval.ts";
 import { makeFreezer } from "./frozen.ts";
 import { StreamPhase, StreamTarget } from "./stream-world.ts";
-import { byCodeUnits, type Lane, Phase, type World } from "./world.ts";
+import { type Lane, Phase, type World } from "./world.ts";
 
 /**
  * Every domain entry an app's machines bind, read once per build: entities by id, reads by
@@ -91,11 +84,6 @@ export const domainWriteOf = (op: Operation) =>
     DomainEntry.$is("Write")(entry) ? Option.some(entry.write) : Option.none(),
   );
 
-const asInstructions = (value: unknown) =>
-  (Array.isArray(value) ? value : [value]).filter(Instruction.$is("Patch") as never).length >= 0
-    ? ((Array.isArray(value) ? value : [value]) as ReadonlyArray<Instruction>)
-    : [];
-
 const noInstructions: ReadonlyArray<Instruction> = [];
 
 /**
@@ -106,7 +94,7 @@ export const predictionsOf = (write: DomainWrite, input: Values) =>
     onNone: () => Result.succeed(noInstructions),
     onSome: (slot) =>
       Result.try({
-        try: () => asInstructions(slot.run({ input })),
+        try: () => Arr.ensure(slot.run({ input })),
         catch: () => slot.slot,
       }),
   });
@@ -142,6 +130,83 @@ const predictingHead = (world: World, ek: EntityKey, lane: Lane) =>
       ),
   });
 
+// The claims one lane makes on a record: its head's, and each queued commit that predicts it.
+const laneClaims = (
+  world: World,
+  machines: ReadonlyMap<string, Compiled>,
+  meta: EntityMeta,
+  ek: EntityKey,
+  lane: Lane,
+) => {
+  const op = machines.get(lane.actor.machine)?.operations.get(lane.operation);
+  const write = op === undefined ? Option.none<DomainWrite>() : domainWriteOf(op);
+
+  if (Option.isNone(write)) return [];
+
+  const predictedFor = (input: Values) =>
+    Result.getOrElse(predictionsOf(write.value, input), () => noInstructions);
+
+  const claim = Option.fromUndefinedOr(
+    lane.head.claims.find((c) => entityKeyOf(c.entity, c.keyText) === ek),
+  );
+
+  const head: ReadonlyArray<OverlayClaim> = Option.isSome(claim)
+    ? [
+        {
+          seq: Option.getOrElse(lane.head.started, () => -1),
+          input: lane.head.input,
+          instructions: predictedFor(lane.head.input),
+          predicting: predictingHead(world, ek, lane),
+          claim,
+        },
+      ]
+    : [];
+
+  const queued = lane.queue.flatMap((q) => {
+    const predicted = predictedFor(q.input);
+
+    return predicted.some((i) => instructionKeys(meta, i).some((k) => k === ek))
+      ? [
+          {
+            seq: q.seq,
+            input: q.input,
+            instructions: predicted,
+            predicting: true,
+            claim: Option.none<Claim>(),
+          },
+        ]
+      : [];
+  });
+
+  return [...head, ...queued];
+};
+
+// The claims a released head keeps on a record while its forced repair runs.
+const keptClaims = (world: World, machines: ReadonlyMap<string, Compiled>, ek: EntityKey) =>
+  world.entityStore.kept.flatMap((kept) => {
+    const claim = Option.fromUndefinedOr(
+      kept.claims.find((c) => entityKeyOf(c.entity, c.keyText) === ek),
+    );
+
+    const op = machines.get(kept.machine)?.operations.get(kept.operation);
+    const write = op === undefined ? Option.none<DomainWrite>() : domainWriteOf(op);
+
+    return Option.isSome(claim) && Option.isSome(write)
+      ? [
+          {
+            seq: kept.seq,
+            input: kept.input,
+            instructions: Result.getOrElse(
+              predictionsOf(write.value, kept.input),
+              () => noInstructions,
+            ),
+            predicting: true,
+            claim,
+          },
+        ]
+      : [];
+  });
+
 /**
  * The live claims on a record, by mint position: each lane head that claims it, and each commit
  * queued behind a domain write's head, a draft that predicts and holds no claim.
@@ -151,68 +216,11 @@ export const claimsOn = (
   machines: ReadonlyMap<string, Compiled>,
   meta: EntityMeta,
   ek: EntityKey,
-) => {
-  const found: Array<OverlayClaim> = [];
-
-  for (const lane of world.lanes.values()) {
-    const op = machines.get(lane.actor.machine)?.operations.get(lane.operation);
-    const write = op === undefined ? Option.none<DomainWrite>() : domainWriteOf(op);
-
-    if (Option.isNone(write)) continue;
-
-    const touches = (instructions: ReadonlyArray<Instruction>) =>
-      instructions.some((i) => instructionKeys(meta, i).includes(ek));
-
-    const claim = Option.fromUndefinedOr(
-      lane.head.claims.find((c) => entityKeyOf(c.entity, c.keyText) === ek),
-    );
-
-    if (Option.isSome(claim)) {
-      const predicted = Result.getOrElse(predictionsOf(write.value, lane.head.input), () => []);
-
-      found.push({
-        seq: Option.getOrElse(lane.head.started, () => -1),
-        input: lane.head.input,
-        instructions: predicted,
-        predicting: predictingHead(world, ek, lane),
-        claim,
-      });
-    }
-
-    for (const q of lane.queue) {
-      const predicted = Result.getOrElse(predictionsOf(write.value, q.input), () => []);
-
-      if (touches(predicted))
-        found.push({
-          seq: q.seq,
-          input: q.input,
-          instructions: predicted,
-          predicting: true,
-          claim: Option.none(),
-        });
-    }
-  }
-
-  for (const kept of world.entityStore.kept) {
-    const claim = Option.fromUndefinedOr(
-      kept.claims.find((c) => entityKeyOf(c.entity, c.keyText) === ek),
-    );
-
-    const op = machines.get(kept.machine)?.operations.get(kept.operation);
-    const write = op === undefined ? Option.none<DomainWrite>() : domainWriteOf(op);
-
-    if (Option.isSome(claim) && Option.isSome(write))
-      found.push({
-        seq: kept.seq,
-        input: kept.input,
-        instructions: Result.getOrElse(predictionsOf(write.value, kept.input), () => []),
-        predicting: true,
-        claim,
-      });
-  }
-
-  return found.toSorted((a, b) => a.seq - b.seq);
-};
+) =>
+  [
+    ...[...world.lanes.values()].flatMap((lane) => laneClaims(world, machines, meta, ek, lane)),
+    ...keptClaims(world, machines, ek),
+  ].toSorted((a, b) => a.seq - b.seq);
 
 /**
  * The records an instruction names, by their keys in the store.
@@ -235,9 +243,14 @@ export const instructionKeys = (meta: EntityMeta, instruction: Instruction) => {
 /**
  * A record as a view reads it: its fields with their statuses, or a deleted record.
  */
-export type RecordViewOf = Data;
+export type RecordViewOf = FieldValues;
 
-type Data = Readonly<Record<string, unknown>>;
+// FLOW_STATE_ALLOW_UNKNOWN: a record's field values are its fields' own.
+type FieldValues = Readonly<Record<string, unknown>>;
+
+type DeletedView = Data.TaggedEnum<{ Deleted: { uncertain: boolean } }>;
+
+const DeletedView = Data.taggedEnum<DeletedView>();
 
 // Whether a live listen session covers a record with a filter that reads none of the given
 // fields: a quiet doubt on them is hidden while it watches.
@@ -272,6 +285,22 @@ const watched = (
     );
   });
 
+// Whether a record reads as deleted: a tombstone, or a live claim predicting its delete.
+const deleted = (
+  meta: EntityMeta,
+  ek: EntityKey,
+  record: Option.Option<EntityRecord>,
+  claims: ReadonlyArray<OverlayClaim>,
+) =>
+  Option.exists(record, EntityRecord.$is("Tombstone")) ||
+  claims.some(
+    (c) =>
+      c.predicting &&
+      c.instructions.some(
+        (i) => Instruction.$is("Delete")(i) && instructionKeys(meta, i).some((k) => k === ek),
+      ),
+  );
+
 /**
  * A record's view at a world: confirmed fields with live predictions folded over them in mint
  * order, and each field's status; a deleted record's mark; undefined for a record the store does
@@ -303,269 +332,142 @@ export const recordView = (
   const marks = world.entityStore.marks.get(ek) ?? [];
   const uncertain = marks.some(EntityMark.$is("Held"));
 
-  const deletedByClaim = claims.some(
-    (c) =>
-      c.predicting &&
-      c.instructions.some(
-        (i) => Instruction.$is("Delete")(i) && instructionKeys(meta, i).includes(ek),
-      ),
-  );
-
-  if (deletedByClaim || (record !== undefined && EntityRecord.$is("Tombstone")(record)))
-    return { _tag: "Deleted", uncertain };
+  if (deleted(meta, ek, Option.fromUndefinedOr(record), claims))
+    return DeletedView.Deleted({ uncertain });
 
   // A record the store does not hold reads as nothing, and a patch over it shows nothing until its
   // base lands; a mark on it shows its key, uncertain, every other field missing.
   if (record === undefined && marks.length === 0) return undefined;
 
-  const present = record;
+  const present = record !== undefined && EntityRecord.$is("Present")(record) ? record : undefined;
   const keyValues = present?.key ?? Object.fromEntries(meta.primaryKey.map((k) => [k, key[k]]));
   const fields = present?.fields ?? new Map<string, ConfirmedField>();
 
-  const values: Record<string, unknown> = Object.fromEntries(
-    meta.primaryKey.map((k) => [k, keyValues[k]]),
+  const confirmed = {
+    ...Object.fromEntries(meta.primaryKey.map((k) => [k, keyValues[k]])),
+    ...Object.fromEntries([...fields].map(([name, field]) => [name, field.value])),
+  };
+
+  const status = (present === undefined ? [] : claims).reduce<Folded>(
+    (folded, claim) => foldClaim(meta, ek, fields, folded, claim),
+    {
+      values: confirmed,
+      predicted: new Set(),
+      uncomputed: new Set(),
+      unconfirmed: new Set(present?.unconfirmed.keys() ?? []),
+    },
   );
 
-  for (const [name, field] of fields) values[name] = field.value;
+  const values = status.values;
 
-  const predicted = new Set<string>();
-  const uncomputed = new Set<string>();
-  const unconfirmed = new Set<string>(present?.unconfirmed.keys() ?? []);
-
-  for (const claim of present === undefined ? [] : claims) {
-    if (!claim.predicting) {
-      for (const f of Option.match(claim.claim, { onNone: () => [], onSome: (c) => c.fields }))
-        unconfirmed.add(f);
-
-      continue;
-    }
-
-    for (const instruction of claim.instructions) {
-      if (
-        !Instruction.$is("Patch")(instruction) ||
-        !instructionKeys(meta, instruction).includes(ek)
-      )
-        continue;
-
-      for (const [name, patch] of instruction.fields) {
-        const settled = fields.get(name)?.settled ?? -1;
-
-        if (settled > claim.seq) continue;
-
-        // A field whose prediction faulted when its head was made shows the value beneath.
-        if (Option.exists(claim.claim, (c) => c.uncomputed.includes(name))) {
-          predicted.add(name);
-          uncomputed.add(name);
-
-          continue;
-        }
-
-        const beneath = freeze({ ...values });
-
-        const next = FieldPatch.$match(patch, {
-          Value: ({ value }) => Result.succeed(value),
-          Compute: ({ compute }) => Result.try(() => compute(beneath, freeze(claim.input))),
-        });
-
-        const schema = meta.schemas[name];
-
-        if (Result.isSuccess(next) && (schema === undefined || Schema.is(schema)(next.success))) {
-          values[name] = next.success;
-          predicted.add(name);
-          uncomputed.delete(name);
-        } else uncomputed.add(name);
-      }
-    }
-  }
-
-  for (const mark of marks)
-    if (EntityMark.$is("Quiet")(mark)) {
-      if (mark.removal || !watched(world, machines, meta, values, mark.fields))
-        for (const f of mark.fields) unconfirmed.add(f);
-    } else if (!mark.predicting) for (const f of mark.fields) unconfirmed.add(f);
+  const unconfirmed = new Set([
+    ...status.unconfirmed,
+    ...doubted(world, machines, meta, values, marks),
+  ]);
 
   const shown = Option.getOrElse(pick, () => meta.fields);
-  const missing = new Set(shown.filter((f) => !Object.hasOwn(values, f)));
-  const only = (set: ReadonlySet<string>) => new Set([...set].filter((f) => shown.includes(f)));
+  const showing = new Set(shown);
+  const only = (set: ReadonlySet<string>) => new Set([...set].filter((f) => showing.has(f)));
 
   return {
     ...Object.fromEntries(shown.flatMap((f) => (Object.hasOwn(values, f) ? [[f, values[f]]] : []))),
     key: Object.fromEntries(meta.primaryKey.map((k) => [k, keyValues[k]])),
     uncertain,
-    missing,
-    predicted: only(predicted),
+    missing: new Set(shown.filter((f) => !Object.hasOwn(values, f))),
+    predicted: only(status.predicted),
     unconfirmed: only(unconfirmed),
-    uncomputed: only(uncomputed),
+    uncomputed: only(status.uncomputed),
   };
 };
 
-/**
- * Whether a value is a list of records.
- */
-export const isRecordList = (value: unknown): value is ReadonlyArray<Values> =>
-  Array.isArray(value) && value.every(Predicate.isObject);
-
-// The data an entry holds for a read at an input, when it has landed: its key text made by the
-// read's own operation, as its entries are kept.
-const landedAt = (
-  world: World,
-  machines: ReadonlyMap<string, Compiled>,
-  read: DomainRead,
-  input: Values,
-) =>
-  Option.flatMap(Option.fromUndefinedOr(registryOf(machines).readOps.get(read.contract)), (at) =>
-    Option.flatMap(
-      Option.fromUndefinedOr(machines.get(at.machine)?.operations.get(at.operation)),
-      (op) =>
-        Option.flatMap(op.walk.keyText(Struct.pick(input, op.keyFields)), (text) =>
-          Option.flatMap(
-            Option.fromUndefinedOr(world.entries.get(entryKeyOf(read.contract, text))),
-            (entry) => Option.map(entry.data, (d) => d.value),
-          ),
-        ),
-    ),
-  );
-
-/**
- * How two records compare by a declared order: numbers, bigints and Dates by value, and key fields
- * that take strings by their code units; anything else ties.
- */
-export const compareByOrder = (
-  order: OrderSpec,
-  primaryKey: ReadonlyArray<string>,
-  a: Values,
-  b: Values,
+// One field's prediction over the values beneath it: its value when it computes to one its Schema
+// takes.
+const predictField = (
+  meta: EntityMeta,
+  claim: OverlayClaim,
+  name: string,
+  patch: FieldPatch,
+  beneath: FieldValues,
 ) => {
-  for (const { field, direction } of order.terms) {
-    const x = a[field];
-    const y = b[field];
+  const next = FieldPatch.$match(patch, {
+    Value: ({ value }) => Result.succeed(value),
+    Compute: ({ compute }) =>
+      Result.try(() => compute(freeze({ ...beneath }), freeze(claim.input))),
+  });
 
-    const by =
-      x instanceof Date && y instanceof Date
-        ? x.getTime() - y.getTime()
-        : (typeof x === "number" && typeof y === "number") ||
-            (typeof x === "bigint" && typeof y === "bigint")
-          ? Number(x > y) - Number(x < y)
-          : primaryKey.includes(field) && typeof x === "string" && typeof y === "string"
-            ? byCodeUnits(x, y)
-            : 0;
+  const schema = meta.schemas[name];
 
-    if (by !== 0) return direction === "asc" ? by : -by;
-  }
-
-  return 0;
+  return Result.isSuccess(next) && (schema === undefined || Schema.is(schema)(next.success))
+    ? Option.some(next.success)
+    : Option.none();
 };
 
-/**
- * The pages of a paged read's chain at a world: the first page's input, then each next cursor its
- * page gives, while each page has landed; an unpaged read's one page.
- */
-export const pagesOf = (
-  world: World,
-  machines: ReadonlyMap<string, Compiled>,
-  read: DomainRead,
-  input: Values,
-) => {
-  const pages: Array<{ readonly input: Values; readonly output: unknown }> = [];
+// What a record shows with its live claims folded over it, and each field's status.
+type Folded = {
+  readonly values: FieldValues;
+  readonly predicted: ReadonlySet<string>;
+  readonly uncomputed: ReadonlySet<string>;
+  readonly unconfirmed: ReadonlySet<string>;
+};
 
-  return Option.match(read.pagedBy, {
-    onNone: () =>
-      Option.match(landedAt(world, machines, read, input), {
-        onNone: () => pages,
-        onSome: (output) => [{ input, output }],
+// One claim folded: a claim no longer predicting leaves its fields unconfirmed; a predicting one
+// shows each patched field not settled past it, or marks it uncomputed when it faults (a field
+// whose prediction faulted when its head was made shows the value beneath).
+const foldClaim = (
+  meta: EntityMeta,
+  ek: EntityKey,
+  fields: ReadonlyMap<string, ConfirmedField>,
+  folded: Folded,
+  claim: OverlayClaim,
+) => {
+  if (!claim.predicting)
+    return {
+      ...folded,
+      unconfirmed: new Set([
+        ...folded.unconfirmed,
+        ...Option.match(claim.claim, { onNone: () => [], onSome: (c) => c.fields }),
+      ]),
+    };
+
+  const patches = claim.instructions
+    .flatMap((i) =>
+      Instruction.$is("Patch")(i) && instructionKeys(meta, i).some((k) => k === ek) ? i.fields : [],
+    )
+    .filter(([name]) => (fields.get(name)?.settled ?? -1) <= claim.seq);
+
+  return patches.reduce<Folded>((at, [name, patch]) => {
+    const faulted = Option.exists(claim.claim, (c) => c.uncomputed.some((u) => u === name));
+    const next = faulted ? Option.none() : predictField(meta, claim, name, patch, at.values);
+    const uncomputed = new Set(at.uncomputed);
+
+    if (Option.isSome(next)) uncomputed.delete(name);
+    else uncomputed.add(name);
+
+    return {
+      values: Option.match(next, {
+        onNone: () => at.values,
+        onSome: (value) => ({ ...at.values, [name]: value }),
       }),
-    onSome: ({ field, next }) => {
-      let at: Values = { ...input, [field]: input[field] ?? null };
-
-      for (
-        let page = landedAt(world, machines, read, at);
-        Option.isSome(page);
-        page = landedAt(world, machines, read, at)
-      ) {
-        pages.push({ input: at, output: page.value });
-
-        const cursor = Result.getOrElse(
-          Result.try(() => next.run({ output: page.value, input: at })),
-          () => null,
-        );
-
-        if (cursor === null || cursor === undefined) break;
-
-        at = { ...at, [field]: cursor };
-      }
-
-      return pages;
-    },
-  });
+      predicted: faulted || Option.isSome(next) ? new Set([...at.predicted, name]) : at.predicted,
+      uncomputed,
+      unconfirmed: at.unconfirmed,
+    };
+  }, folded);
 };
 
-/**
- * A paged read's next page input, from its chain's last landed page: none when no page has
- * landed yet, or the last says there is none after it.
- */
-export const nextPageOf = (
+// The fields a record's marks leave unconfirmed: a held mark not predicting, and a quiet one unless
+// a live listen that reads none of its fields watches the record (a removal is never hidden).
+const doubted = (
   world: World,
   machines: ReadonlyMap<string, Compiled>,
-  read: DomainRead,
-  input: Values,
+  meta: EntityMeta,
+  values: Values,
+  marks: ReadonlyArray<EntityMark>,
 ) =>
-  Option.flatMap(read.pagedBy, ({ field, next }) => {
-    const pages = pagesOf(world, machines, read, { ...input, [field]: null });
-    const last = pages.at(-1);
-
-    if (last === undefined) return Option.some({ ...input, [field]: null });
-
-    const cursor = Result.getOrElse(
-      Result.try(() => next.run({ output: last.output, input: last.input })),
-      () => null,
-    );
-
-    return cursor === null || cursor === undefined
-      ? Option.none<Values>()
-      : Option.some({ ...input, [field]: cursor });
-  });
-
-/**
- * A domain read's answer at a world: its records page by page, each as a record view, and whether
- * it is stale; undefined while no page has landed.
- */
-export const answerView = (
-  world: World,
-  machines: ReadonlyMap<string, Compiled>,
-  domain: string,
-  entry: string,
-  input: Values,
-) => {
-  const read = registryOf(machines).readsByEntry.get(domain)?.get(entry);
-
-  if (read === undefined) return undefined;
-
-  const pages = pagesOf(world, machines, read, input);
-
-  if (pages.length === 0) return undefined;
-
-  const views = pages.map(({ input: at, output }) =>
-    Result.getOrElse(
-      Result.try(() => read.records.run({ output, input: at })),
-      () => [],
-    ).flatMap((r) => {
-      const view = recordView(world, machines, read.entity.id, r, Option.none());
-
-      return view === undefined || Predicate.hasProperty(view, "_tag") ? [] : [view];
+  marks.flatMap((mark) =>
+    EntityMark.$match(mark, {
+      Quiet: (m) =>
+        m.removal || !watched(world, machines, meta, values, m.fields) ? m.fields : [],
+      Held: (m) => (m.predicting ? [] : m.fields),
     }),
   );
-
-  // Pages show in the declared order: a history loaded newest page first shows its oldest first.
-  return {
-    pages: Option.match(read.order, {
-      onNone: () => views,
-      onSome: (order) =>
-        views.toSorted((a, b) =>
-          a[0] === undefined || b[0] === undefined
-            ? 0
-            : compareByOrder(order, read.entity.primaryKey, a[0], b[0]),
-        ),
-    }),
-    stale: false,
-  };
-};

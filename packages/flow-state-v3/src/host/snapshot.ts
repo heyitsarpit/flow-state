@@ -1,6 +1,7 @@
 import { Brand, Option, Schema } from "effect";
 import { withEntityReader } from "../core/entity-snapshot.ts";
-import { answerView, recordView } from "../core/entity-view.ts";
+import { answerView } from "../core/entity-pages.ts";
+import { recordView } from "../core/entity-view.ts";
 import { asItIs } from "../core/frozen.ts";
 import { begunInstances } from "../core/instance-steps.ts";
 import { laneViewFrom } from "../core/lanes.ts";

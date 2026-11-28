@@ -225,6 +225,7 @@ export type StoreCall = {
 /**
  * An empty entity store.
  */
+// RETURN_TYPE: empty Maps infer no key or value type; the store's own type gives them.
 export const emptyEntityStore = (): EntityStoreState => ({
   records: new Map(),
   queues: new Map(),
@@ -254,6 +255,8 @@ export const SavedEntity = Schema.Union([
   Schema.TaggedStruct("Held", { fields: Schema.Record(Schema.String, SavedField) }),
   Schema.TaggedStruct("Tombstone", { version: Schema.Json }),
 ]);
+
+const [SavedHeld, SavedTombstone] = SavedEntity.members;
 
 /**
  * The decoded {@link SavedEntity}.
@@ -292,7 +295,10 @@ export const EntityEnvelope = Schema.Struct({
 // FLOW_STATE_ALLOW_UNKNOWN: a field value or version, encoded by its field's JSON codec.
 const encodeField = (meta: EntityMeta, field: string, value: unknown) =>
   Option.flatMap(Option.fromUndefinedOr(meta.json[field]), (codec) =>
-    Result.getSuccess(Schema.encodeUnknownResult(codec)(value)),
+    Option.filter(
+      Result.getSuccess(Schema.encodeUnknownResult(codec)(value)),
+      Schema.is(Schema.Json),
+    ),
   );
 
 /**
@@ -302,10 +308,11 @@ const encodeField = (meta: EntityMeta, field: string, value: unknown) =>
 export const savedEntityText = (meta: EntityMeta, record: EntityRecord) =>
   EntityRecord.$match(record, {
     Present: ({ fields }) => {
-      const out: Record<string, { value: Schema.Json; version?: Schema.Json }> = {};
+      const keys = new Set(meta.primaryKey);
+      const out: Record<string, typeof SavedField.Type> = {};
 
       for (const [name, field] of fields) {
-        if (meta.primaryKey.includes(name) || field.value === undefined) continue;
+        if (keys.has(name) || field.value === undefined) continue;
 
         const value = encodeField(meta, name, field.value);
 
@@ -317,15 +324,15 @@ export const savedEntityText = (meta: EntityMeta, record: EntityRecord) =>
         );
 
         out[name] = Option.match(version, {
-          onNone: () => ({ value: value.value as Schema.Json }),
-          onSome: (ver) => ({ value: value.value as Schema.Json, version: ver as Schema.Json }),
+          onNone: () => ({ value: value.value }),
+          onSome: (ver) => ({ value: value.value, version: ver }),
         });
       }
 
       return Result.getSuccess(
         Result.flatMap(
           Schema.encodeUnknownResult(EntityEnvelope)({
-            body: { _tag: "Held", fields: out },
+            body: SavedHeld.make({ fields: out }),
             format: ENTITY_FORMAT,
           }),
           encodeCanonical,
@@ -341,7 +348,7 @@ export const savedEntityText = (meta: EntityMeta, record: EntityRecord) =>
           Result.getSuccess(
             Result.flatMap(
               Schema.encodeUnknownResult(EntityEnvelope)({
-                body: { _tag: "Tombstone", version: json as Schema.Json },
+                body: SavedTombstone.make({ version: json }),
                 format: ENTITY_FORMAT,
               }),
               encodeCanonical,
@@ -371,7 +378,7 @@ export const decodeField = (meta: EntityMeta, field: string, json: unknown) =>
 /**
  * A claim as its saved head holds it: its base saved when it is a JSON number, string or boolean.
  */
-export const savedClaimOf = (claim: Claim): SavedClaim => {
+export const savedClaimOf = (claim: Claim) => {
   const basedOn = Option.filter(
     claim.basedOn,
     (b): b is number | string | boolean =>
@@ -390,7 +397,7 @@ export const savedClaimOf = (claim: Claim): SavedClaim => {
 /**
  * A saved claim read back as a head's claim.
  */
-export const claimOfSaved = (saved: SavedClaim): Claim => ({
+export const claimOfSaved = (saved: SavedClaim) => ({
   entity: saved.entity,
   keyText: saved.keyText,
   kind: saved.kind,

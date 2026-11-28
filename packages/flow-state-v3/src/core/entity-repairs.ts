@@ -7,7 +7,7 @@ import { evalWhere, fieldsRead } from "./entity-eval.ts";
 import { entityKeyOf, type RepairRun, type StoreCall } from "./entity-record.ts";
 import type { Delta, StoreContext } from "./entity-store-context.ts";
 import { schemaEquivalent } from "./entity-version.ts";
-import { pagesOf } from "./entity-view.ts";
+import { pagesOf } from "./entity-pages.ts";
 import { type EntryKey, Request } from "./entry-view.ts";
 import { CallResult } from "./input.ts";
 

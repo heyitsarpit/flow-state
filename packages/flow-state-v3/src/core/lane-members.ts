@@ -1,5 +1,5 @@
 import { DomainEntry } from "./entity-meta.ts";
-import { nextPageOf } from "./entity-view.ts";
+import { nextPageOf } from "./entity-pages.ts";
 import { Option } from "effect";
 import { Operation, type ReadWrite, type Values } from "./compiled.ts";
 import type { EntrySteps } from "./entries.ts";

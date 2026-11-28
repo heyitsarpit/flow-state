@@ -10,7 +10,7 @@ import {
 } from "./entity-record.ts";
 import { type Delta, type Source, type StoreContext, versionIn } from "./entity-store-context.ts";
 import { compareEntityVersion, schemaEquivalent } from "./entity-version.ts";
-import { compareByOrder } from "./entity-view.ts";
+import { compareByOrder } from "./entity-pages.ts";
 import type { EntryKey } from "./entry-view.ts";
 import { Act } from "./evidence-of.ts";
 
