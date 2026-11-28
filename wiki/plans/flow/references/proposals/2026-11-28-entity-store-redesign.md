@@ -5,6 +5,16 @@ description Entity store redesign: answers hold keys, freshness apart from inval
 ---
 # Entity store redesign (proposed)
 
+**Revision 2** (after @proposal.entity-store-redesign-review, NOT READY with six blockers): (1) only page 1 can end
+a chain, and a refusal asked before the chain's page 1 changes nothing (`AnswerTable`); (2) saved answers keep
+no position: a restored refusal sits below every new ask, `SavedAnswer.at` is clock time; (3) a `more` page landing
+mid-rebuild extends the run, and a paged page-1 refetch is a rebuild; (4) `RepairChainTable` has one owner,
+`entity-answers.ts`, with the run in `Answer.run`, and a failed run marks the anchor stale; (5) `entries.ts` holds a
+tombstone while an older read of its entity runs (`HoldTable`); (6) `alsoChanges` with `Entity.fields` writes an
+`AlsoChanged` mark and a confirming read, with rows (`MarkTable additions`, `ForcedRepairTable additions`). Advice
+folded: freshness guard, silent cells, `.gone` on later pages, restore order, the `hr` contest, format 9 and the
+pinned tests, owners moved from the Spec, new checks marked, an `entities/*` bench, API typing. Q1-Q9 answers stand.
+
 **Bottom line:** three state changes fix almost every finding by construction, and the rest are table cells.
 
 1. **Answers own keys, not responses.** A domain read's answer is its own state (`Answer`, owned by a new
@@ -21,9 +31,10 @@ description Entity store redesign: answers hold keys, freshness apart from inval
 
 New public words: `serverMatches(input, fields)` (field list required), `.staleOnChange()`, `.carries(...)`,
 `.gone(tag | NonEmptyArray<tag>)` on `.one` and `.list`, `.denied(tag | NonEmptyArray<tag>)`, `Entity.pick`,
-`Entity.fields`, `.one(Entity, at?)`, `.alsoChanges(...)`, and an answer view with `state`, `carried` and `hasMore`.
-The record format goes from 9 to 10 (saved answers hold keys; saved fields can be absent). Nothing here is decided;
-open questions Q1-Q9 need the user.
+`Entity.fields`, `Entity.all`, `Entity.where`, `.one(Entity, at?)`, `.alsoChanges(...)`, the chainable `ReadList`
+type, and an answer view with `state`, `carried` and `hasMore`.
+The record format goes from 9 to 10 (saved answers hold keys; saved fields can be absent), which amends the user's
+`FORMAT = 9` decision (@spec.EntityStore Q2). Q1-Q9 are answered (tagged below); everything else is proposed.
 
 **Read first:** @proposal.entity-gaps-review, @proposal.entity-gaps, @proposal.plan-delivery-audit (EntityDomains
 rows), @plan.EntityDomains, @spec.EntityStore, @spec.Records.
@@ -43,27 +54,28 @@ creates stay a machine pattern; large-list windowing waits for a bench.
 
 Every piece of entity state, its one owner, and its writers. A state with two or more writers has a table below.
 
-| State                                   | Owner (module)      | Writers (inputs)                                  | Table               |
-| --------------------------------------- | ------------------- | ------------------------------------------------- | ------------------- |
-| `Answer` (keys, pages, parts, state)    | `entity-answers.ts` | read landing, `more`, repair swap, gone, denied   | `AnswerTable`       |
-| `Answer.rebuild` (a repair's new chain) | `entity-answers.ts` | repair page landing, restart, fail, leave         | `RepairChainTable`  |
-| `holders` index (record -> answers)     | `entity-answers.ts` | derived from `Answer` in the same write           | none (derived)      |
-| `answersByEntity`, `eqBuckets` index    | `entity-answers.ts` | answer placed or dropped                          | none (derived)      |
-| `Entry.invalidatedAt`                   | `entries.ts`        | `Invalidate` cue (machine, gap, restore, repair)  | `FreshnessTable`    |
-| `Entry.staleAfter`                      | `entries.ts`        | landing, `Invalidate`, `MarkStale` cue (store)    | `FreshnessTable`    |
-| `Entry.request`, `last`, `unheldSince`  | `entries.ts`        | the existing entry table                          | existing            |
-| record fields (value or `Absent`)       | `entity-judge.ts`   | read, write success, confirms, frame, boot, hydr. | `FieldTable`        |
-| record existence (Present / Tombstone)  | `entity-judge.ts`   | `.gone` on `.one`, confirms delete, frame delete  | `ExistenceTable`    |
-| contests                                | `entity-judge.ts`   | the judge's Equal rows                            | `ContestTable`      |
-| `serverRanked` (by contract and part)   | `entity-judge.ts`   | `HiddenOrder` at landing                          | one writer          |
-| record queues, `unboundHeldFronts`      | `entity-queues.ts`  | lane moves, endings, yield                        | `RecordQueueTable`  |
-| forced repairs                          | `entity-store.ts`   | unknown endings, answers, news                    | `ForcedRepairTable` |
-| marks                                   | `entity-marks.ts`   | endings, give-ups, reads, guarded proof           | `MarkTable`         |
-| repair heap, slots, trailing refetch    | `entity-repairs.ts` | deltas, holders' stale/contest, `alsoChanges`     | `ResponseKindTable` |
-| unechoed doubts                         | `entity-listen.ts`  | sends, frames, reads asked after                  | `ListenTable`       |
-| listen sessions' `delivered` keys       | `entity-listen.ts`  | batches, gaps, close                              | `ListenTable`       |
-| `unheld` clocks                         | `entity-collect.ts` | hold changes reported by every owner              | `HoldTable`         |
-| the store's life (Open/Disposing/Gone)  | `entity-store.ts`   | `disposeEntityStore(phase)`                       | `DisposalTable`     |
+| State                                                                              | Owner (module)      | Writers (inputs)                                                                                 | Table               |
+| ---------------------------------------------------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------ | ------------------- |
+| `Answer` (keys, pages, parts, state)                                               | `entity-answers.ts` | read landing, `more`, repair swap, gone, denied                                                  | `AnswerTable`       |
+| `Answer.run` (idle or a rebuild running, its buffer, trailing) and the repair heap | `entity-answers.ts` | `RepairDue` from `entity-repairs.ts`, rebuild pages, paged refetch, fail, leave                  | `RepairChainTable`  |
+| `holders` index (record -> answers)                                                | `entity-answers.ts` | derived from `Answer` in the same write                                                          | none (derived)      |
+| `answersByEntity`, `eqBuckets` index                                               | `entity-answers.ts` | answer placed or dropped                                                                         | none (derived)      |
+| `Entry.invalidatedAt`                                                              | `entries.ts`        | `Invalidate` cue (machine, gap, restore, repair)                                                 | `FreshnessTable`    |
+| `Entry.staleAfter`                                                                 | `entries.ts`        | landing, `Invalidate`, `MarkStale` cue (store)                                                   | `FreshnessTable`    |
+| `Entry.request`, `last`, `unheldSince`                                             | `entries.ts`        | the existing entry table                                                                         | existing            |
+| record fields (value or `Absent`)                                                  | `entity-judge.ts`   | read, write success, confirms, frame, boot, hydr.                                                | `FieldTable`        |
+| record existence (Present / Tombstone)                                             | `entity-judge.ts`   | `.gone` on `.one`, confirms delete, frame delete                                                 | `ExistenceTable`    |
+| contests                                                                           | `entity-store.ts`   | the judge's Equal rows                                                                           | `ContestTable`      |
+| `serverRanked` (by contract and part)                                              | `entity-judge.ts`   | `HiddenOrder` at landing                                                                         | one writer          |
+| record queues, `unboundHeldFronts`                                                 | `entity-queues.ts`  | lane moves, endings, yield                                                                       | `RecordQueueTable`  |
+| forced repairs and confirming reads                                                | `entity-store.ts`   | unknown endings, answers, news, `alsoChanges`                                                    | `ForcedRepairTable` |
+| marks                                                                              | `entity-marks.ts`   | endings, give-ups, reads, guarded proof, `alsoChanges`                                           | `MarkTable`         |
+| (no state) what is due                                                             | `entity-repairs.ts` | a pure matcher: deltas, holders, `alsoChanges` -> `RepairDue` / `MarkStale`                      | `ResponseKindTable` |
+| unechoed doubts                                                                    | `entity-listen.ts`  | sends, frames, reads asked after                                                                 | `ListenTable`       |
+| listen sessions' `delivered` keys                                                  | `entity-listen.ts`  | batches, gaps, close                                                                             | `ListenTable`       |
+| `unheld` clocks                                                                    | `entity-collect.ts` | hold changes reported by every owner                                                             | `HoldTable`         |
+| page entries kept alive; placing actors                                            | `entity-answers.ts` | an answer holds its page entries in `entries.ts`; it lists the actors placing it for publication | `AnswerTable`       |
+| the store's life (Open/Disposing/Gone)                                             | `entity-store.ts`   | `disposeEntityStore(phase)`                                                                      | `DisposalTable`     |
 
 `staleAt`, `answersHolding`, `pagesOf`, `answerView`'s re-derivation and `Entry.data.value` for domain reads are
 gone. A plain (non-domain) read keeps `Entry.data.value`; a `.derivedFrom` read keeps its value too, because a
@@ -79,30 +91,40 @@ type Answer = {
   readonly read: string; // the domain read's contract
   readonly input: Values; // the anchor's input, Type side
   readonly state: AnswerState;
-  readonly pages: ReadonlyArray<AnswerPage>; // in load order
-  readonly rebuild: Option.Option<Rebuild>; // RepairChainTable's buffer; never shown
+  readonly pages: ReadonlyArray<AnswerPage>; // in load order; pages[0] is page 1
+  readonly run: RepairRun; // RepairChainTable's state, owned here alone
   readonly rev: number; // bumped on every write to this answer (publication reuse)
 };
 type AnswerState = Data.TaggedEnum<{
-  Pending: {}; // no page landed yet
+  Pending: {}; // no page 1 landed yet
   Landed: {}; // zero keys is the empty answer
-  Gone: { tag: string; at: number }; // `.gone`: what the read names does not exist
-  Denied: { tag: string; at: number }; // `.denied`: this answer is refused to this caller
+  Gone: { tag: string; asked: number }; // `.gone` on page 1: what the read names does not exist
+  Denied: { tag: string; asked: number }; // `.denied` on page 1: this answer is refused to this caller
 }>;
 type AnswerPage = {
   readonly entry: EntryKey; // the page's request carrier
   readonly cursor: Json | null; // the input cursor it was asked with
   readonly next: Option.Option<Json>; // the cursor it gave; none ends the chain (`hasMore` false)
   readonly parts: ReadonlyMap<PartName, ReadonlyArray<EntityKey>>; // in response order
-  readonly landedSeq: number; // tx.mintPosition() at landing
-  readonly asked: number;
+  readonly landedSeq: number; // tx.mintPosition() at landing; minted in page order at restore
+  readonly asked: number; // this Runtime's position; -1 when restored
 };
-type Rebuild = { readonly pages: ReadonlyArray<AnswerPage>; readonly restart: boolean; readonly page: number };
+type RepairRun = Data.TaggedEnum<{
+  Idle: {};
+  Waiting: { kind: "Repair" | "Refetch"; trailing: boolean }; // in the heap, no slot yet
+  Running: { kind: "Repair" | "Refetch"; pages: ReadonlyArray<AnswerPage>; target: number; trailing: boolean };
+}>;
+// The page asked next is pages.length + 1; `target` is the live page count, raised when a page lands mid-run.
 ```
 
+The repair heap (`Waiting` runs in canonical order) is `entity-answers.ts`'s too. Slots
+are a count: at most `repairSlots` answers are `Running` with kind `Repair` (read from the Runtime's options
+each step). `entity-repairs.ts` keeps no state: it matches deltas and sends `RepairDue { answer, cause }` or
+`MarkStale` to the owners.
+
 The view is derived, never stored: a key on two pages of one chain shows on the page with the larger
-`landedSeq`; a key whose record is tombstoned or missing does not show; stale is `FreshnessTable`'s answer for the
-anchor plus a failed rebuild.
+`landedSeq`; a key whose record is tombstoned (a server delete) does not show; `stale` is `FreshnessTable`'s answer for
+the anchor alone.
 
 ### Freshness
 
@@ -145,12 +167,15 @@ type SavedAnswer = {
     readonly next: Json | null;
     readonly parts: Readonly<Record<string, ReadonlyArray<string>>>; // key texts
   }>;
-  readonly at: number;
+  readonly at: number; // clock ms page 1 landed: freshness only, never compared with a position
 };
 ```
 
-A restored answer starts `Marked` stale and its placement refetches; a key whose record did not restore is not
-shown. `Gone`/`Denied` restore as they were, stale.
+A saved answer holds no position, so nothing is compared across Runtimes. At restore every page's `asked` and a
+refusal's `asked` are -1 (below every ask, since this Runtime's counter starts at 0), `landedSeq` is minted in page
+order, and the anchor starts `Marked` stale, so its placement refetches. Any page 1 landing in this Runtime, a
+re-grant included, replaces a restored `Gone` or `Denied`. An answer naming a key whose record did not restore
+restores `Pending` (shown as not landed, asked on placement): the client never shrinks a server's list (C1).
 
 ## Transition tables
 
@@ -159,46 +184,55 @@ cue (a running request lands behind and asks again); "repaired" pushes `RepairHe
 
 ### AnswerTable (owner `entity-answers.ts`)
 
-| State              | Input                                          | Next / effect                                                                                                                 |
-| ------------------ | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| none               | the anchor is placed                           | `Pending`; indexed in `answersByEntity`, `eqBuckets`                                                                          |
-| `Pending`          | page 1 lands (plain read)                      | `Landed`, `pages = [p1]`; holds every key of p1                                                                               |
-| `Pending`          | a `.gone` tag                                  | `Gone`; holds nothing; `.one`: tombstone (`ExistenceTable`)                                                                   |
-| `Pending`          | a `.denied` tag                                | `Denied`; holds nothing; tombstones nothing                                                                                   |
-| `Pending`          | another failure                                | `Pending`; the lane shows the failure                                                                                         |
-| `Pending`, Running | a delta whose `before` or `after` is Yes/Maybe | trailing refetch due (`again`); with `.staleOnChange()`: marked stale                                                         |
-| `Landed`           | `more` lands page k+1 (plain read)             | appended if its cursor is the last page's `next`, else dropped (`ReadReplaced`); earlier pages stay held                      |
-| `Landed`, rebuild  | `more` asked                                   | waits until the swap; the lane shows loading                                                                                  |
-| `Landed`, rebuild  | page k lands outside the repair (k rebuilt)    | replaces page k in `rebuild` too (the newer ask wins)                                                                         |
-| `Landed`           | `more` page fails with a `.gone`/`.denied` tag | the whole chain `Gone`/`Denied` (a chain is one answer)                                                                       |
-| `Landed`           | `more` page fails otherwise                    | unchanged; the lane shows the failure; `hasMore` stays                                                                        |
-| `Landed`           | refetch of page 1 lands (plain read, unpaged)  | `pages = [p1']`; holds move to the new keys                                                                                   |
-| `Landed`           | a repair swaps (`RepairChainTable`)            | `pages = rebuild.pages`; holds move in the same write                                                                         |
-| `Landed`           | a `.gone` tag (any page, any kind)             | `Gone { at: asked }`; every page and part unheld; `rebuild` dropped and its run ended; `.one`: tombstone                      |
-| `Landed`           | a `.denied` tag (any page, any kind)           | `Denied { at: asked }`; every page and part unheld; `rebuild` dropped and its run ended; holders of what it held marked stale |
-| `Landed`           | a record it holds is tombstoned                | keys unchanged; the view hides it; repair per kind                                                                            |
-| `Gone` / `Denied`  | page 1 asked after `at` lands                  | `Landed`; holds the new keys                                                                                                  |
-| `Gone` / `Denied`  | page 1 asked at or before `at` lands           | unchanged; its records are judged, its keys are not taken                                                                     |
-| `Denied`           | a `.gone` tag asked after `at`                 | `Gone`; `.one`: tombstone                                                                                                     |
-| `Gone`             | a `.denied` tag asked after `at`               | `Denied`                                                                                                                      |
-| `Gone` / `Denied`  | another failure, a delta, `more`               | unchanged; `hasMore` false; it holds nothing so no delta repairs it (a derived answer still does)                             |
-| any                | a page lands during `Life.Disposing`           | records judged; the answer takes nothing; no swap                                                                             |
-| any                | the anchor's last hold leaves                  | kept until the anchor entry is collected; then none                                                                           |
-| any                | the anchor entry is collected / disposal end   | none; every key unheld; unindexed                                                                                             |
+Ordering rule: only page 1 (the anchor entry) can change `state`; the anchor has one request in flight, so its
+answers land in ask order. A page-1 answer asked at `a` is **older** when `a < pages[0].asked` (or, in `Gone` /
+`Denied`, `a <= asked`): it changes no key and no state, its records are judged, and its machine still hears its
+ending (rows marked "older" below). A tag on page k > 1 (an expired cursor, a narrower permission) is a page
+failure, never the chain's.
 
-One request is in flight per entry, so an answer's own responses land in ask order; `landedSeq` orders pages
-within a chain. `Gone` and `Denied` are server answers for this input only (C1): no member is tombstoned.
+| State              | Input                                                                                  | Next / effect                                                                                     |
+| ------------------ | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| none               | the anchor is placed                                                                   | `Pending`; indexed in `answersByEntity`, `eqBuckets`; holds the anchor entry                      |
+| `Pending`          | page 1 lands (plain read)                                                              | `Landed`, `pages = [p1]`; holds every key of p1                                                   |
+| `Pending`          | page 1 answers a `.gone` tag                                                           | `Gone { asked }`; holds nothing; `.one`: tombstone (`ExistenceTable`)                             |
+| `Pending`          | page 1 answers a `.denied` tag                                                         | `Denied { asked }`; holds nothing; tombstones nothing                                             |
+| `Pending`          | another failure                                                                        | `Pending`; the lane shows the failure                                                             |
+| `Pending`, Running | a delta whose `before` or `after` is Yes/Maybe                                         | trailing refetch due (`again`); with `.staleOnChange()`: marked stale                             |
+| `Landed`           | `more` page k+1 lands, cursor = last page's `next`                                     | appended, held; if a run is `Running`, its `target` becomes the new count                         |
+| `Landed`           | `more` page lands, cursor is not the last `next`                                       | dropped (`ReadReplaced`); records judged                                                          |
+| `Landed`           | `more` page fails (any tag or none)                                                    | unchanged; the lane shows the failure; `hasMore` stays; a tag also marks the anchor stale         |
+| `Landed`           | unpaged page 1 lands (plain read, not older)                                           | `pages = [p1']`; holds move to the new keys                                                       |
+| `Landed`           | paged page 1 is due outside a repair (invalidate, `O.x.refetch`, placement when stale) | `RepairDue { kind: Refetch }` (`RepairChainTable`)                                                |
+| `Landed`           | a run whose page 1 is older than `pages[0]` would swap                                 | dropped: no swap, records kept, anchor marked stale                                               |
+| `Landed`           | a run swaps (`RepairChainTable`)                                                       | `pages = run.pages`; holds move in the same write                                                 |
+| `Landed`           | page 1 answers a `.gone` tag, not older                                                | `Gone { asked }`; every page and part unheld; run dropped; `.one`: tombstone                      |
+| `Landed`           | page 1 answers a `.denied` tag, not older                                              | `Denied { asked }`; every page and part unheld; run dropped; holders of what it held marked stale |
+| `Landed`           | page 1 answer of any kind, older                                                       | unchanged (older)                                                                                 |
+| `Landed`           | a record it holds is tombstoned                                                        | keys unchanged; the view hides it; repair per kind                                                |
+| `Gone` / `Denied`  | page 1 lands, not older                                                                | `Landed`; holds the new keys                                                                      |
+| `Gone` / `Denied`  | any page-1 answer, older                                                               | unchanged (older)                                                                                 |
+| `Gone`             | `.gone` tag, not older                                                                 | `Gone { asked }` (asked moves); no new tombstone needed                                           |
+| `Denied`           | `.denied` tag, not older                                                               | `Denied { asked }`                                                                                |
+| `Denied`           | `.gone` tag, not older                                                                 | `Gone { asked }`; `.one`: tombstone                                                               |
+| `Gone`             | `.denied` tag, not older                                                               | `Denied { asked }`                                                                                |
+| `Gone` / `Denied`  | page 1 due (invalidate, `O.x.refetch`, placement when stale)                           | page 1 asked as a plain read (no pages, so no run)                                                |
+| `Gone` / `Denied`  | another failure, a delta, `more`                                                       | unchanged; `hasMore` false; it holds nothing so no delta repairs it (a derived answer still does) |
+| any                | a page lands during `Life.Disposing`                                                   | records judged; the answer takes nothing; no swap                                                 |
+| any                | the anchor's last hold leaves                                                          | kept until the anchor entry is collected; then none                                               |
+| any                | the anchor entry is collected / disposal end                                           | none; every key and page entry unheld; unindexed                                                  |
+
+`Gone` and `Denied` are server answers for this input only (C1): no member is tombstoned.
 
 ### FreshnessTable (owner `entries.ts`)
 
-| `staleAfter`       | Input                                              | Next                                                   |
-| ------------------ | -------------------------------------------------- | ------------------------------------------------------ |
-| any                | data asked at `a` lands, `a > invalidatedAt` and   | `At { landed + staleTime }`                            |
-|                    | not `Marked { since >= a }`                        |                                                        |
-| `Marked { since }` | data asked at `a <= since` lands                   | `Marked { since }`: installed, shown, stale on arrival |
-| any                | `Invalidate` (machine, gap, restore, repair start) | `Marked { p }`; `invalidatedAt = p`                    |
-| any                | `MarkStale` (the store)                            | `Marked { p }`; `invalidatedAt` unchanged              |
-| any                | a failure lands                                    | unchanged; `last` holds the failure                    |
+| `staleAfter`       | Input                                                  | Next                                                   |
+| ------------------ | ------------------------------------------------------ | ------------------------------------------------------ |
+| any                | data asked at `a` lands, `a > invalidatedAt` and       | `At { landed + staleTime }`                            |
+|                    | not `Marked { since >= a }`                            |                                                        |
+| `Marked { since }` | data asked at `a`, `invalidatedAt < a <= since`, lands | `Marked { since }`: installed, shown, stale on arrival |
+| any                | `Invalidate` (machine, gap, restore, repair start)     | `Marked { p }`; `invalidatedAt = p`                    |
+| any                | `MarkStale` (the store)                                | `Marked { p }`; `invalidatedAt` unchanged              |
+| any                | a failure lands                                        | unchanged; `last` holds the failure                    |
 
 | Request         | Input                           | Next                                          |
 | --------------- | ------------------------------- | --------------------------------------------- |
@@ -207,9 +241,13 @@ within a chain. `Gone` and `Denied` are server answers for this input only (C1):
 | Running         | `MarkStale`                     | unchanged (never Behind)                      |
 
 `p` is `tx.mintPosition()`, the counter `asked` uses; only `At` is clock time. A Behind repair page asks again
-because a machine, gap or restore invalidated it, not because of the repair's response, so I10 holds.
+because a machine, gap or restore invalidated it, not because of the repair's response, so I10 holds. I10 counts a
+whole run (pages 1..`target`) as one repair, and forced repairs and confirming reads are the store's own asks, which
+I10 already exempts (@spec.EntityStore I10).
 `MarkStale` never moves `invalidatedAt`, so a marked response is never discarded (finding L4). An answer is stale
-when its anchor's `staleAfter` is `Marked`, or `At { time <= now }`, or its last rebuild failed. A marked answer
+when its anchor's `staleAfter` is `Unknown` (nothing landed, so a `Pending` answer after a failure asks on its next
+placement), `Marked`, or `At { time <= now }`; a failed run marks the anchor, so this is the
+whole rule. A marked answer
 asks again on its next placement, `O.x.refetch` or an invalidation; nothing asks while it stays mounted.
 
 ### FieldTable (owner `entity-judge.ts`; extends `EntityVersionJudge`)
@@ -231,31 +269,36 @@ quiets carried marks (L14).
 
 ### ExistenceTable (owner `entity-judge.ts`)
 
-| Record    | Input                                                  | Next                                                                              |
-| --------- | ------------------------------------------------------ | --------------------------------------------------------------------------------- |
-| any       | `.one` answer `.gone` tag (needs `.byKey`)             | Tombstone at the read's position; its floor is the highest version the record had |
-| any       | confirms `Entity.delete(key, { version })`             | Tombstone at the larger of that version and the floor (never lowered)             |
-| any       | frame `Entity.delete`                                  | versioned: Tombstone; unversioned: in memory while older lookups run              |
-| any       | `.denied` tag, `.gone` on a `.list`                    | unchanged: no tombstone, ever                                                     |
-| Tombstone | a versioned source past the floor and asked after it   | Present                                                                           |
-| Tombstone | a versionless source (pick, unversioned past position) | versioned entity: unchanged; unversioned: Present                                 |
-| Tombstone | a source not past it                                   | unchanged; `Stale`                                                                |
-| any       | collected / disposal end                               | none; a tombstone is held while a lookup asked before it is in flight             |
+| Record    | Input                                                     | Next                                                                                                            |
+| --------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| any       | `.one` answer `.gone` tag (needs `.byKey`)                | Tombstone at the read's position; its floor is the highest version the record had                               |
+| any       | confirms `Entity.delete(key, { version })`                | Tombstone at the larger of that version and the floor (never lowered)                                           |
+| any       | frame `Entity.delete`                                     | versioned: Tombstone at the larger of its version and the floor; unversioned: in memory while older lookups run |
+| any       | `.denied` tag, `.gone` on a `.list`                       | unchanged: no tombstone, ever                                                                                   |
+| Tombstone | a versioned source past the floor (asked before or after) | Present: the version wins                                                                                       |
+| Tombstone | a versionless source (pick, unversioned past position)    | versioned entity: unchanged; unversioned: Present                                                               |
+| Tombstone | a versioned source not past the floor                     | unchanged; `Stale`                                                                                              |
+| any       | collected / disposal end                                  | none; never while `HoldTable` holds it (an older read of its entity runs)                                       |
 
-### RepairChainTable (owner `entity-answers.ts` for the buffer, `entity-repairs.ts` for slots)
+### RepairChainTable (owner `entity-answers.ts`; state `Answer.run`)
 
-| State           | Input                                   | Next / effect                                                                         |
-| --------------- | --------------------------------------- | ------------------------------------------------------------------------------------- |
-| idle            | a repair is due                         | Running when a slot is free; `rebuild = { pages: [] }`                                |
-| Running         | due again (not a paged matching change) | one trailing refetch after this run                                                   |
-| Running         | page k < P lands                        | appended to `rebuild`; records installed (repair kind); nothing shown                 |
-| Running         | page P lands, or k < P with `next` none | swap: `pages = rebuild.pages` in one write; idle; trailing                            |
-| Running (paged) | a matching change before the swap       | the run finishes and swaps marked stale on arrival; one trailing rebuild follows (Q9) |
-| Running         | a page fails (no tag)                   | idle; `rebuild` dropped; old chain kept, stale with failure                           |
-| Running         | a page answers `.gone` / `.denied`      | swap to `Gone` / `Denied` (`AnswerTable`); idle                                       |
-| Running         | a page is interrupted                   | restart from page 1 when its parked ending settles                                    |
-| Running         | the last subscriber leaves              | idle; `rebuild` dropped; marked stale                                                 |
-| any             | `Life.Disposing`                        | heap cleared; no new page                                                             |
+`Repair` runs install records with the repair kind (I10); `Refetch` runs (a paged page-1 refetch outside a repair)
+install with the plain-read kind. Both ask pages 1..`target` in one request chain on the answer's page entries.
+
+| State                 | Input                                                                         | Next / effect                                                                                                         |
+| --------------------- | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `Idle`                | `RepairDue { kind }`                                                          | `Waiting { kind }`; `Running` with `target = pages.length` when a slot is free (Refetch needs no slot)                |
+| `Waiting`             | due again                                                                     | unchanged (one run covers both)                                                                                       |
+| `Running`             | due again (not a paged matching change)                                       | `trailing = true`                                                                                                     |
+| `Running`             | page k < `target` lands with `next` some                                      | appended to `run.pages`; records installed; nothing shown                                                             |
+| `Running`             | a `more` page lands in the live chain                                         | `target` = live page count (`AnswerTable`); the run asks it too                                                       |
+| `Running`             | page `target` lands, or `next` none                                           | swap `pages = run.pages` in one write; `Idle`; then the trailing run if due                                           |
+| `Running` (paged)     | a matching change before the swap                                             | `trailing = true`; the swap is marked stale on arrival (Q9)                                                           |
+| `Running`             | a page fails (no tag), or page k > 1 answers a tag                            | `Idle`; buffer dropped; old chain kept; `MarkStale` the anchor; `RepairFailed` evidence; then the trailing run if due |
+| `Running`             | page 1 answers a `.gone` / `.denied` tag, not older (an older one: unchanged) | `Idle`; `AnswerTable`'s page-1 tag rows (older ones change nothing)                                                   |
+| `Running`             | a page is interrupted                                                         | `run.pages` emptied; restart from page 1 when its parked ending settles                                               |
+| `Running` / `Waiting` | the last subscriber leaves                                                    | `Idle`; buffer dropped; `MarkStale` the anchor                                                                        |
+| any                   | `Life.Disposing`                                                              | `Idle`; heap cleared; a landing page is judged, never swapped                                                         |
 
 ### ResponseKindTable (owner `entity-judge.ts` judges, `entity-repairs.ts` acts)
 
@@ -277,7 +320,8 @@ parts and `.staleOnChange()`.
   L7); a derived answer still repairs on a Yes or Maybe delete.
 - `.denied` on any answer marks the holders of the records it held stale, asking nothing (Q4).
 - `alsoChanges` targets, on a success: answers whose condition is not eq-disjoint are repaired; `Entity.fields`
-  marks those fields unconfirmed and schedules one confirming read. On an unknown: marked stale only.
+  writes an `AlsoChanged` mark and one confirming read (`MarkTable additions`, `ForcedRepairTable additions`). On
+  an unknown: marked stale only, no mark.
 
 ### ForcedRepairTable additions (owner `entity-store.ts`)
 
@@ -286,7 +330,32 @@ parts and `.staleOnChange()`.
 | Asking { n } | the answer asked answers `Gone` (list) or `Denied` | not placed: counts as an ask; the next carrier is asked; none left: the no-carrier row (queue released, mark stays) |
 | Asking { n } | the `.one` loader answers `.gone`                  | absent, as a placing answer (unchanged)                                                                             |
 
-This ends the `.list.gone` hang (finding L37): no answer state leaves a forced repair waiting.
+| absent       | a success's `alsoChanges` `Entity.fields(key, fs)` at position `p` | `Confirming { since: p, fields }`: one Lookup through an answer carrying a field already refetching, else the loader, else the first active answer carrying it (canonical order); it holds no queue |
+| absent       | as above, no carrier                               | absent; the fields are dropped so the next reader fetches; `entity-marks.ts` hears the same input and removes its mark |
+| `Confirming` | a read or repair asked after `p` carrying field f lands | f confirmed; when every field is, absent                                  |
+| `Confirming` | its Lookup fails or omits the record               | absent; the next candidate is asked once; none left: fields dropped (the mark goes by `MarkTable additions`) |
+| `Confirming` | another success's `Entity.fields` at `p2`          | `since = p2`, fields unioned: only a read asked after `p2` confirms |
+| `Confirming` | a forced repair starts on the record               | the forced repair serves both (it is a read asked after `p`)       |
+
+This ends the `.list.gone` hang (finding L37): no answer state leaves a forced repair waiting. A confirming read is
+an ask the store makes for a write's settlement, as @plan.EntityDomains O1 schedules for unconfirmed predictions;
+it is not a repair's response, so I10 is untouched.
+
+### MarkTable additions (owner `entity-marks.ts`)
+
+| State         | Input                                                        | Next                                                                                           |
+| ------------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| none          | a success's `alsoChanges` `Entity.fields(key, fs)` at `p`    | `AlsoChanged { since: p, fields: fs }`: the fields read unconfirmed; the mark holds the record |
+| `AlsoChanged` | a read, repair or confirming read asked after `p` carrying f | f leaves the mark; no field left: removed                                                      |
+| `AlsoChanged` | a frame, an older read, time                                 | unchanged (a frame confirms nothing)                                                           |
+| `AlsoChanged` | another success's `Entity.fields` at `p2`                    | `since = p2`, fields unioned                                                                   |
+| `AlsoChanged` | its confirming read finds no carrier                         | removed; the fields are dropped                                                                |
+| `AlsoChanged` | the record is tombstoned                                     | removed                                                                                        |
+| `AlsoChanged` | reload, disposal end                                         | gone (marks are not saved; restored records start stale)                                       |
+
+`AlsoChanged` never makes a record uncertain and never holds a queue; it ends by a read, not by guarded proof, so
+it cannot pin a record for the session. The review advised keeping the mark when no carrier exists; dropping the
+fields instead follows the Plan's rule for unconfirmed predictions with no carrier, and frees the record.
 
 ### ContestTable
 
@@ -312,7 +381,8 @@ O(fronts), not O(queues).
 ### HoldTable (owner `entity-collect.ts`)
 
 Owners report each record whose hold may have changed into the step's `touchedHolds` (answers, claims, kept claims,
-marks, forced repairs, unechoed, queues, settling heads). At step end, for each touched record only:
+marks, forced repairs, unechoed, queues, settling heads, and `entries.ts` for tombstones). At step end, for each
+touched record only:
 
 | Was    | Any owner holds it now | Next                                                        |
 | ------ | ---------------------- | ----------------------------------------------------------- |
@@ -321,15 +391,29 @@ marks, forced repairs, unechoed, queues, settling heads). At step end, for each 
 | unheld | yes                    | clock and alarm cleared                                     |
 | unheld | no                     | unchanged                                                   |
 
-Each owner answers "do you hold `ek`" from its own index in O(1). A tombstone is held while a lookup asked before
-it is in flight, so a slow older read cannot land after the tombstone is collected.
+Each owner answers "do you hold `ek`" from its own index in O(1).
 
-### DisposalTable (owner `entity-store.ts`, `disposeEntityStore(phase)`)
+Tombstone hold (owner `entries.ts`): a tombstone at position `t` on entity `E` is held while any read entry of a
+read on `E` (any kind: `.one`, list, derived) is `Running` or parked (interrupted, awaiting its
+ending) with `asked < t`; the store's own Lookups (`calls`) answer
+the same for `entity-store.ts`. `entries.ts` keeps `oldestRunning: Map<EntityId, number>` (the least `asked` of
+running reads per entity) and, when a request settles, reports that entity's tombstones (from `entity-judge.ts`'s
+`tombstonesByEntity`) as touched.
 
-| Phase       | Effect                                                                                                                                                             |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `started()` | no new forced or repair Lookup; `RepairHeap` and `rebuild`s cleared; `CollectEntity` alarms cleared; sent heads keep their queue entries so `OnWire` writes settle |
-| `end()`     | records, answers, indexes, queues, marks, forced repairs, unechoed, contests, dormant stashes cleared                                                              |
+| Tombstone at `t` | Input                                             | Next                                                                                           |
+| ---------------- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| held by a read   | that read settles; no other read of `E` asked < t | `entries.ts` stops holding it; `entity-collect.ts` alone starts the clock if no owner holds it |
+| unheld           | a new read of `E` (asked after `t`)               | unchanged: it cannot be older than the tombstone                                               |
+| unheld           | `entityGcTime` passes                             | collected                                                                                      |
+| held by a read   | the older read lands a version not past the floor | blocked (`ExistenceTable`); then the first row                                                 |
+
+### DisposalTable (owner `entity-store.ts` for the store's life; `disposeEntityStore(phase)` sends the phase and each
+owner clears its own state)
+
+| Phase       | Effect                                                                                                                                                                        |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `started()` | no new forced or repair Lookup; the repair heap and every `Answer.run` cleared; `CollectEntity` alarms cleared; sent heads keep their queue entries so `OnWire` writes settle |
+| `end()`     | records, answers, indexes, queues, marks, forced repairs, unechoed, contests, dormant stashes cleared; a landing, batch or Lookup after it is dropped                         |
 
 Wired from `disposal.ts#started` and `#end` (finding L46).
 
@@ -344,7 +428,7 @@ plus @proposal.plan-delivery-audit rows (`A:`).
 | L2  | `staleAt` both aborts and ages (R:30)                                                    | `FreshnessTable`: `invalidatedAt` vs `staleAfter`                                                                                                          |
 | L3  | one `Tombstone` for delete and revocation (R:35)                                         | `.denied`; `ExistenceTable` row "never"                                                                                                                    |
 | L4  | `markStale` skips Running; `.staleOnChange()` loses responses (R:67, G:166)              | `MarkStale` never Behind (`FreshnessTable`)                                                                                                                |
-| L5  | answer view hard-codes `stale: false` (R:70, G:Drift 6; A:3)                             | view stale from anchor freshness + failed rebuild                                                                                                          |
+| L5  | answer view hard-codes `stale: false` (R:70, G:Drift 6; A:3)                             | view stale from anchor freshness (a failed run marks it)                                                                                                   |
 | L6  | `serverMatches` lost its field argument; missed entry (R:74, G:62; A:5)                  | `serverMatches(input, fields)`, fields required; the reference form is `ticket.domain.ts` line 62, not 63                                                  |
 | L7  | `serverMatches` takes any input, exposes `version`; unheld delete over-repairs (R:75)    | typed `InputRef`, `VersionInFilter`; "a leave needs a hold"                                                                                                |
 | L8  | `ServerMatchesReadsNothing` warning (G:114)                                              | rejected: fields are required, `[]` says it                                                                                                                |
@@ -366,7 +450,7 @@ plus @proposal.plan-delivery-audit rows (`A:`).
 | L24 | server creates both, preferred (G:619)                                                   | `write(...).carries(...)`                                                                                                                                  |
 | L25 | dependency word (G:622)                                                                  | rejected: workflow belongs to the machine                                                                                                                  |
 | L26 | `more` unholds earlier pages; `pagesOf` truncates (R:110)                                | answer holds every page (`AnswerTable` `more` row)                                                                                                         |
-| L27 | non-atomic paged repair (R:113)                                                          | `rebuild` buffer, one swap                                                                                                                                 |
+| L27 | non-atomic paged repair (R:113)                                                          | `Answer.run` buffer, one swap                                                                                                                              |
 | L28 | `PageOverlap` passive, no `landedSeq`, empty-page sort (R:115)                           | `landedSeq` per page; overlap emitted at landing; pages never sorted by first record                                                                       |
 | L29 | Date ms ties Maybe; client-clock `asOf` skew (R:118)                                     | ties stay Maybe (Plan); pattern takes `asOf` from the server's first page                                                                                  |
 | L30 | 20 sequential requests per new message (G:676)                                           | anchored pair pattern + chat frame carries `thread`                                                                                                        |
@@ -447,7 +531,8 @@ search: read(searchCards)
 
 // After
 // NEW: denied, staleOnChange, gone([...])   CHANGED: serverMatches(input, fields)
-// existing: read, one, list, byKey, where, and, eq, orderBy, pagedBy, unaffectedBy
+// existing: read, one, list, byKey, where, and, eq, orderBy, pagedBy (`.staleOnChange()` replaces search's
+//   `unaffectedBy`: a move no longer asks anything; `unaffectedBy` stays for lists that repair)
 // user-defined: cardById, columnCards, searchCards, Card, cardOrder
 card: read(cardById)
   .one(Card)
@@ -691,7 +776,7 @@ asks anyway.
 
 ```json
 GET /w/w1/employees/e1 (admin)   ->  { "id": "e1", "name": "Bo", "salary": 90000, "version": 5 }
-GET /w/w1/employees/e1 (viewer)  ->  { "id": "e1", "name": "Bo", "version": 6 }
+GET /w/w1/employees/e1 (viewer)  ->  { "id": "e1", "name": "Bo", "version": 5 }   (a projection keeps the version)
 GET /w/w1/employees              ->  403 { "_tag": "Forbidden" }   (removed from w1)
 socket: { "kind": "membership", "workspace": "w1", "role": "viewer" | "removed" }
 ```
@@ -713,7 +798,7 @@ export const Employee = entity({
 
 export const Staff = domain("Hr", {
   employee: read(employeeById)
-    .one(Employee) //                       whole: an omitted `salary` is stored Absent at version 6
+    .one(Employee) //                       whole: an omitted `salary` is Absent at version 5, Equal and differing
     .byKey(({ input }) => ({ id: input.id }))
     .gone("NotFound")
     .denied("Forbidden"),
@@ -756,6 +841,11 @@ export const MembersMachine = machine(Members, ({ S, O }) => ({
 ```
 
 A re-grant's next read shows the rows again at their versions: nothing tombstoned blocks them.
+
+Cost of the real path: the viewer's row is Equal at version 5 with a differing value (`Absent` vs 90000), so it
+opens a contest (`ContestTable`): the salary stays shown and its holders are repaired once; that repair is asked
+after the contest opened, so it settles it and `salary` reads absent. One extra request, never a wrong final value.
+The Story uses one version to prove this path.
 
 ### Social feed: ranked, authors embedded, new posts above
 
@@ -827,17 +917,27 @@ The `lte` / `gt` pair splits every post into exactly one list. The machine takes
 ### Builder signatures (all new words)
 
 ```ts
-serverMatches(input: InputRef, fields: FieldRef | ReadonlyArray<FieldRef>): Condition; // version refs: type error
-read(c).list(E | Pick, at).staleOnChange(): ReadList                                      // lists and derived only
-read(c).one(E | Pick, at?: (ctx: { output; input }) => Row): ReadOne                     // NEW `at`
-.carries(name, E | Pick, at, options?: { where?: Where; orderBy?: Order<E> })           // reads
-.carries(name, E | Pick, at)                                                             // writes: no options
-.gone(tag | NonEmptyArray<tag>) // on .one (needs .byKey) and .list; once; not on .derivedFrom
-.denied(tag | NonEmptyArray<tag>) // on .one and .list; once; tags disjoint from .gone's
+// Inside condition callbacks, fields are refs (`record.title`); outside, they are literal field names typed from
+// the entity (`"title"`), as `pick`, `unaffectedBy` and `derivedFrom` already take.
+type Row<E> = typeof E.Record.Type; // a whole record
+type Pick<E, F extends keyof Row<E>> = { entity: E; fields: F; Record: Schema<Pick<Row<E>, F | PrimaryKey<E>>> };
+type TagOf<Ct> = FailureTags<Ct>; // the contract's failure union, so "Forbiden" is a type error
+
+serverMatches<I extends InputRef>(input: I, fields: FieldRef | ReadonlyArray<FieldRef>): Condition<InputsOf<I>>;
+//   generic, so "every input appears" still reads it; version refs are a type error
+read(c).list(E | Pick<E, F>, at).staleOnChange(): ReadList // lists and derived only
+read(c).one(E | Pick<E, F>, at?: (ctx: { output; input }) => Row<E>): ReadOne // NEW `at`
+.carries<const N extends string>(name: N, E | Pick<E, F>, at, options?: { where?; orderBy?: Order<E> })
+//   reads; `carried[N]` is typed; a `where` may read only the part's picked fields
+.carries<const N extends string>(name: N, E | Pick<E, F>, at) // writes: no options
+.gone(tag: TagOf<Ct> | NonEmptyArray<TagOf<Ct>>) // on .one (needs .byKey) and .list; once; not on .derivedFrom
+.denied(tag: TagOf<Ct> | NonEmptyArray<TagOf<Ct>>) // on .one and .list; once; tags disjoint from .gone's
 .derivedFrom(E, fields?) // fields optional again: omitted means any field (Plan)
-.alsoChanges((ctx: { input; output }) => ReadonlyArray<E.all() | E.where(cond) | E.fields(key, fields)>)
-Entity.pick(...fields): Pick<E> // must include the primary key; Record is the partial Schema
-Entity.fields(key, fields): AlsoChange
+.alsoChanges((ctx: { input; output }) => ReadonlyArray<AlsoChange>)
+Entity.all(): AlsoChange
+Entity.where(cond): AlsoChange
+Entity.fields(key, fields): AlsoChange // the Plan's word; distinct from `entity({ fields })`, which declares
+Entity.pick(...fields): Pick<E, F> // must include the primary key
 ReadList.unordered(): ReadList // returns the chainable list type (was DomainReadEntry)
 ```
 
@@ -848,24 +948,26 @@ windowing (L34). `Entity.patch` stays predicts-only.
 
 ## Checks
 
-| Check                      | Where enforced                                       | Rule                                                                                   |
-| -------------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `VersionInFilter`          | type (refs omit version) + `domain()` + check        | a version field in `where`, `serverMatches`, `.carries` `where`, `alsoChanges` `where` |
-| `DuplicateEntityId`        | `entity()` registry at App construction + check      | two entity objects with one id                                                         |
-| `DuplicateDomainId`        | App construction, lazy adoption + check              | two domains with one id                                                                |
-| `DuplicateDomainOperation` | App construction, lazy adoption + check              | one operation in two domains or two entries                                            |
-| `GoneWithoutKey`           | type (`.gone` on `.one` needs `.byKey`) + `domain()` | `.one(...).gone` without `.byKey`; lists exempt                                        |
-| `DeleteVersionMissing`     | `domain()` + check                                   | confirms/frame `Entity.delete` of a versioned entity with no version path              |
-| `ListenUnversionedWarn`    | check (warning)                                      | `listen(...).as([E])` over an unversioned entity                                       |
-| `DuplicateGone` (new)      | type (method removed) + `domain()`                   | `.gone` or `.denied` twice                                                             |
-| `GoneDeniedOverlap` (new)  | `domain()`                                           | one tag in both `.gone` and `.denied`                                                  |
-| `DuplicatePart` (new)      | type + `domain()`                                    | two `.carries` with one name                                                           |
-| `WritePartWhere` (new)     | type                                                 | a write's part with options                                                            |
-| `ConfirmsPatch` (new)      | type + `domain()`                                    | `Entity.patch` returned from `confirms`                                                |
-| `PickWithoutVersion` (new) | check (warning)                                      | a pick of a versioned entity without the version                                       |
-| `StaleOnChangeOnOne` (new) | type                                                 | `.staleOnChange()` on `.one`                                                           |
+| Check                                     | Where enforced                                       | Rule                                                                                   |
+| ----------------------------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `VersionInFilter`                         | type (refs omit version) + `domain()` + check        | a version field in `where`, `serverMatches`, `.carries` `where`, `alsoChanges` `where` |
+| `DuplicateEntityId`                       | `entity()` registry at App construction + check      | two entity objects with one id                                                         |
+| `DuplicateDomainId`                       | App construction, lazy adoption + check              | two domains with one id                                                                |
+| `DuplicateDomainOperation`                | App construction, lazy adoption + check              | one operation in two domains or two entries                                            |
+| `GoneWithoutKey`                          | type (`.gone` on `.one` needs `.byKey`) + `domain()` | `.one(...).gone` without `.byKey`; lists exempt                                        |
+| `DeleteVersionMissing`                    | `domain()` + check                                   | confirms/frame `Entity.delete` of a versioned entity with no version path              |
+| `ListenUnversionedWarn` (new in `CHECKS`) | check (warning)                                      | `listen(...).as([E])` over an unversioned entity                                       |
+| `DuplicateGone` (new)                     | type (method removed) + `domain()`                   | `.gone` or `.denied` twice                                                             |
+| `GoneDeniedOverlap` (new)                 | `domain()`                                           | one tag in both `.gone` and `.denied`                                                  |
+| `DuplicatePart` (new)                     | type + `domain()`                                    | two `.carries` with one name                                                           |
+| `WritePartWhere` (new)                    | type                                                 | a write's part with options                                                            |
+| `ConfirmsPatch` (new)                     | type + `domain()`                                    | `Entity.patch` returned from `confirms`                                                |
+| `PickWithoutVersion` (new)                | check (warning)                                      | a pick of a versioned entity without the version                                       |
+| `StaleOnChangeOnOne` (new)                | type                                                 | `.staleOnChange()` on `.one`                                                           |
 
-Each check is in `CHECKS` and each runtime code in `CATALOG` (R16). The checks run at App construction and lazy
+Each check is in `CHECKS` and each runtime code in `CATALOG` (R16). New in `CATALOG`: `PageOverlap`, `MarkedStale`,
+`AnswerDenied`, `AnswerGone`, `RepairFailed`, `InputDecodeFailed`; `ConfirmsPatch` and `ListenUnversionedWarn` are
+new in `CHECKS`. The checks run at App construction and lazy
 adoption for factory domains too (@plan.EntityDomains O1).
 
 ### `flow explain` and `flow trace --issues`
@@ -902,28 +1004,34 @@ whether more indexing is needed.
 
 ## Migration
 
-| Module (today)                                                                            | Fate                                                                             |
-| ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `entity-pages.ts`                                                                         | goes; replaced by `entity-answers.ts` (answers, view, holders, overlap)          |
-| `entity-store-context.ts`                                                                 | stays minus `answersHolding`; reads indexes                                      |
-| `entity-repairs.ts`                                                                       | stays; matching by indexes; rebuild buffer moves to answers                      |
-| `entity-judge.ts`                                                                         | stays; `Absent`, partial rules, `.gone` on lists, `.denied`                      |
-| `entity-collect.ts`                                                                       | stays; `HoldTable` on touched records                                            |
-| `entity-listen.ts`                                                                        | stays; batch consolidation, `delivered`                                          |
-| `entity-store.ts`                                                                         | stays; confirms rows, `alsoChanges`, `disposeEntityStore`                        |
-| `entity-record.ts`                                                                        | stays; format 10 (`SavedAnswer`, absent fields), `EntityRefRows` rows            |
-| `entity-queues.ts`, `-marks`, `-boot`, `-eval`, `-meta`, `-version`, `-view`, `-snapshot` | stay; small changes                                                              |
-| `entry-view.ts`, `entries.ts`, `entry-writes.ts`                                          | `staleAt` splits; `MarkStale` becomes an entry cue; domain entries keep no value |
-| `entry-placements.ts`, `entry-slots.ts`                                                   | `more` no longer unholds; holds belong to the answer                             |
-| `domain-entries.ts`, `domain-types.ts`, `domain-where.ts`, `entity.ts`, `entity-types.ts` | new words                                                                        |
-| `host/publication.ts`                                                                     | reuse keys on `Answer.rev` and anchor entry identity                             |
-| `stream-deliver.ts`                                                                       | `DeliverStoreBatch` path and listen bookmarks go                                 |
-| `explain.ts`, `trace-filters.ts`                                                          | entity lines and issue routing                                                   |
+| Module (today)                                                                                                                  | Fate                                                                             |
+| ------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `entity-pages.ts`                                                                                                               | goes; replaced by `entity-answers.ts` (answers, view, holders, overlap)          |
+| `entity-store-context.ts`                                                                                                       | stays minus `answersHolding`; reads indexes                                      |
+| `entity-repairs.ts`                                                                                                             | becomes a stateless matcher; heap, slots and runs move to `entity-answers.ts`    |
+| `entity-judge.ts`                                                                                                               | stays; `Absent`, partial rules, `.gone` on lists, `.denied`                      |
+| `entity-collect.ts`                                                                                                             | stays; `HoldTable` on touched records                                            |
+| `entity-listen.ts`                                                                                                              | stays; batch consolidation, `delivered`                                          |
+| `entity-store.ts`                                                                                                               | stays; confirms rows, `alsoChanges`, `disposeEntityStore`                        |
+| `entity-record.ts`                                                                                                              | stays; format 10 (`SavedAnswer`, absent fields), `EntityRefRows` rows            |
+| `entity-queues.ts`, `-marks`, `-boot`, `-eval`, `-meta`, `-version`, `-view`, `-snapshot`                                       | stay; small changes                                                              |
+| `entry-view.ts`, `entries.ts`, `entry-writes.ts`                                                                                | `staleAt` splits; `MarkStale` becomes an entry cue; domain entries keep no value |
+| `entry-placements.ts`, `entry-slots.ts`                                                                                         | `more` no longer unholds; holds belong to the answer                             |
+| `src/domain-entries.ts`, `src/domain-types.ts`, `src/domain-where.ts`, `src/entity.ts`, `src/entity-types.ts` (not `src/core/`) | new words                                                                        |
+| `host/publication.ts`                                                                                                           | reuse keys on `Answer.rev` and anchor entry identity                             |
+| `stream-deliver.ts`                                                                                                             | `DeliverStoreBatch` path and listen bookmarks go                                 |
+| `explain.ts`, `src/host/trace-filters.ts`                                                                                       | entity lines and issue routing                                                   |
 
 Record format 9 -> 10: `SavedEntry` for domain reads becomes `SavedAnswer` (keys), and `SavedEntityField` gains
 `{ absent: true, version? }`. `envelopeOf` reads 9 and 10: a format 9 domain entry is discarded (its answer starts
 `Pending` and refetches), format 9 fields read as present. New `EntityRefRows`: `cache.Answer.{pages, parts}`
-(Discard | Discard | Never | Waits) and `Held.fields[f].absent` (Dropped | Dropped | Starts | Never).
+(Discard | Discard | Never | Waits) and `Held.fields[f].absent` (Dropped | Dropped | Starts | Never). Files that move
+with the number: `ENTITY_FORMAT` (`entity-record.ts` line 287), `FORMAT` in `record-shape.ts`, the pinned digest in
+`record-format.test.ts`, and `actor-record.test.ts` line 217. A format 9 discard is buildable through `envelopeOf`
+(Records I15).
+
+Bench (new; no `entities/*` bench exists, so the Complexity targets gate nothing until it lands):
+`entities/listen-burst`, `entities/deep-history`, `entities/search-storm`, added in the same Task.
 
 Fixtures: kanban (search fields, `.staleOnChange`, `.denied`), chat (authors carried, pushed rows with `thread`,
 drafts retired on history holding `clientId`), transfers (confirms row, `alsoChanges`), shop (`ShopOrders` with
@@ -944,6 +1052,13 @@ drafts retired on history holding `clientId`), transfers (confirms row, `alsoCha
 - `transfers/cancel-confirms-row` / `transfers/cancel-unknown-also-changes` (marked stale only).
 - `shop/order-with-lines`, `shop/order-create-unsure`, `shop/order-lines-refused`.
 - `paging/more-keeps-pages` (gcTime passes, pages 2..19 still shown) / `paging/repair-mid-rebuild`.
+- Revision 2 wrong endings: `paging/older-refusal-after-page-1` (page 1 asked at 20 lands 200, a 403 asked at 15
+  lands after: the list stays); `kanban/regrant-after-reload` (a saved `Denied`, reload, page 1 lands: `Landed`);
+  `paging/more-mid-rebuild` (the page the user asked for survives the swap); `paging/failed-rebuild-trailing` (a
+  failed page marks the anchor stale, then the trailing run swaps); `kanban/tombstone-old-lookup` (a `.one` asked
+  before a frame delete lands after `entityGcTime`: blocked); `transfers/also-changes-mark-clears` (the confirming
+  read lands and `scheduledCents` reads confirmed). Each runs on today's Fake words (`hold({ at })`, `release()`,
+  `late`, `advance`, `reload`, the stream fake's push).
 
 ## Plan and Spec edits this needs (proposed; nothing edited)
 
@@ -953,6 +1068,10 @@ drafts retired on history holding `clientId`), transfers (confirms row, `alsoCha
 - @spec.EntityStore: I1 met; R1 answer state; `ResponseKindTable`, `RepairChainTable`, `ForcedRepairTable` rows
   above; new `AnswerTable`, `FreshnessTable`, `FieldTable`, `ExistenceTable`, `HoldTable`, `DisposalTable`; M1.
 - @spec.Records: format 10, `SavedAnswer`, absent fields (Records lines 781-783).
+- @spec.EntityStore Q2 `[decided: user 2026-11-27]` (`FORMAT = 9`, `SavedEntry { data, at }` kept) and its merge
+  list: amended to 10 and `SavedAnswer`; the user is told the number moves.
+- @spec.EntityStore owners: `RepairChainTable` moves from `entity-store.ts` to `entity-answers.ts`; `ContestTable`
+  stays in `entity-store.ts`. New rows: `MarkTable` and `ForcedRepairTable` for `alsoChanges`; the tombstone hold.
 - On acceptance, @proposal.entity-gaps and @proposal.entity-gaps-review are marked merged into this proposal (L70).
 
 ## Open questions
@@ -1010,3 +1129,13 @@ delegation. Why: each is the reading that loses no ending and invents no answer.
 - **Ledger check** (Haiku, high): accepted 11: confirms order in step 1; L60-L66 and L70 added; L6, L21, L33, L36,
   L49, L53 corrected. Rejected 2: a new P5 Task for the audit rows (Task scope is the user's, not this proposal's);
   T29's option design (owned by T29, room stated).
+- **Blind tables, revision 2** (Haiku, high; 20 findings, each checked against the tables): accepted 15. A swap
+  older than `pages[0]` is dropped; an older page-1 tag leaves the run alone; early settle needs `next` none; an
+  `Unknown` anchor is stale so a failed first ask is not stuck; frame deletes keep the floor; versionless and
+  versioned tombstone rows no longer overlap; parked reads hold tombstones; the I10 exemptions are stated; `Gone` /
+  `Denied` have a page-1-due row; disposal sends the phase and each owner clears its own; the heap's owner is named;
+  the unheld clock has one writer; the confirming read and mark agree on no-carrier; a second `Entity.fields` moves
+  `since`; a restored answer missing a record restores `Pending` (C1). Rejected 5: two page-1 requests in flight
+  (one request per entry); FieldTable and ContestTable "empty" (outside its excerpt); a collected `Gone` tombstone
+  resurrecting (older lookups hold it, later ones are newer server word); interrupted rows (the Spec's pagehide
+  path); contests and dormant stashes as holders (they hold no record).
