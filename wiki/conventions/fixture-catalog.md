@@ -604,7 +604,9 @@ kamp.us for rows restored after a failure.
     changed key is carried while other keys send. `previous` holds: cut: @plan.Pending D42.
   - **step 12:** `guarded` (a record version ends an unknown transfer); `entity`, `domain`,
     `read(...).list`/`.one`/`.byKey` (R `transfers` domain); `predicts`, repair, `basedOn` (a pending transfer
-    predicted); `.gone` tombstones (a cancelled scheduled transfer); `pagedBy`, `more` (statement pages).
+    predicted); `.gone` tombstones (a cancelled scheduled transfer); `pagedBy`, `more` (statement pages). Red at
+    requirements in `fixtures/transfers/pending/statement-*.ts`; `Statement` is shared, named by account, until a Story
+    can drive a local actor (@task.V3.T76); the POST_DELETE_FAILED finding is `transfers/reversal-failed`.
   - **step 11:** `stream` `delivers: "every"`, `position`, `catchUp` (S `notifications`). built:
     `bank/notifications-reconnect`, `bank/notifications-rewind`.
   - **step 16:** `inspect`, `trace.export`/`trace.import`, sinks, redaction (account numbers redacted).
@@ -1511,7 +1513,9 @@ kamp.us's optimistic lists, ui-sdk's menu, combobox and toast tests.
     `Prioritized`, `Focus`); `send(ref, event)`: none (see the card menu's move below).
   - **step 12:** `guarded` (T `moveCard`); `entity`, `domain`, `read(...).list`/`.one`/`.byKey` (the `cards` domain);
     `predicts`, repair, `basedOn` (T `moveCard` predicts); `.gone` tombstones (a card deleted by another user);
-    `pagedBy`, `more` (`cards` pages).
+    `pagedBy`, `more` (`cards` pages). Red at requirements in `fixtures/kanban/pending/cards-*.ts`: `Board`'s
+    `operations` and move call are the one edit; S3 reshaped to 8 boards over the cards domain and its ranked
+    search, sharing `Kanban/Card` (`kanban/cards-eight-boards`); an unordered list waits on @spec.EntityStore Q8.
   - **step 11:** `stream` `delivers: "every"`, `position`, `catchUp` (S `boardEvents`); `Feed.multiplex`,
     `DuplicateSession`, `UnplacedStream` (one connection for every board). built: `kanban/board-events-multiplex`,
     `kanban/board-unplaced-table`, `kanban/board-duplicate-session`.
@@ -1691,7 +1695,10 @@ checked here).
   - **step 8:** `createActor`, `disposeActor` (`Recipients`).
   - **step 12:** `guarded` (an edit proved by the message version); `entity`, `domain`, `read(...).list`/`.one`/`.byKey`
     (the `messages` domain); `predicts`, repair, `basedOn` (T `send` predicts); `.gone` tombstones (a deleted message);
-    `pagedBy`, `more` (history pages).
+    `pagedBy`, `more` (history pages). Red at requirements in `fixtures/chat/pending/messages*.ts`, reshaped: `history`
+    and `send` stay plain on `Thread` (its call-site echo); the domain's new contracts (`historyPage`, `message`,
+    `inbox`, `editMessage`, `markRead`) serve the new `MessageList` and `Inbox`, and `markRead` predicts in place of
+    `send` (no temporary ids).
   - **step 11:** `stream` `delivers: "every"`, `position`, `catchUp` (S `messages`); `delivers: "latest"`,
     `Feed.callback`, `dropAt` (S `presence`); `reconnect`, `idleTime`, `Flapping`, `ReleaseOverdue` (S `messages`);
     `Feed.live` proof, `missed` (`Unproven`, `Lost`, `Reset`) (S `messages`); `Feed.multiplex`, `DuplicateSession`,

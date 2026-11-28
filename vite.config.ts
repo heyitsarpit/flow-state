@@ -21,7 +21,7 @@ const frozen = [
 
 // Requirements written ahead of the Streams API they need: fixtures and tests using Stream
 // members the package does not export yet. Excluded from default typecheck/lint/test until built;
-// run directly via `FLOW_PENDING=1 ./node_modules/.bin/vp test run` and `vp lint --no-ignore`.
+// run directly via `FLOW_PENDING=1 ./node_modules/.bin/vp test run` and `FLOW_PENDING=1 vp lint <paths>`.
 const pending = [`${production}/fixtures/*/pending/**`, `${production}/tests/pending/**`];
 const pendingRun = process.env["FLOW_PENDING"] === "1";
 
@@ -68,7 +68,8 @@ const sourceFromFixtures = {
     "!**/src/host/testing/index.ts",
     "!**/src/host/persistence.ts",
   ],
-  message: "A fixture imports only the public entry, the react binding, the persistence route and the test tooling.",
+  message:
+    "A fixture imports only the public entry, the react binding, the persistence route and the test tooling.",
 };
 const sourceFromTests = {
   group: [
@@ -380,7 +381,11 @@ export default defineConfig({
         // The core is everything in src/ outside src/host/; src/index.ts is the public entry and
         // re-exports the host's Runtime.
         files: [`${productionSource}/**/*.{ts,tsx}`],
-        excludeFiles: [`${productionSource}/host/**`, `${productionSource}/index.ts`, `${productionSource}/react/**`],
+        excludeFiles: [
+          `${productionSource}/host/**`,
+          `${productionSource}/index.ts`,
+          `${productionSource}/react/**`,
+        ],
         rules: {
           "no-restricted-imports": ["error", { patterns: [outsideSource, hostFromCore] }],
         },
@@ -416,10 +421,10 @@ export default defineConfig({
         },
       },
     ],
-    ignorePatterns: [...frozen, ...pending],
+    ignorePatterns: [...frozen, ...(pendingRun ? [] : pending)],
   },
   fmt: {
-    ignorePatterns: [...frozen, ...pending],
+    ignorePatterns: [...frozen, ...(pendingRun ? [] : pending)],
   },
   test: {
     // What matters first: tools/reporter/compact-reporter.ts. Pass `--reporter=verbose` for every name.

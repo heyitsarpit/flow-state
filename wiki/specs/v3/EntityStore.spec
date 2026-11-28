@@ -217,6 +217,14 @@ open
         or news. Recommended: A, since B can stall a live actor's write behind a forgotten identity. Until decided,
         `RecordQueueTable` has no yield row, I12 reads as written, and the requirements pin neither reading.
 
+    Q8  **How does a list read say it is unordered?** [open: 2026-11-28; recommend A] The repair rules name ordered, 
+        unordered and server-ranked lists (`ThreeValuedWhereAndRepair` 2-4), and `.orderBy` and
+        `.unaffectedBy` say two of them, but no builder says "unordered". A: a list with no `.orderBy` is
+        server-ranked (it repairs on any field change, the safe default) and a new `.unordered()` says it repairs
+        only on enter or leave. B: a list with no `.orderBy` is unordered and server-ranked needs `.unaffectedBy`
+        or `serverMatches`. Recommended: A, since B under-repairs a list whose order the author forgot. Until
+        decided, the step-12 fixtures declare no unordered list and the requirements pin neither reading.
+
 model
     WorldAdditions = pure EntityStore state, nested indexes, and Mark.Entity extensions in World
         ```ts
@@ -776,6 +784,10 @@ algorithm
         mark nothing; each refetches covered answers with subscribers and marks the rest stale. A session failure
         (`Closed`, `Silent`, `Flapping`, `Defect`, `Interrupted`, a declared failure) is End; a listener's close is
         Release. A hidden page is no store state: the store applies what the session delivers, when it delivers it.
+        A listen entry opens while an actor's activity subscribes it (`O.Domain.entry.subscribe(input)`), as any
+        stream placement does, and its frames go to the store, never to that actor
+        [decided: agent requirements 2026-11-28]. Why: nothing said who opens one; Q5 already binds listen entries
+        under `operations`. Reverse: open a listen entry while any answer it covers is active.
 
 composition
     flow

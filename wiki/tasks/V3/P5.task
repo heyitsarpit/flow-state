@@ -237,6 +237,65 @@ tasks
             silent table rows, ordering of writes within one step, and endings lost or doubled under reload, pagehide
             and handler-driven moves, the gaps T25's Streams Spec had. Why: Streams Spec gaps cost T25 five review
             rounds. Reverse: requirements straight from the Spec.
+        comment     2026-11-28T01:51:47Z
+            Whole-slice state inventory (proposed; nothing built): one owner per state; the transition tables are
+            @spec.EntityStore `algorithm` (`EntityStepOrder` orders every write within one step: store first,
+            ending after).
+
+            - `world.entities` (records, tombstones), `entity-store.ts`: judge (read, frame, success, `.gone`), boot
+              install, `collectDue`, disposal end; table `EntityVersionJudge` with `ListenTable`'s record rows.
+            - `Head.claims` (saved; the lane owns `Head`, the store supplies claims at promotion) and the derived
+              `claimsByRecord`/`claimsRev`: promote, settle, cancel, leave, supersede, forget, retarget, release while a
+              forced repair runs; table `RecordQueueTable`.
+            - `recordQueues`: `RecordQueueTable`. `marksByRecord`: `MarkTable`. `forcedRepairs`: `ForcedRepairTable`.
+              `repairQueue`/`repairInFlight`: `RepairChainTable`. All `entity-store.ts`.
+            - `unechoed`, `entity-listen.ts`, five writers: dispatch creates `{ count: 1 }`; a differing frame sets
+              doubted and asks one read; an echo or a read asked after `writeSeq` clears doubted; every ending (release
+              and forget too) drops the count; count 0 and not doubted, or GC, removes it.
+            - Answer indexes (`answersByRecord`, `answersByEntity`, `derivedByEntity`): attach and detach only.
+            - `dormantCache`/`dormantClaims`: `entity-record.ts` with `admit.ts` (boot, adopt, forget, disposal end).
+            - `nextMintSeq`, `storeDisabled`, `Alarm.CollectEntity` (drift parity in
+              `alarm-drift.ts`): `entity-store.ts`.
+            - `StoreListen` sessions stay `streams.ts`'s; a chunk, gap, failure or close calls `entity-listen.ts` in
+              its step.
+        comment     2026-11-28T01:52:08Z
+            Requirements (red; 100 Story tests in `code:packages/flow-state-v3/tests/pending/entities/`, type pins in
+            `code:packages/flow-state-v3/tests/types/entity-domain.test-d.ts`). Files: RR records-and-refrows, CQ
+            claims-and-queues, SO step-order, PR predictions, FR filters-and-repair, FM forced-repair-and-marks, LI
+            listen, SC snapshots-and-comparator, S12 step12-fixtures, TY the type pins.
+
+            - T24 A1, R1/I1/I4/I5: one record per key, fields only, never regress (RR "confirmed records").
+            - R2/I2: claims only in the head; cancel clears them in the step (CQ "claims live only in the head").
+            - R3/I3/T1, Records R9/R15/I10/I16/I18: every `EntityRefRows` cell and the mutation alphabet (RR
+              "reference table").
+            - R4/T2/Q1: versioned tombstone, unversioned in-memory guard, one `entityGcTime` (RR "tombstones").
+            - R5/I6/I7/T3/T4: cross-actor queues, no deadlock, numeric mint order, rebase, reload order (CQ
+              "record queues").
+            - `RecordQueueTable`: WaitRecord reload, Ack refused, retry in own handler, forget (CQ, SO).
+            - `EntityStepOrder`: the Spec's case, follow-up base, one capture, handler forget, two settles (SO).
+            - R6/I9/T5: two increments, frozen mutation, checkReplays, top-level throw, absent base, delete
+              restore (PR).
+            - R7/I19/T6: golden table, HiddenOrder, refused orders (FR "three-valued conditions").
+            - R8/I10/I11/T7, `RepairChainTable`: per-kind repair, no cascade, 4 slots, restart, failed and interrupted
+              pages, trailing refetch, early settle (FR).
+            - R9/I12/T8, `ForcedRepairTable`, `MarkTable`: one ask, 3 asks then RepairOverdue, pagehide and
+              send-while-hidden asks, no carrier, news joins, other read settles, disposing, own success, frame demotes
+              nothing, guarded proof, reload drops given-up marks, covers hiding (FM).
+            - R10/I13/T9, `ListenTable`: ListenRequiresEvery, missing version, row on absent, landing-step position,
+              unechoed doubt and release, delete on absent, Unproven gap, failure as End, mapper throw (LI).
+            - T24 A2, R11 comparator: `compareEntityVersion(incoming, stored)` table and InvalidVersionField (SC).
+            - R12/I16/T11, T24 A4: `entity`/`Record.Type` snippet, key and version pins, `Entity.order`,
+              patch/delete/delta, `Domain.outcomes` with O.Domain.entry, call-site optimistic and UncoveredReadInput
+              refusals, `Entity.get`, `cp.entity`, defaults (TY, two-sided; inverted refusals marked).
+            - R13/R14/I18: `Entity.get`, `Domain.entry.get`, `cp.entity` passive; untouched views keep identity (SC).
+            - I8, Records R17/I14: boot calls no predicts; restored claim shows base, uncertain (SC).
+            - T24 A3, R16/I20/T12: step-12 fixtures in `fixtures/{kanban,chat,transfers}/pending/`, usual and
+              wrong-ending Stories (S12), samples per app.
+            - T125 B1-B3: RR (reference table total by mutation; RefMapsOf pin is the builder's, internal). T126 C1: CQ
+              "reload sequence"; C3: CQ (Records I5/I6/I7/I11).
+            - Left, with why: R11 hydrate and lazy adoption, I14, I15 need @task.V3.T115 and @task.V3.T48; R15/I17 (a
+              store defect fails closed) is reachable only by a planted fault, outside the loop (the user, 2026-11-26);
+              Spec Q7 (yield) and Q8 (unordered lists) are the user's, so neither reading is pinned.
     T27
         title       Multi-tab
         status      draft

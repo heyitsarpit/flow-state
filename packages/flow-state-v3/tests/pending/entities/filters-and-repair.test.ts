@@ -1,0 +1,377 @@
+import { describe, expect, it } from "vite-plus/test";
+import type { Cut } from "../../../src/host/testing/index.ts";
+import { millis } from "./views.ts";
+
+// Three-valued conditions, key-ended order, and conservative bounded repair (EntityStore R7, R8, I10,
+// I11, I19, T6, T7; `ThreeValuedWhereAndRepair`, `RepairChainTable`). Expected results are those
+// rules: maybe wherever a field or operator cannot decide; an order checked on numbers, Dates and key
+// fields only, a conflict downgrading the answer to server-ranked with HiddenOrder; a repair per
+// answer kind, never cascading, at most `repairSlots` at once, a paged chain rebuilt in one slot.
+
+const listCalls = async (cut: Cut) => {
+  const { Cards } = await import("../../../fixtures/kanban/pending/cards-server.ts");
+
+  return cut.read(Cards.list);
+};
+
+describe("three-valued conditions (EntityStore R7, I19, T6)", () => {
+  it("ThreeValuedWhereAndRepair golden table: every operator over absent fields, null and absent inputs, empty oneOf, serverMatches and a Date tie answers as the table says", async () => {
+    const { evalWhere } = await import("../../../src/host/internals.ts");
+
+    const { and, or, not, eq, oneOf, gt, between, isNull, serverMatches } =
+      await import("../../../src/index.ts");
+
+    const rows: ReadonlyArray<
+      readonly [string, unknown, Record<string, unknown>, Record<string, unknown>, string]
+    > = [
+      ["eq on an absent field", eq("column", "todo"), {}, {}, "Maybe"],
+      ["eq on a present field", eq("column", "todo"), { column: "todo" }, {}, "Yes"],
+      [
+        "eq against a null input",
+        eq("column", { input: "column" }),
+        { column: "todo" },
+        { column: null },
+        "Maybe",
+      ],
+      ["oneOf an empty list", oneOf("column", []), { column: "todo" }, {}, "Maybe"],
+      [
+        "serverMatches",
+        serverMatches({ input: "text" }),
+        { column: "todo" },
+        { text: "x" },
+        "Maybe",
+      ],
+      ["gt on a Date tie at the millisecond", gt("at", millis(5)), { at: millis(5) }, {}, "Maybe"],
+      [
+        "an absent optional input under and",
+        and(eq("column", "todo"), eq("board", { input: "board" })),
+        { column: "todo", board: "b" },
+        {},
+        "Yes",
+      ],
+      [
+        "an absent optional input under or",
+        or(eq("column", "x"), eq("board", { input: "board" })),
+        { column: "todo", board: "b" },
+        {},
+        "Maybe",
+      ],
+      [
+        "between drops only its absent bound",
+        between("position", { input: "lo" }, 9),
+        { position: 3 },
+        {},
+        "Yes",
+      ],
+      ["not of maybe", not(eq("column", "todo")), {}, {}, "Maybe"],
+      ["isNull on a present null", isNull("note"), { note: null }, {}, "Yes"],
+    ];
+
+    for (const [name, expr, record, input, expected] of rows)
+      expect([name, evalWhere(expr, record, input)]).toEqual([name, expected]);
+  });
+
+  it("EntityStore R7, I19: a list whose response breaks its declared number order raises HiddenOrder naming the records and is server-ranked for the rest of the Runtime", async () => {
+    const { ledgerStory, teller, Teller, LedgerServer } = await import("./ledger.ts");
+
+    const run = await ledgerStory("ledger/hidden-order")
+      .ensure(teller("t1"))
+      .world(LedgerServer.misorder({}))
+      .send(teller("t1"), Teller.E.Watch({ branch: "north", min: 0 }))
+      .checkpoint("listed")
+      .run();
+
+    expect(run.evidence.filter((e) => e._tag === "HiddenOrder")).toEqual([
+      expect.objectContaining({ records: expect.arrayContaining(["a", "b"]) }),
+    ]);
+  });
+
+  it("EntityStore R7: an order whose tail is not the whole primary key, or that orders by a version or a non-key string, is refused at construction", async () => {
+    const { entity } = await import("../../../src/index.ts");
+    const { Schema } = await import("effect");
+
+    const Row = entity({
+      id: "Rows/Row",
+      fields: { id: Schema.String, name: Schema.String, n: Schema.Number, v: Schema.Number },
+      primaryKey: "id",
+      version: "v",
+    });
+
+    expect(() => Row.order((r, { asc }) => [asc(r.n)])).toThrow(/IncompleteOrderTail/u);
+    expect(() => Row.order((r, { asc }) => [asc(r.v), asc(r.id)])).toThrow(/VersionInOrder/u);
+    expect(() => Row.order((r, { asc }) => [asc(r.name), asc(r.id)])).toThrow(
+      /InvalidConfiguration/u,
+    );
+  });
+});
+
+describe("repair per answer kind, never cascading (EntityStore R8, I10, T7)", () => {
+  it("ThreeValuedWhereAndRepair 3: a card leaving an ordered list rebuilds the loaded chain 1..P in one slot and swaps it at once", async () => {
+    const { cardPagesRepaired } = await import("../../../fixtures/kanban/pending/cards-stories.ts");
+
+    const run = await cardPagesRepaired.run();
+    const before = (await listCalls(run.checkpoints["two-pages"])).length;
+    const after = await listCalls(run.checkpoints.repaired);
+
+    expect(after.length - before).toBe(2);
+    expect(after.slice(before).map((c) => c.input.cursor)).toEqual([null, "50"]);
+  });
+
+  it("ThreeValuedWhereAndRepair 1: a one answer repairs only on delete; a field change it merely displays asks nothing", async () => {
+    const { ledgerStory, teller, Teller, LedgerServer, fakeFeed } = await import("./ledger.ts");
+
+    const run = await ledgerStory("ledger/one-repairs-on-delete")
+      .ensure(teller("t1"))
+      .send(teller("t1"), Teller.E.Watch({ branch: "north", min: 0 }))
+      .world(fakeFeed.live({ branch: "north" }, { proof: "ok" }))
+      .send(teller("t1"), Teller.E.Look({ id: "a" }))
+      .checkpoint("looked")
+      .world(
+        fakeFeed.emit(
+          { branch: "north" },
+          { kind: "account", seq: 3, id: "a", balance: 101, version: 3 },
+        ),
+      )
+      .checkpoint("changed")
+      .world(fakeFeed.emit({ branch: "north" }, { kind: "closed", seq: 4, id: "a", version: 4 }))
+      .checkpoint("closed")
+      .run();
+
+    expect(run.checkpoints.changed.read(LedgerServer.account)).toHaveLength(
+      run.checkpoints.looked.read(LedgerServer.account).length,
+    );
+    expect(run.checkpoints.closed.read(LedgerServer.account).length).toBe(
+      run.checkpoints.looked.read(LedgerServer.account).length + 1,
+    );
+  });
+
+  it("ThreeValuedWhereAndRepair 5: a derived count repairs when a record enters or leaves its column, not when only a title changes", async () => {
+    const { cardPagesRepaired } = await import("../../../fixtures/kanban/pending/cards-stories.ts");
+    const { Cards } = await import("../../../fixtures/kanban/pending/cards-server.ts");
+
+    const run = await cardPagesRepaired.run();
+
+    expect(
+      run.checkpoints.repaired.read(Cards.count).length -
+        run.checkpoints["two-pages"].read(Cards.count).length,
+    ).toBe(1);
+  });
+
+  it("ThreeValuedWhereAndRepair 4: a server-ranked search repairs on any field change except its unaffectedBy fields", async () => {
+    const { eightBoards } = await import("../../../fixtures/kanban/pending/cards-stories.ts");
+    const { Cards } = await import("../../../fixtures/kanban/pending/cards-server.ts");
+
+    const run = await eightBoards.run();
+    const searched = run.checkpoints.moved.read(Cards.search).filter((c) => c.input.board === "b3");
+
+    expect(searched).toHaveLength(2);
+  });
+
+  it("EntityStore I10: a repair's response updates copies and marks newly affected answers stale but starts no further lookup", async () => {
+    const { cardPagesRepaired } = await import("../../../fixtures/kanban/pending/cards-stories.ts");
+    const { Cards } = await import("../../../fixtures/kanban/pending/cards-server.ts");
+
+    const run = await cardPagesRepaired.advance("1 second").checkpoint("quiet").run();
+
+    expect(run.checkpoints.quiet.read(Cards.list)).toEqual(
+      run.checkpoints.repaired.read(Cards.list),
+    );
+    expect(run.checkpoints.quiet.read(Cards.get)).toEqual([]);
+  });
+
+  it("EntityStore R8, I11 (Q1, Q6): the defaults are repairSlots 4, forcedRepairMaxAsks 3 and one entityGcTime", async () => {
+    const { RuntimeDefaults } = await import("../../../src/index.ts");
+
+    expect([RuntimeDefaults.repairSlots, RuntimeDefaults.forcedRepairMaxAsks]).toEqual([4, 3]);
+    expect(RuntimeDefaults.entityGcTime).toBeDefined();
+  });
+
+  it("EntityStore R8, I11: one change affecting eight answers runs at most repairSlots (4) repairs at once; the rest start as slots free", async () => {
+    const { ledgerStory, teller, Teller, LedgerServer, fakeFeed } = await import("./ledger.ts");
+
+    const tellers = Array.from({ length: 8 }, (_, i) => i);
+
+    const watching = tellers.reduce(
+      (s, i) =>
+        s
+          .ensure(teller(`t${String(i)}`))
+          .send(teller(`t${String(i)}`), Teller.E.Watch({ branch: "north", min: i })),
+      ledgerStory("ledger/repair-slots"),
+    );
+
+    const run = await watching
+      .world(fakeFeed.live({ branch: "north" }, { proof: "ok" }))
+      .world(LedgerServer.branch.hold({ times: 8 }))
+      .world(
+        fakeFeed.emit(
+          { branch: "north" },
+          { kind: "account", seq: 3, id: "a", balance: 101, version: 3 },
+        ),
+      )
+      .checkpoint("four-running")
+      .world(LedgerServer.branch.release())
+      .checkpoint("five-asked")
+      .run();
+
+    expect(run.checkpoints["four-running"].read(LedgerServer.branch).length).toBe(8 + 4);
+    expect(run.checkpoints["five-asked"].read(LedgerServer.branch).length).toBe(8 + 5);
+  });
+});
+
+describe("one answer's repair chain (EntityStore RepairChainTable)", () => {
+  const pagedStory = async (id: string) => {
+    const { Story } = await import("../../../src/host/testing/index.ts");
+    const { runRules } = await import("../../../fixtures/rules.ts");
+
+    const { kanbanCardsSetup, columnOf, ColumnCards } =
+      await import("../../../fixtures/kanban/pending/cards-domain.ts");
+
+    const { Cards, CardsFake } = await import("../../../fixtures/kanban/pending/cards-server.ts");
+    const { fakeCardEvents } = await import("../../../fixtures/kanban/pending/cards-stories.ts");
+    const { BoardsFake } = await import("../../../fixtures/kanban/server/boards.ts");
+    const { BoardSocket } = await import("../../../fixtures/kanban/streams/board-events.ts");
+
+    const todo = columnOf("roadmap", "todo");
+
+    return {
+      Cards,
+      fakeCardEvents,
+      story: Story.app(kanbanCardsSetup, {
+        id,
+        fixtures: [BoardsFake, CardsFake, fakeCardEvents.layer(BoardSocket)],
+        runRules,
+      })
+        .world(Cards.seed({ board: "roadmap", column: "todo", count: 120 }))
+        .ensure(todo)
+        .send(todo, ColumnCards.E.LoadMore())
+        .send(todo, ColumnCards.E.LoadMore())
+        .world(fakeCardEvents.live({ board: "roadmap" }, { proof: "ok" })),
+    };
+  };
+
+  it("RepairChainTable (Running paged, matching change): a change before page P lands restarts the rebuild from page 1, the old chain served stale meanwhile", async () => {
+    const { Cards, fakeCardEvents, story } = await pagedStory("kanban/rebuild-restarts");
+
+    const run = await story
+      .world(Cards.list.hold({ times: 4 }))
+      .world(
+        fakeCardEvents.emit(
+          { board: "roadmap" },
+          { seq: 300, cardId: "roadmap-todo-5", column: "done" },
+        ),
+      )
+      .world(Cards.list.release())
+      .world(
+        fakeCardEvents.emit(
+          { board: "roadmap" },
+          { seq: 301, cardId: "roadmap-todo-6", column: "done" },
+        ),
+      )
+      .world(Cards.list.release(), Cards.list.release(), Cards.list.release())
+      .checkpoint("rebuilt")
+      .run();
+
+    const after = (await listCalls(run.checkpoints.rebuilt)).slice(3).map((c) => c.input.cursor);
+
+    expect(after.slice(-3)).toEqual([null, "50", "100"]);
+    expect(after.filter((c) => c === null)).toHaveLength(2);
+  });
+
+  it("RepairChainTable (Running, page fails): the previous chain stays, stale with the failure", async () => {
+    const { Card } = await import("../../../fixtures/kanban/pending/card.ts");
+    const { Cards, fakeCardEvents, story } = await pagedStory("kanban/rebuild-fails");
+
+    const run = await story
+      .world(Cards.list.drop({ at: 2 }))
+      .world(
+        fakeCardEvents.emit(
+          { board: "roadmap" },
+          { seq: 300, cardId: "roadmap-todo-5", column: "done" },
+        ),
+      )
+      .checkpoint("failed")
+      .run();
+
+    expect(run.checkpoints.failed.entity(Card, { id: "roadmap-todo-60" })).toEqual(
+      expect.objectContaining({ column: "todo" }),
+    );
+  });
+
+  it("RepairChainTable (Running, interrupted page): a pagehide during the rebuild is no failure; it restarts from page 1 when the page resumes", async () => {
+    const { Cards, fakeCardEvents, story } = await pagedStory("kanban/rebuild-pagehide");
+
+    const run = await story
+      .world(Cards.list.hold())
+      .world(
+        fakeCardEvents.emit(
+          { board: "roadmap" },
+          { seq: 300, cardId: "roadmap-todo-5", column: "done" },
+        ),
+      )
+      .hide()
+      .show()
+      .checkpoint("resumed")
+      .run();
+
+    expect((await listCalls(run.checkpoints.resumed)).slice(3).map((c) => c.input.cursor)).toEqual([
+      null,
+      null,
+      "50",
+      "100",
+    ]);
+  });
+
+  it("RepairChainTable (Running, due again): a second change while a repair runs leaves one trailing refetch, never two in flight", async () => {
+    const { ledgerStory, teller, Teller, LedgerServer, fakeFeed } = await import("./ledger.ts");
+
+    const run = await ledgerStory("ledger/trailing-refetch")
+      .ensure(teller("t1"))
+      .send(teller("t1"), Teller.E.Watch({ branch: "north", min: 60 }))
+      .world(fakeFeed.live({ branch: "north" }, { proof: "ok" }))
+      .world(LedgerServer.branch.hold({ times: 2 }))
+      .world(
+        fakeFeed.emit(
+          { branch: "north" },
+          { kind: "account", seq: 3, id: "b", balance: 70, version: 3 },
+        ),
+      )
+      .world(
+        fakeFeed.emit(
+          { branch: "north" },
+          { kind: "account", seq: 4, id: "b", balance: 40, version: 4 },
+        ),
+      )
+      .world(
+        fakeFeed.emit(
+          { branch: "north" },
+          { kind: "account", seq: 5, id: "b", balance: 80, version: 5 },
+        ),
+      )
+      .checkpoint("one-running")
+      .world(LedgerServer.branch.release())
+      .checkpoint("trailing")
+      .run();
+
+    expect(run.checkpoints["one-running"].read(LedgerServer.branch).length).toBe(2);
+    expect(run.checkpoints.trailing.read(LedgerServer.branch).length).toBe(3);
+  });
+
+  it("RepairChainTable (Running paged, early settle): page k < P answering nextCursor null settles the chain at k and drops the pages after it", async () => {
+    const { Cards, fakeCardEvents, story } = await pagedStory("kanban/rebuild-early-settle");
+
+    const run = await story
+      .world(Cards.truncate({ board: "roadmap", column: "todo", keep: 50 }))
+      .world(
+        fakeCardEvents.emit(
+          { board: "roadmap" },
+          { seq: 400, cardId: "roadmap-todo-5", column: "done" },
+        ),
+      )
+      .checkpoint("settled")
+      .run();
+
+    expect((await listCalls(run.checkpoints.settled)).slice(3).map((c) => c.input.cursor)).toEqual([
+      null,
+    ]);
+  });
+});

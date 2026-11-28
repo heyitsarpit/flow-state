@@ -1,0 +1,302 @@
+import { Effect, Layer, Option, Schema, Stream } from "effect";
+import { runRules } from "../../../fixtures/rules.ts";
+import { Fake, Story } from "../../../src/host/testing/index.ts";
+import {
+  actorRef,
+  and,
+  app,
+  definition,
+  domain,
+  eq,
+  Flow,
+  gte,
+  listen,
+  machine,
+  Outcome,
+  read,
+  resource,
+  runtimeSetup,
+  stream,
+  transaction,
+  write,
+} from "../../../src/index.ts";
+
+import { Account, FeedFrame, LedgerApi, LedgerFeedApi, Tag } from "./ledger-records.ts";
+import { LedgerServer } from "./ledger-server.ts";
+
+export { Account, Silent, Tag } from "./ledger-records.ts";
+
+export { LedgerServer } from "./ledger-server.ts";
+
+// A small ledger the entity store rules are checked on: two tellers (two actors) writing the same
+// accounts, a versioned account, an unversioned tag, a two-account move, and a pushed feed. Expected
+// results come from the entity store's Spec, never from running this code.
+
+export const accountById = resource({
+  id: "Ledger/account",
+  input: { id: Schema.String },
+  output: Account.Record,
+  key: ["id"],
+  services: [LedgerApi],
+  staleTime: "30 seconds",
+  gcTime: "5 minutes",
+  lookup: (input) => LedgerApi.use((api) => api.account(input)),
+});
+
+export const branchAccounts = resource({
+  id: "Ledger/branch",
+  input: { branch: Schema.String, min: Schema.Number },
+  output: Schema.Array(Account.Record),
+  key: ["branch", "min"],
+  services: [LedgerApi],
+  staleTime: "30 seconds",
+  gcTime: "5 minutes",
+  lookup: (input) => LedgerApi.use((api) => api.branch(input)),
+});
+
+export const tagById = resource({
+  id: "Ledger/tag",
+  input: { id: Schema.String },
+  output: Tag.Record,
+  key: ["id"],
+  services: [LedgerApi],
+  staleTime: "30 seconds",
+  gcTime: "5 minutes",
+  lookup: (input) => LedgerApi.use((api) => api.tag(input)),
+});
+
+export const adjust = transaction({
+  id: "Ledger/adjust",
+  input: { account: Schema.String, by: Schema.Number },
+  output: Account.Record,
+  key: ["account"],
+  concurrency: "serialize",
+  guarded: true,
+  services: [LedgerApi],
+  commit: (input, { attempt, basedOn }) =>
+    LedgerApi.use((api) => api.adjust(input, { key: attempt.id, ifMatch: basedOn })).pipe(
+      Effect.catchTag("Silent", (e) => Outcome.unknown(e)),
+    ),
+});
+
+export const transfer = transaction({
+  id: "Ledger/transfer",
+  input: { from: Schema.String, to: Schema.String, cents: Schema.Number },
+  output: Schema.Array(Account.Record),
+  key: ["from", "to"],
+  concurrency: "serialize",
+  services: [LedgerApi],
+  commit: (input, { attempt }) =>
+    LedgerApi.use((api) => api.transfer(input, { key: attempt.id })).pipe(
+      Effect.catchTag("Silent", (e) => Outcome.unknown(e)),
+    ),
+});
+
+export const relabel = transaction({
+  id: "Ledger/relabel",
+  input: { tag: Schema.String, label: Schema.String },
+  output: Tag.Record,
+  key: ["tag"],
+  concurrency: "serialize",
+  services: [LedgerApi],
+  commit: (input, { attempt }) =>
+    LedgerApi.use((api) => api.relabel(input, { key: attempt.id })).pipe(
+      Effect.catchTag("Silent", (e) => Outcome.unknown(e)),
+    ),
+});
+
+export const feed = stream({
+  id: "Ledger/feed",
+  input: { branch: Schema.String },
+  output: FeedFrame,
+  key: ["branch"],
+  services: [LedgerFeedApi],
+  delivers: "every",
+  position: "seq",
+  subscribe: (input) => Stream.unwrap(Effect.map(LedgerFeedApi, (api) => api.feed(input))),
+});
+
+// A pushed frame as the record change it carries: an account's balance, a tag's whole row, or an
+// account closed at a version; a frame naming no record is a bug in the feed, and throws.
+const changeOf = (frame: typeof FeedFrame.Type) => {
+  if (frame.id === "") throw new Error("a frame names no record");
+
+  if (frame.kind === "account")
+    return Account.delta({ id: frame.id }, { balance: frame.balance, version: frame.version });
+
+  if (frame.kind === "tag") return Tag.row({ id: frame.id, label: frame.label });
+
+  return Account.delete({ id: frame.id }, { version: frame.version });
+};
+
+export const Ledger = domain("Ledger", {
+  account: read(accountById)
+    .one(Account)
+    .byKey(({ input }) => ({ id: input.id }))
+    .gone("Missing"),
+  branch: read(branchAccounts)
+    .list(Account, ({ output }) => output)
+    .where(({ record, input }) =>
+      and(eq(record.branch, input.branch), gte(record.balance, input.min)),
+    )
+    .orderBy(byBalance),
+  tag: read(tagById)
+    .one(Tag)
+    .byKey(({ input }) => ({ id: input.id })),
+  adjust: write(adjust)
+    .one(Account)
+    .predicts(({ input }) =>
+      Account.patch({ id: input.account }, { balance: (beneath, i) => beneath.balance + i.by }),
+    ),
+  transfer: write(transfer)
+    .list(Account, ({ output }) => output)
+    .predicts(({ input }) => [
+      Account.patch({ id: input.from }, { balance: (beneath, i) => beneath.balance - i.cents }),
+      Account.patch({ id: input.to }, { balance: (beneath, i) => beneath.balance + i.cents }),
+    ]),
+  relabel: write(relabel)
+    .one(Tag)
+    .predicts(({ input }) => Tag.patch({ id: input.tag }, { label: input.label })),
+  feed: listen(feed)
+    .as([Account, Tag], changeOf)
+    .covers(({ record, input }) => eq(record.branch, input.branch)),
+});
+
+export const Teller = definition({
+  id: "Ledger/Teller",
+  persist: true,
+  states: ["OPEN"],
+  events: {
+    Watch: { branch: Schema.String, min: Schema.Number },
+    Look: { id: Schema.String },
+    LookTag: { id: Schema.String },
+    Adjust: { account: Schema.String, by: Schema.Number },
+    RetryAdjust: { account: Schema.String },
+    CancelAdjust: { account: Schema.String },
+    Transfer: { from: Schema.String, to: Schema.String, cents: Schema.Number },
+    Relabel: { tag: Schema.String, label: Schema.String },
+    FollowUp: {},
+  },
+  internalEvents: {
+    Adjusted: { account: Schema.String, balance: Schema.Number },
+    AdjustRefused: { reason: Schema.String },
+    AdjustUnsure: Flow.uncertain({ account: Schema.String }),
+    Transferred: {},
+    TransferUnsure: Flow.uncertain({}),
+    Gone: { id: Schema.String },
+  },
+  memory: {
+    teller: Flow.input(Schema.String),
+    branch: Flow.initial(Schema.String, ""),
+    min: Flow.initial(Schema.Number, 0),
+    followUp: Flow.initial(Schema.Boolean, false),
+    log: Flow.initial(Schema.Array(Schema.String), []),
+  },
+  operations: ({ E }) => ({
+    Ledger: Ledger.outcomes({
+      account: { value: Flow.ignore, failure: { Missing: E.Gone.from((e) => ({ id: e.id })) } },
+      adjust: {
+        success: E.Adjusted.from((a) => ({ account: a.id, balance: a.balance })),
+        failure: { Refused: E.AdjustRefused.from((e) => ({ reason: e.reason })) },
+        unknown: E.AdjustUnsure.from((_, { input }) => ({ account: input.account })),
+      },
+      transfer: {
+        success: E.Transferred,
+        failure: { Refused: E.Transferred },
+        unknown: E.TransferUnsure,
+      },
+      relabel: { success: Flow.ignore, failure: {}, unknown: Flow.ignore },
+    }),
+  }),
+});
+
+export const TellerMachine = machine(Teller, ({ S, O }) => ({
+  default: S.OPEN,
+  states: {
+    OPEN: {
+      activities: [
+        O.Ledger.branch.subscribe(({ memory }) => ({ branch: memory.branch, min: memory.min }), {
+          when: ({ memory }) => memory.branch !== "",
+        }),
+        O.Ledger.feed.subscribe(({ memory }) => ({ branch: memory.branch }), {
+          when: ({ memory }) => memory.branch !== "",
+        }),
+      ],
+    },
+  },
+  on: {
+    Watch: { updateMemory: ({ event }) => ({ branch: event.branch, min: event.min }) },
+    FollowUp: { updateMemory: () => ({ followUp: true }) },
+    Look: { actions: [O.Ledger.account.lookup(({ event }) => ({ id: event.id }))] },
+    LookTag: { actions: [O.Ledger.tag.lookup(({ event }) => ({ id: event.id }))] },
+    Adjust: { actions: [O.Ledger.adjust.commit(({ event }) => event)] },
+    RetryAdjust: { actions: [O.Ledger.adjust.retry(({ event }) => ({ account: event.account }))] },
+    CancelAdjust: {
+      actions: [O.Ledger.adjust.cancel(({ event }) => ({ account: event.account }))],
+    },
+    Transfer: { actions: [O.Ledger.transfer.commit(({ event }) => event)] },
+    Relabel: { actions: [O.Ledger.relabel.commit(({ event }) => event)] },
+    // A success's handler moves on the same record in its own step: the store's effects come first.
+    Adjusted: [
+      {
+        guard: [({ memory }) => memory.followUp],
+        updateMemory: ({ memory, event }) => ({
+          log: [...memory.log, `adjusted ${event.account}`],
+        }),
+        actions: [O.Ledger.adjust.commit(({ event }) => ({ account: event.account, by: 1 }))],
+      },
+      {
+        updateMemory: ({ memory, event }) => ({
+          log: [...memory.log, `adjusted ${event.account}`],
+        }),
+      },
+    ],
+    AdjustRefused: {
+      updateMemory: ({ memory, event }) => ({ log: [...memory.log, `refused ${event.reason}`] }),
+    },
+    AdjustUnsure: {
+      updateMemory: ({ memory, event }) => ({ log: [...memory.log, `unsure ${event.account}`] }),
+    },
+    Gone: { updateMemory: ({ memory, event }) => ({ log: [...memory.log, `gone ${event.id}`] }) },
+  },
+}));
+
+export const teller = (name: string) => actorRef(TellerMachine, name);
+
+export const ledgerApp = app({ id: "ledger", machines: { tellers: TellerMachine } });
+
+export const fakeFeed = Fake.stream(feed);
+
+export const LedgerFake = Layer.effect(
+  LedgerApi,
+  Effect.map(LedgerServer, (server) =>
+    LedgerApi.of({
+      account: (input) => server.account(input),
+      branch: (input) => server.branch(input),
+      tag: (input) => server.tag(input),
+      adjust: (input, { key, ifMatch }) =>
+        server.adjust({ ...input, key, ifMatch: Option.getOrNull(ifMatch) }),
+      transfer: (input, { key }) => server.transfer({ ...input, key }),
+      relabel: (input, { key }) => server.relabel({ ...input, key }),
+    }),
+  ),
+);
+
+export const ledgerSetup = runtimeSetup({
+  app: ledgerApp,
+  services: LedgerFake,
+  scope: "ledger",
+  persistence: { captureMs: 0 },
+});
+
+// A Story over the ledger with its fakes; the feed is driven by `fakeFeed` words.
+export const ledgerStory = (id: string) =>
+  Story.app(ledgerSetup, {
+    id,
+    fixtures: [LedgerFake, fakeFeed.layer(LedgerFeedApi)],
+    runRules,
+  });
+
+export const watchNorth = Teller.E.Watch({ branch: "north", min: 0 });
+
+export const entityKey = (entityId: string, keyText: string) => `entity/${entityId}|${keyText}`;

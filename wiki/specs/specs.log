@@ -961,3 +961,7 @@ note 2026-11-28T01:15:54Z
     @spec.EntityStore: one step order (store first, ending after) and state tables for queues, forced repair, marks,
     repair chains and listen frames; frames apply in their landing step; forget gives marks up; Q7 (yield) open for the
     user (@task.V3.T24).
+
+note 2026-11-28T01:52:22Z
+    @spec.EntityStore: a listen entry opens while an actor's activity subscribes it; Q8 (how a list says unordered) open
+    for the user (@task.V3.T24).
