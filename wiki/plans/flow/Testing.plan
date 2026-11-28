@@ -37,7 +37,7 @@ outcomes
 
         Steps: send(target?, ...events), together(...inputs), world(...controls), advance (@O2), checkpoint(name, { at?
         }); app Stories add ensure(ref), detach(ref), dispose(ref, { how? }), `disposeRuntime({ forget? })`,
-        openTab(name, { from? }), closeTab(name), `reload({ reattach?, heldWrites? })`, dehydrate and hydrate; machine
+        openTab(name, { from? }), closeTab(name), `reload({ reattach?, inflight? })`, dehydrate and hydrate; machine
         Stories `setContext`, `props(values)`, dispose() and ensure() (another incarnation of the same identity);
         fragment Stories enter(input?, { subject? }), leave(options?), guards(answers) (the stand-in's guard answers,
         default allow) and reset(subject) for traits, with public events and `hostEvents` sendable.
@@ -109,17 +109,20 @@ outcomes
         A run never yields to the host between its first step and its cleanup. Every step applies its input, then
         settles on a microtask-only run scheduler (executionMode: "sync"): the settle's drain re-queues microtasks until
         K consecutive hops show no scheduler activity and no arrival at anything of Flow's (a mailbox, a gate, the
-        Clock, a connection's or body's pull); a settle that does not end within the hop cap is StoryTurnLimit with
-        reason Settle. The hop cap is a measured test-tooling default.
+        Clock, a connection's or body's pull); a settle that does not end within the hop cap ends the run unfinished
+        with reason `Settle`. The hop cap is a measured test-tooling default.
 
         After the last cut, if a commit or read fiber is parked, the run finishes the world (it releases held items,
         closes connections and fires deadlines up to a fixed horizon, settling after each, with nothing reaching the
         evidence); a fiber still parked is HostTimeWait.
 
         A session or setup-scoped fiber may wait. A sleep of zero or less is a yield. Each step may run a turn limit per
-        instant (a measured test-tooling default, not a core cap); the turn past it rejects with StoryTurnLimit naming
-        the step and the instant, before executing; later steps do not run and partial evidence survives; there is no
-        `maxTurns` option.
+        instant (a measured test-tooling default, not a core cap); the turn past it ends the run **unfinished with
+        reason `Turns`** [decided: user 2026-11-28] before executing; later steps do not run and partial evidence
+        survives in the verdict, which run() rejects with as StoryFailed; there is no named turn-limit error (Why: the
+        code reports the reason in the verdict, `code:packages/flow-state-v3/src/host/testing/run.ts#LimitReached`;
+        @proposal.plan-delivery-audit D4, "all accepted"; Reverse: a StoryTurnLimit error naming the step and instant);
+        there is no `maxTurns` option.
 
         Interleaving is fixed: tabs take turns in first-open order, Attempts reach their fakes in invocation order,
         fakes' handlers run in arrival order, and equal instants follow a documented total order.
@@ -129,7 +132,7 @@ outcomes
         own timeout, a cancelled fiber's real wait and fire-and-forget host work are not caught.
 
         advance(d) moves time to now plus a finite nonnegative Duration.Input, stopping and settling at every deadline
-        on the way, at most the deadline limit, a measured test-tooling default (StoryTurnLimit with reason Advance).
+        on the way, at most the deadline limit, a measured test-tooling default (unfinished with reason `Settle`).
         advance({ next: address }) moves to the earliest unfrozen, unpaused deadline the address matches (NoDeadline if
         none); advance({ to }) to an epoch millisecond at or after now; advance(d, { suspended }) models a page in the
         background, firing the tab's overdue timers. advance(d) and advance({ to }) never fire a paused timer, and
@@ -197,9 +200,11 @@ outcomes
 
         Every run has fresh scoped providers and server truth. Stateful fakes remember writes and idempotency results
         and update that truth before emitting pushes. Story persistence always uses Fake.storage, a fresh in-memory
-        store with a purpose per write, FIFO per tab, aborted on close (`reload({ heldWrites: "land" })` lands every
-        held write instead, as the old tab dies, unheard: a transaction that commits before its tab is killed), under
-        the scope lock; setup and fixtures never open external storage or inherit a live store.
+        store with a purpose per write, FIFO per tab, aborted on close (**`reload({ inflight: "land" })`**
+        [decided: user 2026-11-28] lands every held write instead, as Chrome does, as the old tab dies, unheard: a
+        transaction that commits before its tab is killed; `"abort"`, the default, is Safari's), under the scope lock;
+        setup and fixtures never open external storage or inherit a live store. Why: the built option names both
+        browsers' behaviour (@proposal.plan-delivery-audit D5, "all accepted"). Reverse: `heldWrites: "land"`.
 
         A tab opened from another (openTab's from) carries storage only. Storage fixtures may seed encoded records
         before bootstrap, but cannot bypass production validation. Acquisition failures still trigger @O8 cleanup.
@@ -260,8 +265,8 @@ outcomes
         Clicks are inert: sends never execute; inside a StoryPlayer (@O9) the player may compare them with the Story's
         next event. The application is rendered below its FlowProvider, since StoryFrame supplies the Flow context.
         Eligibility uses production checks, including denial reasons and context. tab selects a tab's cut (@O7).
-        Rendering a frame is not a restore or a replay.
-        How UI events reach Stories and the player, the frame Surface, controls, origin and reports: @plan.Presentation.
+        Rendering a frame is not a restore or a replay. How UI events reach Stories and the player, the frame Surface,
+        controls, origin and reports: @plan.Presentation.
     O5  Models and replay (removed)
         Removed: model-based exploration is cut. Flow keeps one runtime; finding unwritten sequences stays with
         propertyTest (@O6) on the real Runtime.
@@ -359,10 +364,10 @@ outcomes
         order: stop admission, dispose actors consumers before providers, dispose the Runtime, then release fixture and
         host scopes last. Production disposal guarantees follow @plan.Runtime.O6.
 
-        run() rejects on a real Story error or a broken fake, never on a value: StoryTurnLimit, HostTimeWait,
-        StoryInvalidCommand (ActorAbsent, AlreadyEntered, NotEntered, TabOpen, TabClosed, NothingHeld, NoDeadline,
-        NoConnection), InvalidDuration, SubjectAbsent, AmbiguousRead, StoryFakeError, a failed acquisition or a
-        cleanup failure.
+        run() rejects on a real Story error or a broken fake, never on a value: StoryFailed (an unfinished verdict among
+        them), HostTimeWait, StoryInvalidCommand (ActorAbsent, AlreadyEntered, NotEntered, TabOpen, TabClosed,
+        NothingHeld, NoDeadline, NoConnection), InvalidDuration, SubjectAbsent, AmbiguousRead, StoryFakeError, a failed
+        acquisition or a cleanup failure.
 
         After a resolve every declared checkpoint is present and typed. The earliest recorded error is primary, ordered
         by the step where a fiber parked, and later ones are listed; otherwise the first cleanup failure is primary.
@@ -394,8 +399,8 @@ outcomes
         A presentation holds no event callbacks; the Story stays the only source of events. The player highlights the
         control whose click would send the Story's next event, comparing the addressed event. A closed tab renders
         nothing and reports the gap. Fragment-alone Stories are not playable (a type error). Route changes run host
-        code; only Flow work is inert.
-        How UI events reach Stories and the player, the frame Surface, controls, origin and reports: @plan.Presentation.
+        code; only Flow work is inert. How UI events reach Stories and the player, the frame Surface, controls, origin
+        and reports: @plan.Presentation.
 verification
     V1  Type errors prove exact inputs, context, fixtures, checkpoint keys and the checkpoint
         reads' types.

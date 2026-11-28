@@ -73,8 +73,8 @@ outcomes
         must encode and decode synchronously without services; incompatible Schemas are a type error. Unsupported values
         fail encoding instead of being coerced, omitted or stringified.
 
-        The actor's identity is encoded with its Schemas (@plan.Runtime.O3); a key is stored as canonical text, so a
-        bigint `1n` restores as `"$1n"`.
+        The actor's identity is encoded with its Schemas (@plan.Runtime.O3); a key is stored as the canonical JSON of
+        its Schema-encoded value, so a bigint `1n` is the text `"1"` (@plan.Operations.O1).
 
         Write lanes are Runtime records of the actor's identity, never inside the actor's record: every non-Idle lane of
         a persisted identity, bound or unbound, stored under (identity with its version, contract id, key) with
@@ -149,11 +149,11 @@ outcomes
         marked key from the current World through the compiled encoders (D30); a key stays marked until a batch carrying
         it lands. Layout, format and `Store` are unchanged, and the saved bytes are identical; I20 and I21 hold at every
         landed state. A step that mints a ticket still refuses at once if its record cannot encode. A record that
-        becomes unencodable after its ticket's step and before issue ends that commit `NotSent { StorageRefused }` with
+        becomes unencodable after its ticket's step and before issue ends that commit `NotSent { StorageFailure }` with
         nothing sent, and `UnencodableValue` is reported at Capture.
 
         A scope has no cap on records or bytes and drops no record (D24); the storage quota is the real limit and ends a
-        write as `StorageRefused`. Encoding failure preserves the last good capture. A dev diagnostic reports a turn or
+        write as `StorageFailure`. Encoding failure preserves the last good capture. A dev diagnostic reports a turn or
         capture slower than the bench's budget.
 
         **The store's contract (agent-judged):**
@@ -247,9 +247,9 @@ outcomes
         never renamed, removed by `forget`; its lanes are re-keyed at the boot to `key#identityTag` (`LaneRekeyed`
         evidence, proposed name), kept, blocking nothing, and listed `UnboundLane` (proposed name) at each boot; a
         release that makes the old identity current again hands the key's lane back unless it is taken; the old
-        identity's unknown hold has no user exit and ends only by its own ending (a stated limit). A lane of an older
-        key fingerprint is an old-version hold, reported at each boot as the issue `OldVersionLane`, and declines its
-        operation's commits for that identity `NotSent { OldVersion }` (@plan.Operations.O3).
+        identity's unknown hold has no user exit and ends only by its own ending (a stated limit). A lane whose key no
+        longer decodes is carried, reported at each boot as `ObligationCarried`, and blocks only its own
+        key (@plan.Operations.O3).
 
         **Saved shapes.** Each definition's records are reset automatically (the user's Q1 A: per definition, no manual
         or app-wide version), decided per record (the runner's ruling) when the saved shape (state ids, memory fields
@@ -268,15 +268,17 @@ outcomes
 
         A renamed field is a drop plus an add, and a changed default is not in the version (stated limits).
 
-        **Lanes.** A lane whose key no longer decodes, whose operation is gone, or whose recorded path the placement
-        cannot produce is quarantined: it keeps its id and hold, a commit on its key declines `NotSent { Rejected }`,
-        the record stays, Inspection lists it and each boot reports it, and a cancel on that key clears it (with no
-        operation, `forget`, which drops its hold with `HoldForgotten`). There is no key-equality adoption and no
-        orphaned handler.
+        **Lanes.** A lane whose operation is gone, or whose recorded path the placement cannot produce, is quarantined
+        (a lane whose key no longer decodes is carried, @plan.Operations.O3): it keeps its id and hold, a commit on its
+        key declines `NotSent { Rejected }`, the record stays, Inspection lists it and each boot reports it, and a
+        cancel on that key clears it (with no operation, `forget`, which drops its hold with `HoldForgotten`). There is
+        no key-equality adoption and no orphaned handler.
 
-        A lane whose operation name this release lacks moves to the one write operation over its contract (`OpRenamed`,
-        proposed name); a move onto a lane record already on disk, or onto another move of the same boot, is refused
-        with `LaneRekeyCollision` (proposed name), the mover quarantined with its hold and nothing overwritten.
+        **A lane is saved under its contract** [decided: user 2026-11-28], so an operation renamed over the same
+        contract finds its lane with no rewrite and no report. Why: with only the operation's name in the record the
+        boot could not find the contract; merged from @plan.Pending D31, accepted 2026-11-19 (text at 20d874588;
+        @proposal.plan-delivery-audit D9, "all accepted"). Reverse: move the lane to the contract's one write operation
+        and report `OpRenamed`.
 
         Saved actor records for a machine id that no eager or lazy entry declares are discarded with a diagnostic; their
         lane records are quarantined as lanes whose operation is gone (the runner's ruling, reading the user's
@@ -314,9 +316,9 @@ outcomes
 
         A persisted re-send waits for its lane record's capture, not a new acknowledgement.
 
-        If acknowledgement fails, the adapter is not called and the commit ends `NotSent { StorageRefused }` with
+        If acknowledgement fails, the adapter is not called and the commit ends `NotSent { StorageFailure }` with
         `StorageFailure` evidence; a re-send whose lane-record capture fails returns to Held and delivers `unknown {
-        StorageRefused }`.
+        StorageFailure }`.
 
         Transient storage failure never silently downgrades a selected actor's commit to an undurable write.
 

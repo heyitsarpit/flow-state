@@ -378,10 +378,11 @@ outcomes
         is never reported as success.
 
         Runtime disposal waits for every cleanup at most the disposal bound; past it dispose rejects CleanupFailed
-        carrying CleanupOverdue, and each later failure goes to the host's report. It also waits for the final
-        persistence write within the same bound; a write still pending then reports StorageFailure
-        (@plan.Persistence.O3). The terminal snapshot keeps the last committed state and memory; disposal runs no
-        machine event.
+        carrying **ReleaseOverdue** [decided: user 2026-11-28], and each later failure goes to the host's report. Why:
+        the built name, recorded by @task.V3.T123 (@proposal.plan-delivery-audit D6, "all accepted"). Reverse:
+        CleanupOverdue. It also waits for the final persistence write within the same bound; a write still pending then
+        reports StorageFailure (@plan.Persistence.O3). The terminal snapshot keeps the last committed state and memory;
+        disposal runs no machine event.
 
         runtime.dispose({ forget: true }) also deletes the scope's stored records (@plan.Persistence.O5); plain dispose
         keeps them. Reference: references/dispatch-desk/app/host.ts.

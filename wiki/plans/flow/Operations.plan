@@ -14,8 +14,8 @@ outcomes
         Resources, transactions and streams are declared as inert contracts; constructing one starts no work.
 
         resource({ id, input, output?, key, services, lookup, staleTime, gcTime, persist? }), transaction({ id, input,
-        output?, key, services, concurrency, commit, progress?, idempotency?, guarded?, previous? }) and stream({ id,
-        input, output, key, services, delivers, subscribe, position?, catchUp?, reconnect?, idleTime? }) return inert
+        output?, key, services, concurrency, commit, progress?, idempotency?, guarded? }) and stream({ id, input,
+        output, key, services, delivers, subscribe, position?, catchUp?, reconnect?, idleTime? }) return inert
         contracts, written in *.contracts.ts; constructing one starts no work.
 
         Contract ids follow @plan.Machines.O1; distinct contracts with the same id reachable from one App fail
@@ -57,9 +57,11 @@ outcomes
         is a type error. On a resource every input field that changes the output belongs in key (KeyOmitsInput
         warns otherwise).
 
-        A key is stored as canonical text; a value JSON cannot carry gets a stable name, so a bigint key 1n restores as
-        "$1n" and names the same lane. A key's fingerprint (field names, and each field's Schema type side and encoded
-        side) is part of the operation's version (@O3, @plan.Persistence.O5).
+        **A key is stored as the canonical JSON of its Schema-encoded value** [decided: user 2026-11-28], so a value
+        JSON cannot carry is stored as its Schema encodes it: a bigint key 1n is the text "1" and names the same lane
+        after a reload. Why: the key follows its Schema, as built (@proposal.plan-delivery-audit D7, "all accepted").
+        Reverse: give such a value a stable name, "$1n". A key's fingerprint (field names, and each field's Schema type
+        side and encoded side) is part of the operation's version (@O3, @plan.Persistence.O5).
 
         Picked key values accept null, booleans, finite numbers, strings, dense arrays and plain records. Undefined
         record properties are absent; undefined array items, cycles, accessors, non-plain objects, lone surrogates and
@@ -139,7 +141,7 @@ outcomes
         operation's option, contract.outcomes(mapping, { writes }), receives { value, input }, reads no memory and
         applies only on success, before its ending's event, even after the issuing state exits.
 
-        Invalid success writes apply nothing and report InvalidWrite; the commit still succeeds. A success write never
+        Invalid success writes apply nothing and report InvalidUpdate; the commit still succeeds. A success write never
         overwrites data that landed after the commit started; it marks that entry stale instead, so subscribed
         readers refetch.
 
@@ -158,10 +160,9 @@ outcomes
 
         Flow's own endings are two values, each a Data.TaggedEnum discriminated by `_tag`, so Match.tag works on them,
         and each also a Schema tagged union. Flow.NotSent is the ending of a commit Flow never sent, with tags
-        Cancelled, Restored, Rejected, StorageRefused, Disposed, NoPersistence, OldVersion, Unencodable and
-        ModuleDisabled (proposed name). Flow.Unknown is every unknown ending, with tags Outcome { error } (the commit's
-        own Outcome.unknown), StillUnknown { failure }, Defect { cause }, Cancelled, Restored, Interrupted,
-        StorageRefused and Disposed.
+        Cancelled, Restored, Rejected, StorageFailure, Disposed, NoPersistence, Unencodable and ModuleDisabled (proposed
+        name). Flow.Unknown is every unknown ending, with tags Outcome { error } (the commit's own Outcome.unknown),
+        StillUnknown { failure }, Defect { cause }, Cancelled, Restored, Interrupted, StorageFailure and Disposed.
 
         An author's failure tag may spell any name, a Flow tag's included: an ending's origin is its key and type, never
         its name. Superseded, NothingToResend, InFlight and Released are evidence, never endings. Flow has no timeout
@@ -240,7 +241,7 @@ outcomes
 
         Delivery. Every commit, and every retry that sends, delivers exactly one ending to a live incarnation of its
         identity with the lane's subject path, or parked for it; delivery is counted per ending: a re-send whose
-        lane-record capture is refused delivers a second ending of the same Attempt, unknown { StorageRefused }, and
+        lane-record capture is refused delivers a second ending of the same Attempt, unknown { StorageFailure }, and
         re-parking an ending is not a second delivery.
 
         A settled ending is never rewritten. Evidence by declaration: a replaced never-sent commit, a released lookup, a
@@ -271,12 +272,12 @@ outcomes
         adopting ensure.
 
         A lane is (identity with its version, contract id, key): a lane of an older identity version is re-keyed at the
-        boot and blocks nothing (@plan.Persistence.O5); a lane of an older key fingerprint is an old-version hold; until
-        it ends every commit of that operation for that identity declines NotSent { OldVersion } under every policy, and
-        a keyed idle denies; the contract declares earlier keys, previous: [{ key }], giving O.x.previous[i].retry(k),
-        .cancel(k) and .retryable(k, { times }), which name only previous[i]'s lanes; a current member never names an
-        old-version lane; a previous key equal to the current one is refused (PreviousIsCurrent, proposed name); on a
-        fragment operation another path's Rejected comes before OldVersion.
+        boot and blocks nothing (@plan.Persistence.O5). **A lane whose key no longer decodes is carried**
+        [decided: user 2026-11-28]: its bytes are kept, it is not delivered, it holds only its own key, each boot
+        reports it ObligationCarried, and commits on other keys send. Why: a carried key is never delivered, so a hold
+        on the whole operation would never end without a new `previous` API; merged from @plan.Pending D42, accepted
+        2026-11-23 (text at 20d874588; @proposal.plan-delivery-audit D9, "all accepted"). Reverse: an old-version hold
+        declining NotSent { OldVersion }, ended through `previous: [{ key }]` and O.x.previous[i].
 
         Values with no form never fail a turn: a commit whose input or key cannot encode declines NotSent { Unencodable
         }, its transition runs and its mapper receives the value the turn asked to send.
@@ -360,12 +361,29 @@ outcomes
         Writes to read data are validated together and published atomically, and an older lookup never overwrites a
         newer write.
 
-        O.x.setData(select) returns { key, data }; data is a value or updater(current) => A | undefined. Updaters read
-        confirmed data; undefined declines the write. O.x.invalidate(select) and O.x.clear(select) return partial keys.
+        **A write is a list of changes named by the read** [decided: user 2026-11-28]: `writes` and `optimistic` each
+        return one, following Effect's `Ref`. `read.set(key, value)` replaces the data and `read.update(key, (current)
+        => next)` derives it from readonly confirmed data; the key needs exactly the read's key fields; a change left
+        out of the list is skipped, and an empty list does nothing. A rejected change is InvalidUpdate.
+        O.x.invalidate(select) and O.x.clear(select) return partial keys. Why: a record keyed by the read's name could
+        not be typed where `writes` is declared and allowed one change per read, a forgotten `return` silently skipped a
+        write, and every `setData` use copied a commit's answer, which `writes` does; merged from @plan.Pending D41,
+        accepted 2026-11-23 (text at 20d874588; @proposal.plan-delivery-audit D9, "all accepted"). Reverse: `{ history:
+        { key, data } }` records and O.x.setData(select).
 
-        A source replaces data only if its request started at or after the stored data landed. `setData` starts and
-        lands when applied, so older lookups cannot overwrite it. Accepted equal writes refresh freshness without value
-        events. A commit's optimistic and a `setData` action on its own entries are type errors on a domain operation.
+        ```ts
+        // user-defined: document, id, body, revision   // existing: writes   // NEW: document.update, a list
+        writes: ({ value, input }) => [
+          document.update({ id: input.id }, (current) => ({ ...current, revision: value.revision })),
+        ],
+        ```
+
+        **No machine action writes read data** [deferred: user 2026-11-23]. Reopen if: a push that carries the new data
+        comes from a source that is not a stream, and an `invalidate` refetch is too costly.
+
+        A source replaces data only if its request started at or after the stored data landed. A write starts and lands
+        when applied, so older lookups cannot overwrite it. Accepted equal writes refresh freshness without value
+        events. A commit's optimistic on its own entries is a type error on a domain operation.
 
         A write batch validates all targets before mutation and publishes atomically. Any invalid target (InvalidKey)
         rejects the entire batch; the batch has no identity cap (D24); no match is a successful no-op. invalidate
@@ -391,7 +409,7 @@ outcomes
         Flow never loops, and `revertOnUnknown` does not exist.
 
         An unknown that is not retained is Released to the store, and a release before the forced repair removes
-        nothing. Success retains the updates until `setData` or a lookup started after settlement confirms the entry.
+        nothing. Success retains the updates until a write or a lookup started after settlement confirms the entry.
         clear removes them with the entry.
     O6  Rows
         Each operation's row in a snapshot shows the state of its lanes, entry or session and keeps object identity
@@ -451,7 +469,7 @@ outcomes
         and is released); in Held it releases (Released, evidence) and promotes; in Idle it does nothing, with evidence.
 
         While a never-sent Attempt's acknowledgement is being written, a cancel waits for storage: stored, it ends
-        NotSent { Cancelled }; refused, NotSent { StorageRefused }. A latest or cancel-concurrency replacement waiting
+        NotSent { Cancelled }; refused, NotSent { StorageFailure }. A latest or cancel-concurrency replacement waiting
         on that acknowledgement ends the replaced head Superseded with StorageFailure evidence when refused, and the
         newer commit is acknowledged and sent; a pending cancel is never lost to a later replacement. That wait is
         unbounded, a stated limit.

@@ -65,10 +65,11 @@ decisions
     D3  Agents are the primary authors
         Likely authoring mistakes become type errors, check findings or actionable diagnostics; failures preserve valid
         application state.
-    D4  Effect 4.0.5 is the authority; services are Layers
+    D4  Effect 4.1.4 is the authority; services are Layers
         Use its Schema, Layer, Duration, Schedule and Stream where applicable; storage is Flow's own `Store` service,
         since Effect's KeyValueStore has no atomic batch (@plan.Persistence.O1). Runtime services and Story fixtures are
-        Effect Layers.
+        Effect Layers. **Effect 4.1.4** [decided: user 2026-11-28]. Why: the package is built and tested on it
+        (@proposal.plan-delivery-audit D1, "all accepted"). Reverse: pin 4.0.5 and re-run the packed-consumer check.
     D5  Authoring returns values and throws one FlowError
         Authoring calls return their values directly; invalid construction throws FlowError as specified
         by @plan.Diagnostics.O1.
@@ -85,8 +86,8 @@ constraints
         Include Next.js SSR hydration, lazy features and persistence, a second tab running without persistence
         (@plan.Persistence.O7). Exclude React Suspense, multi-tab sharing, sync engines and cross-origin sync.
     C3  Toolchain
-        Use Node 22.18+, pinned nub@0.7.5, TypeScript 7.0.2, Vite Plus and Effect 4.0.5. No unpinned dependencies or
-        erasure of public type information to satisfy proofs.
+        Use Node 22.18+, pinned nub@0.7.5, TypeScript 7.0.2, Vite Plus and Effect 4.1.4 (@D4). No unpinned dependencies
+        or erasure of public type information to satisfy proofs.
 verification
     V1  S1: authoring type proofs pass (@plan.Machines.V1, @plan.Operations.V1,
         @plan.EntityDomains.V1, @plan.Testing.V1).

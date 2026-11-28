@@ -18,14 +18,15 @@ outcomes
         subpath or deep import is supported. Each exposes only these names:
 
         - flow-state: definition, machine, trait, subroutine, app, `actorRef`, `runtimeSetup`, resource, transaction,
-          stream, Feed, deny, check, send, FlowError, Flow (with Flow.Guard, Flow.Callback, Flow.Exit, Flow.optional,
-          Flow.uncertain, Flow.annotate, Flow.input, Flow.initial, Flow.private, Flow.Denial, Flow.ignore, Flow.state,
-          Flow.entry, the Flow.is* predicates and the Flow.Payload and Flow.Filling types), Outcome (Outcome.success,
-          Outcome.failure, Outcome.unknown), entity, domain, read, write, listen, and the condition operators eq,
-          `oneOf`, contains, between, overlaps, gt, gte, lt, lte, `isNull`, and, or, not, `serverMatches`, asc, desc;
-          types Definition, Machine, App, ActorRef, Actor, Snapshot, Runtime, RuntimeSetup, Diagnostic and Attempt.
-          Attempt is also a Schema value carrying id and encoded input (@plan.Operations.O3). The setup's services Layer
-          is typed by the machines' R, read from the contracts' services lists (@plan.Runtime.O2).
+          stream, Feed, deny, check, send, FlowError, Flow (with Flow.guard, Flow.callback, Flow.exit
+          (@plan.Machines.O1), Flow.optional, Flow.uncertain, Flow.annotate, Flow.input, Flow.initial, Flow.private,
+          Flow.Denial, Flow.ignore, Flow.state, Flow.entry, the Flow.is* predicates and the Flow.Payload and
+          Flow.Filling types), Outcome (Outcome.success, Outcome.failure, Outcome.unknown), entity, domain, read, write,
+          listen, and the condition operators eq, `oneOf`, contains, between, overlaps, gt, gte, lt, lte, `isNull`, and,
+          or, not, `serverMatches`, asc, desc; types Definition, Machine, App, ActorRef, Actor, Snapshot, Runtime,
+          RuntimeSetup, Diagnostic and Attempt. Attempt is also a Schema value carrying id and encoded input
+          (@plan.Operations.O3). The setup's services Layer is typed by the machines' R, read from the contracts'
+          services lists (@plan.Runtime.O2).
         - flow-state/react: FlowProvider, `useActorByRef`, `useActor`, `useView`, `useNow`, Hydrate.
         - flow-state/testing: Story, Fake (with Fake.server, Fake.storage and the answer classes Fake.Lost, Fake.Refused
           and Fake.Closed), `storeContract(name, layer, { describe, it })`, `propertyTest`, `domainPropertyOptions`,
@@ -55,9 +56,9 @@ outcomes
         storage access begins only when its Layer is acquired (@plan.Persistence.O1).
     O2  Dependencies and inert imports
         Effect is a peer dependency, never bundled, so Runtime, Schema, Context tags and Layers resolve to the
-        consumer's single Effect instance. The published peer range is exactly 4.0.5 until packed-consumer proofs cover
-        a wider range. React is an optional peer, majors 18 and 19; a host without React fails only where it uses the
-        React route, StoryFrame or StoryPlayer.
+        consumer's single Effect instance. The published peer range is exactly 4.1.4 (@plan.FlowState.D4) until
+        packed-consumer proofs cover a wider range. React is an optional peer, majors 18 and 19; a host without React
+        fails only where it uses the React route, StoryFrame or StoryPlayer.
 
         package.json declares sideEffects: false. Importing any route constructs no Runtime, registers no listener and
         performs no storage I/O, actor work or user callback. Tree shaking never makes a used server-only import succeed

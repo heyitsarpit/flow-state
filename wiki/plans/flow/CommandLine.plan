@@ -44,12 +44,12 @@ outcomes
         write, whether its definition declares a `key` and a `restartOn` Schema, and its pause reasons by name, each
         transition's emits and the copy denials that can refuse a fan-out raise, a listen entry's covers terms, and for
         a commit to a domain write its predicted entity, key and field names, the reads they can repair, their carriers
-        and the placements that subscribe them; or domain reads and their impact. explain --trace <artifact|-> --at
-        <checkpoint> uses recorded evidence only and says "evidence unavailable" for what fell outside the window.
-        explain <release> --since <release> (proposed spelling) compares two compiled releases and says per definition:
-        its saved state resets, records saved in a removed state reset, it restores, or its identity fields changed
-        (old-version records, kept, never reset); writes in flight are always kept. It compares two releases, not the
-        chain a record went through.
+        and the placements that subscribe them; or domain reads and their impact. **explain is static**
+        [decided: user 2026-11-28]: recorded evidence is read only through trace and its queries (@O2), and no command
+        compares two releases. Why: two commands answered "what happened in this run", and no Task owned a release diff;
+        merged from @plan.Pending D47 and D48, accepted 2026-11-25 (text at 20d874588; @proposal.plan-delivery-audit D9,
+        "all accepted"). Reverse: `explain --trace <artifact|-> --at <checkpoint>` and `explain <release>
+        --since <release>`.
 
         Invalid, missing, repeated or conflicting arguments fail with InvalidUsage before application loading. Selectors
         are data and never execute expressions. Artifact-only commands accept no source selection options and load no
@@ -60,12 +60,14 @@ outcomes
         each machine's compiled data view.
 
         Running a Story through flow produces the same checkpoints, endings and failure evidence as running it directly
-        under @plan.Testing.O1. story run reports what ran, with no pass or fail on correctness: steps, checkpoints with
-        their state and sequence, endings reached, requests per endpoint, issue records and UnusedWireRule diagnostics,
-        with the earliest error as primary; it exits 2 when the run rejected, printing the FlowError's boundary and
-        evidence. trace runs the Story once and prints its timeline: each step in its data form, then the Runtime's
-        evidence in that step (turns with the alternative each part took, endings, mints, lane cells), the wire's phase
-        changes, and checkpoints with their sequence; --at stops there.
+        under @plan.Testing.O1. **story run prints a verdict** [decided: user 2026-11-28]: steps, checkpoints with their
+        state and sequence, endings reached, requests per endpoint, issue records and UnusedWireRule diagnostics, with
+        the earliest error as primary, then ok, or FAILED (INCOMPLETE when the run did not finish) with the broken
+        rules, exiting 1; it exits 2 when the run rejected, printing the FlowError's boundary and evidence. Why:
+        @task.V3.T114 built the verdict (@proposal.plan-delivery-audit D3, "all accepted"). Reverse: report what ran
+        with no pass or fail. trace runs the Story once and prints its timeline: each step in its data form, then the
+        Runtime's evidence in that step (turns with the alternative each part took, endings, mints, lane cells), the
+        wire's phase changes, and checkpoints with their sequence; --at stops there.
 
         Cancellation and cleanup evidence follow @plan.Testing.O8.
 
@@ -152,15 +154,15 @@ outcomes
         with the host's checks for a holding placement that does not release on leave; a mapped event used as a
         schedule's send, a raise or a view's send; a contract without key, or a key field that is not a top-level input
         field; KeyFieldOptional; concurrency cancel on a predicting write; Defect or Interrupted unmapped in a read
-        operation's tag record; FeedUnhandled, ListenNeedsEvery, DuplicateListen, SharedFills, FillsNotPerKey and, not
-        built, UnboundedBridge; ReservedReason (proposed), refused at compile wherever a failure tag is declared, and
-        byReason keys that are not the commit's own unknown tags or Flow's unknown reasons; GoneWithoutKey,
-        GuardedUnbound, GuardedWithoutVersion and GuardedWithoutTarget (proposed names); PreviousIsCurrent (proposed);
-        an emit part naming an undeclared emit; a prop without a default (`PropWithoutDefault`, proposed name, found
-        from the Schema's structure); `actorRef` on a machine that declares props; a fixed negative delay; each function
-        passed to an entity domain recorded position (inline or by a same-file name) must be one expression of library
-        operators, reads on its own parameters, literal constants and a factory's primitive parameters (the allowlist
-        grammar), checked with type facts, anything else an error with a fix-it that type-checks or an instruction.
+        operation's tag record; FeedUnhandled, ListenRequiresEvery, DuplicateListen, SharedFills, FillsNotPerKey and,
+        not built, UnboundedBridge; ReservedReason (proposed), refused at compile wherever a failure tag is declared,
+        and byReason keys that are not the commit's own unknown tags or Flow's unknown reasons; GoneWithoutKey,
+        GuardedUnbound, GuardedWithoutVersion and GuardedWithoutTarget (proposed names); an emit part naming an
+        undeclared emit; a prop without a default (`PropWithoutDefault`, proposed name, found from the Schema's
+        structure); `actorRef` on a machine that declares props; a fixed negative delay; each function passed to an
+        entity domain recorded position (inline or by a same-file name) must be one expression of library operators,
+        reads on its own parameters, literal constants and a factory's primitive parameters (the allowlist grammar),
+        checked with type facts, anything else an error with a fix-it that type-checks or an instruction.
 
         Warnings: likely stuck/unreachable states, unhandled events, unensured send targets, send cycles, ambiguous
         composite ids, duplicated services, untracked entity/list data, sensitive SSR fields, entities depending on a

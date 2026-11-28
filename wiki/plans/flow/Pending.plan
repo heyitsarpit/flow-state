@@ -28,77 +28,11 @@ decisions
         at depth 100,000 (D27), and a source that fails and then recovers. **Why:** a class found twice becomes a
         fixture every later Task inherits (the Epic's instructions). **Proven by:** the row's Stories in `session`, red
         on a planted unknown path. Found in @task.V3.T9's reviews.
-    D31  @plan.Persistence, @plan.Inspection.O4, @plan.Diagnostics: lanes are keyed by contract, so `OpRenamed` goes
-        **Before:** a lane is keyed by operation name; a release that renames the operation rewrites the lane to the one
-        write operation over its contract and reports `OpRenamed`. **After:** a lane is keyed by its contract id (record
-        format 4), so a renamed operation finds its lane with no rewrite and no `OpRenamed`; Persistence's rename
-        paragraph and the two proposed-name lists drop it. **Why:** with only the old name in the key the boot cannot
-        find the contract (@spec.Restore.R8, revised in format 4). **Proven by:** T92's rename Story reloading under a
-        renamed operation with its lane intact. Owner: @task.V3.T92. Accepted (the user, 2026-11-19); merged once T92's
-        rename Story passes.
-    D41  @plan.Operations.O3, @plan.Operations.O5: a read change is `read.set(key, value)` or `read.update(key, f)`,
-         in a list (accepted by the user 2026-11-23, not merged)
-        **Before:** `writes` and `optimistic` return a record keyed by the read's name, `{ history: { key, data } }`; an
-        updater returning `undefined` declines; `O.x.setData(select)` returns `{ key, data }`. **After:** each returns a
-        list of changes named by the read itself, following Effect's `Ref`: `history.set(key, value)` replaces the data,
-        `history.update(key, (current) => next)` derives it, with `current` readonly and no `undefined` to decline
-        (leave the change out of the list instead); the key needs exactly the read's key fields; an empty list does
-        nothing; one shape for `writes` and `optimistic`; `InvalidWrite` is renamed `InvalidUpdate`. `O.x.setData` is
-        cut, with no machine action in its place (the user, 2026-11-23): drop it from @plan.Operations.O5 and the two
-        mentions in @plan.EntityDomains, and the fixtures that used it write through their transaction's `writes`.
-        **Why:** the name could not be typed where `writes` is declared, hid that entries are shared Runtime-wide, and
-        allowed one change per read; a forgotten `return` silently skipped a write. Every `setData` use was a commit's
-        answer copied into a read, which `writes` does even after the issuing state exits and without overwriting data
-        that landed after the commit started. **Proven by:** the chat fixture's `writes` and `optimistic` Stories, type
-        pins for a wrong key, a wrong data shape and a mutating updater, and the draft and search fixtures on `writes`.
-        Owner: @task.V3.T122. [deferred: user 2026-11-23] A machine action that writes read data. Reopen if: a push that
-        carries the new data comes from a source that is not a stream, and an `invalidate` refetch is too costly.
-    D42  @plan.Persistence.O5, @plan.Operations.O3, @plan.Diagnostics.O1: a lane whose key no longer decodes is
-         carried, and other keys send (accepted by the user 2026-11-23, not merged)
-        **Before:** a lane of an older key fingerprint is an old-version hold: every commit of that operation for that
-        identity declines `NotSent { OldVersion }` until it ends, and the contract declares `previous: [{ key }]` with
-        `O.x.previous[i].retry`, `.cancel` and `.retryable` to end it; the boot reports `OldVersionLane`. **After:** the
-        lane is carried (@spec.Records, Carried): its bytes are kept, it is not delivered, it holds only its own key, it
-        is reported `ObligationCarried` at each boot, and commits on other keys send. Drop `OldVersion`, `previous`,
-        `PreviousIsCurrent` and `OldVersionLane` from the Plans. **Why:** with an undecodable key carried and never
-        delivered (@spec.Records Identity items 4 and 5, accepted 2026-11-23), the hold never ends, so every commit of
-        the operation for that identity would decline forever unless the app ships `previous`, a new public API; lanes
-        never serialized different keys, and a renumbered key that names the same server object is the server's
-        idempotency key's job. The code carries such a lane today. **Proven by:** `tests/transfers/releases.test.ts`'s
-        numbered release, plus a Story where the new release's key 7 is sent while t1 stays carried.
-        Owner: @task.V3.T56.
-    D43  @plan.Machines.O1, @plan.Package: fragment ports are `Flow.exit`, `Flow.callback` and `Flow.guard`
-         (accepted by the user 2026-11-23, not merged)
-        **Before:** the Plans name fragment ports `Flow.Exit`, `Flow.Callback` and `Flow.Guard`. **After:** they are
-        lowercase, as every other `Flow` member is (`initial`, `input`, `private`, `uncertain`, `entry`, `context`,
-        `keyed`, `state`, `optional`); `Flow.uncertain` already builds an event shape from a fields record in lowercase.
-        **Why:** one naming rule for the namespace; the capitals came from one prose line, never a naming decision.
-        **Proven by:** the fragment fixtures and type tests on the lowercase names. Owner: @task.V3.T109.
-    D44  @plan.Machines.O7: `onProps` is written `P.field.change({ when, event })` (accepted by the user 2026-11-24,
-         not merged)
-        **Before:** O7 says `onProps: [{ select, when?, event }]`. **After:** a props change is declared with the body
-        token `P`, `P.total.change({ when, event })`, as the user's PD1 answer and the Changes Spec write it, mirroring
-        context slots' `C.slot.change`. **Why:** one shape for every declared-input change; the fixtures use it.
-        **Proven by:** the Channels fixtures and their type tests. Owner: @task.V3.T76.
     D45  @plan.Diagnostics: the code list gains RunFailed and RecordKept (accepted by the user 2026-11-25, not merged)
         **Before:** the Plan's code list lacks two codes Flow raises. **After:** `RunFailed` (a Story run's rejection)
         and `RecordKept` (a saved record kept unread) join it; `PropWithoutDefault` and `MissingService` are
         `InvalidConfiguration` reasons and `InvalidProps` a `SchemaValidation`. **Why:** one closed code list matching
         what the runtime raises. **Proven by:** the message-table test walking the code union. Owner: @task.V3.T100.
-    D46  @plan.EntityDomains.O1: a store refusal is named StorageFailure (accepted by the user 2026-11-25, not merged)
-        **Before:** EntityDomains O1 lists `StorageRefused` among the NotSent reasons. **After:** it reads
-        `StorageFailure`, the one store refusal name of @plan.Diagnostics.O2; a saved record holding the old name is
-        renamed by the format step that reads it. **Why:** one name for one fact. **Proven by:** the restore red for an
-        older record with the old name. Owner: @task.V3.T100.
-    D47  @plan.CommandLine.O1: `explain --trace` folds into `trace` (accepted by the user 2026-11-25, not merged)
-        **Before:** O1 has `explain --trace <artifact|-> --at <checkpoint>` beside `trace`. **After:** recorded evidence
-        is read only through `trace` and its queries (`--at`, `--actor`, `--attempt`, `--view`); `explain` is static.
-        **Why:** two commands answered "what happened in this run". **Proven by:** a CLI test that `trace --at` prints
-        what the old query printed. Owner: @task.V3.T154.
-    D48  @plan.CommandLine.O1: `explain <release> --since <release>` is dropped (accepted by the user 2026-11-25, not
-        merged) **Before:** O1 keeps a proposed spelling for comparing two releases. **After:** the paragraph is deleted
-        until a use shows up. **Why:** no diff command and no Task owns it. **Proven by:** nothing to test.
-        Owner: @task.V3.T154.
     D49  @plan.Inspection: `Compiled` is the Model; one `--format` flag (accepted by the user 2026-11-25, not merged)
         **Before:** Inspection describes the Model as its own value, and commands take separate format words. **After:**
         the compiled definition is the Model, and `graph --format json` prints a flat projection of it (states, edges,

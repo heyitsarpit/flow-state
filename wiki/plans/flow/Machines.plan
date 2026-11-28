@@ -88,11 +88,13 @@ outcomes
         actor goes into.
 
         A fragment declares id, events, `hostEvents` (raised only by its direct host), `internalEvents` (from its own
-        schedules or operation endings), guards (Flow.Guard), callbacks (Flow.Callback), exits (Flow.Exit, subroutines
+        schedules or operation endings), guards (Flow.guard), callbacks (Flow.callback), exits (Flow.exit, subroutines
         only), memory, emits, child traits, operations and, for a subroutine, states and default; ports are required
-        unless wrapped in Flow.optional (an optional guard allows, an optional callback ignores). Its body holds on,
-        schedules, activities, its children's fillings and `whenAbandoned` (notified when an incarnation ends other than
-        by its own exit or a freeze).
+        unless wrapped in Flow.optional (an optional guard allows, an optional callback ignores). **Lowercase ports**
+        [decided: user 2026-11-28]. Why: one naming rule for the `Flow` namespace; merged from @plan.Pending D43,
+        accepted 2026-11-23 (text at 20d874588; @proposal.plan-delivery-audit D9, "all accepted"). Reverse: Flow.Guard,
+        Flow.Callback and Flow.Exit. Its body holds on, schedules, activities, its children's fillings and
+        `whenAbandoned` (notified when an incarnation ends other than by its own exit or a freeze).
 
         Each fragment carries an inferred summary (per event: callbacks notified, exits taken, emits, totality;
         whenAbandoned's callbacks; its and its children's write operations and their Effect requirements), part of its
@@ -737,11 +739,14 @@ outcomes
         ended with; a reload's baselines are silent. A select, when or mapper defect publishes one issue, keeps the
         previous baseline and emits nothing; the next wave may try again. Reactions never change state directly.
 
-        Machine-level onProps: [{ select, when?, event }] keeps the select shape, with select({ props, memory }); it is
-        not changed by @task.V3.T107. A props update is its own turn that changes only props; onProps then runs, so a
-        reaction can repair memory against shrinking props. Its baseline is silent at admission; equal selections under
-        Equal.equals are silent; defects behave as for onContext; its events queue in the one FIFO mailbox. Props reuse
-        context's delivery; only the source differs: the owner at the call site, never saved.
+        Machine-level onProps: [P.prop.change({ when?, event })] observes a prop's changes as onContext does a slot's; P
+        is a token per prop, and when(now, before, { memory }) is typed by the prop [decided: user 2026-11-28]. Why: one
+        shape for every declared-input change, as the fixtures write it; merged from @plan.Pending D44, accepted
+        2026-11-24 (text at 20d874588; @proposal.plan-delivery-audit D9, "all accepted"). Reverse: `onProps: [{ select,
+        when?, event }]` with select({ props, memory }). A props update is its own turn that changes only props; onProps
+        then runs, so a reaction can repair memory against shrinking props. Its baseline is silent at admission; equal
+        selections under Equal.equals are silent; defects behave as for onContext; its events queue in the one FIFO
+        mailbox. Props reuse context's delivery; only the source differs: the owner at the call site, never saved.
 
         The parent component owns `count`, so it is a prop; the machine owns `index`, so it is memory. When the parent
         shrinks the list, `onProps` repairs memory by sending an event, never by writing
@@ -753,7 +758,7 @@ outcomes
         //   PointerLeave, Shrunk, last, autoplay, Hovered, AtEnd, AtStart
         // existing: definition, machine, Flow.initial, guard, deny, updateMemory, schedules, armOn, Flow.entry,
         //   restartOn, E.X.from, C.slot.change
-        // NEW: props, onProps (machine root only), props in guards, paused with named reasons,
+        // NEW: props, onProps with P.prop.change (root only), props in guards, paused with named reasons,
         //   armOn: [Flow.entry] beside restartOn
         import { Effect, Schema } from "effect"
         import { definition, deny, Flow, machine } from "flow-state"
@@ -769,14 +774,13 @@ outcomes
           schedules: { autoplay: { pausedBy: ["Hovered"], restartOn: Schema.Number } },
         })
 
-        export const CarouselMachine = machine(Carousel, ({ S, E }) => ({
+        export const CarouselMachine = machine(Carousel, ({ S, E, P }) => ({
           default: S.SHOWING,
           onProps: [                                                // the root only, like onContext
-            {
-              select: ({ props }) => props.count,                   // silent baseline at admission
+            P.count.change({                                        // silent baseline at admission
               when: (now, before) => now < before,                  // only a shrink repairs
               event: E.Shrunk.from((now) => ({ last: Math.max(now - 1, 0) })),
-            },
+            }),
           ],
           states: {
             SHOWING: {

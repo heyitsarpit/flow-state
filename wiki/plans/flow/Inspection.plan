@@ -68,7 +68,7 @@ outcomes
 
         The codec has no bound on depth, nodes, items, string length or total bytes (D23, D27): every Schema in Compiled
         gets a stack-safe encoder, decoder and comparator, so a value nests to any depth. What still bounds a value is
-        real: the storage quota (`StorageRefused`), and a value with no canonical form, which is `UnencodableValue`.
+        real: the storage quota (`StorageFailure`), and a value with no canonical form, which is `UnencodableValue`.
 
         Encoding is canonical: sorted keys, no whitespace, no -0, NaN, infinity, cycles, lone surrogates or sparse
         arrays. Decoding is strict: it rejects a byte-order mark, invalid UTF-8, and any input that does not re-encode
@@ -133,8 +133,8 @@ outcomes
         end reads "a later write succeeded, or a retry of the Attempt succeeded" as amended by @plan.EntityDomains.O1;
         UnusedWireRule is a Story-derived diagnostic.
 
-        Boot reports and evidence named by the owner plans appear here: TurnStorm, StorageSilent, OldVersionLane and
-        Stale, and, all proposed names, RecordUndecodable, UnboundLane, LaneRekeyed, OpRenamed, LaneRekeyCollision,
+        Boot reports and evidence named by the owner plans appear here: TurnStorm, StorageSilent, ObligationCarried and
+        Stale, and, all proposed names, RecordUndecodable, UnboundLane, LaneRekeyed, LaneRekeyCollision,
         HoldWithoutRecord, HoldForgotten, RecordShapeChanged, FieldDropped, RecordHeld, RepairOverdue, GuardContradicted
         and SelectedNoKey.
 

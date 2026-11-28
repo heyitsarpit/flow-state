@@ -104,8 +104,8 @@ outcomes
         row, where an omitted field is absent) or Entity.delete; a decoded delta that still lacks its version is dropped
         with UserClosure.
 
-        A read's .one answer is whole in row's sense. Call-site optimistic, `setData` and clear are rejected on domain
-        operations; writes may only invalidate.
+        A read's .one answer is whole in row's sense. Call-site optimistic and clear are rejected on domain operations
+        (@plan.Operations.O5); writes may only invalidate.
 
         A domain write states key like every contract; flow check warns when a write that predicts exactly one record
         declares key fields that are not the input fields its predicted record's key reads (a many write, or one
@@ -181,8 +181,11 @@ outcomes
         and the field is dropped so the next reader fetches.
 
         A definite failure removes predictions without repair. Every NotSent (Rejected, Cancelled, Restored,
-        StorageRefused, Disposed, NoPersistence, OldVersion, Unencodable, ModuleDisabled, a proposed name) and the
-        evidence Superseded remove or never apply them, without repair.
+        StorageFailure, Disposed, NoPersistence, Unencodable, ModuleDisabled, a proposed name) and the evidence
+        Superseded remove or never apply them, without repair. **StorageFailure** [decided: user 2026-11-28] is the one
+        store refusal name of @plan.Diagnostics.O2; a saved record holding the old name is renamed by the format step
+        that reads it. Why: one name for one fact; merged from @plan.Pending D46, accepted 2026-11-25 (text at
+        20d874588; @proposal.plan-delivery-audit D9, "all accepted"). Reverse: `StorageRefused`.
 
         Unknown (the author's, Cancelled, Restored, Interrupted, Defect, StillUnknown) keeps live predictions until a
         forced repair lands, holds the record queue until that repair settles, and marks the record uncertain for that
@@ -350,7 +353,7 @@ outcomes
         persisted data follow the codec of @plan.Inspection.O2. Production has no cross-turn execution budget.
 decisions
     D1  Domains own shared-data policy
-        Predictions replace call-site optimistic and setData; clear is forbidden and writes allow invalidate only.
+        Predictions replace call-site optimistic; clear is forbidden and writes allow invalidate only.
 constraints
     C1  Never invent server answers
         No predicted list membership, instant inserts, offline completeness, client-built query results, arbitrary

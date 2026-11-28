@@ -53,7 +53,7 @@ tasks
 
             **Approach:** six closed routes via `exports`, ESM only, no deep import (K01); the root export list and a
             root that imports no React, server, Node, testing or inspect code (K02, K04); server route conditions and
-            the ServerOnlyImport stub (K03); Effect peer exactly 4.0.5, React optional peer 18 and 19 (K05);
+            the ServerOnlyImport stub (K03); Effect peer exactly 4.1.4, React optional peer 18 and 19 (K05);
             `sideEffects: false` (K06); packed declarations keep inference (K07); removed surfaces without aliases
             (K08); InvalidConfiguration with replacement help (K09).
 
@@ -71,6 +71,8 @@ tasks
             - Claims named by @proposal.plan-delivery-audit (rows 26, 36, D1, D2): `Attempt` exported as a Schema value;
               the `no-bare-export` and `rules-argument` lints shipped or recorded as internal; the Effect peer is the
               built 4.1.4 and the React peer range is decided. Each holds, or is moved out with a recorded reason.
+            - Claims named by @proposal.plan-delivery-audit (owned items): the root `asc` and `desc` exports and the
+              `./server` route (with `ServerOnlyImport`) hold, or are moved out with a recorded reason.
     T39
         title       Release as far as the user asks
         status      draft
