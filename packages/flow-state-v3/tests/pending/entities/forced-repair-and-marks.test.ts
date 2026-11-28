@@ -251,6 +251,7 @@ describe("marks (EntityStore R9, I12, MarkTable)", () => {
       .world(LedgerServer.adjust.drop())
       .send(teller("t1"), Teller.E.Adjust({ account: "a", by: 5 }))
       .send(teller("t1"), Teller.E.CancelAdjust({ account: "a" }))
+      .world(LedgerServer.branch.hold())
       .world(
         fakeFeed.emit(
           { branch: "north" },
@@ -265,8 +266,9 @@ describe("marks (EntityStore R9, I12, MarkTable)", () => {
     expect(run.checkpoints["after-frame"].entity(Account, { id: "a" })).toEqual(
       expect.objectContaining({ uncertain: true }),
     );
+    // The read makes the mark quiet; the frame's version 2, past its base, is a guarded proof.
     expect(run.checkpoints["after-read"].entity(Account, { id: "a" })).toEqual(
-      expect.objectContaining({ uncertain: false, unconfirmed: new Set(["balance"]) }),
+      expect.objectContaining({ uncertain: false, unconfirmed: new Set() }),
     );
   });
 
@@ -278,8 +280,10 @@ describe("marks (EntityStore R9, I12, MarkTable)", () => {
 
     const run = await editProvedByVersion.run();
 
+    // The quiet doubt is hidden while the covering session is live (MarkTable); the equal version
+    // applies nothing of the edit.
     expect(run.checkpoints["equal-version"].entity(ChatMessage, { id: "m1" })).toEqual(
-      expect.objectContaining({ unconfirmed: new Set(["text"]) }),
+      expect.objectContaining({ text: "hello 1", uncertain: false }),
     );
     expect(run.checkpoints.proved.entity(ChatMessage, { id: "m1" })).toEqual(
       expect.objectContaining({ text: "hello, edited", uncertain: false, unconfirmed: new Set() }),
@@ -323,6 +327,7 @@ describe("marks (EntityStore R9, I12, MarkTable)", () => {
       .checkpoint("hidden")
       .world(fakeFeed.down({ branch: "north" }, "drop"))
       .advance("1 second")
+      .world(LedgerServer.branch.hold())
       .world(fakeFeed.live({ branch: "north" }, { restartAt: 1 }))
       .checkpoint("gap")
       .run();

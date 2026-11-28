@@ -313,6 +313,8 @@ export const makeEntityStore = (
         ),
       );
 
+      prove(ek, Option.none());
+
       if (anyChange) {
         changed.push(ek);
         deltas.push({ entity: meta.id, ek, before: valuesOf(before), after: valuesOf(state().records.get(ek)) });
@@ -818,6 +820,13 @@ export const makeEntityStore = (
   const giveUp = (head: Head) => {
     for (const claim of head.claims) {
       const ek = entityKeyOf(claim.entity, claim.keyText);
+      const asking = Option.exists(
+        Option.fromUndefinedOr(state().forced.get(ek)),
+        ForcedRepair.$is("Asking"),
+      );
+      const marked = marksOf(ek).some(
+        (m) => EntityMark.$is("Held")(m) && m.attempt === head.id && Option.isNone(m.givenUpAt),
+      );
 
       putMarks(
         ek,
@@ -827,7 +836,28 @@ export const makeEntityStore = (
             : m,
         ),
       );
+
+      // A given-up mark asks one read; a running forced repair serves as it.
+      if (marked && !asking) confirmRead(ek);
     }
+  };
+
+  // A quiet mark ends on a guarded proof: a version strictly past its base on its record, or a
+  // later success of its contract on the same record.
+  const prove = (ek: EntityKey, success: Option.Option<string>) => {
+    const record = state().records.get(ek);
+    const version = Option.flatMap(
+      Option.flatMap(Option.fromUndefinedOr(record), (r) => metaOf(r.entity)),
+      (meta) => baseVersionOf(meta, ek),
+    );
+    const proved = (m: EntityMark) =>
+      EntityMark.$is("Quiet")(m) &&
+      m.guarded &&
+      (Option.contains(success, m.contract) ||
+        (Option.isSome(m.basedOn) &&
+          Option.exists(version, (v) => compareEntityVersion(v, m.basedOn.pipe(Option.getOrUndefined)) === "Greater")));
+
+    if (marksOf(ek).some(proved)) putMarks(ek, marksOf(ek).filter((m) => !proved(m)));
   };
 
   // Its own Attempt's success ends a held mark.
@@ -937,30 +967,12 @@ export const makeEntityStore = (
     return echo;
   };
 
-  // A read that carries a record: an answer whose data holds it, else its entity's loader when the
-  // loader's input is the record's key.
+  // A read that carries a record: its entity's loader when the loader's input is the record's key,
+  // else the first answer whose data holds it.
   const carrierOf = (ek: EntityKey) => {
     const record = state().records.get(ek);
 
     if (record === undefined) return Option.none<{ contract: string; input: Values }>();
-
-    for (const entry of tx.world().entries.values()) {
-      const read = registry().reads.get(entry.contract);
-
-      if (read === undefined || read.entity.id !== record.entity) continue;
-
-      const records = Option.match(entry.data, {
-        onNone: () => [],
-        onSome: (data) =>
-          Result.getOrElse(
-            Result.try(() => read.records.run({ output: data.value, input: entry.key })),
-            () => [],
-          ),
-      });
-
-      if (records.some((r) => Option.contains(read.entity.keyText.run(r), record.keyText)))
-        return Option.some({ contract: entry.contract, input: entry.key });
-    }
 
     for (const read of registry().reads.values()) {
       if (read.entity.id !== record.entity || Option.isNone(read.byKey)) continue;
@@ -975,7 +987,12 @@ export const makeEntityStore = (
         });
     }
 
-    return Option.none<{ contract: string; input: Values }>();
+    const [key] = answersHolding((at) => at === ek);
+    const entry = key === undefined ? undefined : tx.world().entries.get(key);
+
+    return entry === undefined
+      ? Option.none<{ contract: string; input: Values }>()
+      : Option.some({ contract: entry.contract, input: entry.key });
   };
 
   // One ask of a record's forced repair through its carrier; with no carrier it settles at once.
@@ -1330,6 +1347,9 @@ export const makeEntityStore = (
     }
 
     clearMark(head);
+
+    for (const claim of head.claims)
+      prove(entityKeyOf(claim.entity, claim.keyText), Option.some(op?.contract ?? operation));
   };
 
   // ── boot.

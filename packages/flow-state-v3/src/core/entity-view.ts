@@ -3,8 +3,17 @@ import type { Compiled, Operation, Values } from "./compiled.ts";
 import type { DomainListen, DomainRead, DomainWrite, EntityMeta } from "./entity-meta.ts";
 import { entryKeyOf } from "./entry-view.ts";
 import { DomainEntry, FieldPatch, Instruction } from "./entity-meta.ts";
-import { type Claim, EntityMark, EntityRecord, entityKeyOf, type EntityKey } from "./entity-record.ts";
+import {
+  type Claim,
+  type ConfirmedField,
+  EntityMark,
+  EntityRecord,
+  entityKeyOf,
+  type EntityKey,
+} from "./entity-record.ts";
+import { evalWhere, fieldsRead } from "./entity-eval.ts";
 import { makeFreezer } from "./frozen.ts";
+import { StreamPhase, StreamTarget } from "./stream-world.ts";
 import { type Lane, Phase, type World } from "./world.ts";
 
 /**
@@ -223,6 +232,39 @@ export type RecordViewOf = Data;
 
 type Data = Readonly<Record<string, unknown>>;
 
+// Whether a live listen session covers a record with a filter that reads none of the given
+// fields: a quiet doubt on them is hidden while it watches.
+const watched = (
+  world: World,
+  machines: ReadonlyMap<string, Compiled>,
+  meta: EntityMeta,
+  record: Values,
+  fields: ReadonlyArray<string>,
+) =>
+  [...world.streams.values()].some((session) => {
+    if (!StreamPhase.$is("Live")(session.phase) || !StreamTarget.$is("ActorHolder")(session.target))
+      return false;
+
+    const op = machines.get(session.target.actor.machine)?.operations.get(session.operation);
+    const entry = op === undefined ? Option.none<DomainEntry>() : op.domain;
+
+    return Option.exists(
+      Option.filter(entry, DomainEntry.$is("Listen")),
+      ({ listen }) =>
+        listen.entities.some((e) => e.id === meta.id) &&
+        Option.match(listen.covers, {
+          onNone: () => true,
+          onSome: (where) =>
+            ![...fieldsRead(where)].some((f) => fields.includes(f)) &&
+            evalWhere(
+              where,
+              (f) => (Object.hasOwn(record, f) ? Option.some(record[f]) : Option.none()),
+              session.input,
+            ) === "Yes",
+        }),
+    );
+  });
+
 /**
  * A record's view at a world: confirmed fields with live predictions folded over them in mint
  * order, and each field's status; a deleted record's mark; undefined for a record the store does
@@ -262,18 +304,25 @@ export const recordView = (
       ),
   );
 
-  if (record === undefined) return deletedByClaim ? { _tag: "Deleted", uncertain } : undefined;
-
-  if (EntityRecord.$is("Tombstone")(record) || deletedByClaim)
+  if (deletedByClaim || (record !== undefined && EntityRecord.$is("Tombstone")(record)))
     return { _tag: "Deleted", uncertain };
 
-  const values: Record<string, unknown> = { ...Object.fromEntries(meta.primaryKey.map((k) => [k, record.key[k]])) };
+  // A record the store does not hold reads as nothing, unless a claim or a mark is on it: then its
+  // key shows, every other field missing until its base lands.
+  if (record === undefined && claims.length === 0 && marks.length === 0) return undefined;
 
-  for (const [name, field] of record.fields) values[name] = field.value;
+  const present = record;
+  const keyValues = present?.key ?? Object.fromEntries(meta.primaryKey.map((k) => [k, key[k]]));
+  const fields = present?.fields ?? new Map<string, ConfirmedField>();
+  const values: Record<string, unknown> = {
+    ...Object.fromEntries(meta.primaryKey.map((k) => [k, keyValues[k]])),
+  };
+
+  for (const [name, field] of fields) values[name] = field.value;
 
   const predicted = new Set<string>();
   const uncomputed = new Set<string>();
-  const unconfirmed = new Set<string>(record.unconfirmed.keys());
+  const unconfirmed = new Set<string>(present?.unconfirmed.keys() ?? []);
 
   for (const claim of claims) {
     if (!claim.predicting) {
@@ -288,7 +337,7 @@ export const recordView = (
         continue;
 
       for (const [name, patch] of instruction.fields) {
-        const settled = record.fields.get(name)?.settled ?? -1;
+        const settled = fields.get(name)?.settled ?? -1;
 
         if (settled > claim.seq) continue;
 
@@ -320,8 +369,10 @@ export const recordView = (
   }
 
   for (const mark of marks)
-    if (EntityMark.$is("Quiet")(mark)) for (const f of mark.fields) unconfirmed.add(f);
-    else if (!mark.predicting) for (const f of mark.fields) unconfirmed.add(f);
+    if (EntityMark.$is("Quiet")(mark)) {
+      if (mark.removal || !watched(world, machines, meta, values, mark.fields))
+        for (const f of mark.fields) unconfirmed.add(f);
+    } else if (!mark.predicting) for (const f of mark.fields) unconfirmed.add(f);
 
   const shown = Option.getOrElse(pick, () => meta.fields);
   const missing = new Set(shown.filter((f) => !Object.hasOwn(values, f)));
@@ -329,7 +380,7 @@ export const recordView = (
 
   return {
     ...Object.fromEntries(shown.flatMap((f) => (Object.hasOwn(values, f) ? [[f, values[f]]] : []))),
-    key: Object.fromEntries(meta.primaryKey.map((k) => [k, record.key[k]])),
+    key: Object.fromEntries(meta.primaryKey.map((k) => [k, keyValues[k]])),
     uncertain,
     missing,
     predicted: only(predicted),
