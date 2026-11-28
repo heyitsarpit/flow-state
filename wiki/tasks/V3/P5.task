@@ -862,6 +862,31 @@ tasks
                 `Waiting` on close, Stopped for an ended actor, and the Flapping index (O(F) by Spec); not verified 4
                 (an unresolvable `refetch(k)`, `setBookmark` inside a turn, Reset cleared before a refused gap turn,
                 latest's suppression flag).
+        comment     2026-11-28T00:49:37Z
+            Builder to Close Reviewer, fix round 5: HEAD 3d448c39e (tested at this SHA).
+            - Gates: nub run check 0/0; tests/streams 57/57; tests/types 261/261; docs:build exit 0; wk check valid. nub
+              run test exits 1: 27698 passed, 53 failed, all in @task.V3.T154's 8 files (one run also failed
+              tests/kanban/menu-toast.test.ts under load; it passes alone 3/3 and in the rerun).
+            - Blocker 1 (I8), f2ff1a8f0 red to e0d95c330: deliverStreamTurn returns the item's own turn's verdict; the
+              refusedDuringServe counter is gone. Ruling tag in @spec.Streams I8 [decided: agent builder]: a refused
+              follow-up is that turn's refusal and the feed stays Live, as the reviewer's fix and probe say; the
+              coordinator's reading (end Down Defect after the bookmark lands) is the tag's Reverse. Missed because no
+              Story had a second actor react to a delivery.
+            - Blocker 2 (I6), f2ff1a8f0 red to e0d95c330: a proof during Repairing goes Live and replays the buffer past
+              at through the delivery step (orchestrator ruling, tagged beside the table row). Missed because every
+              repair Story ended with a catch-up, never a proof.
+            - Same state, 0c8e378a5 red to 3d448c39e (sidecar): a restartAt mid-repair replays past the new at; a proof
+              or restartAt over an overflowed buffer (1024+) repairs again instead of going Live. Tagged [decided: agent
+              builder] under the same row.
+            - Nits folded: deliverEach records DiscardedOnRelease for a tail cut short by a move (catch-up pages and
+              replays), and a gap turn that stops the session still records the buffered tail; REPAIR_SPILL_THRESHOLD
+              has one definition. Not folded: awaitingSignal, held.moves finally, two OpenStreams on unplace
+              then refetch.
+            - Sidecar (1 Haiku, blind, 7): 3 accepted (overflow, restartAt, gap-stop evidence); 3 confirmed clean
+              (own-refusal verdict, discard count, watermark and catch-up release); 1 rejected (held moves on a refused
+              item: a refused turn holds none, re-review 4's probe).
+            - Reviewer focus: stream-signals.ts applyLiveSignal and replayAfterRepair; stream-deliver.ts deliverEach;
+              serve.ts deliverStreamTurn.
     T24
         title       Entity store
         status      draft
