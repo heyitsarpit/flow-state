@@ -176,8 +176,10 @@ requirements
                 Machine ids, versions, kinds, sequences, state paths, tags and codes are never redacted; an actor
                 name, key or idempotency value made from a sensitive field leaves as its digest. A `Redactable`'s own
                 `redact()` is never consulted. A sensitive record key leaves as its digest. A Story's printed
-                source (samples, sweeps) is not a way out (Q11). An Error's message is a Cause's, which never
-                leaves the process (@spec.Diagnostics R9). No fixture has a sensitive constant in a domain
+                source (samples, sweeps) is not a way out (Q11). Error messages and pretty Causes (`Cause.pretty`) are 
+                digested on every printed path: Story
+                failure and verdict summaries, `story run` and `flow trace`; a raw Cause stays in process
+                (@spec.Diagnostics R9). No fixture has a sensitive constant in a domain
                 condition until the entity domains (@task.V3.T171), so `render(model)`'s constant rule has no red.
                 Case: the checkout's card number `4242 4242 4242 4242`: raw in `read(ref)` and the checkpoint's
                 `inspection`; `hmac:` plus 64 hex in the buffer, the callback, the export and `render(trace,

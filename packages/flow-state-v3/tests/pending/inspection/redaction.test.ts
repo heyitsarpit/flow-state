@@ -238,3 +238,35 @@ describe("prints with checkpoints, summaries and comparisons redact (Inspection 
     expect(leaksIn(`${out.stdout}${out.stderr}`)).toEqual([]);
   });
 });
+
+const holderCheckProject = fileURLToPath(new URL("./projects/holder-check", import.meta.url));
+
+describe("Error messages and pretty Causes are digested on every print (Inspection R10)", () => {
+  it("Inspection R10: a processor failure quoting the cardholder prints no raw value in story run or flow trace", async () => {
+    const run = await cli([
+      "story",
+      "run",
+      "shop/holder-refused",
+      "--format",
+      "json",
+      "--project-root",
+      holderCheckProject,
+    ]);
+
+    const traced = await cli([
+      "trace",
+      "shop/holder-refused",
+      "--format",
+      "json",
+      "--all",
+      "--project-root",
+      holderCheckProject,
+    ]);
+
+    expect(leaksIn(`${run.stdout}${run.stderr}`)).toEqual([]);
+    expect(leaksIn(`${traced.stdout}${traced.stderr}`)).toEqual([]);
+    expect(
+      `${run.stdout}${run.stderr}${traced.stdout}`.includes("processor refused cardholder"),
+    ).toBe(true);
+  });
+});

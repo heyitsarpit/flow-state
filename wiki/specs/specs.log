@@ -1098,3 +1098,7 @@ note 2026-11-29T12:00:00Z
 note 2026-11-29T14:00:00Z
     @spec.Inspection: Q1 inspectWith, Q4 project digestKey with NoDigestKey, Q6 import throws (orchestrator rulings);
     R2 gains what `flow graph` prints; R10 names every print path. Why: T49 requirements review (@task.V3.T49).
+
+note 2026-11-29T15:00:00Z
+    @spec.Inspection R10: Error messages and pretty Causes are digested on every printed path; red
+    `shop/holder-refused`. Why: T49 re-review; Diagnostics R9 covers Causes only (@task.V3.T49).

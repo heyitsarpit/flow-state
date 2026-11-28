@@ -237,6 +237,7 @@ describe("render prints a Model deterministically (Inspection R12)", () => {
     expect(/Workspace\/Billing.*lazy/u.test(render(model, "text"))).toBe(true);
     expect(render(model, "mermaid").match(/stateDiagram-v2/gu)?.length).toBe(model.machines.length);
     expect(render(model, "text")).toBe(render(model, "text"));
+    expect(render(model, "mermaid").includes("flowchart")).toBe(true);
   });
 });
 
