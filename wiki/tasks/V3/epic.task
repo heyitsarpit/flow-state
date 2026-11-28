@@ -113,9 +113,9 @@ description
     public API changes (a flag, a default, a field or member name, where an option sits); small amendments to a Task's
     acceptance that keep it correct and the work going (the user, 2026-11-12). Each is noted for the user's read.
     [decided: user 2026-11-28] "you can make all internals decisions that affect correctness for end user and
-    consistency for developers. small public api changes are also allowed, just inform me later": the orchestrator
-    also decides open Spec questions that add a small public word, tagged as agent decisions and listed for the user.
-    Why: the run keeps going while the user is away. Reverse: such questions wait for the user again.
+    consistency for developers. small public api changes are also allowed, just inform me later": the orchestrator also
+    decides open Spec questions that add a small public word, tagged as agent decisions and listed for the user. Why:
+    the run keeps going while the user is away. Reverse: such questions wait for the user again.
 
     User decides: public entry-point names; new concepts; large public API changes; relaxing a gate; changes to the
     Plans' decisions or outcomes, and any edit to a Plan (list the change and wait for the user's yes); scope; the frame
@@ -215,9 +215,9 @@ instructions
 
     - One lead at a time, building or reviewing (the user, 2026-11-16), unless the user starts another. A lead runs up
       to eight sidecars and picks their jobs, never one per angle by default (the user, 2026-11-14 to 16). Reviews run
-      between builds; extra work waits for the slot. Where the harness exposes a 5-hour window (Claude Code): above 80%
-      only the current lead continues; above 90% it checkpoints and waits for the reset. Processes: the Constraints'
-      serial-work line; vitest may use 8 workers (the user, 2026-11-26).
+      between builds; extra work waits for the slot. Where the harness exposes a 5-hour window (Claude Code): new leads
+      start below 90% (the user, 2026-11-28; was 80%); above 90% the current lead checkpoints and waits for the reset.
+      Processes: the Constraints' serial-work line; vitest may use 8 workers (the user, 2026-11-26).
     - Settled with AGENTS.md (the user, 2026-11-22): the Epic's local commits stand and nothing is pushed.
     - Sidecars never write or run production code; they may experiment in scratch files outside the package (the user,
       2026-11-10, 15). A lead reads every line a sidecar wrote (the user, 2026-11-08).
