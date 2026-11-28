@@ -355,7 +355,7 @@ tasks
               T15) and @spec.Changes.I14 (tests T11).
             - Claims (@plan.LazyFeatures.O1 to @plan.LazyFeatures.O5, @plan.Persistence.O4, @plan.Runtime.O5,
               @proposal.plan-delivery-audit and its second pass). Each maps to a requirement in this Task's requirements
-              comment (same number) or a recorded move; moves are proposed until the orchestrator routes them.
+              comment (same number) or a recorded move; moves were routed by the orchestrator (2026-11-28, T48 comment).
               1. `app({ id, machines })` takes `{ id, load, context? }` beside eager entries (O1).
               2. `id` is the definition id and `load` is `() => Promise<Machine>` (O1).
               3. `load` is a build-local `import()`; remote entries are outside version 1 (O1).
@@ -367,12 +367,12 @@ tasks
                  adoption (O1).
               9. An entry has no services field or per-entry Layer (O1).
               10. A service that loads heavy code reports its load failure as its own failure, and the next call retries
-                  (O1). Move (proposed): no Flow rule; it is the service's own code over the existing
-                  endings (@spec.Operations).
+                  (O1). No Flow rule: the service's own code reports through the existing operation endings
+                  (@spec.Operations); Flow adds nothing to check.
               11. An undeclared machine cannot run (O1). Already checked: `ForeignActorRef` (Actors R24).
               12. Declaring the same machine twice rejects construction (O1).
-              13. A ref carries its machine's code: actor calls and hooks never call `load` (O1). The hook half moves
-                  (proposed) to @task.V3.T30.
+              13. A ref carries its machine's code: actor calls and hooks never call `load` (O1). The hook half moved
+                  to @task.V3.T30.
               14. No `runtime.load`, loading actor lifecycle or separate lazy hook (O1).
               15. `ensureActor(ref)` or `createActor(machine)` adopts synchronously before admitting the actor (O2).
               16. Wiring that reaches lazy providers adopts them too (O2).
@@ -385,10 +385,10 @@ tasks
                   domain, entity or resource identities (O2).
               22. A failed adoption exposes no actor, restored data or provider; the entry stays inactive and can
                   retry (O2).
-              23. A host call throws the FlowError (O2); hook delivery moves (proposed) to @task.V3.T30 (React O5).
+              23. A host call throws the FlowError (O2); hook delivery moved to @task.V3.T30 (React O5).
               24. A successful adoption exposes the closure and its restored state together (O2).
               25. Render, lookup-only hooks, `getSnapshot`, `useView`, runtime inspection and capture never adopt (O2).
-                  The React reads move (proposed) to @task.V3.T30.
+                  The React reads moved to @task.V3.T30.
               26. A send never adopts or creates; it may restore from a record (O2).
               27. `NotAdopted`: a send to a lazy entry not adopted drops with `SendTargetAbsent { NotAdopted }` (O2;
                   Actors R16).
@@ -396,8 +396,10 @@ tasks
                   half is @task.V3.T171's (entity-domain lazy adoption moved there, 2026-11-28).
               29. Records of unopened features stay dormant: readiness loads no code, captures keep their contents (O3).
               30. A lazy machine's lane records stay undecoded and uninvoked, and its parked endings wait (O3).
-              31. Unclaimed operation records stay dormant until their owner is adopted (O3); entity records
-                  are @task.V3.T171's.
+              31. Unclaimed operation records stay dormant until their owner is adopted (O3); entity records are
+                  @task.V3.T171's. Left: no catalog app has a persisted read on a contract only a lazy machine declares,
+                  and adding one to Billing is a new feature row, not step 15's; the build checks Records' `Dormant`
+                  cache cell where it admits entry records.
               32. Records of a machine no entry declares are orphans found at ready without loading code (O3). Already
                   checked: `Kept(Orphan)` (Records fates).
               33. Adoption restores dormant data with the Persistence O4 and O5 checks (O3; Persistence O4).
@@ -406,24 +408,21 @@ tasks
               36. A saved uncertain write marks its entities uncertain while its actor is dormant (O3): @task.V3.T171.
               37. A Runtime refused persistence has no dormant records (O3).
               38. Dormant data and adopted actors never cross Runtime, request or scope boundaries (O3).
-              39. Server preparation with refs adopts synchronously (O4). Move (proposed): @task.V3.T115, through
-                  Host R20.
-              40. Transferred lazy ids must be declared lazy, else `HydrationMalformed` (O4). Move
-                  (proposed): @task.V3.T115.
-              41. A hook holding the ref reads the transferred server snapshot before adoption (O4). Move
-                  (proposed): @task.V3.T30.
+              39. Server preparation with refs adopts synchronously (O4). Moved to @task.V3.T115, through Host R20.
+              40. Transferred lazy ids must be declared lazy, else `HydrationMalformed` (O4). Moved to @task.V3.T115.
+              41. A hook holding the ref reads the transferred server snapshot before adoption (O4). Moved
+                  to @task.V3.T30.
               42. After ready, transferred entries load in parallel under a Runtime default (D25) and adopt at the later
-                  of load and first attach (O4). Move (proposed): @task.V3.T115; its adoption is Host R20's step.
+                  of load and first attach (O4). Moved to @task.V3.T115; its adoption is Host R20's step.
               43. A rejected or timed-out hydration load reports `EntryLoadFailed`, keeps the entry inactive and the
-                  truth, and the next attach retries (O4). Move (proposed): @task.V3.T115.
+                  truth, and the next attach retries (O4). Moved to @task.V3.T115.
               44. Stories never call `load`; a Story command holding the machine or ref adopts (O4). The hydration half
-                  moves (proposed) to @task.V3.T115.
-              45. `inspect(app)` loads every declared entry (O5). Move (proposed): @task.V3.T49, which
-                  owns `inspect(app)`.
-              46. A rejected load rejects `inspect(app)` with `EntryLoadFailed` (O5). Move (proposed): @task.V3.T49.
-              47. The model of a lazy app equals the eager one's but for loading (O5). Move (proposed): @task.V3.T49.
-              48. Live inspection and Story checkpoints show which entries are adopted without adopting; this is the
-                  value @task.V3.T115 transfers (O5).
+                  moved to @task.V3.T115.
+              45. `inspect(app)` loads every declared entry (O5). Moved to @task.V3.T49, which owns `inspect(app)`.
+              46. A rejected load rejects `inspect(app)` with `EntryLoadFailed` (O5). Moved to @task.V3.T49.
+              47. The model of a lazy app equals the eager one's but for loading (O5). Moved to @task.V3.T49.
+              48. Live inspection and Story checkpoints show which entries are adopted without adopting, as
+                  `RuntimeCut.lazyEntries`; this is the value @task.V3.T115 transfers (O5).
               49. `flow check` validates the fully loaded app, so unopened code hides no finding (O5).
               50. `flow check` reports `EntryMismatch` and `EntryLoadFailed` and fails (O5).
               51. `flow check` warns on eager wiring that defeats the split and on a `load` that is not a literal
@@ -506,6 +505,25 @@ tasks
             is a proposed name, read by Schema in the tests, pinned exactly once named; `swapType` must hit billing's
             key in `billing-unreadable`, adjust the Story if not; claim 31 needs a persisted read on a
             lazy-only contract.
+        comment     2026-11-28T13:36:38Z
+            **LazyEntry** [decided: agent orchestrator 2026-11-28] is the exported type name of a lazy entry. Why: the
+            Plan's `{ id, load, context? }`, named. Reverse: an unnamed shape.
+        comment     2026-11-28T13:36:38Z
+            **lazyEntries** [decided: agent orchestrator 2026-11-28]: `RuntimeCut.lazyEntries`, states `"Inactive" |
+            "Adopted"`, pinned exactly; it lists `[]` until the build, true while `app` refuses lazy entries. Why: the
+            cut already speaks of read entries. Reverse: `entries`.
+        comment     2026-11-28T13:36:39Z
+            **Claim moves** [decided: agent orchestrator 2026-11-28]: 39-43 and 44's hydration half to @task.V3.T115;
+            the React halves of 13, 23, 25 and 41 to @task.V3.T30; 45-47 to @task.V3.T49; claim 10 needs no Flow rule.
+            Why: each names a word another Task owns, and 10 is the service's own code. Reverse: the claims back in T48.
+        comment     2026-11-28T13:36:40Z
+            **O4 against O1** [decided: agent orchestrator 2026-11-28]: adopt-at-load-finish against a ref carrying its
+            code is an open question in @task.V3.T115's description. Why: hydration's loads are T115's to design.
+            Reverse: decide it here.
+        comment     2026-11-28T13:36:40Z
+            **Claim 31 left** [decided: agent orchestrator 2026-11-28]: no fixture reads a lazy-only contract; the build
+            checks the `Dormant` cache cell where it admits entry records. Why: no catalog row asks for one. Reverse: a
+            persisted read on Billing.
     T28
         title       Host adapters: IndexedDB and in-memory
         status      done
@@ -624,6 +642,10 @@ tasks
               codes `InvalidInspectorCapacity`, `InspectorAlreadyAttached`, `InspectorSinkFailed`, `InvalidTraceRecord`,
               `InvalidLifecycleTransition`, `InvalidStoryEvidence`, `ArtifactIdentityMismatch`, `EvidenceUnavailable`.
               Each holds, or is moved out with a recorded reason.
+            - Claims moved from @task.V3.T48 (claims 45-47; @plan.LazyFeatures.O5): (45) `inspect(app)` returns
+              `Promise<Model>` and loads every declared entry, unopened features included; (46) a rejected load rejects
+              inspection with `EntryLoadFailed` naming the entry; (47) the Model of a lazy app matches the equivalent
+              eager app's except for lazy-loading information. Each holds, or is moved out with a recorded reason.
         comment     2026-11-27T14:27:20Z
             [decided: user 2026-11-27] No longer held by @proposal.react-instrumentation-bippy: it is superseded by
             @proposal.ui-bridge, which only @task.V3.T108 builds. Why: the accepted design needs no React
@@ -814,6 +836,12 @@ tasks
             - Claims named by @proposal.plan-delivery-audit-2 (items 1, 6): `InvalidProps` as a `SchemaValidation`
               reason; a selector exception is cached beside the snapshot it read, not re-run on unchanged data, and
               retried on a relevant change. Each holds, or is moved out with a recorded reason.
+            - Claims moved from @task.V3.T48 (the React halves of claims 13, 23, 25 and claim 41's React part;
+              @plan.LazyFeatures.O1, O2, O4): (13) hooks never call `load`, since a ref carries its machine's code, and
+              there is no separate lazy hook; (23) a failed adoption reaches a hook as @plan.React.O5's error delivery;
+              (25) render, lookup-only hooks, `getSnapshot` through a hook and `useView` never adopt a lazy entry; (41)
+              before adoption, a hook holding the ref reads the transferred server-view snapshot without registering the
+              feature. Each holds, or is moved out with a recorded reason.
         comment     2026-11-27T14:27:18Z
             [decided: user 2026-11-27] No longer held by @proposal.react-instrumentation-bippy: it is superseded by
             @proposal.ui-bridge, which only @task.V3.T108 builds. Why: the accepted design needs no React
@@ -1110,6 +1138,13 @@ tasks
 
             False pass: a merge tested with an empty client → caught by Stories that hydrate over client work in
             each row.
+
+            **Open question for the requirements phase** [decided: agent orchestrator 2026-11-28]: @plan.LazyFeatures.O4
+            says a loaded entry adopts "when its load finishes or at the first attach holding its ref, whichever comes
+            later", while @plan.LazyFeatures.O1 says a ref already carries its machine's code, so an attach holding the
+            ref holds the code and adopts at once (@spec.Host.R20). Settle with two traces before building the
+            post-ready loads. Why: raised by @task.V3.T48's requirements and left undecided there. Reverse: decide it
+            in T48.
         acceptance
             - Dehydrate, bounded settling, confirmed-data transfer, merging and request isolation hold
               (@plan.ServerRendering.O1, @plan.ServerRendering.O2, @plan.ServerRendering.O3, @plan.ServerRendering.O5,
@@ -1146,6 +1181,18 @@ tasks
               `HydrationCrossRequest`, `HydrationScopeMismatch`, `HydrationIncompatible`, `HydrationMalformed`,
               `HydrationRejected`, each in `CATALOG` with its class pinned (`HydrateOutsideProvider` and
               `HydrationCrossRequest` as Defect). Each holds, or is moved out with a recorded reason.
+            - Claims moved from @task.V3.T48 (claims 39-43 and the hydration half of 44; @plan.LazyFeatures.O4): (39)
+              server preparation with refs adopts synchronously, through @spec.Host.R20's `Adopt` step; (40) transferred
+              lazy entry ids must name entries declared lazy in the client app, otherwise hydration rejects with
+              `HydrationMalformed`, so a payload cannot choose code to import; (42) after `ready()` resolves, the client
+              loads transferred inactive entries in parallel, each bounded by a named Runtime default (D25), `ready()`
+              never waits for them, a Hydrate boundary committed later starts loads for its own entries, and a loaded
+              entry adopts at the later of its load finishing and the first attach holding its ref, installing its
+              transferred state under the merge rules; (43) a rejected or timed-out load reports `EntryLoadFailed` with
+              its cause, the entry stays inactive, its transferred state provisional and its persisted data dormant, and
+              the next attach retries, never losing the transferred truth; (44) during hydration Stories never call
+              `load`, and a transferred lazy entry stays inactive until a Story command holding its machine or ref
+              adopts it. Each holds, or is moved out with a recorded reason.
         comment     2026-11-28T12:43:13Z
             [decided: user 2026-11-28] "split that part off separately into the later entity task": T115 designs the
             whole merge table as one owner module and builds every non-entity row (actors, resources, stream rows, lazy

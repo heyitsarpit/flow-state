@@ -20,7 +20,7 @@ import { entriesOf } from "./entries.ts";
 
 // Lazy entries on a Runtime (Host R20, S20, the Lazy entry table, I35 to I39; LazyFeatures O1, O2).
 // Each app is built inside its test, so a refused app fails only that test. The entries' state is
-// read from the runtime cut's `entries` (Host R21).
+// read from the runtime cut's `lazyEntries` (Host R21).
 
 // Loaders that record each call: the Runtime must never make one (Host R20, I37).
 const loaders = () => {

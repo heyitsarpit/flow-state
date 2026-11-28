@@ -108,6 +108,11 @@ export type RuntimeCut<Ds extends AnyDefinition = AnyDefinition> = {
     readonly dueAt: Option.Option<number>;
   }>;
   readonly uses: ReadonlyArray<{ readonly actor: ActorKey; readonly uses: ReadonlyArray<Use> }>;
+  // Each lazy entry of the app and whether this Runtime has adopted it; eager entries are not listed.
+  readonly lazyEntries: ReadonlyArray<{
+    readonly id: string;
+    readonly state: "Inactive" | "Adopted";
+  }>;
   readonly lifecycle: Life["_tag"];
 };
 
@@ -210,6 +215,7 @@ const cutOf = (driver: Driver): RuntimeCut => {
       dueAt: Alarm.$is("Schedule")(alarm) ? Option.some(at) : Option.none<number>(),
     })),
     uses: [...world.uses].map(([actor, uses]) => ({ actor, uses })),
+    lazyEntries: [],
     lifecycle: lifecycleOf(world.life),
   };
 };

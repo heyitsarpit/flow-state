@@ -1,4 +1,5 @@
 import { describe, expectTypeOf, it } from "vite-plus/test";
+import { inspect } from "../../src/host/inspect.ts";
 import { Story } from "../../src/host/testing/index.ts";
 import {
   type Actor,
@@ -129,6 +130,16 @@ describe("LazyFeatures O1, O2: refs of a lazy machine are refs of the app", () =
     expectTypeOf(runtime.ensureActor(acmeBilling)).toEqualTypeOf<Actor<typeof Billing>>();
     // @ts-expect-error LazyFeatures O1: there is no runtime.load; a ref already carries its code
     void runtime.load;
+  });
+
+  it("the runtime cut lists each lazy entry's state, which a cut of any app carries (Host R21)", () => {
+    const runtime = setup.construct();
+
+    expectTypeOf(inspect(runtime).lazyEntries).toEqualTypeOf<
+      ReadonlyArray<{ readonly id: string; readonly state: "Inactive" | "Adopted" }>
+    >();
+    // @ts-expect-error Host R21: the cut names lazy entries lazyEntries, never entries
+    void inspect(runtime).entries;
   });
 
   it("a Story ensures and sends to a lazy machine's ref with no cast", () => {

@@ -310,7 +310,7 @@ requirements
                 `EntryMismatch`; both fail the check. It warns when an eager entry's wiring names a ref of a lazy
                 machine, which adopts it at readiness and so loads the split eagerly, and when `load` is not a
                 literal `import()` optionally selecting an export. `inspect(runtime)` and every Story checkpoint
-                show each lazy entry's S20 state (`entries`, proposed name) and adopt nothing. `inspect(app)` and its
+                show each lazy entry's S20 state (`lazyEntries`) and adopt nothing. `inspect(app)` and its
                 `EntryLoadFailed` are @task.V3.T49's; the warning for an entity on a lazy `.byKey` loader is
                 @task.V3.T171's.
 
