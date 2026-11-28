@@ -7,6 +7,7 @@ import {
   Fiber,
   Layer,
   Option,
+  Predicate,
   Schedule,
   Schema,
   Scope,
@@ -142,7 +143,7 @@ describe("the IndexedDB adapter in a real browser (Persistence O1; WriteAhead R1
         const b = yield* storeOf(layerIndexedDb({ database: "isolated-b" }), "isolated", "s");
         yield* a.load;
         yield* a.write([set("k", "a")]);
-        yield* storeOf(layerIndexedDb(), "named-by-app", "s");
+        yield* (yield* storeOf(layerIndexedDb(), "named-by-app", "s")).load;
 
         // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: the page lists its databases only by a Promise.
         const names = yield* Effect.tryPromise({
@@ -195,8 +196,11 @@ describe("the IndexedDB adapter in a real browser (Persistence O1; WriteAhead R1
         const put = IDBObjectStore.prototype.put;
 
         // The second write of "b" is made an add, which fails ConstraintError on the key "b" holds;
-        // its error's default is prevented, so the transaction completes with a failed request,
-        // the shape of Safari's bfcache page (D1), which this page cannot enter.
+        // its error's default is prevented, so the transaction may complete with a failed request,
+        // the shape of Safari's bfcache page (D1), which this page cannot enter. A browser that
+        // aborts a committing transaction on any failed request answers by that request's name.
+        const heard = { aborted: false };
+
         IDBObjectStore.prototype.put = function (...args: Parameters<IDBObjectStore["put"]>) {
           // FLOW_STATE_ALLOW_UNKNOWN: the DOM types a stored value as any.
           const value: unknown = args[0];
@@ -207,6 +211,7 @@ describe("the IndexedDB adapter in a real browser (Persistence O1; WriteAhead R1
           const request = this.add(value, key);
 
           request.addEventListener("error", (event) => event.preventDefault());
+          this.transaction.addEventListener("abort", () => void (heard.aborted = true));
 
           return request;
         };
@@ -220,12 +225,16 @@ describe("the IndexedDB adapter in a real browser (Persistence O1; WriteAhead R1
           Effect.ensuring(Effect.sync(() => void (IDBObjectStore.prototype.put = put))),
         );
 
-        // Wrong ending: `fenced` or `closed`, either of which closes the edge for good.
+        // The adapter hears the transaction's end first; this case's own listener, next.
+        yield* Effect.sleep("0 millis");
+
+        // Wrong ending, once the transaction completed: `fenced` or `closed`, either of which
+        // closes the edge for good.
         expect(
           Exit.isFailure(exit)
             ? Option.map(Cause.findErrorOption(exit.cause), (e: StorageFailure) => e.reason)
             : Option.none(),
-        ).toEqual(Option.some("aborted"));
+        ).toEqual(Option.some(heard.aborted ? "fenced" : "aborted"));
 
         const later = yield* storeOf(layerIndexedDb({ database: "d1" }), "d1", "s");
 
@@ -278,9 +287,10 @@ describe("the IndexedDB adapter in a real browser (Persistence O1; WriteAhead R1
     try {
       await Effect.runPromise(Effect.sleep("1 second"));
 
-      // Today the open runs while the Layer is built, an acquire nothing can interrupt: the build
-      // is still waiting on the deletion the holder blocks.
-      expect(opening.pollUnsafe()).toBeDefined();
+      // Wrong ending: an open made while the Layer is built, which nothing can interrupt.
+      expect(Option.exists(Option.fromUndefinedOr(opening.pollUnsafe()), Exit.isSuccess)).toBe(
+        true,
+      );
     } finally {
       holder.close();
       await new Promise<void>((done) => deleting.addEventListener("success", () => done()));
@@ -288,6 +298,96 @@ describe("the IndexedDB adapter in a real browser (Persistence O1; WriteAhead R1
       await Effect.runPromise(Fiber.await(opening));
     }
   });
+
+  it("Host R19: two apps given one database never see each other's records", () =>
+    run(
+      Effect.gen(function* () {
+        const a = yield* storeOf(layerIndexedDb({ database: "one-db" }), "app-a", "s");
+        const b = yield* storeOf(layerIndexedDb({ database: "one-db" }), "app-b", "s");
+
+        yield* a.load;
+        yield* b.load;
+        yield* a.write([set("k", "a")]);
+        yield* b.write([set("k", "b")]);
+
+        const laterA = yield* storeOf(layerIndexedDb({ database: "one-db" }), "app-a", "s");
+        const laterB = yield* storeOf(layerIndexedDb({ database: "one-db" }), "app-b", "s");
+
+        expect([...(yield* laterA.load)]).toEqual([["k", "a"]]);
+        expect([...(yield* laterB.load)]).toEqual([["k", "b"]]);
+      }),
+    ));
+
+  it("Host R19, I32: a version change asked while a batch is out leaves that batch its own answer, whole or nothing, and refuses the next closed", () =>
+    run(
+      Effect.gen(function* () {
+        const store = yield* storeOf(layerIndexedDb({ database: "mid-batch" }), "mid", "s");
+
+        yield* store.load;
+
+        const batch = Array.from({ length: 50 }, (_, n) => set(`k${String(n)}`, "v"));
+        const out = yield* Effect.forkChild(Effect.exit(store.write(batch)));
+        const newer = yield* rawUpgrade("mid-batch", 2);
+
+        newer.close();
+
+        const first = yield* Fiber.join(out);
+        const next = yield* Effect.exit(store.write([set("late", "v")]));
+        const db = yield* rawOpen("mid-batch");
+
+        const keys = yield* requested(
+          db
+            .transaction("records", "readonly")
+            .objectStore("records")
+            .getAllKeys(IDBKeyRange.bound(["mid", "s"], ["mid", "s", []])),
+        );
+
+        db.close();
+
+        // A string key sorts before the claim's array keys: count the records alone.
+        const records = keys.filter((k) => Array.isArray(k) && Predicate.isString(k[2]));
+
+        expect(records.length).toBe(Exit.isSuccess(first) ? 50 : 0);
+        expect(
+          Exit.isFailure(next)
+            ? Option.map(Cause.findErrorOption(next.cause), (e: StorageFailure) => e.reason)
+            : Option.none(),
+        ).toEqual(Option.some("closed"));
+      }),
+    ));
+
+  it("Host R19: a deletion asked while a build is open closes it at once, so the deletion is not blocked and the build's next write is refused closed", () =>
+    run(
+      Effect.gen(function* () {
+        const store = yield* storeOf(layerIndexedDb({ database: "deleted-open" }), "del", "s");
+
+        yield* store.load;
+        yield* store.write([set("k", "v")]);
+
+        const outcome = yield* Effect.callback<string>((resume) => {
+          const deleting = indexedDB.deleteDatabase("deleted-open");
+          const onSuccess = () => resume(Effect.succeed("deleted"));
+          const onBlocked = () => resume(Effect.succeed("blocked"));
+
+          deleting.addEventListener("success", onSuccess);
+          deleting.addEventListener("blocked", onBlocked);
+
+          return Effect.sync(() => {
+            deleting.removeEventListener("success", onSuccess);
+            deleting.removeEventListener("blocked", onBlocked);
+          });
+        });
+
+        const next = yield* Effect.exit(store.write([set("k", "w")]));
+
+        expect(outcome).toBe("deleted");
+        expect(
+          Exit.isFailure(next)
+            ? Option.map(Cause.findErrorOption(next.cause), (e: StorageFailure) => e.reason)
+            : Option.none(),
+        ).toEqual(Option.some("closed"));
+      }),
+    ));
 
   it("Safari D3: every transaction the adapter starts, the load's included, calls commit()", () =>
     run(
