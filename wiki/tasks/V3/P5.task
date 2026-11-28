@@ -657,6 +657,27 @@ tasks
                 couldn't separate it because the restored cart stays live by its owed work), 2 changed into nits, 4
                 rejected (the Send defect duplicated the blind nit; StrictMode's double send is React's own after ready
                 too; a render that never commits matches the table; Safari D1 lands no puts).
+        comment     2026-11-28T12:49:56Z
+            Fix round hand-over (Builder -> Close Reviewer): close-review blocker fixed at 3b6f1cd18.
+            - Blocker: every Story word on a booting tab is now its actor's queued word. A detach takes back a
+              still-queued ensure (`withdrawLastAttach`, as an unmount does), else it queues its release; props and
+              dispose queue behind the actor's earlier words. New Story `shop/booting-tab-detached`
+              (tests/shop/booting-tab.test.ts) fails on the 806b00a88 Story code: the badge is live, holding the
+              released use. Why the tests missed it: the step-13 Stories used only ensure and send on the booting tab,
+              and their checks read the cart, which a restore makes live whatever its uses are. The new Story reads a
+              badge that is never saved.
+            - Folded in: a queued word other than an attach that throws at the drain is reported (`report.deliver`) and
+              confined to itself, so every later word keeps its ending [decided: agent builder 2026-11-28, Host R18]; an
+              attach that throws after its ensure releases that use before it raises (`bridgeAttach`'s `held`); no Spec
+              id left in indexeddb.ts.
+            - Not exercised by a test: the throwing queued word and the attach that throws after its ensure. No public
+              fixture can make either throw.
+            - Gates: `nub run check` 0/0; slice tests and type pins green (921); `nub run test` alone at 3b6f1cd18:
+              27944 passed, 55 failed = T154's 53 in its 8 files + 2 timeouts under load (walk 1, fork
+              reminders-many-bills), both pass alone. Browsers not re-run: no browser host code changed (React bridge
+              and Story only).
+            - Reviewer focus: run.ts detach/props/dispose on a booting tab; boot-queue.ts drain's per-word confinement;
+              react-bridge.ts attachNow release.
     T49
         title       Inspection and the flow-state/inspect route
         status      draft
