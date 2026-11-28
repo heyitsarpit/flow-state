@@ -4,6 +4,9 @@ import { Pushes } from "../../../fixtures/lanes/machines/pushes.ts";
 import {
   dismissStates,
   giveUpHeld,
+  giveUpRestored,
+  noNotice,
+  tagReplaced,
   nothingLeft,
   otherRepository,
   pushesClient,
@@ -76,14 +79,46 @@ describe("a cancel aimed at one Attempt hits only that Attempt (Operations R16, 
     expect(missed(run)).toBe(1);
   });
 
-  it("Operations R16, I26: a handle with nothing left to cancel records CancelMissed and changes nothing else", async () => {
+  it("Operations R16, I26: a handle with nothing left to cancel misses and lets no kept ending go (wrong ending: the kept ending is let go)", async () => {
     const run = await played(nothingLeft);
-    const landed = run.checkpoints.landed.read(pushesClient);
+    const kept = run.checkpoints.kept.read(pushesClient);
     const givenUp = run.checkpoints["given up"].read(pushesClient);
 
-    expect(givenUp?.memory).toEqual(landed?.memory);
-    expect(givenUp?.state).toBe(landed?.state);
+    expect(kept?.issues.length).toBeGreaterThan(0);
+    expect(givenUp?.issues).toEqual(kept?.issues);
+    expect(givenUp?.memory).toEqual(kept?.memory);
     expect(missed(run)).toBe(1);
+  });
+
+  it("Operations R16, I26 (must-not): a handle saved before a reload releases the head restored after it, and the next push lands", async () => {
+    const run = await played(giveUpRestored);
+
+    expect(laneFacts(run.evidence, "Released")).toBe(1);
+    expect(missed(run)).toBe(0);
+    expect(run.end.read(pushesClient)?.memory.pushed).toBe(1);
+  });
+
+  it("Operations R16, I26: a handle select giving null names no Attempt: it misses and the push on the wire lands (wrong ending: it is cancelled)", async () => {
+    const run = await played(noNotice);
+
+    expect(endings(run.evidence, "push").map((e) => `${e.channel} ${e.reason}`)).toEqual([
+      "success success",
+    ]);
+    expect(run.end.read(pushesClient)?.memory.unsure).toBeNull();
+    expect(missed(run)).toBe(1);
+  });
+});
+
+describe("a displacement ends nothing (Operations R16, I28)", () => {
+  it("Operations R16, I28: a tag replaced while its call still runs keeps its mark under the newer tag's (wrong ending: its mark drops at the replacement)", async () => {
+    const run = await played(tagReplaced);
+    const replaced = run.checkpoints.replaced.read(pushesClient);
+
+    const shown = Option.flatMap(Option.fromUndefinedOr(replaced), (s) =>
+      Pushes.O.head.get(s.operations, flow),
+    );
+
+    expect(Option.map(shown, (row) => row.data)).toEqual(Option.some({ head: "a1b2c3++" }));
   });
 });
 

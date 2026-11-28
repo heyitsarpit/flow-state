@@ -19,10 +19,34 @@ export const push = transaction({
 });
 
 /**
+ * A tag of a repository's remote head: a newer tag replaces one still out.
+ */
+export const tag = transaction({
+  id: "Lanes/tag",
+  input: { repo: Schema.String },
+  key: ["repo"],
+  concurrency: "cancel",
+  services: [GitApi],
+  commit: (input, { attempt }) =>
+    GitApi.use((api) => api.sync(input, { idempotencyKey: attempt.id })).pipe(
+      Effect.catchTag("NoResponse", (e) => Outcome.unknown(e)),
+    ),
+});
+
+// A busy answer's retry hint; a negative hint is one the client cannot read, so mapping it throws,
+// as a parser does.
+const retryHintOf = (retryAfterMs: number) => {
+  if (retryAfterMs < 0) throw new Error(`unreadable retry hint ${String(retryAfterMs)}`);
+
+  return retryAfterMs;
+};
+
+/**
  * A Git client's push queue: pushes of one repository go out in order, each showing the remote
  * head it will leave until the host answers. A push whose answer was lost shows a notice that
  * names it; giving up from that notice cancels that push only, so a notice read after its push
- * ended, or after a reload, never stops the push behind it.
+ * ended, or after a reload, never stops the push behind it. A tag marks the head shown, and a
+ * newer tag replaces one still out.
  */
 export const Pushes = definition({
   id: "Lanes/pushes",
@@ -33,11 +57,14 @@ export const Pushes = definition({
     Again: { repo: Schema.String },
     GiveUp: { repo: Schema.String },
     Stop: { repo: Schema.String },
+    Tag: { repo: Schema.String },
     Dismiss: {},
   },
   internalEvents: {
     Pushed: {},
-    Limited: {},
+    Limited: { retryAfterMs: Schema.Number },
+    Tagged: {},
+    TagUnsure: Flow.uncertain({}),
     NotSent: { why: Schema.String },
     Unsure: Flow.uncertain({ attempt: push.Attempt }),
     HeadRead: { head: Schema.String },
@@ -51,9 +78,18 @@ export const Pushes = definition({
   operations: ({ E }) => ({
     push: push.outcomes({
       success: E.Pushed,
-      failure: { RateLimited: E.Limited },
+      failure: {
+        RateLimited: E.Limited.from((e) => ({ retryAfterMs: retryHintOf(e.retryAfterMs) })),
+      },
       notSent: E.NotSent.from((n) => ({ why: n.why })),
       unknown: E.Unsure.from((_, { attempt }) => ({ attempt })),
+    }),
+    tag: tag.outcomes({
+      success: E.Tagged,
+      failure: {
+        RateLimited: E.Limited.from((e) => ({ retryAfterMs: retryHintOf(e.retryAfterMs) })),
+      },
+      unknown: E.TagUnsure,
     }),
     head: remoteHead.outcomes({
       value: E.HeadRead.from((v) => ({ head: v.head })),
@@ -85,6 +121,17 @@ export const PushesMachine = machine(Pushes, ({ S, O }) => ({
       ],
     },
     Stop: { actions: [O.push.cancel(({ event }) => ({ repo: event.repo }))] },
+    Tag: {
+      actions: [
+        O.tag.commit(({ event }) => ({ repo: event.repo }), {
+          optimistic: ({ event }) => [
+            remoteHead.update({ repo: event.repo }, (current) => ({ head: `${current.head}+` })),
+          ],
+        }),
+      ],
+    },
+    Tagged: {},
+    TagUnsure: {},
     Dismiss: { target: S.OPEN.IDLE, guard: [S.OPEN.UNSURE] },
     Pushed: {
       target: S.OPEN.IDLE,

@@ -160,7 +160,7 @@ requirements
                     change left out of the list and an empty list are no-ops, not this.
                 - `SelectedNoKey` (issue): a stream placement's select returning `undefined` (under `.each`, not a
                     list) releases what was placed and shows one issue while the placement's last run gave no key; a
-                    select that throws
+                    select that throws (`UserClosure`, the orchestrator's ruling of 2026-11-28)
                     keeps what is placed and is not this issue.
                 `InvalidWrite` is not a code: @plan.Operations.O5's merged amendment named it `InvalidUpdate`.
 
@@ -281,12 +281,14 @@ open
         value tagged by `_tag`. Trace: `E.NotSent.from((n) => ({ why: n.why }))` (62 fixture mappers) against
         `E.NotSent.from((n) => ({ why: n._tag }))`. Changes how user code looks, so the orchestrator's or the
         user's call.
-        outcome  Open; R17 holds either way.
+        outcome  Closed: the mapper receives a `Flow.NotSent` tagged by `_tag`; the 62 mappers move in the build
+                 (@task.V3.T172, the orchestrator's ruling of 2026-11-28).
 
     Q22  The handle's Schema has no decided name or home. R16 writes it as the contract's `Attempt` (`push.Attempt`),
         typed by the contract's input and key; the Plan's "unreadable, unforgeable" handle would be a branded value
         Flow alone decodes.
-        outcome  Open, a public word for the orchestrator; R16's rule does not depend on the name.
+        outcome  Closed: `handle.Attempt` on the write it decodes for (`push.Attempt`) (@task.V3.T172, the
+                 orchestrator's ruling of 2026-11-28).
 
     Q23  @plan.Machines.O1's `handler(path, h)` and `guard(path?, g)` name no event, no shape and no Spec, and
         fixtures type shared code from the definition today (`typeof Pay.Memory.Type`).
@@ -1247,8 +1249,10 @@ tests
         promoted records `CancelMissed` and the promoted push lands (the wrong ending: it is cancelled); a handle of
             the `Held` head releases it and promotes; a handle saved in memory releases the head restored after a
             reload; a handle with another repository's key misses; a handle with nothing left misses and lets no
-            Kept row go. The `Cancelling` cells against a success, a failure and the interruption. Type pins: the
-            option takes its own contract's Attempt or `null`, not another's or a string. [@I26, @I27]
+            Kept row go; a `null` handle misses; a tag replaced while its call runs keeps its layer (I28). The
+            `Cancelling` cells against a success, a failure and the interruption. Owed until Story frames
+            (@task.V3.T29): a displaced `Cancelling` call answering success applies its success writes. Type pins:
+            the option takes its own contract's Attempt or `null`, not another's or a string. [@I26, @I27, @I28]
     T9  Flow's values: every tag of `Flow.NotSent` and `Flow.Unknown` built, matched by `Match.tag`, encoded and 
         decoded back. [@I29]
     T10  Checks: a must-flag and a must-not-flag case per R18 row: two placements in one state, a state and its 

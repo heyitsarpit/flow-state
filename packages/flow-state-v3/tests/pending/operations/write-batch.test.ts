@@ -11,10 +11,12 @@ import {
   definition,
   Flow,
   machine,
+  type ReadWrite,
   resource,
   runtimeSetup,
 } from "../../../src/index.ts";
 import { Story } from "../../../src/host/testing/index.ts";
+import { loose } from "../../../src/test/loose.ts";
 import { endings } from "../../checkout.ts";
 
 // InvalidKey and InvalidUpdate (Operations R18, I30): a write batch applies all its changes or
@@ -65,6 +67,22 @@ const SpreadPins = definition({
   }),
 });
 
+// What a broken writer answers in place of a list, as an untyped writer would.
+const noList: ReadonlyArray<ReadWrite> = loose({ pins: [] });
+
+// The pins a save writes, by its query: a broken writer throws or answers no list, a "skip" writes
+// nothing, and any other is the save's answer as it came.
+const pinsOf = (
+  value: { readonly searches: ReadonlyArray<string> },
+  input: { readonly shopper: string; readonly q: string },
+) => {
+  if (input.q === "boom") throw new Error("the pins writer broke");
+
+  if (input.q === "none") return noList;
+
+  return input.q === "skip" ? [] : [pinned.set({ shopper: input.shopper, page: 1 }, value)];
+};
+
 // A pins bar that writes the save's answer as it came, though the read refuses an empty search.
 const Pins = definition({
   id: "checks/Pins",
@@ -79,7 +97,7 @@ const Pins = definition({
     }),
     save: saveSearch.outcomes(
       { success: E.SavedOk, failure: {}, notSent: E.SaveRefused, unknown: E.SaveUnsure },
-      { writes: ({ value, input }) => [pinned.set({ shopper: input.shopper, page: 1 }, value)] },
+      { writes: ({ value, input }) => pinsOf(value, input) },
     ),
   }),
 });
@@ -194,6 +212,49 @@ describe("a write batch applies all or nothing (Operations R18, I30)", () => {
     );
 
     expect(Option.map(row, (r) => r.data)).toEqual(Option.some({ searches: ["shoes"] }));
+    expect(tags(run).filter((t) => t === "InvalidKey" || t === "InvalidUpdate")).toEqual([]);
+  });
+
+  for (const [q, code] of [
+    ["boom", "InvalidUpdate"],
+    ["none", "InvalidUpdate"],
+  ] as const)
+    it(`Operations R18: a writes that ${q === "boom" ? "throws" : "returns no list"} is InvalidUpdate, writes nothing, and the save still succeeds`, async () => {
+      const run = await Story.app(setup, {
+        id: `checks/pins-${q}`,
+        fixtures: [SearchFake],
+        runRules,
+      })
+        .ensure(pins)
+        .advance("1 second")
+        .send(pins, Pins.E.Save({ q }))
+        .advance("1 second")
+        .checkpoint("saved")
+        .run();
+
+      const row = Option.flatMap(Option.fromUndefinedOr(run.checkpoints.saved.read(pins)), (s) =>
+        Pins.O.pinned.get(s.operations, { shopper: "ada", page: 1 }),
+      );
+
+      expect(endings(run.evidence, "save").map((e) => e.channel)).toEqual(["success"]);
+      expect(Option.map(row, (r) => r.data)).toEqual(Option.some({ searches: [] }));
+      expect(tags(run)).toContain(code);
+    });
+
+  it("Operations R18 (must-not): an empty list writes nothing and reports neither code", async () => {
+    const run = await Story.app(setup, { id: "checks/pins-skip", fixtures: [SearchFake], runRules })
+      .ensure(pins)
+      .advance("1 second")
+      .send(pins, Pins.E.Save({ q: "skip" }))
+      .advance("1 second")
+      .checkpoint("saved")
+      .run();
+
+    const row = Option.flatMap(Option.fromUndefinedOr(run.checkpoints.saved.read(pins)), (s) =>
+      Pins.O.pinned.get(s.operations, { shopper: "ada", page: 1 }),
+    );
+
+    expect(Option.map(row, (r) => r.data)).toEqual(Option.some({ searches: [] }));
     expect(tags(run).filter((t) => t === "InvalidKey" || t === "InvalidUpdate")).toEqual([]);
   });
 });

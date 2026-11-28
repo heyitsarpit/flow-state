@@ -1627,6 +1627,24 @@ tasks
               singular select is right, it.fails helper proven by the passing row); adversary 9 (accepted 4 into B1/B2,
               rejected 5: key-cancel release and disposal are existing rows, seeds differ per open, key-cancel
               CancelMissed is spec, retry keeps the head id).
+        comment     2026-11-28T16:49:33Z
+            Fix round 1 hand-over, requirements -> builder: 3 blockers have reds; rulings encoded; check 0/0.
+            - B1: `nothingLeft` now keeps an ending (a retry hint the client cannot read throws in the `Limited`
+              mapper), and a missed give-up must leave its Ending issue (today it is let go). Carried part not given a
+              red: no key a cancel can name equals a carried part's undecodable key text in this fixture; owed to the
+              build with a narrowing release.
+            - B2: `tagReplaced` (new `Lanes/tag`, cancel policy, optimistic `update`, steadfast fake): the replaced
+              tag's layer stays (today "a1b2c3+" not "++"). Displaced success writes: `it.fails` in `cells.test.ts`,
+              owed until T29's frames (Operations T8).
+            - B3: `giveUpRestored` (must-not, holds today). Also: `noNotice` (null handle, red), `pickGarbled`
+              (UserClosure, today no issue), keyless idle (today WrongKind), `not-sent-value` (`_tag`, red) with a limit
+              pin, writes that throw or return no list (InvalidUpdate, built) and an empty list (must-not), I31
+              asserted, pin at :163 re-aimed.
+            - Counts: 25 reds and 12 passing must-nots in `tests/pending/operations/`; 5 `it.fails` in `cells.test.ts`.
+            - Correction to the first hand-over: `construction-value.test.ts` is T154's red (0b6298bd8, `twice`), raised
+              at `construct()` by `admitApp` (65ea92835), not T48's.
+            - Build notes: `Lanes/tag` and the `Limited` mapper are new in `fixtures/lanes/machines/pushes.ts`; catalog
+              `CancelMissed` rows read pending T172 until built.
 
     T173
         title       Runtime and boot guards

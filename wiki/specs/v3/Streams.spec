@@ -97,7 +97,7 @@ requirements
                 fragment scopes (skipping `Frozen`, deeper `holderName` wins). A `select` returning `undefined`
                 (under `.each`, a non-array) releases what was placed with one `SelectedNoKey` issue
                 (@spec.Operations R18), added to `vocabulary.ts`. Throwing in `select` or `when`, or a `.each` element
-                lacking key fields, keeps/records via `Placement` in `issues-of.ts` with `IssueCode: "Defect"`
+                lacking key fields, keeps/records via `Placement` in `issues-of.ts` with `IssueCode: "UserClosure"`
                 (`IssueSource.Placement({ operation })`) — never inventing `IssueCode`s outside `vocabulary.ts`
                 (`@spec.Operations` R13). One operation placed twice where both can be active is refused at
                 construction (`DuplicatePlacement`, @spec.Operations R18); refcounted `StreamHolders` (`0 -> 1`
@@ -106,7 +106,8 @@ requirements
                 `StreamSession`s). **Plan over the built shape** [decided: agent requirements 2026-11-28] the clean
                 unplace and the two shared placements contradicted @plan.Operations.O4 (`SelectedNoKey`) and
                 @plan.Machines.O5 (`DuplicatePlacement`). Why: the Plan is the user's; neither reading loses an
-                ending. Reverse: restore both and amend the two Plan sentences (the user's yes).
+                ending. Reverse: restore both and amend the two Plan sentences (the user's yes). A throwing select is 
+                `UserClosure`, not `Defect` (the orchestrator's ruling of 2026-11-28, @task.V3.T172).
 
     R6  Explicit session lifecycle, `Waiting`, `refetch`, and `DuplicateSession`
         source  @plan.Operations.O4, @plan.Runtime.O6, @task.V3.T25.

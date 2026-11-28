@@ -432,6 +432,23 @@ describe("the definite answer beats the cancel (Operations R16, I27)", () => {
     );
   });
 
+  // The displaced call's success writes are applied on `lanes.ts`' displaced settle, which a Story
+  // reaches only once frames can order the answer ahead of the interrupt: owed until Story frames.
+  it.fails("Operations I27: a displaced Cancelling call that answers success delivers that success", () => {
+    assert.equal(
+      answered(
+        stateOf("Cancelling"),
+        Cue.Answered({
+          channel: "success",
+          reason: "success",
+          value: { head: "h1" },
+          outcome: false,
+        }),
+      ),
+      "success success",
+    );
+  });
+
   it("Operations I27: the interruption winning ends unknown Cancelled", () => {
     assert.equal(
       answered(

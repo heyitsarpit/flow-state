@@ -1201,4 +1201,4 @@ tests
          builds from the incarnation; a fragment's record has no context. Planted fault `reads-built-twice` (a second
              builder for one callback) fails it. [@R22]
     T16  State-token denial: `check` on the push queue's give-up while it is not unsure is `Denied` with `{ code: 
-         "NotInState", context: { state: "UNSURE" } }`; while unsure it is `Allowed`. [@I18]
+         "NotInState", context: { state: "OPEN.UNSURE" } }`; while unsure it is `Allowed`. [@I18]

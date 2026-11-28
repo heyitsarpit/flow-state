@@ -92,7 +92,7 @@ it. Steps 9 (browser), 10 (CLI) and 17 (Story words) add no feature, so no cell 
 | `latest`, `Superseded`                                                       | 1   | .   | U   | .   | .   | .   | .   | .   | 6   | .   | .   | .   | 2   | 2   | .   | 4   |
 | `serialize`, a deep queue, no ending lost                                    | .   | .   | 1   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | 4   | 4   | .   |
 | `concurrency: "cancel"`                                                      | .   | .   | U   | .   | .   | .   | .   | .   | .   | U   | .   | .   | .   | .   | .   | 4   |
-| `O.x.cancel`, `NotSent { Cancelled }`, `CancelMissed`                        | U   | U   | .   | .   | U   | U   | .   | .   | .   | .   | .   | .   | .   | .   | .   | 4   |
+| `O.x.cancel`, `NotSent { Cancelled }`; `CancelMissed` pending T172           | U   | U   | .   | .   | U   | U   | .   | .   | .   | .   | .   | .   | .   | .   | .   | 4   |
 | endings, `Flow.uncertain`, `unknown`                                         | U   | U   | U   | U   | U   | U   | .   | U   | .   | U   | 4   | .   | U   | 2   | 4   | 4   |
 | Attempts: `O.x.retry`, `retryable`, `StillUnknown`                           | U   | .   | U   | .   | U   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | 4   |
 | `NotSent { Restored }`, `unknown { Restored }`                               | U   | .   | .   | .   | U   | .   | .   | .   | .   | .   | .   | .   | .   | .   | 4   | .   |
@@ -186,12 +186,12 @@ Stripe's 3-D Secure flow (<https://docs.stripe.com/payments/3d-secure>, not chec
 - **Features by step:**
   - **used today:** `schedules` with `armOn` (`Checkout/Pay`'s recheck schedule); `resource`, `O.x.lookup` (R
     `intentStatus`, `orderForCart`); `reject`, `NotSent { Rejected }` (T `pay` (`busyRefused`)); `O.x.cancel`, `NotSent
-    { Cancelled }`, `CancelMissed` (`Checkout/Pay` voids); endings, `Flow.uncertain`, `unknown` (`Checkout/Pay`);
-    Attempts: `O.x.retry`, `retryable`, `StillUnknown` (`Checkout/Pay` checks again); `NotSent { Restored }`, `unknown {
-    Restored }` (`lostConfirm`, `unreadOwed`); owed endings, quarantine (`Checkout/Pay`); `persist`, restore, reload
-    (`Checkout/Pay`); `forget`, `unsettledWrites` (`leaveWhilePaying`, the renewal's Pay forgotten); Runtime per
-    scope, `dispose` (sign-out); `CleanupFailed`, `HoldForgotten`, `UnboundLane` (`sessionCloseFails`,
-    `forgottenRetiredAuthorization`, `unsurePayRemoved`).
+    { Cancelled }`, `CancelMissed` (pending @task.V3.T172; `Checkout/Pay` voids); endings, `Flow.uncertain`, `unknown`
+    (`Checkout/Pay`); Attempts: `O.x.retry`, `retryable`, `StillUnknown` (`Checkout/Pay` checks again); `NotSent {
+    Restored }`, `unknown { Restored }` (`lostConfirm`, `unreadOwed`); owed endings, quarantine (`Checkout/Pay`);
+    `persist`, restore, reload (`Checkout/Pay`); `forget`, `unsettledWrites` (`leaveWhilePaying`, the renewal's Pay
+    forgotten); Runtime per scope, `dispose` (sign-out); `CleanupFailed`, `HoldForgotten`, `UnboundLane`
+    (`sessionCloseFails`, `forgottenRetiredAuthorization`, `unsurePayRemoved`).
   - **step 1:** compound `states` (`CheckoutFlow`'s address, shipping and pay steps); `S.X.history`, `history.child`,
     `S.previous.history` (Back into `CheckoutFlow`'s shipping step restores its sub-step); `Flow.input` value-named
     actors (`Cart`, named by shopper); guards, `deny`, `check` (`CheckoutFlow` checks the cart isn't empty);
@@ -410,7 +410,8 @@ A one-click checkout: a client-side cell over pay's body. Kept as it is. Source:
 - **Journeys:** 1. One click: pay → abort or succeed.
 - **Features by step:**
   - **used today:** `reject`, `NotSent { Rejected }` (the cell's pay body); `O.x.cancel`, `NotSent { Cancelled }`,
-    `CancelMissed` (`AbortPay`); endings, `Flow.uncertain`, `unknown` (the cell); `persist`, restore, reload (the cell).
+    `CancelMissed` (pending @task.V3.T172; `AbortPay`); endings, `Flow.uncertain`, `unknown` (the cell); `persist`,
+    restore, reload (the cell).
   - **step 1:** `NotSent { Disposed }`, `unknown { Disposed }` (the cell disposed mid-pay).
 - **Scenarios:**
   - [x] Usual, `long` and `seededStress` (have). built: `cells/usual`, `cells/long`, `cells/stress-56`.
@@ -597,12 +598,13 @@ kamp.us for rows restored after a failure.
 - **Features by step:**
   - **used today:** `Flow.input` value-named actors (`Bank/Transfers`, named by account); `schedules` with `armOn` (the
     deadline); `forget`, `unsettledWrites` (`forgotten`); `reject`, `NotSent { Rejected }` (T `transfer`); `O.x.cancel`,
-    `NotSent { Cancelled }`, `CancelMissed` (abandon); endings, `Flow.uncertain`, `unknown` (`Bank/Transfers`);
-    Attempts: `O.x.retry`, `retryable`, `StillUnknown` (resend once); `NotSent { Restored }`, `unknown { Restored }`
-    (`lostThenReload`); `StorageRefused`, `NoPersistence` (`refusedWrite`); `NotSent { Disposed }`, `unknown { Disposed
-    }` (`heldAtDisposal`); owed endings, quarantine (`quarantined`, receipts); `persist`, restore, reload
-    (`Bank/Transfers`); Runtime per scope, `dispose` (sign-out, `interruptCleanupFails`); `CleanupFailed`,
-    `HoldForgotten`, `UnboundLane` (`interruptCleanupFails`, `forgottenRetiredWire`, `unsureAccountRemoved`).
+    `NotSent { Cancelled }`, `CancelMissed` (pending @task.V3.T172; abandon); endings, `Flow.uncertain`, `unknown`
+    (`Bank/Transfers`); Attempts: `O.x.retry`, `retryable`, `StillUnknown` (resend once); `NotSent { Restored }`,
+    `unknown { Restored }` (`lostThenReload`); `StorageRefused`, `NoPersistence` (`refusedWrite`); `NotSent { Disposed
+    }`, `unknown { Disposed }` (`heldAtDisposal`); owed endings, quarantine (`quarantined`, receipts); `persist`,
+    restore, reload (`Bank/Transfers`); Runtime per scope, `dispose` (sign-out, `interruptCleanupFails`);
+    `CleanupFailed`, `HoldForgotten`, `UnboundLane` (`interruptCleanupFails`, `forgottenRetiredWire`,
+    `unsureAccountRemoved`).
   - **step 1:** `Flow.context`, `onContext`, `C.slot.change` (`TransferForm` ⇠ `customer`); `createActor`,
     `disposeActor` (`TransferForm`, a local actor); `resource`, `O.x.lookup` (R `balance`); canonical keys,
     `InvalidKey`, `KeyOmitsInput` (account names in NFC and decomposed forms; cents as bigint).
@@ -808,9 +810,10 @@ not checked here).
      timer or an unreadable activity report is the session's issue until the next one.
 - **Features by step:**
   - **used today:** guards, `deny`, `check` (`Auth/SignIn`); `schedules` with `armOn` (cooldown and lockout); `reject`,
-    `NotSent { Rejected }` (T `begin`, `verify`); `O.x.cancel`, `NotSent { Cancelled }`, `CancelMissed` (`Auth/SignIn`);
-    endings, `Flow.uncertain`, `unknown` (`Auth/SignIn`); `HoldForgotten` (`signOutRetiredLink`), `UnboundLane`
-    (`unsureSaveRemoved`); no `CleanupFailed` yet: no sign-in port fake fails a cleanup.
+    `NotSent { Rejected }` (T `begin`, `verify`); `O.x.cancel`, `NotSent { Cancelled }`, `CancelMissed` (pending
+    @task.V3.T172; `Auth/SignIn`); endings, `Flow.uncertain`, `unknown` (`Auth/SignIn`); `HoldForgotten`
+    (`signOutRetiredLink`), `UnboundLane` (`unsureSaveRemoved`); no `CleanupFailed` yet: no sign-in port fake fails a
+    cleanup.
   - **step 1:** `Flow.private` (`AuthSession`'s refresh
     token); `Flow.context`, `onContext`, `C.slot.change` (`ReturnTo` ⇠ `session`); `forget`, `unsettledWrites` (sign-out
     forgets `AuthSession`); `persist`, restore, reload (`AuthSession`, `ReturnTo`).
@@ -1895,10 +1898,10 @@ migrations, kamp.us's draft storage, ui-sdk's tree tests.
     per section); `Flow.context`, `onContext`, `C.slot.change` (`Library` ⇢ `author`; `Document` ⇠ `author`); `forget`,
     `unsettledWrites` (a deleted document); `late` handlers, `LateMayNotLeave` (an upload ending after its section
     closed); `resource`, `O.x.lookup` (R `document`); `latest`, `Superseded` (T `save`); `concurrency: "cancel"` (T
-    `upload` when an image is replaced); `O.x.cancel`, `NotSent { Cancelled }`, `CancelMissed` (an upload cancelled);
-    endings, `Flow.uncertain`, `unknown` (T `save`, `upload`); Attempts: `O.x.retry`, `retryable`, `StillUnknown` (T
-    `upload` retried); `progress` (T `upload`); owed endings, quarantine (T `save`); `persist`, restore, reload
-    (`Document`); Runtime per scope, `dispose` (a Runtime per document scope).
+    `upload` when an image is replaced); `O.x.cancel`, `NotSent { Cancelled }`, `CancelMissed` (pending @task.V3.T172;
+    an upload cancelled); endings, `Flow.uncertain`, `unknown` (T `save`, `upload`); Attempts: `O.x.retry`, `retryable`,
+    `StillUnknown` (T `upload` retried); `progress` (T `upload`); owed endings, quarantine (T `save`); `persist`,
+    restore, reload (`Document`); Runtime per scope, `dispose` (a Runtime per document scope).
   - **step 7:** release versions, saved-shape reset, migration (release 2 migrates sections); a save held across a
     release whose key changed is carried (`draft/release-by-revision`). `NotSent { OldVersion }` and `previous`
     holds: cut: @plan.Pending D42.

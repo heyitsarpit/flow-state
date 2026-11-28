@@ -235,6 +235,22 @@ describe("KeyRequired (Operations R18)", () => {
     ).toContain("KeyRequired");
   });
 
+  it("Operations R18: a key-less idle of a keyed write, as an untyped caller writes it, is refused", () => {
+    expect(
+      reasons(() =>
+        machine(Viewer, ({ S, O }) => {
+          const keylessIdle = asPlaced(O.save.idle, () => O.save.retryable({ times: 1 }));
+
+          return {
+            default: S.OPEN,
+            on: { ...quiet, Show: {}, Leave: {}, Again: { guard: [keylessIdle()] } },
+            states: { OPEN: { default: S.OPEN.LIST, states: { LIST: {}, DETAIL: {} } } },
+          };
+        }),
+      ),
+    ).toContain("KeyRequired");
+  });
+
   it("Operations R18 (must-not): a key-less retry in the handler of the write's own unknown is not refused", () => {
     expect(
       reasons(() =>

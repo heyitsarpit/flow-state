@@ -6,6 +6,7 @@ import { runRules } from "../../rules.ts";
 import { GitLive } from "../../services/git/adapters/git.ts";
 import { Git } from "../../services/git/server/git.ts";
 import { GitFake } from "../../services/git/server/layer.ts";
+import { GitFakeSteadfast } from "../server/layer.ts";
 import { Pushes, PushesMachine } from "../machines/pushes.ts";
 
 /**
@@ -99,16 +100,66 @@ export const otherRepository = pushesStory("lanes/pushes-other-repository")
   .checkpoint("given up");
 
 /**
- * A push's answer is lost; it is sent again and lands, and the user gives up from the old notice
- * with nothing left to push: the give-up misses and changes nothing.
+ * A push's answer is lost; it is sent again and lands. The next push is turned away with a retry
+ * hint the client cannot read, so its ending is kept unheard and blocks the repository. The user
+ * then gives up from the old notice: the give-up misses, and the kept ending stays kept.
  */
 export const nothingLeft = pushesStory("lanes/pushes-nothing-left")
   .world(Git.sync.drop({ at: "response" }))
   .send(pushesClient, Pushes.E.Push({ ...flow, head: "h1" }))
   .send(pushesClient, Pushes.E.Again(flow))
-  .checkpoint("landed")
+  .world(Git.rateLimit({ retryAfterMs: -1 }))
+  .send(pushesClient, Pushes.E.Push({ ...flow, head: "h2" }))
+  .advance("1 second")
+  .checkpoint("kept")
   .send(pushesClient, Pushes.E.GiveUp(flow))
   .checkpoint("given up");
+
+/**
+ * A push's answer is lost and the tab reloads; the user gives up from the notice saved before the
+ * reload: the restored push is let go, and the next push goes out and lands.
+ */
+export const giveUpRestored = pushesStory("lanes/pushes-give-up-restored")
+  .world(Git.sync.drop({ at: "response" }))
+  .send(pushesClient, Pushes.E.Push({ ...flow, head: "h1" }))
+  .reload()
+  .checkpoint("restored")
+  .send(pushesClient, Pushes.E.GiveUp(flow))
+  .send(pushesClient, Pushes.E.Push({ ...flow, head: "h2" }))
+  .advance("1 second")
+  .checkpoint("end");
+
+/**
+ * A push is on the wire and no push was ever unsure; a give-up names no push: it misses, and the
+ * push lands.
+ */
+export const noNotice = pushesStory("lanes/pushes-no-notice")
+  .world(Git.sync.hold())
+  .send(pushesClient, Pushes.E.Push({ ...flow, head: "h1" }))
+  .send(pushesClient, Pushes.E.GiveUp(flow))
+  .checkpoint("given up")
+  .world(Git.sync.release())
+  .advance("1 second")
+  .checkpoint("end");
+
+/**
+ * Over a network that runs a sent tag to its answer, a tag is out when a newer tag replaces it:
+ * the older tag's mark stays under the newer one until the older call ends.
+ */
+export const tagReplaced = Story.app(lanesPushesSetup, {
+  id: "lanes/pushes-tag-replaced",
+  fixtures: [GitFakeSteadfast],
+  runRules,
+})
+  .ensure(pushesClient)
+  .advance("1 second")
+  .world(Git.sync.hold())
+  .send(pushesClient, Pushes.E.Tag(flow))
+  .send(pushesClient, Pushes.E.Tag(flow))
+  .checkpoint("replaced")
+  .world(Git.sync.release())
+  .advance("1 second")
+  .checkpoint("end");
 
 /**
  * A push is on the wire, laying its head over the remote head shown, and the user stops it: the

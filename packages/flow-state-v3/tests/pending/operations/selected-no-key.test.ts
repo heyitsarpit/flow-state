@@ -1,6 +1,11 @@
 import { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { hallPanel, pickAndClear, RoomPicker } from "../../../fixtures/home/pending/room-picker.ts";
+import {
+  hallPanel,
+  pickAndClear,
+  pickGarbled,
+  RoomPicker,
+} from "../../../fixtures/home/pending/room-picker.ts";
 
 // SelectedNoKey (Operations R18; Streams R5): a stream placement's select that names no key
 // releases what was placed and shows one issue while it names none; a keyed run shows none.
@@ -23,5 +28,18 @@ describe("SelectedNoKey (Operations R18)", () => {
     expect(codes("unpicked")).toEqual(["SelectedNoKey"]);
     expect(codes("cleared")).toEqual(["SelectedNoKey"]);
     expect(Option.isNone(row("cleared"))).toBe(true);
+  });
+
+  it("Streams R5 (UserClosure): a select that throws keeps the placed session and shows UserClosure, not SelectedNoKey", async () => {
+    const run = await pickGarbled.run();
+    const garbled = run.checkpoints.garbled.read(hallPanel);
+
+    const row = Option.flatMap(Option.fromUndefinedOr(garbled), (s) =>
+      RoomPicker.O.live.get(s.operations, { room: "kitchen" }),
+    );
+
+    expect(garbled?.memory.celsius).toBe(21);
+    expect(garbled?.issues.map((i) => i.code)).toEqual(["UserClosure"]);
+    expect(Option.isSome(row)).toBe(true);
   });
 });

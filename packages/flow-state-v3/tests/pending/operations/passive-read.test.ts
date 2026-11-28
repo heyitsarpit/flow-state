@@ -2,19 +2,24 @@ import { Result } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { headShown, pushesClient } from "../../../fixtures/lanes/pending/pushes.ts";
 import { remoteHead } from "../../../fixtures/services/git/operations/reads.ts";
+import { Git } from "../../../fixtures/services/git/server/git.ts";
 import { FlowError } from "../../../src/index.ts";
 
 // Operations R19, I31: `resource.get(snapshot, input)` reads the entry a snapshot's store held,
 // starts and holds nothing, and throws for a key with no form.
 
 describe("a passive read (Operations R19, I31)", () => {
-  it("Operations R19: a snapshot taken once the head was read gives its row; one taken while asked gives that revision's", async () => {
+  it("Operations R19: a snapshot taken once the head was read gives its row and writes nothing (one call, the placement's); one taken while asked gives that revision's", async () => {
     const run = await headShown.run();
     const asked = run.checkpoints.asked.read(pushesClient);
     const shown = run.checkpoints.shown.read(pushesClient);
     const flow = { repo: "flow" };
 
+    const before = structuredClone({ memory: shown?.memory, state: shown?.state });
     const row = shown === undefined ? undefined : remoteHead.get(shown, flow);
+
+    expect({ memory: shown?.memory, state: shown?.state }).toEqual(before);
+    expect(run.end.read(Git.remoteHead)).toHaveLength(1);
 
     expect([row?._tag, row?.data, row?.predicted]).toEqual(["Ready", { head: "a1b2c3" }, false]);
     expect(asked === undefined ? undefined : remoteHead.get(asked, flow)?._tag).toBe("Pending");

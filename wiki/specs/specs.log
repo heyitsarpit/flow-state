@@ -1057,3 +1057,8 @@ note 2026-11-28T16:00:06Z
     @spec.Streams R5: a select giving undefined is SelectedNoKey, and two placements of one operation active together
     are DuplicatePlacement, as the Plans say. @spec.Changes R27 (NotInState names its state path), @spec.Types R16 (key
     and item reserved in a .each trait) (@task.V3.T172).
+
+note 2026-11-28T16:49:33Z
+    @spec.Operations Q21, Q22 closed by the orchestrator's rulings; R18 and @spec.Streams R5: a throwing select is
+    UserClosure; T8 adds the null handle, the kept-row miss and a displaced tag's layer, and owes the displaced success
+    writes until Story frames; @spec.Changes T16 reads OPEN.UNSURE (@task.V3.T172).

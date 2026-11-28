@@ -153,6 +153,24 @@ describe("Operations R17: Flow's endings are values", () => {
   });
 });
 
+describe("Operations R17: a notSent: mapper receives a Flow.NotSent", () => {
+  it("Operations R17: the mapper's value is the Flow.NotSent tagged union (limit pin until the build)", () => {
+    push.outcomes({
+      success: Queue.E.Pushed,
+      failure: {},
+      notSent: Queue.E.Pushed.from((sent) => {
+        // Today's limit, which T172's build flips: the mapper receives `{ why }`.
+        expectTypeOf(sent).toEqualTypeOf<{ readonly why: Flow.NotSent["_tag"] }>();
+        // @ts-expect-error T172 builds notSent: the mapper receives `{ why }` until then
+        expectTypeOf(sent).toEqualTypeOf<Flow.NotSent>();
+
+        return {};
+      }),
+      unknown: Queue.E.Unsure.from((_, { attempt }) => ({ attempt })),
+    });
+  });
+});
+
 describe("Operations R19: resource.get reads a snapshot's store passively", () => {
   it("Operations R19: it takes the resource's input and gives its row or undefined", () => {
     expectTypeOf(head.get).parameter(1).toEqualTypeOf<{ readonly repo: string }>();
@@ -160,6 +178,6 @@ describe("Operations R19: resource.get reads a snapshot's store passively", () =
       ReadRow<{ head: string }, never, { readonly repo: string }> | undefined
     >();
     // @ts-expect-error Operations R19: an input field the resource does not declare
-    head.get({ state: "READY" }, { branch: "main" });
+    head.get({ state: "READY" }, { repo: "flow", branch: "main" });
   });
 });
