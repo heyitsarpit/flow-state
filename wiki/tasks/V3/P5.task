@@ -734,6 +734,10 @@ tasks
             blocking): give SendModel a per-transition note for run-time targets (mockup 13); give ContextReadModel the
             provider instance key (mockup 12); the Mermaid red now also asks for the flowchart; the story run exit code
             has no red (its expected code is not in the Spec yet).
+        comment     2026-11-28T22:10:59Z
+            Requirements PASS (orchestrator, 2026-11-29): the re-review's last blocker at 782691f86 (Error messages leak
+            through story run and trace) has its red at 11f602371 (shop/holder-refused) and R10 now digests Error
+            messages and pretty Causes on every printed path. Build starts.
     T29
         title       The rest of Story and Fake, and `story describe`
         status      draft
