@@ -163,7 +163,7 @@ tasks
               two-sided in `tests/types/` under @convention.public-types.
     T25
         title       Streams
-        status      review
+        status      in_progress
         priority    high
 
         blocked_by  [@task.V3.T21, @task.V3.T92, @task.V3.T56, @T98]
