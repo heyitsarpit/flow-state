@@ -15,13 +15,14 @@ description
     Plan links and the blockers.
 
     **Order:** @task.V3.T169, @task.V3.T98, @task.V3.T114, @task.V3.T106, @task.V3.T25, @task.V3.T24, @task.V3.T28,
-    @task.V3.T48, @task.V3.T115, @task.V3.T170, @task.V3.T164, @task.V3.T30, @task.V3.T116, @task.V3.T49, @task.V3.T29,
-    @task.V3.T108, @task.V3.T27, @task.V3.T31 (@task.V3.T171 deferred): the fixture catalog's steps 11 to 18 (T108,
-    split from T30, waits on its proposal), with T31 last since it ends on the user's acceptance (re-plan section 8, the
-    user, 2026-11-18). T98 (construction trust, moved here from P9 by hand, the user, 2026-11-25; wk has no move) comes
-    first: every feature builds on constructed values. Streams come before the entity store, and lazy features (T48)
-    before server data (T115); re-planned by the breakdown review, the orchestrator, 2026-11-20. A `blocked_by` link is
-    a real dependency only; where several Tasks are ready, take the earliest in this order.
+    @task.V3.T48, @task.V3.T115, @task.V3.T172, @task.V3.T173, @task.V3.T170, @task.V3.T164, @task.V3.T30,
+    @task.V3.T116, @task.V3.T49, @task.V3.T29, @task.V3.T108, @task.V3.T27, @task.V3.T174, @task.V3.T31 (@task.V3.T171
+    deferred): the fixture catalog's steps 11 to 18 (T108, split from T30, waits on its proposal), with T31 last since
+    it ends on the user's acceptance (re-plan section 8, the user, 2026-11-18). T98 (construction trust, moved here from
+    P9 by hand, the user, 2026-11-25; wk has no move) comes first: every feature builds on constructed values. Streams
+    come before the entity store, and lazy features (T48) before server data (T115); re-planned by the breakdown review,
+    the orchestrator, 2026-11-20. A `blocked_by` link is a real dependency only; where several Tasks are ready, take the
+    earliest in this order.
 
     **Verified by:** per feature, Story tests, run rules and compile-time tests written from its Spec;
     skill:check-runtime where users touch it; skill:check-task per Task.
@@ -110,6 +111,11 @@ comment 2026-11-28T10:46:12Z
     2026-11-28: queue other tasks ahead). @task.V3.T49 no longer blocked by @task.V3.T27 (inspection named no tab
     feature); Order now runs T30, T116, T49, T29, T108 before T27, with T31 last. Why: keep work moving while multi-tab
     waits. Reverse: restore T49 blocked_by T27 and the previous Order.
+comment 2026-11-28T12:51:11Z
+    [decided: agent orchestrator 2026-11-28] Audit routing: claims named into open Tasks' acceptance (T29, T30, T49,
+    T108, T31, T115, T50); entity claims into deferred @task.V3.T171; new @task.V3.T172 (Operations claims) and
+    @task.V3.T173 (runtime and boot guards) after T115, @task.V3.T174 (check and code triage) before T31. Why:
+    @proposal.plan-delivery-audit Q1 and routing. Reverse: remove the claims and Tasks.
 tasks
     T169
         title       CLI prettification and code-mode outputs: flat --format json, step-grouped text and traceView
@@ -1610,6 +1616,13 @@ tasks
             **Risk:** the shipped store still has the confirmed drifts until this lands (`confirms` drops `Patch`/`Row`,
             omitted fields kept, `stale` always false, `serverMatches` without fields, no `disposeEntityStore`);
             @task.V3.T115's hydrate installs records into it.
+
+            **Claims named by @proposal.plan-delivery-audit** (rows 1-5, 11, 14, 15, 17, 37), routed here and deferred
+            with this Task: `confirms` applies `Patch` and `Row`; a read clears omitted fields; `stale` is real;
+            `alsoChanges` with `Entity.all`, `Entity.where`, `Entity.fields`; `serverMatches` over record fields; an
+            unversioned delta or mapper throw is dropped with `UserClosure`; lane `hasMore`; `Entity.pick`,
+            `.one(Entity, at?)`, `.list(Entity, at)`; `InputDecodeFailed` and `ModuleDisabled`; a test asserting C1
+            never predicts membership.
         comment     2026-11-28T12:43:22Z
             [decided: user 2026-11-28] T171 also owns the entity rows of @task.V3.T115's merge table (transfer of
             confirmed entity data, pages, hasMore and staleness; version merge, contested-field and
@@ -1618,3 +1631,57 @@ tasks
         comment     2026-11-28T12:43:23Z
             [decided: agent orchestrator 2026-11-28] Entity-domain lazy adoption (@spec.EntityStore R11's rest, I14,
             I15) moves here from @task.V3.T48. Why: lazy domains install into the store's shape. Reverse: T48 builds it.
+
+    T172
+        title       Operations claims: cancel by attempt, outcome values, passive get, key checks
+        status      draft
+        priority    high
+        description
+            Build the Operations claims @proposal.plan-delivery-audit found unbuilt and unowned (rows 9, 13, 18, 19).
+
+            **Why now:** each was in @plan.Operations or @plan.Machines, satisfied wholesale by done Tasks, and never
+            named, so no review checked it. Row 9 can act on the wrong request.
+
+            **Read first:** @proposal.plan-delivery-audit, @plan.Operations, @plan.Machines, @spec.Operations.
+        acceptance
+            - `cancel(k, { attempt })` acts only on that Attempt; a cancel for an ended Attempt reports `CancelMissed`
+              and never touches a newer one (Operations:442-447), with a Story of the wrong ending.
+            - `Flow.NotSent` and `Flow.Unknown` exist as values (TaggedEnum and Schema), not types
+              only (Operations:159-164).
+            - The checks `DuplicatePlacement`, `VerbMismatch`, `KeyRequired`, `KeyOmitsInput`, `InvalidKey`,
+              `InvalidWrite` and `SelectedNoKey` hold, each with a must-flag and must-not-flag case
+              (Machines:662; Operations:57-306).
+            - `contract.get(snapshot, input)` passive read, or a recorded reason to drop it (Operations:432-434).
+            - Correctness and Types items per the Epic: fixture use, Stories of the wrong ending, two-sided type pins.
+
+    T173
+        title       Runtime and boot guards
+        status      draft
+        priority    high
+        description
+            Build the runtime and boot guards @proposal.plan-delivery-audit found unbuilt and unowned (rows 8, 10, 12).
+
+            **Why now:** each guards saved data or a hang and was satisfied wholesale without being named.
+
+            **Read first:** @proposal.plan-delivery-audit, @plan.Persistence, @plan.Runtime, @spec.Records, @spec.Host.
+        acceptance
+            - A capture with a non-durable context provider is refused with
+              `NonDurableContextProvider` (Persistence:123-125).
+            - Boot reports `HoldWithoutRecord` and lists `OldVersionActor` (Persistence:246, 262).
+            - `TurnStorm` evidence, the `AsksForever` check and the `EndedWithWork` warning (Runtime:161, 233-235).
+            - Correctness items per the Epic: fixture use and a Story of the wrong ending per guard.
+
+    T174
+        title       Check and diagnostic code triage
+        status      draft
+        priority    medium
+        description
+            Triage the check reasons and diagnostic codes @plan.CommandLine and @plan.Diagnostics name that have no rule
+            (@proposal.plan-delivery-audit rows 33-35): build each that guards data or a lost ending, and move the rest
+            to `revisit.md` or out of the Plan with the user's yes.
+
+            **Read first:** @proposal.plan-delivery-audit, @plan.CommandLine, @plan.Diagnostics, `src/core/checks.ts`.
+        acceptance
+            - Each of the about 20 check reasons (row 34) and about 15 run and Story codes (row 35) is built with a
+              must-flag and must-not-flag case, or listed for the user as prune or defer with a reason.
+            - `check --watch` and `defineConfig({ tsconfig })` are built or recorded as deferred (row 33).

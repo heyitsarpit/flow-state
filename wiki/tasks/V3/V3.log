@@ -655,3 +655,8 @@ note 2026-11-28T11:48:40Z
 note 2026-11-28T12:29:16Z
     @task.V3.T171 Entity store redesign created as a partly accepted, deferred Task (user, 2026-11-28): Q1-Q9 decided,
     Revision 2 (0f1721cf1) not yet re-reviewed; the re-review was stopped. The user's gaps review committed.
+
+note 2026-11-28T12:51:12Z
+    Plan-delivery audit routed: claims named in 7 open Tasks' acceptance, entity claims into deferred @task.V3.T171, new
+    T172 (Operations), T173 (runtime and boot guards), T174 (code triage). Plan edits (D3-D9, Effect 4.1.4) await the
+    user.
