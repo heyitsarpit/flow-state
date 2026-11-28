@@ -1085,3 +1085,8 @@ note 2026-11-29T00:30:00Z
     @spec.Records R23: a copy dropped for a missing input keeps its lanes under its address, and the restarted copy
     hears them (not `Retired`); T17 adds `draft/image-missing-input`. @spec.Host T14 adds the saved checkout blocked,
     then written after the cart's dispose. Why: T173 requirements review B1, B2 (@task.V3.T173).
+
+note 2026-11-29T02:00:00Z
+    @spec.Host R22, I40: a blocked capture still writes removals, which save no view. @spec.Records R22: `Kept(Newer)`
+    with lanes reports `UnboundLane`; R23: a copy under a dropped copy reports `FieldDropped`; no ending is lost.
+    Why: T173 close review (@task.V3.T173).

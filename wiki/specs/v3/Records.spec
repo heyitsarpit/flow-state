@@ -152,7 +152,10 @@ requirements
                     key holding a lane, which is reported `UnboundLane`. Every key keeps its bytes, nothing of it is
                     read, delivered or blocked, and `forget` of the scope removes it. A `Kept(Name)` group with this
                     build's stamp, or none, is reported `RecordUndecodable` as before.
-                Otherwise `UnboundLane` stays the report of lanes whose identity has no position key at all.
+                Otherwise `UnboundLane` stays the report of lanes whose identity has no position key at all, and of a
+                work key whose position is kept unread for a newer build (`Kept(Newer)`): its heads stay held under
+                the kept record and owe what they owed, so no ending is lost; the build that reads the record hears
+                them.
                 **Old version is a name that no longer decodes** [decided: agent requirements 2026-11-28]: a saved
                 name that still decodes and encodes back is the same identity, whatever the stamp (R19, I13; the
                 Identity rule's "no re-keying"). Why: it restores the record and delivers its lanes, so no ending
@@ -171,7 +174,10 @@ requirements
                 A lacking field with an initial or an optional key `Starts` as before, with no report; `Flow.input`
                 takes no default today, so every lacking input field is this case. A machine's
                 own input fields are its name (Identity), so a machine never reports this code: a name lacking a
-                field is R22's old version.
+                field is R22's old version. A copy nested under a dropped copy is dropped with its host and reported
+                `FieldDropped` (`instances.<address>`), not this code, since its own memory may read; it too is
+                started anew by `reconcile`, and its lanes stay under its address and are heard as the dropped
+                copy's are, so no ending is lost.
                 **The copy, not the record** [decided: agent requirements 2026-11-28]: inside an instance the cell is
                 `ResetRecord`, which the reference table reads as "this instance Dropped". Why: a memory value the
                 type forbids (`undefined` for a required input) is a state the fragment never reached (R2), while

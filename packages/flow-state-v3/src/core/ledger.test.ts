@@ -523,3 +523,44 @@ describe("forget lets carried parts go (Actors R21; Records Carried)", () => {
     );
   });
 });
+
+describe("a storm counts each Attempt once (Operations R18, I33)", () => {
+  it("Operations R18: an Attempt's unknown and then its final failure are one failing ending of the run, not two", () => {
+    const s = makeTx(payMachines, live(emptyWorld(true)), {
+      now: 0,
+      seed: "0",
+      admit: makeFreezer(),
+      step: () => Option.none(),
+    });
+
+    const ledger = makeLedger(s, makePersistence(s));
+    const payer = { machine: "Shop/Pay", name: "p" };
+
+    const ended = (n: number, channel: Channel, reason: string) => ({
+      actor: payer,
+      life: Option.none<IncarnationId>(),
+      operation: "pay",
+      input: Option.some({ cents: 1 }),
+      attempt: Option.some(attemptOf(`att-${String(n)}`)),
+      attempted: Option.none(),
+      lane: Option.none(),
+      channel,
+      reason,
+      value: undefined,
+      route: Route.Current(),
+      scope: ROOT,
+    });
+
+    for (const n of [1, 2, 3, 4, 5]) {
+      ledger.owe(ended(n, "unknown", "Lost"));
+      ledger.owe(ended(n, "failure", "Declined"));
+    }
+
+    assert.deepStrictEqual(s.world().storms.get(actorKey(payer))?.get("pay")?.failures, 5);
+    assert.deepStrictEqual(
+      s.out().evidence.filter((e) => e._tag === "TurnStorm"),
+      [],
+      "five Attempts are no storm of ten",
+    );
+  });
+});

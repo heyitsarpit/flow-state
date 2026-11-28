@@ -15,11 +15,13 @@ const checked = () => cli(["check", "--all", "--project-root", project]);
 describe("a handler that asks forever (Operations R18, I32)", () => {
   it("Operations R18, I32: the eager form's decline handler warns AsksForever once, and the check exits 0", async () => {
     const out = await checked();
-    const lines = out.stdout.split("\n").filter((line) => line.includes("AsksForever"));
+
+    const lines = out.stdout
+      .split("\n")
+      .filter((line) => line.includes("AsksForever") && line.includes("Bank/EagerTransfers"));
 
     expect(out.code).toBe(0);
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain("Bank/EagerTransfers");
   });
 
   it("Operations R18 (must not): the patient form's guarded give-up and the account's resend on the user's word are not flagged", async () => {
@@ -36,5 +38,15 @@ describe("a handler that asks forever (Operations R18, I32)", () => {
 
     expect(out.code).toBe(0);
     expect(`${out.stdout}${out.stderr}`).not.toContain("ReservedReason");
+  });
+});
+
+describe("one warning per handler (Operations R18, I32)", () => {
+  it("Operations R18: a handler asking two operations forever, both of whose failures it handles, warns once", async () => {
+    const lines = (await checked()).stdout
+      .split("\n")
+      .filter((line) => line.includes("AsksForever") && line.includes("AsksForever/Twice"));
+
+    expect(lines).toHaveLength(1);
   });
 });

@@ -459,7 +459,7 @@ export const MESSAGES: { readonly [C in Code]: Wording<C> } = {
   RestoreMissingInput: (path, { name }) =>
     said(
       `a saved copy in ${where(path)} lacks ${name ?? "an input field"}, so it starts again from its host`,
-      "Give the new input field a default, or expect the copy to start fresh after this release.",
+      "Nothing to do: the copy starts again from its host's filling and hears its saved work. To keep saved copies, add the field with Flow.initial or as optional, not as Flow.input.",
     ),
   NonDurableContextProvider: (path, { name }) =>
     said(

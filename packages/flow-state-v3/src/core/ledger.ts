@@ -309,9 +309,23 @@ export const makeLedger = (tx: Tx, persistence: Persistence) => {
     saved(row, Delivery.Waiting());
   };
 
+  // A run that ends: its operation's row goes, and the identity's map with its last row.
+  const broken = (key: string, operation: string) => {
+    const runs = tx.world().storms.get(key);
+
+    if (runs === undefined || !runs.has(operation)) return;
+
+    const next = new Map(runs);
+    next.delete(operation);
+
+    if (next.size === 0) tx.drop("storms", key);
+    else tx.put("storms", key, next);
+  };
+
   // The run an ending extends or breaks: a failure or unknown for the run's input extends it, and
-  // reaching the count is told once; a success, a notSent, a cancel or another input breaks it.
-  const counted = (ending: Ending) => {
+  // reaching the count is told once; a success, a notSent, a cancel or another input breaks it. A
+  // failure that replaces its Attempt's unknown was counted with that unknown.
+  const counted = (ending: Ending, replacing: boolean) => {
     const key = actorKey(ending.actor);
     const runs = tx.world().storms.get(key);
     const run = runs?.get(ending.operation);
@@ -319,6 +333,8 @@ export const makeLedger = (tx: Tx, persistence: Persistence) => {
     const failing =
       (ending.channel === "failure" || ending.channel === "unknown") &&
       ending.reason !== "Cancelled";
+
+    if (failing && replacing) return;
 
     const operation = failing
       ? tx.machines.get(ending.actor.machine)?.operations.get(ending.operation)
@@ -331,13 +347,7 @@ export const makeLedger = (tx: Tx, persistence: Persistence) => {
     );
 
     if (Option.isNone(input)) {
-      if (runs === undefined || run === undefined) return;
-
-      const next = new Map(runs);
-      next.delete(ending.operation);
-
-      if (next.size === 0) tx.drop("storms", key);
-      else tx.put("storms", key, next);
+      broken(key, ending.operation);
 
       return;
     }
@@ -391,7 +401,7 @@ export const makeLedger = (tx: Tx, persistence: Persistence) => {
       close(unheard.value, Closed.Recorded({ why: "replaced" }));
     }
 
-    if (STORMS[origin._tag]) counted(ending);
+    if (STORMS[origin._tag]) counted(ending, Option.isSome(unheard));
 
     return added(ending, origin);
   };

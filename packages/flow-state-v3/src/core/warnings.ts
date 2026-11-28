@@ -185,33 +185,39 @@ const asks = (operation: string) =>
   });
 
 // Handlers of an operation's ending whose every alternative asks it again, one of them unguarded:
-// one warning per handler, at its place.
+// one warning per handler, at its place, naming the first operation it asks forever.
 const asksForever = (compiled: Compiled) => {
   const levels: ReadonlyArray<Level> = [
     compiled.root,
     ...[...compiled.states.values()].map((node) => node.on),
   ];
 
-  return [...compiled.operations.values()].flatMap((operation) => {
-    const events = endingEvents(operation);
+  const operations = [...compiled.operations.values()].map((operation) => ({
+    name: operation.name,
+    events: endingEvents(operation),
+  }));
 
-    return levels.flatMap((level) =>
-      [...level].flatMap(([event, alternatives]) =>
-        events.has(event) &&
-        alternatives.length > 0 &&
-        alternatives.every((a) => a.actions.some(asks(operation.name))) &&
-        alternatives.some((a) => a.guards.length === 0)
-          ? [
-              invalid(
-                [compiled.id, ...segmentsOf(alternatives[0]?.at ?? "").slice(0, -1)],
-                "AsksForever",
-                { name: event, other: operation.name },
-              ),
-            ]
-          : [],
-      ),
-    );
-  });
+  return levels.flatMap((level) =>
+    [...level].flatMap(([event, alternatives]) => {
+      const forever = operations.find(
+        (o) =>
+          o.events.has(event) &&
+          alternatives.length > 0 &&
+          alternatives.every((a) => a.actions.some(asks(o.name))) &&
+          alternatives.some((a) => a.guards.length === 0),
+      );
+
+      return forever === undefined
+        ? []
+        : [
+            invalid(
+              [compiled.id, ...segmentsOf(alternatives[0]?.at ?? "").slice(0, -1)],
+              "AsksForever",
+              { name: event, other: forever.name },
+            ),
+          ];
+    }),
+  );
 };
 
 // A machine and every fragment it places, below it at any depth, each once.
