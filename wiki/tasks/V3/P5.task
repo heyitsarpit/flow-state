@@ -616,6 +616,30 @@ tasks
             hydration T115's. Reviewer focus: entries.ts hold/bind vs a queued Adopt (listener and dying Runtime);
             install's additive puts under Adopt; driver catalog swap; check.ts LITERAL_IMPORT accepting Vite's SSR
             import name.
+        comment     2026-11-28T14:56:59Z
+            Close review at 25e549ea8 (reviewing lead, 2 Haiku sidecars): ISSUES, one blocker. nub run check is clean;
+            tests/lazy passes 43 of 43 and the type pins 10 of 10; endings.test.ts passed 6 runs in a row. Blocker: a
+            restored consumer whose saved override names a lazy provider binds nothing. Repro is scratchpad
+            probe-override.test.ts: an eager persisted Notice, ensured as actorRef(NoticeMachine, 'n', { context: {
+            tier: plan } }), with lazy SavedPlan set to team; reload; a send to the Notice restores it from its record.
+            Its context reads {} while the plan is Inactive, and still {} after the plan is adopted, with no evidence.
+            Root cause: core/incarnations.ts start() binds the saved wiring and context.ts bind calls ensure(provider),
+            which returns early because the machine is not in the catalog; nothing rebinds at Adopt. The Q7 trace 2
+            covers default wiring only, and R20 is silent on saved overrides through send, wake and Boot. The context
+            value is lost and claim 34 breaks. Needs a Spec rule (wait, rebind at Adopt, or refuse) and a Story.
+            Required, not blocking: (a) three dated builder decision tags in package code, at
+            tests/lazy/billing.test.ts:70 and :93 and endings.test.ts:111; move them to this record. (b) Host R20's
+            'nothing else runs between them' is false: an idle driver drains Adopt at once (driver.ts input), and the
+            slice's listeners run before the call's word. No ending is lost, but a listener's dispose makes the call
+            throw after it adopted; fix the text. (c) S20's owner and the Boot row ('structure read') are stale after
+            bind-at-build and texts-not-groups. Expectations: beside-restored, closed-stays-adopted (Actors R16: a
+            disposed actor has no record, so NoRecord) and kanban's columns. Each time the test moved to the Spec and
+            stays discriminating. The ledger wait is deterministic and still proves blocker 3. The other three builder
+            decisions trace clean. Claim 31 left: fine. No lazy samples in the sweeps: advice. Sidecars, accepted,
+            changed or rejected: blind 3, 8 accepted; 1, 2, 5, 6, 11 changed (construction checks no domain or entity
+            ids; createActor's cycle, remote import(), flow check's object compare, the global registry in
+            testing/named.ts: advice); 4, 7, 9, 10 rejected. Adversary 1 accepted (the blocker); 4 changed into (b); 3
+            rejected (same as eager); 2, 5 rejected (Records forget and capture, not lazy).
     T28
         title       Host adapters: IndexedDB and in-memory
         status      done
