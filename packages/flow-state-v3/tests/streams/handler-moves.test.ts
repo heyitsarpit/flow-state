@@ -512,4 +512,229 @@ describe("Streams R6, I4: a handler's move during one delivery step", () => {
     expect(opens.count).toBe(2);
     expect(seen).toEqual(["a"]);
   });
+
+  it("Streams I8, R6: a context consumer refusing its follow-up turn leaves the feed's accepted item accepted, so Off/On delivers each item once", () => {
+    const froms: Array<Option.Option<number>> = [];
+
+    const FeedDef = definition({
+      id: "HandlerMoves/FollowFeed",
+      states: ["ON", "OFF"],
+      events: { Off: {}, On: {} },
+      internalEvents: { Got: { seq: Schema.Number }, Gap: {}, Err: { tag: Schema.String } },
+      memory: {
+        last: Flow.initial(Schema.Number, 0),
+        seqs: Flow.initial(Schema.Array(Schema.Number), []),
+        errs: Flow.initial(Schema.Array(Schema.String), []),
+      },
+      operations: ({ E }) => ({
+        feed: contract.outcomes({
+          fills: false,
+          value: E.Got.from((v) => ({ seq: v.seq })),
+          missed: { Unproven: E.Gap, Lost: E.Gap, Reset: E.Gap },
+          failure: {
+            Closed: E.Err.from(() => ({ tag: "Closed" })),
+            Silent: E.Err.from(() => ({ tag: "Silent" })),
+            Flapping: E.Err.from(() => ({ tag: "Flapping" })),
+            Defect: E.Err.from(() => ({ tag: "Defect" })),
+            Interrupted: E.Err.from(() => ({ tag: "Interrupted" })),
+          },
+        }),
+      }),
+    });
+
+    const FeedM = machine(FeedDef, ({ S, O }) => ({
+      default: S.ON,
+      states: {
+        ON: {
+          activities: [O.feed.subscribe(() => ({ room: "r1" }))],
+          on: { Off: { target: S.OFF } },
+        },
+        OFF: { on: { On: { target: S.ON } } },
+      },
+      on: {
+        Got: {
+          updateMemory: ({ event, memory }) => ({
+            ...memory,
+            last: event.seq,
+            seqs: [...memory.seqs, event.seq],
+          }),
+        },
+        Gap: {},
+        Err: {
+          updateMemory: ({ event, memory }) => ({ ...memory, errs: [...memory.errs, event.tag] }),
+        },
+      },
+    }));
+
+    const feedRef = actorRef(FeedM, "feed");
+
+    const ConsDef = definition({
+      id: "HandlerMoves/FollowConsumer",
+      states: ["ON"],
+      events: {},
+      internalEvents: { Copy: { n: Schema.Number } },
+      memory: { n: Flow.initial(Schema.Number, 0) },
+      context: { up: Flow.context(FeedDef.M.last) },
+    });
+
+    const ConsM = machine(ConsDef, ({ S, E, C }) => ({
+      default: S.ON,
+      onContext: [C.up.change({ event: E.Copy.from((n) => ({ n })) })],
+      on: {
+        Copy: {
+          updateMemory: ({ event }) => {
+            // oxlint-disable-next-line lint-bomb/no-throw-in-core -- the consumer's handler refuses seq 2
+            if (event.n === 2) throw new Error("consumer refuses 2");
+
+            return { n: event.n };
+          },
+        },
+      },
+    }));
+
+    const layer = Layer.succeed(MovePort, {
+      open: (from) =>
+        Stream.sync(() => {
+          froms.push(from);
+
+          return Feed.live({ proof: "ok" });
+        }).pipe(Stream.concat(Stream.fromIterable(after(from))), Stream.concat(Stream.never)),
+      catchUp: () => Effect.succeed(Feed.done({ items: [], proof: "ok", through: 0 })),
+    });
+
+    const tab = tabClock(
+      Host.of({
+        hidden: () => false,
+        onHidden: () => () => undefined,
+        sessionSeed: "fu".padStart(32, "0"),
+        freezeValues: true,
+        workClock: Option.none(),
+        report: () => undefined,
+      }),
+      0,
+      () => {
+        throw new Error("follow-up refusal loop did not settle");
+      },
+    );
+
+    const { runtime } = buildRuntime(
+      {
+        app: app({
+          id: "handler-moves-follow-up",
+          machines: { feed: FeedM, cons: { machine: ConsM, context: { up: feedRef } } },
+        }),
+        services: layer,
+      },
+      tab.platform,
+      () => undefined,
+      Option.none(),
+    );
+
+    tab.perform(runtime.ready());
+    runtime.ensureActor(actorRef(ConsM, "cons"));
+    const feed = runtime.ensureActor(feedRef);
+    tab.settle();
+    tab.perform(TestClock.adjust(Duration.millis(50)));
+    const mid = Option.getOrThrow(feed.getSnapshot()).memory;
+    feed.send(FeedDef.E.Off());
+    tab.settle();
+    feed.send(FeedDef.E.On());
+    tab.settle();
+    tab.perform(TestClock.adjust(Duration.millis(50)));
+    const end = Option.getOrThrow(feed.getSnapshot()).memory;
+    tab.perform(runtime.dispose());
+
+    expect(mid.errs).toEqual([]);
+    expect(mid.seqs).toEqual(ITEMS);
+    expect(end.seqs).toEqual(ITEMS);
+    expect(froms).toEqual([Option.none(), Option.some(3)]);
+  });
+
+  it("Streams I6, R6: a proof mid-repair delivers the buffered items past the bookmark in order, drops the rest, then is Live", () => {
+    const ProofDef = definition({
+      id: "HandlerMoves/ProofRoom",
+      states: ["ON"],
+      events: {},
+      internalEvents: { Got: { seq: Schema.Number }, Gap: {}, Err: {} },
+      memory: { seqs: Flow.initial(Schema.Array(Schema.Number), []) },
+      operations: ({ E }) => ({
+        feed: contract.outcomes({
+          fills: false,
+          value: E.Got.from((v) => ({ seq: v.seq })),
+          missed: { Unproven: E.Gap, Lost: E.Gap, Reset: E.Gap },
+          failure: {
+            Closed: E.Err,
+            Silent: E.Err,
+            Flapping: E.Err,
+            Defect: E.Err,
+            Interrupted: E.Err,
+          },
+        }),
+      }),
+    });
+
+    const M = machine(ProofDef, ({ S, O }) => ({
+      default: S.ON,
+      states: { ON: { activities: [O.feed.subscribe(() => ({ room: "r1" }))] } },
+      on: {
+        Got: { updateMemory: ({ event, memory }) => ({ seqs: [...memory.seqs, event.seq] }) },
+        Gap: {},
+        Err: {},
+      },
+    }));
+
+    const row = (seq: number) => ({ seq, text: "x" });
+
+    const layer = Layer.succeed(MovePort, {
+      open: () =>
+        Stream.make<ReadonlyArray<typeof RowItem.Type | ReturnType<typeof Feed.live<number>>>>(
+          Feed.live({ proof: "ok" }),
+          row(6),
+          Feed.live({ head: 9 }),
+          row(6),
+          row(7),
+          row(8),
+          Feed.live({ proof: "ok" }),
+        ).pipe(Stream.concat(Stream.never)),
+      catchUp: () => Effect.never,
+    });
+
+    const tab = tabClock(
+      Host.of({
+        hidden: () => false,
+        onHidden: () => () => undefined,
+        sessionSeed: "pm".padStart(32, "0"),
+        freezeValues: true,
+        workClock: Option.none(),
+        report: () => undefined,
+      }),
+      0,
+      () => {
+        throw new Error("proof mid-repair loop did not settle");
+      },
+    );
+
+    const { runtime } = buildRuntime(
+      { app: app({ id: "handler-moves-proof", machines: { m: M } }), services: layer },
+      tab.platform,
+      () => undefined,
+      Option.none(),
+    );
+
+    tab.perform(runtime.ready());
+    const actor = runtime.createActor(M, { input: {} });
+    tab.settle();
+    tab.perform(TestClock.adjust(Duration.millis(50)));
+    const snap = Option.getOrThrow(actor.getSnapshot());
+
+    const connection = Option.map(
+      ProofDef.O.feed.get(snap.operations, { room: "r1" }),
+      (c) => c.connection,
+    );
+
+    tab.perform(runtime.dispose());
+
+    expect(snap.memory.seqs).toEqual([6, 7, 8]);
+    expect(connection).toEqual(Option.some("Live"));
+  });
 });
