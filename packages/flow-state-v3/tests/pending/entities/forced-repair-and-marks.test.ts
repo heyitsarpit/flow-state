@@ -322,7 +322,8 @@ describe("marks (EntityStore R9, I12, MarkTable)", () => {
       .send(teller("t1"), Teller.E.Look({ id: "a" }))
       .checkpoint("hidden")
       .world(fakeFeed.down({ branch: "north" }, "drop"))
-      .world(fakeFeed.live({ branch: "north" }, { head: 1 }))
+      .advance("1 second")
+      .world(fakeFeed.live({ branch: "north" }, { restartAt: 1 }))
       .checkpoint("gap")
       .run();
 

@@ -538,7 +538,7 @@ export const makeStreamDelivery = (
 
     if (Option.isNone(pred)) return Result.succeed(true);
 
-    return Result.try(() => Boolean(callSlot(pred.value, error)));
+    return Result.map(callSlot(pred.value, error), Boolean);
   };
 
   return {

@@ -156,6 +156,9 @@ export type EntityStoreState = {
   readonly forced: ReadonlyMap<EntityKey, ForcedRepair>;
   readonly calls: ReadonlyMap<CallId, StoreCall>;
   readonly kept: ReadonlyArray<KeptClaim>;
+  // Unversioned records with a sent write no frame has echoed yet, by the Attempts still out; an
+  // entry whose Attempts were let go stays until a read asked after lands.
+  readonly unechoed: ReadonlyMap<EntityKey, ReadonlyArray<AttemptId>>;
   // The answers a repair runs on, at most `repairSlots`, and those waiting for a slot, in order.
   readonly repairing: ReadonlySet<string>;
   readonly repairWaiting: ReadonlyArray<string>;
@@ -196,6 +199,7 @@ export const emptyEntityStore = (): EntityStoreState => ({
   forced: new Map(),
   calls: new Map(),
   kept: [],
+  unechoed: new Map(),
   repairing: new Set(),
   repairWaiting: [],
   rev: 0,
@@ -262,7 +266,7 @@ export const savedEntityText = (meta: EntityMeta, record: EntityRecord) =>
       const out: Record<string, { value: Schema.Json; version?: Schema.Json }> = {};
 
       for (const [name, field] of fields) {
-        if (meta.primaryKey.includes(name)) continue;
+        if (meta.primaryKey.includes(name) || field.value === undefined) continue;
 
         const value = encodeField(meta, name, field.value);
 

@@ -1,4 +1,4 @@
-import { Effect, Layer, Option, Schema, Stream } from "effect";
+import { Duration, Effect, Layer, Option, Schema, Stream } from "effect";
 import { runRules } from "../../../fixtures/rules.ts";
 import { Fake, Story } from "../../../src/host/testing/index.ts";
 import {
@@ -140,6 +140,12 @@ export const feed = stream({
   services: [LedgerFeedApi],
   delivers: "every",
   position: "seq",
+  // A dropped connection reconnects; a failed session ends.
+  reconnect: {
+    while: () => false,
+    schedule: { base: Duration.millis(100), factor: 2, max: Duration.seconds(1) },
+  },
+  idleTime: Duration.minutes(5),
   subscribe: (input) => Stream.unwrap(Effect.map(LedgerFeedApi, (api) => api.feed(input))),
   catchUp: (input) => LedgerFeedApi.use((api) => api.catchUp(input)),
 });
@@ -211,6 +217,7 @@ export const Teller = definition({
     CancelAdjust: { account: Schema.String },
     Transfer: { from: Schema.String, to: Schema.String, cents: Schema.Number },
     Relabel: { tag: Schema.String, label: Schema.String },
+    CancelRelabel: { tag: Schema.String },
     FollowUp: {},
     WatchRanked: { branch: Schema.String },
     RetryOnUnsure: {},
@@ -297,6 +304,7 @@ export const TellerMachine = machine(Teller, ({ S, O }) => ({
     },
     Transfer: { actions: [O.Ledger.transfer.commit(({ event }) => event)] },
     Relabel: { actions: [O.Ledger.relabel.commit(({ event }) => event)] },
+    CancelRelabel: { actions: [O.Ledger.relabel.cancel(({ event }) => ({ tag: event.tag }))] },
     // A success's handler moves on the same record in its own step: the store's effects come first.
     Adjusted: [
       {

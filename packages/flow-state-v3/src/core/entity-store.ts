@@ -1,4 +1,4 @@
-import { Option, Result, Schema } from "effect";
+import { Option, Predicate, Result, Schema } from "effect";
 import { RuntimeDefaults } from "./defaults.ts";
 import { CallResult } from "./input.ts";
 import { Life } from "./life.ts";
@@ -32,7 +32,13 @@ import {
   savedEntityText,
 } from "./entity-record.ts";
 import { compareEntityVersion, schemaEquivalent } from "./entity-version.ts";
-import { domainWriteOf, instructionKeys, predictionsOf, registryOf } from "./entity-view.ts";
+import {
+  domainWriteOf,
+  instructionKeys,
+  predictionsOf,
+  recordView,
+  registryOf,
+} from "./entity-view.ts";
 import { Act } from "./evidence-of.ts";
 import type { Persistence } from "./persist.ts";
 import type { Tx } from "./tx.ts";
@@ -789,6 +795,85 @@ export const makeEntityStore = (
 
   const disposing = () => Life.$is("Disposing")(tx.world().life);
 
+  // ── unechoed writes (`UnechoedWrite`).
+
+  const putUnechoed = (ek: EntityKey, attempts: Option.Option<ReadonlyArray<AttemptId>>) => {
+    const all = new Map(state().unechoed);
+
+    Option.match(attempts, { onNone: () => all.delete(ek), onSome: (a) => all.set(ek, a) });
+    set({ ...state(), unechoed: all });
+  };
+
+  // A sent head's unversioned records wait for their echo.
+  const sent = (head: Head) => {
+    for (const claim of head.claims) {
+      if (!Option.exists(metaOf(claim.entity), (m) => Option.isNone(m.version))) continue;
+
+      const ek = entityKeyOf(claim.entity, claim.keyText);
+      const out = state().unechoed.get(ek) ?? [];
+
+      if (!out.includes(head.id)) putUnechoed(ek, Option.some([...out, head.id]));
+    }
+  };
+
+  // A head's ending drops it from its records' unechoed Attempts; a settled one, whose answer is
+  // the server's word, clears an entry left with none.
+  const unsent = (head: Head, settled: boolean) => {
+    for (const claim of head.claims) {
+      const ek = entityKeyOf(claim.entity, claim.keyText);
+      const out = state().unechoed.get(ek);
+
+      if (out === undefined || !out.includes(head.id)) continue;
+
+      const rest = out.filter((a) => a !== head.id);
+
+      putUnechoed(ek, rest.length === 0 && settled ? Option.none() : Option.some(rest));
+    }
+  };
+
+  // One confirming read of a doubted record through its carrier, unless one is already out.
+  const confirmRead = (ek: EntityKey) => {
+    if ([...state().calls.values()].some((c) => c.records.includes(ek))) return;
+
+    Option.map(carrierOf(ek), ({ contract, input }) =>
+      Option.map(Option.fromUndefinedOr(registry().readOps.get(contract)), ({ machine, operation }) => {
+        const call = tx.mint("call");
+
+        tx.command(Command.Lookup({ call, machine, operation, input }));
+        putCall(call, Option.some({ contract, input, records: [ek], asked: tx.mintPosition() }));
+      }),
+    );
+  };
+
+  /**
+   * A frame on a record a sent write has not been echoed on: equal to what the write predicts on
+   * every field it claims, it is the echo and applies; differing, it is doubted, not applied, and
+   * one confirming read is asked. Returns whether the frame applies.
+   */
+  const echoed = (meta: EntityMeta, ek: EntityKey, record: Values) => {
+    const out = state().unechoed.get(ek);
+
+    if (out === undefined || out.length === 0) return true;
+
+    const view = recordView(tx.world(), tx.machines, meta.id, record, Option.none());
+    const claimed = new Set(
+      [...tx.world().lanes.values()].flatMap((lane) =>
+        out.includes(lane.head.id)
+          ? lane.head.claims.flatMap((c) => (entityKeyOf(c.entity, c.keyText) === ek ? c.fields : []))
+          : [],
+      ),
+    );
+    const echo =
+      view !== undefined &&
+      !Predicate.hasProperty(view, "_tag") &&
+      [...claimed].every((f) => !Object.hasOwn(record, f) || schemaEquivalent(record[f], view[f]));
+
+    if (echo) putUnechoed(ek, Option.none());
+    else confirmRead(ek);
+
+    return echo;
+  };
+
   // A read that carries a record: an answer whose data holds it, else its entity's loader when the
   // loader's input is the record's key.
   const carrierOf = (ek: EntityKey) => {
@@ -922,6 +1007,8 @@ export const makeEntityStore = (
         settleForced(ek, false);
 
       quiet(ek, asked);
+
+      if (state().unechoed.get(ek)?.length === 0) putUnechoed(ek, Option.none());
     }
   };
 
@@ -1062,16 +1149,27 @@ export const makeEntityStore = (
         (e) => succeeded(actor, operation, head, e.value),
       );
 
-      if (Phase.$is("Held")(head.phase) || Option.exists(ending, (e) => e.channel === "unknown")) {
+      const letGo =
+        Phase.$is("Held")(head.phase) || Option.exists(ending, (e) => e.channel === "unknown");
+
+      if (letGo) {
         giveUp(head);
         keep(actor, operation, head);
       }
+
+      unsent(head, !letGo);
 
       freed.push(...leave(head.id));
     });
 
     Option.map(now, (head) => {
       join(lane, head);
+
+      if (
+        Phase.$is("OnWire")(head.phase) &&
+        Option.exists(before, (b) => b.id === head.id && !Phase.$is("OnWire")(b.phase))
+      )
+        sent(head);
 
       Option.map(
         Option.filter(before, (b) => b.id === head.id && !Phase.$is("Held")(b.phase)),
@@ -1304,42 +1402,42 @@ export const makeEntityStore = (
             return;
           }
 
-          install(meta.value, [{ ...key, ...fields }], source);
+          applyFrame(meta.value, { ...key, ...fields }, source);
         },
-        Row: ({ record }) => {
-          install(meta.value, [record], source);
-          absentOmitted(meta.value, record);
-        },
+        Row: ({ record }) => applyFrame(meta.value, withOmitted(meta.value, record), source),
         Delete: ({ key, version }) => tombstone(meta.value, key, version, source),
         Patch: () => invalid(),
       });
     }
   };
 
-  // A whole row's omitted optional fields are confirmed absent.
-  const absentOmitted = (meta: EntityMeta, row: Values) =>
-    Option.map(meta.keyText.run(row), (text) => {
-      const ek = entityKeyOf(meta.id, text);
-      const record = state().records.get(ek);
+  // A frame's record, unless it is doubted against a sent write not yet echoed.
+  const applyFrame = (meta: EntityMeta, record: Values, source: Source) =>
+    Option.map(meta.keyText.run(record), (text) => {
+      if (echoed(meta, entityKeyOf(meta.id, text), record)) install(meta, [record], source);
+    });
 
-      if (record === undefined || !EntityRecord.$is("Present")(record)) return;
+  // A whole row confirms its omitted optional fields absent: each is installed as undefined.
+  const withOmitted = (meta: EntityMeta, row: Values): Values => ({
+    ...Object.fromEntries(
+      [...meta.optional].filter((f) => !Object.hasOwn(row, f)).map((f) => [f, undefined]),
+    ),
+    ...row,
+  });
 
-      const omitted = [...meta.optional].filter((f) => !Object.hasOwn(row, f));
-
-      if (omitted.length > 0)
-        putRecord(
-          ek,
-          meta,
-          Option.some({
-            ...record,
-            fields: new Map([...record.fields].filter(([name]) => !omitted.includes(name))),
-          }),
-        );
+  // Whether a listen covers a record: its entity is listened and its filter does not rule it out.
+  const covers = (listen: DomainListen, input: Values, entity: string, record: Values) =>
+    listen.entities.some((e) => e.id === entity) &&
+    Option.match(listen.covers, {
+      onNone: () => true,
+      onSome: (where) => evalWhere(where, readerOf(Option.some(record)), input) !== "No",
     });
 
   /**
    * A domain listen's gap: an Unproven, Lost or Reset gap marks the covered records' non-key
-   * fields unconfirmed until a read asked after it lands; End and Release mark nothing.
+   * fields unconfirmed until a read asked after it lands; End and Release mark nothing. Every gap
+   * invalidates the answers that hold a covered record: one with subscribers asks again, the rest
+   * are stale.
    */
   const listenGap = (
     listen: DomainListen,
@@ -1347,33 +1445,18 @@ export const makeEntityStore = (
     kind: "Unproven" | "Lost" | "Reset" | "End" | "Release",
   ) => {
     const MARKS = { Unproven: true, Lost: true, Reset: true, End: false, Release: false } as const;
-
-    if (!MARKS[kind]) return;
-
     const at = tx.mintPosition();
 
-    for (const [ek, record] of state().records) {
-      if (!EntityRecord.$is("Present")(record)) continue;
+    if (MARKS[kind])
+      for (const [ek, record] of state().records) {
+        const values = valuesOf(record);
 
-      const meta = metaOf(record.entity);
+        if (Option.isNone(values) || !EntityRecord.$is("Present")(record)) continue;
 
-      if (Option.isNone(meta) || !listen.entities.some((e) => e.id === record.entity)) continue;
+        const meta = metaOf(record.entity);
 
-      const covered = Option.match(listen.covers, {
-        onNone: () => true,
-        onSome: (where) =>
-          evalWhere(
-            where,
-            (f) =>
-              Option.map(
-                Option.fromUndefinedOr(record.fields.get(f) ?? (Object.hasOwn(record.key, f) ? { value: record.key[f] } : undefined)),
-                (c) => c.value,
-              ),
-            input,
-          ) !== "No",
-      });
+        if (Option.isNone(meta) || !covers(listen, input, record.entity, values.value)) continue;
 
-      if (covered)
         putRecord(
           ek,
           meta.value,
@@ -1385,6 +1468,19 @@ export const makeEntityStore = (
             ]),
           }),
         );
+      }
+
+    for (const [key, entry] of tx.world().entries) {
+      const read = registry().reads.get(entry.contract);
+
+      if (read === undefined || Option.isNone(entry.data)) continue;
+
+      const records = Result.getOrElse(
+        Result.try(() => read.records.run({ output: entry.data.value.value, input: entry.key })),
+        () => [],
+      );
+
+      if (records.some((r) => covers(listen, input, read.entity.id, r))) invalidate(key);
     }
   };
 
@@ -1394,6 +1490,7 @@ export const makeEntityStore = (
    */
   const forgotten = (lane: Lane) => {
     giveUp(lane.head);
+    unsent(lane.head, false);
     wakeFront(leave(lane.head.id));
   };
 

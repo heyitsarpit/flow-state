@@ -539,7 +539,8 @@ const boundOf = (core: CoreEntry, draft: Draft, endings: Held) => {
     const card = contractCardOf(draft.contract);
     const internals = card.internals;
 
-    if (internals === undefined) return raise(flowError([invalid(["listen"], "WrongKind")]));
+    if (internals === undefined || internals.kind !== "stream")
+      return raise(flowError([invalid(["listen"], "WrongKind")]));
 
     return made(
       "bound",
@@ -556,12 +557,13 @@ const boundOf = (core: CoreEntry, draft: Draft, endings: Held) => {
         value: Option.none(),
         failure: {},
         delivers: "every" as const,
-        position: Option.none<string>(),
+        position: internals.position,
         fills: Option.none<string>(),
         pages: Option.none(),
         missed: {},
-        hasCatchUp: false,
-        hasReconnect: false,
+        hasCatchUp: Option.isSome(internals.catchUp),
+        hasReconnect:
+          Option.isSome(internals.reconnectSchedule) || Option.isSome(internals.reconnectWhile),
       },
       { ...internals, domain: Option.some(core) },
     );

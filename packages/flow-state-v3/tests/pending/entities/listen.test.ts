@@ -32,7 +32,7 @@ describe("listen frames (EntityStore R10, I13, ListenTable)", () => {
     ).toThrow(/ListenRequiresEvery/u);
   });
 
-  it("EntityStore R10, I13: a delta whose version is missing is dropped alone with VersionRequiredOnDelta and an InvalidUpdate that names no actor; the next frame applies", async () => {
+  it("EntityStore R10, I13: a delta whose version is missing is dropped alone with VersionRequiredOnDelta and an InvalidUpdate that names the store; the next frame applies", async () => {
     const { ledgerStory, teller, Teller, Account, fakeFeed } = await import("./ledger.ts");
 
     const run = await ledgerStory("ledger/delta-missing-version")
@@ -54,8 +54,10 @@ describe("listen frames (EntityStore R10, I13, ListenTable)", () => {
       expect.objectContaining({ balance: 100 }),
     );
     expect(run.evidence.filter((e) => e._tag === "VersionRequiredOnDelta")).toHaveLength(1);
+    const { Option } = await import("effect");
+
     expect(run.evidence.filter((e) => e._tag === "InvalidUpdate")).toEqual([
-      expect.not.objectContaining({ actor: expect.anything() }),
+      expect.objectContaining({ store: Option.some("Ledger:feed") }),
     ]);
     expect(run.checkpoints.applied.entity(Account, { id: "a" })).toEqual(
       expect.objectContaining({ balance: 120, version: 3 }),
@@ -138,6 +140,7 @@ describe("listen frames (EntityStore R10, I13, ListenTable)", () => {
       .send(teller("t1"), Teller.E.LookTag({ id: "t" }))
       .world(LedgerServer.relabel.drop())
       .send(teller("t1"), Teller.E.Relabel({ tag: "t", label: "gold" }))
+      .send(teller("t1"), Teller.E.CancelRelabel({ tag: "t" }))
       .checkpoint("released")
       .world(fakeFeed.emit({ branch: "north" }, { kind: "tag", seq: 4, id: "t", label: "bronze" }))
       .checkpoint("later-frame")
@@ -167,14 +170,17 @@ describe("listen frames (EntityStore R10, I13, ListenTable)", () => {
   });
 
   it("ListenTable (gap): an Unproven gap marks covered non-key fields unconfirmed until a read asked after it lands; frames during the gap do not clear it", async () => {
-    const { ledgerStory, teller, Teller, Account, fakeFeed } = await import("./ledger.ts");
+    const { ledgerStory, teller, Teller, Account, fakeFeed, LedgerServer } =
+      await import("./ledger.ts");
 
     const run = await ledgerStory("ledger/unproven-gap")
       .ensure(teller("t1"))
       .send(teller("t1"), Teller.E.Watch({ branch: "north", min: 0 }))
       .world(fakeFeed.live({ branch: "north" }, { proof: "ok" }))
       .world(fakeFeed.down({ branch: "north" }, "drop"))
-      .world(fakeFeed.live({ branch: "north" }, { head: 7 }))
+      .advance("1 second")
+      .world(LedgerServer.branch.hold())
+      .world(fakeFeed.live({ branch: "north" }, { restartAt: 7 }))
       .world(
         fakeFeed.emit(
           { branch: "north" },
@@ -241,6 +247,6 @@ describe("listen frames (EntityStore R10, I13, ListenTable)", () => {
       expect.objectContaining({ balance: 130 }),
     );
     expect(run.evidence.some((e) => e._tag === "InvalidUpdate")).toBe(true);
-    expect(run.evidence.some((e) => e._tag === "Defect")).toBe(true);
+    expect(run.evidence.some((e) => e._tag === "Issue" && e.code === "Defect")).toBe(true);
   });
 });
