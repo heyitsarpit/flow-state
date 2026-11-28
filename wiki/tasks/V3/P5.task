@@ -1527,7 +1527,7 @@ tasks
 
     T173
         title       Runtime and boot guards
-        status      in_progress
+        status      review
         priority    high
         description
             Build the runtime and boot guards @proposal.plan-delivery-audit found unbuilt and unowned (rows 8, 10, 12).
@@ -1708,6 +1708,47 @@ tasks
             Correction to the fix-round verdict: the sidecar's citation finding is a nit, not rejected;
             `saved-base-and-gc.test.ts` cites @plan.Persistence in its header and titles, where the house rule cites
             rules by Spec id.
+        comment     2026-11-28T19:34:57Z
+            [decided: agent builder 2026-11-29] Shop's PAID ignores a second `PayRequested` (the real checkout shows no
+            pay button once paid); the B1 red now also asserts `PayNotSent` then `Confirmed`, which fails without the
+            block. Why: a refusal would add a user-facing denial no flow needs. Reverse: deny in PAID.
+        comment     2026-11-28T19:34:58Z
+            [decided: agent builder 2026-11-29] Session's `Workspace/Presence` is `persist: true`: the saved dot read an
+            unsaved provider, which Host R22 now refuses to save (the fixture was wrong, not the Spec); its Story keeps
+            its assertions. Why: the ruled whole-capture refusal. Reverse: Dot `persist: false`, losing its
+            reload check.
+        comment     2026-11-28T19:34:58Z
+            [decided: agent builder 2026-11-29] A blocked capture still writes removals (Host I40's "but its removal"):
+            a disposed cart's key goes while another cart blocks. Why: else a disposed actor's old record restores at
+            the next boot. Reverse: write nothing while blocked.
+        comment     2026-11-28T19:34:59Z
+            Builder → Close Reviewer (97bdca68c): the seven guards are built; 15 reds green, 11 must-nots hold, plus one
+            new red-first test (removals during the block).
+
+            - Gates at 97bdca68c: `nub run check` 0/0; type tests pass; `nub run docs:build` passes, no generated
+              change; full `nub run test` alone: 54 failures, all in the baseline's 8 files (catalog, cli
+              explain/graph/outputs/silenced/walk, construction-value, silent-drops) plus `kanban/menu-toast` (1, passes
+              5 of 5 alone; a timing test under load). `nub run faults` not run.
+            - Red→green, `tests/runtime-guards/`: non-durable-provider 6→0 (8 tests), boot-reports 2→0, turn-storm 2→0,
+              asks-forever 1→0, ended-with-work 1→0, restore-missing-input 3→0. Pending files and fixtures promoted
+              (`fixtures/*/stories/guards.ts`); catalog cells marked built.
+            - Code: capture refusal `code:packages/flow-state-v3/src/core/non-durable.ts`, `persist.ts#capture`; boot
+              reports `admit.ts#heldReport`, `#nameCode`, `admit-position.ts#instancesOf`; `ledger.ts#counted`;
+              `actor-writes.ts#warnWork`; `warnings.ts#asksForever`. Tags `TurnStorm`, `EndedWithWork` in every evidence
+              map and the trace schema.
+            - Test-side fixes: the picture red filtered `putImage`, but evidence names `parts.picture.putImage`; a
+              restarted copy runs its entry upload again, so its notice ends `stored`, not `unsure`. `AsksForever` is a
+              silenceable warning (`testing.test-d.ts` pin updated).
+            - Nits done: `StorageFailure` and an empty store asserted at `blocked`; Host T14 text;
+              `saved-base-and-gc.test.ts` cites Operations R12, I24 and Records R16, R18.
+            - Rulings: the three decision comments just before this one.
+            - Sidecars (3 Haiku, 34 findings): 7 accepted (removal during block, lacking-input before memory decode,
+              storm cost, warned early exit, walk allocation, a misplaced comment, heads on live), 27 rejected
+              (Spec-conformant: grace-ended record still blocks until dispose, storms across incarnations, not saved,
+              cancel breaks a run; private comments match house style; S3/S4 maps are the inventory's).
+            - Reviewer focus: `persist.ts#capture` blocked branch and `#removes`; a nested copy under a restarted one is
+              reported `FieldDropped` (dropped with its host), not `RestoreMissingInput`; a `Kept(Newer)` position with
+              lanes still reports `UnboundLane`.
 
     T174
         title       Check and diagnostic code triage
