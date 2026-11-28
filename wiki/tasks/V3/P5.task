@@ -608,6 +608,25 @@ tasks
             Types: tests/types/inspection.test-d.ts, two-sided. Correction to the Types item: the snippet's .map returns
             Array<string> (lib's map), and machines is ReadonlyArray; the cut's new members, the Trace header and the
             callback's drain are checked by Schema decode and pinned at build (Q9).
+        comment     2026-11-28T21:38:44Z
+            Hand-over, requirements to builder (HEAD 1c17b7f39). Counts: 81 checks in tests/pending/inspection, 79 red
+            for the expected reason (stubs refuse with InvariantViolation 'not built', or the cut lacks a member), 2
+            must-holds; guard tests/package/inspect-route.test.ts passes. Gates: nub run check 0/0; default suite 51
+            failures, all in @task.V3.T154's 8 files (baseline). Start: code:packages/flow-state-v3/src/host/inspect.ts
+            (door overloads inspect and attachInspector, trace tools, render) and src/host/inspect-model.ts (Model
+            layout is a guide; revise with a log line). Promote each file from tests/pending/inspection to
+            tests/inspection when green; fixtures/*/pending/inspection.ts move beside their app's stories. Seams: sink
+            delivery moves to a later task (today synchronous at step end; 44 call sites read Evidence from the
+            callback, which becomes redacted InspectorRecord); fold Paused/Resumed into Schedule (Q10); keyed digests
+            replace trace-sanitize's and print.ts's <redacted> on every print path. Traps: tests read the cut's new
+            members by Schema decode, so pin each member in tests/types/inspection.test-d.ts as it lands (Q9); the test
+            API has no it.each, toMatch or JSON.stringify. Sidecars (3 Haiku): spec-checker 15 findings, 11 accepted
+            (late attach per the Plan, SinkFailed takes no sequence, completed needs an end, nine flags, sensitive
+            constants, EvidenceUnavailable to explain), 4 rejected or noted (codec rows live in @spec.Codec; kind list
+            deferred by Plan Q1; D4 not T49's). Leak adversary 16 paths: 1-7 covered by reds now (text and raw prints
+            added), 8-12 written into R10 for the build, 15 ruled out (Q11). Fixture parity: chat sink left (needs live
+            adapters), CardEntry kept in its own app (no checkout Story churn). Open for the orchestrator: Q1 type
+            facts, Q4 Story key, Q6 Result.
     T29
         title       The rest of Story and Fake, and `story describe`
         status      draft
