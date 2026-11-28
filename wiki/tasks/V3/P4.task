@@ -3308,6 +3308,11 @@ tasks
               wrong ending.
             - Claims named by @proposal.plan-delivery-audit (owned items): `graph --format json`. It holds, or is moved
               out with a recorded reason.
+            - [decided: user 2026-11-29] Every `flow graph` and `flow explain` text output uses @task.V3.T170's tsc +
+              oxc layout (the shared `src/host/text-layout.ts` and `src/host/cli/text.ts`, the 92-column wrap, rail
+              framing, `section · counts` headers, one footer divider, `NO_COLOR`), matched against
+              wiki/plans/flow/references/cli-formats/; JSON and Mermaid stay as specified. Why: one CLI look. Reverse:
+              T154's own text format.
         comment     2026-11-25T01:39:29Z
             [decided: user 2026-11-25] "accepted": @proposal.check-rules-audit Q1-Q7 as recommended: build
             UnhandledEvent for endings and schedule sends (the reaction row renamed ReactionUnhandled), StateUnreachable
