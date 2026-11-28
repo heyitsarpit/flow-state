@@ -5,7 +5,7 @@ import { RuntimeDefaults, TIMER_LIMIT_MS } from "../core/defaults.ts";
 import { makeScheduleSteps } from "./owners/schedule-steps.ts";
 import { Operation, operationOf } from "../core/compiled.ts";
 import { defect } from "../core/defect.ts";
-import type { Values } from "../core/compiled.ts";
+import type { Compiled, Values } from "../core/compiled.ts";
 import { type CleanupOf, Evidence } from "../core/evidence.ts";
 import { admit, endedBy, isDisposed, isStopped, Verdict } from "../core/life.ts";
 import { type Env, Input, type Machines, owesServe, step, stopped } from "../core/step.ts";
@@ -48,7 +48,10 @@ export const provided = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
  */
 export const makeDriver = (options: {
   readonly machines: Machines;
-  readonly lazy: ReadonlySet<string>;
+  readonly lazy: {
+    readonly isLazy: (id: string) => boolean;
+    readonly bound: (id: string) => Option.Option<Compiled>;
+  };
   readonly platform: Platform;
   readonly work: Owner;
   readonly persistence: boolean;
@@ -509,10 +512,14 @@ export const makeDriver = (options: {
       tag: string,
       payload: Values,
     ) => {
-      const event = machines.get(actor.machine)?.events.get(tag);
+      // A lazy machine bound by a holding call whose step is still queued decodes as adopted; one
+      // not bound is judged by the step, which drops the send unread.
+      const compiled = Option.orElse(Option.fromUndefinedOr(machines.get(actor.machine)), () =>
+        options.lazy.bound(actor.machine),
+      );
 
-      // A send to a lazy machine not adopted is judged by the step, which drops it unread.
-      const unadopted = !machines.has(actor.machine) && options.lazy.has(actor.machine);
+      const event = Option.getOrUndefined(compiled)?.events.get(tag);
+      const unadopted = Option.isNone(compiled) && options.lazy.isLazy(actor.machine);
 
       const known =
         event !== undefined && event.public

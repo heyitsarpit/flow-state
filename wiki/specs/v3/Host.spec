@@ -264,15 +264,24 @@ requirements
                 dormant groups keep their bytes, no actor exists, and a later holding call tries again. A check that
                 passes binds S20 at once and offers one driver step, `Adopt`, which cannot fail: it adds the
                 closure's compiled machines to the World, calls `admit(Source.Adopt)` and `install` on the closure's
-                dormant groups (Records), which add to the World and wake each owed identity, and then runs the
-                call's own word, whose ensure finds a woken identity live and only attaches. One step, one
-                publication, so no reader sees part of a closure. Holding an `Adopted` entry's own object again is
+                dormant groups (Records), which add to the World and wake each owed identity, all in one step, so
+                no reader sees part of a closure; the call's own word runs next, and its ensure finds a woken
+                identity live and only attaches. Holding an `Adopted` entry's own object again is
                 no step. Disposing or forgetting every actor of an entry leaves it `Adopted`; forgetting the scope
                 removes dormant keys with the rest.
                 An eager entry's wiring that names a lazy machine holds it at construction: `app` checks that
-                closure and refuses on failure, and the `Boot` step binds it before admission, so its groups are
-                admitted as loaded in the boot's one replace, providers beginning before consumers; `ready` never
-                fails on it.
+                closure and refuses on failure, and the Runtime binds it at construction, before the `Boot` step
+                admits, so its groups are admitted as loaded in the boot, providers beginning before consumers;
+                `ready` never fails on it.
+                **Held closures bind at construction** [decided: agent builder 2026-11-28]: the eager-held closure
+                is bound when the Runtime is constructed, so the core's catalog holds it from the start. Why: the
+                same order (bound before admission) with no catalog change inside `Boot`. Reverse: bind in `Boot`.
+                **Adopted reads the core's catalog** [decided: agent builder 2026-11-28]: the call binds the
+                machine in the host's catalog (the object an id is bound to); inspection shows `Adopted` once the
+                queued `Adopt` step added the machine to the core's catalog, so I39 holds for every read. The
+                call's own word is the next driver input, offered right behind `Adopt`, so nothing else runs
+                between them. Why: a step skipped by a dying Runtime leaves no `Adopted` entry the core lacks.
+                Reverse: the word inside the `Adopt` step.
                 Reads never adopt: `getSnapshot`, `inspect(runtime)`, a Story checkpoint, a capture. A send never
                 adopts and never creates: a send to an entry not `Adopted` drops with `SendTargetAbsent { NotAdopted
                 }`, whether or not a dormant record exists; a send to an `Adopted` entry follows the send table
@@ -1327,14 +1336,14 @@ algorithm
         and a holding call are R20's. Every row not listed leaves the state as it is.
         construction
             -: `Inactive`; an id equal to another entry's refuses `app` (`DuplicateMachineId`), with no load
-            -, held by an eager entry's wiring: `app` checks its closure; a failure refuses `app`
+            -, held by an eager entry's wiring: `app` checks its closure; a failure refuses `app`; the Runtime
+                binds it: `Adopted(o)` with its closure
         Boot step
-            Inactive, held by an eager entry's wiring: `Adopted(o)` with its closure, bound before admission, its
-                groups admitted as loaded in the one replace
+            Inactive, held by an eager entry's wiring: none: bound at construction, its groups admitted as loaded
             Inactive, not held: `Inactive`; its groups `Dormant`, structure read, bytes kept
         holding call holding o
             Inactive, closure checks: `Adopted(o)` with its closure, bound in the call; `Adopt` offered: catalog,
-                `admit(Source.Adopt)`, `install`, owed identities woken, then the call's word; one publication
+                `admit(Source.Adopt)`, `install`, owed identities woken, in one step; the call's word next
             Inactive, a check fails: `Inactive`, closure too; the call throws (`EntryMismatch` or the construction
                 code); no key, actor or publication changes
             Adopted(o): no change; the word runs as for an eager machine

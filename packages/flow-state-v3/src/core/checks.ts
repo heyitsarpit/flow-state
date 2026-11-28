@@ -121,23 +121,21 @@ export const CheckReason = Schema.Literals(Struct.keys(CHECKS));
  */
 export type CheckReason = typeof CheckReason.Type;
 
-/**
- * Warning reasons that a project config may silence via `silence`.
- */
-export type SilenceableWarningReason = Exclude<
-  WarningReason,
-  "RuleSubjectUnreachable" | "RulesBypassed" | "LazyHeldEagerly" | "LoaderNotImport"
->;
-
-const UNSILENCED: ReadonlySet<CheckReason> = new Set([
+// The warnings a project config may not silence.
+const UNSILENCED = [
   "RuleSubjectUnreachable",
   "RulesBypassed",
   "LazyHeldEagerly",
   "LoaderNotImport",
-]);
+] as const satisfies ReadonlyArray<WarningReason>;
+
+/**
+ * Warning reasons that a project config may silence via `silence`.
+ */
+export type SilenceableWarningReason = Exclude<WarningReason, (typeof UNSILENCED)[number]>;
 
 const isSilenceableReason = (reason: CheckReason): reason is SilenceableWarningReason =>
-  CHECKS[reason].severity === "warning" && !UNSILENCED.has(reason);
+  CHECKS[reason].severity === "warning" && !UNSILENCED.some((r) => r === reason);
 
 /**
  * Schema matching every warning reason silenceable in `flow.config.ts`.

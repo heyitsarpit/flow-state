@@ -1,8 +1,8 @@
-import { defineConfig } from "../../../../../src/host/testing/index.ts";
-import { app } from "../../../../../src/index.ts";
-import { loose } from "../../../../../src/test/loose.ts";
-import { BoardMachine } from "../../../../../fixtures/kanban/machines/board.ts";
-import { OrgMachine } from "../../../../../fixtures/session/machines/org.ts";
+import { defineConfig } from "../../../../src/host/testing/index.ts";
+import { app } from "../../../../src/index.ts";
+import { loose } from "../../../../src/test/loose.ts";
+import { BoardMachine } from "../../../../fixtures/kanban/machines/board.ts";
+import { OrgMachine } from "../../../../fixtures/session/machines/org.ts";
 
 // The card panel's entry imports the board module by mistake: its loader resolves to the board.
 const mismatched = app(
@@ -13,7 +13,7 @@ const mismatched = app(
       details: {
         id: "Kanban/CardDetail",
         load: () =>
-          import("../../../../../fixtures/kanban/machines/board.ts").then((m) => m.BoardMachine),
+          import("../../../../fixtures/kanban/machines/board.ts").then((m) => m.BoardMachine),
       },
     },
   }),
@@ -28,7 +28,7 @@ const misbilled = app(
       billing: {
         id: "Workspace/Billing",
         load: () =>
-          import("../../../../../fixtures/session/machines/org.ts").then((m) => m.OrgMachine),
+          import("../../../../fixtures/session/machines/org.ts").then((m) => m.OrgMachine),
       },
     },
   }),

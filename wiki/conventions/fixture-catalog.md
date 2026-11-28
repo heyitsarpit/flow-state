@@ -120,8 +120,8 @@ it. Steps 9 (browser), 10 (CLI) and 17 (Story words) add no feature, so no cell 
 | multi-tab ownership (Web Lock, second tab)                                   | 14  | .   | .   | .   | .   | .   | 14  | .   | .   | .   | .   | .   | .   | .   | .   | 14  |
 | storage failures: corrupt, quota, slow read, non-durable                     | U   | .   | .   | .   | .   | .   | 1   | .   | .   | .   | .   | .   | .   | .   | .   | U   |
 | Runtime per scope, `dispose`                                                 | U   | .   | .   | U   | U   | .   | 1   | .   | .   | .   | .   | .   | .   | .   | 4   | 4   |
-| lazy entries `{ id, load }`, adoption, dormant records                       | .   | .   | .   | .   | .   | .   | 15  | .   | .   | .   | 15  | .   | .   | 15  | .   | .   |
-| `EntryMismatch`, a failed load, a send to an unadopted entry                 | .   | .   | .   | .   | .   | .   | 15  | .   | .   | .   | 15  | .   | .   | 15  | .   | .   |
+| lazy entries `{ id, load }`, adoption, dormant records                       | .   | .   | .   | .   | .   | .   | U   | .   | .   | .   | U   | .   | .   | U   | .   | .   |
+| `EntryMismatch`, a failed load, a send to an unadopted entry                 | .   | .   | .   | .   | .   | .   | U   | .   | .   | .   | U   | .   | .   | U   | .   | .   |
 | server rendering, hydration                                                  | 18  | .   | .   | .   | .   | .   | 18  | .   | .   | .   | .   | 18  | .   | 18  | .   | .   |
 | `DehydrateCommitInFlight`, `DehydrateUnsettled`, `Hydration*`                | 18  | .   | .   | .   | .   | .   | 18  | .   | .   | .   | .   | 18  | .   | 18  | .   | .   |
 | `inspect`, `trace.export`/`trace.import`, sinks, redaction                   | 16  | .   | .   | .   | 16  | 16  | .   | .   | .   | .   | .   | .   | 16  | .   | 16  | .   |
@@ -961,17 +961,21 @@ A workspace shell. Today's four machines stay; billing and reads are added. Sour
   - **step 18:** server rendering, hydration (the shell); `DehydrateCommitInFlight`, `DehydrateUnsettled`, `Hydration*`
     (a shell rendered for one user hydrated under another).
 - **Scenarios:**
-  - **Lazy billing (@task.V3.T48; red at requirements, `tests/pending/lazy/billing.test.ts`, `check.test.ts`):**
-    `Workspace/Billing` (new, lazy, persisted, ⇠ `org`), T `updatePlan` over `BillingApi` (production
-    `adapters/billing.ts`, fake `server/billing.ts`); the lazy app is `fixtures/session/pending/billing.ts`.
-    - [ ] A held plan change kept byte for byte while billing is unopened, a send dropped `NotAdopted`, then adopted
-      with its unknown told once (Records T10). red: `session/billing-dormant`.
-    - [ ] The org renamed while billing is unopened: heard once at adoption. red:
+  - **Lazy billing (@task.V3.T48; `tests/lazy/billing.test.ts`, `check.test.ts`):** `Workspace/Billing` (new, lazy,
+    persisted, ⇠ `org`), T `updatePlan` over `BillingApi` (production `adapters/billing.ts`, fake
+    `server/billing.ts`); the lazy app is `fixtures/session/stories/billing.ts`.
+    - [x] A held plan change kept byte for byte while billing is unopened, a send dropped `NotAdopted`, then adopted
+      with its unknown told once (Records T10). built: `session/billing-dormant`.
+    - [x] Another org restored and not started keeps its saved name when billing is adopted. built:
+      `session/billing-beside-restored`.
+    - [x] The org renamed while billing is unopened: heard once at adoption. built:
       `session/billing-renamed-while-dormant`.
-    - [ ] Closed pages leave billing adopted; a send restores it. red: `session/billing-closed-stays-adopted`.
-    - [ ] A booting tab's send then open of billing: delivered. red: `session/billing-booting-tab`.
-    - [ ] An unreadable dormant record opens fresh at adoption. red: `session/billing-unreadable`.
-    - [ ] Billing's failed load and `EntryMismatch`: `flow check` projects `load-fails`, `wrong-machine`.
+    - [x] Disposed actors leave billing adopted; a send then drops `NoRecord`, never `NotAdopted`. built:
+      `session/billing-closed-stays-adopted`.
+    - [x] A booting tab's send then open of billing: delivered. built: `session/billing-booting-tab`.
+    - [x] An unreadable dormant record opens fresh at adoption. built: `session/billing-unreadable`.
+    - [x] Billing's failed load and `EntryMismatch`: built: `flow check` projects `lazy-load-fails`,
+      `lazy-wrong-machine`.
   - **Shell reads (slice T21):** `Workspace/Shell`, R `profile`, `teams`, T `renameTeam` (`optimistic`,
     `writes`); tests in `tests/session/shell-reads.test.ts`; registered with samples `session-shell`.
     - [x] `session/shell-reads` (refetch), `session/invalid-write`, `session/sign-out-clears`,
@@ -1063,7 +1067,7 @@ A workspace shell. Today's four machines stay; billing and reads are added. Sour
       `tests/restore/memory-store.test.ts` (green at requirements).
   - [x] **Variety:** singleton providers here, a keyed provider in `pay` (`Cart`, named by its owner). built:
     `session/usual`, `shop/browse`.
-  - [ ] **Variety:** eager and lazy entries. left: @task.V3.T48, needs lazy entries.
+  - [x] **Variety:** eager and lazy entries. built: `session/billing-dormant` (`org` eager, `billing` lazy).
   - **Findings:**
     - [x] A signed-out boot restores nothing signed-in. Copies [App.test.tsx:725][kp-app] "identity-scoped: a signed-out
       settle hydrates NO authed snapshot (anon owns none)". built: `session/new-account-runtime` ("next").
@@ -1264,11 +1268,11 @@ here) for the booking; no source for the quote.
   - **step 15:** lazy entries `{ id, load }`, adoption, dormant records (`Explainer`); `EntryMismatch`, a failed load, a
     send to an unadopted entry (`Explainer`'s failed load).
 - **Scenarios:**
-  - **Lazy explainer (@task.V3.T48; red at requirements, `tests/pending/lazy/features.test.ts`):** `Explainer`
-    (new, lazy, persisted, named by topic); the lazy app is `fixtures/wizard/pending/explainer.ts`.
-    - [ ] A page turn before opening drops `NotAdopted`; reopened after a reload on the page left. red:
+  - **Lazy explainer (@task.V3.T48; `tests/lazy/features.test.ts`):** `Explainer` (new, lazy, persisted, named by
+    topic); the lazy app is `fixtures/wizard/stories/explainer.ts`.
+    - [x] A page turn before opening drops `NotAdopted`; reopened after a reload on the page left. built:
       `wizard/explainer-opened`.
-    - [ ] The explainer's failed load: `flow check` project `load-fails` (a Story never loads).
+    - [x] The explainer's failed load: built: `flow check` project `lazy-load-fails` (a Story never loads).
   - **Fragment emits after a reorder (@task.V3.T128; red at requirements, `tests/pending/wizard/priced.test.ts`):**
     `Quote` gains `PreviewCover`, which reprices every `Addon` copy; each emits `Repriced`. One declaration each:
     the product cannot flash the repriced rows without it. No source.
@@ -1638,9 +1642,9 @@ kamp.us's optimistic lists, ui-sdk's menu, combobox and toast tests.
     - [ ] S7: a duplicate card key. A lazy `CardDetail` that brings a context cycle, corrected as session's S7: a
       cycle needs two definitions that read each other, which module order cannot build, lazy or not; adoption's
       check runs the ensure's own `ContextCycle` (Host R20).
-    - [ ] Lazy detail (@task.V3.T48; red at requirements, `tests/pending/lazy/features.test.ts`): a menu asked
-      before any panel opened drops `NotAdopted`; opened, the panel lists the roadmap's columns. red:
-      `kanban/lazy-detail-opened`. Adopted with the wrong id: `flow check` project `wrong-machine`.
+    - [x] Lazy detail (@task.V3.T48; `tests/lazy/features.test.ts`): a menu asked before any panel opened drops
+      `NotAdopted`; opened, the panel lists the roadmap's two columns. built: `kanban/lazy-detail-opened`. Adopted
+      with the wrong id: `flow check` project `lazy-wrong-machine`.
     - [ ] Nested menus close together. Copies [details.test.ts:90][ui-details] "closing a menu with a key closes its
       open submenu with the same source".
     - [ ] Stacked dialogs. Copies [alert-dialog.test.ts:17][ui-alert] "a question asked while another is open waits for

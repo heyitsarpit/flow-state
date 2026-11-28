@@ -232,8 +232,11 @@ model
             ensure, send, inspection. Not saved: re-derived each boot.
         S3  `World.records`: decoded positions not yet started. Owner fate. Writers boot, adopt; consumed by ensure.
             Readers ensure, `dehydrate`. Not saved.
-        S4  `World.dormant`: per identity the structured group, texts kept. Owner fate. Writers boot, hydrate;
-            consumed by adopt. Readers adopt, forget, the entity store (claims only). Not saved.
+        S4  `World.dormant`: per record key of a lazy machine not adopted, its stored text; adoption runs
+            `structure` and `admit` on its closure's texts. **Texts, not groups** [decided: agent builder
+            2026-11-28] Why: no reader needs the structure before adoption, and one text per key is the fact.
+            Reverse: keep the structured group. Owner fate. Writers boot, hydrate; consumed by adopt. Readers adopt, 
+                forget, the entity store (claims only). Not saved.
         S5  carried parts: per identity, verbatim JSON by place. Owner fate. Writers boot, adopt. Readers the work
             encoder, cancel, forget. Re-emitted in place.
         S6  marks: keys to write. Owner `persist.ts`. Writers setters, the turn's `apply`, `install`. Reader capture.

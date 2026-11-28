@@ -6,10 +6,10 @@ import {
   billingDormant,
   billingRenamedWhileDormant,
   billingUnreadable,
-} from "../../../fixtures/session/pending/billing.ts";
-import { acmeBilling } from "../../../fixtures/session/machines/billing.ts";
-import { globex } from "../../../fixtures/session/app.ts";
-import type { StoryRun } from "../../../src/host/testing/index.ts";
+} from "../../fixtures/session/stories/billing.ts";
+import { acmeBilling } from "../../fixtures/session/machines/billing.ts";
+import { globex } from "../../fixtures/session/app.ts";
+import type { StoryRun } from "../../src/host/testing/index.ts";
 import { entriesOf, storedOf } from "./entries.ts";
 
 // The session workspace's billing, a lazy entry (the catalog's step 15; Host R20, R21; Records R6,

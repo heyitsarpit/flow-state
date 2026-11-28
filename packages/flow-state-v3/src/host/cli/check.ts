@@ -10,7 +10,7 @@ import { diagnosticOf, type Diagnostic, type Finding, invalid } from "../../erro
 import { escaped, renderFinding, renderWords } from "../../render.ts";
 import type { App } from "../runtime.ts";
 import { isMade } from "../../made.ts";
-import { closureFindings, closureOf } from "../entries.ts";
+import { heldOf } from "../entries.ts";
 import { constructionFindings, eagerMachines, type LazyEntry, lazyEntriesOf } from "../setup.ts";
 import type { Silence } from "../testing/config.ts";
 import { writeJsonOut } from "./envelope.ts";
@@ -178,30 +178,23 @@ const loadedOf = (app: App) =>
     { concurrency: "unbounded" },
   );
 
-// The findings only a lazy entry has: its load, its collisions with the machines it would run
-// beside, eager wiring that holds it, and a loader that is no literal import().
-const lazyFindings = (app: App, loaded: ReadonlyArray<Loaded>) => {
-  const eager = eagerMachines(app);
-  const running = new Map(eager.map((m) => [m.definition.id, m]));
-
-  const machines = new Map(
+// The lazy machines that loaded, by id.
+const loadedMachines = (loaded: ReadonlyArray<Loaded>) =>
+  new Map(
     loaded.flatMap(({ entry, machine }) =>
       Result.isSuccess(machine) ? [[entry.id, machine.success] as const] : [],
     ),
   );
 
-  const { closure } = closureOf(app, { machines: eager, refs: [] }, Option.none);
-  const holder = new Map(eager.map((m) => [m.definition.id, m]));
+// The findings only a lazy entry has: its load, its collisions with the machines it would run
+// beside, eager wiring that holds it, and a loader that is no literal import().
+const lazyFindings = (app: App, loaded: ReadonlyArray<Loaded>) => {
+  const { held, findings } = heldOf(app, loadedMachines(loaded));
 
   return [
     ...loaded.flatMap(({ machine }) => (Result.isFailure(machine) ? [machine.failure] : [])),
-    ...(machines.size === 0 ? [] : closureFindings(app, running, machines)),
-    ...[...closure.keys()].map((id) =>
-      invalid([id], "LazyHeldEagerly", {
-        name: id,
-        other: [...holder.keys()].join(", ") || "wiring",
-      }),
-    ),
+    ...findings,
+    ...[...held.keys()].map((id) => invalid([id], "LazyHeldEagerly", { name: id })),
     ...loaded
       .filter(({ entry }) => !LITERAL_IMPORT.test(entry.load.toString()))
       .map(({ entry }) => invalid([entry.id], "LoaderNotImport", { name: entry.id })),
@@ -215,10 +208,7 @@ const appFindings = (
   loaded: ReadonlyArray<Loaded>,
   ruledById: ReadonlyMap<string, string>,
 ) => {
-  const machines = [
-    ...eagerMachines(app),
-    ...loaded.flatMap(({ machine }) => (Result.isSuccess(machine) ? [machine.success] : [])),
-  ];
+  const machines = [...eagerMachines(app), ...loadedMachines(loaded).values()];
 
   return once([
     ...machines.flatMap((machine) =>

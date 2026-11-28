@@ -10,6 +10,7 @@ import {
   constructionFindings,
   contextOf,
   eagerMachines,
+  entryIdOf,
   isLazy,
   lazyEntriesOf,
   machineOf,
@@ -53,10 +54,7 @@ export const closureOf = (
   const lazy = new Map(lazyEntriesOf(app).map(({ key, entry }) => [entry.id, { key, entry }]));
 
   const defaults = new Map(
-    Object.values(app.machines).map((entry) => [
-      isLazy(entry) ? entry.id : compiledOf(machineOf(entry)).id,
-      contextOf(entry),
-    ]),
+    Object.values(app.machines).map((entry) => [entryIdOf(entry), contextOf(entry)]),
   );
 
   const closure = new Map<string, Machine>();
@@ -70,7 +68,7 @@ export const closureOf = (
     if (seen.has(machine)) return;
 
     seen.add(machine);
-    const id = compiledOf(machine).id;
+    const id = machine.definition.id;
     const row = lazy.get(id);
 
     if (row !== undefined) {
@@ -120,10 +118,7 @@ export const closureFindings = (
   if (built.length > 0) return built;
 
   const keyOf = new Map(
-    Object.entries(app.machines).map(([key, entry]) => [
-      isLazy(entry) ? entry.id : compiledOf(machineOf(entry)).id,
-      key,
-    ]),
+    Object.entries(app.machines).map(([key, entry]) => [entryIdOf(entry), key]),
   );
 
   const entries = [...running, ...closure].map(
@@ -134,9 +129,29 @@ export const closureFindings = (
 };
 
 /**
+ * The lazy machines an app's eager wiring holds, and every finding of checking them beside the
+ * eager machines, as an adoption checks its closure. `loaded` adds lazy machines to check beside
+ * them, as `flow check` loads every entry.
+ */
+export const heldOf = (app: App, loaded: ReadonlyMap<string, Machine> = new Map()) => {
+  const eager = eagerMachines(app);
+  const running = new Map(eager.map((m) => [m.definition.id, m]));
+  const { closure, mismatches } = closureOf(app, { machines: eager, refs: [] }, Option.none);
+  const checked = new Map([...closure, ...loaded]);
+
+  return {
+    held: closure,
+    findings: [
+      ...mismatches,
+      ...(checked.size === 0 ? [] : closureFindings(app, running, checked)),
+    ],
+  };
+};
+
+/**
  * What a Runtime runs at construction: the findings that refuse its boot, its built eager
- * machines by id, each entry's default wiring (a lazy entry's too), how the core runs a machine
- * (compiled, with its entry's default wiring), and the ids of the lazy entries.
+ * machines by id, each entry's default wiring (a lazy entry's too), and how the core runs a
+ * machine: compiled, with its entry's default wiring.
  */
 export const catalogOf = (app: App) => {
   const eager = eagerMachines(app);
@@ -144,9 +159,9 @@ export const catalogOf = (app: App) => {
 
   const defaults = new Map(
     Object.values(app.machines).flatMap((e) =>
-      isLazy(e)
-        ? [[e.id, contextOf(e)] as const]
-        : Option.toArray(compiledOption(machineOf(e))).map((c) => [c.id, contextOf(e)] as const),
+      isLazy(e) || Option.isSome(compiledOption(machineOf(e)))
+        ? [[entryIdOf(e), contextOf(e)] as const]
+        : [],
     ),
   );
 
@@ -167,44 +182,44 @@ export const catalogOf = (app: App) => {
     machines: new Map(built.map((m) => [compiledOf(m).id, m])),
     defaults,
     compile,
-    lazy: new Set(lazyEntriesOf(app).map(({ entry }) => entry.id)),
   };
 };
 
 /**
- * A Runtime's lazy entries (Host S20): each `Inactive` or `Adopted(machine)`. The table is the only
- * writer of the host's catalog of adopted machines, and the `Adopt` step it offers the only writer
- * of the core's.
+ * A Runtime's lazy entries: each `Inactive`, or `Adopted` with the one machine object bound to its
+ * id. The table binds an entry in `running`, the host's catalog, and the `Adopt` step it offers
+ * adds the machine to the core's; inspection reads the core's, so an entry reads `Adopted` from
+ * the step that installed it.
  *
  * **Details**
  *
  * `hold` checks a holding call's closure in the calling stack, before anything changes: a refused
  * check throws and binds nothing, and one that passes binds every entry of the closure at once,
- * adds each machine to `running`, then offers the one `Adopt` step. `own` is the call's own
- * admission over the machines it would run.
+ * then offers the one `Adopt` step. `own` is the call's own admission over the machines it would
+ * run. A call the Runtime's life refuses holds nothing.
  */
 export const makeEntryTable = (options: {
   readonly app: App;
   readonly running: Map<string, Machine>;
+  readonly catalog: () => ReadonlyMap<string, Compiled>;
   readonly services: () => Context.Context<never>;
   readonly runs: () => boolean;
   readonly offer: (machines: ReadonlyArray<Compiled>) => void;
   readonly compile: (machine: Machine) => Compiled;
 }) => {
   const { app, running } = options;
-  const lazy = lazyEntriesOf(app);
-  const adopted = new Map<string, Machine>();
-  const adoptedOf = (id: string) => Option.fromUndefinedOr(adopted.get(id));
+  const ids = lazyEntriesOf(app).map(({ entry }) => entry.id);
+  const lazy = new Set(ids);
+
+  const boundOf = (id: string) =>
+    lazy.has(id) ? Option.fromUndefinedOr(running.get(id)) : Option.none<Machine>();
 
   const bind = (closure: ReadonlyMap<string, Machine>) => {
-    for (const [id, machine] of closure) {
-      adopted.set(id, machine);
-      running.set(id, machine);
-    }
+    for (const [id, machine] of closure) running.set(id, machine);
   };
 
   const checked = (held: Held, own: (machines: ReadonlyMap<string, Machine>) => void) => {
-    const { closure, mismatches } = closureOf(app, held, adoptedOf);
+    const { closure, mismatches } = closureOf(app, held, boundOf);
     const [mismatched, ...more] = mismatches;
 
     if (mismatched !== undefined) return raise(flowError([mismatched, ...more]));
@@ -226,20 +241,20 @@ export const makeEntryTable = (options: {
     /**
      * Whether `id` is a lazy entry's machine id.
      */
-    isLazy: (id: string) => lazy.some(({ entry }) => entry.id === id),
+    isLazy: (id: string) => lazy.has(id),
     /**
-     * The ids of the lazy entries not adopted, whose records wait dormant.
+     * The compiled machine bound to a lazy entry's id, its `Adopt` step run or still queued.
      */
-    inactive: () => new Set(lazy.flatMap(({ entry }) => (adopted.has(entry.id) ? [] : [entry.id]))),
+    bound: (id: string) => Option.map(boundOf(id), compiledOf),
+    /**
+     * The ids of the lazy entries no machine is bound to, whose records wait dormant.
+     */
+    inactive: () => new Set(ids.filter((id) => Option.isNone(boundOf(id)))),
     /**
      * Binds the closure eager wiring holds, before the boot admits any record: its machines run
      * as loaded ones.
      */
-    bindHeld: (held: Held) => {
-      const { closure, mismatches } = closureOf(app, held, adoptedOf);
-      refuse([...mismatches, ...closureFindings(app, running, closure)]);
-      bind(closure);
-    },
+    bindHeld: () => bind(heldOf(app).held),
     hold: (held: Held, own: (machines: ReadonlyMap<string, Machine>) => void) => {
       if (!options.runs()) return;
 
@@ -253,11 +268,7 @@ export const makeEntryTable = (options: {
     /**
      * Each lazy entry's state, in entry order.
      */
-    view: () =>
-      lazy.map(({ entry }) => ({
-        id: entry.id,
-        state: stateOf(adopted.has(entry.id)),
-      })),
+    view: () => ids.map((id) => ({ id, state: stateOf(options.catalog().has(id)) })),
   };
 };
 

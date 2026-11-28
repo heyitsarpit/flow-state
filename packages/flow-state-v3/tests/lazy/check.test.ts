@@ -1,12 +1,13 @@
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
-import { cli } from "../../cli/run.ts";
+import { cli } from "../cli/run.ts";
 
 // `flow check` over apps with lazy entries (Host R21, T13; LazyFeatures O5; CommandLine O5): every
 // lazy entry is loaded and checked with the app, so unopened code hides no finding. Each test
 // asserts the facts a line must carry, never the layout.
 
-const project = (name: string) => fileURLToPath(new URL(`./projects/${name}`, import.meta.url));
+const project = (name: string) =>
+  fileURLToPath(new URL(`../cli/projects/lazy-${name}`, import.meta.url));
 
 const check = (name: string) => cli(["check", "--all", "--project-root", project(name)]);
 

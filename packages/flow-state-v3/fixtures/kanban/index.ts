@@ -1,4 +1,5 @@
 import { cardMenuSamples } from "./stories/menu.ts";
+import { lazyDetailOpened } from "./stories/lazy-detail.ts";
 import { toldStories } from "./stories/told.ts";
 import { Option } from "effect";
 import { benchTurn, manifest } from "../manifest.ts";
@@ -22,6 +23,7 @@ export const kanban = manifest({
   app: kanbanUi,
   stories: {
     ...boardStories,
+    lazyDetailOpened,
     ...commentStories,
     ...toldStories,
     ...toasterStoriesFirst,

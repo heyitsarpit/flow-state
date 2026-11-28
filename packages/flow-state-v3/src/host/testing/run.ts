@@ -2324,10 +2324,11 @@ export const startRun = <Names extends string>(
         own(actor);
 
         pageWord(tab, actorKey(actor), () => {
+          holdNamed(tab, [actor], Option.none());
+
           if (how === "forget")
             tab.built.driver.offer(Input.Forget({ actor }), `forget ${actor.name}`);
           else {
-            holdNamed(tab, [actor], Option.none());
             tab.built.admission.dispose(actor);
             tab.built.driver.input(Input.DisposeActor({ actor }));
           }

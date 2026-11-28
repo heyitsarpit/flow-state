@@ -187,14 +187,14 @@ export const step = (machines: Machines, world0: World, input: Input, env: Env) 
 
   Input.$match(input, {
     Start: () => setLife(Life.Booting()),
-    Boot: ({ stored, dormant }) => {
+    Boot: ({ stored, inactive }) => {
       setLife(Life.Open());
       // A store that failed to load is never written, nor is one another open holds: the Runtime
       // runs without persistence and says why once.
       Stored.$match(stored, {
         Loaded: ({ records }) => {
           store.installSaved(records);
-          restoredHeld(incarnations.boot(records, dormant));
+          restoredHeld(incarnations.boot(records, inactive));
         },
         Refused: () => {
           tx.noPersistence();

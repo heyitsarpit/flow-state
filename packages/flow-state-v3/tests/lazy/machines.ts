@@ -1,5 +1,5 @@
 import { Context, Effect, Schema } from "effect";
-import { definition, Flow, machine, transaction } from "../../../src/index.ts";
+import { definition, Flow, machine, transaction } from "../../src/index.ts";
 
 /**
  * A plan page: the tier a workspace is on, which other features read.
@@ -194,7 +194,7 @@ export const SavedBannerMachine = machine(SavedBanner, ({ S }) => ({ default: S.
 export class Poster extends Context.Service<
   Poster,
   { readonly post: (input: { readonly amount: number }) => Effect.Effect<void> }
->()("flow-state-v3/tests/pending/lazy/Poster") {}
+>()("flow-state-v3/tests/lazy/Poster") {}
 
 /**
  * A ledger page kept across reloads, a lazy feature: its post is a write whose lost answer is

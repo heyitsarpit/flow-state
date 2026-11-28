@@ -1,6 +1,6 @@
-import { defineConfig } from "../../../../../src/host/testing/index.ts";
-import { app } from "../../../../../src/index.ts";
-import { PlanMachine } from "../../machines.ts";
+import { defineConfig } from "../../../../src/host/testing/index.ts";
+import { app } from "../../../../src/index.ts";
+import { PlanMachine } from "../../../lazy/machines.ts";
 
 // The plan's loader hands back a machine already imported: no split, and no literal import().
 const opaque = app({

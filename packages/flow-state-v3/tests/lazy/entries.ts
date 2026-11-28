@@ -1,4 +1,4 @@
-import type { RuntimeCut } from "../../../src/host/inspect.ts";
+import type { RuntimeCut } from "../../src/host/inspect.ts";
 
 /**
  * Each lazy entry's state in a runtime cut, by id (Host R21's `lazyEntries`).

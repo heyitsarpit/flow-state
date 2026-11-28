@@ -1,8 +1,8 @@
-import { defineConfig } from "../../../../../src/host/testing/index.ts";
-import { app } from "../../../../../src/index.ts";
-import { loose } from "../../../../../src/test/loose.ts";
-import { BookingMachine } from "../../../../../fixtures/wizard/machines/booking.ts";
-import { OrgMachine } from "../../../../../fixtures/session/machines/org.ts";
+import { defineConfig } from "../../../../src/host/testing/index.ts";
+import { app } from "../../../../src/index.ts";
+import { loose } from "../../../../src/test/loose.ts";
+import { BookingMachine } from "../../../../fixtures/wizard/machines/booking.ts";
+import { OrgMachine } from "../../../../fixtures/session/machines/org.ts";
 
 // The explainer's chunk is missing from the deploy: its import rejects.
 const explained = app(
@@ -13,7 +13,7 @@ const explained = app(
       explainer: {
         id: "Wizard/Explainer",
         load: () =>
-          import("../../../../../fixtures/wizard/machines/explainer.ts").then(() =>
+          import("../../../../fixtures/wizard/machines/explainer.ts").then(() =>
             Promise.reject(new Error("chunk explainer.ts failed to load")),
           ),
       },
@@ -30,7 +30,7 @@ const billed = app(
       billing: {
         id: "Workspace/Billing",
         load: () =>
-          import("../../../../../fixtures/session/machines/billing.ts").then(() =>
+          import("../../../../fixtures/session/machines/billing.ts").then(() =>
             Promise.reject(new Error("chunk billing.ts failed to load")),
           ),
       },

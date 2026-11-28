@@ -127,6 +127,10 @@ const stateOf = (handle: {
 
 const flowError = (code: string) => (e: Error) => e instanceof FlowError && e.code === code;
 
+// The boot of an empty store with no lazy entries.
+const bootEmpty = () =>
+  Input.Boot({ stored: Stored.Loaded({ records: new Map() }), inactive: new Set() });
+
 describe("Runtime", () => {
   it("a throwing inspector detaches itself, and later inputs still run (Inspection O3)", () => {
     const runtime = ready();
@@ -878,7 +882,7 @@ describe("driver run() catch-all releases running and stops the Runtime", () => 
 
     const driver = makeDriver({
       machines,
-      lazy: new Set(),
+      lazy: { isLazy: () => false, bound: () => Option.none() },
       platform,
       work,
       persistence: false,
@@ -897,7 +901,7 @@ describe("driver run() catch-all releases running and stops the Runtime", () => 
     });
 
     driver.input(Input.Start());
-    driver.input(Input.Boot({ stored: Stored.Loaded({ records: new Map() }), dormant: new Set() }));
+    driver.input(bootEmpty());
     armed = true;
 
     assert.throws(
@@ -971,7 +975,7 @@ describe("driver run() catch-all releases running and stops the Runtime", () => 
 
     const driver = makeDriver({
       machines,
-      lazy: new Set(),
+      lazy: { isLazy: () => false, bound: () => Option.none() },
       platform,
       work,
       persistence: false,
@@ -988,7 +992,7 @@ describe("driver run() catch-all releases running and stops the Runtime", () => 
     });
 
     driver.input(Input.Start());
-    driver.input(Input.Boot({ stored: Stored.Loaded({ records: new Map() }), dormant: new Set() }));
+    driver.input(bootEmpty());
 
     assert.throws(
       () =>

@@ -1038,3 +1038,7 @@ note 2026-11-28T13:49:01Z
     @spec.Records precedence: Source.Adopt gets its own row; the Dormant column installs (adds, wakes an owed identity
     once) instead of impossible, matching install. @spec.Host R20: the closure check names operation (contract) ids
     (@task.V3.T48 fix round).
+
+note 2026-11-28T14:36:32Z
+    @spec.Host R20 and table: eager-held lazy closures bind at construction; inspection shows Adopted from the Adopt
+    step (core catalog), the word follows it. @spec.Records S4: World.dormant keeps texts by key (@task.V3.T48 build).

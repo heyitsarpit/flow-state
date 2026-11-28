@@ -1,5 +1,13 @@
 import { actorRef } from "../../src/index.ts";
 import { tabStories } from "./stories/tabs.ts";
+import {
+  billingBesideRestored,
+  billingBootingTab,
+  billingClosedStaysAdopted,
+  billingDormant,
+  billingRenamedWhileDormant,
+  billingUnreadable,
+} from "./stories/billing.ts";
 import { OrgMachine } from "./machines/org.ts";
 import { Option } from "effect";
 import { benchPoint, benchSeries, benchStress, benchTurn, manifest } from "../manifest.ts";
@@ -100,6 +108,12 @@ export const session = manifest({
     renameShownAtOnce,
     invalidWrite,
     signOutClears,
+    billingDormant,
+    billingBesideRestored,
+    billingRenamedWhileDormant,
+    billingClosedStaysAdopted,
+    billingBootingTab,
+    billingUnreadable,
   },
   samples: [samples, grownSamples, inboxSamples, nestsSamples, shellSamples],
   stressSamples: [stressSamples, nestsStressSamples, shellSamples],

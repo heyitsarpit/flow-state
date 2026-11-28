@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
-import { explainerOpened } from "../../../fixtures/wizard/pending/explainer.ts";
-import { coverExplainer } from "../../../fixtures/wizard/machines/explainer.ts";
-import { lazyDetailOpened, secondCard } from "../../../fixtures/kanban/pending/lazy-detail.ts";
-import type { StoryRun } from "../../../src/host/testing/index.ts";
+import { explainerOpened } from "../../fixtures/wizard/stories/explainer.ts";
+import { coverExplainer } from "../../fixtures/wizard/machines/explainer.ts";
+import { lazyDetailOpened, secondCard } from "../../fixtures/kanban/stories/lazy-detail.ts";
+import type { StoryRun } from "../../src/host/testing/index.ts";
 import { entriesOf } from "./entries.ts";
 
 // The wizard's explainer and the tracker's card panel as lazy entries (the catalog's step 15;

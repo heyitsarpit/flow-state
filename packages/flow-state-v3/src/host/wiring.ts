@@ -182,8 +182,23 @@ export const makeAdmission = (
 
   const ownsMachine = (machine: Machine) => machines.get(compiledOf(machine).id) === machine;
 
+  // A holding call of a ref adopts the lazy machines it reaches, checked with `own`, then names
+  // its identity. A ref of a machine the app declares nowhere is refused before anything is held;
+  // a lazy machine a refused life left unadopted is named by its ref, and the life refuses the
+  // call's word.
+  const heldRef = (ref: ActorRef, own: (running: ReadonlyMap<string, Machine>) => void) => {
+    const machine = refInternalsOf(ref).machine;
+    const lazy = entries.isLazy(compiledOf(machine).id);
+
+    if (!lazy) ownRef(ref);
+
+    entries.hold({ machines: [], refs: [ref] }, own);
+
+    return lazy && !ownsMachine(machine) ? actorIdOf(ref) : ownRef(ref);
+  };
+
   const identityOf = (target: Actor | ActorRef) => {
-    if (!isHandle(target)) return ownRef(target);
+    if (!isHandle(target)) return heldRef(target, () => undefined);
 
     const link = linkOf(target);
 
@@ -230,13 +245,6 @@ export const makeAdmission = (
 
   const ensure = (actor: ActorId, overrides: Wiring) => ensureIn(wiringOf, actor, overrides);
 
-  // A holding call of a ref adopts the lazy machines it reaches, checked with its own ensure.
-  const holdRef = (ref: ActorRef) =>
-    entries.hold({ machines: [], refs: [ref] }, (running) => {
-      const candidate = makeWiring(running, defaults);
-      ensureIn(candidate.wiringOf, actorIdOf(ref), candidate.overridesOf(ref));
-    });
-
   // A Story's holding word: the lazy machines its refs named, checked with the ensure it makes.
   const holdNamed = (held: ReadonlyArray<Machine>, ensured: Option.Option<EnsureArgs>) =>
     entries.hold({ machines: held, refs: [] }, (running) =>
@@ -244,10 +252,6 @@ export const makeAdmission = (
         ensureIn(makeWiring(running, defaults).wiringOf, actor, overrides),
       ),
     );
-
-  // A holding call of a machine adopts its entry and the lazy machines its wiring reaches.
-  const holdMachine = (machine: Machine) =>
-    entries.hold({ machines: [machine], refs: [] }, () => undefined);
 
   const dispose = (actor: ActorId) => {
     const dependents = dependentsOf(driver.world(), actor);
@@ -263,14 +267,10 @@ export const makeAdmission = (
   };
 
   const ensureRef = (ref: ActorRef, use: Option.Option<Use>) => {
-    holdRef(ref);
-
-    // A lazy machine a refused life left unadopted is named by its ref: the life refuses it below.
-    const actor =
-      entries.isLazy(compiledOf(refInternalsOf(ref).machine).id) &&
-      !ownsMachine(refInternalsOf(ref).machine)
-        ? actorIdOf(ref)
-        : ownRef(ref);
+    const actor = heldRef(ref, (running) => {
+      const candidate = makeWiring(running, defaults);
+      ensureIn(candidate.wiringOf, actorIdOf(ref), candidate.overridesOf(ref));
+    });
 
     const what = `ensureActor ${actor.name}`;
 
@@ -296,8 +296,6 @@ export const makeAdmission = (
     ensure,
     dispose,
     ensureRef,
-    holdRef,
-    holdMachine,
     holdNamed,
   };
 };

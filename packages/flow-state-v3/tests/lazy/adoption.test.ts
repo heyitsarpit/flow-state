@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { Effect, Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { inspect, type RuntimeCut } from "../../../src/host/inspect.ts";
-import { CATALOG } from "../../../src/host/internals.ts";
-import { actorRef, app, FlowError, runtimeSetup } from "../../../src/index.ts";
-import { loose } from "../../../src/test/loose.ts";
+import { inspect, type RuntimeCut } from "../../src/host/inspect.ts";
+import { CATALOG } from "../../src/host/internals.ts";
+import { actorRef, app, FlowError, runtimeSetup } from "../../src/index.ts";
+import { loose } from "../../src/test/loose.ts";
 import {
   BannerMachine,
   EditorMachine,

@@ -83,7 +83,7 @@ export const contextOf = (entry: AppEntry): Readonly<Record<string, ActorRef>> =
  * The machine id of an app entry: a lazy entry's declared id, an eager entry's machine's.
  */
 export const entryIdOf = (entry: AppEntry) =>
-  isLazy(entry) ? entry.id : compiledOf(machineOf(entry)).id;
+  isLazy(entry) ? entry.id : machineOf(entry).definition.id;
 
 /**
  * The eager machines of an app, in entry order.

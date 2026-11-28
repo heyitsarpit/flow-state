@@ -367,9 +367,9 @@ const CHECK_MESSAGES = {
       `${name ?? "a bare value"} runs without rules while ${other ?? "another app"} runs its ruled build`,
       "Attach the ruled build where the value is constructed so every app runs with the same rules.",
     ),
-  LazyHeldEagerly: (_, { name, other }) =>
+  LazyHeldEagerly: (_, { name }) =>
     said(
-      `lazy ${name ?? "machine"} is held by eager ${other ?? "wiring"}, so its code loads at ready`,
+      `lazy ${name ?? "machine"} is held by eager wiring, so its code loads at ready`,
       "Wire the slot where the feature opens, or make the entry eager.",
     ),
   LoaderNotImport: (_, { name }) =>

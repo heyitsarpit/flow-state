@@ -51,7 +51,7 @@ export type Input = Data.TaggedEnum<{
   Start: {};
   // The store's record texts, decoded by the core once, or why the boot has none; and the machine
   // ids of the app's lazy entries no eager wiring holds, whose records wait dormant.
-  Boot: { stored: Stored; dormant: ReadonlySet<string> };
+  Boot: { stored: Stored; inactive: ReadonlySet<string> };
   BootFailed: {};
   // The boot's load is still unanswered at the storage silence default.
   LoadSilent: {};

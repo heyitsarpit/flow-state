@@ -1,5 +1,4 @@
 import { Option } from "effect";
-import { compiledOf } from "../../compiled-of.ts";
 import { closureOf } from "../entries.ts";
 import type { Machine } from "../../definition.ts";
 import { type App, eagerMachines } from "../setup.ts";
@@ -13,7 +12,7 @@ const lazyNamed = new WeakMap<App, Map<string, Machine>>();
  */
 export const nameLazy = (app: App, machine: Machine) => {
   const named = lazyNamed.get(app) ?? new Map<string, Machine>();
-  named.set(compiledOf(machine).id, machine);
+  named.set(machine.definition.id, machine);
   lazyNamed.set(app, named);
 };
 

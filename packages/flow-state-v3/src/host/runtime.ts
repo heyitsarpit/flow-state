@@ -29,13 +29,7 @@ import { makeBootQueue, type BootQueue } from "./boot-queue.ts";
 import { Host, type Platform, storedAtBoot } from "./host.ts";
 import { makeEmits } from "./emits.ts";
 import { makePublication } from "./publication.ts";
-import {
-  type Actor,
-  isHandle,
-  type LocalActor,
-  makeHandles,
-  type PropsPatchOf,
-} from "./actor-handle.ts";
+import { type Actor, type LocalActor, makeHandles, type PropsPatchOf } from "./actor-handle.ts";
 import { Store, StoreScope } from "./store.ts";
 
 export {
@@ -215,19 +209,20 @@ export const buildRuntime = <R = never, A extends App = App>(
 ) => {
   // Only built machines run; every finding of the app's construction fails the boot, at once.
   const { app: declared } = config;
-  const { refusals, built, machines, defaults, compile, lazy } = catalogOf(declared);
+  const { refusals, machines, defaults, compile } = catalogOf(declared);
 
   const entries = makeEntryTable({
     app: declared,
     running: machines,
     services: () => services,
+    catalog: () => driver.machines,
     runs: () => Verdict.$is("Run")(driver.verdict(Input.Adopt({ machines: [] }))),
     offer: (adopted) => driver.offer(Input.Adopt({ machines: adopted }), "adopt"),
     compile,
   });
 
   // Eager wiring that names a lazy machine holds it: bound before the boot admits any record.
-  if (refusals.length === 0) entries.bindHeld({ machines: built, refs: [] });
+  if (refusals.length === 0) entries.bindHeld();
 
   const sinks = new Set<(evidence: Evidence) => void>();
   const host = Context.get(platform, Host);
@@ -272,7 +267,7 @@ export const buildRuntime = <R = never, A extends App = App>(
 
   const driver = makeDriver({
     machines: compiledMachines,
-    lazy,
+    lazy: entries,
     platform,
     work,
     persistence,
@@ -304,7 +299,7 @@ export const buildRuntime = <R = never, A extends App = App>(
 
   // What the core's life says of a boot that read nothing: the verdict a failed boot reports.
   const unreadBoot = () =>
-    driver.verdict(Input.Boot({ stored: Stored.Refused(), dormant: new Set() }));
+    driver.verdict(Input.Boot({ stored: Stored.Refused(), inactive: new Set() }));
 
   const tryInput = (name: string, next: Input) =>
     Result.match(
@@ -395,7 +390,7 @@ export const buildRuntime = <R = never, A extends App = App>(
       },
     );
 
-    const opened = Input.Boot({ stored, dormant: entries.inactive() });
+    const opened = Input.Boot({ stored, inactive: entries.inactive() });
     const verdict = driver.verdict(opened);
     yield* tryInput("ready", opened);
 
@@ -450,7 +445,10 @@ export const buildRuntime = <R = never, A extends App = App>(
 
   const close = makeClose(driver, root, report, facts, context, traced);
 
-  const handles = makeHandles(driver, emits);
+  const handles = makeHandles(driver, emits, (machine) =>
+    entries.hold({ machines: [machine], refs: [] }, () => undefined),
+  );
+
   const resolved = makeAdmission(machines, defaults, driver, entries);
 
   const admission = {
@@ -458,11 +456,7 @@ export const buildRuntime = <R = never, A extends App = App>(
       machine: Machine<D>,
       options: { readonly input: Parts<D>["Input"]; readonly props: Values },
       use: Use,
-    ) => {
-      resolved.holdMachine(machine);
-
-      return handles.createLocal(machine, options, use);
-    },
+    ) => handles.createLocal(machine, options, use),
     ensure: resolved.ensure,
     ensureRef: resolved.ensureRef,
     ownRef: resolved.ownRef,
@@ -484,16 +478,11 @@ export const buildRuntime = <R = never, A extends App = App>(
       <D extends AnyDefinition>(
         machine: Machine<D>,
         options: { readonly input: Parts<D>["Input"]; readonly props?: PropsPatchOf<D> },
-      ) => {
-        resolved.holdMachine(machine);
-
-        return handles.createFromUnknown(machine, options, "host");
-      },
+      ) => handles.createFromUnknown(machine, options, "host"),
     ),
     disposeActor: entry(
       "disposeActor",
       <D extends AnyDefinition>(target: Actor<D> | ActorRef<D>) => {
-        if (!isHandle(target)) resolved.holdRef(target);
         const actor = resolved.identityOf(target);
         resolved.dispose(actor);
         driver.offer(Input.DisposeActor({ actor }), `disposeActor ${actor.name}`);

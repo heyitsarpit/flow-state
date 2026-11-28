@@ -1,4 +1,5 @@
 import { pricedStories } from "./stories/priced.ts";
+import { explainerOpened } from "./stories/explainer.ts";
 import { wizardFragments } from "./fragments.ts";
 import { Option } from "effect";
 import { benchTurn, manifest } from "../manifest.ts";
@@ -17,6 +18,7 @@ export const wizard = manifest({
   app: wizardFragments.app,
   stories: {
     ...pricedStories,
+    explainerOpened,
     ...stories,
     ...slotStories,
     manyBookings,

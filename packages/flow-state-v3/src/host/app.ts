@@ -1,5 +1,4 @@
 import { Array as Arr, Option, Predicate, Result, Schema } from "effect";
-import { compiledOf } from "../compiled-of.ts";
 import { intakeWithCause } from "../core/intake.ts";
 import { appFindings } from "../core/well-formed.ts";
 import { door } from "../entry.ts";
@@ -7,8 +6,8 @@ import { type Finding, refuse, refuseWithCause } from "../error.ts";
 import { isMade, made } from "../made.ts";
 import type { ActorRef, Machine } from "../definition.ts";
 import type { CheckedEntries } from "./context-refs.ts";
-import { closureFindings, closureOf } from "./entries.ts";
-import { type App, type AppEntry, eagerMachines, isLazy, machineOf } from "./setup.ts";
+import { heldOf } from "./entries.ts";
+import { type App, type AppEntry, isLazy, machineOf } from "./setup.ts";
 
 const MachineEntry = Schema.declare(
   // FLOW_STATE_ALLOW_UNKNOWN: a machine argument, recognised as made before it is trusted.
@@ -84,20 +83,6 @@ const checkedOf = (machines: Readonly<Record<string, AppEntry>>) =>
     Object.entries(machines).map(([key, item]) => [key, isLazy(item) ? item.id : machineOf(item)]),
   );
 
-// The findings of the lazy machines eager wiring holds, checked with the eager machines as an
-// adoption checks its closure.
-const heldFindings = (id: string, machines: Readonly<Record<string, AppEntry>>) => {
-  const declared = { id, machines };
-  const eager = eagerMachines(declared);
-  const { closure, mismatches } = closureOf(declared, { machines: eager, refs: [] }, Option.none);
-
-  if (closure.size === 0) return mismatches;
-
-  const running = new Map(eager.map((m) => [compiledOf(m).id, m]));
-
-  return [...mismatches, ...closureFindings(declared, running, closure)];
-};
-
 const AppConfigSchema = Schema.Struct({
   id: Schema.String,
   machines: Schema.Record(Schema.String, AppEntrySchema),
@@ -147,7 +132,7 @@ export const admitApp = (config: unknown) => {
   const decoded = parsed.success.value;
 
   refuse(appFindings({ id: decoded.id, machines: checkedOf(decoded.machines) }));
-  refuse(heldFindings(decoded.id, decoded.machines));
+  refuse(heldOf({ id: decoded.id, machines: decoded.machines }).findings);
 
   return made("app", APPS, { id: decoded.id, machines: decoded.machines }, {});
 };

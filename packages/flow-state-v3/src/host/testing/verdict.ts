@@ -214,7 +214,12 @@ const walkCompiled = (
 export const storyCompiled = entry("storyCompiled", (subject: Subject) => {
   const cached = compiledStoryMemo.get(subject.config.app);
 
-  if (cached !== undefined && cached.machines.size === storyMachinesOf(subject.config.app).length)
+  const running = storyMachinesOf(subject.config.app);
+
+  if (
+    cached !== undefined &&
+    running.every((m) => cached.machines.get(m.definition.id) === compiledOf(m))
+  )
     return cached;
 
   const machines = new Map<string, Compiled>();
@@ -224,7 +229,7 @@ export const storyCompiled = entry("storyCompiled", (subject: Subject) => {
   const terminalProofs: Array<TerminalProof> = [];
   const seenProofs = new Set<string>();
 
-  for (const entryMachine of storyMachinesOf(subject.config.app)) {
+  for (const entryMachine of running) {
     const compiled = compiledOf(entryMachine);
 
     machines.set(compiled.id, compiled);

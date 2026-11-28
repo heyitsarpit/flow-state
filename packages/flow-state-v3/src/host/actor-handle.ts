@@ -128,7 +128,7 @@ export const linkOf = (handle: Actor) =>
  * A Runtime's handle makers: each handle sends to, reads and listens to one identity of it; a
  * local actor's also sets its props.
  */
-export const makeHandles = (driver: Driver, emits: Emits) => {
+export const makeHandles = (driver: Driver, emits: Emits, hold: (machine: Machine) => void) => {
   let locals = 0;
 
   const register = <H extends Actor>(handle: H, actor: ActorId) => {
@@ -266,6 +266,7 @@ export const makeHandles = (driver: Driver, emits: Emits) => {
     );
 
     const actor = { machine: compiled.id, name: `${LOCAL_PREFIX}${locals + 1}` };
+    hold(machine);
     driver.offer(Input.Create({ actor, input: safeInput, props, use }), what);
     locals += 1;
 
