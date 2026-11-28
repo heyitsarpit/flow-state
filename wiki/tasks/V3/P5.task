@@ -839,6 +839,36 @@ tasks
             plain history read, the View gate and the viewing memory go. Why: @plan.EntityDomains (a pending create is a
             memory draft the view shows apart from the answer; no optimistic inserts). Reverse: B, a predicted create
             that enters matching lists (needs the user).
+        comment     2026-11-28T09:29:48Z
+            Builder → Close Reviewer, fix round 2 update at 488a01690: all four items are done; chat follows the
+            orchestrator's ruling A (comment above). Status stays `review`.
+
+            - Gates at 488a01690: check:fix + check 0/0; type tests clean; full `nub run test` alone: 54 failed = the 53
+              baseline (@task.V3.T154's files + construction-value) + walk "every fixture app checks" (load timeout;
+              passes alone); docs:build not needed (fixtures and core internals only); `wk check` valid.
+            - Chat (665f518e1): `Thread` and the `Hub` preview read only `ChatMessages.history`; `Thread.pending` is the
+              unanswered sends, shown apart; `send` and `deleteMessage` are domain writes on the messages server (`send`
+              answers its record, `deleteMessage` confirms a tombstone); the plain `history`, `View` and `viewing` are
+              gone. History is placed only while joined, and `Joined` moves only from JOINING: re-entering READY on
+              every page landing orphaned the send endings (Unhandled `Sent`).
+            - `Chat/ThreadWithStreams` merged into Thread: audit copy, streamed reply (`chunks` fill, `reply` text kept
+              after leave), poison guard. A domain listen hands its value, gaps and failures to the store, not the
+              machine, so the poison and catch-up Stories run on the audit copy, opened first.
+            - Runtime fix (665f518e1, `entry-view.ts#heldElsewhere`): a holder that both looks up and places one read
+              lost its hold when either let go (holders index drift). Before the fix, `chat/refresh-and-leave` and the
+              step-12 domain Stories failed on that defect.
+            - Stories re-derived from the Spec and the Plan (tests/chat/reads, endings, keys; step11 chat; generated
+              entries). Moved coverage: `writes` + InvalidUpdate in `session` (`tests/session/shell-reads.test.ts`),
+              `optimistic` in `shop` (`tests/shop/mini-cart.test.ts`); read-write type pins now on session
+              `teams`/`renameTeam`. `chat/sent-write-invalid` is removed. In the generated entries test, a trailing
+              request after `Posted` is allowed (Invalidate Running, Settled behind); the leave-starts-a-read case is no
+              longer reached, so the reached check judges the trailing request now.
+            - Repair-kind cells: `ledger/repair-stale-marks` (repair Lower marks holders stale, red with the mark
+              removed). Left: repair contest opened. No fake control can do it, because every list carrying a record
+              shows it first through a plain read. A repair answer at an equal version then differs only after a frame
+              contest, and `ContestTable` settles that contest rather than opening one.
+            - Reviewer focus: `heldElsewhere` order at each `hold` caller; `Thread` JOINING/READY placements; the
+              generated-test exception.
     T27
         title       Multi-tab
         status      draft
