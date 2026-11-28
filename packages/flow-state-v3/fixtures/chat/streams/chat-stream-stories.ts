@@ -6,11 +6,13 @@ import { Chat } from "../server/chat.ts";
 import { HistoryFake, MessagesFake, AssistantFake, UploadsFake } from "../server/layer.ts";
 import { ChatStreamError } from "./errors.ts";
 import { ChatMessagesStreamApi, PresenceStreamApi } from "./adapters.ts";
-import { HubWithStreams } from "./presence.ts";
+import { Account } from "../machines/account.ts";
+import { Hub } from "../machines/hub.ts";
 import { ReplyStreamApi } from "./reply-stream.ts";
 import {
   ThreadWithStreams,
   chatStreamsHub,
+  chatStreamsMe,
   chatStreamsSetup,
   dmPresenceMonitor,
   fakeChatMessages,
@@ -81,10 +83,12 @@ export const chatPresenceAndReplyStory = Story.app(chatStreamsSetup, {
   fixtures: chatStreamFixtures,
   runRules,
 })
+  .ensure(chatStreamsMe)
+  .send(chatStreamsMe, Account.E.SignIn({ who: "ada" }))
   .ensure(chatStreamsHub)
   .ensure(dmPresenceMonitor)
   .ensure(generalStreamThread)
-  .send(chatStreamsHub, HubWithStreams.E.Open({ thread: "general" }))
+  .send(chatStreamsHub, Hub.E.Open({ thread: "general" }))
   .world(fakeChatPresence.live({ thread: "general" }, { proof: "ok" }))
   .world(fakeChatPresence.emit({ thread: "general" }, { typing: ["ada"] }))
   .world(fakeChatPresence.live({ thread: "dm-1" }, { proof: "ok" }))
@@ -161,7 +165,7 @@ export const askReplyStreamEvent = ThreadWithStreams.E.AskReply({ runId: "r1", p
 /**
  * Sample event opening the hub on general thread.
  */
-export const openHubEvent = HubWithStreams.E.Open({ thread: "general" });
+export const openHubEvent = Hub.E.Open({ thread: "general" });
 
 /**
  * Generated sample seed for chat multiplexed `messages`, hub `presence`, `ask`, and AI `reply`.

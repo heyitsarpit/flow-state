@@ -5,7 +5,7 @@ import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../..
 import { Fake } from "../../../src/host/testing/index.ts";
 import { ChatLive } from "../adapters/chat.ts";
 import { UploadsLive } from "../adapters/uploads.ts";
-import { chatGrownApp, me } from "../app.ts";
+import { chatGrownApp, hub, me } from "../app.ts";
 import { history } from "../operations/reads.ts";
 import { ask, deleteMessage, send } from "../operations/writes.ts";
 import { Message } from "../services.ts";
@@ -17,7 +17,7 @@ import {
   ChatStreamsLive,
   StreamedChatMessage,
 } from "./adapters.ts";
-import { HubWithStreamsMachine, PresenceMonitorMachine } from "./presence.ts";
+import { PresenceMonitorMachine } from "./presence.ts";
 import { chatReplyStream, ReplyChunk, ReplyStreamHttpLive } from "./reply-stream.ts";
 
 export { ChatStreamError } from "./errors.ts";
@@ -32,13 +32,7 @@ export {
   StreamedChatMessage,
 } from "./adapters.ts";
 
-export {
-  ChatPresenceTrait,
-  HubWithStreams,
-  HubWithStreamsMachine,
-  PresenceMonitor,
-  PresenceMonitorMachine,
-} from "./presence.ts";
+export { ChatPresenceTrait, PresenceMonitor, PresenceMonitorMachine } from "./presence.ts";
 
 export {
   chatReplyStream,
@@ -290,7 +284,7 @@ export const chatStreamsMe = me;
 /**
  * Sidebar hub actor ref hosting `ChatPresenceTrait`.
  */
-export const chatStreamsHub = actorRef(HubWithStreamsMachine, "hub");
+export const chatStreamsHub = hub;
 
 /**
  * Direct-thread presence monitor actor ref.
@@ -309,7 +303,6 @@ export const chatStreamsApp = app({
   id: "chat",
   machines: {
     ...chatGrownApp.machines,
-    streamHub: { machine: HubWithStreamsMachine, context: { who: me } },
     streamThread: { machine: ThreadWithStreamsMachine, context: { author: me } },
     presenceMonitor: PresenceMonitorMachine,
   },

@@ -4,7 +4,7 @@ import { Account } from "../machines/account.ts";
 import { chatPresenceStream } from "./adapters.ts";
 
 /**
- * Presence trait placed inside `HubWithStreams` subscribing to live typing snapshots per active thread.
+ * Presence trait placed inside `Hub` while a thread is open, subscribing to live typing snapshots per active thread.
  */
 export const ChatPresenceTrait = trait(
   {
@@ -45,46 +45,6 @@ export const ChatPresenceTrait = trait(
     },
   }),
 );
-
-/**
- * Sidebar hub with placed `Presence` trait and active thread selection.
- */
-export const HubWithStreams = definition({
-  id: "Chat/HubWithStreams",
-  states: [
-    "IDLE",
-    {
-      OPEN: Flow.state(
-        {},
-        {
-          traits: { presence: ChatPresenceTrait },
-        },
-      ),
-    },
-  ],
-  events: { Open: { thread: Schema.String }, Close: {} },
-  memory: { thread: Flow.initial(Schema.String, "") },
-  context: { who: Flow.context(Account.M.who) },
-});
-
-/**
- * Hub machine placing `ChatPresenceTrait` once a thread is open (`IDLE` keeps `presence` unplaced).
- */
-export const HubWithStreamsMachine = machine(HubWithStreams, ({ S }) => ({
-  default: S.IDLE,
-  states: {
-    IDLE: {
-      on: { Open: { target: S.OPEN, updateMemory: ({ event }) => ({ thread: event.thread }) } },
-    },
-    OPEN: {
-      traits: { presence: { input: ({ memory }) => ({ thread: memory.thread }) } },
-      on: {
-        Open: { updateMemory: ({ event }) => ({ thread: event.thread }) },
-        Close: { target: S.IDLE, updateMemory: () => ({ thread: "" }) },
-      },
-    },
-  },
-}));
 
 /**
  * Standalone thread presence monitor exposing `LatestStreamRow` `drop.at` directly via `O.presence.get`.

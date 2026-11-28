@@ -1,16 +1,17 @@
 import { Schema } from "effect";
 import { definition, deny, Flow, machine } from "../../../src/index.ts";
 import { history } from "../operations/reads.ts";
+import { ChatPresenceTrait } from "../streams/presence.ts";
 import { Account } from "./account.ts";
 
 /**
- * The sidebar: the thread the user has open and its latest message as a preview, read from the
- * same history the thread itself shows.
+ * The sidebar: the thread the user has open, its latest message as a preview, read from the same
+ * history the thread itself shows, and who is typing in it while it is open.
  */
 export const Hub = definition({
   id: "Chat/Hub",
-  states: ["IDLE", "OPEN"],
-  events: { Open: { thread: Schema.String } },
+  states: ["IDLE", { OPEN: Flow.state({}, { traits: { presence: ChatPresenceTrait } }) }],
+  events: { Open: { thread: Schema.String }, Close: {} },
   internalEvents: { Previewed: { last: Schema.String }, PreviewFailed: {} },
   memory: {
     thread: Flow.initial(Schema.String, ""),
@@ -31,7 +32,7 @@ export const Hub = definition({
 
 /**
  * Opening a thread, once signed in, reads its history for the preview; a newer open replaces the
- * older one's read.
+ * older one's read. While a thread is open its presence is heard; closing it stops that.
  */
 export const HubMachine = machine(Hub, ({ S, O }) => ({
   default: S.IDLE,
@@ -45,5 +46,11 @@ export const HubMachine = machine(Hub, ({ S, O }) => ({
     Previewed: { updateMemory: ({ event }) => ({ preview: event.last }) },
     PreviewFailed: { updateMemory: () => ({ preview: "offline" }) },
   },
-  states: { IDLE: {}, OPEN: {} },
+  states: {
+    IDLE: {},
+    OPEN: {
+      traits: { presence: { input: ({ memory }) => ({ thread: memory.thread }) } },
+      on: { Close: { target: S.IDLE, updateMemory: () => ({ thread: "" }) } },
+    },
+  },
 }));
