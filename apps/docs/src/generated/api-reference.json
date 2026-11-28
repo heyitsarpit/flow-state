@@ -22,6 +22,101 @@
           "href": "/reference/api#core"
         },
         {
+          "name": "entity",
+          "description": "Declares an entity: a server record type with its fields, its primary key and, optionally, the field the server bumps on every change.",
+          "href": "/reference/api#core"
+        },
+        {
+          "name": "and",
+          "description": "All of the conditions hold.",
+          "href": "/reference/api#core"
+        },
+        {
+          "name": "between",
+          "description": "The operand lies between two bounds, both included.",
+          "href": "/reference/api#core"
+        },
+        {
+          "name": "contains",
+          "description": "The list operand contains the value.",
+          "href": "/reference/api#core"
+        },
+        {
+          "name": "eq",
+          "description": "The operands are equal.",
+          "href": "/reference/api#core"
+        },
+        {
+          "name": "gt",
+          "description": "The left operand is greater.",
+          "href": "/reference/api#core"
+        },
+        {
+          "name": "gte",
+          "description": "The left operand is greater or equal.",
+          "href": "/reference/api#core"
+        },
+        {
+          "name": "isNull",
+          "description": "The operand is null.",
+          "href": "/reference/api#core"
+        },
+        {
+          "name": "lt",
+          "description": "The left operand is less.",
+          "href": "/reference/api#core"
+        },
+        {
+          "name": "lte",
+          "description": "The left operand is less or equal.",
+          "href": "/reference/api#core"
+        },
+        {
+          "name": "not",
+          "description": "The condition does not hold.",
+          "href": "/reference/api#core"
+        },
+        {
+          "name": "oneOf",
+          "description": "The operand is one of a list.",
+          "href": "/reference/api#core"
+        },
+        {
+          "name": "or",
+          "description": "Any of the conditions holds.",
+          "href": "/reference/api#core"
+        },
+        {
+          "name": "overlaps",
+          "description": "The range operand overlaps two bounds.",
+          "href": "/reference/api#core"
+        },
+        {
+          "name": "serverMatches",
+          "description": "The server decides: the store never rules the record in or out on this term.",
+          "href": "/reference/api#core"
+        },
+        {
+          "name": "domain",
+          "description": "Declares a domain: what each of an app's operations means for its entities' records, so one store keeps them coherent across every machine.",
+          "href": "/reference/api#core"
+        },
+        {
+          "name": "listen",
+          "description": "Declares a domain listen on an `every` stream: how its items become record changes, and which list answers it covers.",
+          "href": "/reference/api#core"
+        },
+        {
+          "name": "read",
+          "description": "Declares a domain read on a resource: `.one(Entity)` for one record, `.list(Entity, records)` for a list, `.derivedFrom(Entity, fields)` for a value the server derives from records.",
+          "href": "/reference/api#core"
+        },
+        {
+          "name": "write",
+          "description": "Declares a domain write on a transaction: what its success answers with (`.one`, `.list`), what it predicts and what it confirms.",
+          "href": "/reference/api#core"
+        },
+        {
           "name": "Feed",
           "description": "Signal constructors, catch-up helpers, `Feed.callback`, and scoped `Feed.multiplex` adapters for Flow streams.",
           "href": "/reference/api#core"
