@@ -654,3 +654,7 @@ note 2026-11-28T05:02:03Z
 note 2026-11-28T05:24:15Z
     User raised the 5-hour start limit to 90% (2026-11-28, Epic instructions). Third @task.V3.T24 building lead started
     at once: public types, lint, Q7 yield, persisted hide/show, Flow.ignore replay, promotion and gates.
+
+note 2026-11-28T06:29:07Z
+    @task.V3.T24 builder 3 rotated (47e665317): types, Q7 yield, Flow.ignore runtime fix, persisted hide/show,
+    promotion; 117/118, lint 86. Builder 4 started; rulings: one machine per concept, dead pending exclusions deleted.
