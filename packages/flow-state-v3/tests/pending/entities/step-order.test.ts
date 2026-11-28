@@ -78,10 +78,10 @@ describe("the store first, the ending after (EntityStore EntityStepOrder)", () =
     expect(waiterAck?.keys.some((k) => k.startsWith("entity/"))).toBe(true);
   });
 
-  it("EntityStepOrder 6 (handler forgets its own actor): a success whose handler forgets the actor still lands the confirmed field and frees the queue for the other teller", async () => {
+  it("EntityStepOrder 6, 7 (forget right after a success lands; a machine cannot forget itself): the confirmed field lands and the queue frees for the other teller", async () => {
     const { ledgerStory, teller, Teller, Account, LedgerServer } = await import("./ledger.ts");
 
-    const run = await ledgerStory("ledger/handler-forgets")
+    const run = await ledgerStory("ledger/forget-after-success")
       .ensure(teller("t1"))
       .ensure(teller("t2"))
       .send(teller("t1"), Teller.E.Look({ id: "a" }))
@@ -99,49 +99,94 @@ describe("the store first, the ending after (EntityStore EntityStepOrder)", () =
     expect(run.checkpoints.forgotten.read(LedgerServer.adjust)).toHaveLength(2);
   });
 
-  it("EntityStepOrder 6, RecordQueueTable (Held, retry first in every target): retrying from the unknown's own handler re-sends at once with no prediction and no rebase; the forced repair settling meanwhile frees nothing", async () => {
+  it("EntityStepOrder 6, RecordQueueTable (Held, retry first in every target): the unknown's own handler retries in the step it ends; the re-send goes at once with no prediction and no rebase, and the forced repair landing meanwhile frees nothing", async () => {
     const { ledgerStory, teller, Teller, Account, LedgerServer } = await import("./ledger.ts");
 
     const run = await ledgerStory("ledger/retry-in-own-handler")
       .ensure(teller("t1"))
       .ensure(teller("t2"))
       .send(teller("t1"), Teller.E.Look({ id: "a" }))
+      .send(teller("t1"), Teller.E.RetryOnUnsure())
       .world(LedgerServer.account.hold())
-      .world(LedgerServer.adjust.lose())
+      .world(LedgerServer.adjust.drop(), LedgerServer.adjust.hold())
       .send(teller("t1"), Teller.E.Adjust({ account: "a", by: 5 }))
-      .world(LedgerServer.adjust.hold())
-      .send(teller("t1"), Teller.E.RetryAdjust({ account: "a" }))
+      .checkpoint("resent")
       .send(teller("t2"), Teller.E.Adjust({ account: "a", by: 7 }))
       .world(LedgerServer.account.release())
       .checkpoint("repair-landed")
       .run();
 
-    const cut = run.checkpoints["repair-landed"];
+    const sent = (cut: typeof run.end) =>
+      cut.read(LedgerServer.adjust).map((c) => [c.input.by, c.input.ifMatch]);
 
-    expect(cut.read(LedgerServer.adjust).map((c) => [c.input.by, c.input.ifMatch])).toEqual([
+    expect(sent(run.checkpoints.resent)).toEqual([
       [5, 1],
       [5, 1],
     ]);
-    expect(cut.entity(Account, { id: "a" })).toEqual(expect.objectContaining({ uncertain: true }));
+    expect(run.checkpoints.resent.entity(Account, { id: "a" })).toEqual(
+      expect.objectContaining({ balance: 100, uncertain: true, predicted: new Set() }),
+    );
+    expect(sent(run.checkpoints["repair-landed"])).toHaveLength(2);
   });
 
-  it("EntityStepOrder (each input its own step): two writes settling one after the other each promote their own waiters in mint order", async () => {
+  it("EntityStepOrder 6, RecordQueueTable (Held, a cancel's end), R2: the unknown's own handler gives the write up; the queue frees in that step and the waiter is sent, while the released claim's prediction stays until the forced repair lands", async () => {
+    const { ledgerStory, teller, Teller, Account, LedgerServer } = await import("./ledger.ts");
+
+    const run = await ledgerStory("ledger/give-up-in-own-handler")
+      .ensure(teller("t1"))
+      .ensure(teller("t2"))
+      .send(teller("t1"), Teller.E.Look({ id: "a" }))
+      .send(teller("t1"), Teller.E.GiveUpOnUnsure())
+      .world(LedgerServer.account.hold())
+      .world(LedgerServer.adjust.hold())
+      .send(teller("t1"), Teller.E.Adjust({ account: "a", by: 5 }))
+      .send(teller("t2"), Teller.E.Adjust({ account: "a", by: 7 }))
+      .world(LedgerServer.adjust.hold())
+      .world(LedgerServer.adjust.lose())
+      .checkpoint("given-up")
+      .world(LedgerServer.account.release())
+      .checkpoint("repair-landed")
+      .run();
+
+    expect(run.checkpoints["given-up"].read(LedgerServer.adjust).map((c) => c.input.by)).toEqual([
+      5, 7,
+    ]);
+    expect(run.checkpoints["given-up"].entity(Account, { id: "a" })).toEqual(
+      expect.objectContaining({ balance: 112, uncertain: true }),
+    );
+    expect(run.checkpoints["repair-landed"].entity(Account, { id: "a" })).toEqual(
+      expect.objectContaining({
+        balance: 107,
+        uncertain: false,
+        unconfirmed: new Set(["balance"]),
+      }),
+    );
+  });
+
+  it("EntityStepOrder (each input its own step): three tellers' relabels of one tag are sent in mint order, each promoted by the settle before it", async () => {
     const { ledgerStory, teller, Teller, LedgerServer } = await import("./ledger.ts");
 
-    const run = await ledgerStory("ledger/two-settle")
+    const run = await ledgerStory("ledger/three-settle")
       .ensure(teller("t1"))
       .ensure(teller("t2"))
       .ensure(teller("t3"))
-      .send(teller("t1"), Teller.E.Watch({ branch: "north", min: 0 }))
-      .world(LedgerServer.adjust.hold({ times: 2 }))
-      .send(teller("t1"), Teller.E.Adjust({ account: "a", by: 1 }))
-      .send(teller("t2"), Teller.E.Adjust({ account: "b", by: 2 }))
-      .send(teller("t3"), Teller.E.Transfer({ from: "a", to: "b", cents: 3 }))
-      .world(LedgerServer.adjust.release(), LedgerServer.adjust.release())
-      .checkpoint("all")
+      .send(teller("t1"), Teller.E.LookTag({ id: "t" }))
+      .world(LedgerServer.relabel.hold({ times: 3 }))
+      .send(teller("t1"), Teller.E.Relabel({ tag: "t", label: "silver" }))
+      .send(teller("t3"), Teller.E.Relabel({ tag: "t", label: "bronze" }))
+      .send(teller("t2"), Teller.E.Relabel({ tag: "t", label: "gold" }))
+      .checkpoint("one-out")
+      .world(LedgerServer.relabel.release())
+      .checkpoint("two-out")
+      .world(LedgerServer.relabel.release())
+      .checkpoint("three-out")
       .run();
 
-    expect(run.checkpoints.all.read(LedgerServer.transfer)).toHaveLength(1);
-    expect(run.checkpoints.all.read(LedgerServer)?.accounts["b"]?.balance).toBe(55);
+    const labels = (cut: typeof run.end) =>
+      cut.read(LedgerServer.relabel).map((c) => c.input.label);
+
+    expect(labels(run.checkpoints["one-out"])).toEqual(["silver"]);
+    expect(labels(run.checkpoints["two-out"])).toEqual(["silver", "bronze"]);
+    expect(labels(run.checkpoints["three-out"])).toEqual(["silver", "bronze", "gold"]);
   });
 });

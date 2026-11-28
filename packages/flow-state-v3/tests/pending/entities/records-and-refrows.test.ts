@@ -340,7 +340,7 @@ describe("the reference table over saved entity records and claims (EntityStore 
     const written = await ledgerStory("ledger/claim-write")
       .ensure(teller("t1"))
       .send(teller("t1"), Teller.E.Look({ id: "a" }))
-      .world(LedgerServer.adjust.lose())
+      .world(LedgerServer.adjust.drop())
       .send(teller("t1"), Teller.E.Adjust({ account: "a", by: 5 }))
       .checkpoint("held")
       .run();

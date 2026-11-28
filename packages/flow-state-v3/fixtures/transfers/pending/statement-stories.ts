@@ -50,7 +50,7 @@ export const unknownEndedByVersion = Story.app(bankStatementSetup, {
 })
   .world(Statements.schedule({ account: "acct-1", count: 3 }))
   .ensure(statement)
-  .world(Statements.edit.lose())
+  .world(Statements.edit.drop())
   .send(statement, Statement.E.Edit({ id: "acct-1-t1", cents: 5000 }))
   .checkpoint("unsure")
   .send(statement, Statement.E.LeaveEdit({ id: "acct-1-t1" }))
@@ -126,10 +126,8 @@ export const statementSamples = samplesOf({
   actors: { statement },
   servers: { Statements },
   failures: [
-    Statements.edit.lose(),
-    Statements.cancel.lose(),
+    Statements.editBy({ id: "acct-1-t1", cents: 3 }),
     Statements.failCancelOf({ id: "acct-1-t1" }),
-    Statements.transfer.refuse(),
   ],
   landedFailures: [],
   values: {

@@ -97,7 +97,7 @@ export const editProvedByVersion = Story.app(chatMessagesSetup, {
   .world(posted(1))
   .ensure(general)
   .world(fakePushed.live({ thread: "general" }, { proof: "ok" }))
-  .world(Messages.edit.lose())
+  .world(Messages.edit.drop())
   .send(general, MessageList.E.Edit({ messageId: "m1", text: "hello, edited" }))
   .send(general, MessageList.E.LeaveEdit({ messageId: "m1" }))
   .checkpoint("given-up")
@@ -174,7 +174,7 @@ export const chatMessagesSamples = samplesOf({
   },
   actors: { general, inbox: myInbox },
   servers: { Messages },
-  failures: [Messages.edit.lose(), Messages.message.refuse(), Messages.page.lose()],
+  failures: [Messages.editBy({ id: "m1", text: "changed elsewhere" })],
   landedFailures: [],
   values: {
     editFirst: MessageList.E.Edit({ messageId: "m1", text: "edited" }),

@@ -42,7 +42,14 @@ requirements
         must    Predicted field changes and deletes never persist in EntityStore records. Active claims live strictly
                 inside their owning Head.claims (keys, kind, touched fields, optional basedOn; never predicted values).
                 Deleting, cancelling, superseding, leaving, or forgetting a lane head removes all its claims in the
-                same Tx step so no gone head ever strands an unconfirmed field. Displaced attempts carry no claims.
+                same Tx step so no gone head ever strands an unconfirmed field, with one exception: a head released
+                (a cancel's end, an ignored or bare unknown) while its forced repair runs keeps its claims in memory
+                until that repair settles, then they go [decided: agent requirements 2026-11-28]. Why: case: a lost
+                `+5` on balance 100 (prediction 105) is released while the forced repair is out; clearing at once shows
+                100, a value the server may have passed, then 105 when the repair lands; keeping the claim shows 105
+                until the repair says which, as @plan.EntityDomains.O1 ("a release before the forced repair removes
+                nothing"). Neither loses an ending; this one shows no value the store knows may be stale. Reverse:
+                clear the claims at the release. Displaced attempts carry no claims.
 
     R3  Total reference table for entity records and claims
         source  @task.V3.T125 (H12), @plan.Persistence.O5.
@@ -501,7 +508,8 @@ operations
                   outside cascade rule I10); computes deltas and enqueues repairs iff !isRepair, else marks newly
                   affected answers stale only (zero cascade); proves Quiet marks past basedOn; resets forcedRepair ask
                   count; early-settles paged rebuild when nextCursor === null at k < P.
-                  Failure(.gone on .byKey): writes Tombstone at read position + returns failure unchanged.
+                  Failure(.gone on .byKey): writes Tombstone at read position + returns failure unchanged; for a
+                  forced repair it is a placing answer (`ForcedRepairTable`).
                   Failure(other): preserves previous stale answer; forcedRepair increments ask count -> RepairOverdue.
 
     applyListenBatch(listenerId, scopeKey, frames, now)
@@ -702,6 +710,12 @@ algorithm
             mark stays.
         Asking { n }       the Lookup places the record                  absent; base updated; held queues released
             per `RecordQueueTable`; ask count reset.
+        Asking { n }       the `.byKey` loader answers its `.gone` tag   absent, as a placing answer: the Tombstone it
+            writes (`applyReadResponse` Failure(.gone)) places the record; the hold is released, the mark stays; not a
+            failed ask [decided: agent requirements 2026-11-28]. Why: case: a delete's answer is lost and the forced
+            ask hears `NotFound`; read as a failure it asks again and again and ends RepairOverdue with the queue held
+            over a record the server says is gone; read as placing it, the tombstone settles it. Reverse: count
+            `.gone` as a failed ask.
         Asking { n }       the Lookup fails, n < forcedRepairMaxAsks     Asking { n + 1 }: asked again.
         Asking { n }       the Lookup fails, n = forcedRepairMaxAsks     Overdue; `RepairOverdue`; hold and mark stay.
         Asking { n }       the Lookup is interrupted (pagehide)          Asking { n }; asked again when its parked
@@ -726,7 +740,8 @@ algorithm
         Held                    release, ignore, a cancel's end, forget        Held { givenUpAt: now }: uncertain, and
             asks one read (a running forced repair serves).
         Held { givenUpAt: s }   a read or repair asked at or after s lands,    Quiet: unconfirmed on the fields its
-            or a later success (landing order) carrying every field            prediction touched.
+            the forced repair running at s lands, or a later success           prediction touched.
+            (landing order) carrying every field
         Held { givenUpAt: s }   a frame                                        unchanged.
         Quiet                   guarded proof (version strictly past basedOn,  removed.
             on its targets, or a later success of the contract with the same business keys).
@@ -780,6 +795,9 @@ algorithm
         unversioned, unechoed   equal to the write (`schemaEquivalence`)        applied; the echo clears the doubt.
         gap open (Unproven)     any                                            applied; covered fields stay unconfirmed
             until a read asked after the gap lands on that record; a second gap moves the bar to itself.
+        A `StoreListen` session keeps no bookmark, so it never hears Reset (a restored bookmark's reset); its gaps are
+        Unproven, Lost, End and Release [decided: agent requirements 2026-11-28]. Why: Reset comes only from a saved
+        bookmark (`admit-position.ts`). Reverse: none; a bookmark for listeners would bring it back.
         Gap: Unproven / Lost / Reset mark covered non-key fields unconfirmed and suspend Quiet hiding; End and Release
         mark nothing; each refetches covered answers with subscribers and marks the rest stale. A session failure
         (`Closed`, `Silent`, `Flapping`, `Defect`, `Interrupted`, a declared failure) is End; a listener's close is

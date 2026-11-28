@@ -3,6 +3,7 @@ import { Schema } from "effect";
 import { describe, expectTypeOf, it } from "vite-plus/test";
 import * as Root from "../../src/index.ts";
 import { definition, Flow, machine, resource, transaction } from "../../src/index.ts";
+import type * as Testing from "../../src/host/testing/index.ts";
 import type { Cut } from "../../src/host/testing/index.ts";
 
 // Public types of the entity store (EntityStore R12, I16, T11; @convention.public-types PT1-PT8).
@@ -270,5 +271,16 @@ describe("snapshot reads and the Story checkpoint (EntityStore R13, I16, I18, T1
     expectTypeOf(Root.RuntimeDefaults.repairSlots).toEqualTypeOf<4>();
     // @ts-expect-error EntityStore builds RuntimeDefaults.forcedRepairMaxAsks; delete this line when it types
     expectTypeOf(Root.RuntimeDefaults.forcedRepairMaxAsks).toEqualTypeOf<3>();
+  });
+});
+
+describe("domain property tests (EntityStore R13, T11; Plan EntityDomains O4)", () => {
+  it("domainPropertyOptions gives the options propertyTest takes, erasing no type", () => {
+    // @ts-expect-error EntityStore builds domainPropertyOptions; delete this line when it types
+    expectTypeOf<typeof Testing.domainPropertyOptions>().not.toBeAny();
+    expectTypeOf<
+      // @ts-expect-error EntityStore builds domainPropertyOptions; delete this line when it types
+      ReturnType<typeof Testing.domainPropertyOptions>
+    >().toExtend<Parameters<typeof Testing.propertyTest>[1]>();
   });
 });

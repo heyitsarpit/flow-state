@@ -69,7 +69,7 @@ export const cardMoveUnknown = Story.app(kanbanCardsSetup, {
   .world(Cards.seed({ board: "roadmap", column: "todo", count: 3 }))
   .ensure(todo)
   .ensure(roadmap)
-  .world(Cards.move.lose())
+  .world(Cards.move.drop())
   .send(roadmap, moveEvent("roadmap-todo-0", "doing", 0))
   .checkpoint("unsure")
   .send(roadmap, Board.E.RetryMove({ card: "roadmap-todo-0" }))
@@ -139,8 +139,9 @@ export const cardPagesRepaired = Story.app(kanbanCardsSetup, {
   .checkpoint("repaired");
 
 /**
- * Story: 1,024 cards in one column, with a burst of moves faster than the server answers them: each
- * move is held until all four are out.
+ * Story: 1,024 cards in one column, with a burst of moves faster than the server answers them: the
+ * first three are held on the wire; the card moved twice sends its second move only after its first
+ * answers, and that one is held too until the last release.
  */
 export const thousandCards = Story.app(kanbanCardsSetup, {
   id: "kanban/cards-one-column",
@@ -157,7 +158,9 @@ export const thousandCards = Story.app(kanbanCardsSetup, {
   .send(roadmap, moveEvent("roadmap-todo-0", "done", 0))
   .checkpoint("burst")
   .world(Cards.move.release(), Cards.move.release(), Cards.move.release())
-  .checkpoint("answered");
+  .checkpoint("answered")
+  .world(Cards.move.release())
+  .checkpoint("settled");
 
 const BOARDS = ["b1", "b2", "b3", "b4", "b5", "b6", "b7", "b8"] as const;
 
@@ -217,13 +220,7 @@ export const kanbanCardsSamples = samplesOf({
   },
   actors: { roadmap, todo },
   servers: { Cards },
-  failures: [
-    Cards.lock({ column: "done" }),
-    Cards.move.lose(),
-    Cards.remove.lose(),
-    Cards.get.refuse(),
-    fakeCardEvents.down({ board: "roadmap" }, "ws-drop"),
-  ],
+  failures: [Cards.lock({ column: "done" }), fakeCardEvents.down({ board: "roadmap" }, "ws-drop")],
   landedFailures: [],
   values: {
     moveIntoLocked,

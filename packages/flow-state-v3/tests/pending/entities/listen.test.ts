@@ -136,7 +136,7 @@ describe("listen frames (EntityStore R10, I13, ListenTable)", () => {
       .send(teller("t1"), Teller.E.Watch({ branch: "north", min: 0 }))
       .world(fakeFeed.live({ branch: "north" }, { proof: "ok" }))
       .send(teller("t1"), Teller.E.LookTag({ id: "t" }))
-      .world(LedgerServer.relabel.lose())
+      .world(LedgerServer.relabel.drop())
       .send(teller("t1"), Teller.E.Relabel({ tag: "t", label: "gold" }))
       .checkpoint("released")
       .world(fakeFeed.emit({ branch: "north" }, { kind: "tag", seq: 4, id: "t", label: "bronze" }))

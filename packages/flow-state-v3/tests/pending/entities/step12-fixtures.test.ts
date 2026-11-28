@@ -32,8 +32,9 @@ describe("kanban's cards domain (EntityStore R16, T12)", () => {
 
     const run = await cardMoveConflict.run();
 
-    expect(run.checkpoints.refused.entity(Card, { id: "roadmap-todo-0" })).not.toEqual(
-      expect.objectContaining({ column: "doing" }),
+    // A definite failure removes the prediction without repair: the card reads its old base.
+    expect(run.checkpoints.refused.entity(Card, { id: "roadmap-todo-0" })).toEqual(
+      expect.objectContaining({ column: "todo", predicted: new Set() }),
     );
     expect(run.checkpoints.refused.read(cardsBoard("roadmap"))?.memory.notice).toBe(
       "roadmap-todo-0 changed meanwhile",
@@ -59,13 +60,22 @@ describe("kanban's cards domain (EntityStore R16, T12)", () => {
     expect(run.checkpoints["remote-landed"].read(Cards.move)).toHaveLength(1);
   });
 
-  it("1,024 cards in one column under a burst of moves: each move answered once, the last move of a card wins", async () => {
+  it("1,024 cards in one column under a burst of moves: a card's second move waits for its first, and its last move wins once answered", async () => {
     const { thousandCards } = await import("../../../fixtures/kanban/pending/cards-stories.ts");
     const { Card } = await import("../../../fixtures/kanban/pending/card.ts");
+
+    const { Cards } = await import("../../../fixtures/kanban/pending/cards-server.ts");
 
     const run = await thousandCards.run();
 
     expect(run.checkpoints.answered.entity(Card, { id: "roadmap-todo-0" })).toEqual(
+      expect.objectContaining({ column: "done", predicted: new Set(["column", "position"]) }),
+    );
+    expect(run.checkpoints.answered.entity(Card, { id: "roadmap-todo-1" })).toEqual(
+      expect.objectContaining({ column: "doing", predicted: new Set() }),
+    );
+    expect(run.checkpoints.answered.read(Cards.move)).toHaveLength(4);
+    expect(run.checkpoints.settled.entity(Card, { id: "roadmap-todo-0" })).toEqual(
       expect.objectContaining({ column: "done", predicted: new Set() }),
     );
   });
@@ -81,6 +91,9 @@ describe("kanban's cards domain (EntityStore R16, T12)", () => {
       .filter((c) => c.input.board !== "b3");
 
     expect(listedAfter).toHaveLength(7);
+    expect(
+      run.checkpoints.moved.read(Cards.list).filter((c) => c.input.board === "b3"),
+    ).toHaveLength(2);
   });
 
   it("an empty column reads an empty first page and a zero count", async () => {

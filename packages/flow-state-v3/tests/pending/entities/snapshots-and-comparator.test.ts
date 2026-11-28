@@ -143,7 +143,7 @@ describe("install silence (EntityStore I8; Records R17, I14)", () => {
     const run = await notesStory("notes/boot-silent")
       .ensure(editor)
       .send(editor, Editor.E.Open())
-      .world(NotesServer.stamp.lose())
+      .world(NotesServer.stamp.drop())
       .send(editor, Editor.E.Stamp())
       .reload()
       .checkpoint("booted")

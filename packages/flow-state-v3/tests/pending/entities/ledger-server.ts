@@ -10,6 +10,7 @@ const Truth = Schema.Struct({
   tags: Schema.Record(Schema.String, Tag.Record),
   seq: Schema.Number,
   misordered: Schema.Boolean,
+  guardIgnored: Schema.Boolean,
 });
 
 type Truth = typeof Truth.Type;
@@ -31,6 +32,7 @@ export const LedgerServer = Fake.server("Ledger", {
     tags: { t: { id: "t", label: "vip" } },
     seq: 1,
     misordered: false,
+    guardIgnored: false,
   },
   endpoints: {
     account: Fake.call({
@@ -88,7 +90,7 @@ export const LedgerServer = Fake.server("Ledger", {
         if (held === undefined)
           return { truth, exit: Exit.fail(new Refused({ reason: "missing" })) };
 
-        if (ifMatch !== null && ifMatch !== held.version)
+        if (!truth.guardIgnored && ifMatch !== null && ifMatch !== held.version)
           return { truth, exit: Exit.fail(new Refused({ reason: "stale" })) };
 
         const next = bump(truth, { ...held, balance: held.balance + by });
@@ -130,8 +132,35 @@ export const LedgerServer = Fake.server("Ledger", {
         return { truth: next, exit: Exit.succeed({ id: tag, label }) };
       },
     }),
+    closeAccount: Fake.call({
+      idempotencyKey: "key",
+      request: {
+        account: Schema.String,
+        ifMatch: Schema.NullOr(Schema.Number),
+        key: Schema.String,
+      },
+      success: Schema.Struct({ version: Schema.Number }),
+      failure: Refused,
+      handle: (truth: Truth, { account, ifMatch }) => {
+        const held = truth.accounts[account];
+
+        if (held === undefined || (ifMatch !== null && ifMatch !== held.version))
+          return { truth, exit: Exit.fail(new Refused({ reason: "stale" })) };
+
+        const next = {
+          ...truth,
+          seq: truth.seq + 1,
+          accounts: Object.fromEntries(
+            Object.entries(truth.accounts).filter(([k]) => k !== account),
+          ),
+        };
+
+        return { truth: next, exit: Exit.succeed({ version: next.seq }) };
+      },
+    }),
   },
   controls: {
+    ignoreGuard: Fake.control({}, (truth: Truth) => ({ ...truth, guardIgnored: true })),
     setBalance: Fake.control(
       { id: Schema.String, balance: Schema.Number },
       (truth: Truth, { id, balance }) => {

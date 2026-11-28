@@ -440,5 +440,27 @@ describe("Types PT1-PT8 Census: no public or testing export returns an erased ob
     >().toEqualTypeOf<false>();
     expectTypeOf<ErasedIn<typeof publicApi, PublicSchemaMember>>().toEqualTypeOf<never>();
     expectTypeOf<ErasedIn<typeof testingApi, TestingFrameworkMember>>().toEqualTypeOf<never>();
+
+    /* oxlint-disable flow-state/paired-refusals -- limit pins: build-lifted directives over unbuilt keys, deleted with them */
+    // EntityStore I16: the entity-store words, named so a census miss on one of them reads as its own.
+    type EntityWordNames =
+      | "entity"
+      | "domain"
+      | "read"
+      | "write"
+      | "listen"
+      | "and"
+      | "eq"
+      | "between";
+
+    // @ts-expect-error EntityStore builds the entity-store words; delete this line when they type
+    type EntityWords = Pick<typeof publicApi, EntityWordNames>;
+
+    // @ts-expect-error EntityStore builds domainPropertyOptions; delete this line when it types
+    type EntityTesting = Pick<typeof testingApi, "domainPropertyOptions">;
+
+    expectTypeOf<ErasedIn<EntityWords>>().toEqualTypeOf<never>();
+    expectTypeOf<ErasedIn<EntityTesting>>().toEqualTypeOf<never>();
+    /* oxlint-enable flow-state/paired-refusals */
   });
 });

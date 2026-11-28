@@ -1,5 +1,5 @@
 import { Context, type Effect, type Option, Schema, type Stream } from "effect";
-import { entity } from "../../../src/index.ts";
+import { entity, type Feed } from "../../../src/index.ts";
 
 // The ledger's records and ports: a versioned account, an unversioned tag, the errors its server
 // answers with, and the frames its feed pushes.
@@ -76,6 +76,10 @@ export class LedgerApi extends Context.Service<
       input: { readonly tag: string; readonly label: string },
       options: { readonly key: string },
     ) => Effect.Effect<typeof Tag.Record.Type, Silent>;
+    readonly closeAccount: (
+      input: { readonly account: string },
+      options: { readonly key: string; readonly ifMatch: Option.Option<number> },
+    ) => Effect.Effect<{ readonly version: number }, Refused | Silent>;
   }
 >()("flow-state-v3/tests/entities/LedgerApi") {}
 
@@ -85,5 +89,8 @@ export class LedgerFeedApi extends Context.Service<
     readonly feed: (input: {
       readonly branch: string;
     }) => Stream.Stream<typeof FeedFrame.Type, Silent>;
+    readonly catchUp: (input: {
+      readonly branch: string;
+    }) => Effect.Effect<ReturnType<typeof Feed.gone<typeof FeedFrame.Type, number>>, Silent>;
   }
 >()("flow-state-v3/tests/entities/LedgerFeedApi") {}

@@ -352,6 +352,27 @@ tasks
                  (Dropped is None), 'demote' (Quiet), listen:130 (Flow.ignore releases), refusal directives (tsc clean,
                  intended), Q8 (inbox has unaffectedBy). Declared gaps (R11 rest, I14, I15, R15/I17, Q7, Q8) are named;
                  no requirement assumes Q7 or Q8.
+        comment     2026-11-28T02:17:44Z
+            Requirements fix round → re-review: all 6 blockers addressed; 112 red Stories (`FLOW_PENDING=1` 0/112, each
+            for a missing word), type tests 270/270, `nub run check` 0/0, pending lint clean of non-type rules.
+
+            1. Lost answers: every `.world(X.lose())` before a send is now `drop()` (at request: not applied, answer
+               lost); own-success uses `close()` (applied, so the retry's idempotency key hears the success); give-up
+               uses hold, send, lose. Samples' failures are control words only.
+            2. The burst: card 0's second move takes the fourth hold; `answered` expects it predicted, a new `settled`
+               after the fourth release expects it confirmed.
+            3. I7: eleven constant relabels show `l10`; three tellers' relabels go out in mint order.
+            4. New `timings.test.ts`: pagehide while OnWire, retry behind another holder, Cancelling answered Cancelled,
+               GuardContradicted, forced ask hearing `.gone`, forget while waiting and while on the wire, hide and
+               reload while the save is out, a Lost gap, ContestedField. Retry and give-up now come from the unknown's
+               own handler. Pins added: `domainPropertyOptions`, census of the entity words. Left: T3 retarget (only a
+               local actor's unbound lane is retargeted; it needs a Story word that drives a local actor, @task.V3.T76);
+               Reset never reaches a listener (no bookmark; Spec tag).
+            5. Spec: a forced ask's `.gone` places the record (tombstone settles it; not a failed ask).
+            6. Spec: R2 keeps a released head's claims until its forced repair settles (no stale value shown); the
+               give-up Story pins it; MarkTable demotes on the forced repair that was running at the give-up. Advice
+               folded: conflict expects `todo` (no repair on a definite failure), eight boards asserts b3's repair, the
+               Task id left a title.
     T27
         title       Multi-tab
         status      draft

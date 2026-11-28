@@ -965,3 +965,7 @@ note 2026-11-28T01:15:54Z
 note 2026-11-28T01:52:22Z
     @spec.EntityStore: a listen entry opens while an actor's activity subscribes it; Q8 (how a list says unordered) open
     for the user (@task.V3.T24).
+
+note 2026-11-28T02:12:16Z
+    @spec.EntityStore: a forced repair's .gone answer places the record; R2 keeps a released head's claims until its
+    forced repair settles; StoreListen never hears Reset (@task.V3.T24).

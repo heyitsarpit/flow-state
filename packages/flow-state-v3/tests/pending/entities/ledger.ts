@@ -105,6 +105,20 @@ export const relabel = transaction({
     ),
 });
 
+export const closeAccount = transaction({
+  id: "Ledger/closeAccount",
+  input: { account: Schema.String },
+  output: Schema.Struct({ version: Schema.Number }),
+  key: ["account"],
+  concurrency: "reject",
+  guarded: true,
+  services: [LedgerApi],
+  commit: (input, { attempt, basedOn }) =>
+    LedgerApi.use((api) => api.closeAccount(input, { key: attempt.id, ifMatch: basedOn })).pipe(
+      Effect.catchTag("Silent", (e) => Outcome.unknown(e)),
+    ),
+});
+
 export const feed = stream({
   id: "Ledger/feed",
   input: { branch: Schema.String },
@@ -114,6 +128,7 @@ export const feed = stream({
   delivers: "every",
   position: "seq",
   subscribe: (input) => Stream.unwrap(Effect.map(LedgerFeedApi, (api) => api.feed(input))),
+  catchUp: (input) => LedgerFeedApi.use((api) => api.catchUp(input)),
 });
 
 // A pushed frame as the record change it carries: an account's balance, a tag's whole row, or an
@@ -154,6 +169,11 @@ export const Ledger = domain("Ledger", {
       Account.patch({ id: input.from }, { balance: (beneath, i) => beneath.balance - i.cents }),
       Account.patch({ id: input.to }, { balance: (beneath, i) => beneath.balance + i.cents }),
     ]),
+  closeAccount: write(closeAccount)
+    .predicts(({ input }) => Account.delete({ id: input.account }))
+    .confirms(({ input, output }) =>
+      Account.delete({ id: input.account }, { version: output.version }),
+    ),
   relabel: write(relabel)
     .one(Tag)
     .predicts(({ input }) => Tag.patch({ id: input.tag }, { label: input.label })),
@@ -176,6 +196,9 @@ export const Teller = definition({
     Transfer: { from: Schema.String, to: Schema.String, cents: Schema.Number },
     Relabel: { tag: Schema.String, label: Schema.String },
     FollowUp: {},
+    RetryOnUnsure: {},
+    GiveUpOnUnsure: {},
+    Close: { account: Schema.String },
   },
   internalEvents: {
     Adjusted: { account: Schema.String, balance: Schema.Number },
@@ -190,6 +213,7 @@ export const Teller = definition({
     branch: Flow.initial(Schema.String, ""),
     min: Flow.initial(Schema.Number, 0),
     followUp: Flow.initial(Schema.Boolean, false),
+    onUnsure: Flow.initial(Schema.Literals(["tell", "retry", "giveUp"]), "tell"),
     log: Flow.initial(Schema.Array(Schema.String), []),
   },
   operations: ({ E }) => ({
@@ -206,6 +230,11 @@ export const Teller = definition({
         unknown: E.TransferUnsure,
       },
       relabel: { success: Flow.ignore, failure: {}, unknown: Flow.ignore },
+      closeAccount: {
+        success: Flow.ignore,
+        failure: { Refused: Flow.ignore },
+        unknown: E.AdjustUnsure.from((_, { input }) => ({ account: input.account })),
+      },
     }),
   }),
 });
@@ -227,6 +256,9 @@ export const TellerMachine = machine(Teller, ({ S, O }) => ({
   on: {
     Watch: { updateMemory: ({ event }) => ({ branch: event.branch, min: event.min }) },
     FollowUp: { updateMemory: () => ({ followUp: true }) },
+    RetryOnUnsure: { updateMemory: () => ({ onUnsure: "retry" as const }) },
+    GiveUpOnUnsure: { updateMemory: () => ({ onUnsure: "giveUp" as const }) },
+    Close: { actions: [O.Ledger.closeAccount.commit(({ event }) => event)] },
     Look: { actions: [O.Ledger.account.lookup(({ event }) => ({ id: event.id }))] },
     LookTag: { actions: [O.Ledger.tag.lookup(({ event }) => ({ id: event.id }))] },
     Adjust: { actions: [O.Ledger.adjust.commit(({ event }) => event)] },
@@ -254,9 +286,22 @@ export const TellerMachine = machine(Teller, ({ S, O }) => ({
     AdjustRefused: {
       updateMemory: ({ memory, event }) => ({ log: [...memory.log, `refused ${event.reason}`] }),
     },
-    AdjustUnsure: {
-      updateMemory: ({ memory, event }) => ({ log: [...memory.log, `unsure ${event.account}`] }),
-    },
+    // An unknown's own handler may retry the Attempt or give it up in the step it ends.
+    AdjustUnsure: [
+      {
+        guard: [({ memory }) => memory.onUnsure === "retry"],
+        updateMemory: ({ memory, event }) => ({ log: [...memory.log, `unsure ${event.account}`] }),
+        actions: [O.Ledger.adjust.retry(({ event }) => ({ account: event.account }))],
+      },
+      {
+        guard: [({ memory }) => memory.onUnsure === "giveUp"],
+        updateMemory: ({ memory, event }) => ({ log: [...memory.log, `unsure ${event.account}`] }),
+        actions: [O.Ledger.adjust.cancel(({ event }) => ({ account: event.account }))],
+      },
+      {
+        updateMemory: ({ memory, event }) => ({ log: [...memory.log, `unsure ${event.account}`] }),
+      },
+    ],
     Gone: { updateMemory: ({ memory, event }) => ({ log: [...memory.log, `gone ${event.id}`] }) },
   },
 }));
@@ -278,6 +323,8 @@ export const LedgerFake = Layer.effect(
         server.adjust({ ...input, key, ifMatch: Option.getOrNull(ifMatch) }),
       transfer: (input, { key }) => server.transfer({ ...input, key }),
       relabel: (input, { key }) => server.relabel({ ...input, key }),
+      closeAccount: (input, { key, ifMatch }) =>
+        server.closeAccount({ ...input, key, ifMatch: Option.getOrNull(ifMatch) }),
     }),
   ),
 );

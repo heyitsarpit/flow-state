@@ -77,13 +77,13 @@ describe("claims live only in the head (EntityStore R2, I2; Records R18)", () =>
     expect(savedClaims(run.checkpoints.cancelled)).toHaveLength(1);
   });
 
-  it("T126 acceptance (reload sequence): a claim whose head is gone never leaves a field unconfirmed across reloads", async () => {
+  it("EntityStore R2, Records R16 (reload sequence): a claim whose head is gone never leaves a field unconfirmed across reloads", async () => {
     const { ledgerStory, teller, Teller, Account, LedgerServer } = await import("./ledger.ts");
 
     const run = await ledgerStory("ledger/claim-head-gone")
       .ensure(teller("t1"))
       .send(teller("t1"), Teller.E.Look({ id: "a" }))
-      .world(LedgerServer.adjust.lose())
+      .world(LedgerServer.adjust.drop())
       .send(teller("t1"), Teller.E.Adjust({ account: "a", by: 5 }))
       .checkpoint("held")
       .reload()
@@ -181,21 +181,21 @@ describe("record queues across actors (EntityStore R5, I6, I7, RecordQueueTable)
     expect(run.checkpoints.both.read(LedgerServer)?.accounts["a"]?.balance).toBe(110);
   });
 
-  it("EntityStore I7, T4: overlay order compares numeric mint order, so the tenth write predicts after the ninth, never before by text", async () => {
-    const { ledgerStory, teller, Teller, Account, LedgerServer } = await import("./ledger.ts");
+  it("EntityStore I7, T4: overlay order is numeric mint order, so the eleventh constant label shows over the tenth, never under it by text order", async () => {
+    const { ledgerStory, teller, Teller, Tag, LedgerServer } = await import("./ledger.ts");
 
     const story = Array.from({ length: 11 }, (_, i) => i).reduce(
-      (s, i) => s.send(teller("t1"), Teller.E.Adjust({ account: "a", by: i === 10 ? 1000 : 1 })),
+      (s, i) => s.send(teller("t1"), Teller.E.Relabel({ tag: "t", label: `l${String(i)}` })),
       ledgerStory("ledger/numeric-mint")
         .ensure(teller("t1"))
-        .send(teller("t1"), Teller.E.Look({ id: "a" }))
-        .world(LedgerServer.adjust.hold({ times: 11 })),
+        .send(teller("t1"), Teller.E.LookTag({ id: "t" }))
+        .world(LedgerServer.relabel.hold()),
     );
 
     const run = await story.checkpoint("queued").run();
 
-    expect(run.checkpoints.queued.entity(Account, { id: "a" })).toEqual(
-      expect.objectContaining({ balance: 1110 }),
+    expect(run.checkpoints.queued.entity(Tag, { id: "t" })).toEqual(
+      expect.objectContaining({ label: "l10", predicted: new Set(["label"]) }),
     );
   });
 
@@ -225,10 +225,10 @@ describe("record queues across actors (EntityStore R5, I6, I7, RecordQueueTable)
       .ensure(teller("t1"))
       .ensure(teller("t2"))
       .send(teller("t1"), Teller.E.Look({ id: "a" }))
-      .world(LedgerServer.adjust.lose())
+      .world(LedgerServer.adjust.drop())
       .send(teller("t1"), Teller.E.Adjust({ account: "a", by: 5 }))
       .checkpoint("first-held")
-      .world(LedgerServer.adjust.lose())
+      .world(LedgerServer.adjust.drop())
       .send(teller("t2"), Teller.E.Adjust({ account: "a", by: 7 }))
       .checkpoint("both-held")
       .reload()
@@ -250,7 +250,7 @@ describe("record queues across actors (EntityStore R5, I6, I7, RecordQueueTable)
     const run = await ledgerStory("ledger/admit-twice")
       .ensure(teller("t1"))
       .send(teller("t1"), Teller.E.Look({ id: "a" }))
-      .world(LedgerServer.adjust.lose())
+      .world(LedgerServer.adjust.drop())
       .send(teller("t1"), Teller.E.Adjust({ account: "a", by: 5 }))
       .reload()
       .checkpoint("once")
@@ -269,7 +269,7 @@ describe("record queues across actors (EntityStore R5, I6, I7, RecordQueueTable)
       .ensure(teller("t2"))
       .send(teller("t1"), Teller.E.Look({ id: "a" }))
       .world(LedgerServer.account.never())
-      .world(LedgerServer.adjust.lose())
+      .world(LedgerServer.adjust.drop())
       .send(teller("t1"), Teller.E.Adjust({ account: "a", by: 5 }))
       .dispose(teller("t1"), { how: "forget" })
       .send(teller("t2"), Teller.E.Adjust({ account: "a", by: 7 }))
