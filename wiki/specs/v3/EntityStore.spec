@@ -58,6 +58,9 @@ requirements
                 type over RefMapsOf and dynamically by mutation over the format alphabet. Cache decode failures resolve
                 strictly to Discard or DroppedField (or Waits/Dormant when unadopted); entity records never reset on
                 unrelated machine state or memory changes.
+                A dropped field and a discarded record are reported as `Reported` with the code `FieldDropped` or
+                `EntityDiscarded`, never as tags of their own [decided: agent orchestrator 2026-11-28]. Why: one way
+                to report. Reverse: dedicated evidence tags.
 
     R4  Versioned tombstone guard and single RuntimeDefaults GC eviction
         source  @plan.EntityDomains.O1.
@@ -128,6 +131,11 @@ requirements
                 Unproven, Lost, Reset, End, and Release gaps. A batch and a gap apply in the core step the chunk or
                 gap lands, positioned there, never through a host round trip; a session failure is an End gap and a
                 listener's close a Release gap (`ListenTable`).
+                A listen's InvalidUpdate keeps the one report shape and names the store in its `store` field
+                [decided: agent orchestrator 2026-11-28]. Why: one report shape for every caller. Reverse: widen
+                the report type to drop the actor.
+                The store's own operations are named `Domain:entry` (`Ledger:adjust`) in reports, trace and explain
+                [decided: agent orchestrator 2026-11-28]. Why: a dot already names a nested part. Reverse: rename.
 
     R11  Internal version comparator, SSR hydrate merge, and lazy domain admission
         source  @plan.EntityDomains.O3, @plan.ServerRendering.O3, @plan.ServerRendering.O5, @plan.LazyFeatures.O2,
@@ -597,6 +605,12 @@ algorithm
         Contested    Equal, from a frame, or a response asked before `since`   Contested; absorbed: no count, no
             refetch, the stored value stays.
         Contested    Equal, from a settling answer (equivalent or differing)   none; its value applies; no count.
+        Contested    Incomparable (an unversioned field)                       cannot occur: a contest opens only on
+            an Equal version.
+        Contested    Equal, from a write's success positioned at or after      none; its value applies, as a settling
+            `since`; one positioned before is absorbed                         answer (the success is the server's word
+            after the contest) [decided: agent builder 2026-11-28]. Why: Spec advice; a success at the same version
+            had no row. Reverse: absorb every write success.
         Contested    a versioned tombstone past the version                    none; the tombstone's rows.
         Contested    collectDue, disposal end, reload                          gone with the record or the World; a
             restored field starts stale and its carrier refetches.
