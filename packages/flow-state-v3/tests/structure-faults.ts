@@ -312,8 +312,8 @@ export const structureFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/operation-checks.ts",
-        find: "        return Object.hasOwn(internal, event)\n          ? []",
-        replace: "        return true\n          ? []",
+        find: "            return Object.hasOwn(internal, event)\n              ? []",
+        replace: "            return true\n              ? []",
       },
     ],
   },
