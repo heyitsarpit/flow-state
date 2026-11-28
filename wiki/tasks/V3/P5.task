@@ -1645,6 +1645,34 @@ tasks
               at `construct()` by `admitApp` (65ea92835), not T48's.
             - Build notes: `Lanes/tag` and the `Limited` mapper are new in `fixtures/lanes/machines/pushes.ts`; catalog
               `CancelMissed` rows read pending T172 until built.
+        comment     2026-11-28T16:55:49Z
+            Requirements re-review, fix round 1 (reviewing lead, 2026-11-28): ISSUES, one blocker. B1, B2 and B3
+            are closed.
+            - Blocker: `pickGarbled` (Streams R5 UserClosure) can never pass. Room-picker's select
+              (`fixtures/home/pending/room-picker.ts:49-51`) decodes nothing, so `"%E0"` just places a new key and no
+              correct build throws. Make the select throw on that room, as its doc says (for
+              example `decodeURIComponent`).
+            - B1 holds: `nothingLeft` fails because the kept ending's own issue (`InvalidTurn` at
+              `operations.push.failure.RateLimited`) is let go. The carried-part claim is refuted by reading the code
+              (no probe run): a lane whose key decodes but whose head or queue input, or unknown ending, does not read
+              is carried under that same key text (`admit-work.ts:153-170, 326-343`). The `lanes.ts` Idle branch
+              (372-386) clears it for any cancel naming the key. Not blocking: the B1 red forces the handle compare
+              ahead of that branch. The build adds a carried-part miss red (an upgraded input over stored records, as in
+              `tests/draft/releases.test.ts`) or records why not.
+            - B2 holds: `tagReplaced` red ("a1b2c3+" against "++"); the displaced success writes are owed in Spec T8.
+              The new displaced `it.fails` repeats the first cell input (no displaced flag), so retitle or drop it. B3
+              holds: `giveUpRestored` passes.
+            - New reds fail for their stated reasons: null handle (unknown Cancelled), key-less idle (WrongKind) and the
+              `notSent:` limit pin naming T172.
+            - Leaving out a `KeyRequired` for `get` is fine: `get` is a call, not a placement, and a bad key is R19's
+              `InvalidKey`. Remove `get` from R18's `KeyRequired` row.
+            - Stale text, fix before build: Operations R11 and CallbackInputs still say `notSent` gets `{ why }` and a
+              throwing select is `Failed` with no code. Streams R5 should add `UserClosure` to `vocabulary.ts`. Changes
+              T16 says give-up where the test checks `Dismiss`. `EntityStore.md:305,500` drops `UserClosure` (T171's
+              to reconcile).
+            - Counts: 25 reds, 12 passing must-nots, 5 `it.fails`. Sidecar 12: accepted 6, changed 1 (carried), rejected
+              5 (the kept issue is the kept ending's; must-not means "must not miss"; the :181 pin now fires on `branch`
+              only; `{ state }` is a valid snapshot; T29 owns Story frames).
 
     T173
         title       Runtime and boot guards
