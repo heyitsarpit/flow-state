@@ -1,6 +1,7 @@
 ---
 proposal entity-store-redesign
-status proposed 2026-11-28
+status accepted user 2026-11-28 [@task.V3.T171]
+    proposed 2026-11-28
 description Entity store redesign: answers hold keys, freshness apart from invalidation, denial apart from delete.
 ---
 # Entity store redesign (proposed)

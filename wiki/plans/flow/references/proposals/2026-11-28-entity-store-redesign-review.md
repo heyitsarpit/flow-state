@@ -1,6 +1,7 @@
 ---
 proposal entity-store-redesign-review
-status proposed 2026-11-28
+status superseded 2026-11-28 [@proposal.entity-store-redesign]
+    proposed 2026-11-28
 description Review of @proposal.entity-store-redesign: NOT READY; six table and ownership blockers, all small fixes.
 ---
 # Entity store redesign review (proposed)

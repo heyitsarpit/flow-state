@@ -1,6 +1,7 @@
 ---
 proposal entity-gaps
-status proposed 2026-11-28
+status superseded 2026-11-28 [@proposal.entity-store-redesign]
+    proposed 2026-11-28
 description Five entity-domain gaps (repair cost, nested responses, dependent creates, large lists, permission leave): what already covers each, and proposed designs; nothing decided.
 ---
 # Entity gaps: five designs for entity domains (proposed)

@@ -1,6 +1,7 @@
 ---
 proposal plan-delivery-audit
-status proposed 2026-11-28
+status accepted user 2026-11-28
+    proposed 2026-11-28
 description Audit of every Plan item against production code and tests: 51 claims missing with no open Task naming them, 19 drifts; asks how to own them.
 ---
 # Plan delivery audit (proposed)

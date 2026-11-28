@@ -1,6 +1,7 @@
 ---
 proposal entity-gaps-review
-status proposed 2026-11-28
+status superseded 2026-11-28 [@proposal.entity-store-redesign]
+    proposed 2026-11-28
 description Review of @proposal.entity-gaps: verdicts on Q1-Q7, 3 root conflations, blockers, and 5 missed drifts.
 ---
 # Entity gaps review (proposed)

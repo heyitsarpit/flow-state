@@ -283,8 +283,8 @@ tasks
               @spec.Host.I12 (tests T1, T2, T7–T9).
         comment     2026-11-28T10:46:21Z
             [decided: agent orchestrator 2026-11-28] Parked until the user decides multi-tab scope in
-            @proposal.tab-takeover; when built, its acceptance includes inspection (@task.V3.T49) showing a tab's role,
-            since T49 now ships first. Why: the user has not read the proposal yet. Reverse: build T27 before T49.
+            @proposal.tab-takeover; its acceptance then includes inspection (@task.V3.T49) showing a tab's role, since
+            T49 now ships first. Why: the user has not read the proposal yet. Reverse: build T27 before T49.
     T48
         title       Lazy features
         status      draft
