@@ -37,6 +37,7 @@ describe("Operations R2: an ending mapper's context is inferred from its contrac
           readonly text: string;
           readonly sentAt: number;
           readonly version: number;
+          readonly clientId: string;
         },
         string,
         MapperContext<

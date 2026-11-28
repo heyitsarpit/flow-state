@@ -100,7 +100,7 @@ export const Messages = Fake.server("Messages", {
       },
       success: ChatMessage.Record,
       failure: Schema.Never,
-      handle: (truth: MessagesTruth, { thread, text, key }) => {
+      handle: (truth: MessagesTruth, { thread, clientId, text, key }) => {
         const known = truth.messages[truth.sent[key] ?? ""];
 
         if (known !== undefined) return { truth, exit: Exit.succeed(known) };
@@ -114,6 +114,7 @@ export const Messages = Fake.server("Messages", {
           text,
           sentAt: truth.seq + 1,
           version: truth.seq + 1,
+          clientId,
         };
 
         const next = changed(truth, message);
@@ -194,6 +195,7 @@ export const Messages = Fake.server("Messages", {
           text,
           sentAt: truth.seq + 1,
           version: 0,
+          clientId: "",
         });
 
         const summary = truth.summaries[thread];

@@ -3,8 +3,9 @@ import { entity } from "../../../src/index.ts";
 import type { Gone, NoResponse, Removed } from "../services.ts";
 
 /**
- * A message as the chat service keeps it: its thread, author, text, when it was sent, and the
- * version the thread's sequence gave its last change.
+ * A message as the chat service keeps it: its thread, author, text, when it was sent, the version
+ * the thread's sequence gave its last change, and the client id it was posted under (empty for one
+ * posted elsewhere), which names the sender's pending draft.
  */
 export const ChatMessage = entity({
   id: "Chat/Message",
@@ -15,6 +16,7 @@ export const ChatMessage = entity({
     text: Schema.String,
     sentAt: Schema.Number,
     version: Schema.Number,
+    clientId: Schema.String,
   },
   primaryKey: "id",
   version: "version",

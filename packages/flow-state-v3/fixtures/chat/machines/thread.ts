@@ -54,7 +54,7 @@ export const Thread = definition({
     SetPoison: { active: Schema.Boolean },
   },
   internalEvents: {
-    Joined: {},
+    Joined: { clientIds: Schema.Array(Schema.String) },
     JoinFailed: {},
     Sent: { clientId: Schema.String },
     SendUnsure: Flow.uncertain({}),
@@ -109,7 +109,7 @@ export const Thread = definition({
     }),
     Chat: ChatMessages.outcomes({
       history: {
-        value: E.Joined,
+        value: E.Joined.from((page) => ({ clientIds: page.messages.map((m) => m.clientId) })),
         failure: { NoResponse: E.JoinFailed, Defect: E.JoinFailed, Interrupted: E.JoinFailed },
       },
       send: {
@@ -177,6 +177,16 @@ export const Thread = definition({
 const byThread = ({ memory }: { readonly memory: typeof Thread.Memory.Type }) => ({
   thread: memory.thread,
 });
+
+// A page holding a draft's client id has the server's message for it: the draft is retired, so
+// the message never shows twice, whether the answer lands before or after a rejoin.
+const retire = ({
+  memory,
+  event,
+}: {
+  readonly memory: typeof Thread.Memory.Type;
+  readonly event: typeof Thread.E.Joined.Type;
+}) => ({ pending: memory.pending.filter((p) => !event.clientIds.includes(p.clientId)) });
 
 // The history's newest page, from which its older pages follow.
 const newest = ({ memory }: { readonly memory: typeof Thread.Memory.Type }) => ({
@@ -311,7 +321,7 @@ export const threadMachineOf = (resetOn: (replyTo: string) => string) =>
       JoinFailed: { updateMemory: () => ({ notice: "offline" }) },
     },
     states: {
-      JOINING: { on: { Joined: S.READY } },
+      JOINING: { on: { Joined: { target: S.READY, updateMemory: retire } } },
       READY: {
         activities: [
           O.Chat.history.subscribe(newest),
@@ -327,8 +337,8 @@ export const threadMachineOf = (resetOn: (replyTo: string) => string) =>
           ),
         ],
         on: {
-          // Each later landing of the history page, a repair's included, changes nothing here.
-          Joined: {},
+          // Each later landing of the history page, a repair's included, retires the drafts it holds.
+          Joined: { updateMemory: retire },
           Send: {
             guard: [({ context }) => (context.author ?? "") !== "" || deny("SignedOut")],
             updateMemory: ({ memory, event, context }) => ({

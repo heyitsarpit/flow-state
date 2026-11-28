@@ -324,6 +324,29 @@ export const missingHistory = () =>
     .checkpoint("booted");
 
 /**
+ * Story of the wrong ending: a send's answer is lost though the server took it, so it stays
+ * pending; Ada leaves and joins again, and the page now holds the message under its client id: the
+ * draft is retired, so the message shows once.
+ */
+export const pendingRejoined = joined("chat/pending-rejoined")
+  .world(Messages.send.drop({ at: "response" }))
+  .send(general, Thread.E.Send({ clientId: "c-1", text: "are you there" }))
+  .checkpoint("unsure")
+  .send(general, Thread.E.Leave())
+  .send(general, Thread.E.Join())
+  .checkpoint("rejoined");
+
+/**
+ * The same lost answer, with Ada still in the thread: a refresh brings the page holding the
+ * message, and the draft is retired before any rejoin.
+ */
+export const pendingRefreshed = joined("chat/pending-refreshed")
+  .world(Messages.send.drop({ at: "response" }))
+  .send(general, Thread.E.Send({ clientId: "c-1", text: "are you there" }))
+  .send(general, Thread.E.Refresh())
+  .checkpoint("refreshed");
+
+/**
  * Every usual chat Story, by name.
  */
 // oxlint-disable-next-line lint-bomb/no-known-value-widening -- TS7056: the inferred map is too long to serialize, so it is named
@@ -346,4 +369,6 @@ export const stories: Readonly<Record<string, Story<string>>> = {
   refreshAndLeave,
   sentWritesHistory,
   historyDown,
+  pendingRejoined,
+  pendingRefreshed,
 };

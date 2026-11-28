@@ -10,6 +10,8 @@ import {
   historyDown,
   noReaderLeft,
   oneReaderLeft,
+  pendingRefreshed,
+  pendingRejoined,
   releaseOverdue,
   postedMidRead,
   refreshAndLeave,
@@ -246,5 +248,22 @@ describe("a pending send, shown apart from the history (@plan.EntityDomains, no 
     expect(previewed.read(hub)?.memory.preview).toBe("standup at ten");
     expect(pending(previewed)).toEqual([]);
     expect(ids(previewed)).toEqual(["m-1", "m-2"]);
+  });
+});
+
+describe("a draft retired by the answer holding its key (@plan.EntityDomains: membership appears when an answer holds its key)", () => {
+  it("Story of the wrong ending, Plan EntityDomains: a lost send stays pending; after a leave and a rejoin the page holds its client id, so the draft is retired and the message shows once", async () => {
+    const run = await pendingRejoined.run();
+
+    expect(pending(run.checkpoints.unsure)).toEqual(["c-1"]);
+    expect(pending(run.checkpoints.rejoined)).toEqual([]);
+    expect(ids(run.checkpoints.rejoined)).toEqual(["m-1", "m-2", "m-3"]);
+  });
+
+  it("Plan EntityDomains: the same draft is retired before any rejoin once a refresh brings the page holding it", async () => {
+    const run = await pendingRefreshed.run();
+
+    expect(pending(run.checkpoints.refreshed)).toEqual([]);
+    expect(ids(run.checkpoints.refreshed)).toEqual(["m-1", "m-2", "m-3"]);
   });
 });
