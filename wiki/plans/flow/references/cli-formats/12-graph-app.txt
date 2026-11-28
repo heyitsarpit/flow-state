@@ -1,0 +1,43 @@
+# graph-app: `flow graph --app shop`, the wiring of the config app's five entries (real data).
+# Classes: Now (app entries, Compiled context, slots, operations, lazyEntriesOf, check warnings).
+
+app shop · 5 machines (5 eager, 0 lazy) · 4 fragments
+
+machines
+  │ pay       Checkout/Pay       persisted · 9 states · 24 events (18 internal)
+  │                              timers slow, retry, check
+  │ shopper   Shop/Shopper       persisted · 2 states · 2 events
+  │ cart      Shop/Cart          persisted · 1 state · 11 events (8 internal)
+  │ badge     Shop/CartBadge     not persisted · 1 state · 1 internal event
+  ╰─ checkout Shop/CheckoutFlow  persisted · 8 states · 17 events (3 internal)
+
+context reads (slot <- provider, the fields it reads, the event a change raises)
+  │ cart      shopper <- Shop/Shopper[main]        name
+  │ badge     cart    <- Shop/Cart[owner=main]     lines           => CountChanged
+  │ checkout  count   <- Shop/Cart[owner=main]     lines           => CartChanged
+  │ checkout  busy    <- Shop/Cart[owner=main]     adding, wanted
+  │ checkout  shopper <- Shop/Shopper[main]        name            => ShopperChanged
+  ╰─ checkout payment <- Checkout/Pay[checkout-1]  state           => PaymentChanged
+
+fragments placed
+  │ cart      cartLines  Shop/CartLine (trait) · each of lines, max 200 · callback onCleared
+  │ checkout  card       Shop/CardForm (trait) · at the root
+  │ checkout  form       Shop/AddressForm (trait) · at ADDRESS · callback onDraft
+  │                      fills guard allowed
+  ╰─ checkout CHALLENGE  Shop/ThreeDSecure (subroutine) · exits Passed, Declined, TimedOut
+
+operations (contract, then who commits or reads it)
+  │ Checkout/pay                 write  pay.pay, checkout.card.pay   shared by 2 machines
+  │ Checkout/place-order         write  pay.place
+  │ Checkout/void-authorization  write  pay.void
+  │ Checkout/intent-status       read   pay.intent
+  │ Checkout/order-for-cart      read   pay.order
+  │ Shop/add-line                write  cart.add
+  ╰─ Shop/set-quantity           write  cart.set
+
+sends: Shop/CheckoutFlow PayWith has 2; a target is chosen when a turn runs, so no edge
+
+────────────────────────────────────────────────────────────────────────────────────────────
+! shop · 5 machines · 4 fragments · 6 context reads · 7 operations · 2 warnings
+  check: SharedTransaction on Checkout/pay (Checkout/Pay, Shop/CheckoutFlow);
+         CancelOnOwnedLane in Shop/CardForm

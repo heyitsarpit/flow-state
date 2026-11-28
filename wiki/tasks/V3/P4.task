@@ -3313,6 +3313,11 @@ tasks
               framing, `section · counts` headers, one footer divider, `NO_COLOR`), matched against
               wiki/plans/flow/references/cli-formats/; JSON and Mermaid stay as specified. Why: one CLI look. Reverse:
               T154's own text format.
+            - [decided: user 2026-11-29] Accepted graph outputs: 11-graph-machine.txt (one machine, states as sections,
+              nested states indented), 12-graph-app.txt (`--app` wiring) and 13-graph-mermaid.md (Mermaid, syntax to be
+              checked by rendering in the build), all rendering `inspect(app)`. Also: interruption exits 130 on SIGINT
+              and 143 on SIGTERM after cleanup (@plan.CommandLine O3). Why: the user's acceptance round. Reverse: reopen
+              the mockups.
         comment     2026-11-25T01:39:29Z
             [decided: user 2026-11-25] "accepted": @proposal.check-rules-audit Q1-Q7 as recommended: build
             UnhandledEvent for endings and schedule sends (the reaction row renamed ReactionUnhandled), StateUnreachable

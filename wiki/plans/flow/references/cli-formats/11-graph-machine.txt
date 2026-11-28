@@ -1,0 +1,70 @@
+# graph-machine: `flow graph Shop/CheckoutFlow`, states as sections, from the compiled graph only.
+# Classes: Now (Compiled states, handlers, guards by kind, operations, slots, context); no Small.
+
+Shop/CheckoutFlow · persisted · 8 states · 30 handlers · 17 events (3 internal)
+place ids are states.<STATE>.on.<Event>[i] (root: on.<Event>[i]), as the trace prints them
+
+any state · root handlers
+  │ CartChanged[0]       stay                                             internal
+  │ ShopperChanged[0]    stay · updates memory                            internal
+  │ PaymentChanged[0]    -> DONE · guard check                            internal
+  ╰─ PaymentChanged[1]   stay                                             internal
+
+BROWSING · initial
+  ╰─ Begin[0]            -> ADDRESS · guards check, check
+
+ADDRESS · trait form Shop/AddressForm
+  │ AddressTyped[0]      stay · raises form.Typed
+  │ AddressEntered[0]    -> SHIPPING · updates memory
+  │ Back[0]              -> BROWSING
+  ╰─ CartChanged[0]      -> BROWSING · guard check; [1] stay              internal
+
+SHIPPING · default child METHOD
+  │ CartChanged[0]       -> BROWSING · guard check; [1] stay              internal
+  ├─ METHOD · initial of SHIPPING
+  │    MethodChosen[0]   -> SHIPPING.SLOT · updates memory
+  │    Back[0]           -> ADDRESS
+  ╰─ SLOT
+       SlotChosen[0]     -> PAY · updates memory
+       Back[0]           -> SHIPPING.METHOD
+
+PAY
+  │ Back[0]              -> SHIPPING by history
+  │ PayByCard[0]         stay · raises card.Submit
+  │ ChallengeRequired[0] -> CHALLENGE · updates memory
+  │ PayWith[0]           stay · sends 2 (targets chosen at run time)
+  ╰─ CartChanged[0]      -> BROWSING · guard check; [1] stay              internal
+
+CHALLENGE · subroutine Shop/ThreeDSecure (exits Passed, Declined, TimedOut)
+  │ Back[0]              -> PAY
+  │ BankShown, BankHelp, BankHelpClosed, BankAnswered, BankFailed
+  │                      stay · raise CHALLENGE.Shown, .Help, .CloseHelp, .Answered, .Failed
+  │ CartChanged[0]       -> BROWSING · guard check; [1] stay              internal
+  │ exit Passed          -> PAY · updates memory
+  │ exit Declined        -> PAY · updates memory
+  │ exit TimedOut        -> PAY · updates memory
+  ╰─ callback onLeftOpen stay · updates memory
+
+DONE · terminal, no handlers
+
+operations
+  ╰─ card.pay   write Checkout/pay · key intentId · input intentId, paymentMethodId · reject
+                idempotent by attempt · success Confirmed · notSent NotSent · unknown Unsure
+                failure CardDeclined -> Declined, Busy -> Busy, IntentBusy -> Refused
+                (the events are those of trait card, Shop/CardForm)
+context
+  │ count    <- Shop/Cart lines                   on change -> CartChanged
+  │ busy     <- Shop/Cart adding, wanted
+  │ shopper  <- Shop/Shopper name                 on change -> ShopperChanged
+  ╰─ payment <- Checkout/Pay state                on change -> PaymentChanged
+slots
+  │ card       trait Shop/CardForm, at the root
+  │ form       trait Shop/AddressForm at ADDRESS · callback onDraft · fills guard allowed
+  ╰─ CHALLENGE subroutine Shop/ThreeDSecure at CHALLENGE
+rules · invariant ChallengeNoticeClear in CHALLENGE · turns AddressEnteredUpdatesLine1,
+        BeginRequiresNonEmptyCart · terminal DONE
+placements none · schedules none
+
+────────────────────────────────────────────────────────────────────────────────────────────
+! Shop/CheckoutFlow · 8 states · 30 handlers, 15 targeted · 7 guards · 1 op · 3 slots
+  check: 2 warnings, SharedTransaction (Checkout/pay) and CancelOnOwnedLane (Shop/CardForm)

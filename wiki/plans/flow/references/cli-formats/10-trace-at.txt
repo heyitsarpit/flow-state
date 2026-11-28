@@ -1,0 +1,42 @@
+# trace-at: `flow trace shop/pulse-reload-mid-add --at settled`, the runtime cut (real run).
+# Classes: Now (Cut.inspection, tabs, records, edge, calls); the flag and renderer are new code.
+
+cut settled · step 9 · @1000ms · runtime Open
+
+actors
+  │ Shop/Shopper[main]           SIGNED_IN
+  │ Shop/Cart[owner=main]        OPEN
+  ╰─ Shop/CartPulse[pulse-main]  QUIET
+
+held by (uses)
+  │ Shop/Shopper[main]           context
+  │ Shop/Cart[owner=main]        context, context
+  ╰─ Shop/CartPulse[pulse-main]  story
+
+work
+  │ lanes          none in flight or held
+  │ owed endings   none
+  │ timers         none armed
+  ╰─ lazy entries  none
+
+tabs and store
+  │ tabs      main: shown, open 2
+  │ loads     main:1 at boot loaded · main:2 at step 6 loaded
+  │ batches   7 landed · 0 held · 0 aborted · 0 refused
+  │           main:1 6 (4 flush, acknowledge, capture) · main:2 1 (flush)
+  │ edge      marked 2 · waiting 0 · flying 0 · landed 3
+  │ stored    Shop/Shopper[main], Shop/Cart[owner=main]
+  ╰─ images   none noted
+
+calls
+  │ Carts.addLine  dropped at response
+  ╰─ Carts.addLine  answered
+
+────────────────────────────────────────────────────────────────────────────────────────────
+✓ shop/pulse-reload-mid-add · cut settled · 3 actors, 0 lanes, 0 owed endings, 0 timers
+
+# An unknown name, exit 2, approved error style (new `UnknownCheckpoint` reason, ‹small›):
+
+  × InvalidUsage  UnknownCheckpoint  story.shop/pulse-reload-mid-add
+  │ the Story has no checkpoint named "nope"; it has: settled
+  ╰─ help: Pass one of the Story's checkpoint names to --at.

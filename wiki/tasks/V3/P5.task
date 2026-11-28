@@ -695,6 +695,11 @@ tasks
               @spec.Types.I9 (tests T4, T6, T8, T9) and @spec.Host.I22.
             - Claims named by @proposal.plan-delivery-audit (rows 30-31): `--app` on `run`, `trace` and `explain`; exit
               130 on SIGINT and 143 on SIGTERM (@plan.CommandLine). Each holds, or is moved out with a recorded reason.
+            - [decided: user 2026-11-29] Accepted outputs: mockups 01-06 as built by @task.V3.T170, and 07-10 in
+              wiki/plans/flow/references/cli-formats/ (the default trace under the noise budget in 00-noise-budget-and-
+              feasibility.md, every flag kept, `--view story` prose, `--at <checkpoint>` with `UnknownCheckpoint`). T31
+              builds 07-10 to match. `--app` stays off run and trace (Plan edit). Why: the user's acceptance round.
+              Reverse: reopen the mockups.
         comment     2026-11-26T11:30:00Z
             Builds on @task.V3.T169's shared JSON envelope, sanitizer and step-grouped text layouts for `check`, `story`
             and `trace` (@proposal.cli-output-and-code-mode, accepted 2026-11-26); this Task tunes visual polish, mocks

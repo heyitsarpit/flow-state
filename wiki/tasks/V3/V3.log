@@ -698,3 +698,7 @@ note 2026-11-28T20:34:03Z
 note 2026-11-28T21:02:44Z
     @task.V3.T164 done by the Haiku swarm (f8a990da2): 855 _tag comparisons to 0, both lint rules on; page written.
     Next: @task.V3.T49 inspection (requirements lead).
+
+note 2026-11-28T21:06:22Z
+    User accepted the CLI outputs (T31 round): mockups 07-13 approved in references/cli-formats/ with the noise budget;
+    --app off run and trace (CommandLine edit); exit 130/143 into T154. T31 now builds 07-10; T154 builds 11-13.
