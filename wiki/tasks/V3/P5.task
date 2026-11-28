@@ -700,6 +700,39 @@ tasks
                  accepted (into 1, 2, 3); requestDropped on a later page dropping that page's records kept as advice; 4
                  rejected (entries removed at disposal start; a held retry behind another holder waits as its row says;
                  disposal end clears Asking).
+        comment     2026-11-28T08:19:29Z
+            Builder → Close Reviewer, fix round at 1fd50d79a: the four blockers are fixed; entity Stories 124/124, `nub
+            run check` 0/0.
+
+            - Gates: check 0/0 and type tests clean; full `nub run test` alone at 1fd50d79a: 54 failed = 53 baseline
+              (@task.V3.T154's 7 files + construction-value) + walk "every fixture app checks" (load timeout, passes
+              alone); docs:build not needed (no public API change); `wk check` valid; faults not run (deferred).
+            - 1 (f76f57a1c): `repair` is a field of the entry request and of a store call, set when asked; the judge
+              reads it. A plain read that moves a record repairs the lists it affects; a read's contest or Lower answer
+              asks the holders again as a repair; a repair's or forced ask's `.gone` cascades nothing; a record a read
+              sees first is news, not a delta. Story `ledger/read-repairs`. Missed: `readLanded` hardcoded `repair:
+              true` and no Story changed a record by a plain read.
+            - 2 (f76f57a1c): a repair whose answer asks nothing ends at once. Story `ledger/lookup-holds-no-slot`.
+              Missed: every repair Story's answer was placed.
+            - 3 (f76f57a1c): disposing an identity, or a head going held, rechecks every waiting write
+              (`waitersRecheck`). Story `ledger/late-unbind-yields`. Missed: the Q7 Story disposed before the
+              waiter joined.
+            - Each of the three Stories fails on the old runtime (checked by reverting the line).
+            - 4 kanban (4b7b74a34): `machines/board.ts` is the one `Kanban/Board`; its move is the domain's guarded
+              `moveCard` (the plain one is deleted); `ColumnCards` in `machines/column-cards.ts` joins `kanbanApp`;
+              `kanbanCardsApp`/`Setup` are gone; the domain imports nothing from app.ts (socket contract to
+              `streams/board-socket.ts`); the cards fake holds c1-c3; `server/fakes.ts` lists the fakes. The record-form
+              oracle learns entity records. Two domain expectations account for the roadmap's own cards (the empty
+              column reads `done`).
+            - 4 chat (1fd50d79a): `MessageList` merged into `Thread` (view shown on `View`; Open marks read); `Inbox` to
+              `machines/inbox.ts` in `chatApp`; all chat setups gain the messages service and streams;
+              `server/domain-fakes.ts`. Left as they were: the step-11 `BoardWithEvents` and the chat streams thread,
+              and release versions sharing ids.
+            - Step-12 cells for transfers, kanban and chat end with "built:" and their Story ids.
+            - No sidecars this round.
+            - Reviewer focus: the `repair` flag on `Request.Running` at start, `repairHolding` routing contests through
+              the repair table, `waitersRecheck` after dispose, `Thread`'s two gated view activities
+              across JOINING→READY.
     T27
         title       Multi-tab
         status      draft
