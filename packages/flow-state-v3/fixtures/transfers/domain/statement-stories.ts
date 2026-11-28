@@ -131,6 +131,52 @@ export const payeeSet = Story.app(bankStatementSetup, {
   .checkpoint("cancelled");
 
 /**
+ * Story: a search that reads every condition word: no payee chosen (`isNull`), one payee hidden
+ * (`contains`), scheduled only (`oneOf`), an amount band (`gt`, `lt`), a due window (`gte`,
+ * `lte`) and a period (`overlaps`). An unordered set repairs only when a transfer joins or leaves
+ * it: new amounts that keep each transfer on its side ask nothing; amounts that leave the band ask
+ * again, once each.
+ */
+export const searchConditions = Story.app(bankStatementSetup, {
+  id: "transfers/search-conditions",
+  fixtures,
+  runRules,
+})
+  .world(Statements.schedule({ account: "acct-1", count: 10 }))
+  .ensure(statement)
+  .send(
+    statement,
+    Statement.E.Search({
+      payee: null,
+      hidden: ["payee 4"],
+      statuses: ["scheduled"],
+      above: 1000,
+      below: 1100,
+      from: 20_002,
+      to: 20_007,
+      period: [20_000, 20_006],
+    }),
+  )
+  .checkpoint("searched")
+  .send(statement, Statement.E.Edit({ id: "acct-1-t2", cents: 1050 }))
+  .checkpoint("k0")
+  .send(statement, Statement.E.Edit({ id: "acct-1-t1", cents: 1051 }))
+  .checkpoint("k1")
+  .send(statement, Statement.E.Edit({ id: "acct-1-t4", cents: 1052 }))
+  .checkpoint("k2")
+  .send(statement, Statement.E.Edit({ id: "acct-1-t3", cents: 1053 }))
+  .checkpoint("k3")
+  .send(statement, Statement.E.Edit({ id: "acct-1-t7", cents: 1054 }))
+  .checkpoint("k4")
+  .send(statement, Statement.E.Edit({ id: "acct-1-t8", cents: 1055 }))
+  .checkpoint("k5")
+  .checkpoint("kept")
+  .send(statement, Statement.E.Edit({ id: "acct-1-t5", cents: 1200 }))
+  .checkpoint("above-band")
+  .send(statement, Statement.E.Edit({ id: "acct-1-t2", cents: 900 }))
+  .checkpoint("below-band");
+
+/**
  * Generated sample seed for the statement domain: pages, opens, edits and cancels, with lost and
  * refused answers and another device's changes.
  */

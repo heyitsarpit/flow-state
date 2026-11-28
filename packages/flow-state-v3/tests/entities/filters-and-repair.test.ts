@@ -18,7 +18,7 @@ describe("three-valued conditions (EntityStore R7, I19, T6)", () => {
   it("ThreeValuedWhereAndRepair golden table: every operator over absent fields, null and absent inputs, empty oneOf, serverMatches and a Date tie answers as the table says", async () => {
     const { evalWhere } = await import("../../src/host/internals.ts");
 
-    const { and, or, not, eq, oneOf, gt, between, isNull, serverMatches } =
+    const { and, or, not, eq, oneOf, gt, between, overlaps, isNull, serverMatches } =
       await import("../../src/index.ts");
 
     const rows: ReadonlyArray<
@@ -65,6 +65,16 @@ describe("three-valued conditions (EntityStore R7, I19, T6)", () => {
       ],
       ["not of maybe", not(eq("column", "todo")), {}, {}, "Maybe"],
       ["isNull on a present null", isNull("note"), { note: null }, {}, "Yes"],
+      ["overlaps a range that crosses it", overlaps("span", 1, 4), { span: [3, 8] }, {}, "Yes"],
+      ["overlaps a range that ends before it", overlaps("span", 9, 12), { span: [3, 8] }, {}, "No"],
+      ["overlaps on an absent field", overlaps("span", 1, 4), {}, {}, "Maybe"],
+      [
+        "overlaps drops only its absent bound",
+        overlaps("span", { input: "from" }, 4),
+        { span: [3, 8] },
+        {},
+        "Yes",
+      ],
     ];
 
     for (const [name, expr, record, input, expected] of rows)
@@ -180,6 +190,24 @@ describe("repair per answer kind, never cascading (EntityStore R8, I10, T7)", ()
     expect(asked(run.checkpoints.shown)).toBe(1);
     expect(asked(run.checkpoints.edited)).toBe(1);
     expect(asked(run.checkpoints.cancelled)).toBe(2);
+  });
+
+  it("ThreeValuedWhereAndRepair 2, R7: the transfers search reads isNull, contains, oneOf, gt, lt, gte, lte and overlaps; only a transfer leaving the set repairs it", async () => {
+    const { searchConditions } =
+      await import("../../fixtures/transfers/domain/statement-stories.ts");
+
+    const { Statements } = await import("../../fixtures/transfers/domain/statement-server.ts");
+
+    const run = await searchConditions.run();
+
+    const searches = (at: keyof typeof run.checkpoints) =>
+      run.checkpoints[at].read(Statements.search).length;
+
+    // t2 and t5 are in the set; t1 (gte), t4 (contains), t3 (oneOf), t7 (overlaps) and t8 (lte)
+    // are each kept out by one word, so their new amounts inside the band change no membership.
+    expect([searches("searched"), searches("kept")]).toEqual([1, 1]);
+    // t5 above the band (lt) and t2 below it (gt) leave the set: one repair each.
+    expect([searches("above-band"), searches("below-band")]).toEqual([2, 3]);
   });
 
   it("ThreeValuedWhereAndRepair 4, Q8 (the default): a list with no `.orderBy`, `.unordered()` or `.unaffectedBy` is server-ranked and repairs on a balance change, a field its condition does not read", async () => {

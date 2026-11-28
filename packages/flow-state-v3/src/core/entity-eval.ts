@@ -134,7 +134,22 @@ export const evalWhere = (where: Where, record: RecordView, input: Values) => {
           bounds.flatMap(([op, bound]) => (bound === ABSENT ? [] : [compare(op, a, bound)])),
         );
       },
-      Overlaps: () => "Maybe" as const,
+      Overlaps: ({ left, low, high }) => {
+        const range = read(left);
+
+        if (!Array.isArray(range) || range.length !== 2) return "Maybe";
+
+        // Two closed ranges overlap when each starts no later than the other ends; a bound the
+        // caller left out drops alone.
+        const bounds = [
+          ["lte", range[0], read(high)],
+          ["gte", range[1], read(low)],
+        ] as const;
+
+        return all(
+          bounds.flatMap(([op, end, bound]) => (bound === ABSENT ? [] : [compare(op, end, bound)])),
+        );
+      },
       IsNull: ({ left }) => {
         const a = read(left);
 

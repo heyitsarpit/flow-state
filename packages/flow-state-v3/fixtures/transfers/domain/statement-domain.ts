@@ -1,4 +1,4 @@
-import { Effect, Layer, Schema } from "effect";
+import { Effect, Layer, Schema, Struct } from "effect";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
 import {
   actorRef,
@@ -180,6 +180,19 @@ export const BankStatement = domain("Bank", {
     ),
 });
 
+// A search with no status chosen selects nothing, so the statement asks no search.
+const noSearch: typeof TransferFilter.Type = {
+  account: "",
+  payee: null,
+  hidden: [],
+  statuses: [],
+  above: 0,
+  below: 0,
+  from: 0,
+  to: 0,
+  period: [0, 0],
+};
+
 /**
  * A statement of the customer's chosen account: its transfers page by page, a row opened, a
  * scheduled transfer's amount edited or the transfer cancelled, with the bank's error shown inline.
@@ -195,6 +208,7 @@ export const Statement = definition({
     RetryEdit: { id: Schema.String },
     LeaveEdit: { id: Schema.String },
     Cancel: { id: Schema.String },
+    Search: Struct.omit(TransferFilter.fields, ["account"]),
   },
   internalEvents: {
     Opened: { payee: Schema.String },
@@ -211,6 +225,7 @@ export const Statement = definition({
     payee: Flow.initial(Schema.String, ""),
     opened: Flow.initial(Schema.String, ""),
     error: Flow.initial(Schema.String, ""),
+    search: Flow.initial(TransferFilter, noSearch),
   },
   operations: ({ E }) => ({
     Bank: BankStatement.outcomes({
@@ -249,12 +264,30 @@ export const StatementMachine = machine(Statement, ({ S, O }) => ({
         O.Bank.payee.subscribe(({ memory }) => ({ account: memory.account, payee: memory.payee }), {
           when: ({ memory }) => memory.payee !== "",
         }),
+        O.Bank.search.subscribe(({ memory }) => memory.search, {
+          when: ({ memory }) => memory.search.statuses.length > 0,
+        }),
       ],
     },
   },
   on: {
     More: { actions: [O.Bank.statement.more(({ memory }) => ({ account: memory.account }))] },
     ShowPayee: { updateMemory: ({ event }) => ({ payee: event.payee }) },
+    Search: {
+      updateMemory: ({ event, memory }) => ({
+        search: {
+          account: memory.account,
+          payee: event.payee,
+          hidden: event.hidden,
+          statuses: event.statuses,
+          above: event.above,
+          below: event.below,
+          from: event.from,
+          to: event.to,
+          period: event.period,
+        },
+      }),
+    },
     Open: { actions: [O.Bank.transfer.lookup(({ event }) => ({ id: event.id }))] },
     Edit: {
       actions: [O.Bank.editScheduled.commit(({ event }) => ({ id: event.id, cents: event.cents }))],
