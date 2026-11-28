@@ -293,7 +293,7 @@ tasks
             T49 now ships first. Why: the user has not read the proposal yet. Reverse: build T27 before T49.
     T48
         title       Lazy features
-        status      draft
+        status      in_progress
         priority    medium
 
 
