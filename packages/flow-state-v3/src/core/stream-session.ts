@@ -21,7 +21,10 @@ import {
   StreamTarget,
 } from "./stream-world.ts";
 
-const REPAIR_SPILL_THRESHOLD = 1024;
+/**
+ * How many items a repair buffers before it spills to a fresh catch-up.
+ */
+export const REPAIR_SPILL_THRESHOLD = 1024;
 
 type StreamRelease = ReturnType<typeof makeReleases>;
 

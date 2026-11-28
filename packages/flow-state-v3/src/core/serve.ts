@@ -71,7 +71,6 @@ export const makeServe = (
   const { incarnationOf } = tx;
   const { viewOf } = lanes;
   const { schedules, apply, context } = incarnations;
-  let refusedDuringServe = 0;
 
   type SystemUnknown = (typeof SYSTEM_UNKNOWN_TAGS)[number];
 
@@ -217,13 +216,7 @@ export const makeServe = (
         schedules.stepper(incarnation.actor, name, tx.env.now)(series, attempt),
     });
 
-    const applied = (change: Change) => {
-      const done = apply(Option.some(incarnation), change);
-
-      if (Change.$is("Refused")(done)) refusedDuringServe += 1;
-
-      return done;
-    };
+    const applied = (change: Change) => apply(Option.some(incarnation), change);
 
     return TurnResult.$match(result, {
       Unhandled: () => {
@@ -468,8 +461,6 @@ export const makeServe = (
   };
 
   const deliverStreamTurn: StreamTurnDeliver = (actor, subject, tag, payload) => {
-    const beforeRefused = refusedDuringServe;
-
     type VerdictBox = { value: ReturnType<StreamTurnDeliver> };
 
     const outcome: VerdictBox = { value: "Accepted" };
@@ -505,8 +496,6 @@ export const makeServe = (
     tx.serving(mail, runDirect);
     firings.recheckLanes();
     followUps(tx.takeFresh(), 0);
-
-    if (refusedDuringServe > beforeRefused || outcome.value === "Refused") return "Refused";
 
     return outcome.value;
   };

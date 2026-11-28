@@ -560,6 +560,10 @@ invariants
         chunk `#i`, `bookmark.at` stays at `#i-1`, `#i..K-1` halt WITHOUT emitting `AckStreamPull`, `call` enters
         `World.releasing`, `Act.Refused` emits, and session enters `Down { cause: Defect }` preserving the unacked
         cursor. `"latest"` clears `row.value = undefined` on every non-Live disconnect/end while keeping `row.last`.
+        The verdict is the item's own turn's: a follow-up turn the item starts that is refused is that turn's own
+        refusal, and the item stays taken [decided: agent builder 2026-11-28]. Why: a
+        context consumer's refusal failed the feed and re-delivered the item after Off/On. Reverse: end the session
+        `Down { Defect }` on a refused follow-up after the item's bookmark lands.
         [@R4, @R9, @R11, @R12]
 
     I9  Single `Flapping` wake per restoration (`O(F)` index) and `Silent` delivery. Exhausting `reconnect.schedule` 
@@ -660,6 +664,10 @@ algorithm
                 `Unproven`.
         Repairing Data chunk                         Repairing                   Buffer; reset `StreamIdle`.
         Repairing `Feed.live` mid-repair             Repairing / Live            Release catch-up; `{ head }` waits.
+            `{ proof }`: Live, then the buffered items past `at` are delivered in order through the delivery step;
+            those at or before `at` are dropped as duplicates [decided: agent orchestrator 2026-11-28]. Why: the
+            row was silent and dropped the buffer unseen; this reading loses no ending. Reverse: discard the
+            buffer with `Act.DiscardedOnRelease` evidence.
         Repairing `CatchUp` `Feed.more`              Repairing                   Deliver `pages`/`value`; next.
         Repairing `CatchUp` `Feed.done` (!overflowed) Live { call, proof }       Deliver, `at`, drain `> through`.
         Repairing `CatchUp` `Feed.done` (overflowed) Repairing                   Wait prior release, new CatchUp.

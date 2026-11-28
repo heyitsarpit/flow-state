@@ -948,3 +948,7 @@ note 2026-11-28T00:00:00Z
 note 2026-11-28T00:22:42Z
     @spec.Streams R6: a delivery's turn holds its stream moves until the item's bookmark lands, then they apply and the
     old call stops; replaces the generation check (@task.V3.T25).
+
+note 2026-11-28T00:37:02Z
+    @spec.Streams state table, Repairing `Feed.live` mid-repair: a proof delivers the buffered items past `at` in order,
+    then Live (@task.V3.T25).

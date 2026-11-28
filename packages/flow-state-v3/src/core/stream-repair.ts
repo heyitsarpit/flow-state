@@ -2,7 +2,6 @@ import { Option, Predicate, Result } from "effect";
 import { CallResult } from "./input.ts";
 import { FeedFailure } from "./rows.ts";
 import {
-  isAfterPosition,
   isUnknownArray,
   readOptionalProp,
   readPositionCursor,
@@ -53,7 +52,8 @@ export const makeStreamRepair = (
     enterDown,
     enterReconnectingOrFlapping,
     deliverStep,
-    deliverEveryChunk,
+    deliverEach,
+    replayBuffered,
     emitGap,
   } = delivery;
 
@@ -128,26 +128,6 @@ export const makeStreamRepair = (
     }));
   };
 
-  const deliverEach = (
-    session: StreamSession,
-    op: StreamOp,
-    // FLOW_STATE_ALLOW_UNKNOWN: items delivered verbatim to outcome handlers.
-    items: ReadonlyArray<unknown>,
-    deliverTurn: StreamTurnDeliver,
-  ) => {
-    for (const item of items) {
-      const current = stillDelivering(session);
-
-      if (Option.isNone(current)) return "Stop" as const;
-
-      const end = deliverEveryChunk(current.value, op, item, deliverTurn);
-
-      if (end !== "Continue") return end;
-    }
-
-    return "Continue" as const;
-  };
-
   const deliverCatchUpItems = (
     workingSession: StreamSession,
     op: StreamOp,
@@ -172,28 +152,6 @@ export const makeStreamRepair = (
 
     return end;
   };
-
-  const replayBufferedItems = (
-    liveSession: StreamSession,
-    op: StreamOp,
-    buffered: Extract<StreamPhase, { readonly _tag: "Repairing" }>["buffered"],
-    // FLOW_STATE_ALLOW_UNKNOWN: final watermark cursor checked against buffered item positions.
-    watermark: Option.Option<unknown>,
-    deliverTurn: StreamTurnDeliver,
-  ) =>
-    deliverEach(
-      liveSession,
-      op,
-      buffered
-        .filter(
-          (item) =>
-            Option.isNone(watermark) ||
-            Option.isNone(item.pos) ||
-            isAfterPosition(item.pos.value, watermark.value),
-        )
-        .map((item) => item.value),
-      deliverTurn,
-    );
 
   const finishRepairToLive = (
     workingSession: StreamSession,
@@ -229,7 +187,7 @@ export const makeStreamRepair = (
     if (gapKind !== undefined && emitGap(liveSession, op, gapKind, deliverTurn) !== "Continue")
       return;
 
-    replayBufferedItems(liveSession, op, buffered, watermark, deliverTurn);
+    replayBuffered(liveSession, op, buffered, watermark, deliverTurn);
   };
 
   const continueCatchUpMore = (

@@ -39,7 +39,7 @@ export const makeStreamSignals = (
 
   const { releaseCatchUp, releasePhaseCalls, setIdleAlarm, startRepairing } = sessions;
 
-  const { emitGap, enterReconnectingOrFlapping, enterDown } = delivery;
+  const { emitGap, enterReconnectingOrFlapping, enterDown, replayBuffered } = delivery;
 
   const signalEnd = (session: StreamSession, end: StepEnd) =>
     ({
@@ -96,6 +96,8 @@ export const makeStreamSignals = (
     idleDueAt: Option.Option<number>,
     wasResetPending: boolean,
     proof: Option.Option<string>,
+    // FLOW_STATE_ALLOW_UNKNOWN: the bookmark's position when the proof arrived.
+    watermark: Option.Option<unknown>,
     deliverTurn: StreamTurnDeliver,
   ) => {
     writeBookmark(session.target, session.operation, session.keyText, (b) => ({
@@ -115,7 +117,14 @@ export const makeStreamSignals = (
 
     tx.putStream(next);
 
-    return signalEnd(next, wasResetPending ? emitGap(next, op, "Reset", deliverTurn) : "Continue");
+    const end = wasResetPending ? emitGap(next, op, "Reset", deliverTurn) : "Continue";
+
+    return signalEnd(
+      next,
+      end === "Continue" && StreamPhase.$is("Repairing")(session.phase)
+        ? replayBuffered(next, op, session.phase.buffered, watermark, deliverTurn)
+        : end,
+    );
   };
 
   const applyLiveSignal = (
@@ -152,6 +161,7 @@ export const makeStreamSignals = (
         idleDueAt,
         bookmark.resetPending,
         sig.proof,
+        bookmark.at,
         deliverTurn,
       );
 

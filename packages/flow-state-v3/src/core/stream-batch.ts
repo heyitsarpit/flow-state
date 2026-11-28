@@ -12,12 +12,14 @@ import {
 } from "./stream-bookmarks.ts";
 import type { StreamDelivery } from "./stream-deliver.ts";
 import type { StreamSignals } from "./stream-signals.ts";
-import { sessionAcceptsCall, type StreamSessions } from "./stream-session.ts";
+import {
+  REPAIR_SPILL_THRESHOLD,
+  sessionAcceptsCall,
+  type StreamSessions,
+} from "./stream-session.ts";
 import type { Tx } from "./tx.ts";
 import { type CallId, Command } from "./world.ts";
 import { StreamBatchItem, StreamPhase, type StreamSession } from "./stream-world.ts";
-
-const REPAIR_SPILL_THRESHOLD = 1024;
 
 /**
  * The actor a stream release's evidence names: its actor, or the store's stand-in.

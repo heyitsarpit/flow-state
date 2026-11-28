@@ -4,6 +4,7 @@ import { callSlot, type Mapping, ReconnectSchedule } from "./compiled.ts";
 import { Act } from "./evidence-of.ts";
 import { FeedFailure } from "./rows.ts";
 import {
+  isAfterPosition,
   readPositionCursor,
   type StreamBookmarks,
   type StreamOp,
@@ -17,6 +18,7 @@ import type { StreamSessions } from "./stream-session.ts";
 import type { Tx } from "./tx.ts";
 import { Command } from "./world.ts";
 import {
+  type BufferedItem,
   type ReconnectCause,
   StreamFlapCause,
   StreamPhase,
@@ -388,6 +390,58 @@ export const makeStreamDelivery = (
     });
   };
 
+  const deliverEach = (
+    session: StreamSession,
+    op: StreamOp,
+    // FLOW_STATE_ALLOW_UNKNOWN: items delivered verbatim to outcome handlers.
+    items: ReadonlyArray<unknown>,
+    deliverTurn: StreamTurnDeliver,
+  ) => {
+    for (const [index, item] of items.entries()) {
+      const current = stillDelivering(session);
+
+      if (Option.isNone(current)) {
+        tx.act(
+          Act.DiscardedOnRelease({
+            actor: targetEvidenceActor(session.target),
+            store: targetStoreOption(session.target),
+            operation: session.operation,
+            count: items.length - index,
+          }),
+        );
+
+        return "Stop" as const;
+      }
+
+      if (deliverEveryChunk(current.value, op, item, deliverTurn) === "Halt")
+        return "Halt" as const;
+    }
+
+    return Option.isSome(stillDelivering(session)) ? ("Continue" as const) : ("Stop" as const);
+  };
+
+  const replayBuffered = (
+    session: StreamSession,
+    op: StreamOp,
+    buffered: ReadonlyArray<BufferedItem>,
+    // FLOW_STATE_ALLOW_UNKNOWN: the bookmark's position; buffered items at or before it are duplicates.
+    watermark: Option.Option<unknown>,
+    deliverTurn: StreamTurnDeliver,
+  ) =>
+    deliverEach(
+      session,
+      op,
+      buffered
+        .filter(
+          (item) =>
+            Option.isNone(watermark) ||
+            Option.isNone(item.pos) ||
+            isAfterPosition(item.pos.value, watermark.value),
+        )
+        .map((item) => item.value),
+      deliverTurn,
+    );
+
   const deliverLatestChunk = (
     session: StreamSession,
     op: StreamOp,
@@ -447,6 +501,8 @@ export const makeStreamDelivery = (
   return {
     emitGap,
     deliverStep,
+    deliverEach,
+    replayBuffered,
     enterReconnectingOrFlapping,
     enterDown,
     deliverEveryChunk,
