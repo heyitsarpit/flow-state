@@ -280,6 +280,9 @@ export const makeEntries = (
 
       const after = tx.world().entries.get(key) ?? { ...entry, request: Request.Idle() };
 
+      // A repair started again on this entry answers in place of the ending it did not take.
+      if (!ReadEnding.$is("Landed")(ending) && Request.$is("Running")(after.request)) return;
+
       // A placement sees landed data once it changes, and every landed ending that is not data.
       if (ReadEnding.$is("Landed")(ending)) {
         const next = confirmed(after, ending.value, asked);
@@ -300,7 +303,11 @@ export const makeEntries = (
       tx.act(Act.ReadReplaced({ operation: entry.read.operation }));
       const idle = { ...entry, request: Request.Idle() };
 
-      put(key, againOf(entry) ? start(key, idle) : idle);
+      if (againOf(entry)) put(key, start(key, idle));
+      else {
+        put(key, idle);
+        entityStore.requestDropped(key);
+      }
     },
   };
 
@@ -315,8 +322,14 @@ export const makeEntries = (
 
   const lastHoldLeft: Row<"LastHoldLeft"> = {
     Idle: unheld,
-    Current: (key, entry) => unheld(key, release(key, entry)),
-    Behind: (key, entry) => unheld(key, release(key, entry)),
+    Current: (key, entry) => {
+      unheld(key, release(key, entry));
+      entityStore.requestDropped(key);
+    },
+    Behind: (key, entry) => {
+      unheld(key, release(key, entry));
+      entityStore.requestDropped(key);
+    },
   };
 
   const collectDue: Row<"CollectDue"> = {

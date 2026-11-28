@@ -13,7 +13,7 @@ import type {
   Instruction,
 } from "./entity-meta.ts";
 import { evalWhere, fieldsRead } from "./entity-eval.ts";
-import { type EntryKey, entryKeyOf, ReadEnding } from "./entry-view.ts";
+import { type EntryKey, entryKeyOf, ReadEnding, Request } from "./entry-view.ts";
 import { FieldPatch, Instruction as Instr } from "./entity-meta.ts";
 import { asItIs } from "./frozen.ts";
 import {
@@ -683,7 +683,24 @@ export const makeEntityStore = (
     invalidate(key);
   };
 
-  // A rebuild starts again from its first page.
+  // A repair ends: its slot goes to the first repair waiting for one.
+  const endRun = (first: string) => {
+    const repairing = new Map(state().repairing);
+    repairing.delete(first);
+
+    const [waiting, ...rest] = state().repairWaiting;
+
+    set({ ...state(), repairing, repairWaiting: rest });
+
+    if (waiting !== undefined) startRepair(waiting);
+  };
+
+  const asksNow = (key: EntryKey) =>
+    Option.exists(Option.fromUndefinedOr(tx.world().entries.get(key)), (entry) =>
+      Request.$is("Running")(entry.request),
+    );
+
+  // A rebuild starts again from its first page; an answer nothing holds asks nothing, so it ends.
   const restartRun = (first: string, run: RepairRun) => {
     set({
       ...state(),
@@ -695,7 +712,21 @@ export const makeEntityStore = (
       }),
     });
     invalidate(first);
+
+    if (!asksNow(first)) endRun(first);
   };
+
+  /**
+   * An answer's request ended without being heard (its last subscriber left, or a newer one
+   * replaced it with none to follow): the repair asking it ends, the answer stays stale.
+   */
+  const requestDropped = (entry: EntryKey) =>
+    Option.map(
+      Option.fromUndefinedOr(
+        state().repairing.has(entry) ? entry : runAsking(entry)?.[0],
+      ),
+      endRun,
+    );
 
   // A page after the first is asked by the store, placed or not: the chain it belongs to is held.
   const askPage = (read: DomainRead, key: EntryKey) =>
@@ -753,7 +784,7 @@ export const makeEntityStore = (
       ),
     );
 
-    if (run.restart && Option.isSome(output)) {
+    if (run.restart) {
       restartRun(first, run);
 
       return;
@@ -773,14 +804,7 @@ export const makeEntityStore = (
       return;
     }
 
-    const repairing = new Map(state().repairing);
-    repairing.delete(first);
-
-    const [waiting, ...rest] = state().repairWaiting;
-
-    set({ ...state(), repairing, repairWaiting: rest });
-
-    if (waiting !== undefined) startRepair(waiting);
+    endRun(first);
   };
 
   // ── claims and record queues.
@@ -2158,6 +2182,7 @@ export const makeEntityStore = (
     collectDue,
     install,
     readSettled,
+    requestDropped,
     settled,
     listenFrame,
     listenGap,

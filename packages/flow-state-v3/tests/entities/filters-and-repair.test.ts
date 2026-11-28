@@ -337,6 +337,35 @@ describe("one answer's repair chain (EntityStore RepairChainTable)", () => {
     );
   });
 
+  it("RepairChainTable (Running, page fails, change due): a matching change waiting on a failed page still rebuilds from page 1", async () => {
+    const { Cards, fakeCardEvents, story } = await pagedStory("kanban/rebuild-fails-then-restarts");
+
+    const run = await story
+      .world(Cards.list.hold())
+      .world(
+        fakeCardEvents.emit(
+          { board: "roadmap" },
+          { seq: 300, cardId: "roadmap-todo-5", column: "done" },
+        ),
+      )
+      .world(
+        fakeCardEvents.emit(
+          { board: "roadmap" },
+          { seq: 301, cardId: "roadmap-todo-6", column: "done" },
+        ),
+      )
+      .world(Cards.list.lose())
+      .checkpoint("rebuilt")
+      .run();
+
+    expect((await listCalls(run.checkpoints.rebuilt)).slice(3).map((c) => c.input.cursor)).toEqual([
+      null,
+      null,
+      "50",
+      "100",
+    ]);
+  });
+
   it("RepairChainTable (Running, interrupted page): a pagehide during the rebuild is no failure; it restarts from page 1 when the page resumes", async () => {
     const { Cards, fakeCardEvents, story } = await pagedStory("kanban/rebuild-pagehide");
 
@@ -359,6 +388,38 @@ describe("one answer's repair chain (EntityStore RepairChainTable)", () => {
       "50",
       "100",
     ]);
+  });
+
+  it("RepairChainTable (Running, last subscriber leaves): a repair whose answer loses its last subscriber ends and frees its slot for a waiting repair", async () => {
+    const { ledgerStory, teller, Teller, LedgerServer, fakeFeed } = await import("./ledger.ts");
+
+    const tellers = Array.from({ length: 8 }, (_, i) => i);
+
+    const watching = tellers.reduce(
+      (s, i) =>
+        s
+          .ensure(teller(`t${String(i)}`))
+          .send(teller(`t${String(i)}`), Teller.E.Watch({ branch: "north", min: i })),
+      ledgerStory("ledger/repair-leaves"),
+    );
+
+    const run = await watching
+      .world(fakeFeed.live({ branch: "north" }, { proof: "ok" }))
+      .world(LedgerServer.branch.hold({ times: 6 }))
+      .world(
+        fakeFeed.emit(
+          { branch: "north" },
+          { kind: "account", seq: 3, id: "a", balance: 101, version: 3 },
+        ),
+      )
+      .checkpoint("four-running")
+      .dispose(teller("t0"), { how: "forget" })
+      .dispose(teller("t1"), { how: "forget" })
+      .checkpoint("two-left")
+      .run();
+
+    expect(run.checkpoints["four-running"].read(LedgerServer.branch).length).toBe(8 + 4);
+    expect(run.checkpoints["two-left"].read(LedgerServer.branch).length).toBe(8 + 6);
   });
 
   it("RepairChainTable (Running, due again): a second change while a repair runs leaves one trailing refetch, never two in flight", async () => {
