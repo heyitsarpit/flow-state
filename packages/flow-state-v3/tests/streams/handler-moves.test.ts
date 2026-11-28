@@ -398,4 +398,112 @@ describe("Streams R6, I4: a handler's move during one delivery step", () => {
     expect(boot()).toEqual([1, 2, 1, 2, 3]);
     expect(froms).toEqual([Option.none(), Option.none(), Option.some(3)]);
   });
+
+  it("Streams I8, R11: a latest value whose turn is refused leaves no heard bookmark, so placing again delivers that value", () => {
+    const opens = { count: 0 };
+
+    class LatestPort extends Context.Service<
+      LatestPort,
+      { readonly open: () => Stream.Stream<{ v: string } | ReturnType<typeof Feed.live<number>>> }
+    >()("test/Streams/HandlerMoves/LatestPort") {}
+
+    const latest = stream({
+      id: "HandlerMoves/Latest",
+      input: { room: Schema.String },
+      output: Schema.Struct({ v: Schema.String }),
+      key: ["room"],
+      services: [LatestPort],
+      delivers: "latest",
+      subscribe: () => Stream.unwrap(Effect.map(LatestPort, (p) => p.open())),
+    });
+
+    const LatestDef = definition({
+      id: "HandlerMoves/LatestRoom",
+      states: ["ON", "OFF"],
+      events: { Leave: {}, Back: {} },
+      internalEvents: { Got: { v: Schema.String }, Err: {} },
+      memory: {
+        round: Flow.initial(Schema.Number, 0),
+        seen: Flow.initial(Schema.Array(Schema.String), []),
+      },
+      operations: ({ E }) => ({
+        feed: latest.outcomes({
+          value: E.Got.from((x) => ({ v: x.v })),
+          failure: { Closed: E.Err, Defect: E.Err, Interrupted: E.Err },
+        }),
+      }),
+    });
+
+    const M = machine(LatestDef, ({ S, O }) => ({
+      default: S.ON,
+      states: {
+        ON: {
+          activities: [O.feed.subscribe(() => ({ room: "r1" }))],
+          on: { Leave: { target: S.OFF } },
+        },
+        OFF: {
+          on: {
+            Back: { target: S.ON, updateMemory: ({ memory }) => ({ round: memory.round + 1 }) },
+          },
+        },
+      },
+      on: {
+        Got: {
+          updateMemory: ({ event, memory }) => {
+            // oxlint-disable-next-line lint-bomb/no-throw-in-core -- the app's handler refuses the first round's value
+            if (memory.round === 0) throw new Error("poison");
+
+            return { seen: [...memory.seen, event.v] };
+          },
+        },
+        Err: {},
+      },
+    }));
+
+    const layer = Layer.succeed(LatestPort, {
+      open: () =>
+        Stream.sync(() => {
+          opens.count += 1;
+
+          return Feed.live({ proof: "ok" });
+        }).pipe(Stream.concat(Stream.make({ v: "a" })), Stream.concat(Stream.never)),
+    });
+
+    const tab = tabClock(
+      Host.of({
+        hidden: () => false,
+        onHidden: () => () => undefined,
+        sessionSeed: "lt".padStart(32, "0"),
+        freezeValues: true,
+        workClock: Option.none(),
+        report: () => undefined,
+      }),
+      0,
+      () => {
+        throw new Error("latest refusal loop did not settle");
+      },
+    );
+
+    const { runtime } = buildRuntime(
+      { app: app({ id: "handler-moves-latest", machines: { m: M } }), services: layer },
+      tab.platform,
+      () => undefined,
+      Option.none(),
+    );
+
+    tab.perform(runtime.ready());
+    const actor = runtime.createActor(M, { input: {} });
+    tab.settle();
+    actor.send(LatestDef.E.Leave());
+    tab.settle();
+    actor.send(LatestDef.E.Back());
+    tab.settle();
+    tab.perform(TestClock.adjust(Duration.seconds(6)));
+
+    const seen = Option.getOrThrow(actor.getSnapshot()).memory.seen;
+    tab.perform(runtime.dispose());
+
+    expect(opens.count).toBe(2);
+    expect(seen).toEqual(["a"]);
+  });
 });
