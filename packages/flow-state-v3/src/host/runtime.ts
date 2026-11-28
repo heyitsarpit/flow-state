@@ -126,6 +126,12 @@ const internals = new WeakMap<WeakKey, Internals>();
 export const internalsOf = <R, A extends App>(runtime: Runtime<R, A>) =>
   internals.get(runtime) ?? defect("a Runtime this Flow did not construct");
 
+/**
+ * Whether a value is a Runtime this Flow constructed.
+ */
+// RETURN_TYPE: a type guard narrows inspect's subject to a Runtime.
+export const isRuntime = (value: Runtime | App): value is Runtime => internals.has(value);
+
 const setups = new WeakMap<WeakKey, RuntimeConfig>();
 
 /**

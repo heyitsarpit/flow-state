@@ -1,5 +1,5 @@
 import type { EntryTable } from "./entries.ts";
-import { Option } from "effect";
+import { type Data, Option, Predicate, type Result } from "effect";
 import { Operation, operationOf } from "../core/compiled.ts";
 import type { Evidence } from "../core/evidence.ts";
 import { laneKeyText } from "../core/lane-moves.ts";
@@ -17,7 +17,11 @@ import {
 import { Alarm } from "../core/alarms.ts";
 import { isInFlight } from "../core/tx.ts";
 import type { Driver } from "./driver.ts";
-import { entry } from "../entry.ts";
+import { Model } from "./inspect-model.ts";
+import type { Trace } from "./trace-record.ts";
+import { defect } from "../core/defect.ts";
+import type { Diagnostic, FlowError } from "../error.ts";
+import { door } from "../entry.ts";
 import type { BoundKeyedBy } from "../contract.ts";
 import type { AnyDefinition } from "../definition.ts";
 import type { Parts } from "../derive.ts";
@@ -26,12 +30,58 @@ import {
   type DefsOf,
   internalsOf,
   type Runtime,
+  isRuntime,
   type Snapshot,
   snapshotOf,
 } from "./runtime.ts";
 
 /**
- * Attaches a callback to a Runtime's evidence.
+ * One record an inspector sink receives: an evidence record with its Runtime-wide sequence, the
+ * mark of what a late sink missed, the redacted cut a late sink starts from, or the diagnostic of
+ * another sink that failed (no sequence of its own: `after` names the record whose delivery threw).
+ *
+ * **Details**
+ *
+ * Every value a record carries is redacted: a sensitive value is `hmac:` plus 64 hex characters.
+ */
+export type InspectorRecord = Data.TaggedEnum<{
+  Evidence: { sequence: number; evidence: Evidence };
+  Missed: { through: number };
+  Snapshot: { sequence: number; cut: RuntimeCut };
+  SinkFailed: { after: number; diagnostic: Diagnostic };
+}>;
+
+/**
+ * A bounded buffer of a Runtime's inspector records.
+ *
+ * **Details**
+ *
+ * `snapshot()` returns the newest `capacity` records in sequence order; overflow drops the oldest.
+ * `clear()` empties the window and keeps the sequence. `drain()` resolves once every record
+ * accepted when it was called is in the window; `dispose()` does the same, then detaches.
+ */
+export type InspectorBuffer = {
+  readonly drain: () => Promise<void>;
+  readonly dispose: () => Promise<void>;
+  readonly snapshot: () => { readonly records: ReadonlyArray<InspectorRecord> };
+  readonly clear: () => void;
+};
+
+/**
+ * What `attachInspector` accepts beside a callback: a bounded buffer's capacity, or the default.
+ */
+export type InspectorOptions = {
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word `{ capacity? }`
+  readonly capacity?: number;
+};
+
+type AttachInspector = {
+  (runtime: Runtime, callback: (evidence: Evidence) => void): { readonly dispose: () => void };
+  (runtime: Runtime, options: InspectorOptions): InspectorBuffer;
+};
+
+/**
+ * Attaches a callback or a bounded buffer to a Runtime's evidence.
  *
  * **When to use**
  *
@@ -40,17 +90,19 @@ import {
  * **Details**
  *
  * Each record is passed after the publication it describes. A callback that throws detaches
- * itself. `dispose` detaches the callback.
+ * itself. `dispose` detaches the callback. Passing `{ capacity? }` returns an
+ * {@link InspectorBuffer}.
  *
  * **Gotchas**
  *
  * - This build delivers records synchronously at the end of each step, not on a later task.
  */
-export const attachInspector = entry(
+export const attachInspector = door<AttachInspector>(
   "attachInspector",
-  (runtime: Runtime, callback: (evidence: Evidence) => void) => ({
-    dispose: internalsOf(runtime).attach(callback),
-  }),
+  (runtime: Runtime, sink: ((evidence: Evidence) => void) | InspectorOptions) =>
+    Predicate.isFunction(sink)
+      ? { dispose: internalsOf(runtime).attach(sink) }
+      : defect("attachInspector(runtime, { capacity }) is not built"),
 );
 
 export type { Evidence };
@@ -221,27 +273,119 @@ const cutOf = (driver: Driver, entries: EntryTable): RuntimeCut => {
   };
 };
 
+type Inspect = {
+  <R, A extends App>(runtime: Runtime<R, A>): RuntimeCut<DefsOf<A>>;
+  (app: App): Promise<Model>;
+};
+
+// Reading an app's Model, refused until it is built.
+const modelOf = async (subject: App) => defect(`inspect(${subject.id}) is not built`);
+
 /**
- * Reads a Runtime's state as a {@link RuntimeCut}.
+ * Reads a Runtime's state as a {@link RuntimeCut}, or an app's structure as a {@link Model}.
  *
  * **When to use**
  *
  * In development tools and tests, to read what no public snapshot shows: lane states, owed rows,
- * timers, uses and the lifecycle.
+ * timers, uses and the lifecycle; or how an app is built, without running it.
  *
  * **Details**
  *
- * Synchronous and passive: it reads the last committed state, starts no work, touches no storage
- * and emits no evidence; two reads at one point are equal. It works on a constructed, ready,
- * disposing or disposed Runtime.
+ * On a Runtime it is synchronous and passive: it reads the last committed state, starts no work,
+ * touches no storage and emits no evidence; two reads at one point are equal. It works on a
+ * constructed, ready, disposing or disposed Runtime. On an app it loads every lazy entry and runs
+ * no machine code.
  *
  * **Gotchas**
  *
  * - A batch out is the persistence edge's, not the Runtime's state, so the cut does not show it.
  * - This first slice covers actors, lanes, owed endings, timers, uses, lazy entries and the
- *   lifecycle only.
+ *   lifecycle only; reading an app is not built.
  */
-export const inspect: <R, A extends App>(runtime: Runtime<R, A>) => RuntimeCut<DefsOf<A>> = entry(
-  "inspect",
-  (runtime: Runtime) => cutOf(internalsOf(runtime).driver, internalsOf(runtime).entries),
+export const inspect = door<Inspect>("inspect", (subject: Runtime | App) =>
+  isRuntime(subject)
+    ? cutOf(internalsOf(subject).driver, internalsOf(subject).entries)
+    : modelOf(subject),
 );
+
+export { Model };
+
+/**
+ * The answer of comparing two Traces: equal, or the first fact that differs.
+ */
+export type TraceComparison = Data.TaggedEnum<{ Equal: {}; Different: { fact: string } }>;
+
+/**
+ * What no given Trace exercised among a Model's declarations, each by its place.
+ */
+export type TraceCoverage = {
+  readonly transitions: ReadonlyArray<string>;
+  readonly denyCodes: ReadonlyArray<string>;
+  readonly outcomes: ReadonlyArray<string>;
+  readonly schedules: ReadonlyArray<string>;
+  readonly sends: ReadonlyArray<string>;
+};
+
+/**
+ * A Trace's counts, per-actor timeline of sequences and outcome.
+ */
+export type TraceSummary = {
+  readonly outcome: "completed" | "failed";
+  readonly counts: Readonly<Record<string, number>>;
+  readonly actors: ReadonlyArray<{
+    readonly actor: string;
+    readonly sequences: ReadonlyArray<number>;
+  }>;
+};
+
+/**
+ * The Trace tools: export and import, and the projections.
+ */
+export type TraceTools = {
+  readonly export: (run: Trace) => Uint8Array;
+  readonly import: (bytes: Uint8Array) => Result.Result<Trace, FlowError>;
+  readonly summary: (run: Trace) => TraceSummary;
+  readonly compare: (a: Trace, b: Trace) => Result.Result<TraceComparison, FlowError>;
+  readonly coverage: (model: Model, runs: ReadonlyArray<Trace>) => TraceCoverage;
+};
+
+/**
+ * Exports, imports and projects Story Traces.
+ *
+ * **When to use**
+ *
+ * To keep a Story run's evidence as a file, read it back, and compare or measure runs.
+ *
+ * **Details**
+ *
+ * `export` returns the canonical bytes of the redacted Trace; `import` validates bytes and returns
+ * the Trace, or the one FlowError that refused them. Both are synchronous and need no App.
+ * Projections read Traces and run no application code.
+ */
+export const trace: TraceTools = {
+  export: (run) => defect(`trace.export(${run.storyId}) is not built`),
+  import: (bytes) => defect(`trace.import of ${String(bytes.length)} bytes is not built`),
+  summary: (run) => defect(`trace.summary(${run.storyId}) is not built`),
+  compare: (a, b) => defect(`trace.compare(${a.storyId}, ${b.storyId}) is not built`),
+  coverage: (model, runs) =>
+    defect(`trace.coverage(${model.appId}, ${String(runs.length)}) is not built`),
+};
+
+/**
+ * Prints a Model as text, its canonical JSON or Mermaid.
+ *
+ * **When to use**
+ *
+ * To show an app's structure to a person, a tool or a diagram renderer.
+ *
+ * **Details**
+ *
+ * Synchronous and deterministic: equal Models give equal text.
+ */
+export const render: (model: Model, format: ModelFormat) => string = (model, format) =>
+  defect(`render(${model.appId}, ${format}) is not built`);
+
+/**
+ * The formats {@link render} prints a Model in.
+ */
+export type ModelFormat = "text" | "json" | "mermaid";

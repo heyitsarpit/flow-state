@@ -579,6 +579,35 @@ tasks
             [decided: user 2026-11-27] No longer held by @proposal.react-instrumentation-bippy: it is superseded by
             @proposal.ui-bridge, which only @task.V3.T108 builds. Why: the accepted design needs no React
             instrumentation in the bindings or inspection. Reverse: a new proposal that puts UI work back into them.
+        comment     2026-11-28T21:37:09Z
+            Requirements claims map (27 claims, each to a @spec.Inspection row; tests in
+            packages/flow-state-v3/tests/pending/inspection/). C1 inspect(app) runs nothing, Promise<Model>: R1. C2-C4
+            claims 45-47 (loads every lazy entry; EntryLoadFailed naming it; lazy Model equals eager but loading): R1.
+            C5 equal bytes: R3. C6 Model content (props, emits, fragment emits, schedules key/restartOn/pause reasons,
+            guards with deny codes): R2. C7 TypeFactsUnavailable: R4 (Q1 open). C8 exported Model Schema, ids string:
+            R2 + tests/types/inspection.test-d.ts. C9 whole cut: R5 (hydration provenance stays @task.V3.T116). C10
+            passive, last committed, mid-turn read: R6. C11 emit and schedule arm/fire/restart/pause/resume/disarm: R7
+            (Q10). C12-C13 trace.export/import, CodecMalformed/CodecSchemaMismatch typed: R11, R16 (Q6 open). C14-C16
+            buffer drain/snapshot/clear, InvalidInspectorCapacity, InspectorAlreadyAttached, InspectorSinkFailed: R8,
+            R9. C17 redact on the way out: R10. C18 hmac digests, repeat-stable Story key: R10 (Q4 open). C19 render:
+            R12. C20 projections summary/compare/coverage: R13. C21 appFingerprint: R3. C22 six stream flags: R14 (Q7).
+            C23 eight codes: R16; EvidenceUnavailable is catalogued here and used by flow explain (@task.V3.T154),
+            [proposed]. C24 route out of production bundles: R15, a must-hold guard in
+            tests/package/inspect-route.test.ts (passes today). C25 route exported: already in package.json. C26 Host
+            R2/I6, Operations R8/I11 (version, releasing with ages): R5. C27 step-16 fixtures: catalog notes per app.
+        comment     2026-11-28T21:37:22Z
+            State inventory and requirements (@spec.Inspection model and R1-R16). States, one owner each: S1 sequence
+            (driver's evidence acceptance), S2 sink registry and S3 attached marks (attachInspector), S4 sink life
+            Attached/Failed/Disposing/Disposed (the sink's own transition, SinkLife table), S5 undelivered queue and S6
+            buffer window (delivery; clear), S7 digest key (Runtime construction or the Story run), S8 imported marks
+            (trace.import), S9 session flags (the stream step). Reds (66, FLOW_PENDING=1): model.test 12 (R1-R4, R12),
+            cut.test 5 (R5, R6), events.test 5 (R7), inspector.test 13 (R8, R9, SinkLife), redaction.test 11 (R10, the
+            Story of the wrong ending shop/card-redacted on every way out), trace-artifact.test 12 (R11, R13),
+            flags.test 5 (R14, I10), codes.test 3 (R16, 11 codes). Two pass today as must-holds (raw in-process reads;
+            SignedOut emitted once). Guard: tests/package/inspect-route.test.ts (R15, passes, with a non-blind check).
+            Types: tests/types/inspection.test-d.ts, two-sided. Correction to the Types item: the snippet's .map returns
+            Array<string> (lib's map), and machines is ReadonlyArray; the cut's new members, the Trace header and the
+            callback's drain are checked by Schema decode and pinned at build (Q9).
     T29
         title       The rest of Story and Fake, and `story describe`
         status      draft

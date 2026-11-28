@@ -1090,3 +1090,7 @@ note 2026-11-29T02:00:00Z
     @spec.Host R22, I40: a blocked capture still writes removals, which save no view. @spec.Records R22: `Kept(Newer)`
     with lanes reports `UnboundLane`; R23: a copy under a dropped copy reports `FieldDropped`; no ending is lost.
     Why: T173 close review (@task.V3.T173).
+
+note 2026-11-29T12:00:00Z
+    @spec.Inspection R1-R16 new (inspect, cut, sinks, digests, Trace artifact, render, projections, flags, bundle
+    guard, codes). Why: no Spec covered @plan.Inspection; sidecar gaps folded in. Open: Q1, Q4, Q6 (@task.V3.T49).

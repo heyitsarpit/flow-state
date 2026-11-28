@@ -212,7 +212,8 @@ Stripe's 3-D Secure flow (<https://docs.stripe.com/payments/3d-secure>, not chec
     slow read, non-durable (quota at checkout; a slow read). built: `shop/quota-at-checkout`, `shop/booting-tab-adds`.
   - **step 14:** multi-tab ownership (Web Lock, second tab) (a second tab pays the same cart).
   - **step 16:** `inspect`, `trace.export`/`trace.import`, sinks, redaction (card details redacted in the checkout
-    trace).
+    trace). Red in `fixtures/shop/pending/inspection.ts` (`shop/card-redacted`, `Shop/CardEntry` in its own app
+    `shop/cards`, so no checkout Story or sample changes before the build; the build may fold it into the shop app).
   - **step 18:** server rendering, hydration (`ProductPage`); `DehydrateCommitInFlight`, `DehydrateUnsettled`,
     `Hydration*` (a request rendered while `addLine` is in flight (`DehydrateCommitInFlight`)).
   - **Runtime and boot guards (@task.V3.T173, built):** in `fixtures/shop/stories/guards.ts`: a build whose
@@ -630,7 +631,8 @@ kamp.us for rows restored after a failure.
     `transfers/search-conditions`.
   - **step 11:** `stream` `delivers: "every"`, `position`, `catchUp` (S `notifications`). built:
     `bank/notifications-reconnect`, `bank/notifications-rewind`.
-  - **step 16:** `inspect`, `trace.export`/`trace.import`, sinks, redaction (account numbers redacted).
+  - **step 16:** `inspect`, `trace.export`/`trace.import`, sinks, redaction (account numbers redacted). Red in
+    `fixtures/transfers/pending/inspection.ts` (`transfers/payees-redacted`, `Bank/Payees`).
   - **@task.V3.T81:** an event field whose Schema transforms (`StandingOrder`'s `DateFromString` dates); construction
     refusals (builders in `stories/structure.ts`).
   - **Runtime and boot guards (@task.V3.T173, built):** in `fixtures/transfers/stories/guards.ts`: a release whose
@@ -831,7 +833,8 @@ not checked here).
     subroutine's emits under its slot. Corrected from "heard by `AuthSession`": a machine hears no emit; the page
     does (@plan.Machines.O2).
   - **step 7:** release versions, saved-shape reset, migration (release 2 adds `PasswordSignIn`).
-  - **step 16:** `inspect`, `trace.export`/`trace.import`, sinks, redaction (schedule and emit events).
+  - **step 16:** `inspect`, `trace.export`/`trace.import`, sinks, redaction (schedule and emit events). Red over
+    `sign-in/idle-usual` and `sign-in/idle-never-returns` (`tests/pending/inspection/events.test.ts`).
   - **step 18:** `useActor` (React) (Strict Mode).
   - **@task.V3.T81:** an event field whose Schema transforms (`TrustedDevice`'s `DateFromString` dates);
     construction refusals (builders in `stories/structure.ts`).
@@ -1443,7 +1446,8 @@ A smart-home dashboard. Source: ui-sdk's toast pause reasons for `pausedBy`; Sup
   - **Operations claims (@task.V3.T172):** `Home/RoomPicker`, a wall panel whose `liveReadings` select names no room
     until one is picked: `SelectedNoKey` while it names none. Red in `fixtures/home/pending/room-picker.ts`
     (`home/room-picker-pick-and-clear`). Left: samples, and a second app.
-  - **step 16:** `inspect`, `trace.export`/`trace.import`, sinks, redaction (schedule events).
+  - **step 16:** `inspect`, `trace.export`/`trace.import`, sinks, redaction (schedule events). Red over
+    `instanceRecheckedStory` (a fragment's schedule records carry its instance address).
 - **Scenarios:**
   - [x] **Fragments (@task.V3.T109, @task.V3.T110, built):** `Sensor`
     copies `.each(...).resumable()` on ONLINE (frozen while the room is offline, not offscreen): `home/probes-usual`,
@@ -1768,7 +1772,10 @@ checked here).
     `Feed.live` proof, `missed` (`Unproven`, `Lost`, `Reset`) (S `messages`); `Feed.multiplex`, `DuplicateSession`,
     `UnplacedStream` (one connection for every thread). built: `chat/messages-flapping-restore`,
     `chat/messages-catchup-missed-overdue`, `chat/messages-poison-pill-refused`, `chat/presence-and-reply`.
-  - **step 16:** `inspect`, `trace.export`/`trace.import`, sinks, redaction (a sink).
+  - **step 16:** `inspect`, `trace.export`/`trace.import`, sinks, redaction (a sink). Red in
+    `fixtures/chat/pending/inspection.ts`: one Story per stream flag (`chat/flag-*`), read through the run's own
+    sink; `chat/presence-and-reply` flags `FillsUntouched` (its reply handler never writes `chunks`). Left: a
+    buffer on a chat Runtime outside a Story, which needs the chat's live adapters.
   - **step 18:** `useActor` (React) (Strict Mode).
 - **Scenarios:**
   - [x] **Composer (@task.V3.T109, @task.V3.T110, built):** a root trait

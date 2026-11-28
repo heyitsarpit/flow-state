@@ -47,7 +47,7 @@ describe("the package's routes (Package O1)", () => {
   it("Package O1: the inspect route exports only its Plan names, no internals a test or the bench reached for", async () => {
     const route = await import("../../src/host/inspect.ts");
 
-    const named = new Set(["attachInspector", "inspect", "render", "trace"]);
+    const named = new Set(["attachInspector", "inspect", "Model", "render", "trace"]);
 
     expect(Object.keys(route).filter((name) => !named.has(name))).toEqual([]);
     expect(Object.keys(route)).toEqual(expect.arrayContaining(["attachInspector", "inspect"]));

@@ -1,0 +1,154 @@
+import type { Result } from "effect";
+import { describe, expectTypeOf, it } from "vite-plus/test";
+import {
+  attachInspector,
+  type InspectorBuffer,
+  type InspectorRecord,
+  inspect,
+  Model,
+  render,
+  type RuntimeCut,
+  trace,
+  type TraceComparison,
+  type TraceCoverage,
+  type TraceSummary,
+} from "../../src/host/inspect.ts";
+import type { Trace } from "../../src/host/trace.ts";
+import type { FlowError } from "../../src/index.ts";
+import { workspace, workspaceSetup } from "../../fixtures/session/app.ts";
+
+// The inspection words (Inspection R2, R8, R11, R12, R13; public types PT4, PT7). Each
+// `@ts-expect-error` names the rule its line breaks; beside it the correct use of the same
+// parameter is asserted exactly, so a wrong line cannot fail because the type became `never`.
+
+const runtime = workspaceSetup.construct();
+
+describe("Inspection R1, R2: inspect(app) is a Promise of the exported Model Schema's type", () => {
+  it("inspect(app) returns Promise<Model>, and Model is the Schema's Type", () => {
+    expectTypeOf(inspect(workspace)).toEqualTypeOf<Promise<Model>>();
+    expectTypeOf<Model>().toEqualTypeOf<typeof Model.Type>();
+
+    // @ts-expect-error Inspection R1: inspect reads an app or a Runtime, not a setup
+    void inspect(workspaceSetup);
+  });
+
+  it("PT4: the Model's ids are string, a stated widening; the user snippet types with no annotation", async () => {
+    const ids = (await inspect(workspace)).machines.map((machine) => machine.id);
+
+    expectTypeOf(await inspect(workspace)).toEqualTypeOf<Model>();
+
+    expectTypeOf(ids).toEqualTypeOf<Array<string>>();
+    expectTypeOf<Model["machines"]>().toEqualTypeOf<ReadonlyArray<Model["machines"][number]>>();
+    expectTypeOf<Model["appId"]>().toEqualTypeOf<string>();
+    expectTypeOf<Model["appFingerprint"]>().toEqualTypeOf<string>();
+
+    // @ts-expect-error Inspection R2: a Model member is read by its name, `machines`
+    void (await inspect(workspace)).machine;
+  });
+
+  it("Inspection R1: an entry's loading is eager or lazy, nothing else", () => {
+    expectTypeOf<Model["entries"][number]["loading"]>().toEqualTypeOf<"eager" | "lazy">();
+    expectTypeOf<Model["entries"][number]>().toEqualTypeOf<{
+      readonly name: string;
+      readonly id: string;
+      readonly loading: "eager" | "lazy";
+    }>();
+
+    const loading = (value: Model["entries"][number]["loading"]) => value;
+
+    expectTypeOf(loading("lazy")).toEqualTypeOf<"eager" | "lazy">();
+
+    // @ts-expect-error Inspection R1: a loading other than eager or lazy is refused
+    void loading("deferred");
+  });
+
+  it("Inspection R2: a schedule lists its key, restartOn and pause reasons; a guard its deny codes", () => {
+    type Machine = Model["machines"][number];
+
+    expectTypeOf<Machine["schedules"][number]>().toEqualTypeOf<{
+      readonly name: string;
+      readonly state: string;
+      readonly keyed: boolean;
+      readonly restartOn: ReadonlyArray<string>;
+      readonly pauseReasons: ReadonlyArray<string>;
+    }>();
+    expectTypeOf<Machine["transitions"][number]["guards"][number]["denyCodes"]>().toEqualTypeOf<
+      ReadonlyArray<string>
+    >();
+    expectTypeOf<Machine["emits"][number]["fields"][number]>().toEqualTypeOf<{
+      readonly name: string;
+      readonly sensitive: boolean;
+    }>();
+  });
+});
+
+describe("Inspection R5: inspect(runtime) stays the synchronous cut", () => {
+  it("inspect(runtime) returns the RuntimeCut of the app's definitions, not a Promise", () => {
+    expectTypeOf(inspect(runtime)).toEqualTypeOf<
+      ReturnType<typeof inspect<never, typeof workspace>>
+    >();
+    expectTypeOf(inspect(runtime).lifecycle).toEqualTypeOf<RuntimeCut["lifecycle"]>();
+
+    // @ts-expect-error Inspection R5: the cut is not a Promise
+    void inspect(runtime).then;
+  });
+});
+
+describe("Inspection R8: attachInspector's buffered form", () => {
+  it("attachInspector(runtime, { capacity }) returns an InspectorBuffer", () => {
+    expectTypeOf(attachInspector(runtime, { capacity: 8 })).toEqualTypeOf<InspectorBuffer>();
+    expectTypeOf(attachInspector(runtime, {})).toEqualTypeOf<InspectorBuffer>();
+    expectTypeOf<ReturnType<InspectorBuffer["snapshot"]>>().toEqualTypeOf<{
+      readonly records: ReadonlyArray<InspectorRecord>;
+    }>();
+    expectTypeOf<InspectorBuffer["drain"]>().toEqualTypeOf<() => Promise<void>>();
+    expectTypeOf<InspectorBuffer["dispose"]>().toEqualTypeOf<() => Promise<void>>();
+    expectTypeOf<InspectorBuffer["clear"]>().toEqualTypeOf<() => void>();
+
+    // @ts-expect-error Inspection R8: the option is named capacity
+    void attachInspector(runtime, { size: 8 });
+
+    // @ts-expect-error Inspection R8: a capacity is a number
+    void attachInspector(runtime, { capacity: "8" });
+  });
+
+  it("InspectorRecord's tags are Evidence, Missed, Snapshot and SinkFailed", () => {
+    expectTypeOf<InspectorRecord["_tag"]>().toEqualTypeOf<
+      "Evidence" | "Missed" | "Snapshot" | "SinkFailed"
+    >();
+    expectTypeOf<
+      Extract<InspectorRecord, { readonly _tag: "Missed" }>["through"]
+    >().toEqualTypeOf<number>();
+  });
+});
+
+describe("Inspection R11, R13: trace.export, trace.import and the projections", () => {
+  it("export returns bytes; import returns a Result whose failure is a FlowError, not unknown", () => {
+    expectTypeOf(trace.export).toEqualTypeOf<(run: Trace) => Uint8Array>();
+    expectTypeOf(trace.import).toEqualTypeOf<
+      (bytes: Uint8Array) => Result.Result<Trace, FlowError>
+    >();
+
+    // @ts-expect-error Inspection R11: import reads bytes, not text
+    void trace.import("{}");
+  });
+
+  it("compare answers a TraceComparison or a FlowError; coverage and summary are plain data", () => {
+    expectTypeOf(trace.compare).returns.toEqualTypeOf<Result.Result<TraceComparison, FlowError>>();
+    expectTypeOf<TraceComparison["_tag"]>().toEqualTypeOf<"Equal" | "Different">();
+    expectTypeOf(trace.coverage).returns.toEqualTypeOf<TraceCoverage>();
+    expectTypeOf<TraceSummary["outcome"]>().toEqualTypeOf<"completed" | "failed">();
+  });
+});
+
+describe("Inspection R12: render prints a Model in one of three formats", () => {
+  it("render(model, format) returns text", async () => {
+    const model = await inspect(workspace);
+
+    expectTypeOf(render(model, "mermaid")).toEqualTypeOf<string>();
+    expectTypeOf(render).parameter(1).toEqualTypeOf<"text" | "json" | "mermaid">();
+
+    // @ts-expect-error Inspection R12: the formats are text, json and mermaid
+    void render(model, "svg");
+  });
+});
