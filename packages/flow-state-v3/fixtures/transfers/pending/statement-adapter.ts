@@ -72,6 +72,18 @@ export const StatementHttp = (origin: string) =>
             ),
             Effect.catchTags({ HttpClientError: lost, SchemaError: lost }),
           ),
+        search: (filter) =>
+          HttpClientRequest.post(`/accounts/${encodeURIComponent(filter.account)}/search`).pipe(
+            HttpClientRequest.bodyJsonUnsafe(filter),
+            client.execute,
+            Effect.flatMap(
+              HttpClientResponse.matchStatus({
+                "2xx": (r) => HttpIncomingMessage.schemaBodyJson(Schema.Array(Transfer.Record))(r),
+                orElse: lost,
+              }),
+            ),
+            Effect.catchTags({ HttpClientError: lost, SchemaError: lost }),
+          ),
         transfer: ({ id }) =>
           HttpClientRequest.get(`/transfers/${encodeURIComponent(id)}`).pipe(
             client.execute,

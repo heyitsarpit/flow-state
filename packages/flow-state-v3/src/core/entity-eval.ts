@@ -25,7 +25,7 @@ type Read = unknown;
 // FLOW_STATE_ALLOW_UNKNOWN: a field's value has its field's type.
 export type RecordView = (field: string) => Option.Option<unknown>;
 
-const valueOf = (operand: Operand, record: RecordView, input: Values): Read =>
+const valueOf = (operand: Operand, record: RecordView, input: Values) =>
   Operand.$match(operand, {
     Field: ({ field }) => Option.getOrElse(record(field), () => ABSENT),
     Input: ({ name }) => (Object.hasOwn(input, name) ? input[name] : ABSENT),
@@ -45,111 +45,102 @@ const comparable = (value: Read) => {
   return Option.none<number>();
 };
 
-const compare = (op: "eq" | "gt" | "gte" | "lt" | "lte", a: Read, b: Read): EvalOutcome => {
-  if (a === ABSENT || b === ABSENT || a === null || b === null) return "Maybe";
+const yesNo = (holds: boolean) => (holds ? ("Yes" as const) : ("No" as const));
 
-  if (op === "eq") {
-    if (Predicate.isDate(a) || Predicate.isDate(b)) return "Maybe";
+// Equality is definite for two held values other than Dates (equal to the millisecond is not
+// equal) and non-finite numbers.
+const equal = (a: Read, b: Read) => {
+  if (Predicate.isDate(a) || Predicate.isDate(b)) return "Maybe";
 
-    if (
-      Predicate.isNumber(a) &&
-      Predicate.isNumber(b) &&
-      !(Number.isFinite(a) && Number.isFinite(b))
-    )
-      return "Maybe";
+  const finite =
+    !Predicate.isNumber(a) || !Predicate.isNumber(b) || (Number.isFinite(a) && Number.isFinite(b));
 
-    return a === b ? "Yes" : "No";
-  }
+  return finite ? yesNo(a === b) : "Maybe";
+};
 
+const ORDERED = {
+  gt: (x: number, y: number) => x > y,
+  gte: (x: number, y: number) => x >= y,
+  lt: (x: number, y: number) => x < y,
+  lte: (x: number, y: number) => x <= y,
+} as const;
+
+// An ordering is definite for two comparable values; strings order by the server's collation and
+// two Dates at the same millisecond may differ below it, so the store cannot tell.
+const ordered = (op: keyof typeof ORDERED, a: Read, b: Read) => {
   const x = comparable(a);
   const y = comparable(b);
 
-  // Two Dates at the same millisecond may differ below it: the store cannot tell.
-  if (
-    Predicate.isDate(a) &&
-    Predicate.isDate(b) &&
-    Option.isSome(x) &&
-    Option.isSome(y) &&
-    x.value === y.value
-  )
-    return "Maybe";
+  if (Option.isNone(x) || Option.isNone(y)) return "Maybe";
 
-  if (Option.isNone(x) || Option.isNone(y)) {
-    if (Predicate.isString(a) && Predicate.isString(b)) return "Maybe";
+  if (Predicate.isDate(a) && Predicate.isDate(b) && x.value === y.value) return "Maybe";
 
-    return "Maybe";
-  }
-
-  const ORDERED = {
-    gt: x.value > y.value,
-    gte: x.value >= y.value,
-    lt: x.value < y.value,
-    lte: x.value <= y.value,
-  } as const;
-
-  return ORDERED[op] ? "Yes" : "No";
+  return yesNo(ORDERED[op](x.value, y.value));
 };
 
-const all = (outcomes: ReadonlyArray<EvalOutcome>): EvalOutcome => {
+const compare = (op: "eq" | keyof typeof ORDERED, a: Read, b: Read) => {
+  if (a === ABSENT || b === ABSENT || a === null || b === null) return "Maybe";
+
+  return op === "eq" ? equal(a, b) : ordered(op, a, b);
+};
+
+const all = (outcomes: ReadonlyArray<EvalOutcome>) => {
   if (outcomes.includes("No")) return "No";
 
   return outcomes.includes("Maybe") ? "Maybe" : "Yes";
 };
 
-const any = (outcomes: ReadonlyArray<EvalOutcome>): EvalOutcome => {
+const any = (outcomes: ReadonlyArray<EvalOutcome>) => {
   if (outcomes.includes("Yes")) return "Yes";
 
   return outcomes.includes("Maybe") ? "Maybe" : "No";
 };
+
+const anyEqual = (list: Read, value: Read) =>
+  !Array.isArray(list) || value === ABSENT
+    ? "Maybe"
+    : any(list.map((item) => compare("eq", item, value)));
 
 /**
  * A list read's condition over one record: Yes or No only when every field it reads is held and
  * each operator is definite; Maybe otherwise. An absent optional input drops its term under the
  * root or an And, and is Maybe elsewhere.
  */
-export const evalWhere = (where: Where, record: RecordView, input: Values): EvalOutcome => {
+export const evalWhere = (where: Where, record: RecordView, input: Values) => {
+  const read = (o: Operand) => valueOf(o, record, input);
+
+  // RETURN_TYPE: a recursive walk names its own result.
   const go = (w: Where, top: boolean): EvalOutcome =>
     Where.$match(w, {
       And: ({ terms }) => all(terms.flatMap((t) => (droppedAt(t, top) ? [] : [go(t, top)]))),
       Or: ({ terms }) => any(terms.map((t) => go(t, false))),
       Not: ({ term }) => notOf[go(term, false)],
-      Compare: ({ op, left, right }) =>
-        compare(op, valueOf(left, record, input), valueOf(right, record, input)),
+      Compare: ({ op, left, right }) => compare(op, read(left), read(right)),
       OneOf: ({ left, values }) => {
-        const a = valueOf(left, record, input);
-        const list = valueOf(values, record, input);
+        const list = read(values);
 
-        if (a === ABSENT || !Array.isArray(list) || list.length === 0) return "Maybe";
-
-        return any(list.map((v) => compare("eq", a, v)));
+        return Array.isArray(list) && list.length === 0 ? "Maybe" : anyEqual(list, read(left));
       },
-      Contains: ({ left, value }) => {
-        const list = valueOf(left, record, input);
-        const v = valueOf(value, record, input);
-
-        if (!Array.isArray(list) || v === ABSENT) return "Maybe";
-
-        return any(list.map((item) => compare("eq", item, v)));
-      },
+      Contains: ({ left, value }) => anyEqual(read(left), read(value)),
       Between: ({ left, low, high }) => {
-        const a = valueOf(left, record, input);
-        const lo = valueOf(low, record, input);
-        const hi = valueOf(high, record, input);
+        const a = read(left);
 
-        return all([
-          ...(lo === ABSENT ? [] : [compare("gte", a, lo)]),
-          ...(hi === ABSENT ? [] : [compare("lte", a, hi)]),
-        ]);
+        const bounds = [
+          ["gte", read(low)],
+          ["lte", read(high)],
+        ] as const;
+
+        return all(
+          bounds.flatMap(([op, bound]) => (bound === ABSENT ? [] : [compare(op, a, bound)])),
+        );
       },
-      Overlaps: (): EvalOutcome => "Maybe",
+      Overlaps: () => "Maybe" as const,
       IsNull: ({ left }) => {
-        const a = valueOf(left, record, input);
+        const a = read(left);
 
-        if (a === ABSENT) return "Maybe";
-
-        return a === null ? "Yes" : "No";
+        return a === ABSENT ? "Maybe" : yesNo(a === null);
       },
-      ServerMatches: (): EvalOutcome => "Maybe",
+      ServerMatches: () => "Maybe" as const,
     });
 
   // An optional input the caller left out drops its term where its absence can only narrow less.
@@ -164,30 +155,41 @@ export const evalWhere = (where: Where, record: RecordView, input: Values): Eval
 /**
  * The fields a condition reads.
  */
-export const fieldsRead = (where: Where): ReadonlySet<string> => {
-  const found = new Set<string>();
+export const fieldsRead = (where: Where) => {
+  const fields = (operands: ReadonlyArray<Operand>) =>
+    operands.flatMap((o) => (Operand.$is("Field")(o) ? [o.field] : []));
 
-  const use = (o: Operand) => {
-    if (Operand.$is("Field")(o)) found.add(o.field);
-  };
-
-  const walk = (w: Where): void =>
+  // RETURN_TYPE: a recursive walk names its own result.
+  const read = (w: Where): ReadonlyArray<string> =>
     Where.$match(w, {
-      And: ({ terms }) => terms.forEach(walk),
-      Or: ({ terms }) => terms.forEach(walk),
-      Not: ({ term }) => walk(term),
-      Compare: ({ left, right }) => [left, right].forEach(use),
-      OneOf: ({ left, values }) => [left, values].forEach(use),
-      Contains: ({ left, value }) => [left, value].forEach(use),
-      Between: ({ left, low, high }) => [left, low, high].forEach(use),
-      Overlaps: ({ left, low, high }) => [left, low, high].forEach(use),
-      IsNull: ({ left }) => use(left),
-      ServerMatches: () => undefined,
+      And: ({ terms }) => terms.flatMap(read),
+      Or: ({ terms }) => terms.flatMap(read),
+      Not: ({ term }) => read(term),
+      Compare: ({ left, right }) => fields([left, right]),
+      OneOf: ({ left, values }) => fields([left, values]),
+      Contains: ({ left, value }) => fields([left, value]),
+      Between: ({ left, low, high }) => fields([left, low, high]),
+      Overlaps: ({ left, low, high }) => fields([left, low, high]),
+      IsNull: ({ left }) => fields([left]),
+      ServerMatches: () => [],
     });
 
-  walk(where);
+  return new Set(read(where));
+};
 
-  return found;
+// One order term's comparison of two values: a number, a string or a boolean pair compares; any
+// other pair the store cannot compare.
+const compareTerm = (x: Read, y: Read) => {
+  const nx = comparable(x);
+  const ny = comparable(y);
+
+  if (Option.isSome(nx) && Option.isSome(ny)) return Option.some(nx.value - ny.value);
+
+  if (Predicate.isString(x) && Predicate.isString(y)) return Option.some(byCodeUnits(x, y));
+
+  if (Predicate.isBoolean(x) && Predicate.isBoolean(y)) return Option.some(Number(x) - Number(y));
+
+  return Option.none<number>();
 };
 
 /**
@@ -197,19 +199,12 @@ export const fieldsRead = (where: Where): ReadonlySet<string> => {
 export const inOrder = (order: OrderSpec, records: ReadonlyArray<Values>) => {
   const cmp = (a: Values, b: Values) => {
     for (const { field, direction } of order.terms) {
-      const x = a[field];
-      const y = b[field];
       const sign = direction === "asc" ? 1 : -1;
-      const nx = comparable(x);
-      const ny = comparable(y);
+      const term = compareTerm(a[field], b[field]);
 
-      if (Option.isSome(nx) && Option.isSome(ny)) {
-        if (nx.value !== ny.value) return (nx.value - ny.value) * sign;
-      } else if (Predicate.isString(x) && Predicate.isString(y)) {
-        if (x !== y) return byCodeUnits(x, y) * sign;
-      } else if (Predicate.isBoolean(x) && Predicate.isBoolean(y)) {
-        if (x !== y) return (Number(x) - Number(y)) * sign;
-      } else return 0;
+      if (Option.isNone(term)) return 0;
+
+      if (term.value !== 0) return term.value * sign;
     }
 
     return 0;

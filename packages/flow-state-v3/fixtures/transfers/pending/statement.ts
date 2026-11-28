@@ -43,6 +43,23 @@ export const StatementAt = Schema.Struct({
 });
 
 /**
+ * The statement's filter: an account's transfers to one payee or any, outside the payees the user
+ * hid, of the chosen statuses, with cents strictly between two amounts, due within two days
+ * inclusive, shown for a statement period.
+ */
+export const TransferFilter = Schema.Struct({
+  account: Schema.String,
+  payee: Schema.NullOr(Schema.String),
+  hidden: Schema.Array(Schema.String),
+  statuses: Schema.Array(Schema.Literals(["scheduled", "sent"])),
+  above: Schema.Number,
+  below: Schema.Number,
+  from: Schema.Number,
+  to: Schema.Number,
+  period: Schema.Tuple([Schema.Number, Schema.Number]),
+});
+
+/**
  * The bank has no such transfer: it was cancelled elsewhere.
  */
 export class TransferGone extends Schema.TaggedError<TransferGone>()("Gone", {
@@ -64,7 +81,8 @@ export class CancelFailed extends Schema.TaggedError<CancelFailed>()("CancelFail
 }) {}
 
 /**
- * The statement service: pages, an account's transfers to one payee (in no order), one transfer, a scheduled transfer's amount edited and a scheduled
+ * The statement service: pages, an account's transfers to one payee (in no order), the transfers a
+ * filter matches (in no order), one transfer, a scheduled transfer's amount edited and a scheduled
  * transfer cancelled, each change carrying its idempotency key and the version it expects.
  */
 export class StatementApi extends Context.Service<
@@ -77,6 +95,9 @@ export class StatementApi extends Context.Service<
       readonly account: string;
       readonly payee: string;
     }) => Effect.Effect<ReadonlyArray<typeof Transfer.Record.Type>, NoAnswer>;
+    readonly search: (
+      input: typeof TransferFilter.Type,
+    ) => Effect.Effect<ReadonlyArray<typeof Transfer.Record.Type>, NoAnswer>;
     readonly transfer: (input: {
       readonly id: string;
     }) => Effect.Effect<typeof Transfer.Record.Type, TransferGone | NoAnswer>;

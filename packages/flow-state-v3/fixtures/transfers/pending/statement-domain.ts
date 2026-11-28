@@ -5,8 +5,18 @@ import {
   app,
   definition,
   and,
+  contains,
   domain,
   eq,
+  gt,
+  gte,
+  isNull,
+  lt,
+  lte,
+  not,
+  oneOf,
+  or,
+  overlaps,
   Flow,
   machine,
   Outcome,
@@ -20,7 +30,14 @@ import { AccountsLive } from "../adapters/accounts.ts";
 import { BankLive } from "../adapters/bank.ts";
 import { bankGrown, mainCustomer } from "../app.ts";
 import { Customer } from "../machines/customer.ts";
-import { StatementApi, StatementAt, StatementPage, statementOrder, Transfer } from "./statement.ts";
+import {
+  StatementApi,
+  StatementAt,
+  StatementPage,
+  statementOrder,
+  Transfer,
+  TransferFilter,
+} from "./statement.ts";
 import { StatementLive } from "./statement-adapter.ts";
 
 /**
@@ -49,6 +66,20 @@ export const payeeTransfers = resource({
   staleTime: "1 minute",
   gcTime: "10 minutes",
   lookup: (input) => StatementApi.use((api) => api.byPayee(input)),
+});
+
+/**
+ * The transfers a statement filter matches, as the bank finds them.
+ */
+export const searchTransfers = resource({
+  id: "Bank/searchTransfers",
+  input: TransferFilter.fields,
+  output: Schema.Array(Transfer.Record),
+  key: ["account", "payee", "hidden", "statuses", "above", "below", "from", "to", "period"],
+  services: [StatementApi],
+  staleTime: "1 minute",
+  gcTime: "10 minutes",
+  lookup: (input) => StatementApi.use((api) => api.search(input)),
 });
 
 /**
@@ -117,6 +148,22 @@ export const BankStatement = domain("Bank", {
     .list(Transfer, ({ output }) => output)
     .where(({ record, input }) =>
       and(eq(record.account, input.account), eq(record.payee, input.payee)),
+    )
+    .unordered(),
+  search: read(searchTransfers)
+    .list(Transfer, ({ output }) => output)
+    .where(({ record, input }) =>
+      and(
+        eq(record.account, input.account),
+        or(isNull(input.payee), eq(record.payee, input.payee)),
+        not(contains(input.hidden, record.payee)),
+        oneOf(record.status, input.statuses),
+        gt(record.cents, input.above),
+        lt(record.cents, input.below),
+        gte(record.dueOn, input.from),
+        lte(record.dueOn, input.to),
+        overlaps(input.period, record.dueOn, record.dueOn),
+      ),
     )
     .unordered(),
   transfer: read(transferById)

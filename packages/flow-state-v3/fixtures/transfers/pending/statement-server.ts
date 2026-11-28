@@ -8,6 +8,7 @@ import {
   StatementAt,
   StatementPage,
   Transfer,
+  TransferFilter,
   TransferGone,
 } from "./statement.ts";
 
@@ -72,6 +73,29 @@ export const Statements = Fake.server("Statements", {
         truth,
         exit: Exit.succeed(
           Object.values(truth.transfers).filter((t) => t.account === account && t.payee === payee),
+        ),
+      }),
+    }),
+    search: Fake.call({
+      request: TransferFilter.fields,
+      success: Schema.Array(Transfer.Record),
+      failure: Schema.Never,
+      handle: (truth: StatementTruth, filter) => ({
+        truth,
+        exit: Exit.succeed(
+          Object.values(truth.transfers).filter(
+            (t) =>
+              t.account === filter.account &&
+              (filter.payee === null || t.payee === filter.payee) &&
+              !filter.hidden.includes(t.payee) &&
+              filter.statuses.includes(t.status) &&
+              t.cents > filter.above &&
+              t.cents < filter.below &&
+              t.dueOn >= filter.from &&
+              t.dueOn <= filter.to &&
+              t.dueOn >= filter.period[0] &&
+              t.dueOn <= filter.period[1],
+          ),
         ),
       }),
     }),
@@ -176,6 +200,7 @@ export const StatementFake = Layer.effect(
     StatementApi.of({
       page: (input) => statements.page(input),
       byPayee: (input) => statements.byPayee(input),
+      search: (input) => statements.search(input),
       transfer: (input) => statements.transfer(input),
       edit: (input, { idempotencyKey, ifMatch }) =>
         statements.edit({ ...input, key: idempotencyKey, ifMatch: Option.getOrNull(ifMatch) }),
