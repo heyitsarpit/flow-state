@@ -1749,6 +1749,34 @@ tasks
             - Reviewer focus: `persist.ts#capture` blocked branch and `#removes`; a nested copy under a restarted one is
               reported `FieldDropped` (dropped with its host), not `RestoreMissingInput`; a `Kept(Newer)` position with
               lanes still reports `UnboundLane`.
+        comment     2026-11-28T19:44:31Z
+            Close review (agent reviewing lead, 2026-11-29, 97bdca68c): PASS. No ending is lost, doubled or made up;
+            three small record fixes are owed.
+
+            - Gates: `nub run check` 0; `tests/runtime-guards`, `saved-base-and-gc`, `tests/session`,
+              `tests/write-lanes` 255/255; type pins 4/4. Full suite not re-run (builder's stamp stands). No outside
+              import, temporary name or re-built Effect feature.
+            - Removals while blocked: the reading that loses nothing. A removal saves no view; a forget during the block
+              leaves its position removed and its lanes on disk, the shape DISP-05 already adopts, and its dropped claim
+              lanes return on reload as after any refused capture (R6). Owed: Host R22 ("every capture writes nothing")
+              and I40 ("but its removal") should say removals are written.
+            - Shop: PAID ignoring `PayRequested` fixes the double charge; B1's `PayNotSent` then `Confirmed` follows
+              from Host R22.
+            - Presence `persist: true`: right for this app. Presence only projects the saved session; making the dot
+              unsaved instead would drop its "kept across reloads" claim.
+            - Picture test: `parts.picture.putImage` is the fragment operation's path. `stored` follows from R23: the
+              copy Starts, so its entry put runs again; the restored unknown is heard first (Unsure, once), and the new
+              put lands after it.
+            - Nested copy (`FieldDropped`) and a kept position with lanes (`UnboundLane`): report-name gaps, not lost
+              endings. The lanes stay held or kept and are heard by a copy at that address, as R23's "carried as before"
+              allows. Owed: name them in Records R22/R23 or defer.
+            - Owed: the `RestoreMissingInput` hint says to give `Flow.input` a default, which R23 says it cannot
+              take (`code:packages/flow-state-v3/src/messages.ts#RestoreMissingInput`).
+            - Nits: `TurnStorm` counts an Attempt's unknown and then its final failure
+              (`code:packages/flow-state-v3/src/core/ledger.ts#counted`), so a timed-out spin storms early;
+              `AsksForever` warns per handler and operation; `warned` and `nonDurable` could be Sets.
+            - Sidecars (2, 24 findings): 3 accepted (the hint, the double count, the I40 wording), 6 changed to nits or
+              report-name gaps, 15 rejected (R6 refusals, Spec-consistent, or covered by tests).
 
     T174
         title       Check and diagnostic code triage
