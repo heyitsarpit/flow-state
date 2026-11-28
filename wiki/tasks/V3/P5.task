@@ -1477,6 +1477,26 @@ tasks
             - Reviewer focus: `text-layout.ts#packSegments`/`splitTopLevel` (bracket and quote depth),
               `trace-text.ts#traceDocument` truncation, colour via effect/cli `TerminalCapabilities` (stdout TTY and
               `NO_COLOR`, also used for stderr).
+        comment     2026-11-28T20:30:07Z
+            Close review (reviewing lead, 46b357471): ISSUES, three small fixes, then a low-effort re-review.
+            - Fix 1, colour: stderr paint follows stdout's TTY (effect/cli canColor), so `flow stroy 2>err.log` on a
+              terminal writes ANSI into err.log; acceptance says colour only on a TTY stdout/stderr. Paint stderr from
+              stderr's own TTY. `2>&1 | less` is already plain.
+            - Fix 2, help: rows are not wrapped at 92; `--log-level` is 116 columns and reads effect/cli's 'Sets the
+              minimum log level … warning …' where 06 has 'Minimum log level (… none)'.
+            - Fix 3, `scripts/check-packed-consumer.mjs`: '0 apps checked · 0 errors' now passes; the old check failed
+              on no apps. Require at least one app.
+            - Holds: views 01-06 match on real fixtures (check, --all, story list, story run, trace with ×/! on the
+              rail, explain, refusals); coloured output stripped equals plain; JSON stdout and stderr byte-identical to
+              e0dc11a89 on 16 commands; traceView source unchanged; tests/cli and touched files fail 43 vs 46 at base,
+              none new; outputs 'no internal names' passes alone (2.9 s).
+            - Ambiguity calls accepted: 92 columns; × issue/denial/failed ending, else !; unknown-subcommand suffix;
+              verdict hint `flow trace --step` (Broken carries no machine id; flag to the user at T31). Dropped 'path
+              once' in outputs O5 follows the mockup, which repeats the path.
+            - Advice, not blocking: wrapping counts `.length`; effect/cli's `CliOutput.displayWidth` measures
+              wide characters.
+            - Sidecar (1 Haiku, blind): 9 findings; 2 accepted (help row, unknown-subcommand suffix noted), 1 rejected
+              (billing is no configured app, so the refusal is right), 6 confirmations or not reproducible on fixtures.
 
     T171
         title       Entity store redesign
