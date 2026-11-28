@@ -39,7 +39,7 @@ operations: {
   pay: pay.outcomes({
     success: E.Confirmed.from((value, { input, key }) => ({ ...value, card: input.paymentMethodId })),
     failure: { IntentBusy: E.PayRefused.from(() => ({ reason: "..." })) /* and the other tags */ },
-    notSent: E.PayNotSent.from((e) => ({ why: e.why })),
+    notSent: E.PayNotSent.from((e) => ({ why: e._tag })),
     unknown: E.PayUnsure,
   }),
 },

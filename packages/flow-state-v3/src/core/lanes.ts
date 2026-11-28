@@ -65,11 +65,12 @@ export const makeLanes = (
 
   const { operationOf, atOf, report, endQueue, releaseQueued } = moves;
 
-  const { applyDisplaced, leaveDisplaced, awaitingCall } = makeDisplacedEndings(tx, moves, entries);
+  const { applyDisplaced, leaveDisplaced } = makeDisplacedEndings(tx, moves, entries);
 
   // A cue on a lane. The head's Attempt moves its optimistic updates only at its ending: by its
-  // answer's channel and reason, or removed when it is replaced, released or ended unsent. An
-  // interrupt or a displacement ends nothing; a displaced Attempt's updates move when it answers.
+  // answer's channel and reason, or removed when it is replaced, released (stepping aside
+  // included) or ended unsent. An interrupt or a displacement ends nothing; a displaced Attempt's
+  // updates move when it answers.
   // RETURN_TYPE: the move the table chose, which an admitted ending reads.
   const apply = (at: At, cue: Cue): Move => {
     const head = tx.world().lanes.get(at.id)?.head;
@@ -103,7 +104,7 @@ export const makeLanes = (
 
         if (Option.isSome(op)) entries.succeeded(at.actor, op.value, head, move.value);
       }
-    } else if (tx.world().lanes.get(at.id)?.head.id !== before && !awaitingCall(before))
+    } else if (tx.world().lanes.get(at.id)?.head.id !== before && !Move.$is("Displace")(move))
       entries.attemptEnded(before, "notSent", "Cancelled");
 
     return move;
@@ -306,7 +307,7 @@ export const makeLanes = (
       { id, actor: incarnation.actor, operation: operation.name, key },
       commitCue[policyOf(operation)]({ input, owner }),
     );
-    layered(incarnation.actor, id, Option.fromUndefinedOr(before), optimistic);
+    layered(incarnation.actor, operation.name, id, Option.fromUndefinedOr(before), optimistic);
 
     return member;
   };
@@ -314,6 +315,7 @@ export const makeLanes = (
   // A commit that minted its Attempt applies its optimistic changes on the reads they name.
   const layered = (
     actor: ActorId,
+    operation: string,
     id: LaneId,
     before: Option.Option<AttemptId>,
     optimistic: ReadonlyArray<ReadWrite>,
@@ -323,7 +325,7 @@ export const makeLanes = (
       (attempt) => !Option.contains(before, attempt),
     );
 
-    if (Option.isSome(minted)) entries.layer(actor, minted.value, optimistic);
+    if (Option.isSome(minted)) entries.layer(actor, operation, minted.value, optimistic);
   };
 
   const retry = (

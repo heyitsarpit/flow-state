@@ -113,10 +113,20 @@ const savedNeverKept = (compiled: Compiled) =>
       : [],
   );
 
-// A resource whose key leaves out an input field: inputs that differ there share one entry.
-const keyOmitsInput = (compiled: Compiled) =>
-  [...compiled.operations.values()].flatMap((operation) => {
-    if (operation._tag !== "Read" || Option.isSome(operation.domain)) return [];
+// A resource whose key leaves out an input field: inputs that differ there share one entry. A
+// contract a fragment placed twice brings is warned once.
+const keyOmitsInput = (compiled: Compiled) => {
+  const seen = new Set<string>();
+
+  return [...compiled.operations.values()].flatMap((operation) => {
+    if (
+      operation._tag !== "Read" ||
+      Option.isSome(operation.domain) ||
+      seen.has(operation.contract)
+    )
+      return [];
+
+    seen.add(operation.contract);
     const omitted = operation.inputFields.filter((field) => !operation.keyFields.includes(field));
 
     return omitted.length === 0
@@ -128,6 +138,7 @@ const keyOmitsInput = (compiled: Compiled) =>
           }),
         ];
   });
+};
 
 // A machine and every fragment it places, below it at any depth, each once.
 const placedIn = (compiled: Compiled) => {

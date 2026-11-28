@@ -1,7 +1,7 @@
 import { type Cause, Data, Schema } from "effect";
 
 /**
- * Flow's decline reasons: the failure NotSent { why }.
+ * Flow's decline reasons: why a commit ends NotSent, the tag of its `Flow.NotSent`.
  */
 export const Decline = Schema.Literals([
   "Cancelled",

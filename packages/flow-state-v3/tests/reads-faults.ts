@@ -409,7 +409,7 @@ export const readsFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/lanes.ts",
-        find: "    } else if (tx.world().lanes.get(at.id)?.head.id !== before && !awaitingCall(before))",
+        find: '    } else if (tx.world().lanes.get(at.id)?.head.id !== before && !Move.$is("Displace")(move))',
         replace:
           '    } else if (Move.$is("Interrupt")(move) || tx.world().lanes.get(at.id)?.head.id !== before)',
       },

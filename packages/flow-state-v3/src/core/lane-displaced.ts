@@ -4,7 +4,6 @@ import type { EntrySteps } from "./entries.ts";
 import { Act } from "./evidence-of.ts";
 import type { makeMoves } from "./lane-moves.ts";
 import type { Tx } from "./tx.ts";
-import type { AttemptId } from "./world.ts";
 
 /**
  * Builds the endings of displaced heads for {@link makeLanes}: an Attempt that left its lane to
@@ -47,12 +46,5 @@ export const makeDisplacedEndings = (
     if (d !== undefined) entries.attemptEnded(d.head.id, "notSent", "Cancelled");
   };
 
-  // Whether an Attempt awaits its call or ticket off its lane: displaced or stepped aside.
-  const awaitingCall = (attempt: AttemptId) => {
-    for (const d of tx.world().displaced.values()) if (d.head.id === attempt) return true;
-
-    return false;
-  };
-
-  return { applyDisplaced, leaveDisplaced, awaitingCall };
+  return { applyDisplaced, leaveDisplaced };
 };

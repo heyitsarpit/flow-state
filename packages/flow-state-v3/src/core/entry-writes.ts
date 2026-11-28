@@ -93,9 +93,21 @@ export const makeEntryWrites = (
   /**
    * A commit that minted its Attempt applies its optimistic changes, each on the entry its read's
    * contract and key name; a replacing `set()` on an uncached key creates the entry held by its
-   * layer. An `update()` on an entry that does not exist applies nothing.
+   * layer. An `update()` on an entry that does not exist applies nothing. A batch with a change
+   * whose key has no valid form applies no layer and is reported once (`InvalidKey`).
    */
-  const layer = (actor: ActorId, attempt: AttemptId, writes: ReadonlyArray<ReadWrite>) => {
+  const layer = (
+    actor: ActorId,
+    operation: string,
+    attempt: AttemptId,
+    writes: ReadonlyArray<ReadWrite>,
+  ) => {
+    if (writes.some((w) => Option.isNone(w.keyText))) {
+      tx.act(Act.InvalidKey({ actor, store: Option.none(), operation }));
+
+      return;
+    }
+
     for (const w of writes) {
       const found = ensuredEntryOf(w, actor);
 

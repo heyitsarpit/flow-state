@@ -264,7 +264,7 @@ describe("Operations O3: Flow.Unknown variants, unknown: record form, and Flow.i
       })),
       failure: { Declined: Flow.ignore },
       // @ts-expect-error Operations O3: builds notSent attempt and narrows Attempt | undefined before reading id
-      notSent: E.NotSent.from((n, ctx) => ({ why: n.why, hasAttempt: ctx.attempt.id.length > 0 })),
+      notSent: E.NotSent.from((n, ctx) => ({ why: n._tag, hasAttempt: ctx.attempt.id.length > 0 })),
       unknown: {
         Restored: Flow.ignore,
         otherwise: E.UnsureOther.from((u, ctx) => ({ tag: `${u._tag}:${ctx.key.orderId}` })),

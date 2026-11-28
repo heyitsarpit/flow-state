@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { runRules } from "../../fixtures/rules.ts";
 import { SearchLive } from "../../fixtures/search/adapters/search.ts";
 import { saveSearch } from "../../fixtures/search/operations/writes.ts";
+import { Catalog } from "../../fixtures/search/server/catalog.ts";
 import { SearchFake } from "../../fixtures/search/server/layer.ts";
 import { SearchApi } from "../../fixtures/search/services.ts";
 import {
@@ -136,12 +137,65 @@ const PinsMachine = machine(Pins, ({ S, O }) => ({
   },
 }));
 
+// A pins bar that shows the pin at once, and also on a page it cannot name: its optimistic batch
+// has no valid form.
+const Hopeful = definition({
+  id: "checks/HopefulPins",
+  states: ["READY"],
+  events: { Save: { q: Schema.String } },
+  internalEvents: events,
+  memory: { searches: Flow.initial(Schema.Array(Schema.String), []) },
+  operations: ({ E }) => ({
+    pinned: pinned.outcomes({
+      value: E.Listed.from((v) => ({ searches: v.searches })),
+      failure: { NoResponse: E.ListFailed, Defect: E.ListFailed, Interrupted: E.ListFailed },
+    }),
+    save: saveSearch.outcomes({
+      success: E.SavedOk,
+      failure: {},
+      notSent: E.SaveRefused,
+      unknown: E.SaveUnsure,
+    }),
+  }),
+});
+
+const HopefulMachine = machine(Hopeful, ({ S, O }) => ({
+  default: S.READY,
+  states: {
+    READY: {
+      activities: [O.pinned.subscribe(() => ({ shopper: "ada", page: 1 }))],
+      on: {
+        Save: {
+          actions: [
+            O.save.commit(({ event }) => ({ shopper: "ada", q: event.q }), {
+              optimistic: ({ event }) => [
+                pinned.set({ shopper: "ada", page: 1 }, { searches: [event.q] }),
+                pinned.set({ shopper: "ada", page: Number.NaN }, { searches: [event.q] }),
+              ],
+            }),
+          ],
+        },
+        Listed: { updateMemory: ({ event }) => ({ searches: event.searches }) },
+        ListFailed: {},
+        SavedOk: {},
+        SaveUnsure: {},
+        SaveRefused: {},
+      },
+    },
+  },
+}));
+
 const spread = actorRef(SpreadMachine, "spread");
 
 const pins = actorRef(PinsMachine, "pins");
 
+const hopeful = actorRef(HopefulMachine, "hopeful");
+
 const setup = runtimeSetup({
-  app: app({ id: "pins", machines: { spread: SpreadMachine, pins: PinsMachine } }),
+  app: app({
+    id: "pins",
+    machines: { spread: SpreadMachine, pins: PinsMachine, hopeful: HopefulMachine },
+  }),
   services: SearchLive("https://search.example"),
 });
 
@@ -256,5 +310,28 @@ describe("a write batch applies all or nothing (Operations R18, I30)", () => {
 
     expect(Option.map(row, (r) => r.data)).toEqual(Option.some({ searches: [] }));
     expect(tags(run).filter((t) => t === "InvalidKey" || t === "InvalidUpdate")).toEqual([]);
+  });
+
+  it("Operations R18, I30: an optimistic batch with one key of no form is InvalidKey and lays neither change", async () => {
+    const run = await Story.app(setup, {
+      id: "checks/pins-optimistic-invalid-key",
+      fixtures: [SearchFake],
+      runRules,
+    })
+      .ensure(hopeful)
+      .advance("1 second")
+      .world(Catalog.save.hold())
+      .send(hopeful, Hopeful.E.Save({ q: "shoes" }))
+      .checkpoint("saving")
+      .run();
+
+    const row = Option.flatMap(Option.fromUndefinedOr(run.checkpoints.saving.read(hopeful)), (s) =>
+      Hopeful.O.pinned.get(s.operations, { shopper: "ada", page: 1 }),
+    );
+
+    expect(Option.map(row, (r) => [r.data, r.predicted])).toEqual(
+      Option.some([{ searches: [] }, false]),
+    );
+    expect(tags(run)).toContain("InvalidKey");
   });
 });
