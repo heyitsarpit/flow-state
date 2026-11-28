@@ -150,8 +150,8 @@ export const recordFaults: ReadonlyArray<Fault> = [
     ["tests/write-lanes/policy-cells.test.ts"],
     "a lane's queued commits are not saved",
     WORK,
-    "      lane: { head: Option.some(head), queue, displaced: [] },",
-    "      lane: { head: Option.some(head), queue: [], displaced: [] },",
+    "        : { head: Option.some(head), queue, displaced: [] },",
+    "        : { head: Option.some(head), queue: [], displaced: [] },",
   ),
   fault(
     "displaced-not-saved",

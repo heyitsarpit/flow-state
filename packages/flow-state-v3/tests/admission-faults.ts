@@ -296,7 +296,7 @@ export const admissionFaults: ReadonlyArray<Fault> = [
     ["tests/actors/runtime-life.test.ts"],
     "forget leaves what the boot carried or kept unread",
     BOOT,
-    "    if (forgetting) forgetUnread(actor);",
+    "      forgetUnread(actor);\n",
     "",
   ),
   fault(
