@@ -504,6 +504,27 @@ tasks
                  Spec: say ContestedField counts per field per Runtime (a reload starts afresh); give Contested x
                  Incomparable and x a write's success at an equal version their rows; R2's kept claims should say a
                  newer confirmed settlement retires them (OverlayReplay), as the Q7 Story assumes.
+        comment     2026-11-28T03:48:06Z
+            Build checkpoint (builder, in progress) at 94723708c: 54 of 118 entity reds green (claims-and-queues 12/12,
+            step-order 7/7, predictions 5/6). Built: entity/domain words, World.entityStore owner, judge, claims in Head
+            with WaitRecord and RecordFree, forced repair, kept claims, listen frames and gaps, format 9. Left: paged
+            reads and repair chains, unechoed doubt, GC collect, ref-rows boot, marks covers/guarded, pagehide asks,
+            step-12 fixtures, snapshots I18, pins promotion, lint.
+        comment     2026-11-28T03:58:17Z
+            Builder resume note at ada5e3fce (in progress, not for review): 62 of 118 entity reds green (FLOW_PENDING=1
+            vp test run tests/pending/entities); the full suite is the 54 baseline T154 failures plus tooling.test
+            (pending fixtures' exports) and the census and entity-domain pins (unpromoted). Requirements-side fixes so
+            far, each in its commit message: ledger imports byBalance; tellers and the notes editor are named by input;
+            ledger guards deny instead of returning false; no-regress holds at response; chat marks read on an Open
+            event (a body has no entry actions); the LaneShape test reads a headless queue as NotSent (EntityStore
+            PersistentStructures). Next, in order: (1) list repair: base deltas, kind rules, Cue.Invalidate on placed
+            entries capped by repairSlots, zero cascade, paged restart and early settle, HiddenOrder (filters-and-repair
+            14, step12 6); (2) records GC with alarm-drift parity and the EntityRefRows boot rows (records-and-refrows
+            10); (3) unechoed doubt, covers hiding, guarded proof, GuardContradicted, pagehide re-asks (listen 6,
+            forced-repair-and-marks 7, timings 9); (4) Entity.get identity (I18), held-lane-handover via React; (5)
+            promotion per the hand-over map, pins (delete build lines, INVERTED to @ts-expect-error, operations-endings
+            Abandoned and ModuleDisabled), held-lane-handover:156, the three Spec advice items; (6) check:fix and check
+            0/0, docs:build, full suite at HEAD, sidecar reviews, hand-over.
     T27
         title       Multi-tab
         status      draft
