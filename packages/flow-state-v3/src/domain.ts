@@ -21,9 +21,12 @@ import type {
   DomainListenEntry,
   DomainWriteEntry,
   InputsOf,
+  ListenContract,
+  ReadContract,
   ReadStart,
   UncoveredReads,
   WhereExpr,
+  WriteContract,
 } from "./domain-types.ts";
 import { builder, door, entry } from "./entry.ts";
 import { slot } from "./handles.ts";
@@ -372,7 +375,7 @@ const emptyRead = (contract: Held, entity: Held, kind: ReadKind): ReadDraft => (
  *
  * Inside `domain(id, { ... })`, once per read whose answer names records.
  */
-export const read = door<<Ct>(contract: Ct) => ReadStart<Ct>>("read", (contract: Held) => ({
+export const read = door<<Ct extends ReadContract>(contract: Ct) => ReadStart<Ct>>("read", (contract: Held) => ({
   one: builder("read.one", (entity: Held) => readFace(emptyRead(contract, entity, "one"))),
   list: builder(
     "read.list",
@@ -396,7 +399,7 @@ export const read = door<<Ct>(contract: Ct) => ReadStart<Ct>>("read", (contract:
  *
  * Inside `domain(id, { ... })`, once per write whose success or prediction names records.
  */
-export const write = door<<Ct>(contract: Ct) => DomainWriteEntry<Ct>>("write", (contract: Held) =>
+export const write = door<<Ct extends WriteContract>(contract: Ct) => DomainWriteEntry<Ct>>("write", (contract: Held) =>
   writeFace({
     verb: "write",
     contract,
@@ -414,7 +417,7 @@ export const write = door<<Ct>(contract: Ct) => DomainWriteEntry<Ct>>("write", (
  *
  * Inside `domain(id, { ... })`, once per stream that pushes record changes.
  */
-export const listen = door<<Ct>(contract: Ct) => DomainListenEntry<Ct>>(
+export const listen = door<<Ct extends ListenContract>(contract: Ct) => DomainListenEntry<Ct>>(
   "listen",
   (contract: Held) =>
     listenFace({

@@ -12,16 +12,30 @@ export type FieldType<F extends Fields, K> = K extends keyof F ? Schema.Schema.T
  */
 export type KeyTuple<PK> = PK extends string ? readonly [PK] : PK;
 
+// Whether a field's type takes a string, as the runtime's check of a version or an order term
+// reads it: any union with a string, or an unknown.
+type TakesString<T> = unknown extends T ? true : [Extract<T, string>] extends [never] ? false : true;
+
 /**
- * The fields of an entity that may be its version: a field outside the primary key whose type is
- * not a string (a number, a Date or a bigint).
+ * The fields of an entity that may be its version: a field outside the primary key whose type
+ * takes no string (a number, a Date or a bigint).
  */
 export type VersionField<F extends Fields, PK extends string> = {
   readonly [K in keyof F & string]: K extends PK
     ? never
-    : FieldType<F, K> extends string
+    : TakesString<FieldType<F, K>> extends true
       ? never
       : K;
+}[keyof F & string];
+
+// The fields outside the primary key that take a string: the server's collation orders them, so
+// no order may name them.
+type StringValueField<F extends Fields, PK extends ReadonlyArray<string>> = {
+  readonly [K in keyof F & string]: K extends PK[number]
+    ? never
+    : TakesString<FieldType<F, K>> extends true
+      ? K
+      : never;
 }[keyof F & string];
 
 /**
@@ -80,24 +94,31 @@ type LastOf<O> = O extends readonly [...ReadonlyArray<OrderTermOf<string>>, Orde
   : never;
 
 /**
- * Whether an order is total: it ends on the primary key and names no version.
+ * Why an order is refused, `never` for a total order: it names no version, orders by a string only
+ * on a key field, and ends on the primary key with every key field named.
  */
-export type OrderOk<O, PK extends ReadonlyArray<string>, V> = [V & NamesOf<O>] extends [never]
-  ? [PK[number]] extends [NamesOf<O>]
-    ? [LastOf<O>] extends [PK[number]]
-      ? true
-      : false
-    : false
-  : false;
+export type OrderRefusal<O, F extends Fields, PK extends ReadonlyArray<string>, V> = [
+  V & NamesOf<O>,
+] extends [never]
+  ? [StringValueField<F, PK> & NamesOf<O>] extends [never]
+    ? [PK[number]] extends [NamesOf<O>]
+      ? [LastOf<O>] extends [PK[number]]
+        ? never
+        : "IncompleteOrderTail"
+      : "IncompleteOrderTail"
+    : "WrongKind"
+  : "VersionInOrder";
 
 // An order's refusal as a rest parameter. Inference of a context-sensitive builder runs in two
 // passes; in the first, `O` is still its constraint and has no last term, so it is judged only
 // once it is a tuple.
-type OrderCheck<O, PK extends ReadonlyArray<string>, V> = [LastOf<O>] extends [never]
+type OrderCheck<O, F extends Fields, PK extends ReadonlyArray<string>, V> = [LastOf<O>] extends [
+  never,
+]
   ? []
-  : OrderOk<O, PK, V> extends true
+  : [OrderRefusal<O, F, PK, V>] extends [never]
     ? []
-    : [incomplete: "IncompleteOrderTail"];
+    : [refused: OrderRefusal<O, F, PK, V>];
 
 /**
  * A shared record order of one entity, as `Entity.order` makes it.
@@ -214,7 +235,7 @@ export type Entity<
     ],
   >(
     build: (record: RecordRefs<F>, ops: OrderOps) => O,
-    ...total: OrderCheck<O, PK, V>
+    ...total: OrderCheck<O, F, PK, V>
   ) => EntityOrder<Id>;
   readonly patch: <I = unknown>(
     key: EntityKeyOf<F, PK> | ReadonlyArray<EntityKeyOf<F, PK>>,

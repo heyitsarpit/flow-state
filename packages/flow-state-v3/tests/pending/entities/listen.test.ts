@@ -25,9 +25,8 @@ describe("listen frames (EntityStore R10, I13, ListenTable)", () => {
 
     expect(() =>
       domain("Latest", {
-        feed: listen(latest).as([Account], (f) =>
-          Account.delta({ id: f.id }, { balance: f.balance, version: f.version }),
-        ),
+        // @ts-expect-error EntityStore R10: ListenRequiresEvery, also refused at runtime
+        feed: listen(latest).as([Account], (f) => Account.delta({ id: f.id }, f)),
       }),
     ).toThrow(/ListenRequiresEvery/u);
   });

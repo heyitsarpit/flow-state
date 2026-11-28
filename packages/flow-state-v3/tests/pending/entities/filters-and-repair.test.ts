@@ -101,6 +101,7 @@ describe("three-valued conditions (EntityStore R7, I19, T6)", () => {
     expect(() => Row.order((r, { asc }) => [asc(r.n)])).toThrow(/IncompleteOrderTail/u);
     // @ts-expect-error EntityStore R7: VersionInOrder, also refused at runtime
     expect(() => Row.order((r, { asc }) => [asc(r.v), asc(r.id)])).toThrow(/VersionInOrder/u);
+    // @ts-expect-error EntityStore R7: a string field outside the key orders by the server's collation (WrongKind)
     expect(() => Row.order((r, { asc }) => [asc(r.name), asc(r.id)])).toThrow(
       /InvalidConfiguration/u,
     );
