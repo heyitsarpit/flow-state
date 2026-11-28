@@ -641,3 +641,8 @@ note 2026-11-28T02:30:46Z
 note 2026-11-28T02:58:16Z
     @task.V3.T24 requirements PASS in round 3 (68867aeea): 118 reds, Spec tables hardened, Q7/Q8 decided by
     orchestrator. Fresh Opus building lead started on the slice build.
+
+note 2026-11-28T04:01:47Z
+    @task.V3.T24 builder rotated at context limit (69/118 reds green, resume 6c118dac6). Fresh Opus building lead
+    started; orchestrator ruled InvalidUpdate (keep report type), Reported codes (house pattern), Ledger:adjust
+    (accepted).
