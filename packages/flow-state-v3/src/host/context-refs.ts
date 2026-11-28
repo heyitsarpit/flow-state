@@ -17,7 +17,8 @@ export type ContextRefs<Cx> = string extends keyof Cx
   : { readonly [K in keyof Cx]?: ActorRef<AnyDefinition & ProviderOf<Cx[K]>> };
 
 // An entry as `app` checks it: a machine, or a machine with refs whose slots are its machine's and
-// whose refs are each slot's provider's, and no other key.
+// whose refs are each slot's provider's, and no other key; a lazy entry's id is its loaded
+// machine's definition id.
 type CheckedEntry<E> = E extends Machine
   ? E
   : E extends { readonly machine: Machine<infer D> }
@@ -32,7 +33,22 @@ type CheckedEntry<E> = E extends Machine
               }
           : ContextRefs<Parts<D>["Slots"]>;
       } & { readonly [P in Exclude<keyof E, "machine" | "context">]: never }
-    : never;
+    : E extends { readonly load: () => Promise<infer L> }
+      ? L extends Machine<infer D>
+        ? {
+            readonly id: D["id"];
+            readonly load: () => Promise<Machine<D>>;
+            // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: an entry with no context wires no slot by default
+            readonly context?: E extends { readonly context: infer X }
+              ? string extends keyof X
+                ? Readonly<Record<string, ActorRef>>
+                : ContextRefs<Parts<D>["Slots"]> & {
+                    readonly [P in Exclude<keyof X, keyof Parts<D>["Slots"]>]: never;
+                  }
+              : ContextRefs<Parts<D>["Slots"]>;
+          } & { readonly [P in Exclude<keyof E, "id" | "load" | "context">]: never }
+        : { readonly id: string; readonly load: () => Promise<Machine> }
+      : never;
 
 /**
  * An app's entries as `app` checks them.

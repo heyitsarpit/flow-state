@@ -144,6 +144,7 @@ export type {
   ActorRef,
   App,
   AppEntry,
+  LazyEntry,
   LocalActor,
   PropsPatchOf,
   Runtime,

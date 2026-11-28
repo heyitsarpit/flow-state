@@ -74,3 +74,29 @@ export class WorkspaceApi extends Context.Service<
     ) => Effect.Effect<typeof Renamed.Type, NoAnswer>;
   }
 >()("flow-state-v3/fixtures/session/WorkspaceApi") {}
+
+/**
+ * The billing service turned a plan change away: the plan does not exist for the org.
+ */
+export class PlanRefused extends Schema.TaggedError<PlanRefused>()("PlanRefused", {
+  reason: Schema.String,
+}) {}
+
+/**
+ * An org's plan as the billing service answers a change.
+ */
+export const Plan = Schema.Struct({ org: Schema.String, plan: Schema.String });
+
+/**
+ * The billing port: an org's plan changed. Its production Layer is `BillingLive`; each change
+ * carries its Attempt's id as the idempotency key.
+ */
+export class BillingApi extends Context.Service<
+  BillingApi,
+  {
+    readonly updatePlan: (
+      input: { readonly org: string; readonly plan: string },
+      options: { readonly idempotencyKey: string },
+    ) => Effect.Effect<typeof Plan.Type, PlanRefused | NoAnswer>;
+  }
+>()("flow-state-v3/fixtures/session/BillingApi") {}

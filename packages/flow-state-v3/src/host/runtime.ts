@@ -48,6 +48,7 @@ export type { Unsettled } from "./close.ts";
 export {
   type App,
   type AppEntry,
+  type LazyEntry,
   type DefsOf,
   type MachineOf,
   machineOf,

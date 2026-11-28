@@ -15,7 +15,7 @@ import {
   type TabLife,
   type WorldWord,
 } from "../../src/host/testing/index.ts";
-import { pageMove } from "../../src/host/internals.ts";
+import { machineOf, pageMove } from "../../src/host/internals.ts";
 import {
   awaits,
   closes,
@@ -303,7 +303,7 @@ export type Swept = {
 const persisted = new Set(
   manifests.flatMap((m) =>
     Object.values(m.app.machines).flatMap((entry) => {
-      const made = "machine" in entry ? entry.machine : entry;
+      const made = machineOf(entry);
 
       return made.definition.persist ? [made.definition.id] : [];
     }),

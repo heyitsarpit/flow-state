@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { Option } from "effect";
 import type { Manifest } from "../../fixtures/index.ts";
-import { compiledOf, dataView, rebuilt } from "../../src/host/internals.ts";
+import { compiledOf, dataView, machineOf, rebuilt } from "../../src/host/internals.ts";
 import type { Machine } from "../../src/index.ts";
 
 // A machine's extent: its states, and its deepest state's depth.
@@ -19,11 +19,7 @@ const byId = (a: Machine, b: Machine) => compiledOf(a).id.localeCompare(compiled
  */
 export const constructed = (manifests: ReadonlyArray<Manifest>) => {
   const machines = [
-    ...new Set(
-      manifests.flatMap((m) =>
-        Object.values(m.app.machines).map((entry) => ("machine" in entry ? entry.machine : entry)),
-      ),
-    ),
+    ...new Set(manifests.flatMap((m) => Object.values(m.app.machines).map(machineOf))),
   ].toSorted(byId);
 
   const pick = (order: (a: Machine, b: Machine) => number) =>

@@ -1,0 +1,5 @@
+{
+  "name": "flow-cli-lazy-not-import",
+  "private": true,
+  "type": "module"
+}

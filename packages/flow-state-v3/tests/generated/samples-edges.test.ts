@@ -1,6 +1,7 @@
 import { Option, Predicate, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { manifests } from "../../fixtures/index.ts";
+import { machineOf } from "../../src/host/internals.ts";
 
 // The rows that hold the samples to the user's coverage rule: every send meets its event Schema's
 // edges, and a machine Story's props patches are samples a generated run draws (Stories R3).
@@ -24,7 +25,7 @@ describe("fixtures first (the user's coverage rule): each built public feature a
   const accepts = new Map(
     manifests
       .flatMap((m) => Object.values(m.app.machines))
-      .map((entry) => ("machine" in entry ? entry.machine : entry).definition)
+      .map((entry) => machineOf(entry).definition)
       .flatMap((d) =>
         Predicate.hasProperty(d, "Event") && Schema.isSchema(d.Event)
           ? [[d.id, Schema.is(d.Event)] as const]

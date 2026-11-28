@@ -4,15 +4,36 @@ import { intakeWithCause } from "../core/intake.ts";
 import * as Construction from "../compiled-of.ts";
 import { compiledOf } from "../compiled-of.ts";
 import { malformedOf } from "../core/well-formed.ts";
-import { FlowError, type Finding, flowError, flowErrorOf, invalid } from "../error.ts";
+import { FlowError, type Finding, flowError, flowErrorOf, invalid, raise } from "../error.ts";
 import type { Machine } from "../definition.ts";
 import type { RequirementsOfDefinition } from "../fragment-types.ts";
 import type { ActorRef } from "./refs.ts";
 import type { Store, StoreScope } from "./store.ts";
 
 /**
- * One machine an app runs: the machine, or the machine with the default wiring of its context
- * slots, each to the ref of the actor that provides it.
+ * A machine an app declares but does not load until a call holding it adopts it: its definition
+ * id, the loader that imports its module, and the default wiring of its context slots.
+ *
+ * **When to use**
+ *
+ * For a feature whose code should stay out of the first bundle: `load` is a build-local
+ * `import()`, optionally selecting an export.
+ *
+ * **Gotchas**
+ *
+ * - The Runtime never calls `load`: a ref or a machine already carries the code, and the first
+ *   call that holds it adopts the entry.
+ */
+export type LazyEntry = {
+  readonly id: string;
+  readonly load: () => Promise<Machine>;
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: an entry with no context wires no slot by default
+  readonly context?: Readonly<Record<string, ActorRef>>;
+};
+
+/**
+ * One machine an app runs: the machine, the machine with the default wiring of its context
+ * slots, each to the ref of the actor that provides it, or a lazy entry.
  */
 export type AppEntry =
   | Machine
@@ -20,18 +41,31 @@ export type AppEntry =
       readonly machine: Machine;
       // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: an entry with no context wires no slot by default
       readonly context?: Readonly<Record<string, ActorRef>>;
-    };
+    }
+  | LazyEntry;
 
 /**
- * The machine of an app entry.
+ * The machine of an app entry: a lazy entry's is the machine its loader resolves to.
  */
-export type MachineOf<E> = E extends { readonly machine: infer M extends Machine } ? M : E;
+export type MachineOf<E> = E extends { readonly machine: infer M extends Machine }
+  ? M
+  : E extends { readonly load: () => Promise<infer M extends Machine> }
+    ? M
+    : E;
 
 /**
- * The machine of an app entry.
+ * The machine of an app entry. A lazy entry never reaches here: `app` refuses it until lazy
+ * entries are built.
  */
-export const machineOf = (entry: AppEntry) =>
-  Predicate.hasProperty(entry, "machine") ? entry.machine : entry;
+// RETURN_TYPE: every caller compiles the result as a machine; a lazy entry's branch raises.
+export const machineOf = (entry: AppEntry): Machine => {
+  if (Predicate.hasProperty(entry, "machine")) return entry.machine;
+
+  if (Predicate.hasProperty(entry, "load"))
+    return raise(flowError([invalid(["machines", entry.id], "WrongKind", { about: "machine" })]));
+
+  return entry;
+};
 
 /**
  * An app: every machine a Runtime may run, by key.
