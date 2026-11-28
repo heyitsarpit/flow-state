@@ -567,6 +567,13 @@ tasks
               - Sidecars (4 Haiku): 15 findings accepted and fixed in fe9f8cecf and 163a8271f; the rest are left in that
                 note's areas (StoreListen host path, RepairHeap order, dormant claims, storeDisabled rows, eval
                 Overlaps) or rejected as equivalent.
+        comment     2026-11-28T05:01:55Z
+            Orchestrator rulings 2026-11-28 (user's delegation): (1) pagehide/pageshow in Stories: Story.hide and
+            Story.show take a persisted option, named after PageTransitionEvent.persisted, keeping hide(tab) working;
+            persisted hide fires pagehide (bfcache), persisted show fires pageshow. (2) EntityDiscarded is accepted as a
+            report code. (3) Flow.ignore leaving an unknown Held contradicts @plan.Operations (released at once): the
+            next builder replays it and names the wrong side before any Story is bent to fit. Next builder starts after
+            the 5-hour window resets.
     T27
         title       Multi-tab
         status      draft

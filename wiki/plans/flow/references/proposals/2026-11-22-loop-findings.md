@@ -53,6 +53,10 @@ proposed:
     handler, or proved mid-repair; the requirements review asks for each input at each phase of the feature's table.
 27. **The requirements lead reviews the feature Spec's table first** (slice T25; the user decided it for T24): silent
     rows and unowned write order in @spec.Streams became five close-review rounds.
+28. **A type pin under a blanket `@ts-expect-error` proves nothing** (slice T24): every entity pin passed the
+    requirements review only because each line expected an error; lifted, real fixtures gave about 320 type errors.
+    The requirements review compiles each positive pin once against a stub of the public words, and the builder
+    lifts pins at its first checkpoint, not at promotion.
 
 ## Already merged
 
