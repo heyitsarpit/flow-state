@@ -151,9 +151,19 @@ export const feed = stream({
   catchUp: (input) => LedgerFeedApi.use((api) => api.catchUp(input)),
 });
 
-// A pushed frame as the record change it carries: an account's balance, a tag's whole row, or an
-// account closed at a version; a frame naming no record is a bug in the feed, and throws.
+// A pushed frame as the record changes it carries: an account's balance, a tag's whole row, an
+// account closed at a version, or a transfer's two balances as one batch; a frame naming no record
+// is a bug in the feed, and throws. An older feed's transfer sends only the cents the receiver
+// gained, mapped as a patch: a change no listen carries.
 const changeOf = (frame: typeof FeedFrame.Type) => {
+  if (frame.kind === "transfer")
+    return [
+      Account.delta({ id: frame.from }, { balance: frame.fromBalance, version: frame.version }),
+      frame.toBalance === undefined
+        ? Account.patch({ id: frame.to }, { balance: (a) => a.balance + frame.cents })
+        : Account.delta({ id: frame.to }, { balance: frame.toBalance, version: frame.version }),
+    ];
+
   if (frame.id === "") throw new Error("a frame names no record");
 
   if (frame.kind === "account")

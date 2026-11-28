@@ -54,9 +54,9 @@ export const chatMessagesFlappingStory = Story.app(chatStreamsSetup, {
   );
 
 /**
- * Story of the wrong ending: the pushed messages feed the store; a batch holding a message that
- * names none is refused whole (`ListenTable`), so the message after it is never applied, while the
- * batch before it stands.
+ * Story of the wrong ending: the pushed messages feed the store; a pushed message that names none
+ * is refused with its batch, the frames that one item maps to (`ListenTable`). The message pulled
+ * with it is its own item, so its own batch, and applies, as does the batch before it.
  */
 export const chatPoisonPillRefusedStory = Story.app(chatStreamsSetup, {
   id: "chat/messages-poison-pill-refused",

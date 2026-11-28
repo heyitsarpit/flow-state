@@ -131,6 +131,14 @@ requirements
                 Unproven, Lost, Reset, End, and Release gaps. A batch and a gap apply in the core step the chunk or
                 gap lands, positioned there, never through a host round trip; a session failure is an End gap and a
                 listener's close a Release gap (`ListenTable`).
+                A batch is the frames one stream item (one chunk) maps to. A mapper that throws, or a frame the listen
+                cannot carry (an entity it does not list, or a patch), refuses that batch before any of its frames
+                applies, with one Act.InvalidUpdate and a Defect; the session goes on, and the next item is its own
+                batch. A host `Input.StreamBatch` (@spec.Streams R10) is a fairness yield, not a batch
+                [decided: agent builder 2026-11-28]. Why: a pull's grouping follows arrival timing, and a listen has
+                no bookmark to re-deliver what a dropped pull held, so pull-wide refusal loses changes the server
+                sent; a source that needs frames to apply together sends them in one item. Reverse: refuse the
+                rest of the host StreamBatch, after giving listens a bookmark.
                 A listen's InvalidUpdate keeps the one report shape and names the store in its `store` field
                 [decided: agent orchestrator 2026-11-28]. Why: one report shape for every caller. Reverse: widen
                 the report type to drop the actor.
@@ -425,8 +433,9 @@ invariants
         and clear only on retry or guarded proof past basedOn. [@R9]
 
     I13  Version enforcement on StreamListen: Entity.delta without valid runtime version drops only that delta frame 
-         (never partial fields) emitting VersionRequiredOnDelta + Act.InvalidUpdate without requiring ActorId; mapper
-        throws or undeclared entity drop whole batch with Act.InvalidUpdate + Defect. [@R10]
+         (never partial fields) emitting VersionRequiredOnDelta + Act.InvalidUpdate without requiring ActorId; a
+        mapper throw, an entity the listen does not list, or a patch drops the whole batch (one item's frames)
+        before any frame applies, with Act.InvalidUpdate + Defect. [@R10]
 
     I14  Zero prediction/claim/tombstone/sensitive leak on hydrate: Server dehydrate excludes claims, predictions, 
          tombstones, uncertain marks, and Schema-sensitive fields; hydrate merges via internal compareEntityVersion
@@ -527,8 +536,8 @@ operations
     applyListenBatch(listenerId, scopeKey, frames, now)
         requires  active StreamTarget.StoreListen registration; called by `core/stream-deliver.ts` inside the step
                   the chunk lands (no `Command.DeliverStoreBatch` round trip).
-        ensures   runs pure mapping inside Result.try; throws or undeclared entity drop whole batch (Act.InvalidUpdate +
-                  Defect); missing Entity.delta version drops only offending delta frame whole (VersionRequiredOnDelta +
+        ensures   runs pure mapping inside Result.try over one item; a throw, an entity the listen does not list or
+                  a patch drops that item's whole batch before any frame applies (Act.InvalidUpdate + Defect); missing Entity.delta version drops only offending delta frame whole (VersionRequiredOnDelta +
                   Act.InvalidUpdate); Entity.row sets omitted non-PK optional fields confirmed absent; enforces
                   Tombstone version guard and schemaEquivalence unversioned unechoed-write doubt; matches affected
                   answers via eqBuckets or fallback scan of allAnswers(entityId) when partial Entity.delta omits an

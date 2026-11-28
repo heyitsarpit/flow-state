@@ -249,4 +249,74 @@ describe("listen frames (EntityStore R10, I13, ListenTable)", () => {
     expect(run.evidence.some((e) => e._tag === "InvalidUpdate")).toBe(true);
     expect(run.evidence.some((e) => e._tag === "Issue" && e.code === "Defect")).toBe(true);
   });
+
+  it("EntityStore R10, I13, ListenTable (batch): a transfer frame's two balances apply together as one batch", async () => {
+    const { ledgerStory, teller, Teller, Account, fakeFeed } = await import("./ledger.ts");
+
+    const run = await ledgerStory("ledger/transfer-batch-applies")
+      .ensure(teller("t1"))
+      .send(teller("t1"), Teller.E.Watch({ branch: "north", min: 0 }))
+      .world(fakeFeed.live({ branch: "north" }, { proof: "ok" }))
+      .world(
+        fakeFeed.emit(
+          { branch: "north" },
+          {
+            kind: "transfer",
+            seq: 2,
+            from: "a",
+            fromBalance: 70,
+            to: "b",
+            toBalance: 80,
+            cents: 30,
+            version: 2,
+          },
+        ),
+      )
+      .checkpoint("after")
+      .run();
+
+    expect(run.checkpoints.after.entity(Account, { id: "a" })).toEqual(
+      expect.objectContaining({ balance: 70, version: 2 }),
+    );
+    expect(run.checkpoints.after.entity(Account, { id: "b" })).toEqual(
+      expect.objectContaining({ balance: 80, version: 2 }),
+    );
+    expect(run.evidence.some((e) => e._tag === "InvalidUpdate")).toBe(false);
+  });
+
+  it("EntityStore R10, I13, ListenTable (batch), wrong ending: a frame the listen cannot carry refuses its whole batch, so the sender's balance in the same batch never moves", async () => {
+    const { ledgerStory, teller, Teller, Account, fakeFeed } = await import("./ledger.ts");
+
+    const run = await ledgerStory("ledger/refused-frame-drops-batch")
+      .ensure(teller("t1"))
+      .send(teller("t1"), Teller.E.Watch({ branch: "north", min: 0 }))
+      .world(fakeFeed.live({ branch: "north" }, { proof: "ok" }))
+      .world(
+        fakeFeed.emit(
+          { branch: "north" },
+          { kind: "transfer", seq: 2, from: "a", fromBalance: 70, to: "b", cents: 30, version: 2 },
+        ),
+      )
+      .checkpoint("refused")
+      .world(
+        fakeFeed.emit(
+          { branch: "north" },
+          { kind: "account", seq: 3, id: "a", balance: 130, version: 3 },
+        ),
+      )
+      .checkpoint("next")
+      .run();
+
+    expect(run.checkpoints.refused.entity(Account, { id: "a" })).toEqual(
+      expect.objectContaining({ balance: 100, version: 1 }),
+    );
+    expect(run.checkpoints.refused.entity(Account, { id: "b" })).toEqual(
+      expect.objectContaining({ balance: 50, version: 1 }),
+    );
+    expect(run.evidence.filter((e) => e._tag === "InvalidUpdate")).toHaveLength(1);
+    expect(run.evidence.some((e) => e._tag === "Issue" && e.code === "Defect")).toBe(true);
+    expect(run.checkpoints.next.entity(Account, { id: "a" })).toEqual(
+      expect.objectContaining({ balance: 130, version: 3 }),
+    );
+  });
 });

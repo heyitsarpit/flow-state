@@ -51,6 +51,16 @@ export const FeedFrame = Schema.Union([
     id: Schema.String,
     version: Schema.Number,
   }),
+  Schema.Struct({
+    kind: Schema.Literal("transfer"),
+    seq: Schema.Number,
+    from: Schema.String,
+    fromBalance: Schema.Number,
+    to: Schema.String,
+    toBalance: Schema.optional(Schema.Number),
+    cents: Schema.Number,
+    version: Schema.Number,
+  }),
 ]);
 
 export class LedgerApi extends Context.Service<

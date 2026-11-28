@@ -1,4 +1,4 @@
-import { Array as Arr, Option, Predicate, Result } from "effect";
+import { Array as Arr, Match, Option, Predicate, Result } from "effect";
 import type { Values } from "./compiled.ts";
 import { evalWhere } from "./entity-eval.ts";
 import type { EntityJudge } from "./entity-judge.ts";
@@ -118,9 +118,10 @@ export const makeEntityListen = (
   };
 
   /**
-   * A domain listen's frame, in the step it lands, positioned there: its delta, row or delete
-   * judged as any answer. A mapper that throws drops the whole batch; a delta of a versioned
-   * entity without its version is dropped alone.
+   * A domain listen's batch, the frames one stream item maps to, in the step it lands, positioned
+   * there: each delta, row or delete judged as any answer. A mapper that throws, or a frame the
+   * listen cannot carry (an entity it does not list, or a patch), drops the whole batch before any
+   * frame applies; a delta of a versioned entity without its version is dropped alone.
    */
   // FLOW_STATE_ALLOW_UNKNOWN: a stream item is the contract's own, mapped by the listen.
   const listenFrame = (listen: DomainListen, _input: Values, item: unknown) => {
@@ -133,9 +134,21 @@ export const makeEntityListen = (
         }),
       );
 
-    const mapped = Result.try(() => listen.map.run(item));
+    const frames = Result.flatMap(
+      Result.try(() => Arr.ensure(listen.map.run(item))),
+      (instructions) =>
+        Result.all(
+          instructions.map((instruction) => {
+            const meta = listen.entities.find((e) => e.id === instruction.entity);
 
-    if (Result.isFailure(mapped)) {
+            return meta === undefined || Instr.$is("Patch")(instruction)
+              ? Result.fail(instruction)
+              : Result.succeed({ instruction, meta });
+          }),
+        ),
+    );
+
+    if (Result.isFailure(frames)) {
       invalid();
       tx.act(Act.Defect());
 
@@ -149,24 +162,16 @@ export const makeEntityListen = (
       answer: Option.none(),
     };
 
-    for (const instruction of Arr.ensure(mapped.success)) {
-      const meta = metaOf(instruction.entity);
-
-      if (Option.isNone(meta)) {
-        invalid();
-
-        continue;
-      }
-
-      Instr.$match(instruction, {
+    for (const { instruction, meta } of frames.success)
+      Match.valueTags(instruction, {
         Delta: ({ key, fields }) => {
-          const missing = Option.exists(meta.value.version, (v) => fields[v] === undefined);
+          const missing = Option.exists(meta.version, (v) => fields[v] === undefined);
 
           if (missing) {
             tx.act(
               Act.VersionRequiredOnDelta({
-                entity: meta.value.id,
-                key: Option.getOrElse(meta.value.keyText.run(key), () => ""),
+                entity: meta.id,
+                key: Option.getOrElse(meta.keyText.run(key), () => ""),
               }),
             );
             invalid();
@@ -174,13 +179,11 @@ export const makeEntityListen = (
             return;
           }
 
-          applyFrame(meta.value, { ...key, ...fields }, source);
+          applyFrame(meta, { ...key, ...fields }, source);
         },
-        Row: ({ record }) => applyFrame(meta.value, withOmitted(meta.value, record), source),
-        Delete: ({ key, version }) => tombstone(meta.value, key, version, source),
-        Patch: () => invalid(),
+        Row: ({ record }) => applyFrame(meta, withOmitted(meta, record), source),
+        Delete: ({ key, version }) => tombstone(meta, key, version, source),
       });
-    }
   };
 
   // A frame's record, unless it is doubted against a sent write not yet echoed.

@@ -240,7 +240,11 @@ describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStrea
     expect(poisonRun.end.entity(ChatMessage, { id: "m-1" })).toEqual(
       expect.objectContaining({ text: "ok-1" }),
     );
-    expect(poisonRun.evidence.some((e) => e._tag === "InvalidUpdate")).toBe(true);
+    expect(poisonRun.end.entity(ChatMessage, { id: "m-3" })).toEqual(
+      expect.objectContaining({ text: "after-poison" }),
+    );
+    expect(poisonRun.evidence.filter((e) => e._tag === "InvalidUpdate")).toHaveLength(1);
+    expect(poisonRun.evidence.some((e) => e._tag === "Issue" && e.code === "Defect")).toBe(true);
     expect(
       fullRun.checkpoints["presence-live"].read(chatFix.chatStreamsHub)?.memory.presence,
     ).toEqual(expect.objectContaining({ typing: ["ada"] }));
