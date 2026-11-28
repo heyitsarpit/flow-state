@@ -503,7 +503,7 @@ tasks
               @spec.Host.I8 to @spec.Host.I11, @spec.Host.I19, @spec.Host.I20 (tests T1, T2, T4, T5, T7–T9).
     T49
         title       Inspection and the flow-state/inspect route
-        status      in_progress
+        status      review
         priority    medium
 
         blocked_by  [@task.V3.T21, @T24, @T25, @T48]
@@ -738,6 +738,30 @@ tasks
             Requirements PASS (orchestrator, 2026-11-29): the re-review's last blocker at 782691f86 (Error messages leak
             through story run and trace) has its red at 11f602371 (shop/holder-refused) and R10 now digests Error
             messages and pretty Causes on every printed path. Build starts.
+        comment     2026-11-28T23:51:27Z
+            Hand-over, Builder → Close Reviewer (HEAD a8afd53d2). T49 built: 96 of 98 inspection checks green in
+            tests/inspection, 2 moved out behind FLOW_MOVED_OUT (ValuesWhileDown, FillsUntouched; @spec.Inspection Q16,
+            proposed). Gates: nub run check 0/0; type tests 310 pass; nub run test alone at a8afd53d2: 28249 pass, 50
+            fail, all in baseline files (T154's cli explain 12, graph 21, walk 5, silenced 1, outputs 4, catalog 5;
+            construction-value 1, silent-drops 1, both red at 7cc820984 too); outputs' internal-names case times out
+            under load and passes alone; docs:build and build (packed consumer) pass; wk check valid. Red→green: model
+            17, codes 11, cut 5, events 5, inspector 16, redaction 18, trace-artifact 13, digest-key 4, flags 7 of 9;
+            route guard green. Built: inspect(app)/inspectWith/typeFactsOf (oxc source facts) and render; the whole cut;
+            Schedule evidence (arm, fire, restart, pause, resume, disarm) folds Paused/Resumed; buffered and callback
+            sinks delivered on a microtask after publication; hmac digests under the run's key (defineConfig digestKey,
+            else per process with one NoDigestKey); trace.export/import/sections/summary/compare/coverage; four stream
+            flags with StreamFlagged. Test fixes (which side was wrong): eager twin, contextReads instance, coverage per
+            machine, before-ready buffer and late buffer get a record to read, Error-message check (Q17); sign-in's idle
+            wait now pauses on video; Flow's own tests read raw evidence through internal onEvidence (Q18). Rulings: Q1
+            inspectWith, Q4 revised digestKey, Q6 import throws, all as built. Spec decisions Q13-Q15, Q17-Q18; Q12 (cut
+            members left out) proposed; Types I4 names redact.ts#copiedAs. Sidecars (3 Haiku): table 14 findings, 6
+            fixed (Disposing takes nothing, one dispose promise, stranded SinkFailed, delivery after publication, cut
+            gaps recorded Q12), 8 noted or rejected (microtask is the later step; perform runs after the turn). Leak
+            adversary 13: 7 fixed (unions/lists, context, cut order, CLI summaries and verdicts, placeholders), 6 noted
+            (non-string sensitive leaves, props, one-character and glued secrets). Effect 13: 6 fixed (Hex, closed
+            section table, derived members, copy vs import, duplicated guard, platform microtask), 7 rejected as house
+            practice. Reviewer focus: R10 non-string sensitive leaves and props are not digested; request inputs equal
+            to a tab name ("main") stay raw (Q15); Q12 cut gaps; Schedule evidence volume on schedule-heavy fixtures.
     T29
         title       The rest of Story and Fake, and `story describe`
         status      draft
