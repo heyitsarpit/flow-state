@@ -1667,6 +1667,22 @@ tasks
               W1 B.
             - Sidecars (2, 33 findings): 2 accepted (B1, B2), 9 changed to nits or non-blocking, 22 rejected (pinned by
               the type test, consistent with R6 or R9, report-only, or out of scope).
+        comment     2026-11-28T18:52:49Z
+            Fix round for the requirements review (eae7bc6d6): B1 and B2 now have reds, and the audit item holds today.
+            Under `FLOW_PENDING=1`: 15 reds fail for their claim's reason, 11 checks pass. `nub run check` 0/0.
+
+            - B1 (@spec.Host R22, I40, T14): the session shop now also saves `Checkout/Pay`, which reads no shopper.
+              While the cart blocks saving, the checkout is not written and its payment declines `PayNotSent` unsent.
+              After `dispose(sessionCart)` the checkout is written and the payment is sent once (2 reds in
+              `non-durable-provider.test.ts`). Today the checkout is written and the payment sent twice.
+            - B2 (@spec.Records R23, T17): the dropped copy's lanes stay under its address and the restarted copy hears
+              them. Red: `draft/image-missing-input`, a section's picture copy lacking `size` while its put is out: one
+              unknown `Restored` heard, nothing carried, `size` refilled. Today Turn R24 rejects the `undefined` size.
+            - Audit item: `tests/restore/saved-base-and-gc.test.ts` (default suite, passes today): `basedOn` 1 survives
+              a reload and the re-send asks if-match 1; a write minted with no version saves no `basedOn`; a restored
+              unobserved entry is kept 35 hours after its save (23 after ready) and is gone a day after ready.
+            - Nits for the build: assert the decline's `StorageFailure`; Records R22 doesn't yet word a `Kept(Newer)`
+              position that has lanes.
 
     T174
         title       Check and diagnostic code triage

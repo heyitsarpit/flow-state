@@ -164,8 +164,10 @@ requirements
         must    A saved fragment instance whose memory lacks one of its fragment's `Flow.input` fields is
                 `Dropped` (the instance row of the reference table), so `reconcile` under `Begin` starts it anew from
                 its host's input filler; the position reports `RestoreMissingInput` once per boot and adoption (R9),
-                naming the
-                instance's address and the fields. The other instances and the machine's own memory read as saved.
+                naming the instance's address and the fields. The other instances and the machine's own memory read
+                as saved. The dropped copy's lanes are not `Retired` (unlike @spec.Changes' `Dropped` End): they stay
+                under its address, and the copy `reconcile` starts there hears what they owe (table Lanes and rows),
+                as R22's fresh actor does; a lane nothing at that address declares is carried as before.
                 A lacking field with an initial or an optional key `Starts` as before, with no report; `Flow.input`
                 takes no default today, so every lacking input field is this case. A machine's
                 own input fields are its name (Identity), so a machine never reports this code: a name lacking a
@@ -1084,4 +1086,5 @@ tests
             Wrong ending: `RecordShapeChanged`; the cart's keys rewritten; its add delivered to anyone. [@I21]
     T17  Story `shop/line-missing-input`: a cart of two lines, one saved copy lacking `variantId`, a reload. Wrong
             ending: a line whose `variantId` reads `undefined`; the other line or the cart's lines reset; no report,
-            or one per turn. [@I22]
+            or one per turn. Story `draft/image-missing-input`: a section's picture copy lacking `size` while its put
+            is out. Wrong ending: the put carried unheard, or its unknown `Restored` heard twice. [@I22]

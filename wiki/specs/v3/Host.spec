@@ -1638,7 +1638,9 @@ tests
             not a literal `import()`. Wrong ending: the collision hidden because its machine was never opened.
             [@I37]
     T14  Story `shop/session-shopper`: the shop whose shopper is not saved, a cart bound to it, a sign-in, an add,
-            two more turns, a reload. Wrong ending: the cart's record written with the signed-in name; the add sent
+            two more turns, a reload; beside it the saved checkout pays during the block and again after the cart is
+            disposed. Wrong ending also: the checkout written during the block, or never after it. Wrong ending: the 
+                cart's record written with the signed-in name; the add sent
             with no saved Attempt; the report missing, or once per capture. Beside it, the shop as shipped writes the
             cart and reports nothing. [@I40]
     T15  Story `draft/closed-while-loading`: two documents opened while their loads are held, both detached, past the

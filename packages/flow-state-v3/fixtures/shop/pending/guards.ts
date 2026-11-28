@@ -4,6 +4,9 @@ import { Fake, Story } from "../../../src/host/testing/index.ts";
 import { runRules } from "../../rules.ts";
 import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../../src/index.ts";
 import { CartLive } from "../adapters/carts.ts";
+import { PayMachine } from "../../services/shop/machines/pay.ts";
+import { ShopLive } from "../../services/shop/adapters/shop.ts";
+import { ShopFake } from "../../services/shop/server/layer.ts";
 import { CartMachine } from "../machines/cart.ts";
 import { CartFake } from "../server/layer.ts";
 
@@ -43,11 +46,13 @@ export const sessionShopper = actorRef(SessionShopperMachine, "main");
 export const sessionCart = actorRef(CartMachine, { owner: "main" });
 
 /**
- * The shop whose shopper is not saved, around the shop's saved cart.
+ * The shop whose shopper is not saved, around the shop's saved cart and its saved checkout, which
+ * reads no shopper.
  */
 export const sessionStore = app({
   id: "shop",
   machines: {
+    pay: PayMachine,
     shopper: SessionShopperMachine,
     cart: { machine: CartMachine, context: { shopper: sessionShopper } },
   },
@@ -59,16 +64,20 @@ export const sessionStore = app({
  */
 export const sessionStoreSetup = runtimeSetup({
   app: sessionStore,
-  services: Layer.merge(CartLive("https://cart.example"), layerIndexedDb()),
+  services: Layer.mergeAll(
+    ShopLive("https://shop.example"),
+    CartLive("https://cart.example"),
+    layerIndexedDb(),
+  ),
   scope: "shop",
   persistence: { captureMs: 0 },
 });
 
 /**
- * The session shop over its cart fake, with no steps yet.
+ * The session shop over its port fakes, with no steps yet.
  */
 export const sessionStory = (id: string) =>
-  Story.app(sessionStoreSetup, { id, fixtures: [CartFake], runRules });
+  Story.app(sessionStoreSetup, { id, fixtures: [ShopFake, CartFake], runRules });
 
 /**
  * The cart of a release that names carts by owner and currency: a cart saved under its owner alone

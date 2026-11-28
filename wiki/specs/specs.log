@@ -1080,3 +1080,8 @@ note 2026-11-28T19:30:00Z
     @spec.Records R22-R23, I21-I22, T16-T17; @spec.Host R22-R23, I40-I41, T14-T15; @spec.Operations R17-R18, I32-I33,
     T12-T13: the T173 guards (HoldWithoutRecord, OldVersionActor, RestoreMissingInput, NonDurableContextProvider,
     EndedWithWork, AsksForever, TurnStorm; ReservedReason retired). Why: the Specs were silent (@task.V3.T173).
+
+note 2026-11-29T00:30:00Z
+    @spec.Records R23: a copy dropped for a missing input keeps its lanes under its address, and the restarted copy
+    hears them (not `Retired`); T17 adds `draft/image-missing-input`. @spec.Host T14 adds the saved checkout blocked,
+    then written after the cart's dispose. Why: T173 requirements review B1, B2 (@task.V3.T173).

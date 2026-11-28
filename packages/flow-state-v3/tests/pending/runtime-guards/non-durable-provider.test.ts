@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
-import { mainCart, mainShopper } from "../../../fixtures/shop/app.ts";
+import { checkout, mainCart, mainShopper } from "../../../fixtures/shop/app.ts";
+import { Pay } from "../../../fixtures/services/shop/machines/pay.ts";
 import { Cart } from "../../../fixtures/shop/machines/cart.ts";
 import { Shopper } from "../../../fixtures/shop/machines/shopper.ts";
 import {
@@ -21,6 +22,23 @@ import { heard, reports, reportsWithReasons } from "../../restore/opens.ts";
 
 const CART = 'actor/Shop/Cart/{"owner":"main"}';
 const CART_WORK = 'work/Shop/Cart/{"owner":"main"}';
+const CHECKOUT = "actor/Checkout/Pay/checkout-1";
+const VISA = Pay.E.PayRequested({ paymentMethodId: "visa" });
+
+// The checkout, saved and reading no shopper, pays while the cart blocks every capture, and again
+// once the cart is disposed.
+const checkoutBlocked = sessionStory("shop/session-shopper-checkout")
+  .ensure(sessionCart)
+  .ensure(checkout)
+  .send(sessionShopper, SessionShopper.E.SignIn({ name: "ada" }))
+  .advance("1 second")
+  .send(checkout, Pay.E.Start({ cartId: "c1", intentId: "pi1" }))
+  .advance("2 seconds")
+  .send(checkout, VISA)
+  .checkpoint("blocked")
+  .dispose(sessionCart)
+  .send(checkout, VISA)
+  .checkpoint("freed");
 
 const sends = (run: StoryRun<string>, operation: string) =>
   run.evidence.filter((e) => e._tag === "Sent" && e.operation === operation).length;
@@ -62,6 +80,24 @@ describe("a saved cart bound to a shopper that is not saved (Host R22, I40)", ()
     expect(told[0]?.reason).toContain(`Shop/Cart/{"owner":"main"}`);
     expect(told[0]?.reason).toContain("shopper");
     expect(told[0]?.reason).toContain("Shop/Shopper/main");
+  });
+
+  it("Host R22, I40: the whole capture is refused: the checkout, which reads no shopper, is not written, and its payment declines NotSent StorageFailure unsent", async () => {
+    const run = await checkoutBlocked.run();
+
+    expect(run.checkpoints.blocked.records.stored.has(CHECKOUT)).toBe(false);
+    expect(heard(run, 1, "pay")[0]).toBe("PayNotSent");
+    expect(run.checkpoints.blocked.read(checkout)?.memory.notice).toBe(
+      "Your payment wasn't sent. You haven't been charged.",
+    );
+  });
+
+  it("Host R22, I40: once the cart is disposed the next capture writes the checkout, and its payment is sent once", async () => {
+    const run = await checkoutBlocked.run();
+
+    expect(run.checkpoints.freed.records.stored.has(CHECKOUT)).toBe(true);
+    expect(run.checkpoints.freed.records.stored.has(CART)).toBe(false);
+    expect(sends(run, "pay")).toBe(1);
   });
 
   it("Host R22: after the reload the cart starts fresh: it holds no line the refused captures saw", async () => {
