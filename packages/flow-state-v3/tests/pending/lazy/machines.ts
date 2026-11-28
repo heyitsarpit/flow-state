@@ -1,4 +1,4 @@
-import { Effect, Schema } from "effect";
+import { Context, Effect, Schema } from "effect";
 import { definition, Flow, machine, transaction } from "../../../src/index.ts";
 
 /**
@@ -135,3 +135,124 @@ export const Export = definition({
  * The export: it holds its save.
  */
 export const ExportMachine = machine(Export, ({ S }) => ({ default: S.OPEN }));
+
+/**
+ * A ticker on every page, eager: each tick is one publication, which a listener can hear.
+ */
+export const Ticker = definition({
+  id: "Lazy/Ticker",
+  states: ["ON"],
+  events: { Tick: {} },
+  memory: { ticks: Flow.initial(Schema.Number, 0) },
+});
+
+/**
+ * The ticker: each tick counts.
+ */
+export const TickerMachine = machine(Ticker, ({ S }) => ({
+  default: S.ON,
+  on: { Tick: { updateMemory: ({ memory }) => ({ ticks: memory.ticks + 1 }) } },
+}));
+
+/**
+ * A plan page kept across reloads, which an eager banner reads.
+ */
+export const SavedPlan = definition({
+  id: "Lazy/SavedPlan",
+  persist: true,
+  states: ["SHOWN"],
+  events: { Set: { tier: Schema.String } },
+  memory: { tier: Flow.initial(Schema.String, "free") },
+});
+
+/**
+ * The saved plan page: a set tier is the tier.
+ */
+export const SavedPlanMachine = machine(SavedPlan, ({ S }) => ({
+  default: S.SHOWN,
+  on: { Set: { updateMemory: ({ event }) => ({ tier: event.tier }) } },
+}));
+
+/**
+ * A banner on every page, eager, showing the saved plan's tier.
+ */
+export const SavedBanner = definition({
+  id: "Lazy/SavedBanner",
+  states: ["SHOWN"],
+  events: {},
+  context: { tier: Flow.context(SavedPlan.M.tier) },
+});
+
+/**
+ * The saved banner: it only reads.
+ */
+export const SavedBannerMachine = machine(SavedBanner, ({ S }) => ({ default: S.SHOWN }));
+
+/**
+ * The ledger's posting port: where a post goes.
+ */
+export class Poster extends Context.Service<
+  Poster,
+  { readonly post: (input: { readonly amount: number }) => Effect.Effect<void> }
+>()("flow-state-v3/tests/pending/lazy/Poster") {}
+
+/**
+ * A ledger page kept across reloads, a lazy feature: its post is a write whose lost answer is
+ * unknown, and it counts the unknown answers it is told.
+ */
+export const Ledger = definition({
+  id: "Lazy/Ledger",
+  persist: true,
+  states: ["OPEN"],
+  events: { Post: { amount: Schema.Number } },
+  internalEvents: { Posted: {}, Unsure: Flow.uncertain({}) },
+  memory: { unsure: Flow.initial(Schema.Number, 0) },
+  operations: ({ E }) => ({
+    post: transaction({
+      id: "Lazy/post",
+      input: { amount: Schema.Number },
+      key: [],
+      concurrency: "reject",
+      services: [Poster],
+      commit: (input) => Poster.use((poster) => poster.post(input)),
+    }).outcomes({ success: E.Posted, failure: {}, unknown: E.Unsure }),
+  }),
+});
+
+/**
+ * The ledger: a post commits; an unknown answer is one more unsure.
+ */
+export const LedgerMachine = machine(Ledger, ({ S, O }) => ({
+  default: S.OPEN,
+  on: {
+    Post: { actions: [O.post.commit(({ event }) => ({ amount: event.amount }))] },
+    Unsure: { updateMemory: ({ memory }) => ({ unsure: memory.unsure + 1 }) },
+  },
+}));
+
+/**
+ * A lazy audit view reading the ledger, whose own contract is also named `Lazy/save` but takes
+ * other input: adopting it collides with the editor's contract, with the ledger in its closure.
+ */
+export const Audit = definition({
+  id: "Lazy/Audit",
+  states: ["OPEN"],
+  events: {},
+  internalEvents: { Saved: {}, Unsure: Flow.uncertain({}) },
+  context: { unsure: Flow.context(Ledger.M.unsure) },
+  operations: ({ E }) => ({
+    save: transaction({
+      id: "Lazy/save",
+      input: { rows: Schema.Number },
+      key: [],
+      concurrency: "reject",
+      services: [],
+      commit: () => Effect.void,
+    }).outcomes({ success: E.Saved, failure: {}, unknown: E.Unsure }),
+  }),
+});
+
+/**
+ * The audit view: it holds its save.
+ */
+export const AuditMachine = machine(Audit, ({ S }) => ({ default: S.OPEN }));

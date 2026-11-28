@@ -547,6 +547,19 @@ tasks
                operation ids from the closure check (claim 21). Advice: another owner's pre-ready send (R20), a later
                closure meeting an Adopted member, a load counter in a Story (claim 44, features.test.ts:46), loads read
                after a tick, Inactive disposeActor adopting.
+        comment     2026-11-28T13:49:01Z
+            Requirements fix round 1 hand-over: the four blockers each have a red, failing on `app` refusing `{ id, load
+            }`. (1) `session/billing-beside-restored` (B): globex saved, billing adopted, globex then opened with its
+            saved name; a replacing `install` loses it. (2) endings.test "eager-held over a saved record": persisted
+            Story, the Boot step must bind `Lazy/SavedPlan` before admission so its tier restores. (3) endings.test
+            "refused closure": two opens over one memory store; the ledger's post never answers, the audit's closure
+            (DuplicateContractId) is refused twice with the ledger Inactive and no actor, then the ledger alone adopts
+            with its unknown told once. (4) endings.test "two objects of one unadopted id": a listener's first ensure
+            adopts `Lazy/Plan`, its copy is refused there. Spec: Records' precedence table gains a `Source.Adopt` row
+            (Dormant column installs, matching `install`); R20's check names operation (contract) ids. Totals: 42 reds
+            (27 cases plus billing's 11 and features' 4 failing at import), 10 type pins green. Gotcha: (3) waits 50 ms
+            of real time for the first open's capture to land, and releases the held post at the end; if the build lands
+            captures differently, wait on the store instead.
     T28
         title       Host adapters: IndexedDB and in-memory
         status      done

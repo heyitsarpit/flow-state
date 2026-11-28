@@ -72,6 +72,20 @@ export const billingDormant = billingStory("session/billing-dormant")
   .checkpoint("reopened");
 
 /**
+ * Another org is renamed and saved beside billing; the next tab boots with both unopened, opens
+ * billing, then opens the other org, which comes back as it was saved.
+ */
+export const billingBesideRestored = billingStory("session/billing-beside-restored")
+  .ensure(globex)
+  .send(globex, Org.E.Rename({ name: "Globex" }))
+  .ensure(acmeBilling)
+  .reload({ reattach: false })
+  .ensure(acmeBilling)
+  .checkpoint("adopted")
+  .ensure(globex)
+  .checkpoint("globex");
+
+/**
  * Billing was opened and saved; while it is unopened in the next tab, the org is renamed. Opening
  * billing then reads the org's current name.
  */

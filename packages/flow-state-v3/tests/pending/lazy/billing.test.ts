@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
+  billingBesideRestored,
   billingBootingTab,
   billingClosedStaysAdopted,
   billingDormant,
@@ -7,6 +8,7 @@ import {
   billingUnreadable,
 } from "../../../fixtures/session/pending/billing.ts";
 import { acmeBilling } from "../../../fixtures/session/machines/billing.ts";
+import { globex } from "../../../fixtures/session/app.ts";
 import type { StoryRun } from "../../../src/host/testing/index.ts";
 import { entriesOf, storedOf } from "./entries.ts";
 
@@ -58,6 +60,15 @@ describe("a dormant feature's records (Records T10; Host R20, I35, I37; LazyFeat
     const run = await billingDormant.run();
 
     expect(run.checkpoints.adopted.read(acmeBilling)?.memory.orgsSeen).toBe(0);
+  });
+});
+
+describe("adoption adds to the World (Records `install`, Adopt; Host R20; Records T10, Host T12)", () => {
+  it("Records R9, I4: opening billing leaves another restored, not yet started org as saved: opened next, it has its saved name", async () => {
+    const run = await billingBesideRestored.run();
+
+    expect(run.checkpoints.adopted.read(globex)).toBeUndefined();
+    expect(run.checkpoints.globex.read(globex)?.memory.name).toBe("Globex");
   });
 });
 

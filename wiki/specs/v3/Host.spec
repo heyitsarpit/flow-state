@@ -254,10 +254,10 @@ requirements
                 entry's wiring and its ref's context overrides reach, transitively, not yet adopted. The call checks
                 the closure as construction checks an app before anything changes: each machine is a Flow machine
                 whose definition id is its entry's; an id already bound is bound to this same object; every service
-                its contracts list is in the Runtime's services; and no context cycle or duplicate machine,
-                contract, domain, entity or resource id appears with what is already adopted; and the call's own word
-                passes admission (its wiring: no `ContextCycle`, `MissingContextProvider` or `ConflictingActorRef`).
-                The check runs in the
+                its contracts list is in the Runtime's services; and no context cycle, and no duplicate machine,
+                operation (contract), domain, entity or resource id with what is already adopted; and the call's
+                own word passes admission (its wiring: no `ContextCycle`, `MissingContextProvider` or
+                `ConflictingActorRef`). The check runs in the
                 calling stack, so its FlowError reaches that call even from a listener while the driver runs. A
                 check that fails changes nothing: the call throws (`EntryMismatch` for an id or object mismatch,
                 otherwise the code construction would give), every entry of the closure stays `Inactive`, its

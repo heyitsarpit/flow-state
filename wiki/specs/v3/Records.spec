@@ -780,7 +780,12 @@ algorithm
         Sources differ only in precedence, one table; the merge of entity fields and entries stays the entity
         store's. Columns: a live incarnation exists / a restored record exists, not started / the identity is
         `Dormant` / none.
-        position, `Source.Boot` or `Adopt`: impossible / impossible / impossible / install.
+        position, `Source.Boot`: impossible / impossible / impossible / install.
+        position, `Source.Adopt`: impossible: an `Inactive` entry has no incarnation / impossible: its groups are
+            `Dormant`, never restored records / install, adding to the World and leaving `dormant` (`install`, Adopt);
+            an owed identity is woken once / install. **Adopt installs dormant groups** [decided: agent requirements
+            2026-11-28] Why: "impossible" in the `Dormant` column left adoption no row, so a held ending under a
+            dormant record had no way out. Reverse: none wanted.
         position, `Source.Hydrate`: keep the World's / keep the saved / the piece waits beside the saved text; at
             adoption the saved wins / install.
         work, `Source.Hydrate`: impossible: a payload has no work kind (type) / impossible / impossible /

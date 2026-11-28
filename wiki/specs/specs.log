@@ -1033,3 +1033,8 @@ note 2026-11-28T13:04:23Z
     @spec.Changes Q7 closed: no lazy fragment, adoption is Host's Adopt step, not a tenth Change; R26 names adoption.
     @spec.Records: no Waits cell (Never), install under Source.Adopt adds instead of replacing, Dormant row fills ensure
     and wake, T10 renamed (@task.V3.T48).
+
+note 2026-11-28T13:49:01Z
+    @spec.Records precedence: Source.Adopt gets its own row; the Dormant column installs (adds, wakes an owed identity
+    once) instead of impossible, matching install. @spec.Host R20: the closure check names operation (contract) ids
+    (@task.V3.T48 fix round).
