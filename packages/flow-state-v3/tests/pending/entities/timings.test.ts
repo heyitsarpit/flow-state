@@ -261,7 +261,7 @@ describe("gaps and contests (EntityStore ListenTable, EntityVersionJudge 2c)", (
     );
   });
 
-  it("EntityVersionJudge 2c (ContestedField): a frame at the stored version with a different value is contested; the holders refetch and the server's value stands", async () => {
+  it("EntityVersionJudge 2c (ContestedField): a frame at the stored version with a different value is contested once; the stored value stays until the holders' refetch, asked after the contest, settles it with the server's answer", async () => {
     const { ledgerStory, teller, Teller, Account, LedgerServer, fakeFeed } =
       await import("./ledger.ts");
 
@@ -270,6 +270,7 @@ describe("gaps and contests (EntityStore ListenTable, EntityVersionJudge 2c)", (
       .send(teller("t1"), Teller.E.Watch({ branch: "north", min: 0 }))
       .world(fakeFeed.live({ branch: "north" }, { proof: "ok" }))
       .checkpoint("live")
+      .world(LedgerServer.branch.hold())
       .world(
         fakeFeed.emit(
           { branch: "north" },
@@ -277,14 +278,20 @@ describe("gaps and contests (EntityStore ListenTable, EntityVersionJudge 2c)", (
         ),
       )
       .checkpoint("contested")
+      .world(LedgerServer.setBalance({ id: "a", balance: 300 }))
+      .world(LedgerServer.branch.release())
+      .checkpoint("settled")
       .run();
 
-    expect(run.evidence.filter((e) => e._tag === "ContestedField")).toHaveLength(1);
     expect(run.checkpoints.contested.read(LedgerServer.branch).length).toBe(
       run.checkpoints.live.read(LedgerServer.branch).length + 1,
     );
     expect(run.checkpoints.contested.entity(Account, { id: "a" })).toEqual(
       expect.objectContaining({ balance: 100, version: 1 }),
     );
+    expect(run.checkpoints.settled.entity(Account, { id: "a" })).toEqual(
+      expect.objectContaining({ balance: 300, version: 2 }),
+    );
+    expect(run.evidence.filter((e) => e._tag === "ContestedField")).toHaveLength(1);
   });
 });

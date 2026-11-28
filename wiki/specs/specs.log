@@ -969,3 +969,7 @@ note 2026-11-28T01:52:22Z
 note 2026-11-28T02:12:16Z
     @spec.EntityStore: a forced repair's .gone answer places the record; R2 keeps a released head's claims until its
     forced repair settles; StoreListen never hears Reset (@task.V3.T24).
+
+note 2026-11-28T02:28:45Z
+    @spec.EntityStore judge 2c: a contested field keeps its stored value until the first response asked after the
+    contest settles it, counted once (@task.V3.T24).

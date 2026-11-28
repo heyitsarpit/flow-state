@@ -154,10 +154,14 @@ describe("the store first, the ending after (EntityStore EntityStepOrder)", () =
     expect(run.checkpoints["given-up"].entity(Account, { id: "a" })).toEqual(
       expect.objectContaining({ balance: 112, uncertain: true }),
     );
+    // `lose` lets the server apply the +5 (105 at version 2); the forced repair reads that back, the
+    // released claim goes with it, and t2's +7, still on the wire, replays over the new base.
     expect(run.checkpoints["repair-landed"].entity(Account, { id: "a" })).toEqual(
       expect.objectContaining({
-        balance: 107,
+        balance: 112,
+        version: 2,
         uncertain: false,
+        predicted: new Set(["balance"]),
         unconfirmed: new Set(["balance"]),
       }),
     );

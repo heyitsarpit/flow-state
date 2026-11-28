@@ -400,6 +400,21 @@ tasks
                  10; samples lost the legal refuse() failures (use drop()); 'bare unknown' in R2 should use the table's
                  words; a versioned .gone tombstone names no version. Rejected: Overdue and Disposing leave no released
                  claim stranded (R2's exception needs a running repair); the Acknowledging-reload title is right.
+        comment     2026-11-28T02:30:40Z
+            Requirements fix round 2 → re-review: the three blockers are fixed; 113 red Stories (`FLOW_PENDING=1` 0/113,
+            each for a missing word), type tests 270/270, `nub run check` 0/0, pending lint clean of non-type rules.
+
+            1. R2 pin (`step-order.test.ts`, give-up in the unknown's own handler): `lose` lets the server apply the +5,
+               the forced repair reads 105 at version 2, the released claim goes and t2's +7 on the wire replays: 112,
+               version 2, quiet (`unconfirmed`), predicted.
+            2. ContestedField: Spec judge 2c now names one outcome (tagged, logged): the stored value stays shown and
+               the first response asked after the contest settles it, counted once. The Story holds the refetch, shows
+               100 while contested, then the server's 300 at version 2 once it lands, with one ContestedField.
+            3. T3 handover has a real home: `tests/pending/entities/held-lane-handover.test.ts` drives it with the
+               existing React binding (happy-dom), as `tests/react/react-adoption.test.ts` does: a local actor's unknown
+               write, the actor unmounts and ends by grace, the oldest same-input sibling adopts the Held lane; the
+               record stays uncertain across the handover and the adopter's retry succeeding ends the mark. No new
+               Story word.
     T27
         title       Multi-tab
         status      draft

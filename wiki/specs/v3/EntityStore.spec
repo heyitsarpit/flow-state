@@ -567,9 +567,15 @@ algorithm
             2. Compare (incomingVer, storedField.version):
                 a. Greater -> apply incoming; clear unechoed doubt; check guarded quiet proofs; delta if value changed.
                 b. Lower -> drop Stale; if !isRepair -> mark stale + enqueue repair; else mark stale only.
-                c. Equal -> if !schemaEquivalence(incomingVal, stored.value) -> ContestedField (position winner or 
-                    stale +
-                    refetch); else refresh position/confirmedAt.
+                c. Equal -> if !schemaEquivalence(incomingVal, stored.value) -> ContestedField: the stored value
+                    stays shown and the loader and holders refetch (a repair's response only marks them stale);
+                    the first response asked after the contest that carries the field settles it: its value
+                    applies and no second contest is recorded [decided: agent requirements 2026-11-28]. Why:
+                    case: stored 100 at version 1, a frame says 999 at version 1. By position the frame wins
+                    (999 shown), the refetch answers 100 at version 1, differs again, and the contest counts
+                    twice; keeping 100 and letting the refetch settle it counts once and shows what the server
+                    answers after the contest, so a newer value is never lost. Reverse: the later position wins
+                    and each differing answer is its own contest. Else refresh position/confirmedAt.
                 d. Incomparable -> if incomingPos < stored.position drop Stale; else apply incoming & clear matching 
                     echo.
 
