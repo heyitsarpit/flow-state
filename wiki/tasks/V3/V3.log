@@ -1,13 +1,5 @@
 log V3
 
-note 2026-11-25T12:54:53Z
-    Tagged-variant lint rules built and validated, left off; on-demand nub run lint:tagged; cleanup filed as
-    @task.V3.T164 in P5 (the user, 2026-11-25).
-
-note 2026-11-25T15:11:03Z
-    [decided: user 2026-11-25] Host A fix round takes coalesced batches behind a hung one and the profiles floor over
-    answered batches (on @task.V3.T156, @task.V3.T112); per-machine multi-tab opt-out noted in @proposal.tab-takeover.
-
 note 2026-11-25T17:14:16Z
     [deferred: user 2026-11-25] Debugger ladder T157-T163 paused before its evaluation and taken out of the P4 Order (on
     @task.V3.T157). Reopen if: the user asks. Host B runs next, before the browser slice.
@@ -677,3 +669,11 @@ note 2026-11-28T14:38:46Z
 note 2026-11-28T14:57:41Z
     @task.V3.T48 close review ISSUES (e3afd5a3f): a restored consumer's saved override naming a lazy provider stays
     unbound after adoption. Fix round sent to the builder with three required record fixes.
+
+note 2026-11-28T15:13:51Z
+    Evicted 2 notes older than 2026-11-25 (naive eviction, the user, 2026-11-26); commit
+    a7ddf8b19 holds them.
+
+note 2026-11-28T15:13:52Z
+    @task.V3.T48 done: close re-review PASS (a7ddf8b19); page T48-lazy-features. Next slice: @task.V3.T172 (Operations
+    claims).
