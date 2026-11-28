@@ -1543,6 +1543,10 @@ tasks
             - Correctness items per the Epic: fixture use and a Story of the wrong ending per guard.
             - Claims named by @proposal.plan-delivery-audit-2 (row 14): codes `RestoreMissingInput` and
               `ReservedReason`. Each holds, or is moved out with a recorded reason.
+            - Claims named by @proposal.plan-delivery-audit-2 (weak evidence, item 3): the `basedOn` lane-record claim
+              (@plan.Persistence, about lines 327-329) gets a second test, and restored unobserved entries start
+              `gcTime` at `ready` (@plan.Persistence, about line 216) get a test by name. Each holds, or is moved out
+              with a recorded reason.
         comment     2026-11-28T18:37:01Z
             Requirements (agent requirements, 2026-11-29): 7 claims, 12 red checks in `tests/pending/runtime-guards/`,
             beside 11 must-not and must-hold checks that pass today.
@@ -1629,6 +1633,14 @@ tasks
               23 rejected (decided calls, a premise the run disproves, items outside T173).
             - Out of acceptance: @proposal.plan-delivery-audit-2 weak item 3 (`basedOn`, `gcTime` at ready) says "add
               in T173".
+        comment     2026-11-28T18:38:36Z
+            [decided: agent orchestrator 2026-11-28] The non-durable context refusal stays as the Plan says (the whole
+            capture is refused, reported once per failing path set), not at actor creation. Why: the Plan's reading, and
+            refusing creation would reject wiring that is never saved. Reverse: refuse at creation.
+        comment     2026-11-28T18:38:36Z
+            [decided: agent orchestrator 2026-11-28] RuntimeDefaults.turnStorm is accepted as a Runtime default,
+            starting at 10 until a bench measures it (@convention.bench). Why: a default users can tune, calibrated by
+            measurement, not a fixed limit. Reverse: no option, a fixed rule.
 
     T174
         title       Check and diagnostic code triage

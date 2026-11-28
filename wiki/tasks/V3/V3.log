@@ -677,3 +677,8 @@ note 2026-11-28T18:03:14Z
 note 2026-11-28T18:03:15Z
     @task.V3.T172 done: close review PASS (391c78b04); owed items routed to T29, T171, T174; page
     T172-operations-claims. Next slice: @task.V3.T173 (runtime and boot guards).
+
+note 2026-11-28T18:38:46Z
+    @task.V3.T173 requirements committed (74a8d4f65): Records R22-R23, Host R22-R23, Operations R17-R18; 12 reds.
+    Orchestrator kept the whole-capture refusal and accepted RuntimeDefaults.turnStorm; audit-2 item 3 routed in. Review
+    next.
