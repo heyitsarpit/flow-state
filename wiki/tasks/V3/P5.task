@@ -319,6 +319,12 @@ tasks
             - **Spec:** `e7ed1da7b` (step order, five state tables, forget gives marks up, interrupted asks, no-carrier
               settle, frames in their landing step) and `0bd1c196e` (who opens a listen entry). Q7 and Q8 are open for
               the user.
+        comment     2026-11-28T01:53:03Z
+            Sidecars (3 Haiku): blind Spec check 16 findings, 14 accepted into e7ed1da7b, 1 changed (Lost/Reset marking
+            kept as the Spec had it), 1 rejected (StorageFailure is the code's name); timing adversary 12, 10 accepted,
+            2 left as Records rules (an acked head restores Held; a dormant claim waits for @task.V3.T48); fixture
+            parity 20, 15 accepted, 3 changed (Board/moveCard redefinition is the one edit; S3 and chat reshaped in the
+            catalog), 2 left (L3/L4 load Stories and E1-E8 samples per app).
     T27
         title       Multi-tab
         status      draft
