@@ -784,8 +784,8 @@ tasks
               sighting by a read makes no delta (`changes`), and repair responses mark nothing stale; both are the rows
               to change. Check the paged-chain Stories (filters "matching change", "early settle"): a page loading new
               cards must not count as an enter for its own chain.
-            - Item 3: drop `history` (code:packages/flow-state-v3/fixtures/chat/operations/reads.ts) from `Thread` and
-              the `View` gate and `viewing` memory; `Joined`, `send`'s `writes`/optimistic echo move to the domain's
+            - Item 3: drop `history` (`fixtures/chat/operations/reads.ts`, deleted in fix round 2) from `Thread` and the
+              `View` gate and `viewing` memory; `Joined`, `send`'s `writes`/optimistic echo move to the domain's
               `ChatMessages.history`; rewrite the chat Stories' expectations from the Spec.
             - Item 4: merge `Kanban/BoardWithEvents` into `machines/board.ts`, `Chat/ThreadWithStreams` into
               `machines/thread.ts`, `Chat/HubWithStreams` into `machines/hub.ts`; keep the stream Stories
