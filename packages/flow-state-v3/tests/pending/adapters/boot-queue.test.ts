@@ -1,4 +1,4 @@
-import { Deferred, Effect, Exit, Fiber, Layer, Option } from "effect";
+import { Cause, Deferred, Effect, Exit, Fiber, Layer, Option } from "effect";
 import * as React from "react";
 import { act } from "react";
 import { describe, expect, it } from "vite-plus/test";
@@ -10,7 +10,7 @@ import { TeamBadge, WorkspaceHeader } from "../../../fixtures/session/workspace-
 import { attachInspector, type Evidence } from "../../../src/host/inspect.ts";
 import { Store, StorageFailure, type StoreScope } from "../../../src/host/persistence.ts";
 import { Fake } from "../../../src/host/testing/index.ts";
-import { actorRef, runtimeSetup } from "../../../src/index.ts";
+import { actorRef, type FlowError, runtimeSetup } from "../../../src/index.ts";
 import { FlowProvider, useActorByRef } from "../../../src/react/index.ts";
 import { Boundary, pauseMs, renderInDom, waitUntil } from "../../react/dom.ts";
 
@@ -75,6 +75,12 @@ const click = async (container: HTMLElement, text: string) =>
     Option.map(button, (b) => b.click());
     await pauseMs(5);
   });
+
+// The code ready failed with, if it failed.
+const codeOf = (exit: Exit.Exit<void, FlowError>) =>
+  Exit.isSuccess(exit)
+    ? Option.none()
+    : Option.map(Cause.findErrorOption(exit.cause), (e) => e.code);
 
 const teamName = (container: HTMLElement) =>
   container.querySelector("[data-team-name]")?.getAttribute("data-team-name");
@@ -243,7 +249,9 @@ describe("a queued word outlives its handle's unmount, never its page (Host R18,
         await pauseMs(20);
       });
 
-      expect(Exit.isFailure(await Effect.runPromise(Fiber.await(booting)))).toBe(true);
+      expect(codeOf(await Effect.runPromise(Fiber.await(booting)))).toEqual(
+        Option.some("RuntimeDisposed"),
+      );
       expect(turns).toEqual([]);
     } finally {
       await view.unmount();
@@ -276,11 +284,9 @@ describe("a failed storage read with a sign-in queued (Host R18; Persistence O5;
   it("Persistence O5, Host R18: the load fails after a sign-in was queued: StorageFailure comes first, then the sign-in runs and its commit ends NotSent { NoPersistence }", async () => {
     const gate = Deferred.makeUnsafe<void>();
     const runtime = setupOver("boot-failed-read", durable(), gate, "refuse").construct();
-    const seen: Array<string> = [];
-    attachInspector(runtime, (e) => {
-      if (e._tag === "Turn") seen.push(`turn:${e.actor.machine}`);
-      else if (e._tag === "Reported") seen.push(`reported:${e.code}`);
-    });
+    const seen: Array<Evidence> = [];
+
+    attachInspector(runtime, (e) => void seen.push(e));
 
     const view = await renderInDom(
       React.createElement(
@@ -302,10 +308,53 @@ describe("a failed storage read with a sign-in queued (Host R18; Persistence O5;
 
       const notice = view.container.querySelector("[data-notice]")?.getAttribute("data-notice");
       expect(notice).toBe("NoPersistence");
-      const failure = seen.indexOf("reported:StorageFailure");
-      const signIn = seen.indexOf("turn:Workspace/Session");
+      const failure = seen.findIndex((e) => e._tag === "Reported" && e.code === "StorageFailure");
+
+      const signIn = seen.findIndex(
+        (e) => e._tag === "Turn" && e.actor.machine === "Workspace/Session",
+      );
+
       expect(failure).toBeGreaterThanOrEqual(0);
       expect(signIn).toBeGreaterThan(failure);
+    } finally {
+      await view.unmount();
+      await Effect.runPromise(runtime.dispose());
+    }
+  });
+});
+
+describe("a ready that fails drops the queue (Host R18, I31)", () => {
+  it("Host R18, I31: words made while Inert, then the services fail to build: ready fails, no queued word runs", async () => {
+    const broken = Layer.effect(Store, Effect.fail(new StorageFailure({ reason: "failed" })));
+
+    const runtime = runtimeSetup({
+      app: workspace,
+      scope: "boot-broken",
+      persistence: { captureMs: 0 },
+      services: Layer.merge(Layer.provide(IdentityFake, Fake.world), broken),
+    }).construct();
+
+    const turns: Array<Evidence> = [];
+
+    attachInspector(runtime, (e) => void (e._tag === "Turn" ? turns.push(e) : undefined));
+
+    const view = await renderInDom(
+      React.createElement(
+        FlowProvider,
+        { runtime },
+        React.createElement(SettingsShell, { closable: false }),
+      ),
+    );
+
+    try {
+      await click(view.container, "Name team");
+
+      const exit = await Effect.runPromise(Effect.exit(runtime.ready()));
+
+      await act(async () => pauseMs(20));
+
+      expect(Exit.isFailure(exit)).toBe(true);
+      expect(turns).toEqual([]);
     } finally {
       await view.unmount();
       await Effect.runPromise(runtime.dispose());

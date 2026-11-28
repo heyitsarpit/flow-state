@@ -1,11 +1,13 @@
-import { Cause, Context, Effect, Exit, Fiber, Layer, Option } from "effect";
+import { Cause, Context, Duration, Effect, Exit, Fiber, Layer, Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { workspace } from "../../../fixtures/session/app.ts";
 import { IdentityFake } from "../../../fixtures/session/server/layer.ts";
 import * as Persistence from "../../../src/host/persistence.ts";
 import { Store, type StorageFailure, StoreScope } from "../../../src/host/persistence.ts";
 import { Fake } from "../../../src/host/testing/index.ts";
-import { runtimeSetup } from "../../../src/index.ts";
+import { attachInspector } from "../../../src/host/inspect.ts";
+import { RuntimeDefaults, runtimeSetup } from "../../../src/index.ts";
+import { LIMITS } from "../../limits.ts";
 import { pauseMs } from "../../react/dom.ts";
 
 // The platform stores (Host R19, I32-I34, T11). Node has no IndexedDB, so `layerIndexedDb` runs
@@ -212,7 +214,8 @@ describe("the Transaction table on layerIndexedDb (Host R19, I32, I33)", () => {
 
       const exit = await Effect.runPromise(claimed((store) => Effect.exit(store.write(writes))));
 
-      expect(Exit.isFailure(exit)).toBe(true);
+      // Refused by the thrown error's name: TransactionInactiveError names no other reason.
+      expect(reasonOf(exit)).toEqual(Option.some("failed"));
       expect(opened.made[1]?.state.aborts).toBe(1);
     }));
 
@@ -282,48 +285,76 @@ describe("the Store connection table on layerIndexedDb (Host R19, I32, I34)", ()
             yield* Effect.sleep("5 millis");
             held.value = false;
             opened.made[1]?.release();
-            yield* Fiber.join(first);
-            yield* Fiber.join(second);
 
-            return answers;
+            return {
+              answers,
+              first: yield* Fiber.join(first),
+              second: yield* Fiber.join(second),
+            };
           }),
         ),
       );
 
       // Today the second batch's `closed` is answered first, and the edge reads it as the head's.
-      expect(order).toEqual(["first", "second"]);
+      expect(order.answers).toEqual(["first", "second"]);
+      // The head landed: an adapter that refuses every call `closed` once closed fails here.
+      expect(Exit.isSuccess(order.first)).toBe(true);
+      expect(opened.made[1]?.state.aborts).toBe(0);
+      expect(reasonOf(order.second)).toEqual(Option.some("closed"));
     }));
 
-  it("Host R19, I34: a disposal while the open is blocked ends, ready fails, and the connection the open gets afterwards is closed at once", () =>
-    withoutGlobals(async () => {
-      const opened = standInIndexedDb(() => standInTransaction([], { value: false }));
+  it(
+    "Host R19, I34: an open that never answers is reported at storageSilent; a disposal then ends, ready fails RuntimeDisposed, and the connection the open gets afterwards is closed at once",
+    () =>
+      withoutGlobals(async () => {
+        const opened = standInIndexedDb(() => standInTransaction([], { value: false }));
 
-      const runtime = runtimeSetup({
-        app: workspace,
-        scope: "blocked",
-        persistence: {},
-        services: Layer.merge(
-          Layer.provide(IdentityFake, Fake.world),
-          Persistence.layerIndexedDb({ database: "blocked" }),
-        ),
-      }).construct();
+        const runtime = runtimeSetup({
+          app: workspace,
+          scope: "blocked",
+          persistence: {},
+          services: Layer.merge(
+            Layer.provide(IdentityFake, Fake.world),
+            Persistence.layerIndexedDb({ database: "blocked" }),
+          ),
+        }).construct();
 
-      const booting = Effect.runFork(runtime.ready());
+        const reports: Array<string> = [];
 
-      await pauseMs(5);
+        attachInspector(
+          runtime,
+          (e) => void (e._tag === "Reported" ? reports.push(e.code) : undefined),
+        );
 
-      const disposing = Effect.runFork(runtime.dispose());
+        const booting = Effect.runFork(runtime.ready());
 
-      await pauseMs(50);
+        // `storageSilent` (10 s) on the real clock, and a little more.
+        await pauseMs(Duration.toMillis(RuntimeDefaults.storageSilent) + 200);
 
-      // Today the open runs while the services Layer is built, outside the load task: ready and
-      // the disposal both wait on it.
-      expect(booting.pollUnsafe()).toBeDefined();
-      expect(disposing.pollUnsafe()).toBeDefined();
+        // Today the open runs while the services Layer is built, outside the load task and its
+        // silence watch: nothing is reported, and ready and the disposal both wait on the open.
+        expect(reports).toContain("StorageSilent");
 
-      opened.answer();
-      await pauseMs(5);
+        const disposing = Effect.runFork(runtime.dispose());
 
-      expect(opened.db.closes).toBe(1);
-    }));
+        await pauseMs(50);
+
+        expect(disposing.pollUnsafe()).toBeDefined();
+
+        const ready = booting.pollUnsafe();
+
+        const code =
+          ready === undefined || Exit.isSuccess(ready)
+            ? Option.none()
+            : Option.map(Cause.findErrorOption(ready.cause), (e) => e.code);
+
+        expect(code).toEqual(Option.some("RuntimeDisposed"));
+
+        opened.answer();
+        await pauseMs(5);
+
+        expect(opened.db.closes).toBe(1);
+      }),
+    LIMITS.blockedOpenSilent,
+  );
 });

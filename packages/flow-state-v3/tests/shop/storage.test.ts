@@ -4,7 +4,7 @@ import { quotaAtCheckout } from "../../fixtures/shop/stories/storage.ts";
 import { laneFacts, state } from "../checkout.ts";
 import { played } from "../rules/played.ts";
 
-// Step 13 in the shop (Persistence O6; Host R19): a full store refuses the payment's attempt.
+// A full store refuses the payment's attempt (Persistence O6; Host R19).
 
 describe("quota at checkout (Persistence O6; WriteAhead R13)", () => {
   it("Persistence O6 (Story of the wrong ending): a payment whose attempt the full store refused charges nothing; paid again, the card is charged once", async () => {

@@ -505,6 +505,23 @@ tasks
               can reach (no connection yet; requests are made synchronously); the fence reason (abort gives fenced, D1
               complete gives aborted, the retry fences); the open-at-build gap (that is RQ20's red); no per-word ending
               on a drop (send returns void, and ready's failure is the report).
+        comment     2026-11-28T11:36:19Z
+            Fix round 1 hand-over (Requirements -> Builder): B1-B6 and the nits are in. RQ19 also asserts the head lands
+            (exit success, no abort) and the second is refused closed. RQ20 waits storageSilent on the real clock
+            (LIMITS.blockedOpenSilent), asserts the StorageSilent report, then RuntimeDisposed after the disposal. New
+            RQ21 shop/booting-tab-reloaded (fixtures/shop/pending/boot-queue.ts): the booting tab reloads while its adds
+            wait; the next boot's cart is exactly [l1], no add sent twice. RQ8 now asserts exact lines [l1, l2, l3] and
+            the restored shopper (prefix checked with no queued words: [l1], Ada). RQ14 built green:
+            tests/restore/memory-store.test.ts (a second layerMemory() boots empty) and tests/draft/storage.test.ts (a
+            dying write keeps the text, Runtime active). New guard: ready failing drops the queue. Real browsers, a
+            browser run for the close: tests/browser/store.browser.test.ts gains a D1-shaped case (a request failure
+            whose abort is prevented, so the transaction completes: today fenced, wanted aborted) and a real blocked
+            open (a holder blocks deleteDatabase; today the build hangs); both red in Chrome, run alone (TOTAL 54 in
+            tools/browser/run.ts). Safari's own D1 (a pagehide batch into the bfcache) cannot run under vitest: the
+            close runs prototypes/safari/run.ts --only item2 against the production adapter by hand, or records that the
+            D1-shaped case is the evidence. PT8 now describes the test-only exclusion. Counts: 12 Node reds, 2 Chrome
+            reds, 4 pending guards. nub run check: format, lint and types 0/0; check:plans fails only on an unresolved
+            proposal reference in V3.log from 415c4f562, not this round.
     T49
         title       Inspection and the flow-state/inspect route
         status      draft

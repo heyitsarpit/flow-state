@@ -1406,8 +1406,8 @@ tests
     T10  Boot queue, through `FlowProvider` over a store whose load waits on a gate: words made while Inert, while
             Booting and after ready; two components sending to one actor, the child's effect first; a shared handle
             unmounted before the drain; an attach refused at the drain; a failed load with a sign-in queued (session);
-            ready failing; a disposal while Booting; a remount after a death running nothing twice. Wrong ending: the
-            child's `Checkout` before the parent's `AddLine`. [@I30, @I31]
+            ready failing; a disposal while Booting; a Story tab reloaded while its words wait, running none of them
+            twice. Wrong ending: the header's rename, made first, delivered after the settings bar's. [@I30, @I31]
     T11  Store adapters: `storeContract` on `layerMemory()` from `flow-state/persistence` in Node and on
             `layerIndexedDb()` in real Chrome and Safari; the Transaction table on a stub connection (D1 refused
             `aborted`, a request that throws aborts, quota by name, answered once); a blocked open on a stub `indexedDB`

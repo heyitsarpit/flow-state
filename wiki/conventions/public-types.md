@@ -132,8 +132,10 @@ expectTypeOf<Machine<typeof Pay>>().toExtend<Machine>();        // and its erase
 
 ## PT8. Where type tests live, and when [decided: user 2026-11-24]
 
-In `tests/types/<area>.test-d.ts`, inside the type check (`tsconfig.json` excludes only the `pending/` folders), written
-in the Task's requirements commit and never staged in `tests/pending/` or a fixture's `pending/`.
+In `tests/types/<area>.test-d.ts`, inside the type check, written in the Task's requirements commit and never staged
+in `tests/pending/` or a fixture's `pending/`. Those folders hold red requirements: `tsconfig.json` and lint cover them
+like any file, and only the default test run leaves them out (`vite.config.ts`, `pendingTests`); `FLOW_PENDING=1 vp test
+run <path>` runs them.
 
 ## A red type test is a limit pin [decided: user 2026-11-24]
 

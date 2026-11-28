@@ -1,22 +1,35 @@
 import { describe, expect, it } from "vite-plus/test";
-import { mainCart } from "../../../fixtures/shop/app.ts";
-import { bootingTabAdds } from "../../../fixtures/shop/pending/boot-queue.ts";
+import { mainCart, mainShopper } from "../../../fixtures/shop/app.ts";
+import { bootingTabAdds, bootingTabReloaded } from "../../../fixtures/shop/pending/boot-queue.ts";
+import { Carts } from "../../../fixtures/shop/server/carts.ts";
 
 // A Story's actor words on a tab whose open is still booting are that page's pre-attach words:
-// they wait in the tab's boot queue and drain, in order, once its load answers (Host R18, I30;
-// the shop's slow read, step 13).
+// they wait in the tab's boot queue, drain in order after the Boot step restored the saved
+// records, and die with the page (Host R18, I30, I31; the shop's slow read).
 
-describe("a booting tab's words wait for its boot (Host R18, I30)", () => {
-  it("Host R18, I30: two adds made in a tab whose load waits behind a held write reach its cart once it boots, in the order made", async () => {
+describe("a booting tab's words wait for its boot and die with its page (Host R18, I30, I31)", () => {
+  it("Host R18, I30: the booting tab's cart restores the saved line first, then takes the two adds in the order made", async () => {
     const run = await bootingTabAdds.run();
-    const lines = Object.keys(run.checkpoints.booted.read(mainCart)?.memory.lines ?? {});
+    const booted = run.checkpoints.booted;
 
-    expect(lines.filter((l) => l !== "l1")).toEqual(["l2", "l3"]);
+    // A drain before the Boot step loses the restored line or puts it after the adds.
+    expect(Object.keys(booted.read(mainCart)?.memory.lines ?? {})).toEqual(["l1", "l2", "l3"]);
+    expect(booted.read(mainShopper)?.memory.name).toBe("Ada");
   });
 
-  it("Host R18: before the load answers, the booting tab's cart has no line of its own yet", async () => {
+  it("Host R18: before the load answers, the booting tab has no cart of its own yet", async () => {
     const run = await bootingTabAdds.run();
 
     expect(run.checkpoints.queued.read(mainCart)).toBeUndefined();
+  });
+
+  it("Host R18, I31 (Story of the wrong ending): a reload while the adds wait drops them with the page; the next boot has the saved line alone, and the cart service took each add once at most", async () => {
+    const run = await bootingTabReloaded.run();
+    const booted = run.checkpoints.booted;
+
+    // Wrong ending: a queue kept on the Story's tab replays both adds after the reload.
+    expect(Object.keys(booted.read(mainCart)?.memory.lines ?? {})).toEqual(["l1"]);
+    expect(booted.read(mainCart)?.memory.wanted).toEqual({});
+    expect(booted.read(Carts.addLine).map((c) => c.input.lineId)).toEqual(["l1"]);
   });
 });

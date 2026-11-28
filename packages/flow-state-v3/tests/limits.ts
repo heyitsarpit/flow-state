@@ -31,6 +31,8 @@ export const limitFrom = (aloneMs: number) =>
  * Each long test's limit, by what it runs, measured alone at the revision that last changed it.
  */
 export const LIMITS = {
+  /** An IndexedDB open that never answers, watched to `storageSilent` (10 s) on the real clock: 10.3 s alone. */
+  blockedOpenSilent: limitFrom(10_300),
   /** A default-tier reload sweep shard's test: slowest 6.9 s forked; the double reload at every position (FLOW_EVERY_RELOAD) 20.8 s. */
   reloadSweep: limitFrom(20_800),
   /** A stress reload sweep shard's test, each sweeping every fourth position: slowest 73.9 s forked (land shard 0; home/stress-many-rooms is most of it). */

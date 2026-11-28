@@ -315,8 +315,9 @@ Stripe's 3-D Secure flow (<https://docs.stripe.com/payments/3d-secure>, not chec
       @task.V3.T27, needs multi-tab ownership. A server-rendered page with an add in flight (step 18): left:
       @task.V3.T30, needs server rendering.
     - [ ] A slow read (step 13): a second tab's load waits behind the first tab's held write; the adds made there
-      before it boots reach its cart in order (Host R18). red: `shop/booting-tab-adds`
-      (`fixtures/shop/pending/boot-queue.ts`).
+      before it boots reach its cart after the restored line, in order (Host R18). red: `shop/booting-tab-adds`
+      (`fixtures/shop/pending/boot-queue.ts`). The same tab reloaded while they wait boots with the saved line
+      alone, neither add made twice (I31). red: `shop/booting-tab-reloaded`.
     - [x] `CheckoutFlow` sends `CardChosen` and `PayRequested` to `Checkout/Pay`. No source. built:
       `shop/checkout-sends` (Actors R16).
     - [x] The send table's persisted rows through `Subscription`'s renewal: kept by work in flight, ended and restored
@@ -1047,8 +1048,8 @@ A workspace shell. Today's four machines stay; billing and reads are added. Sour
     - [ ] Words made before ready keep their order across handles (Host R18): the settings bar's and the header's
       renames, made while Inert and while booting; a closed bar's rename; a refused attach. red:
       `tests/pending/adapters/boot-queue.test.ts` over `fixtures/session/settings-view.tsx`.
-    - [ ] Quota and a non-durable store: a second `layerMemory()` boots empty, builds of one Layer share. to build
-      in @task.V3.T28.
+    - [x] A non-durable store: a second `layerMemory()` boots empty, builds of one Layer share. built:
+      `tests/restore/memory-store.test.ts` (green at requirements).
   - [x] **Variety:** singleton providers here, a keyed provider in `pay` (`Cart`, named by its owner). built:
     `session/usual`, `shop/browse`.
   - [ ] **Variety:** eager and lazy entries. left: @task.V3.T48, needs lazy entries.
@@ -1931,8 +1932,8 @@ migrations, kamp.us's draft storage, ui-sdk's tree tests.
     - [ ] E7: a garbage stored draft is never offered. Copies [draftStorage.unit.test.ts:81][kp-draft] "rejects a
       garbage / shape-mismatched stored value rather than offering it".
     - [ ] Quota and a throwing store never throw into the editor (step 13); quota built: `draft/save-quota` (green
-      at requirements); a store write that dies is refused `failed` and retried, the text kept: to build in
-      @task.V3.T28. Copies [snapshot.test.ts:137][kp-snap]
+      at requirements); a store write that dies is refused `failed`, the text kept, the Runtime open: built in
+      `tests/draft/storage.test.ts` (green at requirements). Copies [snapshot.test.ts:137][kp-snap]
       "returns false (no throw) on a quota-exceeded setItem" and [draftStorage.unit.test.ts:94][kp-draft] "swallows a
       throwing storage rather than losing the in-memory draft". That the draft stays in memory: no source.
     - [ ] E1: an empty draft; E3: a long draft round-trips, timed.

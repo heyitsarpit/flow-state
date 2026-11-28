@@ -1,4 +1,15 @@
-import { Cause, Context, Effect, Exit, Layer, Option, Schedule, Schema, Scope } from "effect";
+import {
+  Cause,
+  Context,
+  Effect,
+  Exit,
+  Fiber,
+  Layer,
+  Option,
+  Schedule,
+  Schema,
+  Scope,
+} from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import {
   layerIndexedDb,
@@ -162,6 +173,86 @@ describe("the IndexedDB adapter in a real browser (Persistence O1; WriteAhead R1
         expect(outcome).toBe("deleted");
       }),
     ));
+
+  it("Safari D1, Host R19, I33 (Story of the wrong ending): a batch whose request failed while its transaction still completed is refused aborted and lands nothing", () =>
+    run(
+      Effect.gen(function* () {
+        // oxlint-disable-next-line typescript/unbound-method -- the original, called back with its own this
+        const put = IDBObjectStore.prototype.put;
+
+        // The second write of "b" is made an add, which fails ConstraintError on the key "b" holds;
+        // its error's default is prevented, so the transaction completes with a failed request,
+        // the shape of Safari's bfcache page (D1), which this page cannot enter.
+        IDBObjectStore.prototype.put = function (...args: Parameters<IDBObjectStore["put"]>) {
+          // FLOW_STATE_ALLOW_UNKNOWN: the DOM types a stored value as any.
+          const value: unknown = args[0];
+          const key = args[1];
+
+          if (!Array.isArray(key) || key[2] !== "b" || value !== "2") return put.apply(this, args);
+
+          const request = this.add(value, key);
+
+          request.addEventListener("error", (event) => event.preventDefault());
+
+          return request;
+        };
+
+        const store = yield* storeOf(layerIndexedDb({ database: "d1" }), "d1", "s");
+
+        yield* store.load;
+        yield* store.write([set("b", "1")]);
+
+        const exit = yield* Effect.exit(store.write([set("b", "2")])).pipe(
+          Effect.ensuring(Effect.sync(() => void (IDBObjectStore.prototype.put = put))),
+        );
+
+        // Wrong ending: `fenced` or `closed`, either of which closes the edge for good.
+        expect(
+          Exit.isFailure(exit)
+            ? Option.map(Cause.findErrorOption(exit.cause), (e: StorageFailure) => e.reason)
+            : Option.none(),
+        ).toEqual(Option.some("aborted"));
+
+        const later = yield* storeOf(layerIndexedDb({ database: "d1" }), "d1", "s");
+
+        expect((yield* later.load).get("b")).toBe("1");
+      }),
+    ));
+
+  it("Host R19, I34: an open another connection blocks leaves the build at once, and the load it waits in is interrupted when its scope closes", async () => {
+    const holder = await Effect.runPromise(rawOpen("blocked-real"));
+    const deleting = indexedDB.deleteDatabase("blocked-real");
+
+    const opening = Effect.runFork(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const store = yield* storeOf(
+            layerIndexedDb({ database: "blocked-real" }),
+            "blocked-real",
+            "s",
+          );
+
+          const load = yield* Effect.forkChild(store.load);
+
+          yield* Effect.sleep("50 millis");
+          yield* Fiber.interrupt(load);
+        }),
+      ),
+    );
+
+    try {
+      await Effect.runPromise(Effect.sleep("1 second"));
+
+      // Today the open runs while the Layer is built, an acquire nothing can interrupt: the build
+      // is still waiting on the deletion the holder blocks.
+      expect(opening.pollUnsafe()).toBeDefined();
+    } finally {
+      holder.close();
+      await new Promise<void>((done) => deleting.addEventListener("success", () => done()));
+      // The build's load, once the deletion lets the open through, ends before the next case.
+      await Effect.runPromise(Fiber.await(opening));
+    }
+  });
 
   it("Safari D3: every transaction the adapter starts, the load's included, calls commit()", () =>
     run(
