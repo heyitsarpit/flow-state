@@ -679,3 +679,7 @@ note 2026-11-28T08:30:27Z
 note 2026-11-28T08:57:49Z
     @task.V3.T24 fix round 2: yield check and ResponseKindTable built, Board and Hub merged; chat blocked on echo. Ruled
     A per @plan.EntityDomains (pending creates are memory drafts); builder 5 continues with chat and ThreadWithStreams.
+
+note 2026-11-28T09:30:17Z
+    @task.V3.T24 fix round 2 handed over (6c05dc4f0): chat on the domain per ruling A, all duplicate machines merged, a
+    heldElsewhere runtime fix. Re-review started with the same reviewer.
