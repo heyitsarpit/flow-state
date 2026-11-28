@@ -1494,7 +1494,7 @@ tasks
 
     T172
         title       Operations claims: cancel by attempt, outcome values, passive get, key checks
-        status      draft
+        status      in_progress
         priority    high
         description
             Build the Operations claims @proposal.plan-delivery-audit found unbuilt and unowned (rows 9, 13, 18, 19).
