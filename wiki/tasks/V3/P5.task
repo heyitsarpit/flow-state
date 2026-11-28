@@ -667,6 +667,39 @@ tasks
               marked used until ruling 1's merges land.
             - Reviewer focus: entries.ts settle order (entry put Idle before `readSettled`), `requestDropped` on Idle
               entries, the judge ports cycle, `foldClaim` purity vs the old mutating fold.
+        comment     2026-11-28T07:53:25Z
+            Close review (de23326f7, code 088323faa): ISSUES (4 blocking; reviewing lead, 2 Haiku sidecars). Entity and
+            React Stories 146/146, type tests 274/274, nub run check 0/0; no outside imports or temporary names;
+            foldClaim is pure and folds in numeric seq; the entries settle order and requestDropped on Idle entries
+            hold. Probes ran from a scratch config outside the package.
+              1. Repair scheduling ignores isRepair. readLanded tags every read repair: true
+                 (code:packages/flow-state-v3/src/core/entity-judge.ts#readLanded), so a plain read repairs nothing, and
+                 a read's contest neither refetches nor marks stale (ContestTable). readFailed's .gone tombstone is
+                 repair: false, so it cascades even from a forced ask or a repair page (I10), and a Lower answer never
+                 enqueues (judge 2b). Probe: Watch north min 60, server sets a to 10, t2 Look a: the branch list is not
+                 refetched and keeps a at 10 (a frame does refetch). Carry the response's isRepair through readSettled
+                 and settled.
+              2. Repair slots leak. repairFor counts a slot-only holder as placed; startRepair records the run and
+                 invalidates, but an Idle entry with no placement asks nothing (entries.ts#startIfPlaced), and only
+                 restartRun checks asksNow (entity-repairs.ts#startRepair). The slot stays taken until the holder
+                 leaves. Probe: three tellers Look a, b, c, deletes land, then a change due on the branch and ranked
+                 lists: only one repair starts (the ranked hold is never used); with no lookups both start.
+              3. The Q7 yield only runs when a waiter enters WaitRecord (entity-store.ts headNow,
+                 entity-queues.ts#yieldUnbound). Probe: t1's write held with its forced ask never answered, t2 waits,
+                 then t1 is disposed: t2 is never sent; disposing t1 before t2 joins sends it. Yield when the holder
+                 unbinds, or its write goes unknown, while a waiter waits.
+              4. Acceptance A3 is unmet: kanban's and chat's step-12 cells are unmarked, and their domains run as
+                 parallel apps with duplicate ids (Kanban/Board and Kanban/moveCard in
+                 fixtures/kanban/domain/cards-domain.ts and in machines/board.ts and operations/writes.ts; chat
+                 MessageList beside Thread). The catalog says cards becomes a domain and moveCard turns guarded at
+                 step 12. Merge them, or the user routes it to its own Task with the acceptance changed. Sidecars: blind
+                 17: 4 accepted into 1; 2 left as already named (R15/I17 storeDisabled, RepairHeap order); carrier order
+                 and an absent record settling without a lookup kept as advice; 5 rejected (step order unobservable,
+                 since repairs read the pre-prediction base; predicts replay at view; Spec ids, not temporary names;
+                 settling is the router's scratch; rebased is pure); the rest confirm or are nits. Adversary 8: 3
+                 accepted (into 1, 2, 3); requestDropped on a later page dropping that page's records kept as advice; 4
+                 rejected (entries removed at disposal start; a held retry behind another holder waits as its row says;
+                 disposal end clears Asking).
     T27
         title       Multi-tab
         status      draft
