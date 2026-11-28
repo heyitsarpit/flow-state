@@ -828,6 +828,40 @@ tasks
               explicit StepEnd union fights the lint rule).
             - Reviewer focus: stream-moves.ts during and unplaceNow; deliverStep in stream-deliver.ts; deliverEach and
               handleCatchUpSettled in stream-repair.ts.
+        comment     2026-11-28T00:32:57Z
+            ISSUES (re-review 4) on `44196b984`: the redesign fixes both earlier findings, but two older T25 defects in
+            the delivery step are red. Neither is in the catch-up slot. Verified: tests/streams 53/53 (handler-moves
+            included), tests/types 261/261, `nub run check` 0/0; probe4 is green (buffered replay `[1]`; unplace then
+            re-place `[1,2,3]` reopening `from: 1`).
+
+              - **Another actor's refused follow-up fails the feed (`I8`, R6), the case named in the brief:** the feed
+                accepts seq 2, and its memory change reaches a context consumer whose `onContext` handler throws on 2.
+                The feed goes `Down { Defect }`, its bookmark stays at 1, and Off/On re-delivers seq 2 (`[1,2,2,3]`).
+                Root cause: `core/serve.ts:509` returns `Refused` when any follow-up in the step was refused
+                (`refusedDuringServe`, `:223`). The stream build wrote that (`2ec10ee2b`), so it is in range and T25
+                owns it. Fix: judge the item by its own turn's change only.
+              - **A proof mid-repair drops the buffered items (`I6`):** `Feed.live({ head: 5 })`, data 6 and 7
+                (buffered), then `Feed.live({ proof })` while the catch-up runs. The session goes Live with nothing
+                delivered (seqs `[]`), no `DiscardedOnRelease`, and `at` stays at 5. Root cause: `stream-signals.ts:56`
+                releases the catch-up, and `applyLiveProof`/`finishGapSignal` go to Live without reading
+                `phase.buffered`. The table row "Repairing `Feed.live` mid-repair" never says what happens to the
+                buffer; decide that and deliver the items `> at` in order. Pre-existing since the build.
+              - **The asked items hold:** the move order has one owner (`stream-moves.ts#during`: turn, then land, then
+                moves in order); a refused turn holds no move (refetch plus a throw gives 1 open, Down); refetch then
+                unplace in one turn ends unplaced with 1 open; an unplace and re-place in one delivery gets a fresh
+                session (`openFresh`, `stream-moves.ts:72-76`); `Restarting` plus refetch goes to Waiting; a step is
+                atomic, so a reload or pagehide cannot land mid-page, and the per-item catch-up bookmarks keep format
+                8's `{ operation: { keyText: Json } }`. Every catch-up slot write is still in `stream-session.ts`.
+              - **Nits:** `held.moves` has no finally (a throw is a defect that stops the Runtime, so it is low risk);
+                `awaitingSignal` is written but never read; `REPAIR_SPILL_THRESHOLD` is defined twice
+                (`stream-batch.ts:20`, `stream-session.ts:24`); a catch-up page cut short by a refetch drops its tail
+                without `DiscardedOnRelease`; unplace then refetch in one turn sends two `OpenStream`s, with no loss.
+              - **Sidecars (blind 12, adversary 8):** accepted 3 (the follow-up blocker, the proof blocker, the test
+                gap); changed to nits 6; rejected 7: refused turns holding moves (the probe shows they hold none), a
+                no-ack Halt after a move (the move releases the call), `Reset` on `resetPending` (I7), the empty
+                `Waiting` on close, Stopped for an ended actor, and the Flapping index (O(F) by Spec); not verified 4
+                (an unresolvable `refetch(k)`, `setBookmark` inside a turn, Reset cleared before a refused gap turn,
+                latest's suppression flag).
     T24
         title       Entity store
         status      draft
