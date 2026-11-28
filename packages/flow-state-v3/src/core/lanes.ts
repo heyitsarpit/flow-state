@@ -469,7 +469,7 @@ export const makeLanes = (
       // A displaced domain write left settling still holds its record queues: its ending frees
       // them, and moves the store as any ending does.
       Option.map(
-        Option.filter(displaced, (d) => !tx.world().displaced.has(call)),
+        Option.filter(displaced, () => !tx.world().displaced.has(call)),
         (d) =>
           store.laneMoved(
             d.lane,

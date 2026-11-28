@@ -140,6 +140,7 @@ export const step = (machines: Machines, world0: World, input: Input, env: Env) 
             incarnations.apply(Option.fromUndefinedOr(incarnationOf(actor)), Change.Shown());
         },
         Collect: ({ entry }) => entries.collectDue(entry),
+        CollectEntity: ({ record }) => store.collectDue(record),
         Grace: ({ actor, incarnation }) => {
           if (incarnationOf(actor)?.id === incarnation) end(actor);
         },
@@ -280,6 +281,7 @@ export const step = (machines: Machines, world0: World, input: Input, env: Env) 
   // An entry that lost its last hold in the step is judged at its end, before the wake: it may set
   // a Collect alarm.
   entries.stepEnds();
+  store.stepEnds(world0);
 
   // The step's last row: the host's one wake, when the earliest alarm changed.
   tx.wake();

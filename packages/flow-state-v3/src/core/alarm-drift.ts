@@ -77,6 +77,11 @@ const owed = (world: World) => {
       : [],
   );
 
+  // A `CollectEntity` per entity record no answer, claim or mark holds.
+  const collectsEntity = [...world.entityStore.unheld.keys()].map(
+    (record) => [alarmKey(Alarm.CollectEntity({ record })), Option.none<number>()] as const,
+  );
+
   const providerGrace =
     open && world.provider.uses === 0 && Option.isSome(world.provider.dueAt)
       ? [[alarmKey(Alarm.ProviderGrace()), Option.none<number>()] as const]
@@ -94,6 +99,7 @@ const owed = (world: World) => {
     ...storeStreams,
     ...bound,
     ...collects,
+    ...collectsEntity,
     ...providerGrace,
   ]);
 };
@@ -116,6 +122,7 @@ const ownedBy =
           }),
         ),
       Collect: () => wanted.has(key),
+      CollectEntity: () => wanted.has(key),
       Grace: () => wanted.has(key),
       ProviderGrace: () => wanted.has(key),
       Schedule: () =>

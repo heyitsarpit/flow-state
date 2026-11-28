@@ -44,12 +44,13 @@ describe("the unions of the turn's parts (Changes R11, T14, Q5, realization)", (
     void (change._tag === "Fired");
   });
 
-  it("Changes T14: an alarm is one of nine kinds, and tick's match does not compile without each", () => {
+  it("Changes T14: an alarm is one of ten kinds, and tick's match does not compile without each", () => {
     expectTypeOf(alarm._tag).toEqualTypeOf<
       | "Bound"
       | "Silent"
       | "Release"
       | "Collect"
+      | "CollectEntity"
       | "Grace"
       | "ProviderGrace"
       | "Schedule"
@@ -63,6 +64,7 @@ describe("the unions of the turn's parts (Changes R11, T14, Q5, realization)", (
         Silent: () => "silent",
         Release: () => "release",
         Collect: () => "collect",
+        CollectEntity: () => "collect entity",
         Grace: () => "grace",
         ProviderGrace: () => "provider grace",
         Schedule: () => "schedule",

@@ -250,6 +250,7 @@ export const makeStreams = (
       Silent: noop,
       Release: noop,
       Collect: noop,
+      CollectEntity: noop,
       Grace: noop,
       ProviderGrace: noop,
       Schedule: noop,

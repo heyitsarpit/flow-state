@@ -1,4 +1,5 @@
-import { Option, Predicate, Result, Schema } from "effect";
+import { Duration, Option, Predicate, Result, Schema } from "effect";
+import { Alarm } from "./alarms.ts";
 import { RuntimeDefaults } from "./defaults.ts";
 import { CallResult } from "./input.ts";
 import { Life } from "./life.ts";
@@ -52,6 +53,7 @@ import {
   type Lane,
   type LaneId,
   Phase,
+  type World,
 } from "./world.ts";
 
 // The identity a store's report names in place of an actor's.
@@ -959,7 +961,9 @@ export const makeEntityStore = (
     const echo =
       view !== undefined &&
       !Predicate.hasProperty(view, "_tag") &&
-      [...claimed].every((f) => !Object.hasOwn(record, f) || schemaEquivalent(record[f], view[f]));
+      [...claimed].every(
+        (f) => !Object.hasOwn(record, f) || schemaEquivalent(record[f], Reflect.get(view, f)),
+      );
 
     if (echo) putUnechoed(ek, Option.none());
     else confirmRead(ek);
@@ -1355,75 +1359,106 @@ export const makeEntityStore = (
   // ── boot.
 
   /**
-   * The boot's saved entity records: each installed unheld, or deleted when it cannot be read.
+   * The boot's saved entity records, each resolved by the reference table (`EntityRefRows`): a
+   * record whose key, envelope or entity is not read, a tombstone of an entity with no version, or a
+   * held record naming a key field is removed; a field that is not declared or does not decode is
+   * dropped alone, a version under no declared name is none, and a held record left with no field
+   * is removed. A record the boot changed is saved as it now stands; it starts unheld.
    */
   const installSaved = (stored: ReadonlyMap<string, string>) => {
+    const discard = (key: string, reported: boolean) => {
+      persistence.saveEntry(key, Option.none());
+
+      if (reported)
+        tx.act(Act.Reported({ code: "EntityDiscarded", record: Option.some(key), reason: "no field read" }));
+    };
+
+    const put = (ek: EntityKey, record: EntityRecord) =>
+      set({ ...state(), records: new Map(state().records).set(ek, record) });
+
     for (const [key, text] of stored) {
       if (!isEntityRecordKey(key)) continue;
 
-      const placed = Option.flatMap(savedEntityOf(text), (body) =>
-        Option.map(entityOfKey(key), (at) => ({ ...at, body })),
-      );
+      const at = entityOfKey(key);
+      const saved = savedEntityOf(text);
 
-      Option.match(placed, {
-        onNone: () => undefined,
-        onSome: ({ meta, keyText, keyValues, body }) => {
-          const ek = entityKeyOf(meta.id, keyText);
+      if (Option.isNone(at) || Option.isNone(saved)) {
+        discard(key, false);
 
-          if (body._tag === "Tombstone") {
-            Option.map(
-              Option.flatMap(meta.version, (v) => decodeField(meta, v, body.version)),
-              (version) => {
-                const records = new Map(state().records);
-                records.set(
-                  ek,
-                  EntityRecord.Tombstone({
-                    entity: meta.id,
-                    keyText,
-                    key: keyValues,
-                    version: Option.some(version),
-                    position: 0,
-                  }),
-                );
-                set({ ...state(), records });
-              },
-            );
+        continue;
+      }
 
-            return;
-          }
+      const { meta, keyText, keyValues } = at.value;
+      const ek = entityKeyOf(meta.id, keyText);
+      const body = saved.value;
 
-          const fields = new Map<string, ConfirmedField>();
+      if (body._tag === "Tombstone") {
+        Option.match(
+          Option.flatMap(meta.version, (v) => decodeField(meta, v, body.version)),
+          {
+            onNone: () => discard(key, false),
+            onSome: (version) =>
+              put(
+                ek,
+                EntityRecord.Tombstone({
+                  entity: meta.id,
+                  keyText,
+                  key: keyValues,
+                  version: Option.some(version),
+                  position: 0,
+                }),
+              ),
+          },
+        );
 
-          for (const [name, saved] of Object.entries(body.fields)) {
-            if (!meta.valueFields.includes(name)) continue;
+        continue;
+      }
 
-            const value = decodeField(meta, name, saved.value);
+      if (Object.keys(body.fields).some((name) => meta.primaryKey.includes(name))) {
+        discard(key, true);
 
-            if (Option.isNone(value)) continue;
+        continue;
+      }
 
-            const version = Option.flatMap(
-              Option.fromUndefinedOr(saved.version),
-              (ver) => Option.flatMap(meta.version, (v) => decodeField(meta, v, ver)),
-            );
+      const fields = new Map<string, ConfirmedField>();
+      const dropped: Array<string> = [];
 
-            fields.set(name, { value: value.value, version, position: 0, settled: -1, contested: Option.none() });
-          }
+      for (const [name, field] of Object.entries(body.fields)) {
+        const value = meta.valueFields.includes(name) ? decodeField(meta, name, field.value) : Option.none();
 
-          const records = new Map(state().records);
-          records.set(
-            ek,
-            EntityRecord.Present({
-              entity: meta.id,
-              keyText,
-              key: keyValues,
-              fields,
-              unconfirmed: new Map(),
-              foreignAt: -1,
-            }),
-          );
-          set({ ...state(), records });
-        },
+        if (Option.isNone(value)) {
+          dropped.push(name);
+
+          continue;
+        }
+
+        const version = Option.flatMap(Option.fromUndefinedOr(field.version), (ver) =>
+          Option.flatMap(meta.version, (v) => decodeField(meta, v, ver)),
+        );
+
+        fields.set(name, { value: value.value, version, position: 0, settled: -1, contested: Option.none() });
+      }
+
+      if (dropped.length > 0)
+        tx.act(Act.Reported({ code: "FieldDropped", record: Option.some(key), reason: `dropped ${dropped.join(", ")}` }));
+
+      if (fields.size === 0 && meta.valueFields.length > 0) {
+        discard(key, true);
+
+        continue;
+      }
+
+      const record = EntityRecord.Present({
+        entity: meta.id,
+        keyText,
+        key: keyValues,
+        fields,
+        unconfirmed: new Map(),
+        foreignAt: -1,
       });
+
+      if (dropped.length > 0) putRecord(ek, meta, Option.some(record));
+      else put(ek, record);
     }
   };
 
@@ -1613,7 +1648,84 @@ export const makeEntityStore = (
     return true;
   };
 
+  // ── collection (`entityGcTime`).
+
+  // The records an answer, a claim, a queue, a mark, a forced repair or a doubt holds.
+  const heldRecords = () => {
+    const held = new Set<EntityKey>();
+    const s = state();
+
+    for (const key of [...s.queues.keys(), ...s.marks.keys(), ...s.forced.keys(), ...s.unechoed.keys()])
+      held.add(key);
+
+    for (const kept of s.kept) for (const c of kept.claims) held.add(entityKeyOf(c.entity, c.keyText));
+
+    for (const lane of tx.world().lanes.values())
+      for (const c of lane.head.claims) held.add(entityKeyOf(c.entity, c.keyText));
+
+    for (const { lane } of s.settling.values())
+      for (const c of lane.head.claims) held.add(entityKeyOf(c.entity, c.keyText));
+
+    answersHolding((ek) => {
+      held.add(ek);
+
+      return false;
+    });
+
+    return held;
+  };
+
+  /**
+   * The step ended: a record that lost its last holder starts its collection clock, and one held
+   * again stops it. Judged only when the step changed the store or the entries.
+   */
+  const stepEnds = (before: World) => {
+    const world = tx.world();
+
+    if (world.entityStore === before.entityStore && world.entries === before.entries && world.lanes === before.lanes)
+      return;
+
+    const held = heldRecords();
+    const unheld = new Map(state().unheld);
+    const now = tx.env.now;
+    const gc = Duration.toMillis(RuntimeDefaults.entityGcTime);
+
+    for (const ek of state().records.keys())
+      if (held.has(ek)) {
+        if (unheld.delete(ek)) tx.clearAlarm(Alarm.CollectEntity({ record: ek }));
+      } else if (!unheld.has(ek)) {
+        unheld.set(ek, now);
+        tx.setAlarm(Alarm.CollectEntity({ record: ek }), now + gc);
+      }
+
+    for (const ek of unheld.keys())
+      if (!state().records.has(ek)) {
+        unheld.delete(ek);
+        tx.clearAlarm(Alarm.CollectEntity({ record: ek }));
+      }
+
+    if (unheld.size !== state().unheld.size || [...unheld].some(([k, v]) => state().unheld.get(k) !== v))
+      set({ ...state(), unheld });
+  };
+
+  /**
+   * A record's collection came due: one still unheld is removed, with its saved record.
+   */
+  const collectDue = (record: string) => {
+    const ek = record as EntityKey;
+    const stored = state().records.get(ek);
+
+    if (stored === undefined || !state().unheld.has(ek)) return;
+
+    const unheld = new Map(state().unheld);
+    unheld.delete(ek);
+    set({ ...state(), unheld });
+    Option.map(metaOf(stored.entity), (meta) => putRecord(ek, meta, Option.none()));
+  };
+
   return {
+    stepEnds,
+    collectDue,
     install,
     readSettled,
     settled,

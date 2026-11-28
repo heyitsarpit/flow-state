@@ -443,6 +443,7 @@ const dueOf = (world: World, alarm: Alarm) =>
     Silent: () => Option.none<Due>(),
     Release: () => Option.none<Due>(),
     Collect: () => Option.none<Due>(),
+    CollectEntity: () => Option.none<Due>(),
     Grace: () => Option.none<Due>(),
     ProviderGrace: () => Option.none<Due>(),
     StreamIdle: () => Option.none<Due>(),

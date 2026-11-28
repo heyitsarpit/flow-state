@@ -165,6 +165,9 @@ export type EntityStoreState = {
   // Unversioned records with a sent write no frame has echoed yet, by the Attempts still out; an
   // entry whose Attempts were let go stays until a read asked after lands.
   readonly unechoed: ReadonlyMap<EntityKey, ReadonlyArray<AttemptId>>;
+  // Records no answer, claim or mark holds, by when they were last held: each is collected one
+  // `entityGcTime` after.
+  readonly unheld: ReadonlyMap<EntityKey, number>;
   // Sent heads of forgotten identities, by their call: each holds its record queues until its
   // answer lands.
   readonly settling: ReadonlyMap<CallId, { readonly id: LaneId; readonly lane: Lane }>;
@@ -210,6 +213,7 @@ export const emptyEntityStore = (): EntityStoreState => ({
   kept: [],
   unechoed: new Map(),
   settling: new Map(),
+  unheld: new Map(),
   repairing: new Set(),
   repairWaiting: [],
   rev: 0,

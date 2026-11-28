@@ -398,6 +398,11 @@ export const MESSAGES: { readonly [C in Code]: Wording<C> } = {
       `the boot dropped ${name ?? "a part"} of ${where(path)} the definition no longer reads`,
       "Nothing to do: the record is read without it.",
     ),
+  EntityDiscarded: (path, { name }) =>
+    said(
+      `the boot removed ${name ?? "an entity record"} at ${where(path)}: none of its fields read`,
+      "Nothing to do: the record is fetched again when a reader asks for it.",
+    ),
   StorageSilent: () =>
     said(
       "the store has not answered the boot's load yet",

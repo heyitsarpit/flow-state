@@ -1,6 +1,7 @@
-import { Option, Predicate, Schema } from "effect";
+import { Option, Predicate, Result, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { isDeleted, isTombstone, SavedHeld, SavedTombstone } from "./views.ts";
+import { encodeCanonical } from "../../../src/host/internals.ts";
 import { Fake, type Cut } from "../../../src/host/testing/index.ts";
 
 // Confirmed records, their saved form and the reference table (EntityStore R1, R3, R4, I1, I3-I5,
@@ -15,7 +16,9 @@ const Envelope = Schema.fromJsonString(
 
 const decodeEnvelope = Schema.decodeUnknownSync(Envelope);
 
-const encodeEnvelope = Schema.encodeSync(Envelope);
+// A saved record is read only as canonical JSON, so a changed body is written the same way.
+const encodeEnvelope = (envelope: { readonly format: number; readonly body: unknown }) =>
+  Result.getOrThrow(encodeCanonical(envelope));
 
 // The saved entity records at a cut, by stored key, each body as saved.
 const savedEntities = (cut: Cut) =>
@@ -142,27 +145,35 @@ describe("tombstones and the one GC clock (EntityStore R4, I5, Q1, T2)", () => {
   });
 
   it("EntityStore R4, Q1: the versioned tombstone is saved with its version and no `at`, and is collected one entityGcTime after it is unheld", async () => {
-    const { cardDeletedByOther } =
-      await import("../../../fixtures/kanban/pending/cards-stories.ts");
-
+    const { ledgerStory, teller, Teller, fakeFeed } = await import("./ledger.ts");
     const { RuntimeDefaults } = await import("../../../src/index.ts");
 
-    const run = await cardDeletedByOther
+    // A `.gone` read names no version, so the tombstone comes from a versioned delete frame; the
+    // south list holds it until the teller watches north and that answer is collected.
+    const run = await ledgerStory("ledger/tombstone-collected")
+      .ensure(teller("t1"))
+      .send(teller("t1"), Teller.E.Watch({ branch: "south", min: 0 }))
+      .world(fakeFeed.live({ branch: "south" }, { proof: "ok" }))
+      .world(fakeFeed.emit({ branch: "south" }, { kind: "closed", seq: 9, id: "c", version: 9 }))
+      .checkpoint("gone")
+      .send(teller("t1"), Teller.E.Watch({ branch: "north", min: 0 }))
+      .advance("5 minutes")
+      .checkpoint("unheld")
       .advance(RuntimeDefaults.entityGcTime)
       .checkpoint("collected")
       .run();
 
-    const tomb = [...savedEntities(run.checkpoints.gone).values()].find((s) => isTombstone(s.body));
+    const tombstones = (cut: Cut) =>
+      [...savedEntities(cut).values()].filter((s) => isTombstone(s.body));
 
-    expect(Object.keys(Predicate.isObject(tomb?.body) ? tomb.body : {}).toSorted()).toEqual([
+    const body = tombstones(run.checkpoints.gone)[0]?.body;
+
+    expect(Object.keys(Predicate.isObject(body) ? body : {}).toSorted()).toEqual([
       "_tag",
       "version",
     ]);
-    expect(
-      [...savedEntities(run.checkpoints.collected).values()].some(
-        (s) => tagOf(s.body) === "Tombstone",
-      ),
-    ).toBe(false);
+    expect(tombstones(run.checkpoints.unheld)).toHaveLength(1);
+    expect(tombstones(run.checkpoints.collected)).toEqual([]);
   });
 
   it("EntityStore R4: an unversioned delete saves no tombstone; in memory it lasts only while lookups started before it are in flight", async () => {
@@ -242,14 +253,14 @@ describe("the reference table over saved entity records and claims (EntityStore 
     expect(
       Object.keys(fieldsOf(savedEntities(run.checkpoints.booted).get(key)?.body)).toSorted(),
     ).toEqual(["branch", "owner", "version"]);
-    expect(run.evidence.some((e) => e._tag === "FieldDropped")).toBe(true);
+    expect(run.evidence.some((e) => e._tag === "Reported" && e.code === "FieldDropped")).toBe(true);
   });
 
   it("EntityRefRows row 3, I4 (EmptyHeld): every field dropped from an entity that declares non-key fields discards the record with EntityDiscarded", async () => {
     const { key, run } = await mutated((b) => ({ ...b, fields: {} }));
 
     expect(run.checkpoints.booted.records.stored.has(key)).toBe(false);
-    expect(run.evidence.some((e) => e._tag === "EntityDiscarded")).toBe(true);
+    expect(run.evidence.some((e) => e._tag === "Reported" && e.code === "EntityDiscarded")).toBe(true);
   });
 
   it("EntityRefRows row 2, I4, Records I8: a primary-key field inside Held.fields discards the record", async () => {
@@ -308,10 +319,12 @@ describe("the reference table over saved entity records and claims (EntityStore 
   });
 
   it("EntityStore R3, T1; Records R5, I10: every mutation of a saved entity record boots without a defect and leaves the record kept, a field dropped, or the record removed, never rewritten by the admission itself", async () => {
-    const { MUTATION_KINDS } = await import("../../../src/host/testing/index.ts");
+    const { MUTATION_KINDS, StoryScriptFault } = await import("../../../src/host/testing/index.ts");
     const { ledgerStory, teller, Teller } = await import("./ledger.ts");
+    let applied = 0;
 
     for (const kind of MUTATION_KINDS) {
+      // A kind with no record of its sort to change is not one of these records' mutations.
       const run = await ledgerStory(`ledger/refrows-${kind}`)
         .ensure(teller("t1"))
         .send(teller("t1"), Teller.E.Look({ id: "a" }))
@@ -319,7 +332,16 @@ describe("the reference table over saved entity records and claims (EntityStore 
         .world(Fake.storage.mutate(kind))
         .reload({ reattach: false })
         .checkpoint("booted")
-        .run();
+        .run()
+        .catch((e: unknown) => {
+          if (e instanceof StoryScriptFault && e.problem.includes("no record")) return undefined;
+
+          throw e;
+        });
+
+      if (run === undefined) continue;
+
+      applied += 1;
 
       const before = savedEntities(run.checkpoints.written);
       const after = savedEntities(run.checkpoints.booted);
@@ -332,6 +354,8 @@ describe("the reference table over saved entity records and claims (EntityStore 
         expect(was).toEqual(expect.arrayContaining(Object.keys(fieldsOf(saved.body))));
       }
     }
+
+    expect(applied).toBeGreaterThan(0);
   });
 
   it("Records I16, I18: a claim name the definition lacks is Dropped (never an owed ending); the head stays owed and is told once", async () => {
@@ -361,6 +385,6 @@ describe("the reference table over saved entity records and claims (EntityStore 
       .run();
 
     expect(run.checkpoints.booted.read(teller("t1"))?.memory.log ?? []).not.toContain("unsure a");
-    expect(run.evidence.some((e) => e._tag === "FieldDropped")).toBe(true);
+    expect(run.evidence.some((e) => e._tag === "Reported" && e.code === "FieldDropped")).toBe(true);
   });
 });

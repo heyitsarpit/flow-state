@@ -238,7 +238,13 @@ const workShare = (compiled: Compiled, actor: ActorId, live: boolean, work: Save
     lanes: read.lanes,
     rows: read.rows,
     carried: read.carried.length === 0 ? [] : [[actorKey(actor), read.carried]],
-    reports: [...carriedReport(work.key, read.carried), ...unbound],
+    reports: [
+      ...carriedReport(work.key, read.carried),
+      ...unbound,
+      ...(read.droppedClaims.length > 0
+        ? [{ code: "FieldDropped" as const, record: work.key, reason: `dropped claims ${listed(read.droppedClaims)}` }]
+        : []),
+    ],
     dirty: read.dirty || work.older ? [[work.key, Mark.Work({ actor })]] : [],
     owing: read.rows.length > 0 && live ? [actor] : [],
   };

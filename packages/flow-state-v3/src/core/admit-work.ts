@@ -1,4 +1,5 @@
 import { claimOfSaved } from "./entity-record.ts";
+import { domainWriteOf } from "./entity-view.ts";
 import { Option, Predicate, Result, Schema } from "effect";
 import type { Compiled, Operation, Values } from "./compiled.ts";
 import { Origin, type Owed } from "./ledger.ts";
@@ -50,6 +51,7 @@ export type WorkRead = {
   readonly lanes: ReadonlyArray<readonly [LaneId, Lane]>;
   readonly rows: ReadonlyArray<Owing>;
   readonly carried: ReadonlyArray<CarriedPart>;
+  readonly droppedClaims: ReadonlyArray<string>;
   readonly dirty: boolean;
 };
 
@@ -60,10 +62,20 @@ type Part = {
   readonly derived: ReadonlyArray<RestoredRow>;
   readonly heads: ReadonlyArray<readonly [LaneId, Owing]>;
   readonly carried: ReadonlyArray<CarriedPart>;
+  // Claims a saved head named of entities its write no longer declares: dropped alone.
+  readonly droppedClaims: ReadonlyArray<string>;
   readonly dirty: boolean;
 };
 
-const none: Part = { lanes: [], saved: [], derived: [], heads: [], carried: [], dirty: false };
+const none: Part = {
+  lanes: [],
+  saved: [],
+  derived: [],
+  heads: [],
+  carried: [],
+  droppedClaims: [],
+  dirty: false,
+};
 
 // RETURN_TYPE: two parts joined are one Part, field by field.
 const both = (a: Part, b: Part): Part => ({
@@ -71,6 +83,7 @@ const both = (a: Part, b: Part): Part => ({
   saved: [...a.saved, ...b.saved],
   derived: [...a.derived, ...b.derived],
   heads: [...a.heads, ...b.heads],
+  droppedClaims: [...a.droppedClaims, ...b.droppedClaims],
   carried: [...a.carried, ...b.carried],
   dirty: a.dirty || b.dirty,
 });
@@ -263,9 +276,19 @@ const restored = (actor: ActorId, operation: Operation, where: Where, lane: Read
             ]
           : [];
 
+      // A claim of an entity the write no longer declares is dropped alone (EntityRefRows row 6).
+      const declared = new Set(
+        Option.match(domainWriteOf(operation), {
+          onNone: () => [],
+          onSome: (write) => write.entities.map((e) => e.id),
+        }),
+      );
+      const droppedClaims = saved.claims.filter((c) => !declared.has(c.entity));
+
       return {
         ...none,
-        dirty: saved.hold === "Out",
+        dirty: saved.hold === "Out" || droppedClaims.length > 0,
+        droppedClaims: droppedClaims.map((c) => `${c.entity}|${c.keyText}`),
         heads: owing,
         lanes: [
           [
@@ -277,7 +300,7 @@ const restored = (actor: ActorId, operation: Operation, where: Where, lane: Read
               input,
               retryCount: saved.retryCount,
               subject,
-              claims: saved.claims.map(claimOfSaved),
+              claims: saved.claims.filter((c) => declared.has(c.entity)).map(claimOfSaved),
             }),
           ],
         ],
@@ -477,6 +500,7 @@ export const resolveWork = (compiled: Compiled, actor: ActorId, body: Work, step
       ...owedByHeads,
     ],
     carried: read.carried,
+    droppedClaims: read.droppedClaims,
     dirty: stepped || read.dirty,
   } satisfies WorkRead;
 };

@@ -23,6 +23,7 @@ const CLEARED_AT_DISPOSAL = {
   Grace: true,
   ProviderGrace: true,
   Collect: false,
+  CollectEntity: false,
   Release: false,
   Silent: false,
   Bound: false,

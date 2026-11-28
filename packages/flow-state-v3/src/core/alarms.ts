@@ -28,6 +28,8 @@ export type Alarm = Data.TaggedEnum<{
   Silent: { ticket: TicketId };
   Release: { call: CallId };
   Collect: { entry: string };
+  // An entity record no answer, claim or mark holds: collected one `entityGcTime` after.
+  CollectEntity: { record: string };
   Grace: { actor: ActorId; incarnation: IncarnationId };
   ProviderGrace: {};
   // `scope`: the instance whose timer it is, by its id; none for the root's.
@@ -62,6 +64,7 @@ export const alarmKey = (alarm: Alarm) =>
     Silent: ({ ticket }) => `silent ${ticket}`,
     Release: ({ call }) => `release ${call}`,
     Collect: ({ entry }) => `collect ${entry}`,
+    CollectEntity: ({ record }) => `collect ${record}`,
     Grace: ({ incarnation }) => `grace ${incarnation}`,
     ProviderGrace: () => "provider grace",
     Schedule: ({ incarnation, arming }) => `schedule ${incarnation} ${String(arming)}`,
@@ -78,6 +81,7 @@ export const alarmActor = (alarm: Alarm) =>
     Silent: () => Option.none<ActorId>(),
     Release: () => Option.none<ActorId>(),
     Collect: () => Option.none<ActorId>(),
+    CollectEntity: () => Option.none<ActorId>(),
     Grace: ({ actor }) => Option.some(actor),
     ProviderGrace: () => Option.none<ActorId>(),
     Schedule: ({ actor }) => Option.some(actor),
@@ -92,6 +96,7 @@ const KIND_ORDER = {
   Silent: 1,
   Release: 2,
   Collect: 3,
+  CollectEntity: 3,
   Grace: 4,
   Schedule: 5,
   ProviderGrace: 6,

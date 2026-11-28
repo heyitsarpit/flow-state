@@ -193,6 +193,7 @@ export const CATALOG = {
   RunFailed: row("ByCause", {}),
   UnencodableValue: reported("Failure", named),
   FieldDropped: reported("Failure", named),
+  EntityDiscarded: reported("Failure", named),
   StorageSilent: reported("Failure", named),
   SecondTabNoPersistence: reported("Failure", named),
   UnboundLane: reported("Failure", named),
