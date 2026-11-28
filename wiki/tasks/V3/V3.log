@@ -683,3 +683,7 @@ note 2026-11-28T08:57:49Z
 note 2026-11-28T09:30:17Z
     @task.V3.T24 fix round 2 handed over (6c05dc4f0): chat on the domain per ruling A, all duplicate machines merged, a
     heldElsewhere runtime fix. Re-review started with the same reviewer.
+
+note 2026-11-28T09:40:08Z
+    @task.V3.T24 re-review 2 ISSUES (86befd985): store holds; moved chat tests lost coverage, shadow subscription, leave
+    case reachable. Fix round 3 sent to builder 5, plus the repair-contest Story and the rejoin double-show.
