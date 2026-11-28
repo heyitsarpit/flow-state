@@ -19,7 +19,8 @@ export const longSend = Thread.E.Send({ clientId: "c-3", text: "x".repeat(10_000
  * What Ada, the sidebar and the chat server can do, for generated runs: sign in and out, open and
  * join threads, send (an empty and a 10,000-character message among them), resend, take a send
  * back, refresh, hear a post, leave, delete and let go of a delete, and ask; the server garbles
- * undo links, has its assistant busy, and others post.
+ * undo links, has its assistant busy, and others post; its calls, history pages included, are held,
+ * dropped and answered in any order.
  */
 export const samples = samplesOf({
   id: "chat",
@@ -29,7 +30,7 @@ export const samples = samplesOf({
     fixtures: ["AssistantFake", "...chatDomainFakes"],
   },
   actors: { me, hub, general, random },
-  servers: { Chat },
+  servers: { Chat, Messages },
   failures: [Messages.undoLinks({ working: false }), Chat.thinking({ thread: "general" })],
   landedFailures: [],
   values: { longSend },

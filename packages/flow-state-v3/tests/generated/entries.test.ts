@@ -38,6 +38,19 @@ const leaves = (run: (typeof runs)[number]["run"]) => sentIn(run, new Set(["Leav
 // Settled, behind).
 const invalidates = (run: (typeof runs)[number]["run"]) => sentIn(run, new Set(["Posted"]));
 
+// The one trailing request an invalidation permits: two calls in that step for one page, the
+// first answered (it settled behind) before the second started; two running at once fail.
+const trailing = (run: (typeof runs)[number]["run"], key: string, step: number, count: number) => {
+  const [first] = historyCalls(run).filter(
+    (call) =>
+      call.step === step &&
+      `${String(call.input["thread"])}/${String(call.input["before"])} @${String(call.step)}` ===
+        key,
+  );
+
+  return count === 2 && invalidates(run).has(step) && first?.status === "answered";
+};
+
 const historyCalls = (run: (typeof runs)[number]["run"]) =>
   run.end.calls.filter((call) => call.endpoint === "page");
 
@@ -53,8 +66,8 @@ describe("the entry table over generated read sequences (Operations T1, T2; R3, 
 
       return [...started]
         .filter(
-          ([, { step, count }]) =>
-            count > 1 && !leaves(run).has(step) && !(count === 2 && invalidates(run).has(step)),
+          ([key, { step, count }]) =>
+            count > 1 && !leaves(run).has(step) && !trailing(run, key, step, count),
         )
         .map(
           ([key, { count }]) => `seed ${String(seed)}: ${key} started ${String(count)} requests`,
@@ -76,17 +89,13 @@ describe("the entry table over generated read sequences (Operations T1, T2; R3, 
     expect(wasted).toEqual([]);
   });
 
-  it("Operations T2 (the exception's case is reached): some runs invalidate a running page read and start its trailing request in the same step, the case the first check allows", () => {
-    // A thread places its history only while joined, so a leave unplaces it and the generated
-    // runs no longer reach a leave with the read still wanted; the invalidation's trailing request
-    // is the case the first check judges now.
-    const reached = runs.filter(({ run }) => {
-      const steps = historyCalls(run)
-        .filter((call) => invalidates(run).has(call.step))
-        .map((call) => `${String(call.input["thread"])} @${String(call.step)}`);
-
-      return steps.length > new Set(steps).size;
-    });
+  it("Operations T2 (the build-time choice's case is reached): some runs leave a thread while its read runs and a read is still wanted, so the leave starts one", () => {
+    // Clear on a Running entry starts a request only when one is wanted then (a trailing read or
+    // a waiter, such as the sidebar's preview of the thread's newest page): a history call started
+    // in a Leave step is that case, the one the check above judges.
+    const reached = runs.filter(({ run }) =>
+      historyCalls(run).some((call) => leaves(run).has(call.step)),
+    );
 
     expect(reached.length).toBeGreaterThan(0);
   });
