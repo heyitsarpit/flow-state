@@ -650,6 +650,37 @@ tasks
             [decided: agent orchestrator 2026-11-29] Deviations accepted: typed stubs that refuse at run time; new cut
             members pinned when built (Q9); the Types snippet returns Array<string>; EvidenceUnavailable used by T154;
             the chat sink left with its reason. Why: keep pins real, no lost claim. Reverse: none.
+        comment     2026-11-28T21:49:26Z
+            Requirements review (reviewing lead, 2026-11-29): ISSUES. Reds re-run with FLOW_PENDING=1: 85 checks, 79
+            red, 6 pass (2 must-holds, 4 route guard); reds fail on the stubs, the missing cut members or the catalog,
+            except the one named in 6. Blockers:
+            - 1 Leak paths with no red: traceView(run) and the CLI json with checkpoints (render json passes {}
+              checkpoints; the sensitive holder prints raw today, trace-view.ts:280), FlowError and Story verdict
+              summaries, render(model) constants, an actor name or key made from a sensitive field, trace.compare
+              Different.fact and summary actor names. Error.message and sensitive Map keys need a red or a
+              recorded reason.
+            - 2 Q4: R10 and Q4 still say open and 'not derived from the seed alone'; the ruling's key from Story id and
+              seed is derivable from public data, against @plan.Inspection O5 ('not derivable from the public seed'), so
+              it needs the user or @plan.Pending. Only in-process repeat is pinned.
+            - 3 Q1 is not in the Spec, inspectWith has no red, and model.test R2 calls bare inspect(authIdle), whose
+              session guards deny, so R4 keeps it red forever.
+            - 4 Q6: the ruling says import rejects; R11, the stub and the two-sided pin say Result. One side
+              must change.
+            - 5 CLI fit: the Model lacks Now rows mockups 11-13 print: raises, history targets, subroutine exits,
+              terminal states, rules, idempotency and operation input, each max and callbacks, context-read fields,
+              check warnings.
+            - 6 Lost or doubled records: no red ties Missed.through, Snapshot.sequence and the next Evidence; the
+              throwing-callback red never shows the buffer kept every record; capacity 2 never proves the newest.
+              trace-artifact's extra-member vector is unsorted, so the codec refuses it as nonCanonical
+              before InvalidTraceRecord.
+            - 7 Types: trace.sections has no stub or pin; schedule pins keyed: boolean against R2's key;
+              InspectorRecord.Evidence is typed as raw Evidence but carries digests. Notes, not blocking: render.test.ts
+              (T7) is missing; restored or fresh (mockups 07-09) has no owner; DeliveryDenied and FillsOtherKey, R6
+              checkpoint equals the cut, the disposal order and a stalled callback have no red; the route guard misses
+              side-effect imports (none today). Sidecars (2 Haiku): spec-checker 20 findings, 14 accepted, 6 rejected or
+              merged (inspectorCapacity: the stub throws first; pay, home and sign-in fixtures follow the catalog
+              notes). Leak adversary 20 findings, 15 accepted, 5 merged as notes. Missed by the tests: weak assertions
+              (> 0, size > 0) and the checkpoint print path.
     T29
         title       The rest of Story and Fake, and `story describe`
         status      draft
