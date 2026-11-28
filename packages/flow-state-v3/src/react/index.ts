@@ -24,6 +24,7 @@ import {
   entryForRuntime,
   peekSetupEntry,
   type ProviderEntry,
+  type ReadyFailure,
   readyFailureOf,
   releaseProviderEntry,
   setupKey,
@@ -205,10 +206,14 @@ export function useActorByRef<D extends AnyDefinition>(
     [entry, ensureMode, ref?.machine, target?.name],
   );
 
+  const [refused, setRefused] = useState(Option.none<ReadyFailure>());
+
+  if (Option.isSome(refused)) throwReadyFailure(refused.value);
+
   useEffect(() => {
     if (ensured === null) return undefined;
 
-    return ensured.attach();
+    return ensured.attach((thrown) => setRefused(Option.some({ thrown })));
   }, [ensured]);
 
   const subscribeLookup = useCallback(
@@ -263,7 +268,11 @@ export function useActor<D extends AnyDefinition>(
     [entry, machine, key],
   );
 
-  useEffect(() => bridge.attach(), [bridge]);
+  const [refused, setRefused] = useState(Option.none<ReadyFailure>());
+
+  if (Option.isSome(refused)) throwReadyFailure(refused.value);
+
+  useEffect(() => bridge.attach((thrown) => setRefused(Option.some({ thrown }))), [bridge]);
 
   return bridge.handle;
 }

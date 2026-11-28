@@ -222,8 +222,8 @@ export const writeAheadFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/platform/indexeddb.ts",
-        find: '        Option.match(failed, {\n          onSome: Effect.fail,\n          onNone: () =>\n            succeeded === made\n              ? answer.value()\n              : Effect.fail(new StorageFailure({ reason: "aborted" })),\n        }),',
-        replace: "        answer.value(),",
+        find: '        Option.isNone(failed) && counts.succeeded === counts.made\n          ? result.value()\n          : Effect.fail(new StorageFailure({ reason: "aborted" })),',
+        replace: "        result.value(),",
       },
     ],
   },
@@ -235,8 +235,8 @@ export const writeAheadFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/platform/indexeddb.ts",
-        find: "      read.values = Option.some(track(records.getAll(rangeOf(place))));\n      commit();",
-        replace: "      read.values = Option.some(track(records.getAll(rangeOf(place))));",
+        find: "        read.values = Option.some(track(records.getAll(rangeOf(place))));\n        commit();",
+        replace: "        read.values = Option.some(track(records.getAll(rangeOf(place))));",
       },
     ],
   },

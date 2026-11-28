@@ -1,4 +1,14 @@
-import { Effect, Layer, Option, Predicate, Ref, Result, Schema } from "effect";
+import {
+  Data,
+  Deferred,
+  Effect,
+  Layer,
+  MutableRef,
+  Option,
+  Predicate,
+  Result,
+  Schema,
+} from "effect";
 import { Store, StorageFailure, StoreScope, type StoreWrite } from "../store.ts";
 
 const RECORDS = "records";
@@ -30,6 +40,7 @@ type Transaction = Heard<"complete" | "abort"> & {
     readonly getAllKeys: (query: IDBKeyRange) => Request<ReadonlyArray<IDBValidKey>>;
   };
   readonly commit: () => void;
+  readonly abort: () => void;
 };
 
 /**
@@ -88,27 +99,82 @@ const claimOf = (place: Place, claim: number): IDBValidKey => [
 const rangeOf = (place: Place) =>
   IDBKeyRange.bound([place.app, place.scope], [place.app, place.scope, []]);
 
+/**
+ * The order a build answers its calls in: each answer is given only once every call the build
+ * issued before it has its answer, though IndexedDB may complete them out of order.
+ */
+export const answerInOrder = () => {
+  const waiting: Array<{ given: Option.Option<() => void> }> = [];
+
+  // A place in line for a call issued now, whose answer is not yet given.
+  const enter = () => {
+    const slot = { given: Option.none<() => void>() };
+
+    waiting.push(slot);
+
+    return slot;
+  };
+
+  const flush = () => {
+    let head = waiting[0];
+
+    while (head !== undefined && Option.isSome(head.given)) {
+      waiting.shift();
+      head.given.value();
+      head = waiting[0];
+    }
+  };
+
+  return {
+    // A call issued now: `start` makes it and gives its answer once, by `answer`.
+    issue: <A>(start: (answer: (effect: Effect.Effect<A, StorageFailure>) => void) => void) =>
+      Effect.callback<A, StorageFailure>((resume) => {
+        const slot = enter();
+
+        start((effect) => {
+          if (Option.isSome(slot.given)) return;
+          slot.given = Option.some(() => resume(effect));
+          flush();
+        });
+
+        // An interrupted caller leaves its place: the answer still comes, in its turn.
+        return Effect.void;
+      }),
+  };
+};
+
+type Answers = ReturnType<typeof answerInOrder>;
+
+// A call refused at once, answered in its turn.
+const refused = (answers: Answers, reason: StorageFailure["reason"]) =>
+  answers.issue<never>((answer) => answer(Effect.fail(new StorageFailure({ reason }))));
+
 // Runs one readwrite transaction with strict durability and answers once IndexedDB does: landed
 // only when it completed and every request in it succeeded, since a page frozen into the bfcache
-// can fail every request and still complete. `start` makes the first requests and may make more
-// from a request's success, through `track`, before it commits; whatever IndexedDB throws, as a
-// closing connection does, is a refusal.
+// can fail every request and still complete; that answer is `aborted`. `start` makes the first
+// requests and may make more from a request's success, through `track` and inside `making`,
+// before it commits. A throw while the requests are made aborts the transaction before the
+// refusal, so no part of it lands; whatever IndexedDB throws, as a closing connection does, is a
+// refusal by its name.
 const transact = <A>(
+  answers: Answers,
   db: Connection,
   start: (
     records: Records,
-    track: <R extends Heard<"success" | "error">>(request: R) => R,
-    commit: () => void,
+    tools: {
+      readonly track: <R extends Heard<"success" | "error">>(request: R) => R;
+      readonly making: (body: () => void) => () => void;
+      readonly commit: () => void;
+    },
   ) => () => Effect.Effect<A, StorageFailure>,
 ) =>
-  Effect.callback<A, StorageFailure>((resume) => {
-    let made = 0;
-    let succeeded = 0;
+  answers.issue<A>((answer) => {
+    const counts = { made: 0, succeeded: 0 };
     let failed = Option.none<StorageFailure>();
 
     const track = <R extends Heard<"success" | "error">>(request: R) => {
-      made += 1;
-      request.addEventListener("success", () => void (succeeded += 1));
+      counts.made += 1;
+      request.addEventListener("success", () => void (counts.succeeded += 1));
       request.addEventListener(
         "error",
         () => void (failed = Option.orElse(failed, () => Option.some(refusedBy(request.error)))),
@@ -122,39 +188,43 @@ const transact = <A>(
       catch: refusedBy,
     });
 
-    if (Result.isFailure(opened)) return resume(Effect.fail(opened.failure));
+    if (Result.isFailure(opened)) return answer(Effect.fail(opened.failure));
     const tx = opened.success;
 
     // The transaction's answer once its first requests are made; none can complete before then.
-    const answer = {
+    const result = {
       // RETURN_TYPE: the transaction's own answer, which a die alone would type as never.
       value: (): Effect.Effect<A, StorageFailure> => Effect.die("unanswered"),
     };
 
     // The transaction's own answers are heard before any request is made or committed.
     tx.addEventListener("complete", () =>
-      resume(
-        Option.match(failed, {
-          onSome: Effect.fail,
-          onNone: () =>
-            succeeded === made
-              ? answer.value()
-              : Effect.fail(new StorageFailure({ reason: "aborted" })),
-        }),
+      answer(
+        Option.isNone(failed) && counts.succeeded === counts.made
+          ? result.value()
+          : Effect.fail(new StorageFailure({ reason: "aborted" })),
       ),
     );
     tx.addEventListener("abort", () =>
-      resume(Effect.fail(Option.getOrElse(failed, () => refusedBy(tx.error)))),
+      answer(Effect.fail(Option.getOrElse(failed, () => refusedBy(tx.error)))),
     );
 
-    const committed = () => {
-      const done = Result.try({ try: () => tx.commit(), catch: refusedBy });
+    // Refused by what was thrown, then aborted, so nothing made so far lands.
+    const abandon = (error: StorageFailure) => {
+      answer(Effect.fail(error));
+      Result.try({ try: () => tx.abort(), catch: refusedBy });
+    };
 
-      if (Result.isFailure(done)) resume(Effect.fail(done.failure));
+    const making = (body: () => void) => () => {
+      const done = Result.try({ try: body, catch: refusedBy });
+
+      if (Result.isFailure(done)) abandon(done.failure);
     };
 
     // A commit asked while the first requests are made waits until their answer is in place.
     const asked = { starting: true, commit: false };
+
+    const committed = making(() => tx.commit());
 
     const commit = () => {
       if (asked.starting) asked.commit = true;
@@ -162,12 +232,12 @@ const transact = <A>(
     };
 
     const started = Result.try({
-      try: () => start(tx.objectStore(RECORDS), track, commit),
+      try: () => start(tx.objectStore(RECORDS), { track, making, commit }),
       catch: refusedBy,
     });
 
-    if (Result.isFailure(started)) return resume(Effect.fail(started.failure));
-    answer.value = started.success;
+    if (Result.isFailure(started)) return abandon(started.failure);
+    result.value = started.success;
     asked.starting = false;
 
     if (asked.commit) committed();
@@ -189,15 +259,16 @@ const fenced = (
 
 /**
  * Writes one batch of a scope's records in one transaction committed at once, refused `fenced`
- * once a later build than the claim `claim` loaded.
+ * once a later build than the claim `claim` loaded; answered in its turn of `answers`.
  */
 export const writeBatch = (
+  answers: Answers,
   db: Connection,
   place: Place,
   claim: number,
   batch: ReadonlyArray<StoreWrite>,
 ) =>
-  transact(db, (records, track, commit) => {
+  transact(answers, db, (records, { track, commit }) => {
     fenced(records, place, claim, track);
 
     for (const w of batch)
@@ -216,8 +287,8 @@ export const writeBatch = (
  * Removes every record of a scope in one transaction committed at once, reading none, and leaves
  * the next claim's mark, so the clearing build's own later writes are fenced.
  */
-export const clearAll = (db: Connection, place: Place, claim: number) =>
-  transact(db, (records, track, commit) => {
+export const clearAll = (answers: Answers, db: Connection, place: Place, claim: number) =>
+  transact(answers, db, (records, { track, commit }) => {
     fenced(records, place, claim, track);
     track(records.delete(rangeOf(place)));
     track(records.put(claim + 1, counterOf(place)));
@@ -232,8 +303,8 @@ export const clearAll = (db: Connection, place: Place, claim: number) =>
  * next claim's mark written, which fences every earlier build, and the records read. Answers the
  * claim and the records.
  */
-export const loadAll = (db: Connection, place: Place) =>
-  transact(db, (records, track, commit) => {
+export const loadAll = (answers: Answers, db: Connection, place: Place) =>
+  transact(answers, db, (records, { track, making, commit }) => {
     const claim = { taken: 0 };
 
     const read = {
@@ -244,18 +315,21 @@ export const loadAll = (db: Connection, place: Place) =>
 
     const count = track(records.get(counterOf(place)));
 
-    count.addEventListener("success", () => {
-      claim.taken =
-        Option.getOrElse(
-          Option.flatMap(Schema.decodeUnknownOption(Count)(count.result), Option.fromUndefinedOr),
-          () => 0,
-        ) + 1;
-      track(records.put(claim.taken, counterOf(place)));
-      track(records.put(claim.taken, claimOf(place, claim.taken)));
-      read.keys = Option.some(track(records.getAllKeys(rangeOf(place))));
-      read.values = Option.some(track(records.getAll(rangeOf(place))));
-      commit();
-    });
+    count.addEventListener(
+      "success",
+      making(() => {
+        claim.taken =
+          Option.getOrElse(
+            Option.flatMap(Schema.decodeUnknownOption(Count)(count.result), Option.fromUndefinedOr),
+            () => 0,
+          ) + 1;
+        track(records.put(claim.taken, counterOf(place)));
+        track(records.put(claim.taken, claimOf(place, claim.taken)));
+        read.keys = Option.some(track(records.getAllKeys(rangeOf(place))));
+        read.values = Option.some(track(records.getAll(rangeOf(place))));
+        commit();
+      }),
+    );
 
     return () =>
       Schema.decodeUnknownEffect(Loaded)({
@@ -285,26 +359,68 @@ export const loadAll = (db: Connection, place: Place) =>
       );
   });
 
-// Opens the database, creating its one object store on first use; a connection another open
-// wants to upgrade or delete closes itself, so its later writes are refused, not stuck.
-const open = (name: string) =>
-  Effect.callback<IDBDatabase, StorageFailure>((resume) => {
-    if (!Predicate.hasProperty(globalThis, "indexedDB"))
-      return resume(Effect.fail(new StorageFailure({ reason: "failed" })));
+/**
+ * The parts of an open IndexedDB database the adapter uses beside its transactions.
+ */
+type Database = Connection & Pick<IDBDatabase, "close" | "onversionchange" | "onclose">;
 
-    const started = Result.try({ try: () => globalThis.indexedDB.open(name, 1), catch: refusedBy });
+// One build's connection (Host S18): unopened until its load, opening while the open waits
+// (blocked, perhaps, by another connection), open with the claim its load took, unavailable when
+// the open failed, and closed for good.
+type Link = Data.TaggedEnum<{
+  Unopened: {};
+  Opening: { opened: Deferred.Deferred<Database, StorageFailure> };
+  Open: { db: Database; claim: Option.Option<number> };
+  Unavailable: {};
+  Closed: {};
+}>;
 
-    if (Result.isFailure(started)) return resume(Effect.fail(started.failure));
+const Link = Data.taggedEnum<Link>();
 
-    const opening = started.success;
-    opening.onupgradeneeded = () => void opening.result.createObjectStore(RECORDS);
-    opening.onerror = () => resume(Effect.fail(refusedBy(opening.error)));
-    opening.onsuccess = () => {
-      const db = opening.result;
-      db.onversionchange = () => db.close();
-      resume(Effect.succeed(db));
+// Opens the database, creating its one object store on first use, and moves the build's link by
+// the open's answer: open, or unavailable; an open answered after the build closed is closed at
+// once. A `blocked` open gives no answer: the boot reports the silence and waits. A connection
+// another open wants to upgrade or delete, or that the browser closes, is closed for good.
+const startOpen = (
+  name: string,
+  link: MutableRef.MutableRef<Link>,
+  opened: Deferred.Deferred<Database, StorageFailure>,
+) => {
+  const unavailable = () => {
+    if (Link.$is("Opening")(MutableRef.get(link))) MutableRef.set(link, Link.Unavailable());
+    Deferred.doneUnsafe(opened, Effect.fail(new StorageFailure({ reason: "failed" })));
+  };
+
+  if (!Predicate.hasProperty(globalThis, "indexedDB")) return unavailable();
+
+  const started = Result.try({ try: () => globalThis.indexedDB.open(name, 1), catch: refusedBy });
+
+  if (Result.isFailure(started)) return unavailable();
+
+  const opening = started.success;
+  opening.onupgradeneeded = () => void opening.result.createObjectStore(RECORDS);
+  opening.onerror = unavailable;
+  opening.onsuccess = () => {
+    const db: Database = opening.result;
+
+    if (!Link.$is("Opening")(MutableRef.get(link))) return db.close();
+
+    const closed = () => {
+      const current = MutableRef.get(link);
+
+      if (Link.$is("Open")(current) && current.db === db) MutableRef.set(link, Link.Closed());
     };
-  });
+
+    db.onversionchange = () => {
+      closed();
+      db.close();
+    };
+
+    db.onclose = closed;
+    MutableRef.set(link, Link.Open({ db, claim: Option.none() }));
+    Deferred.doneUnsafe(opened, Effect.succeed(db));
+  };
+};
 
 /**
  * The scope's records in the page's IndexedDB, as a `Store` Layer.
@@ -316,21 +432,35 @@ const open = (name: string) =>
  * **Details**
  *
  * - `database` defaults to `flow-state/<app id>`, so apps sharing an origin never collide; every
- *   scope of the app keeps its records apart in it.
- * - The connection opens when the Layer is built and closes when the Runtime releases its services.
- *   A page where IndexedDB cannot open still builds: its load is refused, so the Runtime runs
- *   without persistence and reports StorageFailure.
+ *   app and scope keeps its records apart in it, so two apps given one `database` never see each
+ *   other's records.
+ * - The connection opens at the build's load, inside the boot's load, so an open another
+ *   connection blocks is reported at `storageSilent` like any slow load, and a disposal during it
+ *   ends. An open that cannot complete refuses the load, so the Runtime runs without persistence
+ *   and reports StorageFailure. The connection closes when the Runtime releases its services, or
+ *   when another connection asks to upgrade or delete the database; a closed connection refuses
+ *   every later call `closed`.
  * - A load claims the scope in one readwrite transaction: it reads the claim count, marks the next
  *   claim, and reads every record. Every earlier build's later write and clear then fail with the
  *   mark's ConstraintError, refused `fenced`.
  * - Each batch, and a clear, is one readwrite transaction with strict durability, committed at
  *   once and reading nothing, so a frozen page's batch never waits on the page; it lands only if
- *   every write in it succeeded. A clear deletes the scope's records in one range.
+ *   every write in it succeeded, and one that completed with a failed request is refused
+ *   `aborted`. A clear deletes the scope's records in one range.
+ * - Calls are answered in the order they were made.
  *
  * **Gotchas**
  *
  * - Safari can lose the last batch when a page closes or enters the back-forward cache; the
  *   capture interval bounds what is lost.
+ * - A release that changes `database` boots empty and leaves the old database unread.
+ *
+ * @example
+ * ```ts
+ * import { layerIndexedDb } from "flow-state/persistence"
+ *
+ * const services = layerIndexedDb({ database: "shop" })
+ * ```
  */
 export const layerIndexedDb = (
   // oxlint-disable-next-line lint-bomb/no-optional-domain-properties, lint-bomb/no-nullish-function-contracts -- the Plan's public option: an omitted database is named after the app
@@ -340,39 +470,76 @@ export const layerIndexedDb = (
     Store,
     Effect.gen(function* () {
       const place = yield* StoreScope;
+      const name = options.database ?? `flow-state/${place.app}`;
+      const answers = answerInOrder();
+      const link = MutableRef.make<Link>(Link.Unopened());
 
-      const connection = yield* Effect.result(
-        Effect.acquireRelease(open(options.database ?? `flow-state/${place.app}`), (db) =>
-          Effect.sync(() => db.close()),
-        ),
+      // The Runtime releasing its services closes the connection: an open still waiting is
+      // closed once it answers.
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          Link.$match(MutableRef.get(link), {
+            Unopened: () => undefined,
+            Opening: ({ opened }) =>
+              void Deferred.doneUnsafe(
+                opened,
+                Effect.fail(new StorageFailure({ reason: "closed" })),
+              ),
+            Open: ({ db }) => db.close(),
+            Unavailable: () => undefined,
+            Closed: () => undefined,
+          });
+          MutableRef.set(link, Link.Closed());
+        }),
       );
 
-      // The claim this build's load took; none before it loads.
-      const claimed = yield* Ref.make(Option.none<number>());
+      const load: Effect.Effect<ReadonlyMap<string, string>, StorageFailure> = Effect.suspend(() =>
+        Link.$match(MutableRef.get(link), {
+          Unopened: () => {
+            const opened = Deferred.makeUnsafe<Database, StorageFailure>();
 
-      const withConnection = <A>(use: (db: Connection) => Effect.Effect<A, StorageFailure>) =>
-        Result.match(connection, { onFailure: Effect.fail, onSuccess: use });
+            MutableRef.set(link, Link.Opening({ opened }));
+            startOpen(name, link, opened);
 
-      const claimedBy = <A>(
-        use: (db: Connection, claim: number) => Effect.Effect<A, StorageFailure>,
-      ) =>
-        withConnection((db) =>
-          Effect.flatMap(Ref.get(claimed), (current) =>
-            Option.match(current, {
-              onNone: () => Effect.fail(new StorageFailure({ reason: "fenced" })),
-              onSome: (claim) => use(db, claim),
+            return Effect.andThen(Deferred.await(opened), load);
+          },
+          Opening: ({ opened }) => Effect.andThen(Deferred.await(opened), load),
+          Open: ({ db }) =>
+            Effect.map(loadAll(answers, db, place), (loaded) => {
+              const current = MutableRef.get(link);
+
+              if (Link.$is("Open")(current) && current.db === db)
+                MutableRef.set(link, Link.Open({ db, claim: Option.some(loaded.claim) }));
+
+              return loaded.records;
             }),
-          ),
+          Unavailable: () => refused(answers, "failed"),
+          Closed: () => refused(answers, "closed"),
+        }),
+      );
+
+      // A write or clear runs only on a connection whose load claimed the scope.
+      const claimed = (
+        use: (db: Connection, claim: number) => Effect.Effect<void, StorageFailure>,
+      ) =>
+        Effect.suspend(() =>
+          Link.$match(MutableRef.get(link), {
+            Unopened: () => refused(answers, "fenced"),
+            Opening: () => refused(answers, "fenced"),
+            Open: ({ db, claim }) =>
+              Option.match(claim, {
+                onNone: () => refused(answers, "fenced"),
+                onSome: (c) => use(db, c),
+              }),
+            Unavailable: () => refused(answers, "failed"),
+            Closed: () => refused(answers, "closed"),
+          }),
         );
 
       return Store.of({
-        load: withConnection((db) =>
-          Effect.flatMap(loadAll(db, place), (loaded) =>
-            Effect.as(Ref.set(claimed, Option.some(loaded.claim)), loaded.records),
-          ),
-        ),
-        write: (batch) => claimedBy((db, claim) => writeBatch(db, place, claim, batch)),
-        clear: claimedBy((db, claim) => clearAll(db, place, claim)),
+        load,
+        write: (batch) => claimed((db, claim) => writeBatch(answers, db, place, claim, batch)),
+        clear: claimed((db, claim) => clearAll(answers, db, place, claim)),
       });
     }),
   );

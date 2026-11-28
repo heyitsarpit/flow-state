@@ -45,8 +45,9 @@ export const hostWorldFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/platform/indexeddb.ts",
-        find: "  transact(db, (records, track, commit) => {\n    fenced(records, place, claim, track);\n\n    for (const w of batch)",
-        replace: "  transact(db, (records, track, commit) => {\n\n    for (const w of batch)",
+        find: "  transact(answers, db, (records, { track, commit }) => {\n    fenced(records, place, claim, track);\n\n    for (const w of batch)",
+        replace:
+          "  transact(answers, db, (records, { track, commit }) => {\n\n    for (const w of batch)",
       },
     ],
   },

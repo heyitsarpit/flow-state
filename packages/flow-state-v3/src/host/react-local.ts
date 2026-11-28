@@ -10,11 +10,12 @@ import type { EventOf, Parts } from "../derive.ts";
 import type { EmitHandlersOf } from "../emit-types.ts";
 import { foreignActorRef } from "../error.ts";
 import { checkedProps, linkOf, type LocalActor, type PropsPatchOf } from "./actor-handle.ts";
+import { BootWord } from "./boot-queue.ts";
 import { isEntryOpen, type ProviderEntry } from "./owners/react-pool.ts";
 import {
+  bridgeAttach,
   bridgeOwners,
   flushEmits,
-  mountBridgeAttach,
   type QueuedEmit,
   queueEmit,
   sendForEvent,
@@ -112,22 +113,37 @@ export const createLocalBridge = <D extends AnyDefinition>(
 
   const placeholderActor: ActorId = { machine: compiled.id, name: "" };
 
+  // A send once the boot queue drained or dropped: to the live actor, else the disposed Runtime's
+  // answer, else held until this handle's own attach.
+  const sendNow = (checked: { readonly tag: string; readonly payload: Values }) =>
+    Option.match(liveAttached(), {
+      onNone: () => {
+        const verdict = driver.verdict(Input.Props({ actor: placeholderActor, patch: {} }));
+
+        if (Verdict.$is("Reject")(verdict) && verdict.code === "RuntimeDisposed")
+          driver.send(placeholderActor, checked.tag, checked.payload);
+        else pendingSends.push(checked);
+      },
+      onSome: ({ actor }) => {
+        driver.send(actor, checked.tag, checked.payload);
+      },
+    });
+
   const handle: LocalActor<D> = {
     machine,
     send: (event: EventOf<D>) => {
       const checked = sendForEvent(compiled, event);
 
-      Option.match(liveAttached(), {
-        onNone: () => {
-          const verdict = driver.verdict(Input.Props({ actor: placeholderActor, patch: {} }));
+      const queued = () =>
+        Option.match(attached, {
+          onNone: () => undefined,
+          onSome: ({ actor }) => driver.send(actor, checked.tag, checked.payload),
+        });
 
-          if (Verdict.$is("Reject")(verdict) && verdict.code === "RuntimeDisposed")
-            driver.send(placeholderActor, checked.tag, checked.payload);
-          else pendingSends.push(checked);
-        },
-        onSome: ({ actor }) => {
-          driver.send(actor, checked.tag, checked.payload);
-        },
+      attachment.reserve();
+      entry.internals.bootQueue.offer(BootWord.Send({ owner: handle, run: queued }), {
+        Drained: () => sendNow(checked),
+        Dropped: () => sendNow(checked),
       });
     },
     setProps: (patch: PropsPatchOf<D>) => {
@@ -219,12 +235,17 @@ export const createLocalBridge = <D extends AnyDefinition>(
     notifyAll();
   };
 
-  const attach = mountBridgeAttach(entry, runAttach, () =>
-    Option.match(liveAttached(), {
-      onNone: () => undefined,
-      onSome: ({ actor }) => driver.input(Input.Release({ actor, use: "component" })),
-    }),
+  const attachment = bridgeAttach(
+    entry,
+    handle,
+    "all",
+    () => runAttach(),
+    () =>
+      Option.match(liveAttached(), {
+        onNone: () => undefined,
+        onSome: ({ actor }) => driver.input(Input.Release({ actor, use: "component" })),
+      }),
   );
 
-  return { key, handle, attach };
+  return { key, handle, attach: attachment.mount };
 };

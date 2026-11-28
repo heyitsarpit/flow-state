@@ -12,11 +12,12 @@ import type { EventOf } from "../derive.ts";
 import type { EmitHandlersOf } from "../emit-types.ts";
 import { FlowError, flowError, flowErrorOf, raise } from "../error.ts";
 import { type Actor, isHandle, linkOf } from "./actor-handle.ts";
+import { BootWord } from "./boot-queue.ts";
 import type { ProviderEntry, ReadyFailure } from "./owners/react-pool.ts";
 import {
+  bridgeAttach,
   bridgeOwners,
   flushEmits,
-  mountBridgeAttach,
   type QueuedEmit,
   queueEmit,
   sendForEvent,
@@ -160,13 +161,24 @@ export const createSharedBridge = <D extends AnyDefinition>(
       liveUnsub = Option.some(driver.publication.subscribe(actor, notifyAll));
   };
 
+  // Where a send goes: the actor this handle's attach ensured, else the ref's own identity, as a
+  // send of an unmounted handle goes through the send table.
+  const target = { actor };
+
   const handle: Actor<D> = {
     machine: ref.machine,
     send: (event: EventOf<D>) => {
       const checked = sendForEvent(compiled, event);
+      const run = () => driver.send(target.actor, checked.tag, checked.payload);
 
-      if (state.attached) driver.send(actor, checked.tag, checked.payload);
-      else pendingSends.push(checked);
+      attachment.reserve();
+      entry.internals.bootQueue.offer(BootWord.Send({ owner: handle, run }), {
+        Drained: () => {
+          if (state.attached) driver.send(actor, checked.tag, checked.payload);
+          else pendingSends.push(checked);
+        },
+        Dropped: run,
+      });
     },
     getSnapshot: () => {
       const published = driver.publication.read(actor);
@@ -223,6 +235,7 @@ export const createSharedBridge = <D extends AnyDefinition>(
     }
 
     const ensuredActor: ActorId = ensured.success;
+    target.actor = ensuredActor;
     const live = ensuredActor === actor ? preLive : handles.shared(ref.machine, ensuredActor);
     staged.commit();
     liveHandle = Option.some(live);
@@ -234,12 +247,18 @@ export const createSharedBridge = <D extends AnyDefinition>(
     notifyAll();
   };
 
-  const attach = mountBridgeAttach(entry, runAttach, () => {
-    state.attached = false;
-    driver.input(Input.Release({ actor, use: "component" }));
-  });
+  const attachment = bridgeAttach(
+    entry,
+    handle,
+    "attach",
+    () => runAttach(),
+    () => {
+      state.attached = false;
+      driver.input(Input.Release({ actor, use: "component" }));
+    },
+  );
 
-  return { handle, attach };
+  return { handle, attach: attachment.mount };
 };
 
 /**

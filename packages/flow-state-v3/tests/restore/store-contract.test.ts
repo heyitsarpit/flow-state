@@ -1,9 +1,17 @@
 import { Effect, Layer, Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { Store, StorageFailure, StoreScope, type StoreWrite } from "../../src/host/persistence.ts";
+import {
+  layerMemory,
+  Store,
+  StorageFailure,
+  StoreScope,
+  type StoreWrite,
+} from "../../src/host/persistence.ts";
 import { Fake, storeContract } from "../../src/host/testing/index.ts";
 
 storeContract("Fake.storage", Fake.storage.layer(), { describe, it });
+
+storeContract("layerMemory", layerMemory(), { describe, it });
 
 // What a store does to each batch it is given: a sound store keeps it as it is.
 type Flaw = (batch: ReadonlyArray<StoreWrite>) => ReadonlyArray<StoreWrite>;

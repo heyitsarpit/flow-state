@@ -99,6 +99,14 @@ describe("the public surface (Diagnostics R1, R3; boundaries)", () => {
     ]);
   });
 
+  it("WriteAhead R1 (Story of the wrong ending): a setup with persistence and an empty scope is refused before construction, never run unsaved or in a shared partition", () => {
+    const [probe] = apps.slice(-1);
+
+    expect(
+      refusal(() => runtimeSetup(loose({ app: probe?.app, scope: "", persistence: {} }))),
+    ).toEqual([["InvalidConfiguration", "scope"]]);
+  });
+
   it("Actors R1: an untyped setup with a scope and no persistence is refused before construction, naming persistence", () => {
     const [probe] = apps.slice(-1);
 

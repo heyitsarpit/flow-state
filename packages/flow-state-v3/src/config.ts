@@ -363,7 +363,7 @@ const SetupConfig = Schema.Struct({
       about: "servicesLayer",
     }),
   ),
-  scope: Schema.optionalKey(Schema.String.annotate({ about: "scope" })),
+  scope: Schema.optionalKey(Schema.String.check(Schema.isNonEmpty()).annotate({ about: "scope" })),
   persistence: Schema.optionalKey(
     Schema.Struct({
       captureMs: Schema.optionalKey(

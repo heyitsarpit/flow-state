@@ -10,7 +10,8 @@ const second = Tab("second");
 
 // The shopper's first line is saved; then signing in is still being written when the shopper
 // opens the shop in a second tab, so that tab's load waits behind the write. There, before the
-// store answers, the shopper adds two lines. With no locks, every tab owns the scope.
+// store answers, the shopper adds a line and sets the saved line's quantity. With no locks, every
+// tab owns the scope.
 const slowSecondTab = (id: string) =>
   Story.app(storeSetup, {
     id,
@@ -28,21 +29,21 @@ const slowSecondTab = (id: string) =>
         .ensure(mainShopper)
         .ensure(mainCart)
         .send(mainCart, Cart.E.Add({ lineId: "l2", variantId: "v2" }))
-        .send(mainCart, Cart.E.Add({ lineId: "l3", variantId: "v3" }))
+        .send(mainCart, Cart.E.SetQuantity({ lineId: "l1", quantity: 3 }))
         .checkpoint("queued"),
     );
 
 /**
- * A slow read: once the write lands, the second tab boots; its cart restores the saved line and
- * then takes the two adds, in the order clicked.
+ * A slow read: once the write lands, the second tab boots; its cart restores the saved line, then
+ * takes the add and the new quantity, in the order clicked.
  */
 export const bootingTabAdds = slowSecondTab("shop/booting-tab-adds")
   .world(Fake.storage.release())
   .inTab(second, (t) => t.checkpoint("booted"));
 
 /**
- * The second tab is reloaded while its adds wait for its load: they die with the page. Once the
- * write lands, the reloaded tab boots with the saved line alone, and neither add is made twice.
+ * The second tab is reloaded while its words wait for its load: they die with the page. Once the
+ * write lands, the reloaded tab boots with the saved line alone, and nothing queued is sent.
  */
 export const bootingTabReloaded = slowSecondTab("shop/booting-tab-reloaded")
   .reload(second)

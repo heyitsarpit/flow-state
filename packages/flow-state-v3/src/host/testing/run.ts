@@ -87,6 +87,7 @@ import {
   machineOf,
   type Unsettled,
 } from "../runtime.ts";
+import { BootWord } from "../boot-queue.ts";
 import type { OwnerRecord } from "../owners/owners.ts";
 import { attachPrivateFields, type Trace, TraceRecord, traceOfOwner } from "../trace.ts";
 import { tabClock } from "./clock.ts";
@@ -1799,16 +1800,32 @@ export const startRun = <Names extends string>(
     });
   };
 
+  // What a booting open's drain refused: the next step's script fault.
+  // FLOW_STATE_ALLOW_UNKNOWN: whatever the queued attach threw.
+  const drainRefusals: Array<unknown> = [];
+
+  // A word on an open still booting waits in its boot queue with the page's other pre-attach
+  // words (Host R18), owned by its actor; otherwise it runs now.
+  const pageWord = (on: Opened, kind: "attach" | "send", owner: string, run: () => void) =>
+    on.built.bootQueue.offer(
+      kind === "attach"
+        ? BootWord.Attach({ owner, run, refused: (thrown) => void drainRefusals.push(thrown) })
+        : BootWord.Send({ owner, run }),
+      { Drained: run, Dropped: run },
+    );
+
   // An ensure passes the Runtime's admission, as the public ensureActor does, with the ref's
   // context overrides; an ensure again after a reload passes it with the ones it was first given.
   const attach = (on: Opened, actor: ActorId, context: Wiring) =>
-    on.built.driver.input(
-      Input.Ensure({
-        actor,
-        use: Option.some("story"),
-        start: "create",
-        wiring: Option.some(on.built.admission.ensure(actor, context)),
-      }),
+    pageWord(on, "attach", actorKey(actor), () =>
+      on.built.driver.input(
+        Input.Ensure({
+          actor,
+          use: Option.some("story"),
+          start: "create",
+          wiring: Option.some(on.built.admission.ensure(actor, context)),
+        }),
+      ),
     );
 
   const machineNamed = (machine: string) =>
@@ -1825,9 +1842,13 @@ export const startRun = <Names extends string>(
   // `~2`, as its Runtime numbers them.
   const createIn = (page: Page, machine: string, input: Values, props: Values) => {
     const made = machineNamed(machine);
-    page.opened.built.admission.createLocal(made, { input, props }, "story");
+    const actor = { machine, name: `${LOCAL_PREFIX}${String(counted(page.tab.name))}` };
 
-    return { machine, name: `${LOCAL_PREFIX}${String(counted(page.tab.name))}` };
+    pageWord(page.opened, "attach", actorKey(actor), () =>
+      page.opened.built.admission.createLocal(made, { input, props }, "story"),
+    );
+
+    return actor;
   };
 
   // The tab a word names, bound to its value: a second value of a bound name is a script fault.
@@ -1873,6 +1894,7 @@ export const startRun = <Names extends string>(
     const open = tabOf(page);
     const openKey = `${open.name}:${open.open}`;
     store.dying(open);
+    page.opened.built.bootQueue.drop();
 
     if (page.life !== "Frozen" && death.hide) {
       dyingTabs.add(openKey);
@@ -1928,6 +1950,11 @@ export const startRun = <Names extends string>(
 
   // A step ends with every live open idle and no handler fault.
   const settled = (n: number) => {
+    const [refusal] = drainRefusals.splice(0);
+
+    if (refusal !== undefined)
+      scriptFault(`step ${n}: a queued word was refused: ${Formatter.format(refusal)}`);
+
     for (const page of livePages())
       if (page.life !== "Frozen" && !page.opened.idle())
         scriptFault(`step ${n} left open ${page.open} of tab ${page.tab.name} busy`);
@@ -2262,10 +2289,10 @@ export const startRun = <Names extends string>(
         own(actor);
 
         if (!Predicate.hasProperty(event, "_tag") || !Predicate.isString(event._tag))
-          return tab.built.driver.send(actor, "", {});
+          return pageWord(tab, "send", actorKey(actor), () => tab.built.driver.send(actor, "", {}));
 
         const { _tag, ...payload } = event;
-        tab.built.driver.send(actor, _tag, payload);
+        pageWord(tab, "send", actorKey(actor), () => tab.built.driver.send(actor, _tag, payload));
       },
       dispose: ({ actor, how }) => {
         live(page, "dispose");

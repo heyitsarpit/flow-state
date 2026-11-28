@@ -1,14 +1,14 @@
 import { Cause, Context, Duration, Effect, Exit, Fiber, Layer, Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { workspace } from "../../../fixtures/session/app.ts";
-import { IdentityFake } from "../../../fixtures/session/server/layer.ts";
-import * as Persistence from "../../../src/host/persistence.ts";
-import { Store, type StorageFailure, StoreScope } from "../../../src/host/persistence.ts";
-import { Fake } from "../../../src/host/testing/index.ts";
-import { attachInspector } from "../../../src/host/inspect.ts";
-import { RuntimeDefaults, runtimeSetup } from "../../../src/index.ts";
-import { LIMITS } from "../../limits.ts";
-import { pauseMs } from "../../react/dom.ts";
+import { workspace } from "../../fixtures/session/app.ts";
+import { IdentityFake } from "../../fixtures/session/server/layer.ts";
+import * as Persistence from "../../src/host/persistence.ts";
+import { Store, type StorageFailure, StoreScope } from "../../src/host/persistence.ts";
+import { Fake } from "../../src/host/testing/index.ts";
+import { attachInspector } from "../../src/host/inspect.ts";
+import { RuntimeDefaults, runtimeSetup } from "../../src/index.ts";
+import { LIMITS } from "../limits.ts";
+import { pauseMs } from "../react/dom.ts";
 
 // The platform stores (Host R19, I32-I34, T11). Node has no IndexedDB, so `layerIndexedDb` runs
 // over a stand-in of the parts it uses: an `indexedDB` whose open answers when the case says, and
@@ -295,7 +295,7 @@ describe("the Store connection table on layerIndexedDb (Host R19, I32, I34)", ()
         ),
       );
 
-      // Today the second batch's `closed` is answered first, and the edge reads it as the head's.
+      // Wrong ending: the second batch's `closed` answered first, which the edge reads as the head's.
       expect(order.answers).toEqual(["first", "second"]);
       // The head landed: an adapter that refuses every call `closed` once closed fails here.
       expect(Exit.isSuccess(order.first)).toBe(true);
@@ -331,8 +331,8 @@ describe("the Store connection table on layerIndexedDb (Host R19, I32, I34)", ()
         // `storageSilent` (10 s) on the real clock, and a little more.
         await pauseMs(Duration.toMillis(RuntimeDefaults.storageSilent) + 200);
 
-        // Today the open runs while the services Layer is built, outside the load task and its
-        // silence watch: nothing is reported, and ready and the disposal both wait on the open.
+        // Wrong ending: an open outside the load task and its silence watch, reported never, with
+        // ready and the disposal both waiting on it.
         expect(reports).toContain("StorageSilent");
 
         const disposing = Effect.runFork(runtime.dispose());

@@ -1,6 +1,11 @@
 import { Layer, Schema } from "effect";
 import { describe, expectTypeOf, it } from "vite-plus/test";
-import { layerIndexedDb, type Store, type StoreScope } from "../../src/host/persistence.ts";
+import {
+  layerIndexedDb,
+  layerMemory,
+  type Store,
+  type StoreScope,
+} from "../../src/host/persistence.ts";
 import {
   type ContractRunner,
   Fake,
@@ -71,10 +76,6 @@ describe("WriteAhead R10, T5: a Story hides and shows its tab's page", () => {
     expectTypeOf<PageTransition>().toEqualTypeOf<{ readonly persisted: boolean }>();
   });
 });
-
-// The real `layerMemory`, reached through the one public word that is it today; once
-// flow-state/persistence exports it, these pins import it from there.
-const layerMemory = Fake.storage.layer;
 
 describe("Host R19; Persistence O1: the stores Flow ships are exact Store Layers", () => {
   it("layerIndexedDb({ database? }) is a Store Layer that needs only the scope the Runtime provides", () => {

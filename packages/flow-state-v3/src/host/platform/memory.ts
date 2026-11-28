@@ -93,9 +93,30 @@ export const makeScope = (from: ScopeSaved = emptyScope) => {
 };
 
 /**
- * A store in memory as a `Store` Layer: each app and scope keeps its own records with its claim,
- * which every later build of the same Layer loads, as a durable store's would; each build's
- * connection closes with the build's scope.
+ * A store in this process's memory, as a `Store` Layer.
+ *
+ * **When to use**
+ *
+ * In the services of a persisted setup where no durable store exists or is wanted: a server
+ * render, a script, a test of your own.
+ *
+ * **Details**
+ *
+ * - Each call is one store: every build of that Layer value loads what earlier builds landed, as a
+ *   durable store's would, and a second call is another, empty store.
+ * - Each app and scope keeps its own records and claim; a load claims the scope, so an earlier
+ *   build's later writes are refused `fenced`, and a build's connection closes with its scope.
+ *
+ * **Gotchas**
+ *
+ * - Nothing outlives the process: a reload boots empty.
+ *
+ * @example
+ * ```ts
+ * import { layerMemory } from "flow-state/persistence"
+ *
+ * const services = layerMemory()
+ * ```
  */
 export const layerMemory = () => {
   const scopes = new Map<string, ReturnType<typeof makeScope>>();

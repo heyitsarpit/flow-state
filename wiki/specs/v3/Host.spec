@@ -377,9 +377,10 @@ model
             `verdictOf`, `ruleCoverage` (exported from `flow-state/testing`, the Story route's package export). Not 
                 saved.
         S16 Proved terminals, per ruled value: a memo. Owner `storyCompiled`. Reader `storyCompiled`. Not saved.
-        S17 Boot queue, per Runtime: `Gathering(entries) | Drained | Dropped`, entries `Attach | Send | Props` in
-            arrival order. Owner the binding port (one per Runtime, beside `owners/react-pool.ts`'s entry). Reader its
-            drain. Not saved.
+        S17 Boot queue, per Runtime: `Gathering(entries) | Drained | Dropped`, entries `Attach | Send` in arrival
+            order (a local handle's props are one patch on its bridge, which its attach carries). Owner `boot-queue.ts`,
+            one per Runtime in its internals, written by the React bridges and a booting tab's Story words. Reader
+            its drain. Not saved.
         S18 Store connection, per store build: `Unopened | Opening | Open(claim: Option<number>) | Unavailable |
             Closed`. Owner `platform/indexeddb.ts` (all five), `platform/memory.ts` (`Open`, `Closed`). Readers the 
                 build's
@@ -1127,8 +1128,10 @@ algorithm
 
     booting tab included (R18).
         attach(h), send(h, event)
-            Gathering: appended, in the order made
-            Drained: runs at once, as any word of an open Runtime
+            Gathering: appended, in the order made; h's attach takes its place at h's first word, its mount or a
+                send made before it (a layout effect's), so h's own sends never precede it
+            Drained: runs at once, as any word of an open Runtime (a send of a mounted h whose effect has not
+                attached yet waits for that attach, in the same commit, as React O2 says)
             Dropped: the life table's answer (RuntimeNotReady once ready failed, RuntimeDisposed once disposal
                 started)
         props(local h, patch) before h's attach ran

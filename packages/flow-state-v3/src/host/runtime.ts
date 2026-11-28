@@ -24,6 +24,7 @@ import { Ending, makeOwner, makeRuntimeReport, type Traced, awaitTask } from "./
 import { sequenceEffects, stoppedRuntimeFailure } from "./owners/failure.ts";
 import { makeRunPromise } from "./run-promise.ts";
 import { makeAdmission } from "./wiring.ts";
+import { makeBootQueue, type BootQueue } from "./boot-queue.ts";
 import { Host, type Platform, storedAtBoot } from "./host.ts";
 import { makeEmits } from "./emits.ts";
 import { makePublication } from "./publication.ts";
@@ -94,6 +95,7 @@ type Internals = {
   // FLOW_STATE_ALLOW_UNKNOWN: host reports wrap any listener or cleanup failure Cause.
   readonly onReport: (listener: (cause: Cause.Cause<unknown>) => void) => () => void;
   readonly onBooted: (listener: () => void) => () => void;
+  readonly bootQueue: BootQueue;
   readonly joinClose: (includeEnded: () => boolean) => Effect.Effect<void, FlowError>;
   // FLOW_STATE_ALLOW_UNKNOWN: host reports wrap any listener or cleanup failure Cause.
   readonly report: (cause: Cause.Cause<unknown>) => void;
@@ -248,6 +250,7 @@ export const buildRuntime = <R = never, A extends App = App>(
   );
 
   const bootListeners = new Set<() => void>();
+  const bootQueue = makeBootQueue();
   const booted = Deferred.makeUnsafe<void, FlowError>();
 
   const persistence = config.persistence !== undefined && config.scope !== undefined;
@@ -398,6 +401,8 @@ export const buildRuntime = <R = never, A extends App = App>(
 
     if (Verdict.$is("Reject")(verdict)) return yield* Effect.fail(rejected(verdict.code));
 
+    bootQueue.drain();
+
     for (const listener of Array.from(bootListeners)) listener();
   });
 
@@ -425,7 +430,9 @@ export const buildRuntime = <R = never, A extends App = App>(
 
           driver.listen();
 
+          // A boot that did not drain the queue failed: its words never run.
           return yield* Effect.uninterruptible(boot()).pipe(
+            Effect.ensuring(Effect.sync(bootQueue.drop)),
             Effect.exit,
             Effect.flatMap((exit) => Deferred.done(booted, exit)),
             Effect.andThen(Deferred.await(booted)),
@@ -486,6 +493,7 @@ export const buildRuntime = <R = never, A extends App = App>(
 
           if (forgetting) close.wantForget();
           emits.clear();
+          bootQueue.drop();
 
           return yield* sequenceEffects(
             tryInput("dispose", Input.DisposeRuntime()),
@@ -510,6 +518,7 @@ export const buildRuntime = <R = never, A extends App = App>(
 
       return () => void bootListeners.delete(listener);
     },
+    bootQueue,
     joinClose: close.joinUnattended,
     report: report.deliver,
     dispose: () => runtime.dispose(),
@@ -517,7 +526,7 @@ export const buildRuntime = <R = never, A extends App = App>(
     admission,
   });
 
-  return { runtime, driver, admission };
+  return { runtime, driver, admission, bootQueue };
 };
 
 /**

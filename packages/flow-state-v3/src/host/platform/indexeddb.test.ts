@@ -1,6 +1,6 @@
 import { Effect, Exit, Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { clearAll, type Connection, writeBatch } from "./indexeddb.ts";
+import { answerInOrder, clearAll, type Connection, writeBatch } from "./indexeddb.ts";
 
 // A connection whose every transaction answers when committed: each request in turn by `outcomes`
 // (success when unnamed), then the transaction completes, as Safari completes a transaction whose
@@ -43,6 +43,7 @@ const stubConnection = (outcomes: ReadonlyArray<"success" | "error">) => {
           for (const [n, own] of requests.entries()) own.get(outcomes[n] ?? "success")?.();
           heard.get("complete")?.();
         },
+        abort: () => heard.get("abort")?.(),
       };
     },
   };
@@ -62,13 +63,18 @@ describe("the IndexedDB adapter's answers (WriteAhead R12; Safari D1)", () => {
     const { connection } = stubConnection([]);
 
     expect(
-      Exit.isSuccess(await Effect.runPromiseExit(writeBatch(connection, place, 1, writes))),
+      Exit.isSuccess(
+        await Effect.runPromiseExit(writeBatch(answerInOrder(), connection, place, 1, writes)),
+      ),
     ).toBe(true);
   });
 
   it("WriteAhead R12: a batch with a failed request is refused even when its transaction completes", async () => {
     const { connection } = stubConnection(["success", "error"]);
-    const exit = await Effect.runPromiseExit(writeBatch(connection, place, 1, writes));
+
+    const exit = await Effect.runPromiseExit(
+      writeBatch(answerInOrder(), connection, place, 1, writes),
+    );
 
     expect(Exit.isFailure(exit)).toBe(true);
   });
@@ -83,12 +89,12 @@ describe("a batch and a clear commit at once (Safari D3)", () => {
     const { connection, counts } = stubConnection([]);
 
     // oxlint-disable-next-line lint-bomb/no-effect-runner-in-domain -- the stub answers inside commit(), so an uncommitted transaction fails at once
-    Effect.runSync(writeBatch(connection, place, 1, writes));
+    Effect.runSync(writeBatch(answerInOrder(), connection, place, 1, writes));
 
     // Node has no IDBKeyRange: the clear's range is a stand-in there, removed once it ran.
     // oxlint-disable-next-line lint-bomb/no-effect-runner-in-domain -- the stub answers inside commit(), so an uncommitted transaction fails at once
     Effect.runSync(
-      clearAll(connection, place, 1).pipe(
+      clearAll(answerInOrder(), connection, place, 1).pipe(
         Effect.ensuring(Effect.sync(() => Reflect.deleteProperty(globalThis, "IDBKeyRange"))),
       ),
     );

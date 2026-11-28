@@ -1,11 +1,9 @@
 import { Context, Effect, Layer, Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { Store, StoreScope } from "../../src/host/persistence.ts";
-import { Fake } from "../../src/host/testing/index.ts";
+import { layerMemory, Store, StoreScope } from "../../src/host/persistence.ts";
 
 // `layerMemory()` is one store per call (Host R19): every build of that Layer value loads what the
-// earlier builds landed, and a second call is another, empty store. Reached through
-// `Fake.storage.layer`, which is it, until flow-state/persistence exports it.
+// earlier builds landed, and a second call is another, empty store.
 
 const scope = Layer.succeed(StoreScope, { app: "memory", scope: "s" });
 
@@ -22,8 +20,8 @@ const withBuild = <A, E>(
 
 describe("the memory store keeps one store per call (Host R19; Persistence O1)", () => {
   it("Host R19: a later build of the same layerMemory() loads what an earlier one landed; a second layerMemory() boots empty", async () => {
-    const first = Fake.storage.layer();
-    const second = Fake.storage.layer();
+    const first = layerMemory();
+    const second = layerMemory();
 
     const loaded = await Effect.runPromise(
       Effect.gen(function* () {

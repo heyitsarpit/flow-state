@@ -1014,3 +1014,8 @@ note 2026-11-28T11:16:25Z
 note 2026-11-28T11:36:09Z
     @spec.Host T10: the wrong ending is the header's rename delivered after the settings bar's, and a Story tab reloaded
     while its words wait runs none of them twice (@task.V3.T28).
+
+note 2026-11-28T12:04:16Z
+    @spec.Host S17, Boot queue: owner `boot-queue.ts` in the Runtime's internals (Story words write it too); a
+    handle's attach takes its place at its first word, so a layout effect's send never precedes it (React O2);
+    once drained, a mounted handle's send waits for its own attach in that commit (@task.V3.T28).

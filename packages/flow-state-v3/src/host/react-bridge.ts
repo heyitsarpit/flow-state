@@ -5,6 +5,7 @@ import type { AnyDefinition } from "../definition.ts";
 import type { EventOf } from "../derive.ts";
 import type { EmitHandlersOf } from "../emit-types.ts";
 import { flowError, raise } from "../error.ts";
+import { BootWord, type WordOwner } from "./boot-queue.ts";
 import { isEntryOpen, type ProviderEntry } from "./owners/react-pool.ts";
 
 export const bridgeOwners = new WeakMap<WeakKey, ProviderEntry>();
@@ -85,32 +86,72 @@ export const flushEmits = <D extends AnyDefinition>(
 };
 
 /**
- * Builds the `useEffect` mount/cleanup handler shared by React actor bridges, attaching once the
- * provider entry is open (or when its boot resolves) and releasing on unmount.
+ * A React actor bridge's attach. Before ready it takes its place in the Runtime's boot queue at
+ * the handle's first word, its mount or a send made before it, so its own sends never precede it;
+ * an attach the drain refuses goes to the component. Once drained, a mount attaches at once while
+ * the Runtime is open. Unmounting releases an attached handle, or withdraws a queued attach
+ * (`which` says whether the handle's queued sends go too).
  */
-export const mountBridgeAttach =
-  (entry: ProviderEntry, runAttach: () => void, onDetach: () => void) => () => {
-    const mount = { mounted: true, attached: false };
-    let stopWait: Option.Option<() => void> = Option.none();
+export const bridgeAttach = (
+  entry: ProviderEntry,
+  owner: WordOwner,
+  which: "attach" | "all",
+  runAttach: () => void,
+  onDetach: () => void,
+) => {
+  const { bootQueue } = entry.internals;
 
-    const tryAttach = () => {
-      if (!mount.mounted || mount.attached || !isEntryOpen(entry)) return;
-
-      mount.attached = true;
-      Option.match(stopWait, { onNone: () => undefined, onSome: (stop) => stop() });
-      stopWait = Option.none();
-      runAttach();
-    };
-
-    tryAttach();
-
-    if (!mount.attached) stopWait = Option.some(entry.subscribeReady(tryAttach));
-
-    return () => {
-      mount.mounted = false;
-      Option.match(stopWait, { onNone: () => undefined, onSome: (stop) => stop() });
-      stopWait = Option.none();
-
-      if (mount.attached) onDetach();
-    };
+  const life = {
+    queued: false,
+    attached: false,
+    // FLOW_STATE_ALLOW_UNKNOWN: whatever the attach threw at the drain, raised to the component.
+    raise: Option.none<(thrown: unknown) => void>(),
+    // FLOW_STATE_ALLOW_UNKNOWN: a refusal heard before the component's mount took its raise.
+    refusal: Option.none<unknown>(),
   };
+
+  const attachNow = () => {
+    if (life.attached) return;
+
+    runAttach();
+    life.attached = true;
+  };
+
+  // FLOW_STATE_ALLOW_UNKNOWN: whatever the attach threw at the drain.
+  const refused = (thrown: unknown) => {
+    life.refusal = Option.some(thrown);
+    Option.map(life.raise, (raise) => raise(thrown));
+  };
+
+  const reserve = () => {
+    if (life.queued || !bootQueue.gathering()) return;
+
+    life.queued = true;
+    bootQueue.offer(BootWord.Attach({ owner, run: attachNow, refused }), {
+      Drained: () => undefined,
+      Dropped: () => undefined,
+    });
+  };
+
+  return {
+    reserve,
+    // FLOW_STATE_ALLOW_UNKNOWN: whatever the attach threw at the drain, raised to the component.
+    mount: (raise: (thrown: unknown) => void) => {
+      life.raise = Option.some(raise);
+      Option.map(life.refusal, raise);
+
+      if (bootQueue.gathering()) reserve();
+      else if (isEntryOpen(entry)) attachNow();
+
+      return () => {
+        life.raise = Option.none();
+
+        if (life.attached) {
+          life.attached = false;
+          onDetach();
+        } else if (life.queued) bootQueue.withdraw(owner, which);
+        life.queued = false;
+      };
+    },
+  };
+};

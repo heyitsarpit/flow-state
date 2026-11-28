@@ -96,7 +96,7 @@ it. Steps 9 (browser), 10 (CLI) and 17 (Story words) add no feature, so no cell 
 | endings, `Flow.uncertain`, `unknown`                                         | U   | U   | U   | U   | U   | U   | .   | U   | .   | U   | 4   | .   | U   | 2   | 4   | 4   |
 | Attempts: `O.x.retry`, `retryable`, `StillUnknown`                           | U   | .   | U   | .   | U   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | 4   |
 | `NotSent { Restored }`, `unknown { Restored }`                               | U   | .   | .   | .   | U   | .   | .   | .   | .   | .   | .   | .   | .   | .   | 4   | .   |
-| `StorageRefused`, `NoPersistence`                                            | 13  | .   | .   | .   | U   | .   | 1   | .   | .   | .   | .   | .   | .   | .   | .   | 13  |
+| `StorageRefused`, `NoPersistence`                                            | U   | .   | .   | .   | U   | .   | 1   | .   | .   | .   | .   | .   | .   | .   | .   | U   |
 | `NotSent { OldVersion }` (cut: @plan.Pending D42)                            | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   |
 | `NotSent { Disposed }`, `unknown { Disposed }`                               | .   | 1   | .   | .   | U   | .   | .   | .   | .   | .   | .   | .   | .   | .   | 4   | .   |
 | `notSent:`, `otherwise`, `Flow.ignore`, mapper `Defect`                      | 1   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | 4   | .   | 2   | .   | .   |
@@ -118,7 +118,7 @@ it. Steps 9 (browser), 10 (CLI) and 17 (Story words) add no feature, so no cell 
 | `persist`, restore, reload                                                   | U   | U   | U   | .   | U   | 1   | U   | U   | .   | .   | U   | .   | U   | 2   | 4   | 4   |
 | release versions, saved-shape reset, migration                               | .   | .   | .   | 7   | 7   | 7   | .   | .   | .   | .   | 7   | .   | .   | 7   | .   | 7   |
 | multi-tab ownership (Web Lock, second tab)                                   | 14  | .   | .   | .   | .   | .   | 14  | .   | .   | .   | .   | .   | .   | .   | .   | 14  |
-| storage failures: corrupt, quota, slow read, non-durable                     | 13  | .   | .   | .   | .   | .   | 1   | .   | .   | .   | .   | .   | .   | .   | .   | 13  |
+| storage failures: corrupt, quota, slow read, non-durable                     | U   | .   | .   | .   | .   | .   | 1   | .   | .   | .   | .   | .   | .   | .   | .   | U   |
 | Runtime per scope, `dispose`                                                 | U   | .   | .   | U   | U   | .   | 1   | .   | .   | .   | .   | .   | .   | .   | 4   | 4   |
 | lazy entries `{ id, load }`, adoption, dormant records                       | .   | .   | .   | .   | .   | .   | 15  | .   | .   | .   | 15  | .   | .   | 15  | .   | .   |
 | `EntryMismatch`, a failed load, a send to an unadopted entry                 | .   | .   | .   | .   | .   | .   | 15  | .   | .   | .   | 15  | .   | .   | 15  | .   | .   |
@@ -209,7 +209,7 @@ Stripe's 3-D Secure flow (<https://docs.stripe.com/payments/3d-secure>, not chec
     after `placeOrder`); `optimistic` values on a read (T `addLine` and `setQuantity` on R `cart`); `idempotency` (T
     `addLine` keyed by line id).
   - **step 13:** `StorageRefused`, `NoPersistence` (quota refuses a checkout write); storage failures: corrupt, quota,
-    slow read, non-durable (quota at checkout).
+    slow read, non-durable (quota at checkout; a slow read). built: `shop/quota-at-checkout`, `shop/booting-tab-adds`.
   - **step 14:** multi-tab ownership (Web Lock, second tab) (a second tab pays the same cart).
   - **step 16:** `inspect`, `trace.export`/`trace.import`, sinks, redaction (card details redacted in the checkout
     trace).
@@ -314,10 +314,10 @@ Stripe's 3-D Secure flow (<https://docs.stripe.com/payments/3d-secure>, not chec
       existed). Two tabs (step 14): left:
       @task.V3.T27, needs multi-tab ownership. A server-rendered page with an add in flight (step 18): left:
       @task.V3.T30, needs server rendering.
-    - [ ] A slow read (step 13): a second tab's load waits behind the first tab's held write; the adds made there
-      before it boots reach its cart after the restored line, in order (Host R18). red: `shop/booting-tab-adds`
-      (`fixtures/shop/pending/boot-queue.ts`). The same tab reloaded while they wait boots with the saved line
-      alone, neither add made twice (I31). red: `shop/booting-tab-reloaded`.
+    - [x] A slow read (step 13): a second tab's load waits behind the first tab's held write; an add and the saved
+      line's new quantity made there before it boots reach its cart after the restored line, in order (Host R18).
+      built: `shop/booting-tab-adds` (`fixtures/shop/stories/boot-queue.ts`). The same tab reloaded while they wait
+      boots with the saved line alone, no add made twice (I31). built: `shop/booting-tab-reloaded`.
     - [x] `CheckoutFlow` sends `CardChosen` and `PayRequested` to `Checkout/Pay`. No source. built:
       `shop/checkout-sends` (Actors R16).
     - [x] The send table's persisted rows through `Subscription`'s renewal: kept by work in flight, ended and restored
@@ -1874,7 +1874,7 @@ migrations, kamp.us's draft storage, ui-sdk's tree tests.
     `ReleaseOverdue` (S `ops`); `Feed.live` proof, `missed` (`Unproven`, `Lost`, `Reset`) (S `ops`). built:
     `draft/ops-collaborate-and-save`, `draft/ops-fills-other-key`, `draft/ops-wipe-vs-clear`.
   - **step 13:** `StorageRefused`, `NoPersistence` (quota refuses a save); storage failures: corrupt, quota, slow read,
-    non-durable (quota and a slow read).
+    non-durable (quota and a slow read; the slow read is the shop's booting tab). built: `draft/save-quota`.
   - **step 14:** multi-tab ownership (Web Lock, second tab) (a second tab).
 - **Scenarios:**
   - [x] **Sections (@task.V3.T109, built):** `Section` copies
@@ -1931,9 +1931,8 @@ migrations, kamp.us's draft storage, ui-sdk's tree tests.
     - [ ] A locked upload. Copies [test-common.js:730][tus-common] "should emit an error if an upload is locked".
     - [ ] E7: a garbage stored draft is never offered. Copies [draftStorage.unit.test.ts:81][kp-draft] "rejects a
       garbage / shape-mismatched stored value rather than offering it".
-    - [ ] Quota and a throwing store never throw into the editor (step 13); quota built: `draft/save-quota` (green
-      at requirements); a store write that dies is refused `failed`, the text kept, the Runtime open: built in
-      `tests/draft/storage.test.ts` (green at requirements). Copies [snapshot.test.ts:137][kp-snap]
+    - [x] Quota and a throwing store never throw into the editor (step 13); quota built: `draft/save-quota`; a store
+      write that dies is refused `failed`, the text kept, the Runtime open: built in `tests/draft/storage.test.ts`. Copies [snapshot.test.ts:137][kp-snap]
       "returns false (no throw) on a quota-exceeded setItem" and [draftStorage.unit.test.ts:94][kp-draft] "swallows a
       throwing storage rather than losing the in-memory draft". That the draft stays in memory: no source.
     - [ ] E1: an empty draft; E3: a long draft round-trips, timed.

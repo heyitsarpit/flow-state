@@ -2,17 +2,17 @@ import { Cause, Deferred, Effect, Exit, Fiber, Layer, Option } from "effect";
 import * as React from "react";
 import { act } from "react";
 import { describe, expect, it } from "vite-plus/test";
-import { guestSession, workspace } from "../../../fixtures/session/app.ts";
-import { Team, TeamMachine } from "../../../fixtures/session/machines/team.ts";
-import { IdentityFake } from "../../../fixtures/session/server/layer.ts";
-import { SettingsPage, SettingsShell } from "../../../fixtures/session/settings-view.tsx";
-import { TeamBadge, WorkspaceHeader } from "../../../fixtures/session/workspace-view.tsx";
-import { attachInspector, type Evidence } from "../../../src/host/inspect.ts";
-import { Store, StorageFailure, type StoreScope } from "../../../src/host/persistence.ts";
-import { Fake } from "../../../src/host/testing/index.ts";
-import { actorRef, type FlowError, runtimeSetup } from "../../../src/index.ts";
-import { FlowProvider, useActorByRef } from "../../../src/react/index.ts";
-import { Boundary, pauseMs, renderInDom, waitUntil } from "../../react/dom.ts";
+import { guestSession, workspace } from "../../fixtures/session/app.ts";
+import { Team, TeamMachine } from "../../fixtures/session/machines/team.ts";
+import { IdentityFake } from "../../fixtures/session/server/layer.ts";
+import { SettingsPage, SettingsShell } from "../../fixtures/session/settings-view.tsx";
+import { TeamBadge, WorkspaceHeader } from "../../fixtures/session/workspace-view.tsx";
+import { attachInspector, type Evidence } from "../../src/host/inspect.ts";
+import { Store, StorageFailure, type StoreScope } from "../../src/host/persistence.ts";
+import { Fake } from "../../src/host/testing/index.ts";
+import { actorRef, type FlowError, runtimeSetup } from "../../src/index.ts";
+import { FlowProvider, useActorByRef } from "../../src/react/index.ts";
+import { Boundary, pauseMs, renderInDom, waitUntil } from "../react/dom.ts";
 
 // The boot queue (Host R18, I30, I31, T10): every pre-attach word of a Runtime waits in one queue,
 // in the order made across handles, and drains once at ready, after the Boot step. Expected
@@ -190,7 +190,7 @@ describe("an attach the drain refuses stops only its own handle (Host R18)", () 
       expect(view.container.querySelector("[data-boundary]")?.textContent).toContain(
         "ConflictingActorRef",
       );
-      // Today the refusal throws out of the ready listeners, and the badge never attaches.
+      // Wrong ending: the refusal stops the drain, and the badge never attaches.
       expect(view.container.querySelector("[data-badge]")?.getAttribute("data-pings")).toBe("1");
     } finally {
       await view.unmount();
@@ -217,7 +217,7 @@ describe("a queued word outlives its handle's unmount, never its page (Host R18,
         await pauseMs(30);
       });
 
-      // Today the closed bar's buffered send is dropped silently and the team keeps no name.
+      // Wrong ending: the closed bar's send dropped silently, and the team keeps no name.
       expect(teamName(view.container)).toBe("Platform");
     } finally {
       await view.unmount();
