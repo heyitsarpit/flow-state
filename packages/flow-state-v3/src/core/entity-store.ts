@@ -1436,25 +1436,7 @@ export const makeEntityStore = (
       if (!settling) freed.push(...leave(head.id));
     });
 
-    // A head the lane promoted in this move was made before the ending's records were installed:
-    // it is rebased over them now, before anything sends it (EntityStepOrder 3).
-    const promoted = Option.filter(
-      Option.flatMap(after, (l) => (Option.exists(before, (b) => b.id !== l.head.id) ? Option.some(l) : Option.none())),
-      (l) => Phase.$is("Unsent")(l.head.phase) && l.head.claims.length > 0,
-    );
-
-    const current = Option.match(promoted, {
-      onNone: () => now,
-      onSome: (l) => {
-        const head = rebased(l.head);
-
-        persistence.setLane(lane, { ...l, head });
-
-        return Option.some(head);
-      },
-    });
-
-    Option.map(current, (head) => {
+    Option.map(now, (head) => {
       // A held head joined when it was made; one whose queue its forced repair released joins
       // again only when it is retried.
       if (!Phase.$is("Held")(head.phase)) join(lane, head);

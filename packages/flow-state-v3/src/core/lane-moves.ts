@@ -481,8 +481,23 @@ export const makeMoves = (
       persistence.setLane(id, retargetedLane(lane, lane.actor));
   };
 
+  /**
+   * A head the lane promoted in the move that ended its predecessor was made before that ending's
+   * records were installed: once the store has moved, it is rebased over them, before anything
+   * sends it.
+   */
+  const rebasePromoted = (at: At) =>
+    Option.map(
+      Option.filter(
+        Option.fromUndefinedOr(tx.world().lanes.get(at.id)),
+        (lane) => Phase.$is("Unsent")(lane.head.phase) && lane.head.claims.length > 0,
+      ),
+      (lane) => setLane(at.id, { ...lane, head: store.rebased(lane.head) }),
+    );
+
   // ── members.
   return {
+    rebasePromoted,
     operationOf,
     atOf,
     report,

@@ -287,12 +287,13 @@ const rows: ReadonlyArray<{
     },
   },
   // a waiting domain write first in every record queue it joined (EntityStore RecordQueueTable):
-  // only a WaitRecord head is acknowledged; every other state stays.
+  // a WaitRecord head is acknowledged and a retry waiting behind another holder is captured;
+  // every other state stays.
   {
     cue: "record-free",
     sent: false,
     of: Cue.RecordFree(),
-    expected: { ...allOf("Stay"), WaitRecord: "Flush acknowledge" },
+    expected: { ...allOf("Stay"), WaitRecord: "Flush acknowledge", Resending: "Flush capture" },
   },
 ].map((row) =>
   // A WaitRecord head is a never-sent head as Unsent is, except that its turn's end sends nothing.

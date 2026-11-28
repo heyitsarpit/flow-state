@@ -148,6 +148,8 @@ export const makeLanes = (
     if (head === undefined) return move;
     const before = head.id;
 
+    if (tx.world().lanes.get(at.id)?.head.id !== before) moves.rebasePromoted(at);
+
     if (Move.$is("Answer")(move)) {
       entries.attemptEnded(before, move.channel, move.reason);
 
