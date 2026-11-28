@@ -1,38 +1,5 @@
 log V3
 
-note 2026-11-24T17:35:35Z
-    [decided: user 2026-11-24] Slice T72 closed (page read). T117 reordered: test speed first, then G1, A, C, B; D and E
-    to P9; done at the bases plus ~30% headroom.
-
-note 2026-11-24T20:34:23Z
-    [decided: user 2026-11-25] T117 Q5 revised: C1's kept record parts are keyed by fragment instance, no persist marks.
-
-note 2026-11-24T20:36:25Z
-    [decided: user 2026-11-25] T117 wraps up at its achieved numbers; remaining designs go to @task.V3.T36. Next slice
-    after its close review: Errors and the CLI (@task.V3.T134).
-
-note 2026-11-24T20:39:13Z
-    [decided: user 2026-11-25] "keep pushing until we go to 100%": the 5% start reserve is dropped; new slices start
-    until the weekly limit is used up; at 100% the lead finishes its step, commits and leaves a resume note (Limits
-    edited).
-
-note 2026-11-24T21:24:16Z
-    [decided: user 2026-11-25] Revert T117's C1, C2 and their record-text drift check (suite 121 to 148 s for small
-    gains); kept on local branch t117-record-text-caches; a revert run is under way, then a fresh close review.
-
-note 2026-11-24T21:25:56Z
-    [decided: user 2026-11-25] "we can move to next task directly now": T117 closes on the revert's gates with no second
-    close review; slice Errors and the CLI (@task.V3.T134: T100, T22, T23) starts now, its requirements lead told the
-    revert is running.
-
-note 2026-11-24T22:15:37Z
-    [decided: user 2026-11-25] Errors and CLI questions 1-6 accepted as recommended; @plan.Pending D45; evidence to
-    @task.V3.T114, layouts to @task.V3.T31.
-
-note 2026-11-24T22:19:40Z
-    T22 split: graph and explain to @task.V3.T154 (own slice after T134); Errors and CLI requirements fix round to the
-    lead. One code question for the user.
-
 note 2026-11-25T01:08:40Z
     [decided: user 2026-11-25] "compressed outputs is a goal": agents read command output compressed (minimal reporter,
     failures and summary only), sidecars report in 20 lines at most; instructions edited.
@@ -657,3 +624,12 @@ note 2026-11-27T23:58:37Z
 note 2026-11-28T00:03:12Z
     @task.V3.T25 builder rotated at context limit (c62a18466; 7 red handler-move Stories at ee920a2e3, inventory
     posted). Fresh Opus building lead started on the delivery redesign from the resume comment.
+
+note 2026-11-28T00:57:21Z
+    Evicted 8 notes older than 2026-11-25 (naive eviction, the user, 2026-11-26); commit
+    c7c4cfada holds them.
+
+note 2026-11-28T00:57:46Z
+    @task.V3.T25 done: close re-review PASS at 3d448c39e (c62498a41), nits routed c7c4cfada; page T25-streams, loop
+    findings 25-27 proposed; eviction run. Next: @task.V3.T24 requirements, @spec.EntityStore review first (user,
+    2026-11-28).

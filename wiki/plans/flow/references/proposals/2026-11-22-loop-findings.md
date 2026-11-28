@@ -46,6 +46,13 @@ proposed:
     so a new sweep's first findings need a wrong-side replay before any fix.
 24. **Builders stop for every ruling** (slice T136): five builders and several mid-build stops each waited on a call
     the orchestrator could make at once; a brief that lists the expected rulings up front would keep builds going.
+25. **No hand-over is accepted without a full-suite run at its stamped HEAD** (slice T25): a hand-over that ran only
+    the slice's tests hid 30 failures and a broken `docs:build`; the orchestrator checks the stamp before routing.
+26. **Requirements Stories cover the risky timings of a stateful feature** (slice T25): seven ending bugs passed the
+    build's own tests because no Story sent while hidden, counted catch-up starts, moved a session from its own
+    handler, or proved mid-repair; the requirements review asks for each input at each phase of the feature's table.
+27. **The requirements lead reviews the feature Spec's table first** (slice T25; the user decided it for T24): silent
+    rows and unowned write order in @spec.Streams became five close-review rounds.
 
 ## Already merged
 
