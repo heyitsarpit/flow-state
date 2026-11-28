@@ -1,3 +1,4 @@
+import { entityReaderOf } from "../core/entity-snapshot.ts";
 import { Cause, Data, Option, Result } from "effect";
 import type { EvidenceOf } from "../core/evidence.ts";
 import { actorLifecycleOf, type Life } from "../core/life.ts";
@@ -50,13 +51,18 @@ type Listeners = { readonly actor: ActorId; readonly told: Set<() => void> };
 type Presence = { wasLive: boolean; readonly told: Set<() => void> };
 
 // RETURN_TYPE: the snapshot an actor is shown with, its fields as the previous one's where equal.
+const sameStore = (a: Snapshot, b: Snapshot) =>
+  Option.getOrUndefined(Option.map(entityReaderOf(a), (r) => r.rev)) ===
+  Option.getOrUndefined(Option.map(entityReaderOf(b), (r) => r.rev));
+
 const reuse = (was: Option.Option<Shown>, next: Snapshot): Snapshot =>
   Option.match(was, {
     onNone: () => next,
     onSome: (shown) =>
       Option.match(shown.inside, {
         onNone: () => next,
-        onSome: (old) => (sameValue(old, next) ? old : next),
+        // A snapshot shows the store too: one read at another store revision is not reused.
+        onSome: (old) => (sameValue(old, next) && sameStore(old, next) ? old : next),
       }),
   });
 

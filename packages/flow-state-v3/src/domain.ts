@@ -620,6 +620,13 @@ export const domain = door<
         ]),
       );
 
+  for (const [name, draft] of drafts)
+    if (
+      draft.verb === "listen" &&
+      !(Predicate.hasProperty(draft.contract, "delivers") && draft.contract.delivers === "every")
+    )
+      raise(flowError([invalid(["domain", id, name], "ListenRequiresEvery", { name })]));
+
   const cores = new Map(drafts.map(([name, draft]) => [name, coreEntryOf(id, name, draft)]));
 
   const outcomes = entry(`${id}.outcomes`, (endings: Readonly<Record<string, Held>>) => {
@@ -686,3 +693,8 @@ export const domainEntriesOf = (value: Held): Option.Option<Readonly<Record<stri
 };
 
 export { draftFace as domainEntryFace };
+
+/**
+ * The core's reading of a condition the combinators built.
+ */
+export { conditionOf as conditionOfExpr };

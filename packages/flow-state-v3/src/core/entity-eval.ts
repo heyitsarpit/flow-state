@@ -60,6 +60,10 @@ const compare = (op: "eq" | "gt" | "gte" | "lt" | "lte", a: Read, b: Read): Eval
   const x = comparable(a);
   const y = comparable(b);
 
+  // Two Dates at the same millisecond may differ below it: the store cannot tell.
+  if (Predicate.isDate(a) && Predicate.isDate(b) && Option.isSome(x) && Option.isSome(y) && x.value === y.value)
+    return "Maybe";
+
   if (Option.isNone(x) || Option.isNone(y)) {
     if (Predicate.isString(a) && Predicate.isString(b)) return "Maybe";
 

@@ -1,4 +1,6 @@
 import { Brand, Option, Schema } from "effect";
+import { withEntityReader } from "../core/entity-snapshot.ts";
+import { answerView, recordView } from "../core/entity-view.ts";
 import { asItIs } from "../core/frozen.ts";
 import { begunInstances } from "../core/instance-steps.ts";
 import { laneViewFrom } from "../core/lanes.ts";
@@ -292,7 +294,46 @@ export const initialSnapshot = (
 };
 
 // RETURN_TYPE: an Option of the snapshot: none when the identity has no incarnation and no record.
+// Each world's snapshots, by identity key: a world never changes, so its snapshot of an identity
+// is made once and read as the same object.
+const snapshotsOf = new WeakMap<World, Map<string, Option.Option<Snapshot>>>();
+
+/**
+ * The entity reader a snapshot of a world carries: records and answers read at that world, with
+ * the store revision it read them at.
+ */
+export const entityReaderAt = (world: World, machines: Machines) => ({
+  rev: world.entityStore.rev,
+  record: (entity: string, key: Values, pick: Option.Option<ReadonlyArray<string>>) =>
+    recordView(world, machines, entity, key, pick),
+  answer: (domain: string, entry: string, input: Values) =>
+    answerView(world, machines, domain, entry, input),
+});
+
+// A snapshot with its entity reader, off its face.
+const withReader = (snapshot: Option.Option<Snapshot>, world: World, machines: Machines) =>
+  Option.map(snapshot, (s) => withEntityReader(s, entityReaderAt(world, machines)));
+
 export const snapshotIn = (
+  world: World,
+  machines: Machines,
+  actor: ActorId,
+): Option.Option<Snapshot> => {
+  const key = actorKey(actor);
+  const known = snapshotsOf.get(world)?.get(key);
+
+  if (known !== undefined) return known;
+
+  const made = withReader(snapshotAt(world, machines, actor), world, machines);
+  const byKey = snapshotsOf.get(world) ?? new Map<string, Option.Option<Snapshot>>();
+
+  byKey.set(key, made);
+  snapshotsOf.set(world, byKey);
+
+  return made;
+};
+
+const snapshotAt = (
   world: World,
   machines: Machines,
   actor: ActorId,

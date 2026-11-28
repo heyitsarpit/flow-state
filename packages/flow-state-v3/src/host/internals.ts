@@ -80,3 +80,7 @@ export const openStoreListen = (
       onGap: options.onGap,
     },
   });
+
+export { compareEntityVersion } from "../core/entity-version.ts";
+
+export { evalWhereOf as evalWhere } from "./entity-internals.ts";

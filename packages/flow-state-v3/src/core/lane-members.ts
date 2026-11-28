@@ -1,3 +1,5 @@
+import { DomainEntry } from "./entity-meta.ts";
+import { nextPageOf } from "./entity-view.ts";
 import { Option } from "effect";
 import { Operation, type ReadWrite, type Values } from "./compiled.ts";
 import type { EntrySteps } from "./entries.ts";
@@ -56,7 +58,21 @@ export const makeLaneMembers = (
         ops.cancel(incarnation, operation, tx.env.admit(key), own, subjectOf(owner)),
       ],
       Lookup: ({ input }) => {
-        entries.lookup(incarnation, operation, input, owner);
+        // A paged domain read looked up without its cursor asks its chain's next page: `more`.
+        const paged = Option.flatMap(operation.domain, (entry) =>
+          DomainEntry.$is("Read")(entry) && Option.isSome(entry.read.pagedBy) &&
+          !Object.hasOwn(input, entry.read.pagedBy.value.field)
+            ? Option.some(entry.read)
+            : Option.none(),
+        );
+
+        Option.match(paged, {
+          onNone: () => entries.lookup(incarnation, operation, input, owner),
+          onSome: (read) =>
+            Option.map(nextPageOf(tx.world(), tx.machines, read, input), (next) =>
+              entries.lookup(incarnation, operation, next, owner),
+            ),
+        });
 
         return [];
       },

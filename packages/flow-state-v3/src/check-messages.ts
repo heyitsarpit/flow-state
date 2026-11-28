@@ -475,47 +475,47 @@ const CHECK_MESSAGES = {
       "Attach the ruled build where the value is constructed so every app runs with the same rules.",
     ),
   DuplicateEntityId: (_, { name }) =>
-    said(`two entities share the id ${name ?? "the entry"}`, "Give each entity its own id."),
+    said(`two entities share the id ${name ?? "the entry"} (DuplicateEntityId)`, "Give each entity its own id."),
   DuplicateDomainId: (_, { name }) =>
-    said(`two domains share the id ${name ?? "the entry"}`, "Give each domain its own id."),
+    said(`two domains share the id ${name ?? "the entry"} (DuplicateDomainId)`, "Give each domain its own id."),
   DuplicateDomainOperation: (_, { name }) =>
-    said(`${name ?? "the entry"} is bound by more than one domain entry`, "Bind each operation in one domain entry."),
+    said(`${name ?? "the entry"} is bound by more than one domain entry (DuplicateDomainOperation)`, "Bind each operation in one domain entry."),
   DuplicateByKeyLoader: (_, { name }) =>
-    said(`${name ?? "the entry"} has more than one .byKey loader`, "Keep one .byKey read per entity."),
+    said(`${name ?? "the entry"} has more than one .byKey loader (DuplicateByKeyLoader)`, "Keep one .byKey read per entity."),
   UndeclaredEntity: (_, { name }) =>
-    said(`${name ?? "the entry"} names an entity no domain entry declares`, "Name the entity in the domain entry that reads or writes it."),
+    said(`${name ?? "the entry"} names an entity no domain entry declares (UndeclaredEntity)`, "Name the entity in the domain entry that reads or writes it."),
   GoneWithoutKey: (_, { name }) =>
-    said(`${name ?? "the entry"} declares .gone without .byKey`, "Give the read a .byKey loader, or drop .gone."),
+    said(`${name ?? "the entry"} declares .gone without .byKey (GoneWithoutKey)`, "Give the read a .byKey loader, or drop .gone."),
   InvalidVersionField: (_, { name }) =>
-    said(`${name ?? "the entry"}'s version is not a number, Date or bigint field outside the key`, "Name a number, Date or bigint field as the version."),
+    said(`${name ?? "the entry"}'s version is not a number, Date or bigint field outside the key (InvalidVersionField)`, "Name a number, Date or bigint field as the version."),
   DeleteVersionMissing: (_, { name }) =>
-    said(`${name ?? "the entry"} deletes a versioned record without its version`, "Confirm the delete with the version the server answered."),
+    said(`${name ?? "the entry"} deletes a versioned record without its version (DeleteVersionMissing)`, "Confirm the delete with the version the server answered."),
   VersionInFilter: (_, { name }) =>
-    said(`${name ?? "the entry"} filters on the version field`, "Filter on other fields; the version only orders confirmations."),
+    said(`${name ?? "the entry"} filters on the version field (VersionInFilter)`, "Filter on other fields; the version only orders confirmations."),
   VersionInOrder: (_, { name }) =>
-    said(`${name ?? "the entry"} orders by the version field`, "Order by other fields, ending on the primary key."),
+    said(`${name ?? "the entry"} orders by the version field (VersionInOrder)`, "Order by other fields, ending on the primary key."),
   VersionInPatch: (_, { name }) =>
-    said(`${name ?? "the entry"} predicts the version field`, "Leave the version to the server."),
+    said(`${name ?? "the entry"} predicts the version field (VersionInPatch)`, "Leave the version to the server."),
   IncompleteOrderTail: (_, { name }) =>
-    said(`${name ?? "the entry"}'s order does not end on the primary key`, "End the order with the primary key's fields."),
+    said(`${name ?? "the entry"}'s order does not end on the primary key (IncompleteOrderTail)`, "End the order with the primary key's fields."),
   UncoveredReadInput: (_, { name, other }) =>
-    said(`${name ?? "the entry"} never reads the input ${other ?? "an input"}`, "Read every input in .where, .pagedBy, .ignoring or serverMatches."),
+    said(`${name ?? "the entry"} never reads the input ${other ?? "an input"} (UncoveredReadInput)`, "Read every input in .where, .pagedBy, .ignoring or serverMatches."),
   UndeclaredPredictTarget: (_, { name }) =>
-    said(`${name ?? "the entry"} predicts a record of an entity no domain entry declares`, "Declare the entity in a domain entry."),
+    said(`${name ?? "the entry"} predicts a record of an entity no domain entry declares (UndeclaredPredictTarget)`, "Declare the entity in a domain entry."),
   InvalidWriteKeySelection: (_, { name }) =>
-    said(`${name ?? "the entry"} selects a record key the entity cannot read`, "Select the entity's primary key fields."),
+    said(`${name ?? "the entry"} selects a record key the entity cannot read (InvalidWriteKeySelection)`, "Select the entity's primary key fields."),
   CallSiteOptimisticOnDomain: (_, { name }) =>
-    said(`${name ?? "the entry"} is a domain write given optimistic at its call`, "Predict in the domain's .predicts, not at the call."),
+    said(`${name ?? "the entry"} is a domain write given optimistic at its call (CallSiteOptimisticOnDomain)`, "Predict in the domain's .predicts, not at the call."),
   DomainWriteCancelConcurrency: (_, { name }) =>
-    said(`${name ?? "the entry"} is a domain write with cancel concurrency`, "Use reject, latest or serialize for a predicting write."),
+    said(`${name ?? "the entry"} is a domain write with cancel concurrency (DomainWriteCancelConcurrency)`, "Use reject, latest or serialize for a predicting write."),
   ListenRequiresEvery: (_, { name }) =>
-    said(`${name ?? "the entry"} listens to a stream that does not deliver every item`, `Listen to a stream declared with delivers: "every".`),
+    said(`${name ?? "the entry"} listens to a stream that does not deliver every item (ListenRequiresEvery)`, `Listen to a stream declared with delivers: "every".`),
   GuardedUnbound: (_, { name }) =>
-    said(`${name ?? "the entry"} is guarded but no domain write binds it`, "Bind the write in a domain, or drop guarded."),
+    said(`${name ?? "the entry"} is guarded but no domain write binds it (GuardedUnbound)`, "Bind the write in a domain, or drop guarded."),
   GuardedWithoutVersion: (_, { name }) =>
-    said(`${name ?? "the entry"} is guarded but its entity has no version`, "Give the entity a version field, or drop guarded."),
+    said(`${name ?? "the entry"} is guarded but its entity has no version (GuardedWithoutVersion)`, "Give the entity a version field, or drop guarded."),
   GuardedWithoutTarget: (_, { name }) =>
-    said(`${name ?? "the entry"} is guarded but predicts no record`, "Predict the record it writes, or drop guarded."),
+    said(`${name ?? "the entry"} is guarded but predicts no record (GuardedWithoutTarget)`, "Predict the record it writes, or drop guarded."),
 } as const satisfies Record<CheckReason, Wording<"InvalidConfiguration">>;
 
 /**

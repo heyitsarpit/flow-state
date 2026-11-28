@@ -1,6 +1,7 @@
-import { Option, Predicate, Result, Schema } from "effect";
+import { Option, Predicate, Result, Schema, Struct } from "effect";
 import type { Compiled, Operation, Values } from "./compiled.ts";
 import type { DomainListen, DomainRead, DomainWrite, EntityMeta } from "./entity-meta.ts";
+import { entryKeyOf } from "./entry-view.ts";
 import { DomainEntry, FieldPatch, Instruction } from "./entity-meta.ts";
 import { type Claim, EntityMark, EntityRecord, entityKeyOf, type EntityKey } from "./entity-record.ts";
 import { makeFreezer } from "./frozen.ts";
@@ -342,3 +343,123 @@ export const recordView = (
  */
 export const isRecordList = (value: unknown): value is ReadonlyArray<Values> =>
   Array.isArray(value) && value.every(Predicate.isObject);
+
+// The data an entry holds for a read at an input, when it has landed: its key text made by the
+// read's own operation, as its entries are kept.
+const landedAt = (
+  world: World,
+  machines: ReadonlyMap<string, Compiled>,
+  read: DomainRead,
+  input: Values,
+) =>
+  Option.flatMap(Option.fromUndefinedOr(registryOf(machines).readOps.get(read.contract)), (at) =>
+    Option.flatMap(
+      Option.fromUndefinedOr(machines.get(at.machine)?.operations.get(at.operation)),
+      (op) =>
+        Option.flatMap(op.walk.keyText(Struct.pick(input, op.keyFields)), (text) =>
+          Option.flatMap(
+            Option.fromUndefinedOr(world.entries.get(entryKeyOf(read.contract, text))),
+            (entry) => Option.map(entry.data, (d) => d.value),
+          ),
+        ),
+    ),
+  );
+
+/**
+ * The pages of a paged read's chain at a world: the first page's input, then each next cursor its
+ * page gives, while each page has landed; an unpaged read's one page.
+ */
+export const pagesOf = (
+  world: World,
+  machines: ReadonlyMap<string, Compiled>,
+  read: DomainRead,
+  input: Values,
+) => {
+  const pages: Array<{ readonly input: Values; readonly output: unknown }> = [];
+
+  return Option.match(read.pagedBy, {
+    onNone: () =>
+      Option.match(landedAt(world, machines, read, input), {
+        onNone: () => pages,
+        onSome: (output) => [{ input, output }],
+      }),
+    onSome: ({ field, next }) => {
+      let at: Values = { ...input, [field]: input[field] ?? null };
+
+      for (let page = landedAt(world, machines, read, at); Option.isSome(page); page = landedAt(world, machines, read, at)) {
+        pages.push({ input: at, output: page.value });
+
+        const cursor = Result.getOrElse(
+          Result.try(() => next.run({ output: page.value, input: at })),
+          () => null,
+        );
+
+        if (cursor === null || cursor === undefined) break;
+
+        at = { ...at, [field]: cursor };
+      }
+
+      return pages;
+    },
+  });
+};
+
+/**
+ * A paged read's next page input, from its chain's last landed page: none when no page has
+ * landed yet, or the last says there is none after it.
+ */
+export const nextPageOf = (
+  world: World,
+  machines: ReadonlyMap<string, Compiled>,
+  read: DomainRead,
+  input: Values,
+) =>
+  Option.flatMap(read.pagedBy, ({ field, next }) => {
+    const pages = pagesOf(world, machines, read, { ...input, [field]: null });
+    const last = pages.at(-1);
+
+    if (last === undefined) return Option.some({ ...input, [field]: null });
+
+    const cursor = Result.getOrElse(
+      Result.try(() => next.run({ output: last.output, input: last.input })),
+      () => null,
+    );
+
+    return cursor === null || cursor === undefined
+      ? Option.none<Values>()
+      : Option.some({ ...input, [field]: cursor });
+  });
+
+/**
+ * A domain read's answer at a world: its records page by page, each as a record view, and whether
+ * it is stale; undefined while no page has landed.
+ */
+export const answerView = (
+  world: World,
+  machines: ReadonlyMap<string, Compiled>,
+  domain: string,
+  entry: string,
+  input: Values,
+) => {
+  const read = registryOf(machines).readsByEntry.get(domain)?.get(entry);
+
+  if (read === undefined) return undefined;
+
+  const pages = pagesOf(world, machines, read, input);
+
+  if (pages.length === 0) return undefined;
+
+  return {
+    pages: pages.map(({ input: at, output }) =>
+      Result.getOrElse(
+        Result.try(() => read.records.run({ output, input: at })),
+        () => [],
+      ).flatMap((r) => {
+        const view = recordView(world, machines, read.entity.id, r, Option.none());
+
+        return view === undefined || Predicate.hasProperty(view, "_tag") ? [] : [view];
+      }),
+    ),
+    stale: false,
+  };
+};
