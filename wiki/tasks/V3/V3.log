@@ -1,21 +1,5 @@
 log V3
 
-note 2026-11-25T10:44:11Z
-    Orchestrator ruling, 2026-11-25: T156's dead incarnation quarantine path and its four faults are deleted,
-    not built (on @task.V3.T156).
-
-note 2026-11-25T11:05:12Z
-    [decided: user 2026-11-25] The agent debugger (`flow debug`) is the next slice after Host A; its design lead starts
-    after the 5-hour reset (proposal agent-debugger).
-
-note 2026-11-25T11:53:47Z
-    [decided: user 2026-11-25] @proposal.agent-debugger-r2 accepted (Q6-Q11 as recommended; small first, expand on
-    proof); the debugger is the slice after Host A, rung 1 first.
-
-note 2026-11-25T11:57:01Z
-    [decided: user 2026-11-25] The debugger ladder (@task.V3.T157 to @task.V3.T163) runs after Host A in proving order,
-    one slice per rung, each after the one before passes.
-
 note 2026-11-25T12:54:53Z
     Tagged-variant lint rules built and validated, left off; on-demand nub run lint:tagged; cleanup filed as
     @task.V3.T164 in P5 (the user, 2026-11-25).
@@ -660,3 +644,11 @@ note 2026-11-28T12:51:12Z
     Plan-delivery audit routed: claims named in 7 open Tasks' acceptance, entity claims into deferred @task.V3.T171, new
     T172 (Operations), T173 (runtime and boot guards), T174 (code triage). Plan edits (D3-D9, Effect 4.1.4) await the
     user.
+
+note 2026-11-28T12:52:22Z
+    Evicted 4 notes older than 2026-11-25 (naive eviction, the user, 2026-11-26); commit
+    ffb6afea4 holds them.
+
+note 2026-11-28T12:52:23Z
+    @task.V3.T28 done: close re-review PASS (ffb6afea4), Chrome and Safari 58/58; page T28-host-adapters, eviction run.
+    Next slice: @task.V3.T48 lazy features (entity-domain lazy adoption moved to T171).
