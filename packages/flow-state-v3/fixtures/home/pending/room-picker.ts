@@ -46,8 +46,10 @@ export const RoomPickerMachine = machine(RoomPicker, ({ S, O }) => ({
   states: {
     SHOWING: {
       activities: [
+        // A room can come from a link, its name percent-encoded; a garbled one throws, as
+        // `decodeURIComponent` does.
         O.live.subscribe(({ memory }) =>
-          memory.room === null ? undefined : { room: memory.room },
+          memory.room === null ? undefined : { room: decodeURIComponent(memory.room) },
         ),
       ],
       on: {

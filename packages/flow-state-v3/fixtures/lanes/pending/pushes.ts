@@ -1,7 +1,7 @@
 import { Layer } from "effect";
 import { actorRef, app, runtimeSetup } from "../../../src/index.ts";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
-import { Story } from "../../../src/host/testing/index.ts";
+import { Fake, Story } from "../../../src/host/testing/index.ts";
 import { runRules } from "../../rules.ts";
 import { GitLive } from "../../services/git/adapters/git.ts";
 import { Git } from "../../services/git/server/git.ts";
@@ -198,3 +198,50 @@ export const headShown = Story.app(lanesPushesSetup, {
   .world(Git.remoteHead.release())
   .advance("1 second")
   .checkpoint("shown");
+
+/**
+ * The records an older build left for the queue: a push of `flow` whose saved input this build
+ * cannot read, so its lane is carried under `flow`'s key.
+ */
+export const carriedRecords: ReadonlyArray<readonly [string, string]> = [
+  [
+    "actor/Lanes/pushes/pushes-1",
+    String.raw`{"body":{"graph":{},"instances":{},"memory":{"pushed":0,"repo":"flow","unsure":null},"schedules":{},"slots":{},"state":"OPEN.IDLE"},"format":9}`,
+  ],
+  [
+    "work/Lanes/pushes/pushes-1",
+    String.raw`{"body":{"lanes":{"":{"Lanes/push":{"{\"repo\":\"flow\"}":{"displaced":[],"head":{"attempt":"att-000000000000000000006f6c643a3031-1","claims":[],"hold":"Out","rest":{"repo":"flow"},"retryCount":0},"queue":[]}}}},"rows":[]},"format":9}`,
+  ],
+];
+
+/**
+ * Over those records, a give-up names no push: it misses, and the carried lane still holds
+ * `flow`, so a new push of `flow` is turned away.
+ */
+export const carriedKept = Story.app(lanesPushesSetup, {
+  id: "lanes/pushes-carried-kept",
+  fixtures: [GitFake],
+  runRules,
+})
+  .world(...carriedRecords.map(([key, text]) => Fake.storage.put(key, text)))
+  .reload({ reattach: false })
+  .ensure(pushesClient)
+  .send(pushesClient, Pushes.E.GiveUp(flow))
+  .send(pushesClient, Pushes.E.Push({ ...flow, head: "h1" }))
+  .advance("1 second")
+  .checkpoint("end");
+
+/**
+ * Over the same records, with no give-up, a new push of `flow` is turned away by the carried lane.
+ */
+export const carriedHolds = Story.app(lanesPushesSetup, {
+  id: "lanes/pushes-carried-holds",
+  fixtures: [GitFake],
+  runRules,
+})
+  .world(...carriedRecords.map(([key, text]) => Fake.storage.put(key, text)))
+  .reload({ reattach: false })
+  .ensure(pushesClient)
+  .send(pushesClient, Pushes.E.Push({ ...flow, head: "h1" }))
+  .advance("1 second")
+  .checkpoint("end");

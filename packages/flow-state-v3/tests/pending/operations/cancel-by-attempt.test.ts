@@ -2,6 +2,8 @@ import { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { Pushes } from "../../../fixtures/lanes/machines/pushes.ts";
 import {
+  carriedHolds,
+  carriedKept,
   dismissStates,
   giveUpHeld,
   giveUpRestored,
@@ -87,6 +89,26 @@ describe("a cancel aimed at one Attempt hits only that Attempt (Operations R16, 
     expect(kept?.issues.length).toBeGreaterThan(0);
     expect(givenUp?.issues).toEqual(kept?.issues);
     expect(givenUp?.memory).toEqual(kept?.memory);
+    expect(missed(run)).toBe(1);
+  });
+
+  it("Operations R16, I26 (must-not): with no cancel, the carried lane turns a new push of its key away", async () => {
+    const run = await played(carriedHolds);
+
+    expect(endings(run.evidence, "push").map((e) => `${e.channel} ${e.reason}`)).toEqual([
+      "notSent Rejected",
+    ]);
+  });
+
+  it("Operations R16, I26: a missed cancel keeps a carried lane on its key: a new push of that key is turned away (wrong ending: the carried lane is let go and the push is sent)", async () => {
+    const run = await played(carriedKept);
+
+    expect(run.evidence.some((e) => e._tag === "Reported" && e.code === "ObligationCarried")).toBe(
+      true,
+    );
+    expect(endings(run.evidence, "push").map((e) => `${e.channel} ${e.reason}`)).toEqual([
+      "notSent Rejected",
+    ]);
     expect(missed(run)).toBe(1);
   });
 

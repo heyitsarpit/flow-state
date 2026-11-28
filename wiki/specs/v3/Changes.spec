@@ -1200,5 +1200,5 @@ tests
     T15  Callback inputs: for every callback of fixture `desk`, `check` builds from a snapshot the record `readsOf` 
          builds from the incarnation; a fragment's record has no context. Planted fault `reads-built-twice` (a second
              builder for one callback) fails it. [@R22]
-    T16  State-token denial: `check` on the push queue's give-up while it is not unsure is `Denied` with `{ code: 
+    T16  State-token denial: `check` on the push queue's dismiss while it is not unsure is `Denied` with `{ code: 
          "NotInState", context: { state: "OPEN.UNSURE" } }`; while unsure it is `Allowed`. [@I18]

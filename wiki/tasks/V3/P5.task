@@ -1673,6 +1673,16 @@ tasks
             - Counts: 25 reds, 12 passing must-nots, 5 `it.fails`. Sidecar 12: accepted 6, changed 1 (carried), rejected
               5 (the kept issue is the kept ending's; must-not means "must not miss"; the :181 pin now fires on `branch`
               only; `{ state }` is a valid snapshot; T29 owns Story frames).
+        comment     2026-11-28T16:58:26Z
+            Fix round 2 hand-over: the re-review's blocker is closed; check 0/0; 26 reds and 13 passing must-nots in
+            tests/pending/operations/, 4 it.fails in cells.test.ts.
+            - pickGarbled: the room picker's select now decodes the room (decodeURIComponent), so a garbled link really
+              throws; the red reads Defect today, wants UserClosure.
+            - Carried part: carriedRecords (an older build's push of flow whose saved rest repeats the key field, so
+              admit carries it under flow's key); carriedKept red (today the give-up lets it go and the push is sent),
+              carriedHolds must-not (Rejected with no cancel).
+            - Dropped the displaced it.fails (repeats the Cancelling success row); Spec R18 drops the key-less get;
+              R11-row notSent, Streams R5 vocabulary and Changes T16 fixed.
 
     T173
         title       Runtime and boot guards

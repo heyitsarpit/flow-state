@@ -1066,3 +1066,8 @@ note 2026-11-28T16:49:33Z
 note 2026-11-28T16:53:50Z
     @spec.Operations Q23 closed: handler(path, h) and guard(path?, g) deferred by the user to @revisit.revisit
     (2026-11-28).
+
+note 2026-11-28T16:58:26Z
+    @spec.Operations R18 drops the key-less get from KeyRequired (a type error), the notSent mapper row reads
+    Flow.NotSent, T8 adds the carried lane kept by a missed cancel; @spec.Streams R5 vocabulary note names UserClosure;
+    @spec.Changes T16 names the dismiss (@task.V3.T172).

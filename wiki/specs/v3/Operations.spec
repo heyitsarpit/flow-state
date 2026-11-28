@@ -149,8 +149,8 @@ requirements
                     `subscribe`, or mapped by `value` asked with `lookup`; a domain read's `value` is not a verb.
                 - `KeyRequired` (error, machine): a key-less `retry`, `cancel` or `retryable` of a keyed write
                     outside a handler of an event that operation alone maps (a key-less `cancel` in a fragment's
-                    `whenAbandoned` is the release on leave, not this); a key-less `idle` or `get` of a keyed operation 
-                        anywhere.
+                    `whenAbandoned` is the release on leave, not this); a key-less `idle` of a keyed operation anywhere
+                    (a key-less `get` is a type error, so no check).
                 - `KeyOmitsInput` (warning, definition): a `resource` whose `key` leaves out an input field.
                 - `InvalidKey` (evidence): a change in a write batch (`writes`, `optimistic`) whose key has no
                     valid form; the whole batch applies nothing, at the offending path. Never for size; a commit's
@@ -344,7 +344,8 @@ model
         an ending mapper  `(value, { input, attempt, progress, key })` (plus `placeholder` on a placed read's
             `value:`): the row's value, `input`, `attempt`, `progress` and picked `key`. A throw: the row's
             `Refusal { InvalidTurn, slot }`; the turn is refused, nothing else changes.
-        a `Defect` or `Interrupted` mapper, `notSent`  `(undefined, { input, key })`; `notSent` gets `{ why }`. A
+        a `Defect` or `Interrupted` mapper, `notSent` `(undefined, { input, key })`; `notSent` gets the tagged 
+            `Flow.NotSent` (Q21). A
             throw: as above.
         a placement's `select`  `readsOf(incarnation, scope, "committed")` of `Changes`. A throw: `Placement.select`
             is `Failed`, keeping the last key.
@@ -1248,7 +1249,8 @@ tests
         promoted records `CancelMissed` and the promoted push lands (the wrong ending: it is cancelled); a handle of
             the `Held` head releases it and promotes; a handle saved in memory releases the head restored after a
             reload; a handle with another repository's key misses; a handle with nothing left misses and lets no
-            Kept row go; a `null` handle misses; a tag replaced while its call runs keeps its layer (I28). The
+            Kept row go, nor a carried lane on its key; a `null` handle misses; a tag replaced while its call runs 
+                keeps its layer (I28). The
             `Cancelling` cells against a success, a failure and the interruption. Owed until Story frames
             (@task.V3.T29): a displaced `Cancelling` call answering success applies its success writes. Type pins:
             the option takes its own contract's Attempt or `null`, not another's or a string. [@I26, @I27, @I28]

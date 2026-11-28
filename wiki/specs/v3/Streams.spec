@@ -96,7 +96,8 @@ requirements
                 `placements.ts` / `apply.ts` `decide`, after `write`, before `members`) across root and `Live`
                 fragment scopes (skipping `Frozen`, deeper `holderName` wins). A `select` returning `undefined`
                 (under `.each`, a non-array) releases what was placed with one `SelectedNoKey` issue
-                (@spec.Operations R18), added to `vocabulary.ts`. Throwing in `select` or `when`, or a `.each` element
+                (@spec.Operations R18); `SelectedNoKey` and `UserClosure` are added to `vocabulary.ts`. Throwing in 
+                `select` or `when`, or a `.each` element
                 lacking key fields, keeps/records via `Placement` in `issues-of.ts` with `IssueCode: "UserClosure"`
                 (`IssueSource.Placement({ operation })`) — never inventing `IssueCode`s outside `vocabulary.ts`
                 (`@spec.Operations` R13). One operation placed twice where both can be active is refused at
