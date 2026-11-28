@@ -682,3 +682,6 @@ note 2026-11-28T16:31:45Z
     @task.V3.T172 requirements committed (d3ba01e47): Operations R16-R19, 15 claims, 20 reds; a stale give-up cancels
     the next push today. Orchestrator ruled 5 calls on T172; handler/guard design-or-cut goes to the user. Review
     started.
+
+note 2026-11-28T16:58:48Z
+    @task.V3.T172 requirements PASS (b0acf6b02): 26 reds, 13 must-nots, 4 it.fails. Building lead started.

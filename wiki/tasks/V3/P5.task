@@ -1683,6 +1683,10 @@ tasks
               carriedHolds must-not (Rejected with no cancel).
             - Dropped the displaced it.fails (repeats the Cancelling success row); Spec R18 drops the key-less get;
               R11-row notSent, Streams R5 vocabulary and Changes T16 fixed.
+        comment     2026-11-28T16:58:47Z
+            Requirements PASS (orchestrator, 2026-11-28): the re-review's last blocker at c5cea1001 (pickGarbled's
+            select never threw) is fixed exactly as asked at b0acf6b02 (decodeURIComponent; diff read), with the
+            carried-part red and the Spec text fixes. Build starts.
 
     T173
         title       Runtime and boot guards
