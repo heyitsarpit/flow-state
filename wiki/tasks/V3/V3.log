@@ -662,3 +662,7 @@ note 2026-11-28T06:29:07Z
 note 2026-11-28T07:40:03Z
     @task.V3.T24 handed over at de23326f7 (121 entity Stories, check 0/0, suite at baseline). Kanban/chat machine merges
     (ruling 1) unfinished. Close review started with the requirements reviewer.
+
+note 2026-11-28T07:54:02Z
+    @task.V3.T24 close review ISSUES (4b7b263dd): repair flag inferred, slot leak, Q7 late unbind, duplicate kanban/chat
+    machines. Orchestrator keeps the merges in the slice (no scope change); fix round sent to builder 4.
