@@ -20,7 +20,8 @@ type MessagesTruth = typeof MessagesTruth.Type;
 
 const PAGE = 20;
 
-// A thread's messages newest first, as the history pages hand them out.
+// A thread's messages newest first, as the history pages are cut from them; each page holds its
+// messages oldest first, the history's order.
 const newestFirst = (truth: MessagesTruth, thread: string) =>
   Object.values(truth.messages)
     .filter((m) => m.thread === thread)
@@ -52,7 +53,7 @@ export const Messages = Fake.server("Messages", {
         return {
           truth,
           exit: Exit.succeed({
-            messages: all.slice(from, from + PAGE),
+            messages: all.slice(from, from + PAGE).toReversed(),
             before: from + PAGE < all.length ? String(from + PAGE) : null,
           }),
         };

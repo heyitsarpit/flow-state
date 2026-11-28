@@ -217,7 +217,11 @@ export const StatementMachine = machine(Statement, ({ S, O }) => ({
     Cancel: { actions: [O.Bank.cancelScheduled.commit(({ event }) => ({ id: event.id }))] },
     Opened: { updateMemory: ({ event }) => ({ opened: event.payee }) },
     Gone: { updateMemory: ({ event }) => ({ error: `${event.id} was cancelled elsewhere` }) },
-    EditChanged: { updateMemory: ({ event }) => ({ error: `${event.id} changed meanwhile` }) },
+    // A refused edit reads the transfer again, so the statement shows the bank's amount now.
+    EditChanged: {
+      updateMemory: ({ event }) => ({ error: `${event.id} changed meanwhile` }),
+      actions: [O.Bank.transfer.lookup(({ event }) => ({ id: event.id }))],
+    },
     CancelFailed: { updateMemory: ({ event }) => ({ error: event.code }) },
   },
 }));

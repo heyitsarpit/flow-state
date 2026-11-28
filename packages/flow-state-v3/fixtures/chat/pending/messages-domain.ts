@@ -233,8 +233,10 @@ export const MessageListMachine = machine(MessageList, ({ S, O }) => ({
     Quoted: { updateMemory: ({ event }) => ({ quote: event.text }) },
     QuoteGone: { updateMemory: () => ({ notice: "that message was deleted" }) },
     Edited: { updateMemory: ({ event }) => ({ notice: `${event.messageId} edited` }) },
+    // A refused edit reads the message again, so the view shows what the server holds now.
     EditStale: {
       updateMemory: ({ event }) => ({ notice: `${event.messageId} changed meanwhile` }),
+      actions: [O.Chat.message.lookup(({ event }) => ({ id: event.messageId }))],
     },
     EditUnsure: { updateMemory: ({ event }) => ({ notice: `not sure ${event.messageId} saved` }) },
   },

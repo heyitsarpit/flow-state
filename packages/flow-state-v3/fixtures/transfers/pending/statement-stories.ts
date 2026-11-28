@@ -57,6 +57,7 @@ export const unknownEndedByVersion = Story.app(bankStatementSetup, {
   .send(statement, Statement.E.Open({ id: "acct-1-t1" }))
   .checkpoint("quiet")
   .world(Statements.editBy({ id: "acct-1-t1", cents: 5000 }))
+  .advance("1 minute")
   .send(statement, Statement.E.Open({ id: "acct-1-t1" }))
   .checkpoint("proved");
 

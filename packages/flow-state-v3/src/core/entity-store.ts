@@ -35,6 +35,7 @@ import {
 } from "./entity-record.ts";
 import { compareEntityVersion, schemaEquivalent } from "./entity-version.ts";
 import {
+  compareByOrder,
   domainWriteOf,
   instructionKeys,
   pagesOf,
@@ -403,26 +404,8 @@ export const makeEntityStore = (
   const checkOrder = (read: DomainRead, records: ReadonlyArray<Values>) => {
     if (Option.isNone(read.order) || state().serverRanked.has(read.contract)) return;
 
-    const terms = read.order.value.terms;
-    const sign = (a: Values, b: Values) => {
-      for (const { field, direction } of terms) {
-        const x = a[field];
-        const y = b[field];
-        const keyed = read.entity.primaryKey.includes(field);
-        const order =
-          x instanceof Date && y instanceof Date
-            ? x.getTime() - y.getTime()
-            : (typeof x === "number" && typeof y === "number") || (typeof x === "bigint" && typeof y === "bigint")
-              ? Number(x > y) - Number(x < y)
-              : keyed && typeof x === "string" && typeof y === "string"
-                ? byCodeUnits(x, y)
-                : 0;
-
-        if (order !== 0) return direction === "asc" ? order : -order;
-      }
-
-      return 0;
-    };
+    const order = read.order.value;
+    const sign = (a: Values, b: Values) => compareByOrder(order, read.entity.primaryKey, a, b);
     const named = (r: Values) => read.entity.primaryKey.map((k) => String(r[k])).join("/");
     const broken = records.slice(1).flatMap((r, i) => {
       const before = records[i];
@@ -1426,7 +1409,25 @@ export const makeEntityStore = (
         freed.push(...leave(head.id));
     });
 
-    Option.map(now, (head) => {
+    // A head the lane promoted in this move was made before the ending's records were installed:
+    // it is rebased over them now, before anything sends it (EntityStepOrder 3).
+    const promoted = Option.filter(
+      Option.flatMap(after, (l) => (Option.exists(before, (b) => b.id !== l.head.id) ? Option.some(l) : Option.none())),
+      (l) => Phase.$is("Unsent")(l.head.phase) && l.head.claims.length > 0,
+    );
+
+    const current = Option.match(promoted, {
+      onNone: () => now,
+      onSome: (l) => {
+        const head = rebased(l.head);
+
+        persistence.setLane(lane, { ...l, head });
+
+        return Option.some(head);
+      },
+    });
+
+    Option.map(current, (head) => {
       // A held head joined when it was made; one whose queue its forced repair released joins
       // again only when it is retried.
       if (!Phase.$is("Held")(head.phase)) join(lane, head);
