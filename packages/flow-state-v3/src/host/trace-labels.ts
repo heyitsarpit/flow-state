@@ -3,7 +3,7 @@ import { Evidence } from "../core/evidence.ts";
 import { actorKey } from "../core/world.ts";
 import { escaped } from "../render.ts";
 import { isStreamWord, StepData, type Step, StreamWord, WorldWord } from "./testing/steps.ts";
-import type { TraceEvent } from "./trace-record.ts";
+import { TraceRecord, type TraceEvent } from "./trace-record.ts";
 import {
   actorDisplayName,
   compactTextValue,
@@ -47,7 +47,7 @@ export const buildAliases = (events: ReadonlyArray<TraceEvent>, includeAll: bool
   };
 
   for (const { record } of events) {
-    if (record._tag !== "Runtime") continue;
+    if (!TraceRecord.$is("Runtime")(record)) continue;
 
     Evidence.$match(record.evidence, {
       Minted: ({ operation, attempt }) => void register(operation, attempt),

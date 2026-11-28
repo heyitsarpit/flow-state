@@ -758,7 +758,7 @@ export type Route<I> = {
 // A request's JSON body as the route reads it: an object, or no fields.
 // RETURN_TYPE: the route's body, which the decoder alone would type as a record of unknowns.
 const bodyOf = (request: HttpClientRequest.HttpClientRequest): Values =>
-  request.body._tag === "Uint8Array"
+  Predicate.isTagged(request.body, "Uint8Array")
     ? Option.getOrElse(
         Option.filter(
           Schema.decodeUnknownOption(

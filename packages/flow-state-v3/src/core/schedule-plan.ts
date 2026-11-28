@@ -35,7 +35,7 @@ import {
 } from "./instances.ts";
 import { type Scope, scopeOf } from "./reads.ts";
 import { Alarm } from "./alarms.ts";
-import { Arming, type Run, type Scheduled, timersIn, Timing, type Tracked } from "./timers.ts";
+import { Arming, type Run, Scheduled, timersIn, Timing, type Tracked } from "./timers.ts";
 
 /**
  * Schedules' plans: delays, steps, the order timers fire in and what a record saves of them.
@@ -413,7 +413,7 @@ export const trackedAt = (
       ),
     ),
     (scheduled) => {
-      if (scheduled._tag === "Single") return Option.some(scheduled.timer);
+      if (Scheduled.$is("Single")(scheduled)) return Option.some(scheduled.timer);
 
       const sep = track.indexOf("\u0000");
 

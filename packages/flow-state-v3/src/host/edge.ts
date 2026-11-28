@@ -96,7 +96,7 @@ export const makeEdge = (
       // A page hiding or going away captures inside its own listener call, as it may freeze
       // next, and a wake in its own task; an issue a step asked for captures in the next host
       // task, after that step.
-      if (AT_ONCE.has(occasion._tag)) captureWaiting(occasion._tag !== "Wake");
+      if (AT_ONCE.has(occasion._tag)) captureWaiting(!Occasion.$is("Wake")(occasion));
       else {
         captures += 1;
         work.fork(`capture#${String(captures)}`, Effect.yieldNow, (ending) => {

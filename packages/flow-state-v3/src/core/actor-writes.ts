@@ -1,5 +1,5 @@
 import { Option } from "effect";
-import { Request } from "./entry-view.ts";
+import { Placement, Request } from "./entry-view.ts";
 import { StreamPhase } from "./stream-world.ts";
 import { Origin, type Change } from "./change.ts";
 import type { ContextSteps } from "./context.ts";
@@ -125,7 +125,7 @@ export const makeActorWrites = (
 
     const placed = [...(world.placements.get(incarnation.id)?.values() ?? [])].flatMap(
       ({ holder, value }) =>
-        value._tag === "Placed" &&
+        Placement.$is("Placed")(value) &&
         Request.$is("Running")(world.entries.get(value.entry)?.request ?? Request.Idle())
           ? [holder.operation]
           : [],

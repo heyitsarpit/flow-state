@@ -10,7 +10,7 @@ import { entry } from "../../entry.ts";
 import { flowError, invalid, raise } from "../../error.ts";
 import { compiledRulesEqual } from "../../rules.ts";
 import { actorIdOf, type ActorRef, type App } from "../runtime.ts";
-import type { TraceRecord } from "../trace.ts";
+import { TraceRecord } from "../trace.ts";
 import {
   attachRunRuleSummary,
   collectDeclaredCoverage,
@@ -336,7 +336,7 @@ const recordActorMatch = (broken: Broken, wanted: ActorRef) => {
 
   for (const record of broken.evidence) {
     if (
-      record._tag === "Runtime" &&
+      TraceRecord.$is("Runtime")(record) &&
       "actor" in record.evidence &&
       Predicate.isObject(record.evidence.actor) &&
       sameActor(record.evidence.actor, target)

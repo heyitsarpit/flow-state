@@ -1,4 +1,4 @@
-import { Option, Schema } from "effect";
+import { Option, Predicate, Schema } from "effect";
 import type { Values } from "./compiled.ts";
 import type { EntityJudge } from "./entity-judge.ts";
 import type { EntityMeta } from "./entity-meta.ts";
@@ -160,7 +160,7 @@ export const makeEntityBoot = (ctx: StoreContext, judge: EntityJudge) => {
       const saved = savedEntityOf(text);
 
       if (Option.isNone(at) || Option.isNone(saved)) discard(key, false);
-      else if (saved.value._tag === "Tombstone")
+      else if (Predicate.isTagged(saved.value, "Tombstone"))
         restoreTombstone(key, at.value, saved.value.version);
       else restoreHeld(key, at.value, saved.value);
     }

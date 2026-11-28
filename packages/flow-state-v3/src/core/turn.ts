@@ -10,6 +10,7 @@ import {
   Guard,
   isReadWrites,
   type ReadWrite,
+  Source,
   type Values,
   type Denial,
 } from "./compiled.ts";
@@ -397,7 +398,7 @@ export const unchanged = (patch: Values, memory: Values) =>
 // Whether the machine may write a field: declared, and not an input field.
 const writableField = (compiled: Compiled, name: string) => {
   for (const field of compiled[InternalsId].fields)
-    if (field.name === name) return field.source._tag !== "Input";
+    if (field.name === name) return !Source.$is("Input")(field.source);
 
   return false;
 };

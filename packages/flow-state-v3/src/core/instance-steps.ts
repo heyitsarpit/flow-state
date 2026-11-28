@@ -1,5 +1,5 @@
 import { type Data, Option, Result } from "effect";
-import type { Compiled, Values } from "./compiled.ts";
+import { Abandon, type Compiled, type Values } from "./compiled.ts";
 import { StepShown } from "./evidence.ts";
 import {
   type AddressKey,
@@ -374,7 +374,7 @@ export const portsOf = (compiled: Compiled, actor: ActorId, turn: Turn) =>
 export const releasesOf = (instance: Instance, disposal: boolean) =>
   Option.toArray(instance.slot.fragment.fragment)
     .flatMap((f) => f.abandoned)
-    .flatMap((a) => (a._tag === "Cancel" && (!disposal || a.onDispose) ? [a.operation] : []));
+    .flatMap((a) => (Abandon.$is("Cancel")(a) && (!disposal || a.onDispose) ? [a.operation] : []));
 
 /**
  * Each instance a turn ended with each cancel its `whenAbandoned` lists that the end applies: not

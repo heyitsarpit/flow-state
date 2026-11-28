@@ -73,9 +73,9 @@ export const uiFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/schedule-decision.ts",
-        find: '  if (unchanged && timer.selection._tag === "Read")\n    return { selection: timer.selection, restart: false };',
+        find: '  if (unchanged && Checked.$is("Read")(timer.selection))\n    return { selection: timer.selection, restart: false };',
         replace:
-          '  if (unchanged && timer.selection._tag === "Read")\n    return {\n      selection: timer.selection,\n      restart: Occasion.$is("Context")(pass.occasion) || Option.exists(turn, (t) => !t.disarmed),\n    };',
+          '  if (unchanged && Checked.$is("Read")(timer.selection))\n    return {\n      selection: timer.selection,\n      restart: Occasion.$is("Context")(pass.occasion) || Option.exists(turn, (t) => !t.disarmed),\n    };',
       },
     ],
   },

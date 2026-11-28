@@ -1,7 +1,7 @@
 import { Option } from "effect";
 import { describe, expectTypeOf, it } from "vite-plus/test";
-import { Checked, newTimer } from "./schedule-decision.ts";
-import { Arming, Outcome, Selection, type Scheduled, type Tracked } from "./timers.ts";
+import { newTimer } from "./schedule-decision.ts";
+import { Arming, Checked, Outcome, Selection, type Scheduled, type Tracked } from "./timers.ts";
 import type { Incarnation, IssueSource, StoredSource } from "./world.ts";
 
 // A schedule's state is built only by its decision, and its issues are never stored (Schedules

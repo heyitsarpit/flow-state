@@ -123,8 +123,8 @@ export const scheduleFaults: ReadonlyArray<Fault> = [
     [HOME],
     "a restored multi-step Schedule starts its attempts again, so a reload makes up firings",
     "src/core/schedule-restore.ts",
-    "            attempt: arming.attempt,",
-    "            attempt: 0,",
+    "          attempt: run.attempt,",
+    "          attempt: 0,",
   ),
   fault(
     "restore-keeps-stale-hold",
@@ -224,7 +224,7 @@ export const scheduleFaults: ReadonlyArray<Fault> = [
     "a schedule's check defect stays an issue after its checks succeed again",
     DECISION,
     "  return Checked.Read({ value: same ? last : read.success });",
-    '  return timer.reasons._tag === "Failed"\n    ? timer.reasons\n    : Checked.Read({ value: same ? last : read.success });',
+    '  return Checked.$is("Failed")(timer.reasons)\n    ? timer.reasons\n    : Checked.Read({ value: same ? last : read.success });',
   ),
   fault(
     "check-defect-stops-timer",
@@ -281,11 +281,11 @@ export const scheduleFaults: ReadonlyArray<Fault> = [
         file: "src/core/schedule-issues.ts",
         find: '    Outcome.$is("Failed")(timer.firing) ? Option.some(timer.firing.failure) : Option.none(),',
         replace:
-          '    timer.reasons._tag === "Failed" ? Option.some(timer.reasons.failure) : Option.none(),',
+          '    Checked.$is("Failed")(timer.reasons) ? Option.some(timer.reasons.failure) : Option.none(),',
       },
       {
         file: "src/core/schedule-issues.ts",
-        find: '    timer.reasons._tag === "Failed" ? Option.some(timer.reasons.failure) : Option.none(),\n  ]);',
+        find: '    Checked.$is("Failed")(timer.reasons) ? Option.some(timer.reasons.failure) : Option.none(),\n  ]);',
         replace:
           '    Outcome.$is("Failed")(timer.firing) ? Option.some(timer.firing.failure) : Option.none(),\n  ]);',
       },

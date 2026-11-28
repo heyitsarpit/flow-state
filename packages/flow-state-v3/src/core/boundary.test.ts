@@ -1,4 +1,4 @@
-import { Arbitrary, Effect, Predicate, Result, Schema } from "effect";
+import { Arbitrary, Cause, Effect, Predicate, Result, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { loose } from "../test/loose.ts";
 import { parserOf, walkerOf } from "./boundary.ts";
@@ -209,7 +209,7 @@ describe("a value deeper than the call stack (Codec R6)", () => {
 
     if (Result.isFailure(allFailed) && Result.isFailure(firstFailed)) {
       const issuesCount = (cause: typeof allFailed.failure) =>
-        cause.reasons.flatMap((r) => (r._tag === "Fail" ? [r.error] : [])).length;
+        cause.reasons.flatMap((r) => (Cause.isFailReason(r) ? [r.error] : [])).length;
 
       expect(issuesCount(allFailed.failure)).toBe(1);
       expect(String(allFailed.failure)).not.toEqual(String(firstFailed.failure));

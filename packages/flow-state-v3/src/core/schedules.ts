@@ -34,7 +34,7 @@ import type { Tx } from "./tx.ts";
 import { readsOf } from "./reads.ts";
 import { armingsOf } from "./turn-arms.ts";
 import { type ActorId, type Incarnation, trackOf } from "./world.ts";
-import type { AddressKey, Instance, InstanceStep } from "./instances.ts";
+import { type AddressKey, type Instance, InstanceStep } from "./instances.ts";
 import type { Move } from "./tree.ts";
 import type { ScopeWork } from "./walk-types.ts";
 import type { Failure, Scheduled, TimerKey } from "./timers.ts";
@@ -442,7 +442,7 @@ export const makeSchedules = (tx: Tx) => {
     fired: Option.Option<Firing>,
     scopes: Scopes,
   ) => {
-    const started = new Set(turn.steps.filter((s) => s._tag === "Start").map((s) => s.at));
+    const started = new Set(turn.steps.filter(InstanceStep.$is("Start")).map((s) => s.at));
 
     const keys = Scopes.$match(scopes, {
       All: () => incarnation.instances.keys(),

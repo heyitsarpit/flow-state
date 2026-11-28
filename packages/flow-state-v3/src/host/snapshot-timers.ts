@@ -1,7 +1,7 @@
 import { Option, Predicate } from "effect";
-import type { SavedSchedules, SavedTimer } from "../core/record-shape.ts";
+import { SavedArming, type SavedSchedules, type SavedTimer } from "../core/record-shape.ts";
 import type { Values } from "../core/compiled.ts";
-import { Arming, timersIn, Timing, type Tracked, valueOf } from "../core/timers.ts";
+import { Arming, Scheduled, timersIn, Timing, type Tracked, valueOf } from "../core/timers.ts";
 import { byCodeUnits, type Incarnation } from "../core/world.ts";
 import type { Timers, TimersOf, TimerView } from "../timer-types.ts";
 
@@ -17,17 +17,13 @@ const liveViewOf = (tracked: Tracked) =>
       )
     : Option.none<TimerView>();
 
-const savedViewOf = (saved: SavedTimer) => {
-  switch (saved.arming._tag) {
-    case "Due":
-      return Option.some<TimerView>({ dueAt: saved.arming.dueAt });
-    case "Held":
-      return Option.some<TimerView>({ left: saved.arming.left, pausedBy: saved.reasons ?? [] });
-    case "Idle":
-    case "Refused":
-      return Option.none<TimerView>();
-  }
-};
+const savedViewOf = (saved: SavedTimer) =>
+  SavedArming.match(saved.arming, {
+    Due: ({ dueAt }) => Option.some<TimerView>({ dueAt }),
+    Held: ({ left }) => Option.some<TimerView>({ left, pausedBy: saved.reasons ?? [] }),
+    Idle: () => Option.none<TimerView>(),
+    Refused: () => Option.none<TimerView>(),
+  });
 
 type KeyedView = { readonly key: Values } & TimerView;
 
@@ -91,7 +87,7 @@ export const timersOfSchedules = (schedules: Incarnation["schedules"]) =>
     [...schedules].map(([slot, scheduled]) => {
       const name = scheduleNameOf(slot);
 
-      if (scheduled._tag === "Single") return [name, liveViewOf(scheduled.timer)] as const;
+      if (Scheduled.$is("Single")(scheduled)) return [name, liveViewOf(scheduled.timer)] as const;
 
       const views = timersIn(scheduled).flatMap((tracked) =>
         Option.toArray(

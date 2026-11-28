@@ -30,8 +30,7 @@ export const writerDecodes = entry(
 // A Schema AST node's string literal, if it is one.
 // FLOW_STATE_ALLOW_UNKNOWN: an AST node, read for its tag alone.
 const literalOf = (node: unknown) =>
-  Predicate.hasProperty(node, "_tag") &&
-  node._tag === "Literal" &&
+  Predicate.isTagged(node, "Literal") &&
   Predicate.hasProperty(node, "literal") &&
   Predicate.isString(node.literal)
     ? [node.literal]

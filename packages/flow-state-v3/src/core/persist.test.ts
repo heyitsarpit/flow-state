@@ -7,6 +7,7 @@ import { transaction } from "../contract.ts";
 import { definition } from "../definition.ts";
 import { Flow } from "../flow.ts";
 import { machine } from "../machine.ts";
+import { Evidence } from "./evidence.ts";
 import { Heard, makeLedger, Route } from "./ledger.ts";
 import { Life } from "./life.ts";
 import { makePersistence } from "./persist.ts";
@@ -17,6 +18,7 @@ import { activation, attempt as attemptOf, incarnation, lane as laneOf } from ".
 import {
   actorKey,
   Command,
+  Due,
   emptyWorld,
   type Marks,
   OwnedBy,
@@ -188,7 +190,7 @@ const owing = (receipts: ReadonlyArray<string>, from = stepOver()) => {
     ...from,
     world: capture.world,
     owed,
-    reports: capture.evidence.filter((e) => e._tag === "Reported"),
+    reports: capture.evidence.filter(Evidence.$is("Reported")),
   };
 };
 
@@ -277,7 +279,7 @@ it("Codec R4: a Flow-made row with no value saves none and is never reported", (
   from.persistence.close();
   const capture = captured(from.tx.out().world);
 
-  expect(capture.evidence.filter((e) => e._tag === "Reported")).toEqual([]);
+  expect(capture.evidence.filter(Evidence.$is("Reported"))).toEqual([]);
   expect(capture.world.withheld.size).toBe(0);
 });
 
@@ -577,7 +579,7 @@ it("WriteAhead R13: a ticket whose identity's actor record stops encoding before
     });
   first.persistence.close();
   const due = first.tx.out().commands.flatMap((c) => (Command.$is("Persist")(c) ? [c.due] : []));
-  const tickets = due.flatMap((d) => (d._tag === "Awaited" ? d.tickets : []));
+  const tickets = due.flatMap((d) => (Due.$is("Awaited")(d) ? d.tickets : []));
 
   const later = stepOver({ count: "many" }, first.tx.out().world);
   later.persistence.saveActor(actor);

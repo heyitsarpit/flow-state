@@ -15,7 +15,7 @@ import { resolvePlacementInput } from "./stream-place-input.ts";
 import type { StreamMoves } from "./stream-moves.ts";
 import type { StreamSessions } from "./stream-session.ts";
 import type { Tx } from "./tx.ts";
-import { actorKey, type Incarnation, type Issue, subjectOf } from "./world.ts";
+import { actorKey, type Incarnation, IssueSource, type Issue, subjectOf } from "./world.ts";
 import { type StreamHolder, type StreamSession, StreamTarget } from "./stream-world.ts";
 
 const holderInTouchedScope = (holder: StreamHolder, scopes: Scopes) =>
@@ -332,7 +332,8 @@ export const makeStreamPlacements = (
     const nextIssues = new Map(Option.getOrUndefined(prevIssues));
 
     for (const [hName, issue] of nextIssues)
-      if (!active.has(hName) || issue.source._tag !== "Placement") nextIssues.delete(hName);
+      if (!active.has(hName) || !IssueSource.$is("Placement")(issue.source))
+        nextIssues.delete(hName);
 
     for (const entry of active.values()) {
       const op = compiled.operations.get(entry.holder.operation);

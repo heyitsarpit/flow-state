@@ -10,7 +10,7 @@ import { buildRuntime, internalsOf, type Runtime } from "./runtime.ts";
 export const onReport = (runtime: Runtime, listener: (cause: Cause.Cause<unknown>) => void) =>
   internalsOf(runtime).onReport(listener);
 
-export { Evidence } from "../core/evidence.ts";
+export { Evidence, StepShown } from "../core/evidence.ts";
 
 export { dataView } from "../core/data-view.ts";
 
@@ -26,7 +26,11 @@ export { decodeName, inputFieldsOf } from "../core/identity.ts";
 
 export { machineOf } from "./runtime.ts";
 
-export { StepData, type Step } from "./testing/steps.ts";
+export { StepData, StreamWord, WorldWord, type Step } from "./testing/steps.ts";
+
+export { PartCause } from "../core/walk-types.ts";
+
+export { CellOutcome } from "./testing/sweep.ts";
 
 export { rebuilt } from "../machine.ts";
 

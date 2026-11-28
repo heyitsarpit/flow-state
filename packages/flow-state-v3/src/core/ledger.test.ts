@@ -1,5 +1,6 @@
 import { ROOT } from "./instances.ts";
 import { makeFreezer } from "./frozen.ts";
+import { Evidence } from "./evidence.ts";
 import { Fate } from "./fate.ts";
 import assert from "node:assert/strict";
 import { Brand, Effect, Option, Result, Schema } from "effect";
@@ -295,7 +296,7 @@ describe("the owed ledger's five functions (WriteLanes algorithm ledger)", () =>
     assert.deepStrictEqual(s.rows(), []);
     assert.ok(Option.isNone(s.ledger.tried(actor, heard)));
     assert.ok(
-      s.tx.out().evidence.some((e) => e._tag === "Recorded" && e.why === "evidence"),
+      s.tx.out().evidence.some((e) => Evidence.$is("Recorded")(e) && e.why === "evidence"),
       "closing an unmapped row records evidence",
     );
   });
@@ -370,7 +371,7 @@ describe("the owed ledger's five functions (WriteLanes algorithm ledger)", () =>
       s.rows().map((r) => r.channel),
       ["success"],
     );
-    assert.ok(s.tx.out().evidence.some((e) => e._tag === "Recorded" && e.why === "replaced"));
+    assert.ok(s.tx.out().evidence.some((e) => Evidence.$is("Recorded")(e) && e.why === "replaced"));
   });
 
   it("start: Waiting rows queue and Kept rows take their one try, adopted current from the root (Turn R20)", () => {
@@ -474,7 +475,7 @@ describe("forget lets carried parts go (Actors R21; Records Carried)", () => {
 
     assert.deepStrictEqual([...out.world.kept.keys()], []);
     assert.deepStrictEqual([...out.world.carried.keys()], []);
-    assert.deepStrictEqual(out.evidence.filter((e) => e._tag === "HoldForgotten").length, 2);
+    assert.deepStrictEqual(out.evidence.filter(Evidence.$is("HoldForgotten")).length, 2);
   });
 
   // Expected: one HoldForgotten per hold a part keeps, under the contract that holds it (Actors
@@ -518,7 +519,7 @@ describe("forget lets carried parts go (Actors R21; Records Carried)", () => {
     });
 
     assert.deepStrictEqual(
-      out.evidence.flatMap((e) => (e._tag === "HoldForgotten" ? [e.operation] : [])),
+      out.evidence.flatMap((e) => (Evidence.$is("HoldForgotten")(e) ? [e.operation] : [])),
       ["Shop/a", "Shop/a", "Shop/b", "Shop/c", "Shop/d", "Shop/e", ""],
     );
   });
@@ -558,7 +559,7 @@ describe("a storm counts each Attempt once (Operations R18, I33)", () => {
 
     assert.deepStrictEqual(s.world().storms.get(actorKey(payer))?.get("pay")?.failures, 5);
     assert.deepStrictEqual(
-      s.out().evidence.filter((e) => e._tag === "TurnStorm"),
+      s.out().evidence.filter(Evidence.$is("TurnStorm")),
       [],
       "five Attempts are no storm of ten",
     );

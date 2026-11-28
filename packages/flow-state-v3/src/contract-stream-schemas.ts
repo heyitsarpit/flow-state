@@ -172,10 +172,10 @@ const isEffectfulLink = (
   if (!Predicate.isObject(transformation) || !Predicate.hasProperty(transformation, "_tag"))
     return false;
 
-  if (transformation._tag === "Middleware") return true;
+  if (Predicate.isTagged(transformation, "Middleware")) return true;
 
   return (
-    transformation._tag === "Transformation" &&
+    Predicate.isTagged(transformation, "Transformation") &&
     Predicate.hasProperty(transformation, "decode") &&
     Predicate.hasProperty(transformation, "encode") &&
     (hasTagInSet(transformation.decode) || hasTagInSet(transformation.encode))

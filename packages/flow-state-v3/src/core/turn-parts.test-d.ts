@@ -41,6 +41,7 @@ describe("the unions of the turn's parts (Changes R11, T14, Q5, realization)", (
     expectTypeOf(whyOf(change)).toEqualTypeOf<Option.Option<Why>>();
 
     // @ts-expect-error Changes R11: a firing's write before its send is no change
+    // oxlint-disable-next-line lint-bomb/no-tag-literal-comparison -- type test: the assertion is the `_tag` comparison
     void (change._tag === "Fired");
   });
 
@@ -136,10 +137,13 @@ describe("the unions of the turn's parts (Changes R11, T14, Q5, realization)", (
     >();
 
     // @ts-expect-error Changes realization: no host timer is armed per alarm
+    // oxlint-disable-next-line lint-bomb/no-tag-literal-comparison -- type test: the assertion is the `_tag` comparison
     void (command._tag === "Arm");
     // @ts-expect-error Changes realization: no host timer is disarmed per alarm
+    // oxlint-disable-next-line lint-bomb/no-tag-literal-comparison -- type test: the assertion is the `_tag` comparison
     void (command._tag === "Disarm");
     // @ts-expect-error Changes realization: no input names a timer that fired
+    // oxlint-disable-next-line lint-bomb/no-tag-literal-comparison -- type test: the assertion is the `_tag` comparison
     void (input._tag === "Fired");
   });
 

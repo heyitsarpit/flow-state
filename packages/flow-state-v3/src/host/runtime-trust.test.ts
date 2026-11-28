@@ -14,6 +14,7 @@ import {
 import { loose } from "../test/loose.ts";
 import { Host } from "./host.ts";
 import { inspect } from "./inspect.ts";
+import { Evidence } from "./internals.ts";
 import { buildRuntime } from "./runtime.ts";
 import { Store } from "./store.ts";
 
@@ -159,7 +160,7 @@ describe("runtime trust across onEmit, step defects, dispose forget, and ensureA
       },
       clearPlatform,
       (ev) => {
-        if (ev.some((e) => e._tag === "RuntimeDisposed"))
+        if (ev.some(Evidence.$is("RuntimeDisposed")))
           // oxlint-disable-next-line lint-bomb/no-throw-in-core -- simulates admit throw on DisposeRuntime
           throw new Error("dispose admit boom");
       },

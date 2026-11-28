@@ -1,11 +1,13 @@
 import { Option, Result } from "effect";
 import {
+  Abandon,
   type Alternative,
   type ExitTo,
   type FragmentSlot,
   InternalsId,
   type Notify,
   type Raise,
+  Source,
   type Values,
 } from "./compiled.ts";
 import { addressKey, type Instance, ROOT, rowsOf } from "./instances.ts";
@@ -60,7 +62,7 @@ const writable = (view: View, patch: Values) =>
   Object.keys(patch).every((name) => {
     const field = view.compiled[InternalsId].fields.find((f) => f.name === name);
 
-    return field !== undefined && !(view.key === ROOT && field.source._tag === "Input");
+    return field !== undefined && !(view.key === ROOT && Source.$is("Input")(field.source));
   });
 
 // Whether a patch changes no field: each field it names is already there with an equal value.
@@ -423,7 +425,7 @@ function walkOut(w: Walking, from: number, view: View, path: ReadonlyArray<strin
 // One abandoned instance's callbacks, each into its host's filling with everything it notifies.
 const tell = (w: Walking, instance: Instance) => {
   const told = Option.toArray(instance.slot.fragment.fragment).flatMap((f) =>
-    f.abandoned.flatMap((a) => (a._tag === "Notify" ? [a.notify] : [])),
+    f.abandoned.flatMap((a) => (Abandon.$is("Notify")(a) ? [a.notify] : [])),
   );
 
   for (const notify of told) {

@@ -505,7 +505,7 @@ export const publishedOf = entry(
       // SAFETY: a Published record of this actor holds a leaf of its definition and the memory it declares, each field its decoded value.
       // RETURN_TYPE: a type guard types the actor's records by its definition.
       (e): e is PublishedOf<D> =>
-        e._tag === "Published" && e.actor.machine === id.machine && e.actor.name === id.name,
+        Evidence.$is("Published")(e) && e.actor.machine === id.machine && e.actor.name === id.name,
     );
   },
 );

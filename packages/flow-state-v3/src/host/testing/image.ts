@@ -3,7 +3,7 @@ import { asItIs } from "../../core/frozen.ts";
 import { positionKey, workKey } from "../../core/persist.ts";
 import { Input, step } from "../../core/step.ts";
 import { retain } from "../../core/tx.ts";
-import { type ActorId, actorKey, Mark, type Marks, type World } from "../../core/world.ts";
+import { type ActorId, actorKey, Command, Mark, type Marks, type World } from "../../core/world.ts";
 import type { Machines } from "../../core/tx.ts";
 import { LOCAL_PREFIX } from "../../core/identity.ts";
 import { makeScheduleSteps } from "../owners/schedule-steps.ts";
@@ -64,7 +64,7 @@ export const imageOf = (
     [...world.withheld.values()].flatMap((actor) => [positionKey(actor), workKey(actor)]),
   );
 
-  const written = commands.flatMap((c) => (c._tag === "Write" ? c.writes : []));
+  const written = commands.flatMap((c) => (Command.$is("Write")(c) ? c.writes : []));
 
   return new Map([
     ...written.flatMap((w) =>

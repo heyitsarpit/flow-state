@@ -14,22 +14,16 @@ import {
   Result,
 } from "effect";
 import { TestClock } from "effect/testing";
-import type { Evidence } from "../../core/evidence.ts";
+import { Evidence } from "../../core/evidence.ts";
 import { sameValue } from "../../core/same.ts";
 import type { EvidenceIn } from "./select.ts";
 import { dependentsOf, Input } from "../../core/step.ts";
 import { LOCAL_PREFIX } from "../../core/identity.ts";
 import { type Compiled, InternalsId, Operation, type Values } from "../../core/compiled.ts";
 import { checkedProps } from "../actor-handle.ts";
-import type { Life } from "../../core/life.ts";
+import { Life } from "../../core/life.ts";
 import { retain, Touched } from "../../core/tx.ts";
-import {
-  type Entry,
-  type EntryKey,
-  Placement,
-  type Releasing,
-  Request,
-} from "../../core/entry-view.ts";
+import { type Entry, type EntryKey, Placement, Releasing, Request } from "../../core/entry-view.ts";
 import {
   type ActorId,
   actorKey,
@@ -1061,7 +1055,7 @@ const actorReleasesClean = (
 
   return prev.readRefs.every((ref) =>
     [...world.releasing.values()].every(
-      (rel) => !(rel._tag === "Read" && rel.entry === ref.entryKey),
+      (rel) => !(Releasing.$is("Read")(rel) && rel.entry === ref.entryKey),
     ),
   );
 };
@@ -1345,7 +1339,7 @@ const checkPublicationDrift = (
 ) => {
   const world = opened.built.driver.world();
 
-  if (world.life._tag !== "Open" || world.mail.size > 0) return;
+  if (!Life.$is("Open")(world.life) || world.mail.size > 0) return;
 
   const pubVersion = opened.built.driver.publication.version();
   const tracker = trackerFor(opened);
@@ -1586,7 +1580,7 @@ export const startRun = <Names extends string>(
     admit: (given, at) => {
       if (at !== turns.instant) Object.assign(turns, { instant: at, count: 0 });
 
-      if (turns.count + given.filter((e) => e._tag === "Turn").length > TURN_LIMIT)
+      if (turns.count + given.filter(Evidence.$is("Turn")).length > TURN_LIMIT)
         limits.fail("Turns");
     },
   };
@@ -1694,7 +1688,7 @@ export const startRun = <Names extends string>(
         record: TraceRecord.Runtime({ evidence: e }),
       });
 
-      if (e._tag !== "Turn") return;
+      if (!Evidence.$is("Turn")(e)) return;
 
       if (instant !== turns.instant) Object.assign(turns, { instant, count: 0 });
       turns.count += 1;
@@ -2000,7 +1994,7 @@ export const startRun = <Names extends string>(
 
     const still =
       EdgePhase.$is("Quiet")(driver.edge().phase) &&
-      world.life._tag === "Open" &&
+      Life.$is("Open")(world.life) &&
       world.persistence;
 
     return still ? Option.some({ page, world }) : Option.none();
@@ -2347,7 +2341,7 @@ export const startRun = <Names extends string>(
         const heard = evidence
           .slice(since)
           .flatMap((e) =>
-            e._tag === "Emitted" && actorKey(e.actor) === actorKey(actor)
+            Evidence.$is("Emitted")(e) && actorKey(e.actor) === actorKey(actor)
               ? [{ name: e.name, payload: e.payload, address: e.address }]
               : [],
           );

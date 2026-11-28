@@ -121,7 +121,7 @@ export const admissionFaults: ReadonlyArray<Fault> = [
       },
       {
         file: "src/core/record-names.ts",
-        find: '        (o) => o._tag === "Write" && o.contract === name && !o.name.includes("."),',
+        find: '        (o) => Operation.$is("Write")(o) && o.contract === name && !o.name.includes("."),',
         replace: '        (o) => o.contract === name && !o.name.includes("."),',
       },
     ],

@@ -73,8 +73,8 @@ export const scheduleStateFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/schedule-restore.ts",
-        find: "        return Arming.Refused({ failure: { code: arming.code, slot: arming.slot } });",
-        replace: "        return Arming.Idle();",
+        find: "      Refused: ({ code, slot }) => Arming.Refused({ failure: { code, slot } }),",
+        replace: "      Refused: () => Arming.Idle(),",
       },
     ],
   },

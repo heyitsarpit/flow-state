@@ -396,9 +396,9 @@ export const fragmentFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/instance-steps.ts",
-        find: '    .flatMap((a) => (a._tag === "Cancel" && (!disposal || a.onDispose) ? [a.operation] : []));',
+        find: '    .flatMap((a) => (Abandon.$is("Cancel")(a) && (!disposal || a.onDispose) ? [a.operation] : []));',
         replace:
-          '    .flatMap((a) => (a._tag === "Cancel" && (disposal || !disposal) ? [a.operation] : []));',
+          '    .flatMap((a) => (Abandon.$is("Cancel")(a) && (disposal || !disposal) ? [a.operation] : []));',
       },
     ],
   },

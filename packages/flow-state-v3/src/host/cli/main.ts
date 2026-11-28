@@ -1,5 +1,5 @@
 // @effect-diagnostics unstableApiUsage:off -- the CLI is built on effect/cli and its Path service, which Effect marks unstable; chosen over parsing argv by hand.
-import { Console, Data, Effect, Layer, Option, Path, Result } from "effect";
+import { Console, Data, Effect, Layer, Option, Path, Predicate, Result } from "effect";
 import { Argument, CliOutput, Command, Flag } from "effect/cli";
 import { type FlowError, flowError } from "../../error.ts";
 import { escaped } from "../../render.ts";
@@ -377,7 +377,8 @@ const jsonPresenterLayer = (fallbackCommand: string) =>
     CliOutput.layer(CliOutput.defaultFormatter({ colors: false })),
     CliOutput.layerPresenter({
       present: (event) => {
-        if (event._tag !== "InvalidInvocation") return CliOutput.defaultPresenter.present(event);
+        if (!Predicate.isTagged(event, "InvalidInvocation"))
+          return CliOutput.defaultPresenter.present(event);
 
         const command =
           event.commandPath.length > 1 ? event.commandPath.slice(1).join(" ") : fallbackCommand;

@@ -1,6 +1,16 @@
 import type { AnyDefinition } from "../../definition.ts";
 // @effect-diagnostics unstableApiUsage:off -- generation and shrinking are Effect's Arbitrary, which Effect marks unstable; chosen over a generator of our own.
-import { Arbitrary, Data, Duration, Effect, Match, Option, Result, Schema } from "effect";
+import {
+  Arbitrary,
+  Data,
+  Duration,
+  Effect,
+  Match,
+  Option,
+  Predicate,
+  Result,
+  Schema,
+} from "effect";
 import { compiledOf } from "../../compiled-of.ts";
 import { checkedProps } from "../actor-handle.ts";
 import { machineOf } from "../runtime.ts";
@@ -302,7 +312,7 @@ export type Span = {
 const advance = (ms: number) => StepData.advance({ duration: `${ms} millis` });
 
 const millisOf = (step: Step) =>
-  step._tag === "advance" ? Duration.toMillis(Duration.fromInputUnsafe(step.duration)) : 0;
+  StepData.$is("advance")(step) ? Duration.toMillis(Duration.fromInputUnsafe(step.duration)) : 0;
 
 type Endpoint = { readonly server: AnyServer; readonly endpoint: string };
 
@@ -351,7 +361,7 @@ const propsAccepted = (all: ReadonlyArray<Samples>) => {
   );
 
   return (step: Step) =>
-    step._tag !== "props" ||
+    !StepData.$is("props")(step) ||
     Option.exists(Option.fromUndefinedOr(machines.get(step.actor.machine)), (c) =>
       Result.isSuccess(Result.try(() => checkedProps(c, step.patch, "props"))),
     );
@@ -687,7 +697,7 @@ const sourceOf = (pools: Pools, drawing: Drawing, draws: ReadonlyArray<Draw>, se
   // In an app mix, a person acts on a screen they have open: a send to an actor no one uses opens
   // it first, then sends, so a reload that attaches nothing leaves the mix's apps reachable.
   const opening = (view: View, step: Step) =>
-    drawing === "mix" && step._tag === "send" && view.uses(step.actor) === 0
+    drawing === "mix" && StepData.$is("send")(step) && view.uses(step.actor) === 0
       ? Option.match(
           Option.flatten(
             Option.fromUndefinedOr(
@@ -811,13 +821,11 @@ const sourceOf = (pools: Pools, drawing: Drawing, draws: ReadonlyArray<Draw>, se
 
         return Option.toArray(
           Option.flatMap(extra, (tab) =>
-            Option.map(
-              Option.filter(step, (s) => s._tag === "send"),
-              (s) =>
-                StepData.inTab({
-                  tab,
-                  steps: [...opening(view, s), s],
-                }),
+            Option.map(Option.filter(step, StepData.$is("send")), (s) =>
+              StepData.inTab({
+                tab,
+                steps: [...opening(view, s), s],
+              }),
             ),
           ),
         );
@@ -838,7 +846,7 @@ const sourceOf = (pools: Pools, drawing: Drawing, draws: ReadonlyArray<Draw>, se
   const give = (step: Step) => {
     const index = given++;
     now += millisOf(step);
-    const word = step._tag === "world" ? step.words[0] : undefined;
+    const word = StepData.$is("world")(step) ? step.words[0] : undefined;
 
     if (word?._tag === "network")
       offline = Option.map(offline, (o) =>
@@ -1199,7 +1207,7 @@ const judged = (at: Drawn, draws: ReadonlyArray<Draw>, properties: ReadonlyArray
     }
 
     const hasInjectedCleanup = generated.run.steps.some(
-      (step) => step._tag === "world" && step.words.some((w) => w._tag === "cleanup"),
+      (step) => StepData.$is("world")(step) && step.words.some((w) => WorldWord.$is("cleanup")(w)),
     );
 
     const offIds = hasInjectedCleanup
@@ -1403,7 +1411,7 @@ const shrinkFailure = (
   const once = drop(first, draws);
   const shrunk = search(once, check, Option.some(target), MAX_SHRINKS);
 
-  if (shrunk.result._tag !== "Falsified") {
+  if (!Predicate.isTagged(shrunk.result, "Falsified")) {
     return {
       failure: inconclusive(
         seed,

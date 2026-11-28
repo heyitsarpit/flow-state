@@ -1,5 +1,12 @@
 import { Option, Predicate, Result } from "effect";
-import { Abandon, type Compiled, Guard, type PayloadInput, type Values } from "./core/compiled.ts";
+import {
+  Abandon,
+  Action,
+  type Compiled,
+  Guard,
+  type PayloadInput,
+  type Values,
+} from "./core/compiled.ts";
 import { lift } from "./core/intake.ts";
 import type { AnyBody, BodyFunction } from "./compile-body.ts";
 import type { PortInternals } from "./compile-ports.ts";
@@ -168,7 +175,7 @@ const abandonOf = (compile: Compile, element: Container, at: Path) => {
     return Option.none<Abandon>();
   }
 
-  if (built.success._tag === "Cancel")
+  if (Action.$is("Cancel")(built.success))
     return Option.some(
       Abandon.Cancel({ operation: built.success.operation, onDispose: built.success.onDispose }),
     );

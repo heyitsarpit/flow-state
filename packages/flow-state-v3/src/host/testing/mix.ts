@@ -151,7 +151,7 @@ export const sharedOf = (run: StoryRun, parts: ReadonlyArray<Samples>) => {
   let step = -1;
 
   for (const { record } of run.trace.events) {
-    if (record._tag === "Step") step = record.index;
+    if (TraceRecord.$is("Step")(record)) step = record.index;
     const owners = step < 0 ? [] : ownersOf(record);
 
     if (owners.length > 0) touched.set(step, new Set([...(touched.get(step) ?? []), ...owners]));

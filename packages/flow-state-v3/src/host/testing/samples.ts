@@ -167,7 +167,7 @@ const edgesOf = <S extends Step>(steps: ReadonlyArray<S>, machines: ReadonlyArra
   const seen = new Set<string>();
 
   return steps.flatMap((step) => {
-    if (step._tag !== "send") return [];
+    if (!StepData.$is("send")(step)) return [];
     const declared = events.get(step.actor.machine)?.get(step.event._tag);
 
     if (declared === undefined) return [];
@@ -368,7 +368,7 @@ const printStep = (samples: Samples, step: Step): string =>
  * - A step on an actor or server the samples do not name is a script fault.
  */
 export const print = entry("print", (samples: Samples, id: string, steps: ReadonlyArray<Step>) => {
-  const made = Option.isSome(localOf(samples)) ? steps.find((s) => s._tag === "create") : undefined;
+  const made = Option.isSome(localOf(samples)) ? steps.find(StepData.$is("create")) : undefined;
   const runRulesExpr = samples.story[SubjectId].runRules.length === 0 ? "[]" : "runRules";
 
   return [
@@ -395,7 +395,7 @@ export const print = entry("print", (samples: Samples, id: string, steps: Readon
 
 // Every tab other than the default a run's steps open, in order.
 const tabsOf = (steps: ReadonlyArray<Step>) => [
-  ...new Set(steps.flatMap((s) => (s._tag === "openTab" ? [s.tab] : []))),
+  ...new Set(steps.flatMap((s) => (StepData.$is("openTab")(s) ? [s.tab] : []))),
 ];
 
 /**

@@ -1,5 +1,6 @@
 import type { AnyDefinition } from "../../definition.ts";
 import { Data, Formatter, Option, Predicate, Result } from "effect";
+import { Evidence } from "../../core/evidence.ts";
 import { RuntimeDefaults } from "../../core/defaults.ts";
 import type { Phase } from "../../core/world.ts";
 import { type ActorId, actorKey, sameActor } from "../../core/world.ts";
@@ -132,7 +133,10 @@ type CellOutcome = Data.TaggedEnum<{
   };
 }>;
 
-const CellOutcome = Data.taggedEnum<CellOutcome>();
+/**
+ * Constructors and matchers for a pair-sweep cell's outcome.
+ */
+export const CellOutcome = Data.taggedEnum<CellOutcome>();
 
 type UnreachedPhaseOutcome = Data.TaggedEnum<{
   Unreached: { why: "no write in the phase" };
@@ -406,7 +410,7 @@ const cellOf = (
   const id = `${samples.id}/${phase}-${fault.replaceAll(" ", "-")}`;
 
   const nudges = samples.steps
-    .filter((s) => s._tag === "send" && sameActor(s.actor, reach.actor))
+    .filter((s) => StepData.$is("send")(s) && sameActor(s.actor, reach.actor))
     .map(Option.some);
 
   const tries =
@@ -510,7 +514,7 @@ const lifecycleWords = (samples: Samples): ReadonlyArray<Word> => {
   const sends = [
     ...new Map(
       samples.steps.flatMap((step) =>
-        step._tag === "send"
+        StepData.$is("send")(step)
           ? [[`${actorKey(step.actor)} ${String(step.event._tag)}`, step] as const]
           : [],
       ),
@@ -723,7 +727,7 @@ type Sequenced = NonNullable<Option.Option.Value<ReturnType<typeof runSequence>>
 // batch of the new open landed, holds the records the store held (Records I20, restore).
 const restoredWrong = (sequenced: Sequenced, label: string) => {
   const { run } = sequenced;
-  const reloaded = run.steps.findLastIndex((s) => s._tag === "reload");
+  const reloaded = run.steps.findLastIndex(StepData.$is("reload"));
   const first = run.end.records.images.find((i) => i.step > reloaded);
 
   if (first === undefined) return [];
@@ -744,7 +748,7 @@ const restoredWrong = (sequenced: Sequenced, label: string) => {
 // The most distinct keys a run minted Attempts under for one operation.
 const keysOf = (minted: Map<string, Set<string>>, run: StoryRun) => {
   for (const e of run.evidence)
-    if (e._tag === "Minted")
+    if (Evidence.$is("Minted")(e))
       minted.set(
         e.operation,
         (minted.get(e.operation) ?? new Set()).add(Formatter.formatJson(e.key)),

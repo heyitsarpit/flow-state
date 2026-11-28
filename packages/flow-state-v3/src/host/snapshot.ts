@@ -181,7 +181,7 @@ const projectedWrite = (
 };
 
 const projectedOp = (op: Operation, byKey: Option.Option<ReadonlyMap<string, AnyRow>>) => {
-  if (op._tag === "Write") return projectedWrite(op, byKey);
+  if (Operation.$is("Write")(op)) return projectedWrite(op, byKey);
 
   if (op.keyFields.length === 0)
     return Option.getOrUndefined(

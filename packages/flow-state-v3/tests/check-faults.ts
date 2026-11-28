@@ -140,7 +140,7 @@ export const checkFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/warnings.ts",
-        find: '      if (operation._tag === "Write") {',
+        find: '      if (Operation.$is("Write")(operation)) {',
         replace: '      if (operation._tag === "Read") {',
       },
     ],
@@ -166,8 +166,9 @@ export const checkFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/warnings.ts",
-        find: '    operation._tag === "Read" && operation.persisted && operation.gcTime <= 0',
-        replace: '    operation._tag === "Read" && operation.persisted && operation.gcTime < 0',
+        find: '    Operation.$is("Read")(operation) && operation.persisted && operation.gcTime <= 0',
+        replace:
+          '    Operation.$is("Read")(operation) && operation.persisted && operation.gcTime < 0',
       },
     ],
   },

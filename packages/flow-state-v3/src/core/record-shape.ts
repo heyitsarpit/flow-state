@@ -30,6 +30,17 @@ export const AttemptId = Schema.String.check(
 const Failed = Schema.Struct({ code: IssueCode, slot: Schema.String });
 
 /**
+ * A saved timer's arming: idle, refused with the failure, or a run due at `dueAt` or held with
+ * `left` milliseconds to go.
+ */
+export const SavedArming = Schema.Union([
+  Schema.TaggedStruct("Idle", {}),
+  Schema.TaggedStruct("Refused", { code: IssueCode, slot: Schema.String }),
+  Schema.TaggedStruct("Due", { armedAt: Count, attempt: Count, dueAt: Count }),
+  Schema.TaggedStruct("Held", { armedAt: Count, attempt: Count, left: Count }),
+]).pipe(Schema.toTaggedUnion("_tag"));
+
+/**
  * A schedule's saved timer, as a position holds it (`Schedules`' saved form): a keyed one's key as
  * its key Schema encodes it, its `restartOn` baseline's canonical text and that check's last
  * failure, the pause reasons it last read true, its arming, and its last firing's failure. An absent
@@ -40,12 +51,7 @@ export const SavedTimer = Schema.Struct({
   selection: Schema.optionalKey(Schema.String),
   selectionFailed: Schema.optionalKey(Failed),
   reasons: Schema.optionalKey(Schema.NonEmptyArray(Schema.String)),
-  arming: Schema.Union([
-    Schema.TaggedStruct("Idle", {}),
-    Schema.TaggedStruct("Refused", { code: IssueCode, slot: Schema.String }),
-    Schema.TaggedStruct("Due", { armedAt: Count, attempt: Count, dueAt: Count }),
-    Schema.TaggedStruct("Held", { armedAt: Count, attempt: Count, left: Count }),
-  ]),
+  arming: SavedArming,
   firing: Schema.optionalKey(Failed),
 });
 

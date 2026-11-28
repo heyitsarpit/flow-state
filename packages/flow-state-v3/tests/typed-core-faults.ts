@@ -14,7 +14,7 @@ export const typedCoreFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/turn.ts",
-        find: '    if (field.name === name) return field.source._tag !== "Input";',
+        find: '    if (field.name === name) return !Source.$is("Input")(field.source);',
         replace: "    if (field.name === name) return true;",
       },
     ],
@@ -27,9 +27,9 @@ export const typedCoreFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/turn.ts",
-        find: '    if (field.name === name) return field.source._tag !== "Input";\n\n  return false;',
+        find: '    if (field.name === name) return !Source.$is("Input")(field.source);\n\n  return false;',
         replace:
-          '    if (field.name === name) return field.source._tag !== "Input";\n\n  return true;',
+          '    if (field.name === name) return !Source.$is("Input")(field.source);\n\n  return true;',
       },
     ],
   },

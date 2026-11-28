@@ -142,7 +142,7 @@ const findingsOf = (issue: SchemaIssue.Issue, path: Path, about: Subject): Reado
 
 // RETURN_TYPE: recursive through findingsOf.
 const oneOf = (issue: SchemaIssue.AnyOf, path: Path, about: Subject): ReadonlyArray<Finding> => {
-  const [only, ...more] = issue.issues.filter((inner) => inner._tag !== "InvalidType");
+  const [only, ...more] = issue.issues.filter((inner) => !Predicate.isTagged(inner, "InvalidType"));
 
   return only === undefined || more.length > 0
     ? wrongKind(path, about)

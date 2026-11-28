@@ -26,8 +26,9 @@ export const contextFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/testing/generate.ts",
-        find: '    drawing === "mix" && step._tag === "send" && view.uses(step.actor) === 0',
-        replace: '    drawing === "drive" && step._tag === "send" && view.uses(step.actor) === 0',
+        find: '    drawing === "mix" && StepData.$is("send")(step) && view.uses(step.actor) === 0',
+        replace:
+          '    drawing === "drive" && StepData.$is("send")(step) && view.uses(step.actor) === 0',
       },
     ],
   },

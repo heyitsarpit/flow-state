@@ -1,3 +1,4 @@
+import { Evidence } from "./evidence.ts";
 import { makeFreezer } from "./frozen.ts";
 import { Brand, Duration, Effect, Option, Predicate, Schema } from "effect";
 import { Alarm, byDeadline } from "./alarms.ts";
@@ -487,7 +488,7 @@ describe("mail an actor's end finds in its mailbox (Changes R24, the trigger tab
 
     const disposing = step(machines, queued, Input.DisposeRuntime(), env);
 
-    expect(disposing.evidence.filter((e) => e._tag === "Unhandled")).toEqual([
+    expect(disposing.evidence.filter(Evidence.$is("Unhandled"))).toEqual([
       expect.objectContaining({ actor: noise(0), event: "Poke" }),
     ]);
   });
@@ -503,7 +504,7 @@ describe("mail an actor's end finds in its mailbox (Changes R24, the trigger tab
     const disposed = step(machines, queued, Input.DisposeActor({ actor: noise(0) }), env);
 
     expect({
-      unhandled: disposed.evidence.filter((e) => e._tag === "Unhandled"),
+      unhandled: disposed.evidence.filter(Evidence.$is("Unhandled")),
       left: disposed.world.mail.size,
     }).toEqual({
       unhandled: [expect.objectContaining({ actor: noise(0), event: "Poke" })],
@@ -549,7 +550,7 @@ describe("the order of ends (Changes R9, I17)", () => {
     );
 
     const finished = step(linkMachines, both, Input.DisposeRuntime(), env).evidence.flatMap((e) =>
-      e._tag === "Finished" ? [e.actor.name] : [],
+      Evidence.$is("Finished")(e) ? [e.actor.name] : [],
     );
 
     expect(finished).toEqual(["b", "a"]);

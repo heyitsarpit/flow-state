@@ -10,7 +10,7 @@ import {
   type Series,
   type Values,
 } from "./compiled.ts";
-import { Checked, SavedSchedule, savedSchedule, savedTimer } from "./schedule-decision.ts";
+import { SavedSchedule, savedSchedule, savedTimer } from "./schedule-decision.ts";
 import {
   declaredIn,
   instanceScoped,
@@ -21,14 +21,20 @@ import {
 } from "./schedule-plan.ts";
 import type { ScheduleSteps } from "./schedules.ts";
 import type { Machines, Tx } from "./tx.ts";
-import type { SavedSchedules, SavedTimer, ScheduleMap } from "./record-shape.ts";
+import {
+  SavedArming,
+  type SavedSchedules,
+  type SavedTimer,
+  type ScheduleMap,
+} from "./record-shape.ts";
 import { type Incarnation, trackOf } from "./world.ts";
 import {
   Arming,
   Cursor,
   type Failure,
   Outcome,
-  type Scheduled,
+  Checked,
+  Scheduled,
   Selection,
   type TimerKey,
   timersIn,
@@ -68,7 +74,7 @@ const savedSelectionOf = (selection: Checked<Selection>) => {
   const value = valueOf(selection);
   const text = Selection.$is("Selected")(value) ? { selection: value.text } : {};
 
-  return selection._tag === "Failed"
+  return Checked.$is("Failed")(selection)
     ? { ...text, selectionFailed: failureOf(selection.failure) }
     : text;
 };
@@ -119,10 +125,9 @@ export const savedSchedulesOf = (machines: Machines, incarnation: Incarnation) =
 
       saved[path] = {
         ...saved[path],
-        [schedule.name]:
-          scheduled._tag === "Single"
-            ? savedTimerOf(scheduled.timer)
-            : timersIn(scheduled).map(savedTimerOf),
+        [schedule.name]: Scheduled.$is("Single")(scheduled)
+          ? savedTimerOf(scheduled.timer)
+          : timersIn(scheduled).map(savedTimerOf),
       };
     }
 
@@ -145,10 +150,9 @@ export const savedScopeOf = (
 
     if (scheduled === undefined) continue;
 
-    saved[schedule.name] =
-      scheduled._tag === "Single"
-        ? savedTimerOf(scheduled.timer)
-        : timersIn(scheduled).map(savedTimerOf);
+    saved[schedule.name] = Scheduled.$is("Single")(scheduled)
+      ? savedTimerOf(scheduled.timer)
+      : timersIn(scheduled).map(savedTimerOf);
   }
 
   return saved;
@@ -272,26 +276,23 @@ export const makeScheduleRestore = (tx: Tx, schedules: ScheduleSteps) => {
     key: Option.Option<TimerKey>,
     arming: SavedTimer["arming"],
   ) => {
-    switch (arming._tag) {
-      case "Idle":
-        return Arming.Idle();
-      case "Refused":
-        return Arming.Refused({ failure: { code: arming.code, slot: arming.slot } });
-      case "Due":
-      case "Held":
-        return Arming.Armed({
-          run: {
-            arming: tx.mintArming(),
-            armedAt: arming.armedAt,
-            attempt: arming.attempt,
-            cursor: resume(scoped, schedule, key, arming),
-            timing:
-              arming._tag === "Due"
-                ? Timing.Due({ dueAt: arming.dueAt })
-                : Timing.Held({ left: arming.left }),
-          },
-        });
-    }
+    const armed = (run: { readonly armedAt: number; readonly attempt: number }, timing: Timing) =>
+      Arming.Armed({
+        run: {
+          arming: tx.mintArming(),
+          armedAt: run.armedAt,
+          attempt: run.attempt,
+          cursor: resume(scoped, schedule, key, run),
+          timing,
+        },
+      });
+
+    return SavedArming.match(arming, {
+      Idle: () => Arming.Idle(),
+      Refused: ({ code, slot }) => Arming.Refused({ failure: { code, slot } }),
+      Due: (due) => armed(due, Timing.Due({ dueAt: due.dueAt })),
+      Held: (held) => armed(held, Timing.Held({ left: held.left })),
+    });
   };
 
   // A saved timer against the current definition: an undeclared reason name dropped, a selection

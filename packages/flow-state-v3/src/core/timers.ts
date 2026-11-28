@@ -29,11 +29,20 @@ export type Checked<A> =
   | { readonly _tag: "Read"; readonly value: A }
   | { readonly _tag: "Failed"; readonly failure: Failure; readonly last: A };
 
+interface CheckedDef extends Data.TaggedEnum.WithGenerics<1> {
+  readonly taggedEnum: Checked<this["A"]>;
+}
+
+/**
+ * Constructors and matchers for {@link Checked}.
+ */
+export const Checked = Data.taggedEnum<CheckedDef>();
+
 /**
  * The value a check stands for: the one it read, or the last one before its failure.
  */
 export const valueOf = <A>(checked: Checked<A>) =>
-  checked._tag === "Read" ? checked.value : checked.last;
+  Checked.$is("Read")(checked) ? checked.value : checked.last;
 
 /**
  * A `restartOn` baseline: none yet, or the selection's text by its declared codec.
@@ -127,18 +136,21 @@ export type Tracked = Decided & {
  * One schedule's whole state in a scope: an unkeyed schedule's one timer, or a keyed one's last
  * `keys` outcome and its timers by key text, in key-text order.
  */
-export type Scheduled = Decided &
-  (
-    | { readonly _tag: "Single"; readonly timer: Tracked }
-    | {
-        readonly _tag: "Keyed";
-        readonly keys: Outcome;
-        readonly timers: ReadonlyMap<string, Tracked>;
-      }
-  );
+export type Scheduled = Decided & ScheduledCase;
+
+type ScheduledCase = Data.TaggedEnum<{
+  Single: { timer: Tracked };
+  Keyed: { keys: Outcome; timers: ReadonlyMap<string, Tracked> };
+}>;
+
+/**
+ * Constructors and matchers for {@link Scheduled}; a constructed case is a {@link Scheduled} once
+ * the schedule's decision brands it.
+ */
+export const Scheduled = Data.taggedEnum<ScheduledCase>();
 
 /**
  * The timers of a schedule's state, in key-text order.
  */
 export const timersIn = (scheduled: Scheduled) =>
-  scheduled._tag === "Single" ? [scheduled.timer] : [...scheduled.timers.values()];
+  Scheduled.$is("Single")(scheduled) ? [scheduled.timer] : [...scheduled.timers.values()];

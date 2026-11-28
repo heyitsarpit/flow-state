@@ -54,12 +54,15 @@ const operationIn = (compiled: Compiled, name: string) =>
   Option.fromUndefinedOr(compiled.operations.get(name));
 
 const keyedWrite = (compiled: Compiled, name: string) =>
-  Option.exists(operationIn(compiled, name), (o) => o._tag === "Write" && o.keyFields.length > 0);
+  Option.exists(
+    operationIn(compiled, name),
+    (o) => Operation.$is("Write")(o) && o.keyFields.length > 0,
+  );
 
 // A resource read's verb; a domain read's data is not a verb.
 const resourceVerb = (compiled: Compiled, name: string) =>
   Option.flatMap(operationIn(compiled, name), (o) =>
-    o._tag === "Read" && Option.isNone(o.domain) ? Option.some(o.verb) : Option.none(),
+    Operation.$is("Read")(o) && Option.isNone(o.domain) ? Option.some(o.verb) : Option.none(),
   );
 
 // One operation placed twice where both can be active together: in one state's list, or in a

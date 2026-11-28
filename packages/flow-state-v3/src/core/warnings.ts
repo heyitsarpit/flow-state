@@ -6,7 +6,7 @@ import {
   type Alternative,
   type Compiled,
   type Level,
-  type Operation,
+  Operation,
   Target,
 } from "./compiled.ts";
 import { fanOutNeverHandled } from "./fan-out.ts";
@@ -112,7 +112,7 @@ const ownedCancels = (compiled: Compiled, persist: boolean) =>
 // A read saved on the device that keeps no time once unheld: its saved entry never installs.
 const savedNeverKept = (compiled: Compiled) =>
   [...compiled.operations.values()].flatMap((operation) =>
-    operation._tag === "Read" && operation.persisted && operation.gcTime <= 0
+    Operation.$is("Read")(operation) && operation.persisted && operation.gcTime <= 0
       ? [
           invalid([compiled.id, "operations", operation.name, "gcTime"], "SavedNeverKept", {
             name: operation.contract,
@@ -128,7 +128,7 @@ const keyOmitsInput = (compiled: Compiled) => {
 
   return [...compiled.operations.values()].flatMap((operation) => {
     if (
-      operation._tag !== "Read" ||
+      !Operation.$is("Read")(operation) ||
       Option.isSome(operation.domain) ||
       seen.has(operation.contract)
     )
@@ -150,22 +150,17 @@ const keyOmitsInput = (compiled: Compiled) => {
 
 // The events an operation's endings map: a write's every channel, a read's success and failures.
 const endingEvents = (operation: Operation) => {
-  const mapped = (() => {
-    switch (operation._tag) {
-      case "Write":
-        return [
-          operation.success,
-          ...operation.failure.values(),
-          operation.notSent,
-          ...operation.unknown.tags.values(),
-          operation.unknown.otherwise,
-        ];
-      case "Read":
-        return [operation.success, ...operation.failure.values()];
-      case "Stream":
-        return [];
-    }
-  })();
+  const mapped = Operation.$match(operation, {
+    Write: (write) => [
+      write.success,
+      ...write.failure.values(),
+      write.notSent,
+      ...write.unknown.tags.values(),
+      write.unknown.otherwise,
+    ],
+    Read: (read) => [read.success, ...read.failure.values()],
+    Stream: () => [],
+  });
 
   return new Set(mapped.flatMap((mapping) => Option.toArray(mapping).map((m) => m.event)));
 };
@@ -270,7 +265,7 @@ export const appWarnings = (machines: ReadonlyArray<Compiled>) => {
 
   for (const compiled of machines)
     for (const operation of compiled.operations.values())
-      if (operation._tag === "Write") {
+      if (Operation.$is("Write")(operation)) {
         const ids = committers.get(operation.contract) ?? [];
 
         if (!ids.includes(compiled.id)) ids.push(compiled.id);

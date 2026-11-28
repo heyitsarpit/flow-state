@@ -1,17 +1,18 @@
 import { Option } from "effect";
-import { wakeEntries } from "./schedule-restore.ts";
+import { WakeEntry, wakeEntries } from "./schedule-restore.ts";
 import type { Machines } from "./tx.ts";
 import {
   Arming,
+  Checked,
   Cursor,
   type Failure,
   Outcome,
-  type Scheduled,
+  Scheduled,
   type TimerKey,
   timersIn,
   type Tracked,
 } from "./timers.ts";
-import type { SavedTimer } from "./record-shape.ts";
+import { SavedArming, type SavedTimer } from "./record-shape.ts";
 import { type ActorRecord, type Issue, IssueSource } from "./world.ts";
 
 // A schedule's issues, read from its timers' check outcomes, live or saved, and stored nowhere.
@@ -21,14 +22,14 @@ import { type ActorRecord, type Issue, IssueSource } from "./world.ts";
 const failureOf = (timer: Tracked) =>
   Option.firstSomeOf([
     Outcome.$is("Failed")(timer.firing) ? Option.some(timer.firing.failure) : Option.none(),
-    timer.selection._tag === "Failed" ? Option.some(timer.selection.failure) : Option.none(),
+    Checked.$is("Failed")(timer.selection) ? Option.some(timer.selection.failure) : Option.none(),
     Arming.$match(timer.arming, {
       Idle: () => Option.none<Failure>(),
       Refused: ({ failure }) => Option.some(failure),
       Armed: ({ run }) =>
         Cursor.$is("Broken")(run.cursor) ? Option.some(run.cursor.failure) : Option.none(),
     }),
-    timer.reasons._tag === "Failed" ? Option.some(timer.reasons.failure) : Option.none(),
+    Checked.$is("Failed")(timer.reasons) ? Option.some(timer.reasons.failure) : Option.none(),
   ]);
 
 /**
@@ -48,7 +49,7 @@ export const issueOf = (name: string, key: Option.Option<TimerKey>, failure: Fai
  */
 export const scheduleIssues = (name: string, scheduled: Scheduled) => {
   const keysIssue =
-    scheduled._tag === "Keyed" && Outcome.$is("Failed")(scheduled.keys)
+    Scheduled.$is("Keyed")(scheduled) && Outcome.$is("Failed")(scheduled.keys)
       ? [issueOf(name, Option.none(), scheduled.keys.failure)]
       : [];
 
@@ -66,7 +67,7 @@ const savedFailureOf = (saved: SavedTimer) =>
   Option.firstSomeOf([
     Option.fromUndefinedOr(saved.firing),
     Option.fromUndefinedOr(saved.selectionFailed),
-    saved.arming._tag === "Refused"
+    SavedArming.isAnyOf(["Refused"])(saved.arming)
       ? Option.some({ code: saved.arming.code, slot: saved.arming.slot })
       : Option.none(),
   ]);
@@ -78,7 +79,7 @@ const savedFailureOf = (saved: SavedTimer) =>
  */
 export const savedScheduleIssues = (machines: Machines, record: ActorRecord) =>
   wakeEntries(machines, record.actor.machine, record.state, record.schedules).flatMap((entry) =>
-    (entry._tag === "Single"
+    (WakeEntry.$is("Single")(entry)
       ? [{ key: Option.none<TimerKey>(), saved: entry.saved }]
       : entry.timers.map(({ key, saved }) => ({ key: Option.some<TimerKey>(key), saved }))
     ).flatMap(({ key, saved }) =>

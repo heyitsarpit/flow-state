@@ -5,7 +5,8 @@ import { RuntimeDefaults } from "../core/defaults.ts";
 import { actorRef, app, definition, Flow, machine } from "../index.ts";
 import { Host } from "./host.ts";
 import { Store } from "./store.ts";
-import { attachInspector, type Evidence } from "./inspect.ts";
+import { attachInspector } from "./inspect.ts";
+import { Evidence } from "./internals.ts";
 import { browserPlatform } from "./platform/browser.ts";
 import { buildRuntime } from "./runtime.ts";
 
@@ -76,7 +77,7 @@ const timed = (clock: Option.Option<{ ms: number }>) => {
 
 const slow = (seen: ReadonlyArray<Evidence>) =>
   seen.flatMap((e) =>
-    e._tag === "SlowWork" ? [`${e.work} ${e.input} ${e.ms} of ${e.budgetMs}`] : [],
+    Evidence.$is("SlowWork")(e) ? [`${e.work} ${e.input} ${e.ms} of ${e.budgetMs}`] : [],
   );
 
 describe("SlowWork (Diagnostics; RuntimeDefaults.slowWorkBudget)", () => {

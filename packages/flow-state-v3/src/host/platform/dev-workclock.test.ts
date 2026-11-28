@@ -1,7 +1,8 @@
 import { Context, Duration, Effect, Option, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { RuntimeDefaults } from "../../core/defaults.ts";
-import { attachInspector, type Evidence } from "../inspect.ts";
+import { attachInspector } from "../inspect.ts";
+import { Evidence } from "../internals.ts";
 import { Host } from "../host.ts";
 import { browserPlatform, devPlatform } from "./browser.ts";
 import { buildRuntime } from "../runtime.ts";
@@ -64,7 +65,7 @@ describe("a dev host work clock fires SlowWork outside tests (Diagnostics R11, I
       await Effect.runPromise(devRuntime.dispose());
     }
 
-    const slowTurn = devSeen.filter((e) => e._tag === "SlowWork").filter((e) => e.work === "turn");
+    const slowTurn = devSeen.filter(Evidence.$is("SlowWork")).filter((e) => e.work === "turn");
     expect(slowTurn.length).toBeGreaterThanOrEqual(1);
     expect(slowTurn[0] !== undefined && slowTurn[0].ms > slowTurn[0].budgetMs).toBe(true);
 
@@ -88,7 +89,7 @@ describe("a dev host work clock fires SlowWork outside tests (Diagnostics R11, I
       await Effect.runPromise(prodRuntime.dispose());
     }
 
-    expect(prodSeen.filter((e) => e._tag === "SlowWork")).toEqual([]);
+    expect(prodSeen.filter(Evidence.$is("SlowWork"))).toEqual([]);
   });
 
   it("Diagnostics R11, I11: devPlatform also records SlowWork for a capture step exceeding the slow-work budget", async () => {
@@ -131,6 +132,6 @@ describe("a dev host work clock fires SlowWork outside tests (Diagnostics R11, I
       await Effect.runPromise(runtime.dispose());
     }
 
-    expect(seen.some((e) => e._tag === "SlowWork" && e.work === "capture")).toBe(true);
+    expect(seen.some((e) => Evidence.$is("SlowWork")(e) && e.work === "capture")).toBe(true);
   });
 });

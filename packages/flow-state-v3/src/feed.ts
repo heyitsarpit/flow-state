@@ -16,7 +16,10 @@ interface FeedSignalType extends Data.TaggedEnum.WithGenerics<1> {
   readonly taggedEnum: FeedSignalBody<this["A"]>;
 }
 
-const FeedSignalTag = Data.taggedEnum<FeedSignalType>();
+/**
+ * Constructors and matchers for {@link FeedSignal}.
+ */
+export const FeedSignalTag = Data.taggedEnum<FeedSignalType>();
 
 /**
  * Control signal emitted by a stream `subscribe` feed: live proof/head/restart cursor notification,

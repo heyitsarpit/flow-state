@@ -1,7 +1,7 @@
 import { type Address, addressOf, scopeAt } from "./instances.ts";
 import { type Brand, Option, Predicate, Result, Schema } from "effect";
 import { parseCanonical, writeJson } from "./codec.ts";
-import type { Compiled, ContextSlot, Operation } from "./compiled.ts";
+import { type Compiled, type ContextSlot, Operation } from "./compiled.ts";
 import type { Position } from "./record-shape.ts";
 import type { ActorId } from "./world.ts";
 import { decodeName } from "./identity.ts";
@@ -64,7 +64,7 @@ const namesFrom = (compiled: Compiled) => {
 
   // The root's own writes: a fragment's are named under its slot's path, by subject.
   const writes = [...compiled.operations.values()].filter(
-    (o) => o._tag === "Write" && !o.name.includes("."),
+    (o) => Operation.$is("Write")(o) && !o.name.includes("."),
   );
 
   return {
@@ -176,7 +176,7 @@ export const operationAt = (
   return Option.fromUndefinedOr(
     [...compiled.operations.values()].find(
       (o) =>
-        o._tag === "Write" &&
+        Operation.$is("Write")(o) &&
         o.contract === contract &&
         o.name.startsWith(`${path}.`) &&
         !o.name.slice(path.length + 1).includes("."),
@@ -198,7 +198,7 @@ export const operationNamed = (compiled: Compiled, contract: string, stepped: bo
   return Option.flatMap(namesOf(compiled).contract(contract), (name) =>
     Option.fromUndefinedOr(
       [...compiled.operations.values()].find(
-        (o) => o._tag === "Write" && o.contract === name && !o.name.includes("."),
+        (o) => Operation.$is("Write")(o) && o.contract === name && !o.name.includes("."),
       ),
     ),
   );

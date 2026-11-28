@@ -1,6 +1,6 @@
 import { Option } from "effect";
 import { alarmActor } from "./alarms.ts";
-import { type EntryKey, type Holder, holderText } from "./entry-view.ts";
+import { type EntryKey, type Holder, holderText, Placement, Request } from "./entry-view.ts";
 import { actorKey, type LaneId, waitOf, type World } from "./world.ts";
 
 /**
@@ -58,7 +58,7 @@ const entryIndexesOf = (world: World) => {
   const holders = new Map<string, Map<string, Holder>>();
 
   for (const [key, entry] of world.entries)
-    if (entry.request._tag === "Running") callHome.set(entry.request.call, key);
+    if (Request.$is("Running")(entry.request)) callHome.set(entry.request.call, key);
 
   const held = (entry: EntryKey, h: Holder) =>
     holders.set(entry, (holders.get(entry) ?? new Map<string, Holder>()).set(holderText(h), h));
@@ -68,7 +68,7 @@ const entryIndexesOf = (world: World) => {
 
   for (const placed of world.placements.values())
     for (const { holder, value } of placed.values())
-      if (value._tag === "Placed") held(value.entry, holder);
+      if (Placement.$is("Placed")(value)) held(value.entry, holder);
 
   return { callHome, holders };
 };

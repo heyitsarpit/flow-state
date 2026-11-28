@@ -2,6 +2,7 @@ import { Context, Deferred, Effect, Exit, Option, Pull, Stream } from "effect";
 import {
   type CatchUpResult as PureCatchUpResult,
   type FeedSignal,
+  FeedSignalTag,
   isFeedSignal,
   PureFeed,
 } from "../feed.ts";
@@ -60,14 +61,22 @@ const toSignalBatchItem = (
 ) =>
   StreamBatchItem.Signal({
     kind: sig._tag,
-    head: sig._tag === "Live" && sig.head !== undefined ? Option.some(sig.head) : Option.none(),
+    head:
+      FeedSignalTag.$is("Live")(sig) && sig.head !== undefined
+        ? Option.some(sig.head)
+        : Option.none(),
     restartAt:
-      sig._tag === "Live" && sig.restartAt !== undefined
+      FeedSignalTag.$is("Live")(sig) && sig.restartAt !== undefined
         ? Option.some(sig.restartAt)
         : Option.none(),
-    proof: sig._tag === "Live" && sig.proof !== undefined ? Option.some(sig.proof) : Option.none(),
+    proof:
+      FeedSignalTag.$is("Live")(sig) && sig.proof !== undefined
+        ? Option.some(sig.proof)
+        : Option.none(),
     reason:
-      sig._tag === "Down" && sig.reason !== undefined ? Option.some(sig.reason) : Option.none(),
+      FeedSignalTag.$is("Down")(sig) && sig.reason !== undefined
+        ? Option.some(sig.reason)
+        : Option.none(),
   });
 
 const pushEveryData = (
@@ -137,7 +146,7 @@ export const splitPullChunk = (
 
     currentSlice.push(toSignalBatchItem(item));
 
-    if (item._tag === "Down") {
+    if (FeedSignalTag.$is("Down")(item)) {
       slices.push(currentSlice);
       currentSlice = [];
     }

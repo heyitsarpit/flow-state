@@ -1,7 +1,7 @@
 import { Duration, Equal, Option } from "effect";
 import { Alarm, type Alarmed, alarmKey, earliest } from "./alarms.ts";
 import { RuntimeDefaults } from "./defaults.ts";
-import { Releasing } from "./entry-view.ts";
+import { Releasing, Request } from "./entry-view.ts";
 import { Life } from "./life.ts";
 import { alarmOf, dueRunsOf } from "./schedule-plan.ts";
 import { isInFlight } from "./tx.ts";
@@ -72,7 +72,7 @@ const owed = (world: World) => {
 
   // A `Collect` per entry that is Idle and unheld: one with no `gcTime` was removed at once.
   const collects = [...world.entries].flatMap(([entry, e]) =>
-    e.request._tag === "Idle" && Option.isSome(e.unheldSince)
+    Request.$is("Idle")(e.request) && Option.isSome(e.unheldSince)
       ? [[alarmKey(Alarm.Collect({ entry })), Option.none<number>()] as const]
       : [],
   );
