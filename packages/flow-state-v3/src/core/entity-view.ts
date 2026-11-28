@@ -307,9 +307,9 @@ export const recordView = (
   if (deletedByClaim || (record !== undefined && EntityRecord.$is("Tombstone")(record)))
     return { _tag: "Deleted", uncertain };
 
-  // A record the store does not hold reads as nothing, unless a claim or a mark is on it: then its
-  // key shows, every other field missing until its base lands.
-  if (record === undefined && claims.length === 0 && marks.length === 0) return undefined;
+  // A record the store does not hold reads as nothing, and a patch over it shows nothing until its
+  // base lands; a mark on it shows its key, uncertain, every other field missing.
+  if (record === undefined && marks.length === 0) return undefined;
 
   const present = record;
   const keyValues = present?.key ?? Object.fromEntries(meta.primaryKey.map((k) => [k, key[k]]));
@@ -324,7 +324,7 @@ export const recordView = (
   const uncomputed = new Set<string>();
   const unconfirmed = new Set<string>(present?.unconfirmed.keys() ?? []);
 
-  for (const claim of claims) {
+  for (const claim of present === undefined ? [] : claims) {
     if (!claim.predicting) {
       for (const f of Option.match(claim.claim, { onNone: () => [], onSome: (c) => c.fields }))
         unconfirmed.add(f);

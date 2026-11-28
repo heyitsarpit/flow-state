@@ -16,7 +16,8 @@ describe("predictions (EntityStore R6, I9, T5, OverlayReplay)", () => {
       .ensure(teller("t1"))
       .send(teller("t1"), Teller.E.Watch({ branch: "north", min: 0 }))
       .world(fakeFeed.live({ branch: "north" }, { proof: "ok" }))
-      .world(LedgerServer.adjust.hold({ times: 2 }))
+      // The second adjust queues behind the first in the teller's lane: only the first is sent.
+      .world(LedgerServer.adjust.hold())
       .send(teller("t1"), Teller.E.Adjust({ account: "a", by: 5 }))
       .send(teller("t1"), Teller.E.Adjust({ account: "a", by: 7 }))
       .checkpoint("both")

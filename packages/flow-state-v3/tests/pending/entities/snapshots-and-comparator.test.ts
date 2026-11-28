@@ -90,10 +90,11 @@ describe("passive reads and evidence (EntityStore R13, I18, T11, T12)", () => {
 
     const answer = KanbanCards.cards.get(snapshot, { board: "roadmap", column: "todo" });
 
+    // `cardOrder` is position then id, and the seed gives card i position i.
     expect(answer?.pages.flatMap((p) => p.map((c) => c.id)).slice(0, 3)).toEqual([
       "roadmap-todo-0",
       "roadmap-todo-1",
-      "roadmap-todo-10",
+      "roadmap-todo-2",
     ]);
     expect(
       KanbanCards.cards.get(snapshot, { board: "roadmap", column: "nowhere" }),
@@ -129,8 +130,15 @@ describe("passive reads and evidence (EntityStore R13, I18, T11, T12)", () => {
     const cut = run.checkpoints.unsure;
     const calls = cut.calls.length;
 
+    // The lost move's forced repair already read the server's card: the prediction ended, the mark
+    // stays (RecordQueueTable, Held x forced repair settles).
     expect(cut.entity(Card, { id: "roadmap-todo-0" })).toEqual(
-      expect.objectContaining({ column: "doing", uncertain: true, predicted: new Set(["column"]) }),
+      expect.objectContaining({
+        column: "todo",
+        uncertain: true,
+        predicted: new Set(),
+        unconfirmed: new Set(["column", "position"]),
+      }),
     );
     expect(cut.calls.length).toBe(calls);
   });
