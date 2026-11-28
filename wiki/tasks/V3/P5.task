@@ -1494,7 +1494,7 @@ tasks
 
     T172
         title       Operations claims: cancel by attempt, outcome values, passive get, key checks
-        status      in_progress
+        status      review
         priority    high
         description
             Build the Operations claims @proposal.plan-delivery-audit found unbuilt and unowned (rows 9, 13, 18, 19).
@@ -1687,6 +1687,37 @@ tasks
             Requirements PASS (orchestrator, 2026-11-28): the re-review's last blocker at c5cea1001 (pickGarbled's
             select never threw) is fixed exactly as asked at b0acf6b02 (decodeURIComponent; diff read), with the
             carried-part red and the Spec text fixes. Build starts.
+        comment     2026-11-28T17:51:33Z
+            Hand-over, Builder -> Close Reviewer: T172 built at cf4b58eaf; 26 reds green, 13 must-nots hold, cells and
+            pins pass.
+            - Gates at cf4b58eaf: `nub run check` 0/0; `nub run test` alone, unpiped: 28090 passed, 54 failed, all in
+              T154's 8 baseline files (catalog 5, explain 12, graph 21, outputs 7, silenced 1, walk 6,
+              construction-value 1, silent-drops 1; walk and silent-drops match HEAD~ alone). Type tests run in it; `nub
+              run docs:build` and `generate-api-reference --check` pass.
+            - Red -> green: `tests/operations/cancel-by-attempt` 7 -> 0 (+1 Changes R27), `checks` 9 -> 0, `write-batch`
+              2 -> 0 (+1 new optimistic InvalidKey red, proven red), `passive-read` 2 -> 0, `selected-no-key` 2 -> 0,
+              `not-sent-value` 1 -> 0, `tests/cli/key-omits` 1 -> 0; `src/core/cells.test.ts` 4 `it.fails` flipped, 3
+              Cancelling rows now deliver as OnWire.
+            - Owner of the cancel path: `lanes.ts#cancel` compares the handle before any Kept or carried let-go and is
+              the one `CancelMissed` act; `cells.ts#beatsCancel` marks a definite answer on Cancelling (lane and
+              `lane-displaced.ts`). Only a Displace keeps layers past the lane; a release ends them.
+            - Rulings: 63 `notSent:` mappers read `_tag` (tsc-driven rewrite); player's monitor and the burst test place
+              their stream once, the shared-holder (2 -> 1) path left (no valid shape); catalog `CancelMissed` rows read
+              built; a throwing select is `UserClosure` (live-only code, records format unchanged).
+            - Builder calls: a NaN or infinite key field has no form (commits decline Unencodable); a key-less success
+              write is `InvalidKey`, not `InvalidUpdate` (`shell-reads` test moved with R18); `stopOnWire` holds the
+              head re-ask, since an unknown's refetch rightly decides the look; `KeyOmitsInput` is silenceable.
+            - Owed: displaced success writes to T29 (Spec T8); the displaced settle path hands the store the raw
+              channel, not StillUnknown (pre-existing, entity store); `InvalidKey` evidence names no path; I31 test
+              checks memory and calls only.
+            - Sidecars (4 Haiku, high): spec check 17 (accepted 15, rejected 2: handle decode happens at memory's
+              Schema; held-head question answered); adversary 5 (accepted 1: a release keeps its layer; rejected 3:
+              cancel-policy evidence-only is the WriteLanes row, garbage handle refuses the turn as any select,
+              coverage; 1 left as owed); mapper check 16 (accepted 3 stale texts, rest confirm); checks 8 (accepted 2:
+              optimistic InvalidKey, KeyOmitsInput once; rejected 4: idle is write-only, a wrong-shaped select is
+              UserClosure, get's row edge, fragment-root case covered by code; 2 left as owed).
+            - Reviewer focus: `lanes.ts#apply` layer rule (Displace only) against I28 and release on leave;
+              `operation-use.ts` KeyRequired "operation alone maps"; `entry-writes.ts#succeeded` all-or-nothing order.
 
     T173
         title       Runtime and boot guards
