@@ -54,6 +54,18 @@ export const branchAccounts = resource({
   lookup: (input) => LedgerApi.use((api) => api.branch(input)),
 });
 
+// A branch's accounts as the server ranks them, richest first: no `.orderBy` and no `.unaffectedBy`.
+export const rankedAccounts = resource({
+  id: "Ledger/ranked",
+  input: { branch: Schema.String },
+  output: Schema.Array(Account.Record),
+  key: ["branch"],
+  services: [LedgerApi],
+  staleTime: "30 seconds",
+  gcTime: "5 minutes",
+  lookup: (input) => LedgerApi.use((api) => api.ranked(input)),
+});
+
 export const tagById = resource({
   id: "Ledger/tag",
   input: { id: Schema.String },
@@ -155,6 +167,9 @@ export const Ledger = domain("Ledger", {
       and(eq(record.branch, input.branch), gte(record.balance, input.min)),
     )
     .orderBy(byBalance),
+  ranked: read(rankedAccounts)
+    .list(Account, ({ output }) => output)
+    .where(({ record, input }) => eq(record.branch, input.branch)),
   tag: read(tagById)
     .one(Tag)
     .byKey(({ input }) => ({ id: input.id })),
@@ -196,6 +211,7 @@ export const Teller = definition({
     Transfer: { from: Schema.String, to: Schema.String, cents: Schema.Number },
     Relabel: { tag: Schema.String, label: Schema.String },
     FollowUp: {},
+    WatchRanked: { branch: Schema.String },
     RetryOnUnsure: {},
     GiveUpOnUnsure: {},
     Close: { account: Schema.String },
@@ -213,6 +229,7 @@ export const Teller = definition({
     branch: Flow.initial(Schema.String, ""),
     min: Flow.initial(Schema.Number, 0),
     followUp: Flow.initial(Schema.Boolean, false),
+    ranked: Flow.initial(Schema.String, ""),
     onUnsure: Flow.initial(Schema.Literals(["tell", "retry", "giveUp"]), "tell"),
     log: Flow.initial(Schema.Array(Schema.String), []),
     reasons: Flow.initial(Schema.Array(Schema.String), []),
@@ -254,6 +271,9 @@ export const TellerMachine = machine(Teller, ({ S, O }) => ({
         O.Ledger.branch.subscribe(({ memory }) => ({ branch: memory.branch, min: memory.min }), {
           when: ({ memory }) => memory.branch !== "",
         }),
+        O.Ledger.ranked.subscribe(({ memory }) => ({ branch: memory.ranked }), {
+          when: ({ memory }) => memory.ranked !== "",
+        }),
         O.Ledger.feed.subscribe(({ memory }) => ({ branch: memory.branch }), {
           when: ({ memory }) => memory.branch !== "",
         }),
@@ -263,6 +283,7 @@ export const TellerMachine = machine(Teller, ({ S, O }) => ({
   on: {
     Watch: { updateMemory: ({ event }) => ({ branch: event.branch, min: event.min }) },
     FollowUp: { updateMemory: () => ({ followUp: true }) },
+    WatchRanked: { updateMemory: ({ event }) => ({ ranked: event.branch }) },
     RetryOnUnsure: { updateMemory: () => ({ onUnsure: "retry" as const }) },
     GiveUpOnUnsure: { updateMemory: () => ({ onUnsure: "giveUp" as const }) },
     Close: { actions: [O.Ledger.closeAccount.commit(({ event }) => event)] },
@@ -335,6 +356,7 @@ export const LedgerFake = Layer.effect(
       account: (input) => server.account(input),
       branch: (input) => server.branch(input),
       tag: (input) => server.tag(input),
+      ranked: (input) => server.ranked(input),
       adjust: (input, { key, ifMatch }) =>
         server.adjust({ ...input, key, ifMatch: Option.getOrNull(ifMatch) }),
       transfer: (input, { key }) => server.transfer({ ...input, key }),

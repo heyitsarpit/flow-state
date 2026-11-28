@@ -23,11 +23,13 @@ describe("a held lane handed to another actor (EntityStore retargetHeldLane, T3)
     const Edit = definition({
       id: "Ledger/Edit",
       states: ["OPEN"],
-      events: { Adjust: { by: Schema.Number }, Retry: {} },
+      events: { Look: {}, Adjust: { by: Schema.Number }, Retry: {} },
+      internalEvents: { Unsure: Flow.uncertain({}) },
       memory: { account: Flow.input(Schema.String) },
-      operations: () => ({
+      operations: ({ E }) => ({
         Ledger: Ledger.outcomes({
-          adjust: { success: Flow.ignore, failure: {}, unknown: Flow.ignore },
+          account: { value: Flow.ignore, failure: { Missing: Flow.ignore } },
+          adjust: { success: Flow.ignore, failure: {}, unknown: E.Unsure },
         }),
       }),
     });
@@ -35,6 +37,7 @@ describe("a held lane handed to another actor (EntityStore retargetHeldLane, T3)
     const EditMachine = machine(Edit, ({ S, O }) => ({
       default: S.OPEN,
       on: {
+        Look: { actions: [O.Ledger.account.lookup(({ memory }) => ({ id: memory.account }))] },
         Adjust: {
           actions: [
             O.Ledger.adjust.commit(({ memory, event }) => ({
@@ -66,6 +69,7 @@ describe("a held lane handed to another actor (EntityStore retargetHeldLane, T3)
                 }),
           branch: () => Effect.succeed([]),
           tag: ({ id }) => Effect.succeed({ id, label: "" }),
+          ranked: () => Effect.succeed([]),
           transfer: () => Effect.succeed([]),
           relabel: ({ tag, label }) => Effect.succeed({ id: tag, label }),
           closeAccount: () => Effect.succeed({ version: 2 }),
@@ -75,24 +79,34 @@ describe("a held lane handed to another actor (EntityStore retargetHeldLane, T3)
 
     const handles: Record<
       string,
-      { readonly adjust: () => void; readonly retry: () => void } | undefined
+      | { readonly look: () => void; readonly adjust: () => void; readonly retry: () => void }
+      | undefined
     > = {};
 
     const Slot = ({ slot }: { readonly slot: "first" | "second" }) => {
       const actor = useActor(EditMachine, { input: { account: "a" } });
       handles[slot] = {
+        look: () => actor.send(Edit.E.Look()),
         adjust: () => actor.send(Edit.E.Adjust({ by: 5 })),
         retry: () => actor.send(Edit.E.Retry()),
       };
 
-      const shown = useView(actor, (s) =>
+      const record = useView(actor, (s) =>
         Option.match(Option.fromUndefinedOr(Account.get(s, { id: "a" })), {
           onNone: () => "absent",
           onSome: (view) => ("uncertain" in view && view.uncertain ? "uncertain" : "settled"),
         }),
       );
 
-      return React.createElement("span", { "data-slot": slot }, shown);
+      // Whose lane holds the write: the slot's own lane on account "a", as the handle reads it.
+      const lane = useView(actor, (s) =>
+        Option.match(Edit.O.Ledger.adjust.get(s.operations, { account: "a" }), {
+          onNone: () => "none",
+          onSome: (row) => (row.uncertain ? "held" : "idle"),
+        }),
+      );
+
+      return React.createElement("span", { "data-slot": slot, "data-lane": lane }, record);
     };
 
     const Host = ({ showFirst }: { readonly showFirst: boolean }) =>
@@ -108,19 +122,28 @@ describe("a held lane handed to another actor (EntityStore retargetHeldLane, T3)
     const shownIn = (slot: string) =>
       mounted.container.querySelector(`[data-slot="${slot}"]`)?.textContent;
 
+    const laneOf = (slot: string) =>
+      mounted.container.querySelector(`[data-slot="${slot}"]`)?.getAttribute("data-lane");
+
     try {
       await act(async () => {
+        handles.first?.look();
+        await pauseMs(20);
         handles.first?.adjust();
         await pauseMs(20);
       });
 
       expect(shownIn("second")).toBe("uncertain");
+      expect(laneOf("first")).toBe("held");
+      expect(laneOf("second")).toBe("none");
 
       await mounted.rerender(React.createElement(Host, { showFirst: false }));
       await act(async () => {
         await pauseMs(GRACE_WAIT_MS);
       });
 
+      // The ended actor's Held lane, its claim and its mark now belong to the second actor.
+      expect(laneOf("second")).toBe("held");
       expect(shownIn("second")).toBe("uncertain");
 
       shouldLose = false;
@@ -130,6 +153,7 @@ describe("a held lane handed to another actor (EntityStore retargetHeldLane, T3)
       });
 
       expect(shownIn("second")).toBe("settled");
+      expect(laneOf("second")).toBe("idle");
     } finally {
       await mounted.unmount();
     }

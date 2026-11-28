@@ -307,6 +307,8 @@ describe("`.unordered()` and the new unknown reason (EntityStore Q7, Q8, PT7)", 
 
     // INVERTED: // @ts-expect-error EntityStore Q8: an ordered list cannot also be unordered
     void filtered.orderBy(cardOrder).unordered();
+    // INVERTED: // @ts-expect-error EntityStore Q8: a server-ranked narrowing cannot also be unordered
+    void filtered.unaffectedBy(["position"]).unordered();
     // INVERTED: // @ts-expect-error EntityStore Q8: a `.one` read has no order to drop
     // @ts-expect-error EntityStore builds read; delete this line when it types
     void Root.read(page).one(Card).unordered();

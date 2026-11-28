@@ -977,3 +977,7 @@ note 2026-11-28T02:28:45Z
 note 2026-11-28T02:32:14Z
     @spec.EntityStore Q7 (an unbound hold yields: unknown { Abandoned }, mark stays) and Q8 (no .orderBy is
     server-ranked; new .unordered()) decided by the orchestrator, user to review (@task.V3.T24).
+
+note 2026-11-28T02:46:22Z
+    @spec.EntityStore ContestTable: a contest's settling answer goes through the version check, and an open contest
+    absorbs further differences, counted once (@task.V3.T24).

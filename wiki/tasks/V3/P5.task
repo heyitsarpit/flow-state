@@ -467,6 +467,23 @@ tasks
                  Advice: state the yield as a condition (a waiter already queued, a head that goes unknown after
                  unbinding, two waiters' order); say what forgetting an identity does to a parked Abandoned;
                  statement.ts:67 is 150 characters.
+        comment     2026-11-28T02:48:32Z
+            Requirements fix round 3 → re-review: four blockers fixed; 118 red Stories (`FLOW_PENDING=1` 0/118, each for
+            a missing word), type tests 272/272, `nub run check` 0/0, pending lint clean of non-type rules.
+
+            1. Handover (`held-lane-handover.test.ts`): the unknown maps to a `Flow.uncertain` event, the record is
+               loaded first, and each slot shows its own lane on account "a": held on the first, none on the second,
+               then held on the second after the first ends by grace, idle after the second's retry succeeds.
+            2. Q7 Story re-derived from `MarkTable`: t2's +7 is held, so at `yielded` the given-up mark is uncertain; on
+               t2's success (107 at version 2, carrying balance) it is quiet, `unconfirmed` balance; Abandoned told
+               on adopt.
+            3. ContestedField: @spec.EntityStore `ContestTable` (inputs × none / contested; tagged, logged): every input
+               goes through the version judge first; a Greater value ends a contest, a Lower one is Stale, an Equal
+               frame or early response is absorbed, and only a response asked after the contest settles it. Stories:
+               settled by the refetch, a version 2 frame during the contest then a Stale version 1 refetch, and a second
+               differing frame absorbed (one count, one refetch).
+            4. Q8 default: ledger's `ranked` list (no `.orderBy`, `.unordered()` or `.unaffectedBy`) repairs on a
+               balance change; pin refusing `.unordered()` with `.unaffectedBy`.
     T27
         title       Multi-tab
         status      draft

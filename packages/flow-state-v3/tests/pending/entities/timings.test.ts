@@ -141,7 +141,7 @@ describe("a write's timings against the store (EntityStore RecordQueueTable, T4,
 });
 
 describe("an unbound hold yields (EntityStore Q7, RecordQueueTable)", () => {
-  it("Story of the wrong ending, Q7: a live write never stalls behind an unbound hold; the hold yields, unknown { Abandoned } is told to the identity when it is adopted again, and the record stays uncertain", async () => {
+  it("Story of the wrong ending, Q7: a live write never stalls behind an unbound hold; the hold yields, its mark stays uncertain while the live write is out, turns quiet on that write's success carrying the field, and unknown { Abandoned } is told when the identity is adopted again", async () => {
     const { ledgerStory, teller, Teller, Account, LedgerServer } = await import("./ledger.ts");
 
     const run = await ledgerStory("ledger/unbound-hold-yields")
@@ -152,8 +152,11 @@ describe("an unbound hold yields (EntityStore Q7, RecordQueueTable)", () => {
       .world(LedgerServer.adjust.drop())
       .send(teller("t1"), Teller.E.Adjust({ account: "a", by: 5 }))
       .dispose(teller("t1"))
+      .world(LedgerServer.adjust.hold())
       .send(teller("t2"), Teller.E.Adjust({ account: "a", by: 7 }))
       .checkpoint("yielded")
+      .world(LedgerServer.adjust.release())
+      .checkpoint("live-landed")
       .ensure(teller("t1"))
       .checkpoint("adopted")
       .run();
@@ -161,8 +164,19 @@ describe("an unbound hold yields (EntityStore Q7, RecordQueueTable)", () => {
     expect(run.checkpoints.yielded.read(LedgerServer.adjust).map((c) => c.input.by)).toEqual([
       5, 7,
     ]);
+    // MarkTable: a yield gives the mark up, still uncertain, until a read asked after it or a later success
+    // carrying every field of the mark.
     expect(run.checkpoints.yielded.entity(Account, { id: "a" })).toEqual(
       expect.objectContaining({ uncertain: true }),
+    );
+    // t2's success carries balance (107 at version 2): quiet, unconfirmed on balance; t1's older claim retires.
+    expect(run.checkpoints["live-landed"].entity(Account, { id: "a" })).toEqual(
+      expect.objectContaining({
+        balance: 107,
+        version: 2,
+        uncertain: false,
+        unconfirmed: new Set(["balance"]),
+      }),
     );
     expect(run.checkpoints.adopted.read(teller("t1"))?.memory.reasons).toEqual([
       "Outcome",
@@ -292,7 +306,7 @@ describe("gaps and contests (EntityStore ListenTable, EntityVersionJudge 2c)", (
     );
   });
 
-  it("EntityVersionJudge 2c (ContestedField): a frame at the stored version with a different value is contested once; the stored value stays until the holders' refetch, asked after the contest, settles it with the server's answer", async () => {
+  it("ContestTable (none, Equal differing; Contested, settling answer): a frame at the stored version with a different value is contested once; the stored value stays until the refetch asked after it settles the field with the server's answer", async () => {
     const { ledgerStory, teller, Teller, Account, LedgerServer, fakeFeed } =
       await import("./ledger.ts");
 
@@ -322,6 +336,81 @@ describe("gaps and contests (EntityStore ListenTable, EntityVersionJudge 2c)", (
     );
     expect(run.checkpoints.settled.entity(Account, { id: "a" })).toEqual(
       expect.objectContaining({ balance: 300, version: 2 }),
+    );
+    expect(run.evidence.filter((e) => e._tag === "ContestedField")).toHaveLength(1);
+  });
+
+  it("ContestTable (Contested, Greater; then Lower): a version 2 frame during the contest applies and ends it; the version 1 refetch landing after is Stale and never lowers the field (I5)", async () => {
+    const { ledgerStory, teller, Teller, Account, LedgerServer, fakeFeed } =
+      await import("./ledger.ts");
+
+    const run = await ledgerStory("ledger/contest-newer-frame")
+      .ensure(teller("t1"))
+      .send(teller("t1"), Teller.E.Watch({ branch: "north", min: 0 }))
+      .world(fakeFeed.live({ branch: "north" }, { proof: "ok" }))
+      .world(LedgerServer.branch.hold())
+      .world(
+        fakeFeed.emit(
+          { branch: "north" },
+          { kind: "account", seq: 2, id: "a", balance: 999, version: 1 },
+        ),
+      )
+      .world(
+        fakeFeed.emit(
+          { branch: "north" },
+          { kind: "account", seq: 3, id: "a", balance: 300, version: 2 },
+        ),
+      )
+      .checkpoint("newer")
+      .world(LedgerServer.branch.release())
+      .checkpoint("refetch-landed")
+      .run();
+
+    expect(run.checkpoints.newer.entity(Account, { id: "a" })).toEqual(
+      expect.objectContaining({ balance: 300, version: 2 }),
+    );
+    expect(run.checkpoints["refetch-landed"].entity(Account, { id: "a" })).toEqual(
+      expect.objectContaining({ balance: 300, version: 2 }),
+    );
+    expect(run.evidence.filter((e) => e._tag === "ContestedField")).toHaveLength(1);
+    expect(run.evidence.some((e) => e._tag === "Stale")).toBe(true);
+  });
+
+  it("ContestTable (Contested, Equal from a frame): a second differing frame at the same version is absorbed; one contest, one refetch, and the refetch settles it", async () => {
+    const { ledgerStory, teller, Teller, Account, LedgerServer, fakeFeed } =
+      await import("./ledger.ts");
+
+    const run = await ledgerStory("ledger/contest-absorbs")
+      .ensure(teller("t1"))
+      .send(teller("t1"), Teller.E.Watch({ branch: "north", min: 0 }))
+      .world(fakeFeed.live({ branch: "north" }, { proof: "ok" }))
+      .checkpoint("live")
+      .world(LedgerServer.branch.hold())
+      .world(
+        fakeFeed.emit(
+          { branch: "north" },
+          { kind: "account", seq: 2, id: "a", balance: 999, version: 1 },
+        ),
+      )
+      .world(
+        fakeFeed.emit(
+          { branch: "north" },
+          { kind: "account", seq: 3, id: "a", balance: 777, version: 1 },
+        ),
+      )
+      .checkpoint("absorbed")
+      .world(LedgerServer.branch.release())
+      .checkpoint("settled")
+      .run();
+
+    expect(run.checkpoints.absorbed.entity(Account, { id: "a" })).toEqual(
+      expect.objectContaining({ balance: 100, version: 1 }),
+    );
+    expect(run.checkpoints.absorbed.read(LedgerServer.branch).length).toBe(
+      run.checkpoints.live.read(LedgerServer.branch).length + 1,
+    );
+    expect(run.checkpoints.settled.entity(Account, { id: "a" })).toEqual(
+      expect.objectContaining({ balance: 100, version: 1 }),
     );
     expect(run.evidence.filter((e) => e._tag === "ContestedField")).toHaveLength(1);
   });

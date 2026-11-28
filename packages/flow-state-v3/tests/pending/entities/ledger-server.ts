@@ -65,6 +65,19 @@ export const LedgerServer = Fake.server("Ledger", {
         ),
       }),
     }),
+    ranked: Fake.call({
+      request: { branch: Schema.String },
+      success: Schema.Array(Account.Record),
+      failure: Schema.Never,
+      handle: (truth: Truth, { branch }) => ({
+        truth,
+        exit: Exit.succeed(
+          Object.values(truth.accounts)
+            .filter((a) => a.branch === branch)
+            .toSorted((x, y) => y.balance - x.balance),
+        ),
+      }),
+    }),
     tag: Fake.call({
       request: { id: Schema.String },
       success: Tag.Record,

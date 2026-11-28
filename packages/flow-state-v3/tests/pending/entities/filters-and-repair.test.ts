@@ -179,41 +179,26 @@ describe("repair per answer kind, never cascading (EntityStore R8, I10, T7)", ()
     expect(asked(run.checkpoints.cancelled)).toBe(2);
   });
 
-  it("ThreeValuedWhereAndRepair 4, Q8: a list with no `.orderBy` and no `.unordered()` is server-ranked and repairs on any field change", async () => {
-    const { Story } = await import("../../../src/host/testing/index.ts");
-    const { runRules } = await import("../../../fixtures/rules.ts");
+  it("ThreeValuedWhereAndRepair 4, Q8 (the default): a list with no `.orderBy`, `.unordered()` or `.unaffectedBy` is server-ranked and repairs on a balance change, a field its condition does not read", async () => {
+    const { ledgerStory, teller, Teller, LedgerServer, fakeFeed } = await import("./ledger.ts");
 
-    const { kanbanCardsSetup, columnOf, ColumnCards } =
-      await import("../../../fixtures/kanban/pending/cards-domain.ts");
-
-    const { Cards, CardsFake } = await import("../../../fixtures/kanban/pending/cards-server.ts");
-    const { fakeCardEvents } = await import("../../../fixtures/kanban/pending/cards-stories.ts");
-    const { BoardsFake } = await import("../../../fixtures/kanban/server/boards.ts");
-    const { BoardSocket } = await import("../../../fixtures/kanban/streams/board-events.ts");
-
-    const todo = columnOf("roadmap", "todo");
-
-    const run = await Story.app(kanbanCardsSetup, {
-      id: "kanban/search-server-ranked",
-      fixtures: [BoardsFake, CardsFake, fakeCardEvents.layer(BoardSocket)],
-      runRules,
-    })
-      .world(Cards.seed({ board: "roadmap", column: "todo", count: 4 }))
-      .ensure(todo)
-      .send(todo, ColumnCards.E.Search({ text: "Card" }))
-      .world(fakeCardEvents.live({ board: "roadmap" }, { proof: "ok" }))
-      .checkpoint("searched")
+    const run = await ledgerStory("ledger/ranked-default")
+      .ensure(teller("t1"))
+      .send(teller("t1"), Teller.E.Watch({ branch: "north", min: 0 }))
+      .send(teller("t1"), Teller.E.WatchRanked({ branch: "north" }))
+      .world(fakeFeed.live({ branch: "north" }, { proof: "ok" }))
+      .checkpoint("ranked")
       .world(
-        fakeCardEvents.emit(
-          { board: "roadmap" },
-          { seq: 50, cardId: "roadmap-todo-1", column: "done" },
+        fakeFeed.emit(
+          { branch: "north" },
+          { kind: "account", seq: 2, id: "b", balance: 51, version: 2 },
         ),
       )
       .checkpoint("changed")
       .run();
 
-    expect(run.checkpoints.changed.read(Cards.search).length).toBe(
-      run.checkpoints.searched.read(Cards.search).length + 1,
+    expect(run.checkpoints.changed.read(LedgerServer.ranked).length).toBe(
+      run.checkpoints.ranked.read(LedgerServer.ranked).length + 1,
     );
   });
 

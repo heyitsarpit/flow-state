@@ -571,17 +571,35 @@ algorithm
             2. Compare (incomingVer, storedField.version):
                 a. Greater -> apply incoming; clear unechoed doubt; check guarded quiet proofs; delta if value changed.
                 b. Lower -> drop Stale; if !isRepair -> mark stale + enqueue repair; else mark stale only.
-                c. Equal -> if !schemaEquivalence(incomingVal, stored.value) -> ContestedField: the stored value
-                    stays shown and the loader and holders refetch (a repair's response only marks them stale);
-                    the first response asked after the contest that carries the field settles it: its value
-                    applies and no second contest is recorded [decided: agent requirements 2026-11-28]. Why:
-                    case: stored 100 at version 1, a frame says 999 at version 1. By position the frame wins
-                    (999 shown), the refetch answers 100 at version 1, differs again, and the contest counts
-                    twice; keeping 100 and letting the refetch settle it counts once and shows what the server
-                    answers after the contest, so a newer value is never lost. Reverse: the later position wins
-                    and each differing answer is its own contest. Else refresh position/confirmedAt.
+                c. Equal -> `ContestTable` (a differing value opens a contest; an open contest absorbs more).
                 d. Incomparable -> if incomingPos < stored.position drop Stale; else apply incoming & clear matching 
                     echo.
+
+    ContestTable = one versioned field's contest (owner: `core/entity-store.ts`, beside `ConfirmedField`; a
+        contest is in memory only) [decided: agent requirements 2026-11-28]. Why: case: stored 100 at version 1,
+        a frame says 999 at version 1. By position the frame wins (999 shown), the refetch answers 100 at version 1,
+        differs again and counts twice; and an answer that settled a contest whatever its version could put a
+        version 1 refetch over a version 2 frame that landed meanwhile (I5). This table counts once, never lowers a
+        version, and shows what the server answers after the contest. Reverse: the later position wins and each
+        differing answer is its own contest.
+        Every input still goes through `EntityVersionJudge` first; the table decides only Equal and what ends a
+        contest. A "settling answer" is a read or repair response asked at or after the contest opened.
+        State        Input (against the stored version)                        Next / effect
+        none         Greater / Lower / Incomparable                            none; the judge's rows (apply, Stale,
+            position).
+        none         Equal, equivalent value                                   none; refresh position, confirmedAt.
+        none         Equal, differing value                                    Contested { since: this position };
+            one `ContestedField`; the stored value stays shown; the loader and holders refetch (a repair's response
+            only marks them stale).
+        Contested    Greater (any source)                                      none; the newer value applies by the
+            judge; no `ContestedField`.
+        Contested    Lower (any source)                                        Contested; dropped Stale.
+        Contested    Equal, from a frame, or a response asked before `since`   Contested; absorbed: no count, no
+            refetch, the stored value stays.
+        Contested    Equal, from a settling answer (equivalent or differing)   none; its value applies; no count.
+        Contested    a versioned tombstone past the version                    none; the tombstone's rows.
+        Contested    collectDue, disposal end, reload                          gone with the record or the World; a
+            restored field starts stale and its carrier refetches.
 
     OverlayReplay = pure overlay folding ascending mintSeq claims C[0..m-1] over confirmed R:
         - Tombstone / Absent: Patch over Absent preserves claim without displaying fields until base lands; Delete claim

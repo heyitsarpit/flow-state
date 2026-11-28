@@ -64,6 +64,9 @@ export class LedgerApi extends Context.Service<
       readonly min: number;
     }) => Effect.Effect<ReadonlyArray<typeof Account.Record.Type>, Silent>;
     readonly tag: (input: { readonly id: string }) => Effect.Effect<typeof Tag.Record.Type, Silent>;
+    readonly ranked: (input: {
+      readonly branch: string;
+    }) => Effect.Effect<ReadonlyArray<typeof Account.Record.Type>, Silent>;
     readonly adjust: (
       input: { readonly account: string; readonly by: number },
       options: { readonly key: string; readonly ifMatch: Option.Option<number> },
