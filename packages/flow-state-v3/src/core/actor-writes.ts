@@ -1,5 +1,6 @@
 import { Option } from "effect";
 import { Request } from "./entry-view.ts";
+import { StreamPhase } from "./stream-world.ts";
 import { Origin, type Change } from "./change.ts";
 import type { ContextSteps } from "./context.ts";
 import { defect } from "./defect.ts";
@@ -113,8 +114,6 @@ export const makeActorWrites = (
     return { base, outcomes: bound.outcomes };
   };
 
-  // An actor's end is a drop: each instance applies the cancels its fragment lists for it, no
-  // callback runs, and its handles read what it leaves: its instances ended with it.
   // The live work an end stops, by kind and operation: a read whose request is out for a waiting
   // lookup or a placement, and an open stream session.
   const liveWork = (incarnation: Incarnation) => {
@@ -136,7 +135,9 @@ export const makeActorWrites = (
       (id) => {
         const session = world.streams.get(id);
 
-        return session !== undefined && session.phase._tag !== "Waiting" ? [session.operation] : [];
+        return session === undefined || StreamPhase.$is("Waiting")(session.phase)
+          ? []
+          : [session.operation];
       },
     );
 
@@ -146,20 +147,28 @@ export const makeActorWrites = (
     ];
   };
 
+  const warnedOf = (work: "read" | "stream", machine: string) => `${work} ${machine}`;
+
   // The first end of a machine's actor that stops live work of a kind is told, once per Runtime.
   const warnWork = (incarnation: Incarnation) => {
     const { actor } = incarnation;
+    const { warned } = tx.world();
 
-    for (const { work, operation } of liveWork(incarnation)) {
-      const key = `${work} ${actor.machine}`;
+    if (
+      warned.has(warnedOf("read", actor.machine)) &&
+      warned.has(warnedOf("stream", actor.machine))
+    )
+      return;
 
-      if (!tx.world().warned.has(key)) {
-        tx.put("warned", key, actor);
+    for (const { work, operation } of liveWork(incarnation))
+      if (!tx.world().warned.has(warnedOf(work, actor.machine))) {
+        tx.put("warned", warnedOf(work, actor.machine), actor);
         tx.act(Act.EndedWithWork({ actor, work, operation }));
       }
-    }
   };
 
+  // An actor's end is a drop: each instance applies the cancels its fragment lists for it, no
+  // callback runs, and its handles read what it leaves: its instances ended with it.
   const dropped = (
     incarnation: Incarnation,
     ending: { readonly keepsRecord: boolean; readonly warns: boolean },

@@ -313,33 +313,41 @@ export const makeLedger = (tx: Tx, persistence: Persistence) => {
   // reaching the count is told once; a success, a notSent, a cancel or another input breaks it.
   const counted = (ending: Ending) => {
     const key = actorKey(ending.actor);
-    const runs = tx.world().storms.get(key) ?? new Map<string, Storm>();
-    const operation = tx.machines.get(ending.actor.machine)?.operations.get(ending.operation);
-
-    const input = Option.flatMap(
-      Option.all([ending.input, Option.fromUndefinedOr(operation)]),
-      ([i, o]) => Option.map(Result.getSuccess(o.walk.input.text(i)), (c) => c.text),
-    );
+    const runs = tx.world().storms.get(key);
+    const run = runs?.get(ending.operation);
 
     const failing =
       (ending.channel === "failure" || ending.channel === "unknown") &&
       ending.reason !== "Cancelled";
 
-    const next = new Map(runs);
+    const operation = failing
+      ? tx.machines.get(ending.actor.machine)?.operations.get(ending.operation)
+      : undefined;
 
-    if (!failing || Option.isNone(input)) next.delete(ending.operation);
-    else {
-      const run = runs.get(ending.operation);
-      const failures = run?.input === input.value ? run.failures + 1 : 1;
+    const input = Option.flatMap(ending.input, (i) =>
+      operation === undefined
+        ? Option.none()
+        : Option.map(Result.getSuccess(operation.walk.input.text(i)), (c) => c.text),
+    );
 
-      next.set(ending.operation, { input: input.value, failures });
+    if (Option.isNone(input)) {
+      if (runs === undefined || run === undefined) return;
 
-      if (failures === RuntimeDefaults.turnStorm)
-        tx.act(Act.TurnStorm({ actor: ending.actor, operation: ending.operation, failures }));
+      const next = new Map(runs);
+      next.delete(ending.operation);
+
+      if (next.size === 0) tx.drop("storms", key);
+      else tx.put("storms", key, next);
+
+      return;
     }
 
-    if (next.size === 0) tx.drop("storms", key);
-    else tx.put("storms", key, next);
+    const failures = run?.input === input.value ? run.failures + 1 : 1;
+
+    tx.put("storms", key, new Map(runs).set(ending.operation, { input: input.value, failures }));
+
+    if (failures === RuntimeDefaults.turnStorm)
+      tx.act(Act.TurnStorm({ actor: ending.actor, operation: ending.operation, failures }));
   };
 
   const added = (ending: Ending, origin: Origin) => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { checkout, mainCart, mainShopper } from "../../fixtures/shop/app.ts";
 import { Pay } from "../../fixtures/services/shop/machines/pay.ts";
-import { Cart } from "../../fixtures/shop/machines/cart.ts";
+import { Cart, CartMachine } from "../../fixtures/shop/machines/cart.ts";
 import { Shopper } from "../../fixtures/shop/machines/shopper.ts";
 import {
   SessionShopper,
@@ -10,7 +10,8 @@ import {
   sessionStory,
 } from "../../fixtures/shop/stories/guards.ts";
 import { storeStory } from "../../fixtures/shop/stories/usual.ts";
-import type { StoryRun } from "../../src/host/testing/index.ts";
+import { Fake, type StoryRun } from "../../src/host/testing/index.ts";
+import { actorRef } from "../../src/index.ts";
 import { endedIn, heard, reports, reportsWithReasons } from "../restore/opens.ts";
 
 // A saved cart bound to a shopper that is not saved (Host R22, I40). Expected results: while the
@@ -121,5 +122,33 @@ describe("a saved cart bound to a shopper that is not saved (Host R22, I40)", ()
     expect(run.checkpoints["after turns"].records.stored.has(CART)).toBe(true);
     expect(sends(run, "add")).toBe(1);
     expect(reports(run, 1).filter((r) => r.startsWith("NonDurableContextProvider"))).toEqual([]);
+  });
+
+  it("Host R22, I40: while another cart still blocks, disposing a restored cart writes its removal and nothing else", async () => {
+    const shipped = await storeStory("shop/saved-cart")
+      .ensure(mainCart)
+      .send(mainShopper, Shopper.E.SignIn({ name: "ada" }))
+      .send(mainCart, Cart.E.Add({ lineId: "l1", variantId: "v1" }))
+      .checkpoint("saved")
+      .run();
+
+    const stored = shipped.checkpoints.saved.records.stored;
+    const otherCart = actorRef(CartMachine, { owner: "other" });
+
+    const run = await sessionStory("shop/session-shopper-removal")
+      .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
+      .reload({ reattach: false })
+      .ensure(sessionCart)
+      .ensure(otherCart)
+      .send(otherCart, Cart.E.Add({ lineId: "l2", variantId: "v2" }))
+      .dispose(sessionCart)
+      .checkpoint("removed")
+      .run();
+
+    const after = run.checkpoints.removed.records.stored;
+
+    expect(stored.has(CART)).toBe(true);
+    expect(after.has(CART)).toBe(false);
+    expect([...after.keys()].filter((key) => key.includes("other"))).toEqual([]);
   });
 });

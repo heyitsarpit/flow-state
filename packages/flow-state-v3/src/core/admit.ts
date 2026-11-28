@@ -261,18 +261,29 @@ const carriedReport = (key: string, carried: Carried) =>
 // How a group's position side read: restored, reset, or absent (none saved, or kept unread).
 type PositionRead = "live" | "reset" | "absent";
 
-// Held heads no restored actor owns: HoldWithoutRecord when the position was reset, else
-// UnboundLane.
+// Held heads no restored actor owns, each named by its contract and key text: HoldWithoutRecord
+// when the position was reset, else UnboundLane.
 // RETURN_TYPE: a report list, so each branch's code widens to a ReportCode.
 const heldReport = (
+  compiled: Compiled,
   key: string,
   position: PositionRead,
-  heads: ReadonlyArray<string>,
+  lanes: ReadonlyArray<readonly [LaneId, Lane]>,
 ): ReadonlyArray<RecordReport> => {
-  if (heads.length === 0 || position === "live") return [];
+  if (lanes.length === 0 || position === "live") return [];
 
   if (position === "absent")
     return [{ code: "UnboundLane", record: key, reason: "no actor record holds it" }];
+
+  const heads = lanes.map(([, lane]) => {
+    const operation = compiled.operations.get(lane.operation);
+
+    const text = Option.flatMap(Option.fromUndefinedOr(operation), (o) =>
+      o.walk.keyText(lane.head.input),
+    );
+
+    return `${operation?.contract ?? lane.operation} ${Option.getOrElse(text, () => "")}`;
+  });
 
   return [
     {
@@ -294,17 +305,7 @@ const workShare = (
 ): Share => {
   const read = resolveWork(compiled, actor, work.body, work.stepped);
 
-  const heads = read.lanes.map(([, lane]) => {
-    const operation = compiled.operations.get(lane.operation);
-
-    const key = Option.flatMap(Option.fromUndefinedOr(operation), (o) =>
-      o.walk.keyText(lane.head.input),
-    );
-
-    return `${operation?.contract ?? lane.operation} ${Option.getOrElse(key, () => "")}`;
-  });
-
-  const unbound = heldReport(work.key, position, heads);
+  const unbound = heldReport(compiled, work.key, position, read.lanes);
 
   return {
     ...nothing,

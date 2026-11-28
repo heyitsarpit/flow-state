@@ -258,31 +258,32 @@ const instancesOf = (compiled: Compiled, saved: Position["instances"]) => {
     .toSorted((a, b) => depthOf(a.address) - depthOf(b.address));
 
   for (const { text, body, address } of ordered) {
-    const found = Option.flatMap(address, (segments) =>
-      Option.flatMap(slotAt(compiled, read, segments), (slot) =>
-        Option.map(savedMemoryOf(slot.fragment, body.memory), (memory) => ({
-          slot,
-          segments,
-          memory,
-        })),
-      ),
+    const slotted = Option.flatMap(address, (segments) =>
+      Option.map(slotAt(compiled, read, segments), (slot) => ({ slot, segments })),
     );
 
-    if (Option.isNone(found)) {
+    const lacking = Option.match(slotted, {
+      onNone: () => [],
+      onSome: ({ slot }) =>
+        slot.fragment[InternalsId].fields.flatMap((f) =>
+          Source.$is("Input")(f.source) && !(f.name in body.memory) ? [f.name] : [],
+        ),
+    });
+
+    if (lacking.length > 0) {
+      missing.push(`${text} lacks ${lacking.join(", ")}`);
+      continue;
+    }
+
+    const saved = Option.flatMap(slotted, ({ slot }) => savedMemoryOf(slot.fragment, body.memory));
+
+    if (Option.isNone(slotted) || Option.isNone(saved)) {
       dropped.push(`instances.${text}`);
       continue;
     }
 
-    const { slot, segments, memory } = found.value;
-
-    const lacking = slot.fragment[InternalsId].fields.filter(
-      (f) => Source.$is("Input")(f.source) && !(f.name in body.memory),
-    );
-
-    if (lacking.length > 0) {
-      missing.push(`${text} lacks ${lacking.map((f) => f.name).join(", ")}`);
-      continue;
-    }
+    const { slot, segments } = slotted.value;
+    const memory = saved.value;
 
     const leaf =
       body.state !== undefined && slot.fragment.states.get(body.state)?.children.length === 0;

@@ -513,6 +513,19 @@ export const makePersistence = (tx: Tx) => {
     return withheld;
   };
 
+  // A mark whose write removes its key: a forgotten key, or the position of an identity that has
+  // neither a live incarnation nor a kept record. It saves no view.
+  const removes = (m: Mark) =>
+    Mark.$match(m, {
+      Gone: () => true,
+      Actor: ({ actor }) =>
+        incarnationOf(actor) === undefined &&
+        !tx.world().records.has(actorKey(actor)) &&
+        !positionKept(tx.world(), actor),
+      Work: () => false,
+      Entry: () => false,
+    });
+
   /**
    * Captures every marked key, and the keys of a refused batch, from the World as it stands: one
    * batch for the whole Runtime.
@@ -522,7 +535,8 @@ export const makePersistence = (tx: Tx) => {
    * An identity whose actor record cannot encode writes none of its records: its keys stay marked,
    * it is reported once as it starts to wait, and a ticket its sends await is refused. A record
    * written over a kept one is kept no more. While a saved identity's wiring reaches a provider
-   * that is not saved, the capture writes nothing: every mark stays and every ticket is refused.
+   * that is not saved, the capture writes only removals: every other mark stays and every ticket
+   * is refused.
    */
   const capture = (tickets: ReadonlyArray<Ticket>, again: Marks) => {
     const blocked = nonDurablePaths(tx.machines, tx.world(), persisted);
@@ -530,11 +544,14 @@ export const makePersistence = (tx: Tx) => {
     reportNonDurable(tx, blocked);
 
     if (blocked.size > 0) {
-      tx.replace("marked", new Map([...again, ...tx.world().marked]));
+      const marks = new Map([...again, ...tx.world().marked]);
+      const removals = new Map([...marks].filter(([, m]) => removes(m)));
+
+      tx.replace("marked", new Map([...marks].filter(([key]) => !removals.has(key))));
       tx.command(
         Command.Write({
-          writes: [],
-          marks: new Map(),
+          writes: [...removals].map(([key]) => ({ key, record: Option.none() })),
+          marks: removals,
           tickets: [],
           refused: tickets.map((t) => t.id),
         }),
