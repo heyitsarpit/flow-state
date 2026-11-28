@@ -633,3 +633,7 @@ note 2026-11-28T10:41:38Z
 note 2026-11-28T10:41:48Z
     @task.V3.T24 slice done: close re-review 4 PASS (2c56126f3); page T24-entity-store, loop findings 28-30 proposed,
     eviction run. Next slice: @task.V3.T138 (T48 lazy, T115 hydrate), design folded into requirements.
+
+note 2026-11-28T11:19:03Z
+    @task.V3.T28 requirements committed (e2a5e4522; Host R18 boot queue, R19 adapters): 20 requirements, 11 reds. Lead's
+    small calls accepted (test-only pending exclusion, PT8 line to fix). Requirements review started.
