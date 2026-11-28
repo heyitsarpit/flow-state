@@ -3341,6 +3341,10 @@ tasks
             [decided: user 2026-11-29] flow graph keeps text, JSON and Mermaid (a state diagram per machine and a
             flowchart of sends and context reads), and its text view keeps every feature the CLI has after T170. Why:
             the user's word. Reverse: drop a format.
+        comment     2026-11-28T20:52:37Z
+            [decided: agent orchestrator 2026-11-29] T154 runs after @task.V3.T49 and renders inspect(app)'s model as
+            text, JSON and Mermaid, with no second reader of the compiled graph. Why: one graph, one source (the user's
+            point that the CLI follows inspection). Reverse: T154 reads the compiled view itself.
 
     T155
         title       Test reporter: what matters first
