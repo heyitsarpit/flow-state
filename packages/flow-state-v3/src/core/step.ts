@@ -76,6 +76,7 @@ export const step = (machines: Machines, world0: World, input: Input, env: Env) 
     tx,
     persistence,
     (lane) => lanes.recordFree(lane),
+    (lane) => lanes.yieldHeld(lane),
     (entry) => entries.invalidateEntry(entry),
     (entry, value) => entries.writePage(entry, value),
   );

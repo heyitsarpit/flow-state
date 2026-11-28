@@ -71,6 +71,7 @@ const shown = (move: Move) =>
     Send: () => "Send",
     Resend: () => "Resend",
     HoldRefused: () => "HoldRefused",
+    Yield: () => "Yield",
     StepAside: () => "StepAside",
     Answer: ({ channel, reason, interrupt }) =>
       `Answer ${channel} ${reason}${Option.isSome(interrupt) ? " interrupt" : ""}`,
@@ -291,6 +292,14 @@ const rows: ReadonlyArray<{
       OnWire: "StepAside",
       Cancelling: "StepAside",
     },
+  },
+  // a ready domain write behind an unbound hold (EntityStore Q7): the held head yields; every
+  // other state stays.
+  {
+    cue: "yield",
+    sent: false,
+    of: Cue.Yield(),
+    expected: { ...allOf("Stay"), Held: "Yield" },
   },
   // a waiting domain write first in every record queue it joined (EntityStore RecordQueueTable):
   // a WaitRecord head is acknowledged and a retry waiting behind another holder is captured;

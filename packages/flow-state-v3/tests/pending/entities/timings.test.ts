@@ -178,10 +178,9 @@ describe("an unbound hold yields (EntityStore Q7, RecordQueueTable)", () => {
         unconfirmed: new Set(["balance"]),
       }),
     );
-    expect(run.checkpoints.adopted.read(teller("t1"))?.memory.reasons).toEqual([
-      "Outcome",
-      "Abandoned",
-    ]);
+    // Disposal ends the first instance's memory, its "Outcome" with it; the adopter starts from its
+    // initial memory and hears only the parked Abandoned.
+    expect(run.checkpoints.adopted.read(teller("t1"))?.memory.reasons).toEqual(["Abandoned"]);
   });
 });
 

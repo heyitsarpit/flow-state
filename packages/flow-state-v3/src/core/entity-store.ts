@@ -48,6 +48,7 @@ import type { Persistence } from "./persist.ts";
 import type { Tx } from "./tx.ts";
 import {
   type ActorId,
+  actorKey,
   type AttemptId,
   byCodeUnits,
   type CallId,
@@ -96,6 +97,7 @@ export const makeEntityStore = (
   tx: Tx,
   persistence: Persistence,
   wake: (lane: LaneId) => void,
+  yieldHeld: (lane: LaneId) => void,
   invalidate: (entry: EntryKey) => void,
   // FLOW_STATE_ALLOW_UNKNOWN: a page's data is the read's own value.
   writePage: (entry: EntryKey, value: unknown) => void,
@@ -1489,6 +1491,32 @@ export const makeEntityStore = (
     for (const lane of promotable(freed)) wake(lane);
   };
 
+  // A ready write never stalls behind an unbound hold: a held head first in a queue it waits on,
+  // whose identity has no live instance, yields (Q7).
+  const yieldUnbound = (head: Head) => {
+    const holders = new Set(
+      keysOfHead(head).flatMap((ek) =>
+        Option.toArray(
+          Option.filter(
+            Option.fromUndefinedOr((state().queues.get(ek) ?? [])[0]),
+            (front) => front.attempt !== head.id,
+          ),
+        ).map((front) => front.lane),
+      ),
+    );
+
+    for (const id of holders) {
+      const holder = tx.world().lanes.get(id);
+
+      if (
+        holder !== undefined &&
+        Phase.$is("Held")(holder.head.phase) &&
+        !tx.world().incarnations.has(actorKey(holder.actor))
+      )
+        yieldHeld(id);
+    }
+  };
+
   // A released head whose records' forced repairs run keeps its claims until they settle (R2).
   const keep = (actor: ActorId, operation: string, head: Head) => {
     const running = head.claims.filter((c) =>
@@ -1580,6 +1608,8 @@ export const makeEntityStore = (
       // A held head joined when it was made; one whose queue its forced repair released joins
       // again only when it is retried.
       if (!Phase.$is("Held")(head.phase)) join(lane, head);
+
+      if (Phase.$is("WaitRecord")(head.phase)) yieldUnbound(head);
 
       if (
         Phase.$is("OnWire")(head.phase) &&
@@ -1681,6 +1711,11 @@ export const makeEntityStore = (
       if (claim.fields.some((name) => !has.has(name))) confirmRead(ek);
     }
 
+    // The success proves the marks already quiet; the given-up marks it then quiets wait for a
+    // later proof (one landing moves a mark once, MarkTable).
+    for (const claim of head.claims)
+      prove(entityKeyOf(claim.entity, claim.keyText), Option.some(op?.contract ?? operation));
+
     // A later success carrying every field of a given-up mark makes it quiet.
     for (const [ek, has] of carried)
       putMarks(
@@ -1696,9 +1731,6 @@ export const makeEntityStore = (
       );
 
     clearMark(head);
-
-    for (const claim of head.claims)
-      prove(entityKeyOf(claim.entity, claim.keyText), Option.some(op?.contract ?? operation));
   };
 
   // ── boot.

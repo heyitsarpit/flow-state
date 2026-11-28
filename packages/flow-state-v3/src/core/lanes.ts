@@ -172,6 +172,14 @@ export const makeLanes = (
       apply(atOf(id, lane), Cue.RecordFree()),
     );
 
+  /**
+   * An unbound held head a ready domain write waits behind yields (EntityStore Q7).
+   */
+  const yieldHeld = (id: LaneId) =>
+    Option.map(Option.fromUndefinedOr(tx.world().lanes.get(id)), (lane) =>
+      apply(atOf(id, lane), Cue.Yield()),
+    );
+
   // A head promoted outside a turn waits for no turn's end: it is acknowledged or sent at once.
   const sendPromoted = (id: LaneId) => {
     const lane = tx.world().lanes.get(id);
@@ -556,6 +564,7 @@ export const makeLanes = (
 
   return {
     recordFree,
+    yieldHeld,
     membersOf,
     atOf,
     releaseQueued,

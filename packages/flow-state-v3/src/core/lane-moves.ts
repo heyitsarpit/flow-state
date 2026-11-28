@@ -429,6 +429,23 @@ export const makeMoves = (
       Flush: ({ purpose }) => flush(at, laneAt(at), purpose),
       Send: () => invoke(at, laneAt(at), laneAt(at).head.retryCount),
       Resend: () => invoke(at, laneAt(at), laneAt(at).head.retryCount + 1),
+      Yield: () => {
+        const lane = laneAt(at);
+        const attempted = attemptedOf(lane.head);
+
+        vacate(at, lane);
+        ledger.owe(
+          {
+            ...oweOf(at, Option.some(lane.head.id), lane.head.input, lane.head.owner, attempted),
+            lane: Option.some(at.id),
+            channel: "unknown",
+            reason: "Abandoned",
+            value: undefined,
+            route: fromOwner(lane.head.owner),
+          },
+          Origin.Decided(),
+        );
+      },
       HoldRefused: () => {
         const lane = laneAt(at);
         const attempted = attemptedOf(lane.head);

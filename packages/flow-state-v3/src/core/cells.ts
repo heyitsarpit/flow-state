@@ -32,6 +32,9 @@ export type Cue = Data.TaggedEnum<{
   Leave: {};
   // Every record queue a waiting domain write joined has it first: it may be sent.
   RecordFree: {};
+  // A ready domain write waits on a record behind this lane's held head, whose identity is
+  // unbound: the hold yields (EntityStore Q7).
+  Yield: {};
 }>;
 
 /**
@@ -82,6 +85,8 @@ export type NotSentWhy = typeof NotSentWhy.Type;
  * - `StepAside`: a released head on the wire leaves the lane to await its interrupted call, its
  *   ending recorded as evidence, and the oldest queued commit is promoted.
  * - `HoldRefused`: a refused capture holds the head and ends it unknown `StorageFailure`.
+ * - `Yield`: an unbound held head leaves the lane, unknown `Abandoned` owed to the identity's next
+ *   instance, and the oldest queued commit is promoted.
  * - `Answer`: the call's ending, as its Attempt delivers it, is owed; an unknown holds the head,
  *   any other ending promotes the next queued commit. A promoted commit mints a new head, and a
  *   lane with nothing queued drops. `interrupt` names a call the disposal bound interrupts.
@@ -104,6 +109,7 @@ export type Move = Data.TaggedEnum<{
   Send: {};
   Resend: {};
   HoldRefused: {};
+  Yield: {};
   StepAside: {};
   Answer: {
     channel: Channel;
@@ -378,6 +384,18 @@ export const table = {
     Cancelling: stepAside,
     Held: release,
   },
+  Yield: {
+    Idle: stay,
+    Acknowledging: stay,
+    Unsent: stay,
+    WaitRecord: stay,
+    Withdrawing: stay,
+    Recapturing: stay,
+    Resending: stay,
+    OnWire: stay,
+    Cancelling: stay,
+    Held: () => Move.Yield(),
+  },
   RecordFree: {
     Idle: stay,
     Acknowledging: stay,
@@ -438,4 +456,5 @@ export const cell = (state: LaneState, cue: Cue) =>
     BoundPassed: (c) => at(table.BoundPassed, state, c),
     Leave: (c) => at(table.Leave, state, c),
     RecordFree: (c) => at(table.RecordFree, state, c),
+    Yield: (c) => at(table.Yield, state, c),
   });

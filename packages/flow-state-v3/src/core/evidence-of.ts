@@ -178,6 +178,7 @@ const COMMITS = {
   BoundPassed: false,
   Leave: false,
   RecordFree: false,
+  Yield: false,
 } as const satisfies Record<Cue["_tag"], boolean>;
 
 const queuedOf = (state: LaneState) =>
@@ -367,6 +368,7 @@ export const evidenceOf = (act: Act): ReadonlyArray<Evidence> =>
         DisposalStarts: none,
         BoundPassed: none,
         RecordFree: none,
+        Yield: none,
       });
 
       return [...ended, ...dropped, ...minted, ...told, ...sent];

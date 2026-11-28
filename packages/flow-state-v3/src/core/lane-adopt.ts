@@ -132,6 +132,7 @@ export const makeAdopt = (
       BoundPassed: notACommit,
       Leave: notACommit,
       RecordFree: notACommit,
+      Yield: notACommit,
     });
   };
 
@@ -197,6 +198,7 @@ export const makeAdopt = (
       Send: impossible,
       Resend: impossible,
       HoldRefused: impossible,
+      Yield: impossible,
       Impossible: impossible,
     });
 
