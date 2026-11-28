@@ -121,3 +121,13 @@ export const cli = async (
     }).pipe(Effect.provide(environment)),
   );
 };
+
+/**
+ * What the CLI wrote to stderr, without its one warning that a project gives no digest key: it is
+ * written once per process, so whether a command shows it depends on what ran before.
+ */
+export const withoutKeyWarning = (stderr: string) =>
+  stderr
+    .split("\n")
+    .filter((line) => !line.startsWith("warning NoDigestKey"))
+    .join("\n");

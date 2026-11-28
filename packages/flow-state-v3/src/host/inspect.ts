@@ -1,9 +1,8 @@
-import { type Data, Option, Predicate, type Result } from "effect";
+import { Option, Predicate } from "effect";
 import { RuntimeDefaults } from "../core/defaults.ts";
 import { type Life, lifecycleOf } from "../core/life.ts";
-import { defect } from "../core/defect.ts";
 import { door } from "../entry.ts";
-import { flowError, type FlowError, raise } from "../error.ts";
+import { flowError, raise } from "../error.ts";
 import { cutOf, type RuntimeCut } from "./inspect-cut.ts";
 import { Model } from "./inspect-model.ts";
 import { modelOf } from "./inspect-read.ts";
@@ -17,7 +16,7 @@ import {
 } from "./inspect-sinks.ts";
 import { makeRedactor } from "./redact.ts";
 import { type App, type DefsOf, internalsOf, isRuntime, type Runtime } from "./runtime.ts";
-import type { Trace } from "./trace-record.ts";
+import { traceTools, type TraceTools } from "./trace-artifact.ts";
 
 export type {
   Digested,
@@ -183,84 +182,14 @@ export const inspect = door<Inspect>("inspect", (subject: Runtime | App) =>
 
 export { Model };
 
-/**
- * The answer of comparing two Traces: equal, or the first fact that differs.
- */
-export type TraceComparison = Data.TaggedEnum<{ Equal: {}; Different: { fact: string } }>;
-
-/**
- * What no given Trace exercised among a Model's declarations, each by its place.
- */
-export type TraceCoverage = {
-  readonly transitions: ReadonlyArray<string>;
-  readonly denyCodes: ReadonlyArray<string>;
-  readonly outcomes: ReadonlyArray<string>;
-  readonly schedules: ReadonlyArray<string>;
-  readonly sends: ReadonlyArray<string>;
-};
-
-/**
- * A Trace's counts, per-actor timeline of sequences and outcome.
- */
-export type TraceSummary = {
-  readonly outcome: "completed" | "failed";
-  readonly counts: Readonly<Record<string, number>>;
-  readonly actors: ReadonlyArray<{
-    readonly actor: string;
-    readonly sequences: ReadonlyArray<number>;
-  }>;
-};
-
-/**
- * The closed list of a Trace's sections, each the sequences of the events it holds.
- */
-export type TraceSections = {
-  readonly [
-    S in
-      | "transitions"
-      | "sends"
-      | "emits"
-      | "schedules"
-      | "lifecycle"
-      | "resources"
-      | "lanes"
-      | "endings"
-      | "repairs"
-      | "restore"
-      | "hydration"
-      | "adoption"
-      | "diagnostics"
-  ]: ReadonlyArray<number>;
-};
-
-/**
- * What a section projection keeps: each filter is data, and an omitted one keeps everything.
- */
-export type TraceFilters = {
-  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- an omitted filter keeps every actor
-  readonly actor?: string;
-  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- an omitted filter keeps every attempt
-  readonly attempt?: string;
-  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- an omitted filter keeps every read
-  readonly read?: string;
-  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- an omitted filter keeps every entity
-  readonly entity?: { readonly key: string; readonly sequence: number };
-  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- an omitted filter keeps every event
-  readonly issuesOnly?: boolean;
-};
-
-/**
- * The Trace tools: export and import, and the projections.
- */
-export type TraceTools = {
-  readonly export: (run: Trace) => Uint8Array;
-  readonly import: (bytes: Uint8Array) => Trace;
-  // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the Plan's filters are optional data; none keeps every event
-  readonly sections: (run: Trace, filters?: TraceFilters) => TraceSections;
-  readonly summary: (run: Trace) => TraceSummary;
-  readonly compare: (a: Trace, b: Trace) => Result.Result<TraceComparison, FlowError>;
-  readonly coverage: (model: Model, runs: ReadonlyArray<Trace>) => TraceCoverage;
-};
+export type {
+  TraceComparison,
+  TraceCoverage,
+  TraceFilters,
+  TraceSections,
+  TraceSummary,
+  TraceTools,
+} from "./trace-artifact.ts";
 
 /**
  * Exports, imports and projects Story Traces.
@@ -273,17 +202,15 @@ export type TraceTools = {
  *
  * `export` returns the canonical bytes of the redacted Trace; `import` validates bytes and returns
  * the Trace, or throws the one FlowError that refused them. Both are synchronous and need no App.
- * Projections read Traces and run no application code.
+ * Projections read Traces and run no application code: `sections` the closed list of sections,
+ * `summary` counts and each actor's timeline, `compare` the first fact that differs (or
+ * `ArtifactIdentityMismatch` across apps), `coverage` what a Model declares and no Trace exercised.
+ *
+ * **Gotchas**
+ *
+ * - An imported Trace is for export and the projections; printing one is not supported.
  */
-export const trace: TraceTools = {
-  export: (run) => defect(`trace.export(${run.storyId}) is not built`),
-  import: (bytes) => defect(`trace.import of ${String(bytes.length)} bytes is not built`),
-  sections: (run) => defect(`trace.sections(${run.storyId}) is not built`),
-  summary: (run) => defect(`trace.summary(${run.storyId}) is not built`),
-  compare: (a, b) => defect(`trace.compare(${a.storyId}, ${b.storyId}) is not built`),
-  coverage: (model, runs) =>
-    defect(`trace.coverage(${model.appId}, ${String(runs.length)}) is not built`),
-};
+export const trace: TraceTools = traceTools;
 
 /**
  * Prints a Model as text, its canonical JSON or Mermaid.

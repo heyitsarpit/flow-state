@@ -3,7 +3,7 @@ import type { Evidence } from "../core/evidence.ts";
 import { type Diagnostic, diagnosticOf, flowError, raise } from "../error.ts";
 import type { Redactor } from "./redact.ts";
 import type { EvidenceLog } from "./runtime.ts";
-import { learnEvidence, type Schemas } from "./redact-learn.ts";
+import { learnCut, learnEvidence, type Schemas } from "./redact-learn.ts";
 import { type JsonValue, toJsonValue } from "./trace-sanitize.ts";
 
 /**
@@ -107,6 +107,16 @@ export const makeSinks = (options: {
   const sinks = new Set<Sink>();
 
   const digested = (value: unknown) => objectOf(toJsonValue(options.redactor.value(value)));
+
+  // The cut as it leaves the process: its actors' sensitive values learned first.
+  const digestedCut = () => {
+    const cut = options.cut();
+    const actors = Predicate.hasProperty(cut, "actors") ? cut.actors : [];
+
+    learnCut(options.redactor, options.schemas(), Array.isArray(actors) ? actors : []);
+
+    return digested(cut);
+  };
 
   const shown = (queued: Queued) => {
     if (queued.kind === "ready") return queued.record;
@@ -229,7 +239,7 @@ export const makeSinks = (options: {
         { kind: "ready", record: InspectorRecord.Missed({ through }) },
         {
           kind: "ready",
-          record: InspectorRecord.Snapshot({ sequence: through, cut: digested(options.cut()) }),
+          record: InspectorRecord.Snapshot({ sequence: through, cut: digestedCut() }),
         },
       );
       sink.delivered = through;

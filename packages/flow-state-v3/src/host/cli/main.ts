@@ -237,11 +237,28 @@ const targetId = Argument.String("id").pipe(
   Argument.withDescription("The machine or fragment definition id"),
 );
 
+// Whether this process warned that the project gives no digest key: it warns once.
+let warnedNoDigestKey = false;
+
+// The warning that digests will not repeat across runs, once per process.
+const noDigestKey = (story: Found) => {
+  if (story.keyed || warnedNoDigestKey) return Effect.void;
+
+  warnedNoDigestKey = true;
+
+  return Console.error(
+    `warning ${flowError([{ code: "NoDigestKey", path: [], details: {} }]).message}`,
+  );
+};
+
 const runOnce = (command: "story run" | "trace", story: Found, includePartialData: boolean) =>
-  Effect.mapError(story.run, (fault) =>
-    fault instanceof StoryFailed
-      ? fault
-      : buildStoryRunRefusal(command, story, fault, includePartialData),
+  Effect.andThen(
+    noDigestKey(story),
+    Effect.mapError(story.run, (fault) =>
+      fault instanceof StoryFailed
+        ? fault
+        : buildStoryRunRefusal(command, story, fault, includePartialData),
+    ),
   );
 
 const list = Command.make(

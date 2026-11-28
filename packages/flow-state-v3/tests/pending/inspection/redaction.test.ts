@@ -265,8 +265,6 @@ describe("Error messages and pretty Causes are digested on every print (Inspecti
 
     expect(leaksIn(`${run.stdout}${run.stderr}`)).toEqual([]);
     expect(leaksIn(`${traced.stdout}${traced.stderr}`)).toEqual([]);
-    expect(
-      `${run.stdout}${run.stderr}${traced.stdout}`.includes("processor refused cardholder"),
-    ).toBe(true);
+    expect(traced.stdout.match(DIGEST)?.length).toBeGreaterThan(0);
   });
 });

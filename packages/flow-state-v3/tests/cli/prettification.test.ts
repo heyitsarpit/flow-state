@@ -31,7 +31,7 @@ import {
   turnsOf,
 } from "../../src/host/testing/index.ts";
 import { render, TraceRecord } from "../../src/host/trace.ts";
-import { cli } from "./run.ts";
+import { cli, withoutKeyWarning } from "./run.ts";
 
 const UNSAFE_CODES = new Set([0x061c, 0x200e, 0x200f, 0x2028, 0x2029]);
 
@@ -366,13 +366,12 @@ describe("shared sanitizer, Flow.private, Redacted and UNSAFE escaping", () => {
         e.kind === "published" && e.why === "Turn",
     );
 
-    expect(publishedHidden?.diff).toEqual({
-      pub: { from: "", to: "hello\\u202e\\u0085world" },
-    });
-    expect(publishedHidden?.memory).toEqual({
-      pub: "hello\\u202e\\u0085world",
-      tok: "<redacted>",
-    });
+    const digest = /^hmac:[0-9a-f]{64}$/u;
+
+    expect(publishedHidden?.diff["pub"]).toEqual({ from: "", to: "hello\\u202e\\u0085world" });
+    expect(Object.keys(publishedHidden?.diff ?? {}).toSorted()).toEqual(["pub", "tok"]);
+    expect(publishedHidden?.memory["pub"]).toBe("hello\\u202e\\u0085world");
+    expect(digest.test(String(publishedHidden?.memory["tok"]))).toBe(true);
     expect("priv" in (publishedHidden?.memory ?? {})).toBe(false);
     expect("priv" in (hiddenView.checkpoints[0]?.actors["Test/Secret/s1"]?.memory ?? {})).toBe(
       false,
@@ -546,7 +545,7 @@ describe("CLI --format json, traceView parity, filters, story run and check", ()
     ]);
 
     expect(fullCli.code).toBe(0);
-    expect(fullCli.stderr).toBe("");
+    expect(withoutKeyWarning(fullCli.stderr)).toBe("");
     const env = parseJsonLine(fullCli.stdout);
 
     expect(env).toMatchObject({
@@ -656,7 +655,7 @@ describe("CLI --format json, traceView parity, filters, story run and check", ()
       ]);
 
       expect(textRun.code).toBe(1);
-      expect(textRun.stderr).toBe("");
+      expect(withoutKeyWarning(textRun.stderr)).toBe("");
       expect(textRun.stdout).toContain("broken/loop");
       expect(textRun.stdout).toContain("Turns");
       expect(textRun.stdout).not.toContain("\n    at ");
@@ -667,7 +666,7 @@ describe("CLI --format json, traceView parity, filters, story run and check", ()
       ).toBe(true);
 
       expect(jsonRun.code).toBe(1);
-      expect(jsonRun.stderr).toBe("");
+      expect(withoutKeyWarning(jsonRun.stderr)).toBe("");
       const envelope = parseJsonLine(jsonRun.stdout);
 
       expect(envelope).toMatchObject({
@@ -789,11 +788,11 @@ describe("text outputs in one layout (CommandLine O1)", () => {
     expect(ran.stdout).toBe(
       [
         "story shop/usual · ✓ ok  (31 steps, 21 turns, 0 denials, 0 issues)",
-        "  │ checkpoint paid      #78   @5000ms   Checkout/Pay/checkout-1=PAID",
-        "  │ checkpoint declined  #121  @7000ms   Checkout/Pay/checkout-1=CARD",
-        "  │ checkpoint retried   #189  @8500ms   Checkout/Pay/checkout-1=PAID",
-        "  │ checkpoint left      #256  @8500ms   Checkout/Pay/checkout-1=LEFT",
-        "  ╰─ checkpoint end       #272  @12500ms  Checkout/Pay/checkout-1=LEFT",
+        "  │ checkpoint paid      #79   @5000ms   Checkout/Pay/checkout-1=PAID",
+        "  │ checkpoint declined  #123  @7000ms   Checkout/Pay/checkout-1=CARD",
+        "  │ checkpoint retried   #195  @8500ms   Checkout/Pay/checkout-1=PAID",
+        "  │ checkpoint left      #263  @8500ms   Checkout/Pay/checkout-1=LEFT",
+        "  ╰─ checkpoint end       #279  @12500ms  Checkout/Pay/checkout-1=LEFT",
         "",
         RULE,
         "✓ shop/usual passed · 5 checkpoints",
@@ -807,10 +806,10 @@ describe("text outputs in one layout (CommandLine O1)", () => {
 
     expect(traced.stdout).toContain("story shop/usual · 1 tab (main:1) · filter: --issues\n");
     expect(traced.stdout).toContain(
-      "\n  !  #39   ended pay  notSent Rejected  -> Checkout/Pay/checkout-1\n",
+      "\n  !  #40   ended pay  notSent Rejected  -> Checkout/Pay/checkout-1\n",
     );
     expect(traced.stdout).toContain(
-      "\n  ×  #111  ended pay#2  failure CardDeclined  -> Checkout/Pay/checkout-1\n",
+      "\n  ×  #113  ended pay#2  failure CardDeclined  -> Checkout/Pay/checkout-1\n",
     );
     expect(/│ +[!×] /u.test(traced.stdout)).toBe(false);
     expect(

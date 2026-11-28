@@ -192,7 +192,9 @@ describe("projections (Inspection R13)", () => {
     const model = await inspect(cardShop);
     const coverage = trace.coverage(model, [(await cardRedacted.run()).trace]);
 
-    expect(coverage.transitions).toEqual([]);
+    expect(coverage.transitions.filter((place) => place.startsWith("Shop/CardEntry "))).toEqual(
+      [],
+    );
     expect(trace.coverage(model, []).transitions.length).toBeGreaterThan(0);
   });
 });

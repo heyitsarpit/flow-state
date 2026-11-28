@@ -71,6 +71,8 @@ import { Store } from "../store.ts";
 import { StreamHooks, type StreamTestHooks } from "../streams.ts";
 import { inspect, type RuntimeCut } from "../inspect.ts";
 import { processKey } from "../redact.ts";
+import { traceFingerprintOf } from "../inspect-read.ts";
+import { attachRedaction } from "../trace-redact.ts";
 import {
   actorIdOf,
   type ActorRef,
@@ -258,6 +260,12 @@ export type StoryRun<
   readonly disposals: ReadonlyArray<Exit.Exit<void, FlowError>>;
   // FLOW_STATE_ALLOW_UNKNOWN: host report Causes carry whatever failed in a dying tab's cleanup.
   readonly reports: ReadonlyArray<Cause.Cause<unknown>>;
+};
+
+// How a trace ends: its end when the run reached it, and a failure's summary when it did not.
+type Ending = {
+  readonly end: Option.Option<{ readonly step: number; readonly now: number }>;
+  readonly failure: Option.Option<string>;
 };
 
 type Noted =
@@ -1451,6 +1459,15 @@ export const startRun = <Names extends string>(
     }),
   );
 
+  // The machines whose Schemas say what is sensitive: the app's, and every machine an open adopted.
+  const schemasOfRun = () =>
+    new Map([
+      ...storyMachinesOf(subject.config.app).map((m) => [compiledOf(m).id, compiledOf(m)] as const),
+      ...[...pages.values()].flatMap((page) => [
+        ...internalsOf(page.opened.built.runtime).driver.machines,
+      ]),
+    ]);
+
   // Every tab of the run by name, in opening order; the tab value each name is bound to.
   const pages = new Map<string, Page>();
   const named = new Map<string, Tab>([[DEFAULT_TAB.name, DEFAULT_TAB]]);
@@ -1486,7 +1503,8 @@ export const startRun = <Names extends string>(
     saved.store,
   );
 
-  const buildTrace = () => {
+  // The trace so far, ending as given: a run that failed before its end, or one that reached it.
+  const buildTrace = (ending: Ending = { end: Option.none(), failure: Option.none() }) => {
     const log = fakes.log();
     const batches = store.batches();
 
@@ -1529,12 +1547,25 @@ export const startRun = <Names extends string>(
       );
     };
 
-    return attachPrivateFields(
-      {
-        storyId: id,
-        events: noted.flatMap((event, n) => Option.toArray(resolve(event, n + 1))),
-      },
-      privateFields,
+    const cleanup = reports.length === 0 ? ("done" as const) : ("failed" as const);
+    const completed = Option.isSome(ending.end) && cleanup === "done";
+
+    return attachRedaction(
+      attachPrivateFields(
+        {
+          storyId: id,
+          appId: subject.config.app.id,
+          appFingerprint: traceFingerprintOf(subject.config.app),
+          seed: options.seed,
+          events: noted.flatMap((event, n) => Option.toArray(resolve(event, n + 1))),
+          outcome: completed ? ("completed" as const) : ("failed" as const),
+          end: ending.end,
+          failure: ending.failure,
+          cleanup,
+        },
+        privateFields,
+      ),
+      { key: options.digestKey, schemas: schemasOfRun },
     );
   };
 
@@ -1549,7 +1580,9 @@ export const startRun = <Names extends string>(
               problem: fault.problem,
               step: Option.some(stepAt),
               now: Option.some(clockNow),
-              trace: Option.some(buildTrace()),
+              trace: Option.some(
+                buildTrace({ end: Option.none(), failure: Option.some(fault.problem) }),
+              ),
             });
 
           if (fault instanceof FlowError) {
@@ -1558,7 +1591,11 @@ export const startRun = <Names extends string>(
               : withFlowEvidence(fault, [...evidence]);
 
             if (!flowFaultMeta.has(withEv))
-              flowFaultMeta.set(withEv, { step: stepAt, now: clockNow, trace: buildTrace() });
+              flowFaultMeta.set(withEv, {
+                step: stepAt,
+                now: clockNow,
+                trace: buildTrace({ end: Option.none(), failure: Option.some(withEv.message) }),
+              });
 
             return withEv;
           }
@@ -2695,7 +2732,10 @@ export const startRun = <Names extends string>(
       () => [...pages.values()].at(-1) ?? main(),
     );
 
-    const builtTrace = buildTrace();
+    const builtTrace = buildTrace({
+      end: Option.some({ step: stepAt, now: clockNow }),
+      failure: Option.none(),
+    });
     const disposeExits = disposals.flatMap((exit) => Option.toArray(exit));
     const endCut = cut(last);
 

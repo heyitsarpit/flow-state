@@ -1,10 +1,11 @@
-import { Result, Schema } from "effect";
+import { Option, Redacted, Result, Schema } from "effect";
 import { SilenceableReason, type SilenceableWarningReason } from "../../core/checks.ts";
 import { intakeWithCause } from "../../core/intake.ts";
 import { entry } from "../../entry.ts";
 import { refuseWithCause } from "../../error.ts";
 import { isMade } from "../../made.ts";
 import type { App } from "../runtime.ts";
+import { fromHex } from "../digest.ts";
 
 /**
  * The key of a config's brand: how the CLI tells a `defineConfig` result from a lookalike.
@@ -30,7 +31,11 @@ export type Config = {
   readonly apps: ReadonlyArray<{ readonly app: App; readonly stories: ReadonlyArray<string> }>;
   readonly stories: ReadonlyArray<string>;
   readonly silence: Silence;
+  readonly digestKey: Option.Option<Redacted.Redacted<Uint8Array>>;
 };
+
+// A digest key: at least 32 bytes as lowercase hex.
+const DigestKey = Schema.String.check(Schema.isPattern(/^(?:[0-9a-f]{2}){32,}$/u));
 
 const ConfigAppSchema = Schema.declare(
   // FLOW_STATE_ALLOW_UNKNOWN: an app argument, recognised as made before it is trusted.
@@ -49,6 +54,7 @@ const DefineConfigSchema = Schema.Struct({
   ),
   stories: Schema.optionalKey(Schema.Array(Schema.String)),
   silence: Schema.optionalKey(SilenceSchema),
+  digestKey: Schema.optionalKey(DigestKey),
 });
 
 /**
@@ -65,7 +71,9 @@ const DefineConfigSchema = Schema.Struct({
  * exported from; `stories` lists the files of Stories with no app. Every Story a matched file
  * exports at its top level is found, by its own id. `silence` names, per warning reason, the ids
  * `flow check` does not warn for: `{ SharedTransaction: ["Shop/charge"] }` silences that
- * transaction only.
+ * transaction only. `digestKey`, at least 32 bytes as lowercase hex read from the environment and
+ * never committed, keys the digests sensitive values leave Story runs as, so they repeat across
+ * runs; with none, each process draws its own key and the CLI warns `NoDigestKey` once.
  *
  * **Gotchas**
  *
@@ -106,6 +114,10 @@ export const defineConfig = entry(
       apps: safe.apps,
       stories: safe.stories ?? [],
       silence: safe.silence ?? {},
+      digestKey: Option.map(
+        Option.flatMap(Option.fromUndefinedOr(safe.digestKey), fromHex),
+        (key) => Redacted.make(key),
+      ),
     };
   },
 );

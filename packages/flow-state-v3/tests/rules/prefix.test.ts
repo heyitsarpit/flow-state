@@ -58,6 +58,7 @@ const keptThen = async (
     checkpoints: {},
     evidence: [kept],
     trace: {
+      ...real.trace,
       storyId: "rules/kept",
       events: [
         {

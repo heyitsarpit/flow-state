@@ -1,9 +1,9 @@
 // @effect-diagnostics unstableApiUsage:off -- discovery runs inside effect/cli's environment and uses its FileSystem and Path services, which Effect marks unstable.
-import { Effect, FileSystem, Option, Path, Predicate } from "effect";
+import { Effect, FileSystem, Option, Path, Predicate, Redacted } from "effect";
 import type { DetailsOf } from "../../core/catalog.ts";
 import { type FlowError, flowError } from "../../error.ts";
 import { type Config, ConfigId } from "../testing/config.ts";
-import { runEffect } from "../testing/run.ts";
+import { runEffect, StoryDigestKey } from "../testing/run.ts";
 import type { Step } from "../testing/steps.ts";
 import { StoryId, SubjectId, switchOfStory, type Story } from "../testing/story.ts";
 
@@ -15,6 +15,8 @@ export type Found = {
   readonly app: Option.Option<string>;
   readonly steps: ReadonlyArray<Step>;
   readonly run: ReturnType<typeof runEffect>;
+  // Whether the project gives a digest key: with none, digests do not repeat across runs.
+  readonly keyed: boolean;
 };
 
 type Branded = Pick<Story<string>, typeof StoryId | typeof SubjectId | "id" | "steps">;
@@ -125,6 +127,7 @@ const storiesIn = Effect.fn("storiesIn")(function* (
   root: string,
   patterns: ReadonlyArray<string>,
   app: Option.Option<string>,
+  digestKey: Option.Option<Redacted.Redacted<Uint8Array>>,
 ) {
   const files = (yield* Effect.forEach(patterns, (pattern) => matches(root, pattern), {
     concurrency: 1,
@@ -135,12 +138,20 @@ const storiesIn = Effect.fn("storiesIn")(function* (
 
   if (foreign !== undefined) return yield* failed("ForeignStory", foreign.id);
 
-  return stories.map((story) => ({
-    id: story.id,
-    app,
-    steps: story.steps,
-    run: runEffect(story[SubjectId], story.id, story.steps, Option.none(), switchOfStory(story)),
-  }));
+  return stories.map((story) => {
+    const run = runEffect(story[SubjectId], story.id, story.steps, Option.none(), switchOfStory(story));
+
+    return {
+      id: story.id,
+      app,
+      steps: story.steps,
+      run: Option.match(digestKey, {
+        onNone: () => run,
+        onSome: (key) => Effect.provideService(run, StoryDigestKey, Redacted.value(key)),
+      }),
+      keyed: Option.isSome(digestKey),
+    };
+  });
 });
 
 /**
@@ -199,7 +210,7 @@ export const discover = Effect.fn("discover")(function* (
 
   const found = (yield* Effect.forEach(
     activeGroups,
-    ({ app, stories }) => storiesIn(root, stories, app),
+    ({ app, stories }) => storiesIn(root, stories, app, config.digestKey),
     { concurrency: 1 },
   )).flat();
 

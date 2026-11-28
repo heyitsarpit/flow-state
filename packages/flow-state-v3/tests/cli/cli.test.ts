@@ -9,7 +9,7 @@ import type { Step, StoryRun } from "../../src/host/testing/index.ts";
 import { render } from "../../src/host/trace.ts";
 import * as root from "../../src/index.ts";
 import { switchedOn } from "../switches.ts";
-import { cli } from "./run.ts";
+import { cli, withoutKeyWarning } from "./run.ts";
 
 type Listed = {
   readonly id: string;
@@ -39,7 +39,11 @@ describe("flow trace", () => {
       const direct = await story.run();
       const printed = await cli(["trace", story.id, ...at]);
 
-      expect(printed).toEqual({ code: 0, stdout: render(direct.trace, "text"), stderr: "" });
+      expect({ ...printed, stderr: withoutKeyWarning(printed.stderr) }).toEqual({
+        code: 0,
+        stdout: render(direct.trace, "text"),
+        stderr: "",
+      });
     });
 });
 
@@ -82,7 +86,7 @@ describe("flow story run", () => {
         );
       });
 
-      expect([printed.code, printed.stderr]).toEqual([0, ""]);
+      expect([printed.code, withoutKeyWarning(printed.stderr)]).toEqual([0, ""]);
       expect(head.split("\n")[0]).toBe(`story ${story.id} · ✓ ok  (${totals})`);
       expect(shown).toHaveLength(view.checkpoints.length);
       expect(missing).toEqual([]);

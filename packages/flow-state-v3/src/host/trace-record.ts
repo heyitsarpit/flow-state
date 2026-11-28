@@ -86,16 +86,27 @@ export type TraceEvent = {
 };
 
 /**
- * A finished run's trace: its Story's id and every event in the order it happened.
+ * A finished run's trace: its Story's id, its app's id and fingerprint, its seed, every event in
+ * the order it happened, and how it ended: `completed` with its end, or `failed` with its failure
+ * (none when it failed before its end was taken); `cleanup` says whether every tab's cleanup held.
  *
  * **Details**
+ *
+ * A failed cleanup never reads `completed`.
  *
  * Sequences start at 1 and rise by 1 across every tab and open of the run. The run's own evidence sink
  * stamps them; the Runtime's evidence records carry none.
  */
 export type Trace = {
   readonly storyId: string;
+  readonly appId: string;
+  readonly appFingerprint: string;
+  readonly seed: Option.Option<number>;
   readonly events: ReadonlyArray<TraceEvent>;
+  readonly outcome: "completed" | "failed";
+  readonly end: Option.Option<{ readonly step: number; readonly now: number }>;
+  readonly failure: Option.Option<string>;
+  readonly cleanup: "done" | "failed";
 };
 
 // FLOW_STATE_ALLOW_UNKNOWN: a trace prints any value an input, key or memory holds.

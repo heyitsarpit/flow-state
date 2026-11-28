@@ -44,7 +44,14 @@ export type FactsMode = {
 
 type MachineModel = Model["machines"][number];
 
-type Entry = { readonly name: string; readonly machine: Machine; readonly lazy: boolean };
+// An entry as a Model reads it: its machine, none for a lazy entry a fingerprint does not load.
+type Entry = {
+  readonly name: string;
+  readonly id: string;
+  readonly machine: Option.Option<Machine>;
+  readonly lazy: boolean;
+  readonly context: ContextWiring;
+};
 
 type ContextWiring = Readonly<Record<string, ActorRef>>;
 
@@ -73,14 +80,22 @@ const loadFailed = (id: string, cause: unknown) =>
   ]);
 
 // Each entry's machine: an eager one's own, a lazy one's loaded once and checked against its id.
+const listedOf = (app: App) => Object.entries(app.machines).toSorted(byText(([name]) => name));
+
 const entriesOf = async (app: App) => {
-  const listed = Object.entries(app.machines).toSorted(byText(([name]) => name));
-  const entries: Array<Entry & { readonly context: ContextWiring }> = [];
+  const listed = listedOf(app);
+  const entries: Array<Entry> = [];
 
   for (const [name, entry] of listed) {
     const machine = isLazy(entry) ? await loaded(entry.id, entry.load) : machineOf(entry);
 
-    entries.push({ name, machine, lazy: isLazy(entry), context: contextOf(entry) });
+    entries.push({
+      name,
+      id: compiledOf(machine).id,
+      machine: Option.some(machine),
+      lazy: isLazy(entry),
+      context: contextOf(entry),
+    });
   }
 
   return entries;
@@ -483,17 +498,16 @@ const warningsOf = (machines: ReadonlyArray<Compiled>) => {
 export const modelText = (model: Model | Omit<Model, "appFingerprint">) =>
   Result.getOrElse(encodeCanonical(model), () => "");
 
-/**
- * Reads an app's Model: loads every lazy entry, compiles each machine and runs no machine code.
- * A guard that can deny lists the codes the facts give, or the read refuses it.
- */
-// RETURN_TYPE: the exported Model contract inspect(app) answers.
-export const modelOf = async (app: App, mode: FactsMode): Promise<Model> => {
-  const entries = await entriesOf(app);
+const fingerprintOf = (body: Omit<Model, "appFingerprint">) =>
+  `sha256:${hex(sha256(new TextEncoder().encode(modelText(body))))}`;
+
+// The Model of entries already read: each loaded machine compiled, none run.
+const modelFrom = (app: App, entries: ReadonlyArray<Entry>, mode: FactsMode): Model => {
   const denials = denialsOf(mode);
 
   const compiled = entries
-    .map((entry) => ({ entry, compiled: compiledOf(entry.machine) }))
+    .flatMap((entry) => Option.toArray(Option.map(entry.machine, (m) => ({ entry, m }))))
+    .map(({ entry, m }) => ({ entry, compiled: compiledOf(m) }))
     .toSorted(byText(({ compiled: c }) => c.id));
 
   const machines = compiled.map(({ compiled: c }) => c);
@@ -504,7 +518,7 @@ export const modelOf = async (app: App, mode: FactsMode): Promise<Model> => {
     appId: app.id,
     entries: entries.map((entry) => ({
       name: entry.name,
-      id: compiledOf(entry.machine).id,
+      id: entry.id,
       loading: entry.lazy ? ("lazy" as const) : ("eager" as const),
     })),
     machines: compiled.map(({ entry, compiled: c }) => machineModelOf(c, entry.context, denials)),
@@ -521,8 +535,40 @@ export const modelOf = async (app: App, mode: FactsMode): Promise<Model> => {
       ]),
     );
 
-  return {
-    ...body,
-    appFingerprint: `sha256:${hex(sha256(new TextEncoder().encode(modelText(body))))}`,
-  };
+  return { ...body, appFingerprint: fingerprintOf(body) };
+};
+
+/**
+ * Reads an app's Model: loads every lazy entry, compiles each machine and runs no machine code.
+ * A guard that can deny lists the codes the facts give, or the read refuses it.
+ */
+// RETURN_TYPE: the exported Model contract inspect(app) answers.
+export const modelOf = async (app: App, mode: FactsMode): Promise<Model> =>
+  modelFrom(app, await entriesOf(app), mode);
+
+const fingerprints = new WeakMap<App, string>();
+
+/**
+ * The fingerprint a Story run's Trace carries, read without loading anything: the Model of the
+ * eager machines, each lazy entry by its id alone, and each guard's deny codes left out. It equals
+ * `inspect(app)`'s for an app with no lazy entry and no guard that can deny.
+ */
+export const traceFingerprintOf = (app: App) => {
+  const known = fingerprints.get(app);
+
+  if (known !== undefined) return known;
+
+  const entries = listedOf(app).map(([name, entry]) => ({
+    name,
+    id: isLazy(entry) ? entry.id : compiledOf(machineOf(entry)).id,
+    machine: isLazy(entry) ? Option.none<Machine>() : Option.some(machineOf(entry)),
+    lazy: isLazy(entry),
+    context: contextOf(entry),
+  }));
+
+  const fingerprint = modelFrom(app, entries, { facts: Option.none(), lenient: true }).appFingerprint;
+
+  fingerprints.set(app, fingerprint);
+
+  return fingerprint;
 };

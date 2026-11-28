@@ -69,6 +69,20 @@ export const learnEvidence = (redactor: Redactor, schemas: Schemas, evidence: Ev
 };
 
 /**
- * Notes every string a value holds, sensitive or not: a request's input, a fake's truth.
+ * Notes the sensitive values a cut's actors hold: each one's memory, and the input its name is
+ * made from.
  */
-export const learnAll = (redactor: Redactor, value: unknown) => redactor.learnAll(value);
+export const learnCut = (redactor: Redactor, schemas: Schemas, actors: ReadonlyArray<unknown>) => {
+  for (const row of actors)
+    if (Predicate.hasProperty(row, "actor") && Predicate.isString(row.actor)) {
+      const key = row.actor;
+      const compiled = [...schemas.values()].find((c) => key.startsWith(`${c.id}/`));
+
+      Option.map(Option.fromUndefinedOr(compiled), (c) => {
+        learnActor(redactor, schemas, { machine: c.id, name: key.slice(c.id.length + 1) });
+
+        if (Predicate.hasProperty(row, "snapshot") && Predicate.hasProperty(row.snapshot, "memory"))
+          redactor.learn(c.memory.ast, row.snapshot.memory);
+      });
+    }
+};

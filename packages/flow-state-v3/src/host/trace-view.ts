@@ -1,3 +1,4 @@
+import { isImported, learnCut, redactedOf, redactorOf } from "./trace-redact.ts";
 import { Option, Predicate } from "effect";
 import { Evidence } from "../core/evidence.ts";
 import type { AnyDefinition } from "../definition.ts";
@@ -205,11 +206,24 @@ const machineOfActorKey = (actorKeyStr: string) => {
 /**
  * Projects a raw {@link Trace} and optional checkpoints map into a plain sanitized {@link TraceView}.
  */
+// Each checkpoint's cut as it leaves the process: its sensitive values digests.
+const redactedCheckpoints = (trace: Trace, checkpoints: Readonly<Record<string, Cut>>) => {
+  if (isImported(trace)) return checkpoints;
+
+  for (const cut of Object.values(checkpoints)) learnCut(trace, cut.inspection);
+
+  // SAFETY: a copy keeps every field of each cut; only its values become digests and text.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the redacted copies of the cuts
+  return redactorOf(trace).value(checkpoints) as Readonly<Record<string, Cut>>;
+};
+
 export const traceViewOfTrace = (
-  trace: Trace,
-  checkpoints: Readonly<Record<string, Cut>> = {},
+  raw: Trace,
+  cuts: Readonly<Record<string, Cut>> = {},
   options: TraceViewOptions = {},
 ) => {
+  const trace = redactedOf(raw);
+  const checkpoints = redactedCheckpoints(raw, cuts);
   const includeAll = options.all ?? false;
   const includeFull = options.full ?? false;
   const includePrivate = options.includePrivate ?? false;

@@ -86,7 +86,7 @@ const crafted = async (records: ReadonlyArray<Placed>, calls: StoryRun["end"]["c
     checkpoints: {},
     evidence: records.flatMap((r) => ("evidence" in r ? [r.evidence] : [])),
     end: { ...real.end, calls },
-    trace: { storyId: "rules/crafted", events },
+    trace: { ...real.trace, storyId: "rules/crafted", events },
   } satisfies StoryRun;
 };
 
@@ -849,6 +849,7 @@ describe("run rules over crafted runs, each rule seen firing", () => {
       ({
         ...real,
         trace: {
+          ...real.trace,
           storyId: "rules/owners",
           events: records.map((record, n) => ({
             sequence: n + 1,
