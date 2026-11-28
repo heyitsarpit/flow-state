@@ -269,11 +269,15 @@ export const DocumentWithOpsMachine = machine(DocumentWithOps, ({ S, O, E }) => 
       }),
     },
     ClearOpsInPlace: { updateMemory: () => ({ ops: [] }) },
+    // An op applies only as an insert (`+`) or a delete (`-`); any other patch is corrupt, so its
+    // turn throws and is refused.
     OpApplied: {
-      updateMemory: ({ event, memory }) => ({
-        ops: [...memory.ops, event.op],
-        body: `${memory.body}\n${event.op.patch}`,
-      }),
+      updateMemory: ({ event, memory }) => {
+        if (!/^[+-]/u.test(event.op.patch))
+          throw new Error(`op ${event.op.seq} does not apply to the document`);
+
+        return { ops: [...memory.ops, event.op], body: `${memory.body}\n${event.op.patch}` };
+      },
     },
     OpsPageApplied: {
       updateMemory: ({ event, memory }) => ({
@@ -384,6 +388,39 @@ export const draftWipeVsClearStory = Story.app(draftOpsSetup, {
       }),
     ),
   );
+
+/**
+ * Story of the wrong ending: an op that does not apply is refused in its turn; the session halts
+ * and goes Down, the bookmark stays before it, and the op pulled with it is not applied. After a
+ * reload the feed resumes from the held bookmark, so the fixed op and the one after it apply.
+ */
+export const draftPoisonOpStory = Story.app(draftOpsSetup, {
+  id: "draft/ops-poison-op-refused",
+  fixtures: [DocsFake, ImagesFake, fakeDraftOps.layer(DraftOpsApi)],
+  runRules,
+})
+  .ensure(planWithOps)
+  .send(planWithOps, DocumentWithOps.E.Open())
+  .world(fakeDraftOps.live({ docId: "doc-1" }, { proof: "ok" }))
+  .world(fakeDraftOps.emit({ docId: "doc-1" }, { seq: 1, author: "ada", patch: "+a" }))
+  .world(
+    fakeDraftOps.emit(
+      { docId: "doc-1" },
+      { seq: 2, author: "mallory", patch: "?corrupt" },
+      { seq: 3, author: "ada", patch: "+b" },
+    ),
+  )
+  .checkpoint("refused")
+  .reload()
+  .world(fakeDraftOps.live({ docId: "doc-1" }, { proof: "ok" }))
+  .world(
+    fakeDraftOps.emit(
+      { docId: "doc-1" },
+      { seq: 2, author: "mallory", patch: "-a" },
+      { seq: 3, author: "ada", patch: "+b" },
+    ),
+  )
+  .checkpoint("resumed");
 
 /**
  * Sample event adding Ada to the document's collaborators.

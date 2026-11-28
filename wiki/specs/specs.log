@@ -991,3 +991,8 @@ note 2026-11-28T10:06:18Z
     @spec.EntityStore R10, I13, applyListenBatch: a listen's batch is the frames one stream item maps to; a throw, an
     unlisted entity or a patch refuses it whole before any frame applies; a host StreamBatch is not a batch
     (@task.V3.T24).
+
+note 2026-11-28T10:29:10Z
+    @spec.Streams R12/I8 scoped to actor turns (a domain listen follows @spec.EntityStore R10); EntityStore R10 names
+    the version-less delta as the one exception to one item per batch, and a domain listen saves no bookmark
+    (@task.V3.T24).

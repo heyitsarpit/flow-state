@@ -270,6 +270,10 @@ requirements
                 (`AckStreamPull` is NOT emitted; instead `call` enters `World.releasing`, session transitions to
                 `Down { cause: Defect }` emitting `Act.Refused` + `failure.Defect`, preserving unacked watermark for
                 reload/recovery). Buffered items in `Repairing` never persist.
+                R12 and I8 govern an actor's stream turns only; a domain listen's frames follow @spec.EntityStore R10
+                (a refused item's batch is dropped and the session goes on) [decided: agent builder 2026-11-28].
+                Why: a listen's frames reach the store, not a turn, and hold no position to re-deliver from.
+                Reverse: halt a listen on a refused batch as an actor's stream halts.
 
     R13  `Snapshot.operations`, `O.x.get`, and inspection/trace
         source  @plan.Operations.O6, @task.V3.T25.

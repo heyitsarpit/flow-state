@@ -4,6 +4,7 @@ import {
   type Compiled,
   type ContextSlot,
   Operation,
+  savesPosition,
   Source,
   type Values,
 } from "./compiled.ts";
@@ -222,7 +223,7 @@ const bookmarksOf = (compiled: Compiled, raw: Position["bookmarks"], prefix: str
   for (const [opName, byKey] of Object.entries(raw)) {
     const op = compiled.operations.get(opName);
 
-    if (op === undefined || !Operation.$is("Stream")(op)) {
+    if (op === undefined || !savesPosition(op)) {
       dropped.push(`${prefix}.${opName}`);
       continue;
     }

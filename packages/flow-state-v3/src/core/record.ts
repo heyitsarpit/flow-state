@@ -1,6 +1,13 @@
 import { Option, Predicate, Result, type Schema } from "effect";
 import { decodeCanonical, encodeCanonical, reasonOf } from "./codec.ts";
-import { InternalsId, type Compiled, Operation, Source, type Values } from "./compiled.ts";
+import {
+  InternalsId,
+  type Compiled,
+  Operation,
+  Source,
+  savesPosition,
+  type Values,
+} from "./compiled.ts";
 import { LOCAL_PREFIX } from "./identity.ts";
 import { parseOwner } from "./record-key.ts";
 import { FORMAT, type ScheduleMap } from "./record-shape.ts";
@@ -220,7 +227,7 @@ const encodeBookmarks = (
   for (const [opName, leaves] of bookmarks) {
     const op = compiled.operations.get(opName);
 
-    if (op === undefined || !Operation.$is("Stream")(op)) continue;
+    if (op === undefined || !savesPosition(op)) continue;
 
     const byKey: Record<string, Schema.Json> = {};
 

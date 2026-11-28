@@ -60,8 +60,15 @@ export const FeedFrame = Schema.Union([
     toBalance: Schema.optional(Schema.Number),
     cents: Schema.Number,
     version: Schema.Number,
+    memo: Schema.optional(Schema.String),
   }),
 ]);
+
+export const Memo = entity({
+  id: "Ledger/Memo",
+  fields: { id: Schema.String, text: Schema.String },
+  primaryKey: "id",
+});
 
 export class LedgerApi extends Context.Service<
   LedgerApi,

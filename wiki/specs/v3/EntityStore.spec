@@ -134,11 +134,16 @@ requirements
                 A batch is the frames one stream item (one chunk) maps to. A mapper that throws, or a frame the listen
                 cannot carry (an entity it does not list, or a patch), refuses that batch before any of its frames
                 applies, with one Act.InvalidUpdate and a Defect; the session goes on, and the next item is its own
-                batch. A host `Input.StreamBatch` (@spec.Streams R10) is a fairness yield, not a batch
-                [decided: agent builder 2026-11-28]. Why: a pull's grouping follows arrival timing, and a listen has
-                no bookmark to re-deliver what a dropped pull held, so pull-wide refusal loses changes the server
-                sent; a source that needs frames to apply together sends them in one item. Reverse: refuse the
-                rest of the host StreamBatch, after giving listens a bookmark.
+                batch. A host `Input.StreamBatch` (@spec.Streams R10) is a fairness yield, not a batch. Frames that
+                must apply together share one item; the one exception is @plan.EntityDomains' version-less delta
+                of a versioned entity, dropped alone [decided: agent builder 2026-11-28]. Why: a pull's grouping
+                follows arrival timing, so pull-wide refusal drops valid changes the server sent, and holding the
+                position to re-deliver them (@spec.Streams R12) would re-deliver the refused item too, looping to
+                Flapping. Reverse: refuse the rest of the host StreamBatch and halt, as an actor's turn does.
+                A domain listen saves no bookmark: its position is never written to the actor's record nor read
+                back, so a reload starts it afresh, never from a saved position
+                [decided: agent builder 2026-11-28]. Why: @plan.EntityDomains ("with no bookmark"); the store's
+                answers, not a stream position, carry what a reload keeps. Reverse: save it like an actor's stream.
                 A listen's InvalidUpdate keeps the one report shape and names the store in its `store` field
                 [decided: agent orchestrator 2026-11-28]. Why: one report shape for every caller. Reverse: widen
                 the report type to drop the actor.

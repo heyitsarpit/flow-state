@@ -33,7 +33,7 @@ import {
   type Writes,
 } from "./compiled-slots.ts";
 import type { AttemptId } from "./world.ts";
-import type { DomainEntry } from "./entity-meta.ts";
+import { DomainEntry } from "./entity-meta.ts";
 import type { Schedule, Series } from "./compiled-schedule.ts";
 
 export {
@@ -395,6 +395,15 @@ export type ServiceKeys = ReadonlyArray<Context.Key<unknown, unknown>>;
  * Constructors and matchers for {@link Operation}.
  */
 export const Operation = Data.taggedEnum<Operation>();
+
+/**
+ * Whether an operation is a stream whose position its actor's record saves: every stream but a
+ * domain listen, which a reload starts afresh rather than from a saved bookmark.
+ */
+export const savesPosition = (
+  op: Operation,
+): op is Extract<Operation, { readonly _tag: "Stream" }> =>
+  Operation.$is("Stream")(op) && !Option.exists(op.domain, DomainEntry.$is("Listen"));
 
 /**
  * What a slot's input filler, list read and `resetOn` read: the host scope's memory, and under

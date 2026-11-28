@@ -365,11 +365,20 @@ describe("repair per answer kind, never cascading (EntityStore R8, I10, T7)", ()
       .checkpoint("contested")
       .advance("1 second")
       .checkpoint("quiet")
+      .ensure(teller("t2"))
+      .send(teller("t2"), Teller.E.WatchRanked({ branch: "north" }))
+      .checkpoint("read-again")
       .run();
 
     const asked = (cut: Cut) =>
       cut.read(LedgerServer.branch).length + cut.read(LedgerServer.ranked).length;
 
+    // Marked stale, the ranked answer is refetched by its next reader rather than read as fresh (not
+    // stale, nothing is asked); that plain read's answer still differs at b, so it asks once more as
+    // a repair (the plain-read contest row).
+    expect(run.checkpoints["read-again"].read(LedgerServer.ranked).length).toBe(
+      run.checkpoints.quiet.read(LedgerServer.ranked).length + 2,
+    );
     expect(run.evidence.filter((e) => e._tag === "ContestedField")).toHaveLength(1);
     expect(run.checkpoints.contested.entity(Account, { id: "b" })).toEqual(
       expect.objectContaining({ balance: 50, version: 1 }),

@@ -250,6 +250,52 @@ describe("listen frames (EntityStore R10, I13, ListenTable)", () => {
     expect(run.evidence.some((e) => e._tag === "Issue" && e.code === "Defect")).toBe(true);
   });
 
+  it("EntityStore R10, Streams R16, wrong ending: a listen keeps no saved position, so a reload never resumes it from a stale one; its frames apply after the reload", async () => {
+    const { ledgerStory, teller, Teller, Account, fakeFeed } = await import("./ledger.ts");
+    const { Schema } = await import("effect");
+
+    const run = await ledgerStory("ledger/listen-saves-no-position")
+      .ensure(teller("t1"))
+      .send(teller("t1"), Teller.E.Watch({ branch: "north", min: 0 }))
+      .world(fakeFeed.live({ branch: "north" }, { proof: "ok" }))
+      .world(
+        fakeFeed.emit(
+          { branch: "north" },
+          { kind: "account", seq: 7, id: "a", balance: 130, version: 7 },
+        ),
+      )
+      .checkpoint("saved")
+      .reload()
+      .world(fakeFeed.live({ branch: "north" }, { proof: "ok" }))
+      .world(
+        fakeFeed.emit(
+          { branch: "north" },
+          { kind: "account", seq: 8, id: "a", balance: 140, version: 8 },
+        ),
+      )
+      .checkpoint("after")
+      .run();
+
+    const saved = [...run.checkpoints.saved.records.stored]
+      .filter(([key]) => key.startsWith("actor/") && key.includes("Ledger/Teller"))
+      .map(([, text]) =>
+        Schema.decodeUnknownSync(
+          Schema.fromJsonString(
+            Schema.Struct({ body: Schema.Record(Schema.String, Schema.Unknown) }),
+          ),
+        )(text),
+      );
+
+    expect(saved).toHaveLength(1);
+    expect(saved[0]?.body["bookmarks"]).toBeUndefined();
+    expect(run.checkpoints.saved.entity(Account, { id: "a" })).toEqual(
+      expect.objectContaining({ balance: 130, version: 7 }),
+    );
+    expect(run.checkpoints.after.entity(Account, { id: "a" })).toEqual(
+      expect.objectContaining({ balance: 140, version: 8 }),
+    );
+  });
+
   it("EntityStore R10, I13, ListenTable (batch): a transfer frame's two balances apply together as one batch", async () => {
     const { ledgerStory, teller, Teller, Account, fakeFeed } = await import("./ledger.ts");
 
@@ -282,6 +328,42 @@ describe("listen frames (EntityStore R10, I13, ListenTable)", () => {
       expect.objectContaining({ balance: 80, version: 2 }),
     );
     expect(run.evidence.some((e) => e._tag === "InvalidUpdate")).toBe(false);
+  });
+
+  it("EntityStore R10, I13, ListenTable (batch), wrong ending: a frame naming an entity the listen does not list refuses its whole batch, so neither balance beside it moves", async () => {
+    const { ledgerStory, teller, Teller, Account, fakeFeed } = await import("./ledger.ts");
+
+    const run = await ledgerStory("ledger/unlisted-entity-drops-batch")
+      .ensure(teller("t1"))
+      .send(teller("t1"), Teller.E.Watch({ branch: "north", min: 0 }))
+      .world(fakeFeed.live({ branch: "north" }, { proof: "ok" }))
+      .world(
+        fakeFeed.emit(
+          { branch: "north" },
+          {
+            kind: "transfer",
+            seq: 2,
+            from: "a",
+            fromBalance: 70,
+            to: "b",
+            toBalance: 80,
+            cents: 30,
+            version: 2,
+            memo: "rent",
+          },
+        ),
+      )
+      .checkpoint("refused")
+      .run();
+
+    expect(run.checkpoints.refused.entity(Account, { id: "a" })).toEqual(
+      expect.objectContaining({ balance: 100, version: 1 }),
+    );
+    expect(run.checkpoints.refused.entity(Account, { id: "b" })).toEqual(
+      expect.objectContaining({ balance: 50, version: 1 }),
+    );
+    expect(run.evidence.filter((e) => e._tag === "InvalidUpdate")).toHaveLength(1);
+    expect(run.evidence.some((e) => e._tag === "Issue" && e.code === "Defect")).toBe(true);
   });
 
   it("EntityStore R10, I13, ListenTable (batch), wrong ending: a frame the listen cannot carry refuses its whole batch, so the sender's balance in the same batch never moves", async () => {

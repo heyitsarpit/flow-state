@@ -23,7 +23,15 @@ import {
   write,
 } from "../../src/index.ts";
 
-import { Account, byBalance, FeedFrame, LedgerApi, LedgerFeedApi, Tag } from "./ledger-records.ts";
+import {
+  Account,
+  byBalance,
+  FeedFrame,
+  LedgerApi,
+  LedgerFeedApi,
+  Memo,
+  Tag,
+} from "./ledger-records.ts";
 import { LedgerServer } from "./ledger-server.ts";
 
 export { Account, Silent, Tag } from "./ledger-records.ts";
@@ -154,15 +162,24 @@ export const feed = stream({
 // A pushed frame as the record changes it carries: an account's balance, a tag's whole row, an
 // account closed at a version, or a transfer's two balances as one batch; a frame naming no record
 // is a bug in the feed, and throws. An older feed's transfer sends only the cents the receiver
-// gained, mapped as a patch: a change no listen carries.
+// gained, mapped as a patch: a change no listen carries. A transfer's memo is mapped as an entity
+// the listen does not list, as an untyped mapper could.
 const changeOf = (frame: typeof FeedFrame.Type) => {
-  if (frame.kind === "transfer")
-    return [
-      Account.delta({ id: frame.from }, { balance: frame.fromBalance, version: frame.version }),
+  if (frame.kind === "transfer") {
+    const from = Account.delta(
+      { id: frame.from },
+      { balance: frame.fromBalance, version: frame.version },
+    );
+
+    const to =
       frame.toBalance === undefined
         ? Account.patch({ id: frame.to }, { balance: (a) => a.balance + frame.cents })
-        : Account.delta({ id: frame.to }, { balance: frame.toBalance, version: frame.version }),
-    ];
+        : Account.delta({ id: frame.to }, { balance: frame.toBalance, version: frame.version });
+
+    return frame.memo === undefined
+      ? [from, to]
+      : [from, Memo.row({ id: `${frame.seq}`, text: frame.memo }), to];
+  }
 
   if (frame.id === "") throw new Error("a frame names no record");
 
@@ -215,6 +232,7 @@ export const Ledger = domain("Ledger", {
     .one(Tag)
     .predicts(({ input }) => Tag.patch({ id: input.tag }, { label: input.label })),
   feed: listen(feed)
+    // @ts-expect-error EntityStore I13: a transfer's memo names an entity the listen does not list, refused at runtime
     .as([Account, Tag], changeOf)
     .covers(({ record, input }) => eq(record.branch, input.branch)),
 });

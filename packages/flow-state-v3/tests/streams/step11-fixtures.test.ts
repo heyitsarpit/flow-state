@@ -3,7 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { runRules } from "../../fixtures/rules.ts";
 import { actorKey } from "../../src/host/internals.ts";
 import { Fake, Story } from "../../src/host/testing/index.ts";
-import { actorRef, app, definition, machine, runtimeSetup } from "../../src/index.ts";
+import { actorRef, app, definition, FeedFailure, machine, runtimeSetup } from "../../src/index.ts";
 
 const EnvelopeBody = Schema.fromJsonString(
   Schema.Struct({
@@ -223,7 +223,7 @@ describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStrea
     expect(dRun.end.read(board("roadmap"))?.memory.auditCount).toBe(1);
   });
 
-  it("Streams R8, R12, I8, R16, T4: chat streams recover Flapping on online, halt poison pill on Refused, host Presence under Hub with drop.at, verify T ask + S reply reload, and cover catchUp/missed/ReleaseOverdue", async () => {
+  it("Streams R8, R12, I8, R16, T4: chat streams recover Flapping on online, refuse a pushed message the store cannot map with its own batch alone (EntityStore R10), host Presence under Hub with drop.at, verify T ask + S reply reload, and cover catchUp/missed/ReleaseOverdue", async () => {
     const chatFix = await import("../../fixtures/chat/streams/chat-streams.ts");
     const chatStories = await import("../../fixtures/chat/streams/chat-stream-stories.ts");
     const { ChatMessage } = await import("../../fixtures/chat/domain/messages.ts");
@@ -289,7 +289,7 @@ describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStrea
     ).toEqual([]);
   });
 
-  it("Streams R2, R16, T4: draft/ops runs Collaborators inside Document racing Docs.save, emits FillsOtherKey, and distinguishes cleared-in-place (filled: true) vs wiped-on-release (filled: false)", async () => {
+  it("Streams R2, R12, R16, I8, T4: draft/ops runs Collaborators inside Document racing Docs.save, emits FillsOtherKey, distinguishes cleared-in-place (filled: true) vs wiped-on-release (filled: false), and halts on an op refused mid-batch: Down { Defect }, the bookmark held before it, the rest unacked and re-delivered after a reload", async () => {
     const draftFix = await import("../../fixtures/draft/streams/ops-stream.ts");
     const collabRun = await draftFix.draftCollaborateAndSaveStory.run();
     const fillsRun = await draftFix.draftFillsOtherKeyStory.run();
@@ -345,6 +345,29 @@ describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStrea
     expect(readOpsBookmark(clearedStored!)?.["filled"]).toBe(true);
     expect(readOpsBookmark(wipedStored!)?.["filled"]).toBe(false);
     expect(wipeRun.end.read(draftFix.planWithOps)?.memory.ops.map((o) => o.seq)).toEqual([2]);
+
+    const poisonRun = await draftFix.draftPoisonOpStory.run();
+    const refused = poisonRun.checkpoints["refused"].read(draftFix.planWithOps)!;
+
+    expect(refused.memory.ops.map((o) => o.seq)).toEqual([1]);
+    expect(refused.memory.notice).toBe("ops-fail:Defect");
+    expect(draftFix.DocumentWithOps.O.ops.get(refused.operations, { docId: "doc-1" })).toEqual(
+      Option.some(
+        expect.objectContaining({
+          connection: "Down",
+          failure: FeedFailure.Defect({ cause: "Refused" }),
+        }),
+      ),
+    );
+    expect(poisonRun.evidence.some((e) => e._tag === "Issue" && e.code === "Defect")).toBe(true);
+
+    const refusedStored = poisonRun.checkpoints["refused"].records.stored.get(docStorageKey);
+
+    expect(refusedStored).toBeDefined();
+    expect(readOpsBookmark(refusedStored!)?.["at"]).toBe(1);
+    expect(
+      poisonRun.checkpoints["resumed"].read(draftFix.planWithOps)?.memory.ops.map((o) => o.seq),
+    ).toEqual([1, 2, 3]);
   });
 
   it("Streams R5, R13, T4: dedicated UnplacedStream Story confirms O.x.get returns Option.none() and upstream never opens", async () => {
