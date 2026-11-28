@@ -666,3 +666,8 @@ note 2026-11-28T07:40:03Z
 note 2026-11-28T07:54:02Z
     @task.V3.T24 close review ISSUES (4b7b263dd): repair flag inferred, slot leak, Q7 late unbind, duplicate kanban/chat
     machines. Orchestrator keeps the merges in the slice (no scope change); fix round sent to builder 4.
+
+note 2026-11-28T08:29:15Z
+    @task.V3.T24 re-review ISSUES (f86bafb38): late unbind and repair flag half fixed (2nd round each), chat merge
+    shaped around old Stories. Ruled: domain is Thread's only history; step-11 duplicate machines merged in the same
+    round.
