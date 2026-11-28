@@ -544,6 +544,29 @@ tasks
                 listen Story now cancels instead.
               - Next: promotion per the hand-over map, pins, lint and check, docs:build, full suite, sidecar
                 reviews, hand-over.
+        comment     2026-11-28T05:01:06Z
+            Builder stop at e46f8fc19, not ready for close review: runtime Stories 113 of 118 green (FLOW_PENDING=1),
+            but the public types and lint are unbuilt, so promotion is blocked. Status stays in progress.
+
+              - Per file: step12 15/15, filters 16/17, forced-repair 11/13, records 16/16, timings 13/14, listen 10/10,
+                predictions 6/6, snapshots 7/7, handover 1/1, claims and step-order green.
+              - Left: Q7 yield (needs `Unknown.Abandoned` and a lane yield move); four pagehide Stories: Story
+                `hide()`/`show()` is visibility only, so they need a bfcache option (proposed `hide({ persisted: true
+                })`, the user's call).
+              - Blocker 1: with the build directives lifted, the entity and domain types fail on real fixtures (about
+                320 errors; `Entity` is not assignable to the read and write constraints, even `AnyEntity`). The old
+                pins passed only under `@ts-expect-error`. Promotion script and results are in commit messages;
+                promotion was reverted.
+              - Blocker 2: `nub run check` reports 257 lint errors over the entity build (domain.ts 71, entity-store.ts
+                40, entity-view.ts 27). tooling.test needs fixtures using contains, gt, gte, isNull, lt, lte,
+                oneOf, overlaps.
+              - Full suite at ec0b91e7f: 65 failures; 53 are T154's eight files, the rest are the promotion-bound pins
+                and tooling (faults fixed since).
+              - Rulings recorded in @spec.EntityStore (R3, R10, ContestTable rows). Found: an ignored unknown stays Held
+                in the lanes, against @plan.Operations; EntityDiscarded waits in the catalog for the user.
+              - Sidecars (4 Haiku): 15 findings accepted and fixed in fe9f8cecf and 163a8271f; the rest are left in that
+                note's areas (StoreListen host path, RepairHeap order, dormant claims, storeDisabled rows, eval
+                Overlaps) or rejected as equivalent.
     T27
         title       Multi-tab
         status      draft
