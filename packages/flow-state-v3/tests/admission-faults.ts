@@ -187,8 +187,8 @@ export const admissionFaults: ReadonlyArray<Fault> = [
     ["tests/actors/runtime-life.test.ts"],
     "a work record no position holds is not reported",
     "src/core/admit.ts",
-    "    read.lanes.length > 0 && !live",
-    "    false",
+    '  if (position === "absent")\n    return [{ code: "UnboundLane", record: key, reason: "no actor record holds it" }];',
+    '  if (position === "absent")\n    return [];',
   ),
   fault(
     "fresh-start-unreported",
@@ -205,8 +205,8 @@ export const admissionFaults: ReadonlyArray<Fault> = [
     [RESTORE],
     "the boot wakes only identities with a saved row, not one owed an ending it derived",
     "src/core/admit.ts",
-    "    owing: read.rows.length > 0 && live ? [actor] : [],",
-    "    owing: read.rows.some((r) => !r.derived) && live ? [actor] : [],",
+    '    owing: read.rows.length > 0 && position === "live" ? [actor] : [],',
+    '    owing: read.rows.some((r) => !r.derived) && position === "live" ? [actor] : [],',
   ),
   fault(
     "boot-wakes-in-flight-only-swept",
@@ -214,8 +214,8 @@ export const admissionFaults: ReadonlyArray<Fault> = [
     [0, 1, 2, 3, 4, 5, 6, 7].map((n) => `tests/rules/sweep-${n}.stress.test.ts`),
     "the same fault as boot-wakes-in-flight-only, shown to the reload sweep",
     "src/core/admit.ts",
-    "    owing: read.rows.length > 0 && live ? [actor] : [],",
-    "    owing: read.rows.some((r) => !r.derived) && live ? [actor] : [],",
+    '    owing: read.rows.length > 0 && position === "live" ? [actor] : [],',
+    '    owing: read.rows.some((r) => !r.derived) && position === "live" ? [actor] : [],',
   ),
   fault(
     "boot-wakes-every-record",
@@ -223,8 +223,8 @@ export const admissionFaults: ReadonlyArray<Fault> = [
     ["tests/write-lanes/payment-endings.test.ts", SAVED],
     "the boot wakes every identity with a work record, owed or not",
     "src/core/admit.ts",
-    "    owing: read.rows.length > 0 && live ? [actor] : [],",
-    "    owing: live ? [actor] : [],",
+    '    owing: read.rows.length > 0 && position === "live" ? [actor] : [],',
+    '    owing: position === "live" ? [actor] : [],',
   ),
   fault(
     "install-fires-event",

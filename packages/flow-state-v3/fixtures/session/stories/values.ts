@@ -90,7 +90,7 @@ export const digestQuiet = inbox("session/digest-quiet")
 
 /**
  * Ada signs in to the main session and Bob to the guest's; the guest's online dot is shown, which
- * starts the guest's presence, never saved, by its own ref; the dot is let go and a look brings it
+ * starts the guest's presence by its own ref; the dot is let go and a look brings it
  * back; Carol signs in as the guest; the tab reloads with nothing open and a look brings the dot
  * back; Dan signs in as the guest.
  */

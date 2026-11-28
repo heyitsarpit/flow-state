@@ -3,12 +3,12 @@ import { definition, Flow, machine } from "../../../src/index.ts";
 import { SessionMachine } from "./session.ts";
 
 /**
- * Who a session shows as online: it reads its session's user and keeps the last one it heard; never
- * saved, so it starts again from its session at every start.
+ * Who a session shows as online: it reads its session's user and keeps the last one it heard.
+ * Saved, since the saved dot reads it: a capture saves no view of an unsaved provider.
  */
 export const Presence = definition({
   id: "Workspace/Presence",
-  persist: false,
+  persist: true,
   states: ["ONLINE"],
   events: {},
   internalEvents: { Saw: { user: Schema.String } },

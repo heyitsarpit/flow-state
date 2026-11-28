@@ -127,7 +127,7 @@ describe("providers a consumer starts (Actors R5, R18)", () => {
     await expect(nestedConflictingTeam().run()).rejects.toThrow(/ConflictingActorRef/u);
   });
 
-  it("Actors R18: a provider never saved, started for a consumer, binds its own ref's overrides at a return and a reload", async () => {
+  it("Actors R18: a provider started for a consumer binds its own ref's overrides at a return and a reload", async () => {
     const run = await played(guestDotReturns);
     const { shown, returned, carol, reloaded, dan } = run.checkpoints;
 

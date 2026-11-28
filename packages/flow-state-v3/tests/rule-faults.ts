@@ -48,8 +48,8 @@ export const ruleFaults: ReadonlyArray<Fault> = [
     ["tests/stories/steps.test.ts", "tests/shop/store.test.ts", "tests/sign-in/session.test.ts"],
     "forget keeps the identity's record, so the next ensure starts from the old state",
     "src/core/incarnations.ts",
-    '    tx.drop("records", key);\n    tx.drop("localInputs", key);\n    tx.dropUses(actor);',
-    '    tx.drop("localInputs", key);\n    tx.dropUses(actor);',
+    '    tx.drop("records", key);\n    tx.drop("localInputs", key);\n    tx.drop("storms", key);',
+    '    tx.drop("localInputs", key);\n    tx.drop("storms", key);',
   ),
   fault(
     "codec-values-mirrored",
