@@ -1718,6 +1718,35 @@ tasks
               UserClosure, get's row edge, fragment-root case covered by code; 2 left as owed).
             - Reviewer focus: `lanes.ts#apply` layer rule (Displace only) against I28 and release on leave;
               `operation-use.ts` KeyRequired "operation alone maps"; `entry-writes.ts#succeeded` all-or-nothing order.
+        comment     2026-11-28T18:02:25Z
+            Close review (reviewing lead, 2026-11-28): PASS at cf4b58eaf. `nub run check` 0/0. Operations, cells, types,
+            write-lanes, streams and shell-reads green; the 45 tests/cli failures sit in T154 files plus `silenced`
+            ("silence.FanOutNeverHandled is missing"), which also fails at b0acf6b02.
+            - Cancel owner: `lanes.ts#cancel` compares the handle before any Kept or carried let-go, and a miss only
+              acts `CancelMissed`. `carriedKept` and `nothingLeft` prove both. No double: the displaced path reports no
+              Lane act. The Spec's who-writes row should name all 3 sites (cancel, the Answered report in
+              `evidence-of.ts`, `lane-displaced.ts`).
+            - Builder calls match the Spec: NaN or infinite key gives `Unencodable` (R18: a commit key with no form); a
+              key-less success write and an optimistic batch give `InvalidKey` (R18 names `writes` and `optimistic`);
+              `stopOnWire`'s re-ask hold shows the layer kept past the interrupt (old code fails it).
+            - The cell flips are real fixes in `cells.ts#answered`, not weaker tests. The displaced success-writes gap
+              is owed in Spec T8 (@task.V3.T29). Add a pointer on T29 so it reopens.
+            - Player: the lost path, one actor holding a stream twice at once, is what `DuplicatePlacement` forbids, so
+              nothing valid is lost. The in-step handover between sibling placements (Streams R5) had no test before
+              either; worth one in T29 or a stream Task.
+            - The `notSent:` migration only swaps `why` for `_tag` and passes the same string; no behaviour change.
+              `succeeded` checks keys, judges every target, then applies. KeyRequired's "operation alone maps" is
+              `mappersOf(tag)` naming only that operation.
+            - Displaced settle gives the entity store the raw channel instead of `StillUnknown`: pre-existing (old
+              `settle` did the same). Not a lost machine ending, but a may-have-applied domain write frees held marks
+              and queues. T171's; record it there.
+            - Owed, recorded only in the hand-over: `InvalidKey` evidence has no path (R18 says "at the offending
+              path"); the I31 test is partial. Put both in the Spec or on a Task.
+            - No outside imports or temporary names; no re-created Effect features (`nonFinite` is a small walk).
+            - Sidecars: blind 8 (accepted 5, changed 1: who-writes is a record fix; rejected 2:
+              `cancel({onDispose},{attempt})` has no overload in the types, and the Unknown tag lists are tied by
+              `satisfies`); adversary 5 (accepted 2 as T171/T29 pointers; rejected 3: releasing a Held head is the
+              key-cancel row, plus 2 probes found no fault).
 
     T173
         title       Runtime and boot guards
