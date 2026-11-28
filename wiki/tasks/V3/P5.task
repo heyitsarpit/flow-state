@@ -1563,6 +1563,29 @@ tasks
             combos: optimistic read, reload; sources: none; red: B cancelled. SelectedNoKey (R18): fixture home
             (changed), `Home/RoomPicker`; red: no issue. Specs in range: Operations R16-R19, Types R16, Changes R27,
             Streams R5.
+        comment     2026-11-28T16:30:36Z
+            Hand-over, requirements -> builder (guidance, not a contract): specs 7d0f00de2, tests d3ba01e47; check 0/0.
+            - Reds: 20 in `tests/pending/operations/` (FLOW_PENDING=1; 8 must-not pass) + 4 `it.fails` in
+              `src/core/cells.test.ts`; pins in `tests/types/operations-claims.test-d.ts`; R17 values built, green.
+            - Start: `core/lanes.ts#cancel` (handle compare; one `CancelMissed` writer with `settle`), `handles.ts`
+              keylessOrKeyed (a 2nd arg is ignored today, so a handle cancel acts as a key cancel), `cells.ts`
+              Cancelling Answered row, the Interrupt branch in `lanes.ts#apply` (`attemptEnded` runs too early), checks
+              in `core/checks.ts`.
+            - Promotion: pushes Stories to `fixtures/lanes/stories/` and `Lanes/pushes` into `lanesGrown`; RoomPicker
+              into home's app; key-omits project to `tests/cli/projects/`; flip the 4 `it.fails` and the Cancelling rows
+              above them.
+            - Gotchas: DuplicatePlacement refuses player's `SpeakerMonitorMachine` (two placements in WATCHING) and
+              retires its shared-holder Story path (Streams R5 repaired to the Plan); `resource.get` stub returns
+              undefined; a NaN key encodes today (`write-batch`); `construction-value.test.ts` fails at HEAD from T48's
+              `admitApp`, not T172.
+            - Sidecars: adversary 17 findings (accepted 6: the Cancelling success, the early `attemptEnded`, a miss
+              letting Kept rows go, displaced success, serialize and latest stale hits; rest out of range or existing),
+              spec-checker 15 (accepted 11 as wording, rejected 4), fixture parity 19 (accepted 7, rejected 9, 3 left as
+              gaps: samples, load Story, second app).
+            - For the orchestrator: Q21 notSent mapper `{ why }` vs `_tag` (62 mappers); Q22 the handle Schema's name
+              (`push.Attempt` today); Q23 handler/guard cut or design; the DuplicatePlacement vs Streams call above; the
+              catalog matrix claims `CancelMissed` used in 4 apps, built nowhere; UserClosure vs `Defect` on a
+              throwing select.
 
     T173
         title       Runtime and boot guards
