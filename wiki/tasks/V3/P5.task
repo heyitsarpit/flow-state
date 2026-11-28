@@ -440,6 +440,33 @@ tasks
                the wrong ending `ledger/unbound-hold-yields` (disposed teller's held write, live write sent, Abandoned
                told on adopt). Q8: no `.orderBy` is server-ranked, new `.unordered()`; transfers' payee set uses it
                (`transfers/payee-set`), Stories for both kinds, two-sided PT7 pins for `.unordered()` and `Abandoned`.
+        comment     2026-11-28T02:44:58Z
+            Requirements re-review 2 (6d1f5d161): ISSUES (4 blocking; reviewing lead, 1 Haiku sidecar). 116 reds fail at
+            import. Fixed: the R2 pin (112 at version 2 is right).
+              1. held-lane-handover.test.ts:30 maps adjust's unknown to Flow.ignore. An ignored unknown is released
+                 (@plan.Operations.O3), and code:packages/flow-state-v3/src/core/incarnations.ts#end moves only Held
+                 lanes, so retargetHeldLane never runs and the expected values don't come from it. Use a Flow.uncertain
+                 event, as tests/react/local-save.ts does; load the record first; show the queue owner moved (a third
+                 write waits behind the adopter).
+              2. timings.test.ts:143-171 (Q7 wrong ending): t2's +7 is not held, and its success carries balance.
+                 MarkTable makes a given-up mark Quiet on a later success carrying every field, so 'uncertain: true' at
+                 yielded is wrong. Hold t2's call or expect Quiet; Q7's 'until a read' should cite MarkTable's exits.
+              3. Judge 2c, 'the first response asked after the contest ... its value applies': read literally, a refetch
+                 answering version 1 replaces a version 2 frame that landed during the contest (breaks I5), and a second
+                 differing frame at version 1 counts again. Route the settling response through 2a/2b, let an open
+                 contest absorb equal-version differences, and add a Story for the version 2 frame. The Story pins only
+                 the Greater path.
+              4. Q8's default isn't pinned. filters-and-repair's server-ranked Story uses kanban search, which declares
+                 .unaffectedBy (cards-domain.ts:154), so it is server-ranked under either reading. Use a list with no
+                 .orderBy, .unordered() or .unaffectedBy and change a field its condition doesn't read. Pin .unordered()
+                 with .unaffectedBy as refused. Checked: ModuleDisabled is not new. It is in R15 and the
+                 RecordQueueTable since before this slice (1d06f23dc), and in @plan.Operations.O3 and
+                 @plan.EntityDomains as a proposed name. Abandoned is the only new reason. Transfers' .unordered() payee
+                 set and its Story hold. The exact Flow.Unknown and NotSent pins in operations-endings.test-d.ts change
+                 with the build, as the composition says. The orchestrator tags are within the 2026-11-28 delegation.
+                 Advice: state the yield as a condition (a waiter already queued, a head that goes unknown after
+                 unbinding, two waiters' order); say what forgetting an identity does to a parked Abandoned;
+                 statement.ts:67 is 150 characters.
     T27
         title       Multi-tab
         status      draft
