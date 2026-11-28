@@ -702,3 +702,7 @@ note 2026-11-28T21:02:44Z
 note 2026-11-28T21:06:22Z
     User accepted the CLI outputs (T31 round): mockups 07-13 approved in references/cli-formats/ with the noise budget;
     --app off run and trace (CommandLine edit); exit 130/143 into T154. T31 now builds 07-10; T154 builds 11-13.
+
+note 2026-11-28T21:39:22Z
+    @task.V3.T49 requirements committed (1c17b7f39): new @spec.Inspection, 27 claims, 79 reds. Orchestrator ruled Q1,
+    Q4, public names and deviations; Q6 (trace.import as Result) left for the user. Review next.

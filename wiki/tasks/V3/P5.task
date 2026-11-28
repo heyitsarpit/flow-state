@@ -627,6 +627,29 @@ tasks
             added), 8-12 written into R10 for the build, 15 ruled out (Q11). Fixture parity: chat sink left (needs live
             adapters), CardEntry kept in its own app (no checkout Story churn). Open for the orchestrator: Q1 type
             facts, Q4 Story key, Q6 Result.
+        comment     2026-11-28T21:39:19Z
+            [decided: agent orchestrator 2026-11-29] Q1: an internal inspectWith(app, facts) that the CLI and Flow's
+            tests use, while a bare inspect(app) keeps the Plan's D2 rule. Why: most fixture apps carry deny guards.
+            Reverse: relax D2.
+        comment     2026-11-28T21:39:19Z
+            [decided: agent orchestrator 2026-11-29] Q4: Story digests use a deterministic key from the Story id and
+            seed (Story data is fake, so no secret is needed), keeping the Plan's repeat-stable promise across
+            processes; a live Runtime keeps a fresh random key. Why: keeps the promise without config. Reverse: a
+            project key in flow.config.ts.
+        comment     2026-11-28T21:39:20Z
+            [decided: agent orchestrator 2026-11-29] Q6: trace.import rejects as @plan.Inspection says; returning a
+            Result is a Plan change left for the user. Why: no Plan edit while the user is away. Reverse: Result once
+            the user agrees.
+        comment     2026-11-28T21:39:21Z
+            [decided: agent orchestrator 2026-11-29] Public names accepted: InspectorRecord, InspectorBuffer,
+            InspectorOptions, TraceTools, TraceComparison, TraceCoverage, TraceSummary, ModelFormat,
+            RuntimeDefaults.inspectorCapacity, the StreamFlagged and Schedule evidence tags (the Schedule tag closes the
+            missing schedule-evidence gap), trace.summary, trace.compare, trace.coverage. Why: each names a Plan item.
+            Reverse: rename at the close review.
+        comment     2026-11-28T21:39:21Z
+            [decided: agent orchestrator 2026-11-29] Deviations accepted: typed stubs that refuse at run time; new cut
+            members pinned when built (Q9); the Types snippet returns Array<string>; EvidenceUnavailable used by T154;
+            the chat sink left with its reason. Why: keep pins real, no lost claim. Reverse: none.
     T29
         title       The rest of Story and Fake, and `story describe`
         status      draft
