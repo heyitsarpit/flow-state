@@ -457,6 +457,17 @@ tasks
             importing src/host/platform, so drive the adapter through flow-state/persistence; no-timers bans
             queueMicrotask (the stand-in uses Promise.then); FLOW_PENDING=1 runs pending files, which tsc and lint
             already cover; tests/stories/silent-drops.test.ts fails on T154's baseline, not here.
+        comment     2026-11-28T11:18:24Z
+            Sidecar log (Spec review): blind spec-checker 15 findings: 8 accepted or changed into ed346fe32
+            (pageshow-persisted reload is a death; local props stay creation's patch; the send table still decides after
+            the drain; a dropped queue's later words get the life table's answer; the drain is one synchronous pass;
+            Boot records marked first; Opening clear refused fenced; a disposal during the load fails ready
+            RuntimeDisposed), 7 rejected (quota and forget rows are existing rules; queued events never survive a reload
+            by Persistence O2; no queue bound by no arbitrary limits). Adversary 14: accepted the throw without abort,
+            D1 closed, cross-bridge order, the open outside the load task, the refused attach aborting later attaches,
+            and answers out of issue order (new rule); rejected one connection per build (R16 by design), the unbounded
+            load and the hung write (existing rules). Fixture sweep: shop and draft quota already expressible, built as
+            guards; the slow read is the second tab behind a held write.
     T49
         title       Inspection and the flow-state/inspect route
         status      draft
