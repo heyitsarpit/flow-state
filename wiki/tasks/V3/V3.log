@@ -641,4 +641,4 @@ note 2026-11-28T11:19:03Z
 note 2026-11-28T11:32:31Z
     User asked for a Plan-delivery audit after the entity-gaps pass found Plan items missing from shipped code. Opus
     audit lead started with Haiku waves over all 17 Plans, Specs, Tasks and fixtures; report to
-    @proposal.plan-delivery-audit.
+    the plan-delivery-audit proposal.
