@@ -709,3 +709,7 @@ note 2026-11-28T21:39:22Z
 
 note 2026-11-28T22:11:00Z
     @task.V3.T49 requirements PASS (11f602371): 98 checks, 96 red. Building lead started.
+
+note 2026-11-28T23:52:04Z
+    @task.V3.T49 built and in review (a8afd53d2): 96/98 inspection checks, 2 moved out; builder names open leaks
+    (non-string values, props, tab-name inputs). Close review started.
