@@ -1316,7 +1316,7 @@ tasks
 
     T164
         title       Tagged variants through constructors and matchers; the two lint rules on
-        status      in_progress
+        status      done
         priority    medium
         description
             Every hand-built tagged variant and `_tag` string comparison in `packages/flow-state-v3/` is migrated to its
@@ -1369,6 +1369,25 @@ tasks
             Overrides, for T164 only, the Epic's 'sidecars never write production code' and 'one close review'. The
             faults acceptance item is dropped per the 2026-11-26 deferral. Why: a mechanical refactor with no behaviour
             change. Reverse: the standard builder and close review.
+        comment     2026-11-28T21:02:10Z
+            Done at b365442b9 (98e4c7a21 core, bdf58e2db fixtures, b7e371f5f tests, b365442b9 lint).
+            no-hand-tagged-literal was already 0 (1fa24c6ba); no-tag-literal-comparison went 855 to 0 outside
+            prototypes, then both rules on in vite.config.ts; lint:tagged and its config deleted.
+            - Guards: Data.taggedEnum $is/$match, Schema isAnyOf/match, Cause.isFailReason. New values: Checked and
+              Scheduled in timers.ts (the duplicate in schedule-decision.ts dropped), SavedArming (toTaggedUnion),
+              FeedSignalTag, CellOutcome; internals.ts re-exports StepShown, PartCause, WorldWord, StreamWord,
+              CellOutcome for tests.
+            - Predicate.isTagged stays where no importable union exists: fixtures (public imports only), bench Report
+              and command-palette Entry (plain Schema.Union), foreign shapes in src (Schema AST, SchemaIssue, HttpBody,
+              Arbitrary result, CLI event, SavedEntity).
+            - Overlap: no-tag-literal-comparison now leaves Effect values to no-manual-tag-comparison; rule
+              tests updated.
+            - Disables for no-tag-literal-comparison: 5, all type tests whose assertion is the comparison
+              (turn-parts.test-d.ts x4, endings.test-d.ts x1). no-hand-tagged-literal: 52, unchanged from 1fa24c6ba,
+              each with its reason.
+            - Gates: check:fix then check 0/0; lint:rules pass; faults.test.ts finds fresh (12 find strings updated);
+              full nub run test 51 failed, the same files as the pre-change baseline (53: cli
+              graph/explain/walk/outputs/silenced, catalog, construction-value, silent-drops); wk check below.
     T98
         title       Raw-throw class: one general solution for construction trust and public refusals
         status      done
