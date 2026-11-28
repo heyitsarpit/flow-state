@@ -1,5 +1,5 @@
 import { Data, Option } from "effect";
-import { Cue, LaneState } from "./cells.ts";
+import { beatsCancel, Cue, LaneState } from "./cells.ts";
 import type { Values } from "./compiled.ts";
 import {
   type Channel,
@@ -92,6 +92,8 @@ export type Act = Data.TaggedEnum<{
     after: LaneState;
     commands: ReadonlyArray<Command>;
   };
+  // A handle cancel whose Attempt heads no lane its key names: nothing changed.
+  CancelMissed: { actor: ActorId; operation: string; attempt: Option.Option<string> };
   ReadReplaced: { operation: string };
   ReadReleased: { operation: string };
   ReleaseOverdue: {};
@@ -269,6 +271,9 @@ export const evidenceOf = (act: Act): ReadonlyArray<Evidence> =>
     RecordHeld: (e) => [Evidence.RecordHeld(e)],
     RepairOverdue: (e) => [Evidence.RepairOverdue(e)],
     GuardContradicted: (e) => [Evidence.GuardContradicted(e)],
+    CancelMissed: ({ operation, attempt }) => [
+      Evidence.Lane({ kind: "CancelMissed", operation, attempt }),
+    ],
     ReadReplaced: ({ operation }) => [
       Evidence.Lane({ kind: "Superseded", operation, attempt: Option.none() }),
     ],
@@ -364,7 +369,10 @@ export const evidenceOf = (act: Act): ReadonlyArray<Evidence> =>
         CommitCancel: none,
         TurnEnded: none,
         Stored: none,
-        Answered: none,
+        Answered: (answered) =>
+          Option.exists(was, (h) => beatsCancel(h.phase, answered))
+            ? [Evidence.Lane({ kind: "CancelMissed", operation, attempt })]
+            : [],
         DisposalStarts: none,
         BoundPassed: none,
         RecordFree: none,

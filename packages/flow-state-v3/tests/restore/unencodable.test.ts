@@ -65,13 +65,13 @@ const Notes = definition({
     sync: sync.outcomes({
       success: E.Synced,
       failure: { RateLimited: E.Limited },
-      notSent: E.NotSent.from((e) => ({ why: e.why })),
+      notSent: E.NotSent.from((e) => ({ why: e._tag })),
       unknown: E.Unsure,
     }),
     publish: publish.outcomes({
       success: E.Synced,
       failure: { RateLimited: E.Limited },
-      notSent: E.NotSent.from((e) => ({ why: e.why })),
+      notSent: E.NotSent.from((e) => ({ why: e._tag })),
       unknown: E.Unsure,
     }),
   }),

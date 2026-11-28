@@ -18,7 +18,8 @@ export type LaneFact =
   | "InFlight"
   | "NothingToResend"
   | "StorageFailure"
-  | "StorageSilent";
+  | "StorageSilent"
+  | "CancelMissed";
 
 /**
  * A diagnostic about the Runtime's records: a code the catalog marks as a boot report's.

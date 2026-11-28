@@ -97,7 +97,7 @@ const Door = definition({
     ring: ring.outcomes({
       success: E.Rang,
       failure: {},
-      notSent: E.NotRung.from((e) => ({ why: e.why })),
+      notSent: E.NotRung.from((e) => ({ why: e._tag })),
       unknown: E.Unsure,
     }),
   }),
@@ -124,7 +124,7 @@ const Gate = definition({
     ring: ring.outcomes({
       success: E.Rang,
       failure: {},
-      notSent: E.NotRung.from((e) => ({ why: e.why })),
+      notSent: E.NotRung.from((e) => ({ why: e._tag })),
       unknown: E.Unsure,
     }),
   }),
@@ -153,7 +153,7 @@ const Jam = definition({
     ring: ring.outcomes({
       success: E.Rang,
       failure: {},
-      notSent: E.NotRung.from((e) => ({ why: e.why })),
+      notSent: E.NotRung.from((e) => ({ why: e._tag })),
       unknown: E.Unsure.from(() => {
         // oxlint-disable-next-line lint-bomb/no-throw-in-core -- the case is an author mapper that throws
         throw new Error("the mapper throws");
@@ -190,7 +190,7 @@ const Stuck = definition({
         // oxlint-disable-next-line lint-bomb/no-throw-in-core -- the case is an author mapper that throws
         if (tries.stuck <= 2) throw new Error("the mapper throws");
 
-        return { why: e.why };
+        return { why: e._tag };
       }),
       unknown: E.Unsure,
     }),
@@ -255,7 +255,7 @@ const Latch = definition({
     ring: stubborn.outcomes({
       success: E.Rang,
       failure: {},
-      notSent: E.NotRung.from((e) => ({ why: e.why })),
+      notSent: E.NotRung.from((e) => ({ why: e._tag })),
       unknown: E.Unsure.from((value) => {
         heard.values = [...heard.values, value];
 
@@ -293,13 +293,13 @@ const Pair = definition({
     first: ring.outcomes({
       success: E.Done,
       failure: {},
-      notSent: E.NotDone.from((e) => ({ why: e.why })),
+      notSent: E.NotDone.from((e) => ({ why: e._tag })),
       unknown: E.FirstUnsure,
     }),
     second: stubborn.outcomes({
       success: E.Done,
       failure: {},
-      notSent: E.NotDone.from((e) => ({ why: e.why })),
+      notSent: E.NotDone.from((e) => ({ why: e._tag })),
       unknown: E.SecondUnsure,
     }),
   }),

@@ -1,5 +1,4 @@
 import type { Context, Duration, Effect, Option, Schema } from "effect";
-import type { NotSentWhy } from "./core/cells.ts";
 import type {
   Attempt,
   Commit,
@@ -143,7 +142,7 @@ export type FailureOf<E, T extends string> = Extract<
 export type WriteEndings<E, A, Id extends string = string, C = unknown> = {
   readonly success: Ending<A, Id, C>;
   readonly failure: { readonly [T in FailureTag<E>]: Ending<FailureOf<E, T>, Id, C> | Ignore };
-  readonly notSent?: Ending<{ readonly why: NotSentWhy }, Id, NotSentContext<C>> | Ignore;
+  readonly notSent?: Ending<Flow.NotSent, Id, NotSentContext<C>> | Ignore;
   readonly unknown: UnknownMapping<Id, C>;
 };
 

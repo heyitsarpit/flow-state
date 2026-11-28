@@ -204,8 +204,8 @@ const rows: ReadonlyArray<{
     },
   },
   // answered, in the step the call settles: OnWire owes the call's own ending (a success drops
-  // the lane, an unknown holds it); Cancelling owes unknown { Cancelled } (today's; I41's as-is
-  // delivery is not built yet); impossible elsewhere (R2, R10).
+  // the lane, an unknown holds it); Cancelling delivers a definite answer as OnWire does and owes
+  // unknown { Cancelled } only for the interruption (Operations I27); impossible elsewhere.
   {
     cue: "answered-success",
     sent: false,
@@ -213,7 +213,7 @@ const rows: ReadonlyArray<{
     expected: {
       ...allOf("Impossible"),
       OnWire: "Answer success success",
-      Cancelling: "Answer unknown Cancelled",
+      Cancelling: "Answer success success",
     },
   },
   {
@@ -239,7 +239,7 @@ const rows: ReadonlyArray<{
     expected: {
       ...allOf("Impossible"),
       OnWire: "Answer unknown StillUnknown",
-      Cancelling: "Answer unknown Cancelled",
+      Cancelling: "Answer unknown StillUnknown",
     },
   },
   // a definite failure of a first send is owed as it is.
@@ -250,7 +250,7 @@ const rows: ReadonlyArray<{
     expected: {
       ...allOf("Impossible"),
       OnWire: "Answer failure CardDeclined",
-      Cancelling: "Answer unknown Cancelled",
+      Cancelling: "Answer failure CardDeclined",
     },
   },
   // disposal starts: Acknowledging, Unsent and Withdrawing end NotSent { Disposed };
@@ -330,7 +330,7 @@ describe("the write lane's table (WriteLanes algorithm cell)", () => {
     );
   });
 
-  it("Move.Answer preserves outcome=true only on OnWire outcome unknowns, clearing StillUnknown/Cancelling", () => {
+  it("Move.Answer preserves outcome=true on outcome unknowns, on the wire or cancelling, clearing StillUnknown", () => {
     const onWireOutcome = cell(
       stateOf("OnWire", false),
       Cue.Answered({ channel: "unknown", reason: "Cancelled", value: { k: 1 }, outcome: true }),
@@ -343,7 +343,7 @@ describe("the write lane's table (WriteLanes algorithm cell)", () => {
       Cue.Answered({ channel: "unknown", reason: "Cancelled", value: { k: 1 }, outcome: true }),
     );
 
-    assert.equal(Move.$is("Answer")(cancellingOutcome) && cancellingOutcome.outcome, false);
+    assert.equal(Move.$is("Answer")(cancellingOutcome) && cancellingOutcome.outcome, true);
 
     const stillUnknown = cell(
       stateOf("OnWire", true),
@@ -382,9 +382,8 @@ describe("sentBefore (WriteLanes I36)", () => {
 });
 
 // Operations R16, I27: a call a cancel interrupted ends by its fiber's Exit, so only the
-// interruption winning is unknown Cancelled. Inverted until the Cancelling cell delivers a definite
-// answer as it is; the rows above that read "Answer unknown Cancelled" on Cancelling flip with it.
-// A Story cannot yet put the call's answer in the mailbox ahead of the interrupt.
+// interruption winning is unknown Cancelled. A Story cannot yet put the call's answer in the
+// mailbox ahead of the interrupt, so the cells carry it.
 describe("the definite answer beats the cancel (Operations R16, I27)", () => {
   const answered = (state: LaneState, cue: Cue) => {
     const move = cell(state, cue);
@@ -392,7 +391,7 @@ describe("the definite answer beats the cancel (Operations R16, I27)", () => {
     return Move.$is("Answer")(move) ? `${move.channel} ${move.reason}` : move._tag;
   };
 
-  it.fails("Operations I27: a success answered before the interrupt is owed as a success", () => {
+  it("Operations I27: a success answered before the interrupt is owed as a success", () => {
     assert.equal(
       answered(
         stateOf("Cancelling"),
@@ -402,7 +401,7 @@ describe("the definite answer beats the cancel (Operations R16, I27)", () => {
     );
   });
 
-  it.fails("Operations I27: a first send's failure answered first is owed as that failure", () => {
+  it("Operations I27: a first send's failure answered first is owed as that failure", () => {
     assert.equal(
       answered(
         stateOf("Cancelling"),
@@ -412,7 +411,7 @@ describe("the definite answer beats the cancel (Operations R16, I27)", () => {
     );
   });
 
-  it.fails("Operations I27: a failure after an unknown send is StillUnknown, as on the wire", () => {
+  it("Operations I27: a failure after an unknown send is StillUnknown, as on the wire", () => {
     assert.equal(
       answered(
         stateOf("Cancelling", true),
@@ -422,7 +421,7 @@ describe("the definite answer beats the cancel (Operations R16, I27)", () => {
     );
   });
 
-  it.fails("Operations I27: the call's own unknown is owed as its own", () => {
+  it("Operations I27: the call's own unknown is owed as its own", () => {
     assert.equal(
       answered(
         stateOf("Cancelling"),

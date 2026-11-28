@@ -191,7 +191,7 @@ export const DocumentWithOps = definition({
     save: save.outcomes({
       success: E.Saved.from((v, { input }) => ({ body: input.body, revision: v.revision })),
       failure: { Conflict: E.Conflicted.from((e) => ({ revision: e.revision })) },
-      notSent: E.SaveNotSent.from((n) => ({ why: n.why })),
+      notSent: E.SaveNotSent.from((n) => ({ why: n._tag })),
       unknown: E.SaveUnsure,
     }),
     ops: opsStream.outcomes({

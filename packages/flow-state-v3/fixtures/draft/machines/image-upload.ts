@@ -49,7 +49,7 @@ export const ImageUpload = trait(
       putImage: putImage.outcomes({
         success: E.Stored.from((v) => ({ link: new URL(v.link).pathname })),
         failure: {},
-        notSent: E.NotSent.from((n) => ({ why: n.why })),
+        notSent: E.NotSent.from((n) => ({ why: n._tag })),
         unknown: E.Unsure,
       }),
     }),

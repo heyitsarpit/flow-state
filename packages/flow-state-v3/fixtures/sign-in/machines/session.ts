@@ -70,7 +70,7 @@ export const AuthSession = definition({
     save: setUsername.outcomes({
       success: E.Saved.from((v) => ({ handle: v.handle })),
       failure: { Taken: E.Refused.from((e) => ({ handle: e.handle })) },
-      notSent: E.NotSaved.from((e) => ({ why: e.why })),
+      notSent: E.NotSaved.from((e) => ({ why: e._tag })),
       unknown: E.SaveUnsure,
     }),
     me: me.outcomes({

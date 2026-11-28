@@ -129,7 +129,7 @@ const tollOver = (over: Over, concurrency: "reject" | "cancel" = "reject") => {
         notSent: E.NotRung.from((e) => {
           over.tried();
 
-          return { why: e.why };
+          return { why: e._tag };
         }),
         unknown: E.Unsure.from(() => {
           over.tried();
@@ -224,13 +224,13 @@ const chainOver = (over: Over, persist: boolean, limit: number, cancelAt: number
       knock: knock.outcomes({
         success: E.Knocked,
         failure: {},
-        notSent: E.NotKnocked.from((e) => ({ why: e.why })),
+        notSent: E.NotKnocked.from((e) => ({ why: e._tag })),
         unknown: E.KnockUnsure,
       }),
       toll: toll.outcomes({
         success: E.Rang,
         failure: {},
-        notSent: E.NotRung.from((e) => ({ why: e.why })),
+        notSent: E.NotRung.from((e) => ({ why: e._tag })),
         unknown: E.Unsure,
       }),
     }),
@@ -307,7 +307,7 @@ const retrierOver = (over: Over) => {
       chime: chime.outcomes({
         success: E.Rang,
         failure: {},
-        notSent: E.NotRung.from((e) => ({ why: e.why })),
+        notSent: E.NotRung.from((e) => ({ why: e._tag })),
         unknown: E.Unsure,
       }),
     }),

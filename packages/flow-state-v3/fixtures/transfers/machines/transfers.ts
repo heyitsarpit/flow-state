@@ -26,7 +26,7 @@ export const Transfers = definition({
       failure: {
         Declined: E.Declined.from((e) => ({ code: e.code })),
       },
-      notSent: E.NotSent.from((e) => ({ why: e.why })),
+      notSent: E.NotSent.from((e) => ({ why: e._tag })),
       unknown: E.Unsure,
     }),
   }),

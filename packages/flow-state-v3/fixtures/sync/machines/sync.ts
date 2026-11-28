@@ -34,7 +34,7 @@ export const Sync = definition({
       failure: {
         RateLimited: E.Limited.from((e) => ({ retryAfterMs: e.retryAfterMs })),
       },
-      notSent: E.NotSent.from((e) => ({ why: e.why })),
+      notSent: E.NotSent.from((e) => ({ why: e._tag })),
       unknown: E.Unsure,
     }),
     remote: remoteHead.outcomes({

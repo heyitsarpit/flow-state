@@ -369,7 +369,7 @@ describe("Actors R23 pagehide best-effort cleanup failure reporting in browser",
       work: brokenOp.outcomes({
         success: E.Done,
         failure: {},
-        notSent: E.NotSent.from((e) => ({ why: e.why })),
+        notSent: E.NotSent.from((e) => ({ why: e._tag })),
         unknown: E.Unsure,
       }),
     }),

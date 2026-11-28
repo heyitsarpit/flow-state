@@ -50,6 +50,16 @@ export const unknownValueOf = (ending: Pick<Owed, "reason" | "origin" | "value">
   });
 
 /**
+ * The value an ending's mapper receives: a Flow.Unknown for an unknown, a Flow.NotSent tagged by
+ * why for a NotSent, and the ending's own value otherwise.
+ */
+export const mappedValueOf = (ending: Pick<Owed, "channel" | "reason" | "origin" | "value">) => {
+  if (ending.channel === "unknown") return unknownValueOf(ending);
+
+  return ending.channel === "notSent" ? { _tag: ending.reason } : ending.value;
+};
+
+/**
  * The mapping an operation gives an ending: its channel picks the mapper, and an unknown's tag picks
  * its target or `otherwise`. None for an ending the operation leaves unmapped: a bare one, or one
  * mapped to `Flow.ignore`.

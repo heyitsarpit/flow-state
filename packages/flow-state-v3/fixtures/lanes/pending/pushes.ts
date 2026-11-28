@@ -164,13 +164,14 @@ export const tagReplaced = Story.app(lanesPushesSetup, {
 /**
  * A push is on the wire, laying its head over the remote head shown, and the user stops it: the
  * interruption wins, the push ends unsure, and the head it laid stays shown, marked predicted,
- * until its ending is decided, not dropped back the moment it is stopped.
+ * while the remote head asked again is still out, not dropped back the moment it is stopped.
  */
 export const stopOnWire = pushesStory("lanes/pushes-stop-on-wire")
   .advance("1 second")
   .world(Git.sync.hold())
   .send(pushesClient, Pushes.E.Push({ ...flow, head: "pushing" }))
   .checkpoint("pushing")
+  .world(Git.remoteHead.hold())
   .send(pushesClient, Pushes.E.Stop(flow))
   .advance("1 second")
   .checkpoint("stopped");

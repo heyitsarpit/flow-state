@@ -47,7 +47,7 @@ const Worker = definition({
     run: op.outcomes({
       success: E.Finished,
       failure: {},
-      notSent: E.NotSent.from((e) => ({ why: e.why })),
+      notSent: E.NotSent.from((e) => ({ why: e._tag })),
       unknown: E.Unsure,
     }),
   }),

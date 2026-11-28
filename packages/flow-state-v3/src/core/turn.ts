@@ -41,7 +41,12 @@ export const LaneView = Data.taggedEnum<LaneView>();
 export type Resolved = Data.TaggedEnum<{
   Commit: { operation: string; input: Values; optimistic: ReadonlyArray<ReadWrite> };
   Retry: { operation: string; key: Option.Option<Values> };
-  Cancel: { operation: string; key: Option.Option<Values> };
+  // `attempt`: none for a key cancel; else the handle's Attempt id, none when it names no Attempt.
+  Cancel: {
+    operation: string;
+    key: Option.Option<Values>;
+    attempt: Option.Option<Option.Option<string>>;
+  };
   Lookup: { operation: string; input: Values };
   Refetch: { operation: string; key: Option.Option<Values> };
   Bookmark: { operation: string; select: Values };
@@ -84,8 +89,6 @@ export type Verdict = Data.TaggedEnum<{
 export const Verdict = Data.taggedEnum<Verdict>();
 
 const PASSED = Verdict.Pass();
-
-const NOT_IN_STATE = Verdict.Declined({ code: "NotInState", context: undefined });
 
 const LATE_MAY_NOT_LEAVE = Verdict.Declined({ code: "LateMayNotLeave", context: undefined });
 
@@ -149,6 +152,33 @@ const keyOf = <I>(
     onSome: (k) => Result.map(recordFrom(k, read), Option.some),
   });
 
+const NO_HANDLE = Result.succeed(Option.none<Option.Option<string>>());
+
+const NAMES_NONE = Result.succeed(Option.some(Option.none<string>()));
+
+// A handle select's Attempt id: `null` names no Attempt; anything but an Attempt is a defect of
+// its callback (the types forbid it, so only untyped code reaches this).
+const handleOf = <I>(
+  // FLOW_STATE_ALLOW_UNKNOWN: a handle is the application's Attempt value or null.
+  attempt: Option.Option<{ readonly slot: string; readonly run: (input: I) => unknown }>,
+  read: I,
+) =>
+  Option.match(attempt, {
+    onNone: () => NO_HANDLE,
+    onSome: (a) =>
+      Result.flatMap(
+        call(a.slot, () => a.run(read)),
+        (value) => {
+          if (value === null) return NAMES_NONE;
+
+          return Predicate.isReadonlyObject(value) && Predicate.isString(value["id"])
+            ? Result.succeed(Option.some(Option.some(value["id"])))
+            : // oxlint-disable-next-line lint-bomb/no-allocation-in-loop -- a defective callback refuses the turn; the loop ends here
+              Result.fail({ slot: a.slot });
+        },
+      ),
+  });
+
 const idleVerdict = (view: LaneView) =>
   LaneView.$match(view, { Idle: () => PASSED, InFlight: () => IN_FLIGHT, Held: () => UNCERTAIN });
 
@@ -176,7 +206,10 @@ const verdictOf = (checked: Result.Result<Verdict, Failed>) =>
 
 const guardCheck = (guard: Guard, input: TurnInput, read: GuardRead) =>
   Guard.$match(guard, {
-    InState: ({ state }) => (atOrBelow(input.state, state) ? PASSED : NOT_IN_STATE),
+    InState: ({ state }) =>
+      atOrBelow(input.state, state)
+        ? PASSED
+        : Verdict.Declined({ code: "NotInState", context: { state } }),
     Check: ({ check }) =>
       verdictOf(
         call(check.slot, () => {
@@ -346,11 +379,13 @@ export const resolve = (
         // oxlint-disable-next-line lint-bomb/no-allocation-in-loop -- one resolved member per action: the turn's result
         (k) => Resolved.Retry({ operation, key: k }),
       ),
-    Cancel: ({ operation, key }) =>
-      Result.map(
-        keyOf(key, read),
-        // oxlint-disable-next-line lint-bomb/no-allocation-in-loop -- one resolved member per action: the turn's result
-        (k) => Resolved.Cancel({ operation, key: k }),
+    Cancel: ({ operation, key, attempt }) =>
+      Result.flatMap(keyOf(key, read), (k) =>
+        Result.map(
+          handleOf(attempt, read),
+          // oxlint-disable-next-line lint-bomb/no-allocation-in-loop -- one resolved member per action: the turn's result
+          (a) => Resolved.Cancel({ operation, key: k, attempt: a }),
+        ),
       ),
   });
 

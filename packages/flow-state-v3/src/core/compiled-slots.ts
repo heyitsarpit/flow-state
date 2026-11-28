@@ -85,11 +85,14 @@ export type Action = Data.TaggedEnum<{
     operation: string;
     key: Option.Option<Slot<(input: SelectInput) => Values>>;
   };
-  // `onDispose`: whether a cancel listed in `whenAbandoned` applies at the actor's disposal.
+  // `onDispose`: whether a cancel listed in `whenAbandoned` applies at the actor's disposal;
+  // `attempt`: the handle select naming the one Attempt a keyed cancel may act on.
   Cancel: {
     operation: string;
     key: Option.Option<Slot<(input: SelectInput) => Values>>;
     onDispose: boolean;
+    // FLOW_STATE_ALLOW_UNKNOWN: a handle is the application's Attempt value or null, read when the turn runs.
+    attempt: Option.Option<Slot<(input: SelectInput) => unknown>>;
   };
   Lookup: { operation: string; select: Slot<(input: SelectInput) => Values> };
   // A read or stream operation asked again (optionally for one key), or partial-key cache edits.

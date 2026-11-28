@@ -104,7 +104,7 @@ export const DepositReasons = definition({
         Declined: E.SendDeclined.from((e) => ({ code: e.code })),
       },
       notSent: E.SendNotSent.from((n, { attempt }) => ({
-        why: Match.value(n.why).pipe(
+        why: Match.value(n._tag).pipe(
           Match.when("Restored", () => "Restored"),
           Match.orElse((other) => other),
         ),
@@ -122,7 +122,7 @@ export const DepositReasons = definition({
         Declined: E.SendDeclined.from((e) => ({ code: e.code })),
       },
       notSent: E.RejectNotSent.from((n, { attempt }) => ({
-        why: n.why,
+        why: n._tag,
         attemptPresent: attempt !== undefined,
       })),
       unknown: E.RejectUnsure.from((u) => ({ tag: u._tag })),

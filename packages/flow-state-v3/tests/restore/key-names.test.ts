@@ -34,7 +34,7 @@ const Ledger = definition({
     post: post.outcomes({
       success: E.Posted,
       failure: {},
-      notSent: E.NotPosted.from((n) => ({ why: n.why })),
+      notSent: E.NotPosted.from((n) => ({ why: n._tag })),
       unknown: E.Unsure,
     }),
   }),

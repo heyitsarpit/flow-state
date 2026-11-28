@@ -359,12 +359,13 @@ export const endingOf = (result: CallResult) =>
 /**
  * How an Attempt's ending moves its updates: a success settles them, an unknown keeps them and
  * asks again, a failure or a NotSent removes them; so does an ending that says the commit was
- * cancelled, superseded or ended by the disposal, whatever its channel.
+ * superseded or ended by the disposal, whatever its channel. An interrupted call's unknown
+ * `Cancelled` keeps them: the interrupt ended nothing.
  */
 export const movedBy = (channel: Channel, reason: string) =>
   GONE.has(reason) ? "removed" : BY_CHANNEL[channel];
 
-const GONE = new Set(["Cancelled", "Superseded", "Disposed"]);
+const GONE = new Set(["Superseded", "Disposed"]);
 
 const BY_CHANNEL = {
   success: "success",

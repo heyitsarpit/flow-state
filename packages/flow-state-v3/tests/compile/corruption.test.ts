@@ -119,7 +119,7 @@ const Scheduled = definition({
 const sessionSave = setUsername.outcomes({
   success: AuthSession.E.Saved.from((v) => ({ handle: v.handle })),
   failure: { Taken: AuthSession.E.Refused.from((e) => ({ handle: e.handle })) },
-  notSent: AuthSession.E.NotSaved.from((e) => ({ why: e.why })),
+  notSent: AuthSession.E.NotSaved.from((e) => ({ why: e._tag })),
   unknown: AuthSession.E.SaveUnsure,
 });
 

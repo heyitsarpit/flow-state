@@ -31,7 +31,7 @@ export const SignIn = definition({
       failure: {
         Throttled: E.Throttled,
       },
-      notSent: E.Refused.from((e) => ({ why: e.why })),
+      notSent: E.Refused.from((e) => ({ why: e._tag })),
       unknown: E.Unsure,
     }),
     verify: verify.outcomes({
@@ -39,7 +39,7 @@ export const SignIn = definition({
       failure: {
         WrongCode: E.Wrong,
       },
-      notSent: E.Refused.from((e) => ({ why: e.why })),
+      notSent: E.Refused.from((e) => ({ why: e._tag })),
       unknown: E.Unsure,
     }),
   }),

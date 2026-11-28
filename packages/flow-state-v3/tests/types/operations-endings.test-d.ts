@@ -81,7 +81,7 @@ const OrderFlow = definition({
         attemptId: "a",
       })),
       failure: { Declined: E.Denied.from((e) => ({ code: e.code })) },
-      notSent: E.NotSent.from((n) => ({ why: n.why, hasAttempt: false })),
+      notSent: E.NotSent.from((n) => ({ why: n._tag, hasAttempt: false })),
       unknown: E.UnsureStill,
     }),
     plain: plainWrite.outcomes({
@@ -135,7 +135,7 @@ const buildOrderMachine = ({ S, O }: BodyTokens<typeof OrderFlow>) =>
 const baseSubmit = submit.outcomes({
   success: E.Saved.from((_v, { key }) => ({ orderId: key.orderId, progress: 0, attemptId: "a" })),
   failure: { Declined: E.Denied.from((e) => ({ code: e.code })) },
-  notSent: E.NotSent.from((n) => ({ why: n.why, hasAttempt: false })),
+  notSent: E.NotSent.from((n) => ({ why: n._tag, hasAttempt: false })),
   unknown: E.UnsureStill,
 });
 
@@ -197,7 +197,7 @@ describe("Operations O3: Flow.Unknown variants, unknown: record form, and Flow.i
         notSent: E.NotSent.from((n, ctx) => {
           expectTypeOf(ctx.key).toEqualTypeOf<SubmitKey>();
 
-          return { why: n.why, hasAttempt: false };
+          return { why: n._tag, hasAttempt: false };
         }),
         unknown: E.UnsureStill,
       }),
@@ -245,7 +245,7 @@ describe("Operations O3: Flow.Unknown variants, unknown: record form, and Flow.i
         expectTypeOf(attempt).toEqualTypeOf<Attempt<SubmitInput, SubmitKey> | undefined>();
         expectTypeOf(progress).toEqualTypeOf<number | undefined>();
 
-        return { why: n.why, hasAttempt: attempt !== undefined };
+        return { why: n._tag, hasAttempt: attempt !== undefined };
       }),
       unknown: {
         Outcome: E.UnsureOutcome.from((u) => ({ errorTag: u._tag })),

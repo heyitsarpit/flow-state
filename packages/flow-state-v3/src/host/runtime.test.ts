@@ -72,7 +72,7 @@ const Door = definition({
     ring: ring.outcomes({
       success: E.Rang,
       failure: {},
-      notSent: E.RingNotSent.from((e) => ({ why: e.why })),
+      notSent: E.RingNotSent.from((e) => ({ why: e._tag })),
       unknown: E.RingUnsure,
     }),
   }),

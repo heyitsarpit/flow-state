@@ -31,7 +31,7 @@ export const Saved = definition({
       {
         success: E.SavedOk.from((v) => ({ searches: v.searches })),
         failure: {},
-        notSent: E.SaveRefused.from((n) => ({ why: n.why })),
+        notSent: E.SaveRefused.from((n) => ({ why: n._tag })),
         unknown: E.SaveUnsure,
       },
       { writes: ({ value, input }) => [saved.set({ shopper: input.shopper }, value)] },

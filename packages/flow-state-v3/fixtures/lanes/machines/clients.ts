@@ -48,7 +48,7 @@ export const Latest = definition({
     sync: syncUnder("latest").outcomes({
       success: E.Synced,
       failure: { RateLimited: E.Limited },
-      notSent: E.NotSent.from((e) => ({ why: e.why })),
+      notSent: E.NotSent.from((e) => ({ why: e._tag })),
       unknown: E.Unsure,
     }),
   }),
@@ -103,7 +103,7 @@ export const Serialize = definition({
     sync: syncUnder("serialize").outcomes({
       success: E.Synced,
       failure: { RateLimited: E.Limited },
-      notSent: E.NotSent.from((e) => ({ why: e.why })),
+      notSent: E.NotSent.from((e) => ({ why: e._tag })),
       unknown: E.Unsure,
     }),
   }),
@@ -158,7 +158,7 @@ export const Cancel = definition({
     sync: syncUnder("cancel").outcomes({
       success: E.Synced,
       failure: { RateLimited: E.Limited },
-      notSent: E.NotSent.from((e) => ({ why: e.why })),
+      notSent: E.NotSent.from((e) => ({ why: e._tag })),
       unknown: E.Unsure,
     }),
   }),

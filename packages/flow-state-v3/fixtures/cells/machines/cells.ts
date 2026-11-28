@@ -99,7 +99,7 @@ export const Cells = definition({
           reason: "This payment changed elsewhere. Refresh to continue.",
         })),
       },
-      notSent: E.PayNotSent.from((e) => ({ why: e.why })),
+      notSent: E.PayNotSent.from((e) => ({ why: e._tag })),
       unknown: E.PayUnsure,
     }),
     place: placeOrder.outcomes({

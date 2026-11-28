@@ -200,10 +200,11 @@ const delivered = (head: Head, channel: Channel, reason: string, outcome: boolea
     : { channel, reason, outcome };
 };
 
-// A call's result, classified by the phase it found: a call a cancel interrupted ends unknown
-// Cancelled, with no value, whatever it returned; a definite failure after an earlier send is
-// unknown StillUnknown.
-const answered = (head: Head, cue: CueOf<"Answered">, cancelled: boolean) => {
+// A call's result, classified by the phase it found: the definite answer beats the cancel, so a
+// call a cancel interrupted ends unknown Cancelled, with no value, only when its Exit is the
+// interruption; a definite failure after an earlier send is unknown StillUnknown.
+const answered = (head: Head, cue: CueOf<"Answered">, cancelling: boolean) => {
+  const cancelled = cancelling && cue.channel === "unknown" && cue.reason === "Interrupted";
   const asked: Channel = cancelled ? "unknown" : cue.channel;
   const reason = cancelled ? "Cancelled" : cue.reason;
 
@@ -222,6 +223,15 @@ const disposedOnWire = (head: HeadAt<"OnWire" | "Cancelling">) =>
     outcome: false,
     interrupt: Option.some(head.phase.call),
   });
+
+/**
+ * Whether a cue is a definite answer to a call a cancel interrupted: the answer beats the cancel,
+ * which missed.
+ */
+export const beatsCancel = (phase: Phase, cue: Cue) =>
+  Phase.$is("Cancelling")(phase) &&
+  Cue.$is("Answered")(cue) &&
+  (cue.channel === "success" || cue.channel === "failure");
 
 /**
  * Every cell of the write lane, by cue and lane state. A Kept row's decline of a commit, or under

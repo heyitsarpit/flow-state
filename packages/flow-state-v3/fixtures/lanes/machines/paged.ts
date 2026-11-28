@@ -36,7 +36,7 @@ export const Paged = definition({
     sync: syncPage.outcomes({
       success: E.Synced,
       failure: { RateLimited: E.Limited },
-      notSent: E.NotSent.from((e) => ({ why: e.why })),
+      notSent: E.NotSent.from((e) => ({ why: e._tag })),
       unknown: E.Unsure,
     }),
   }),

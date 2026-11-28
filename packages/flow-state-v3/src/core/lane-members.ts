@@ -39,6 +39,7 @@ export const makeLaneMembers = (
       key: Option.Option<Values>,
       own: Option.Option<LaneId>,
       subject: Option.Option<AddressKey>,
+      attempt: Option.Option<Option.Option<string>>,
     ) => Member;
   },
 ) => {
@@ -54,8 +55,8 @@ export const makeLaneMembers = (
         ops.commit(incarnation, operation, input, owner, optimistic),
       ],
       Retry: ({ key }) => [ops.retry(incarnation, operation, tx.env.admit(key), own, owner)],
-      Cancel: ({ key }) => [
-        ops.cancel(incarnation, operation, tx.env.admit(key), own, subjectOf(owner)),
+      Cancel: ({ key, attempt }) => [
+        ops.cancel(incarnation, operation, tx.env.admit(key), own, subjectOf(owner), attempt),
       ],
       Lookup: ({ input }) => {
         // A paged domain read looked up without its cursor asks its chain's next page: `more`.

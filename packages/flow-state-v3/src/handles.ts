@@ -107,6 +107,8 @@ const RetryableOptions = Schema.Struct({
 
 const CancelOptions = Schema.Struct({ onDispose: Schema.Boolean });
 
+const CancelAttemptOptions = Schema.Struct({ attempt: PlainFn });
+
 const CommitOptionsSchema = Schema.Struct({ optimistic: Schema.optionalKey(PlainFn) });
 
 const SubscribeOptionsSchema = Schema.Struct({
@@ -184,7 +186,7 @@ const keyed =
       return Result.succeed(
         kind === "Retry"
           ? Action.Retry({ operation, key: selected })
-          : Action.Cancel({ operation, key: selected, onDispose }),
+          : Action.Cancel({ operation, key: selected, onDispose, attempt: Option.none() }),
       );
     });
 
@@ -196,21 +198,52 @@ const keylessOrKeyed = (kind: "Retry" | "Cancel", owner: symbol, operation: stri
     owner,
     builder(
       `O.${operation}.${kind === "Retry" ? "retry" : "cancel"}`,
-      (key: ((input: SelectArg<Values>) => Values) | { readonly onDispose: false }) =>
+      (
+        key: ((input: SelectArg<Values>) => Values) | { readonly onDispose: false },
+        ...rest: ReadonlyArray<{
+          // FLOW_STATE_ALLOW_UNKNOWN: a handle select gives the application's Attempt value or null.
+          readonly attempt: (input: SelectArg<Values>) => unknown;
+        }>
+      ) =>
         member(owner, operation, (at, path) => {
           if (isPlainCallback(key)) {
             const selected = Option.some(slot<(input: SelectInput) => Values>(`${at}.key`, key));
 
-            return Result.succeed(
-              kind === "Retry"
-                ? Action.Retry({ operation, key: selected })
-                : Action.Cancel({ operation, key: selected, onDispose: true }),
+            if (kind === "Retry") return Result.succeed(Action.Retry({ operation, key: selected }));
+
+            if (rest.length === 0)
+              return Result.succeed(
+                Action.Cancel({
+                  operation,
+                  key: selected,
+                  onDispose: true,
+                  attempt: Option.none(),
+                }),
+              );
+
+            return Result.map(
+              intakeToken(CancelAttemptOptions, rest[0], path, "action"),
+              ({ value }) =>
+                Action.Cancel({
+                  operation,
+                  key: selected,
+                  onDispose: true,
+                  attempt: Option.some(
+                    // FLOW_STATE_ALLOW_UNKNOWN: a handle is the application's Attempt value or null.
+                    slot<(input: SelectInput) => unknown>(`${at}.attempt`, value.attempt),
+                  ),
+                }),
             );
           }
 
           if (kind === "Cancel")
             return Result.map(intakeToken(CancelOptions, key, path, "action"), ({ value }) =>
-              Action.Cancel({ operation, key: Option.none(), onDispose: value.onDispose }),
+              Action.Cancel({
+                operation,
+                key: Option.none(),
+                onDispose: value.onDispose,
+                attempt: Option.none(),
+              }),
             );
 
           const lifted = lift(key, path);
@@ -229,7 +262,12 @@ const keylessOrKeyed = (kind: "Retry" | "Cancel", owner: symbol, operation: stri
         Result.succeed(
           kind === "Retry"
             ? Action.Retry({ operation, key: Option.none() })
-            : Action.Cancel({ operation, key: Option.none(), onDispose: true }),
+            : Action.Cancel({
+                operation,
+                key: Option.none(),
+                onDispose: true,
+                attempt: Option.none(),
+              }),
         ),
     } satisfies ActionInternals,
   );

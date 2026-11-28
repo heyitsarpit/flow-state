@@ -402,20 +402,16 @@ export const readsFaults: ReadonlyArray<Fault> = [
     ],
   },
   {
-    name: "cancelled-echo-kept",
-    tests: ["tests/chat/reads.test.ts"],
-    says: "a commit a cancel interrupted ends unknown, so its optimistic value is kept as if it may have happened",
-    rule: "Plan Operations O5",
+    name: "interrupt-drops-layer",
+    tests: ["tests/operations/cancel-by-attempt.test.ts"],
+    says: "an interrupt or a displacement ends the Attempt, so its optimistic value drops before its ending",
+    rule: "Operations R16, I28",
     edits: [
       {
-        file: "src/core/entry-view.ts",
-        find: 'const GONE = new Set(["Cancelled", "Superseded", "Disposed"]);',
-        replace: 'const GONE = new Set(["Superseded", "Disposed"]);',
-      },
-      {
         file: "src/core/lanes.ts",
-        find: '    } else if (Move.$is("Interrupt")(move) || tx.world().lanes.get(at.id)?.head.id !== before)',
-        replace: "    } else if (tx.world().lanes.get(at.id)?.head.id !== before)",
+        find: "    } else if (tx.world().lanes.get(at.id)?.head.id !== before && !awaitingCall(before))",
+        replace:
+          '    } else if (Move.$is("Interrupt")(move) || tx.world().lanes.get(at.id)?.head.id !== before)',
       },
     ],
   },

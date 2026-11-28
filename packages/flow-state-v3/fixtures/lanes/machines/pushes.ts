@@ -81,7 +81,7 @@ export const Pushes = definition({
       failure: {
         RateLimited: E.Limited.from((e) => ({ retryAfterMs: retryHintOf(e.retryAfterMs) })),
       },
-      notSent: E.NotSent.from((n) => ({ why: n.why })),
+      notSent: E.NotSent.from((n) => ({ why: n._tag })),
       unknown: E.Unsure.from((_, { attempt }) => ({ attempt })),
     }),
     tag: tag.outcomes({

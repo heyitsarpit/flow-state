@@ -1,6 +1,6 @@
 import { Option, Result } from "effect";
 import { type Attempt, callSlot, Operation, type Values } from "./compiled.ts";
-import { endingMapping, unknownValueOf } from "./ending-mapping.ts";
+import { endingMapping, mappedValueOf } from "./ending-mapping.ts";
 import { Act } from "./evidence-of.ts";
 import { runTurn } from "./walk.ts";
 import { TurnResult, NO_ASKS } from "./walk-types.ts";
@@ -229,7 +229,7 @@ export const makeServe = (
       onSome: (a) => Option.getOrUndefined(a.progress),
     });
 
-    const value = ending.channel === "unknown" ? unknownValueOf(ending) : ending.value;
+    const value = mappedValueOf(ending);
 
     const payload = Option.match(mapping.value.from, {
       onNone: () => Result.succeed<Values>({}),

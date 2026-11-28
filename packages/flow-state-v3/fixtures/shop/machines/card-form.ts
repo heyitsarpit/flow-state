@@ -34,7 +34,7 @@ export const CardForm = trait(
           Busy: E.Busy,
           IntentBusy: E.Refused,
         },
-        notSent: E.NotSent.from((e) => ({ why: e.why })),
+        notSent: E.NotSent.from((e) => ({ why: e._tag })),
         unknown: E.Unsure,
       }),
     }),

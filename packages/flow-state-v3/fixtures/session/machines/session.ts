@@ -27,7 +27,7 @@ export const Session = definition({
         displayName: p.displayName,
       })),
       failure: { Refused: E.Refused.from((e) => ({ reason: e.reason })) },
-      notSent: E.NotSent.from((e) => ({ why: e.why })),
+      notSent: E.NotSent.from((e) => ({ why: e._tag })),
       unknown: E.Unsure,
     }),
   }),

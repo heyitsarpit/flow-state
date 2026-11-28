@@ -92,7 +92,7 @@ export const ThreadBeforeComposer = definition({
     ask: ask.outcomes({
       success: E.Answered.from((v) => ({ answer: v.answer })),
       failure: { Busy: E.AskRefused.from(() => ({ why: "busy" })) },
-      notSent: E.AskRefused.from((n) => ({ why: n.why })),
+      notSent: E.AskRefused.from((n) => ({ why: n._tag })),
       unknown: E.AskUnsure,
     }),
   }),

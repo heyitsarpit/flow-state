@@ -49,7 +49,7 @@ export const CommentBox = trait(
       addComment: addComment.outcomes({
         success: E.Posted,
         failure: {},
-        notSent: E.NotSent.from((n) => ({ why: n.why })),
+        notSent: E.NotSent.from((n) => ({ why: n._tag })),
         unknown: E.Unsure,
       }),
     }),

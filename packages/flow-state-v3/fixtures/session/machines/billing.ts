@@ -31,7 +31,7 @@ export const Billing = definition({
     updatePlan: updatePlan.outcomes({
       success: E.Changed.from((p) => ({ plan: p.plan })),
       failure: { PlanRefused: E.Refused.from((e) => ({ reason: e.reason })) },
-      notSent: E.NotSent.from((e) => ({ why: e.why })),
+      notSent: E.NotSent.from((e) => ({ why: e._tag })),
       unknown: E.Unsure,
     }),
   }),

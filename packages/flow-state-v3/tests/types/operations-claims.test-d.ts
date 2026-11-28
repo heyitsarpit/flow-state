@@ -154,15 +154,14 @@ describe("Operations R17: Flow's endings are values", () => {
 });
 
 describe("Operations R17: a notSent: mapper receives a Flow.NotSent", () => {
-  it("Operations R17: the mapper's value is the Flow.NotSent tagged union (limit pin until the build)", () => {
+  it("Operations R17: the mapper's value is the Flow.NotSent tagged union", () => {
     push.outcomes({
       success: Queue.E.Pushed,
       failure: {},
       notSent: Queue.E.Pushed.from((sent) => {
-        // Today's limit, which T172's build flips: the mapper receives `{ why }`.
-        expectTypeOf(sent).toEqualTypeOf<{ readonly why: Flow.NotSent["_tag"] }>();
-        // @ts-expect-error T172 builds notSent: the mapper receives `{ why }` until then
         expectTypeOf(sent).toEqualTypeOf<Flow.NotSent>();
+        // @ts-expect-error Operations R17: the mapper receives the tagged value, not `{ why }`
+        expectTypeOf(sent).toEqualTypeOf<{ readonly why: Flow.NotSent["_tag"] }>();
 
         return {};
       }),

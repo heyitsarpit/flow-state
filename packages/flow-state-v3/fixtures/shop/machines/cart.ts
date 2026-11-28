@@ -46,7 +46,7 @@ export const Cart = definition({
     add: addLine.outcomes({
       success: E.Added.from((l) => l),
       failure: { SoldOut: E.AddRefused.from((e) => ({ lineId: e.lineId })) },
-      notSent: E.AddNotSent.from((e) => ({ why: e.why })),
+      notSent: E.AddNotSent.from((e) => ({ why: e._tag })),
       unknown: E.AddUnsure,
     }),
     set: setQuantity.outcomes({
@@ -57,7 +57,7 @@ export const Cart = definition({
           quantity: e.quantity,
         })),
       },
-      notSent: E.QuantityNotSent.from((e) => ({ why: e.why })),
+      notSent: E.QuantityNotSent.from((e) => ({ why: e._tag })),
       unknown: E.QuantityUnsure,
     }),
   }),

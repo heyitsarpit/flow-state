@@ -50,7 +50,7 @@ export const SlotPicker = definition({
     holdSlot: holdSlot.outcomes({
       success: E.Held.from((v, { input }) => ({ slot: input.slot, heldUntil: v.heldUntil })),
       failure: { Taken: E.Taken.from((_, { input }) => ({ slot: input.slot })) },
-      notSent: E.HoldRefused.from((n) => ({ why: n.why })),
+      notSent: E.HoldRefused.from((n) => ({ why: n._tag })),
       unknown: E.HoldUnsure,
     }),
   }),

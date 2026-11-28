@@ -134,8 +134,8 @@ export const makeEntryWrites = (
 
   /**
    * A commit's Attempt ended: a success marks its updates settled, kept until a read asked after it
-   * lands; a failure, a NotSent, or a cancelled, superseded or disposed ending removes them with no
-   * refetch; an unknown keeps them, settled the same way, and asks each Idle entry again once, so
+   * lands; a failure, a NotSent, or a superseded or disposed ending removes them with no refetch;
+   * an unknown, an interrupted call's included, keeps them, settled the same way, and asks each Idle entry again once, so
    * the read that lands confirms or drops the look.
    */
   const attemptEnded = (attempt: AttemptId, channel: Channel, reason: string) => {

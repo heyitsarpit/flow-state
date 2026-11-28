@@ -34,7 +34,7 @@ const Draft = definition({
     save: save.outcomes({
       success: E.Saved,
       failure: {},
-      notSent: E.NotSent.from((e) => ({ why: e.why })),
+      notSent: E.NotSent.from((e) => ({ why: e._tag })),
       unknown: E.Unsure,
     }),
   }),
@@ -146,7 +146,7 @@ const Post = definition({
     post: post.outcomes({
       success: E.Posted,
       failure: { Rejected: E.Refused },
-      notSent: E.NotSent.from((e) => ({ why: e.why })),
+      notSent: E.NotSent.from((e) => ({ why: e._tag })),
       unknown: E.Unsure,
     }),
   }),

@@ -3,6 +3,8 @@ import { Cue, LaneState, Move } from "./cells.ts";
 import { type Concurrency, Operation, type ReadWrite, type Values } from "./compiled.ts";
 import type { EntrySteps } from "./entries.ts";
 import { type Member, MemberTarget } from "./evidence.ts";
+import { Act } from "./evidence-of.ts";
+import { makeDisplacedEndings } from "./lane-displaced.ts";
 import { type At, keyTextOf, makeMoves } from "./lane-moves.ts";
 import { awaits, cueMoves, onWireAs } from "./lane-phases.ts";
 import { keptOn, type LedgerSteps, Route } from "./ledger.ts";
@@ -61,12 +63,13 @@ export const makeLanes = (
 
   const moves = makeMoves(tx, persistence, ledger, store);
 
-  const { operationOf, atOf, report, applyDisplaced, endQueue, releaseQueued, leaveDisplaced } =
-    moves;
+  const { operationOf, atOf, report, endQueue, releaseQueued } = moves;
 
-  // A cue on a lane. The head's Attempt moves its optimistic updates as it goes: by its answer's
-  // channel and reason, or removed when a cancel interrupts it, or it is displaced, replaced or
-  // ended unsent.
+  const { applyDisplaced, leaveDisplaced, awaitingCall } = makeDisplacedEndings(tx, moves, entries);
+
+  // A cue on a lane. The head's Attempt moves its optimistic updates only at its ending: by its
+  // answer's channel and reason, or removed when it is replaced, released or ended unsent. An
+  // interrupt or a displacement ends nothing; a displaced Attempt's updates move when it answers.
   // RETURN_TYPE: the move the table chose, which an admitted ending reads.
   const apply = (at: At, cue: Cue): Move => {
     const head = tx.world().lanes.get(at.id)?.head;
@@ -100,7 +103,7 @@ export const makeLanes = (
 
         if (Option.isSome(op)) entries.succeeded(at.actor, op.value, head, move.value);
       }
-    } else if (Move.$is("Interrupt")(move) || tx.world().lanes.get(at.id)?.head.id !== before)
+    } else if (tx.world().lanes.get(at.id)?.head.id !== before && !awaitingCall(before))
       entries.attemptEnded(before, "notSent", "Cancelled");
 
     return move;
@@ -343,6 +346,7 @@ export const makeLanes = (
     key: Option.Option<Values>,
     own: Option.Option<LaneId>,
     subject: Option.Option<AddressKey>,
+    attempt: Option.Option<Option.Option<string>> = Option.none(),
   ) =>
     Operation.$match(operation, {
       Read: () => {
@@ -368,6 +372,28 @@ export const makeLanes = (
       Write: () => {
         const at = atFor(incarnation, operation, key, own, subject);
         const target = targetOf(key, at);
+        const member = { operation: operation.name, kind: "cancel", target } satisfies Member;
+
+        // A handle cancel acts only on the Attempt heading the lane its key names, compared before
+        // anything is let go; any other changes nothing and is recorded missed.
+        const head = Option.flatMap(at, (a) =>
+          Option.fromUndefinedOr(tx.world().lanes.get(a.id)?.head.id),
+        );
+
+        if (
+          Option.isSome(attempt) &&
+          !Option.exists(attempt.value, (handle) => Option.contains(head, handle))
+        ) {
+          tx.act(
+            Act.CancelMissed({
+              actor: incarnation.actor,
+              operation: operation.name,
+              attempt: Option.flatten(attempt),
+            }),
+          );
+
+          return member;
+        }
 
         // A cancel on an Idle lane lets its Kept rows go, and lets go of a carried lane on its
         // key: the step writes the work record without it.
@@ -388,7 +414,7 @@ export const makeLanes = (
 
         applyNamed(operation, incarnation.actor, at, Cue.Cancel());
 
-        return { operation: operation.name, kind: "cancel", target } satisfies Member;
+        return member;
       },
     });
 

@@ -52,7 +52,7 @@ const Room = definition({
     ring: ring.outcomes({
       success: E.Rang,
       failure: {},
-      notSent: E.NotRung.from((e) => ({ why: e.why })),
+      notSent: E.NotRung.from((e) => ({ why: e._tag })),
       unknown: E.Unsure,
     }),
   }),
