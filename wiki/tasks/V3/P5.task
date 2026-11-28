@@ -373,6 +373,33 @@ tasks
                give-up Story pins it; MarkTable demotes on the forced repair that was running at the give-up. Advice
                folded: conflict expects `todo` (no repair on a definite failure), eight boards asserts b3's repair, the
                Task id left a title.
+        comment     2026-11-28T02:27:16Z
+            Requirements re-review (fix round 25ffb2b4a): ISSUES (3 blocking; reviewing lead, 1 Haiku sidecar). 112 reds
+            fail at import; blockers 1-4 of the first round are fixed (drop/close/hold-send-lose legal, card 0
+            re-derived, relabel mint order, timings.test.ts with handler-driven retry and give-up).
+              1. step-order.test.ts:159 expects 107 at repair-landed, but lose() runs the handler (fake.ts#release), so
+                 the server holds 105 v2; the repair lands 105 and t2's +7 replays over it: 112, predicted and
+                 unconfirmed. Wrong ending in the Story that pins R2.
+              2. EntityVersionJudge 2c (spec, judge 2c) gives two outcomes, 'position winner or stale + refetch';
+                 timings.test.ts:264-291 pins one (stored stands, one ContestedField) while the frame lands later and
+                 would win by position, contest again on the refetch and count 2. Name the branch in 2c, then fit
+                 the Story.
+              3. T3 retarget is left on a false reason: @task.V3.T76 is done. A local Held lane moves only when its
+                 actor ends by grace while another local actor with the same input lives
+                 (code:packages/flow-state-v3/src/core/incarnations.ts#end). Story.app can create local actors but has
+                 no word to release one, so the case is dropped, and retargetHeldLane's owner rewrite of claims, marks
+                 and queues stays unpinned. Give it a live home (a Story word or the React browser adoption test) and
+                 say so. Rulings: 5 holds (a lost close; the forced ask hears .gone, its tombstone settles it after one
+                 ask, the queue frees, the mark stays as for any settled forced repair). 6 holds: for +5 lost on 100,
+                 clearing at release shows 100 uncertain, then 105 or 100; keeping shows 105 uncertain, then 105 or 100.
+                 Neither loses an ending, the waiter's basedOn is v1 either way, and the kept value is a marked
+                 prediction, not a made-up one. R2, I2, the RecordQueueTable release row and the new MarkTable row
+                 agree. Reset left: true (StoreListen reads EMPTY_BOOKMARK, stream-bookmarks.ts#readBookmark;
+                 resetPending comes only from admit-position). Advice: the Held-retry row should say the held prediction
+                 ends at retry (step-order:127 pins it); mint order discriminates only if the eleven mints cross 9 to
+                 10; samples lost the legal refuse() failures (use drop()); 'bare unknown' in R2 should use the table's
+                 words; a versioned .gone tombstone names no version. Rejected: Overdue and Disposing leave no released
+                 claim stranded (R2's exception needs a running repair); the Acknowledging-reload title is right.
     T27
         title       Multi-tab
         status      draft
