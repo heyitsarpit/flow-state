@@ -348,8 +348,8 @@ describe("one answer's repair chain (EntityStore RepairChainTable)", () => {
           { seq: 300, cardId: "roadmap-todo-5", column: "done" },
         ),
       )
-      .hide()
-      .show()
+      .hide({ persisted: true })
+      .show({ persisted: true })
       .checkpoint("resumed")
       .run();
 

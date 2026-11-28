@@ -4,8 +4,9 @@ import { layerIndexedDb, type Store, type StoreScope } from "../../src/host/pers
 import {
   type ContractRunner,
   Fake,
+  type PageTransition,
   type Story,
-  type Tab,
+  Tab,
   storeContract,
 } from "../../src/host/testing/index.ts";
 import {
@@ -69,9 +70,27 @@ describe("Pending D9: the store contract and the fake store as a Store Layer", (
 
 describe("WriteAhead R10, T5: a Story hides and shows its tab's page", () => {
   it("a Story has hide and show steps beside reload", () => {
-    // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the page word's own optional tab
-    expectTypeOf<Story<"a">["hide"]>().toEqualTypeOf<(tab?: Tab) => Story<"a">>();
-    // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the page word's own optional tab
-    expectTypeOf<Story<"a">["show"]>().toEqualTypeOf<(tab?: Tab) => Story<"a">>();
+    // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the page word's own optional tab and transition
+    type PageWord = {
+      (transition?: PageTransition): Story<"a">;
+      (tab?: Tab, transition?: PageTransition): Story<"a">;
+    };
+
+    expectTypeOf<Story<"a">["hide"]>().toEqualTypeOf<PageWord>();
+    expectTypeOf<Story<"a">["show"]>().toEqualTypeOf<PageWord>();
+    expectTypeOf<PageTransition>().toEqualTypeOf<{ readonly persisted: boolean }>();
+  });
+
+  it("a persisted hide or show is a bfcache navigation: pagehide or pageshow (PageTransitionEvent.persisted)", () => {
+    const at = Tab("other");
+    const story = {} as Story<"a">;
+
+    expectTypeOf(story.hide({ persisted: true })).toEqualTypeOf<Story<"a">>();
+    expectTypeOf(story.show(at, { persisted: true })).toEqualTypeOf<Story<"a">>();
+
+    // @ts-expect-error WriteAhead R10: the option is named after PageTransitionEvent.persisted
+    void story.hide({ bfcache: true });
+    // @ts-expect-error WriteAhead R10: persisted is a boolean
+    void story.show(at, { persisted: "yes" });
   });
 });

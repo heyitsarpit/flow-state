@@ -57,6 +57,7 @@ export type {
   Cleanup,
   ControlWord,
   Inflight,
+  PageTransition,
   StreamWord,
   TabOpen,
   WorldWord,

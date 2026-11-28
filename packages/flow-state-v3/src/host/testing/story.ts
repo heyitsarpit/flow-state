@@ -35,6 +35,7 @@ import {
   DEFAULT_TAB,
   type Inflight,
   isTab,
+  type PageTransition,
   scriptFault,
   Step,
   StepData,
@@ -158,6 +159,9 @@ export interface TabScope<
   readonly steps: ReadonlyArray<Step>;
   readonly checkpoint: <N extends string>(name: N) => TabScope<Names | N, Ds>;
 }
+
+// A hide or show that changes visibility only.
+const PLAIN: PageTransition = { persisted: false };
 
 /**
  * What a tab's death takes: `inflight`, the fate of the open's held store batches (`abort` by
@@ -450,10 +454,18 @@ export interface Story<
     // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts, lint-bomb/no-optional-domain-properties -- the page word's default tab and options
     (tab?: Tab, options?: Death): Story<Names, Ds, RuleIds>;
   };
-  // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the page word's default tab
-  readonly hide: (tab?: Tab) => Story<Names, Ds, RuleIds>;
-  // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the page word's default tab
-  readonly show: (tab?: Tab) => Story<Names, Ds, RuleIds>;
+  readonly hide: {
+    // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the page word's default tab and a plain hide
+    (transition?: PageTransition): Story<Names, Ds, RuleIds>;
+    // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the page word's default tab and a plain hide
+    (tab?: Tab, transition?: PageTransition): Story<Names, Ds, RuleIds>;
+  };
+  readonly show: {
+    // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the page word's default tab and a plain show
+    (transition?: PageTransition): Story<Names, Ds, RuleIds>;
+    // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the page word's default tab and a plain show
+    (tab?: Tab, transition?: PageTransition): Story<Names, Ds, RuleIds>;
+  };
   // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the page word's default tab
   readonly freeze: (tab?: Tab) => Story<Names, Ds, RuleIds>;
   // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the page word's default tab
@@ -685,8 +697,22 @@ export const storyOf = <Ds extends AnyDefinition = AnyDefinition, RuleIds extend
 
         return next(StepData.closeTab({ tab, ...deathOf(options) }));
       }),
-      hide: entry("Story.hide", (tab = DEFAULT_TAB) => next(StepData.hide({ tab }))),
-      show: entry("Story.show", (tab = DEFAULT_TAB) => next(StepData.show({ tab }))),
+      hide: entry(
+        "Story.hide",
+        (given: Tab | PageTransition = PLAIN, more: PageTransition = PLAIN) => {
+          const { tab, options } = page(given, more);
+
+          return next(StepData.hide({ tab, persisted: options.persisted }));
+        },
+      ),
+      show: entry(
+        "Story.show",
+        (given: Tab | PageTransition = PLAIN, more: PageTransition = PLAIN) => {
+          const { tab, options } = page(given, more);
+
+          return next(StepData.show({ tab, persisted: options.persisted }));
+        },
+      ),
       freeze: entry("Story.freeze", (tab = DEFAULT_TAB) => next(StepData.freeze({ tab }))),
       resume: entry("Story.resume", (tab = DEFAULT_TAB) => next(StepData.resume({ tab }))),
       openTab: entry("Story.openTab", (tab, build) =>

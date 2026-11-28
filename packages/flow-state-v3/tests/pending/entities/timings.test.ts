@@ -18,9 +18,9 @@ describe("a write's timings against the store (EntityStore RecordQueueTable, T4,
       .world(LedgerServer.adjust.hold())
       .send(teller("t1"), Teller.E.Adjust({ account: "a", by: 5 }))
       .send(teller("t2"), Teller.E.Adjust({ account: "a", by: 7 }))
-      .hide()
+      .hide({ persisted: true })
       .checkpoint("hidden")
-      .show()
+      .show({ persisted: true })
       .checkpoint("shown")
       .run();
 

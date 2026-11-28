@@ -192,8 +192,9 @@ export type Step = Data.TaggedEnum<{
   closeTab: { tab: Tab; inflight: Inflight; hide: boolean; lostAcked?: number };
   openTab: { tab: Tab; steps: ReadonlyArray<Step> };
   inTab: { tab: Tab; steps: ReadonlyArray<Step> };
-  hide: { tab: Tab };
-  show: { tab: Tab };
+  // A hide or show as a bfcache navigation fires it, with pagehide or pageshow, when persisted.
+  hide: { tab: Tab; persisted: boolean };
+  show: { tab: Tab; persisted: boolean };
   freeze: { tab: Tab };
   resume: { tab: Tab };
   checkpoint: { name: string };
@@ -371,14 +372,43 @@ export const Step = {
       options: Partial<Omit<Extract<Step, { readonly _tag: "reload" }>, "_tag">> = {},
     ) => reloadStepOf(options),
   ),
-  // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the page word's default tab
-  hide: builder("Step.hide", (tab: Tab = DEFAULT_TAB) => StepData.hide({ tab })),
-  // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the page word's default tab
-  show: builder("Step.show", (tab: Tab = DEFAULT_TAB) => StepData.show({ tab })),
+  hide: builder(
+    "Step.hide",
+    // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the page word's default tab and a plain hide
+    (tab: Tab = DEFAULT_TAB, transition: PageTransition = { persisted: false }) =>
+      StepData.hide({ tab, persisted: transition.persisted }),
+  ),
+  show: builder(
+    "Step.show",
+    // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the page word's default tab and a plain show
+    (tab: Tab = DEFAULT_TAB, transition: PageTransition = { persisted: false }) =>
+      StepData.show({ tab, persisted: transition.persisted }),
+  ),
   checkpoint: entry("Step.checkpoint", StepData.checkpoint),
   $is: entry("Step.$is", StepData.$is),
   $match: entry("Step.$match", StepData.$match),
 };
+
+/**
+ * How a Story's `hide` or `show` reaches the page: `persisted`, named after
+ * `PageTransitionEvent.persisted`, says the page enters or leaves the back-forward cache.
+ *
+ * **When to use**
+ *
+ * To drive what a bfcache navigation does: `hide({ persisted: true })` fires the hidden listeners
+ * and then pagehide, which interrupts the calls on the wire; `show({ persisted: true })` fires
+ * pageshow, which resumes what pagehide parked.
+ *
+ * **Details**
+ *
+ * A plain `hide()` or `show()` changes visibility only: no pagehide or pageshow is heard.
+ *
+ * @example
+ * ```ts
+ * story.hide({ persisted: true }).show({ persisted: true })
+ * ```
+ */
+export type PageTransition = { readonly persisted: boolean };
 
 /**
  * A run's fault of its script, not of the app: it rejects `run()` before any verdict.

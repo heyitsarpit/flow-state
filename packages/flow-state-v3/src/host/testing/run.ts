@@ -67,6 +67,7 @@ import { FlowError, foreignActorRef, withFlowEvidence } from "../../error.ts";
 import {
   type Hiding,
   ConnectionRestored,
+  PageResume,
   Host,
   type Ownership,
   ScopeLock,
@@ -369,6 +370,7 @@ const openPage = (
   limits: Limits,
   traced: (record: OwnerRecord, at: number) => void,
   onlineListeners: Set<() => void>,
+  showListeners: Set<() => void>,
   streamHooks: Option.Option<StreamTestHooks>,
 ) => {
   const clock = tabClock(host, now, () => limits.fail("Settle"));
@@ -379,12 +381,20 @@ const openPage = (
     config,
     Context.add(
       Context.add(
-        Context.add(Context.add(clock.platform, Store, store), ScopeLock, lock),
-        ConnectionRestored,
-        (listener) => {
-          onlineListeners.add(listener);
+        Context.add(
+          Context.add(Context.add(clock.platform, Store, store), ScopeLock, lock),
+          ConnectionRestored,
+          (listener) => {
+            onlineListeners.add(listener);
 
-          return () => void onlineListeners.delete(listener);
+            return () => void onlineListeners.delete(listener);
+          },
+        ),
+        PageResume,
+        (listener) => {
+          showListeners.add(listener);
+
+          return () => void showListeners.delete(listener);
         },
       ),
       StreamHooks,
@@ -825,6 +835,7 @@ type Page = {
   checks: ReturnType<typeof makeChecks>;
   readonly listeners: Set<(why: Hiding) => void>;
   readonly onlineListeners: Set<() => void>;
+  readonly showListeners: Set<() => void>;
   locals: number;
   readonly uses: Map<string, Use>;
   readonly remade: Array<Remade>;
@@ -1607,6 +1618,7 @@ export const startRun = <Names extends string>(
     at: number,
     hiding: Set<(why: Hiding) => void>,
     onlineListeners: Set<() => void>,
+    showListeners: Set<() => void>,
   ) => {
     const opening = { name: tab.name, open };
     const baseWorld = fakes.service(opening);
@@ -1660,6 +1672,7 @@ export const startRun = <Names extends string>(
         });
       },
       onlineListeners,
+      showListeners,
       Option.some(streamFakes.hooks),
     );
 
@@ -1708,8 +1721,9 @@ export const startRun = <Names extends string>(
   ) => {
     const listeners = new Set<(why: Hiding) => void>();
     const onlineListeners = new Set<() => void>();
+    const showListeners = new Set<() => void>();
     booting = Option.some({ name: tab.name, open });
-    const opened = boot(tab, open, now, listeners, onlineListeners);
+    const opened = boot(tab, open, now, listeners, onlineListeners, showListeners);
     booting = Option.none();
 
     const page: Page = {
@@ -1720,6 +1734,7 @@ export const startRun = <Names extends string>(
       checks: makeChecks(opened),
       listeners,
       onlineListeners,
+      showListeners,
       locals: 0,
       uses: kept.uses,
       remade: kept.remade,
@@ -1875,6 +1890,7 @@ export const startRun = <Names extends string>(
     store.buried(open);
     page.listeners.clear();
     page.onlineListeners.clear();
+    page.showListeners.clear();
     release(open);
     setLife(page.tab.name, "Gone");
   };
@@ -2376,16 +2392,22 @@ export const startRun = <Names extends string>(
 
         for (const s of inner) act(page, n, s);
       },
-      // A hide calls every hidden listener of the open at once, as the page's events do.
-      hide: ({ tab }) => {
+      // A hide calls every hidden listener of the open at once, as the page's events do; a
+      // persisted one, a bfcache navigation, then calls them with pagehide.
+      hide: ({ tab, persisted }) => {
         const page = pageAt("hide", tab);
         setLife(page.tab.name, lifeAfter("hide", page));
 
         for (const listener of Array.from(page.listeners)) listener("hidden");
+
+        if (persisted) for (const listener of Array.from(page.listeners)) listener("pagehide");
       },
-      show: ({ tab }) => {
+      // A persisted show, a page restored from the bfcache, calls every pageshow listener.
+      show: ({ tab, persisted }) => {
         const page = pageAt("show", tab);
         setLife(page.tab.name, lifeAfter("show", page));
+
+        if (persisted) for (const listener of Array.from(page.showListeners)) listener();
       },
       // A frozen page runs no task and its clock stands still; it hears neither word.
       freeze: ({ tab }) => {

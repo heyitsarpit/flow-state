@@ -343,8 +343,10 @@ const printStep = (samples: Samples, step: Step): string =>
       `.openTab(${tabConstant(tab)}, (t) => t${steps.map((s) => printStep(samples, s)).join("")})`,
     inTab: ({ tab, steps }) =>
       `.inTab(${tabConstant(tab)}, (t) => t${steps.map((s) => printStep(samples, s)).join("")})`,
-    hide: ({ tab }) => `.hide(${tabArgument(tab)})`,
-    show: ({ tab }) => `.show(${tabArgument(tab)})`,
+    hide: ({ tab, persisted }) =>
+      `.hide(${pageArguments(tab, [persisted ? Option.some("persisted: true") : Option.none()])})`,
+    show: ({ tab, persisted }) =>
+      `.show(${pageArguments(tab, [persisted ? Option.some("persisted: true") : Option.none()])})`,
     freeze: ({ tab }) => `.freeze(${tabArgument(tab)})`,
     resume: ({ tab }) => `.resume(${tabArgument(tab)})`,
     checkpoint: ({ name }) => `.checkpoint(${Formatter.formatJson(name)})`,

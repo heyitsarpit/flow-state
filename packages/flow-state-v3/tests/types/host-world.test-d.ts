@@ -84,8 +84,9 @@ type TabValue = Tab;
 
 describe("tabs are values (Host R17)", () => {
   it("each page word takes an optional Tab, none meaning the default tab", () => {
-    expectTypeOf(story.hide).parameter(0).toEqualTypeOf<TabValue | undefined>();
-    expectTypeOf(story.show).parameter(0).toEqualTypeOf<TabValue | undefined>();
+    // hide and show also take a page transition alone: two signatures.
+    expectTypeOf(story.hide).toBeCallableWith(second);
+    expectTypeOf(story.show).toBeCallableWith(second);
     expectTypeOf(story.freeze).parameter(0).toEqualTypeOf<TabValue | undefined>();
     expectTypeOf(story.resume).parameter(0).toEqualTypeOf<TabValue | undefined>();
     // closeTab and reload also take the default tab's death options alone: two signatures.
