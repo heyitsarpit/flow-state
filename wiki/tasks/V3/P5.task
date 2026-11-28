@@ -733,6 +733,34 @@ tasks
             - Reviewer focus: the `repair` flag on `Request.Running` at start, `repairHolding` routing contests through
               the repair table, `waitersRecheck` after dispose, `Thread`'s two gated view activities
               across JOINING→READY.
+        comment     2026-11-28T08:28:36Z
+            Close re-review (b5a50b441, code 1fd50d79a): ISSUES (3 blocking; reviewing lead, 1 Haiku sidecar). Entities,
+            kanban, chat, react and rules 1346/1346; nub run check clean. My three probes now pass: the read repairs the
+            list, lookups hold no slot, a late dispose yields.
+              1. Late unbind is half done. waitersRecheck runs only from dispose
+                 (code:packages/flow-state-v3/src/core/incarnations.ts#dispose). Grace end (incarnations.ts#end) and a
+                 held unbound head reaching the front after the head before it leaves (entity-queues.ts#wakeFront)
+                 re-check nothing. Probe: t1 held with its forced ask never answered, t2 waits, detach t1, advance 1
+                 second: t1 is Finished, but t2 is never sent.
+              2. The repair-flag fix is half done. A repair's response marks no affected answer stale: install and
+                 tombstone repair only when not a repair and have no else (entity-judge.ts#install), and a repair's
+                 contest returns stale: false; applyReadResponse and ContestTable say a repair's response marks them
+                 stale. changes() also drops a plain read's delta for a record it sees first, so a list it now belongs
+                 in isn't repaired. That is a Spec change nobody recorded: fix it or record it.
+              3. The chat merge was shaped for the old Stories. Thread keeps its step-4 history read (with
+                 history.update on send) and adds the domain's history and pushed reads, but only after a View event no
+                 real view needs. The catalog says history becomes the messages domain with pagedBy at step 12. One
+                 thread's messages now have two sources, and old Stories never reach the domain. Make history the domain
+                 read and update the old Stories where results really change, or the user changes the catalog row.
+                 Checked: the two re-derived expectations are right (cardOrder ties by id: c1, roadmap-todo-0, c2; done
+                 is the empty column). The records checker adds only entity keys, decoded strictly by the writer's
+                 EntityEnvelope. Kanban's Board and moveCard merge is real. Left (not blocking T24): step 11's
+                 Kanban/BoardWithEvents, Chat/ThreadWithStreams and Chat/HubWithStreams are second machines for Board,
+                 Thread and Hub, the same pattern as ruling 1. They came with @task.V3.T25, so they need a routed
+                 follow-up. Sidecar 12: 4 accepted (into 1 and 2); the loader not asked on a contest, and a user lookup
+                 sharing a repair's request being tagged as a repair, kept as advice; 3 rejected (a frame at Lower has
+                 nothing to refetch; confirming reads may be repairs; an unplaced answer in flight holds its slot only
+                 until it lands); 3 confirmations.
     T27
         title       Multi-tab
         status      draft
