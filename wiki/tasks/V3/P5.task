@@ -120,6 +120,11 @@ comment 2026-11-28T14:36:55Z
     [decided: user 2026-11-28] Medium and easy slices first: T48, T172, T173, T170, T164, T49, T29, T174, T30, T108,
     then T27 (parked) and T31; @task.V3.T115 and @task.V3.T116 deferred beside @task.V3.T171. Why: the user's order.
     Reverse: the previous Order.
+comment 2026-11-28T14:38:43Z
+    [decided: agent orchestrator 2026-11-28] Nothing queued waits on deferred @task.V3.T115: T30's hydrate overlay,
+    <Hydrate>, first server render (ServerRendering.O4) and claim 41, and T49's hydration provenance, moved to
+    @task.V3.T116, which already waits on T115. Why: the user asked that no medium or easy slice depend on T115.
+    Reverse: move them back.
 tasks
     T169
         title       CLI prettification and code-mode outputs: flat --format json, step-grouped text and traceView
@@ -689,12 +694,12 @@ tasks
             - Claims named by @proposal.plan-delivery-audit-2 (items 3, 10-12, row 14): `inspect(runtime)` carries the
               whole cut (evidence sequence, clock, work with `waitsFor`, props, revision, mailbox depth, paused `left`,
               placements, incarnations, issues, resource entries, stream sessions, domain answers, persistence status,
-              lazy entries, hydration provenance); sensitive values leave as `hmac:` keyed digests with a repeat-stable
-              Story key; `attachInspector` redacts on the way out; stream session flags `ValuesWhileDown`,
-              `RegistrationChurn`, `ProofWithoutPosition`, `PingsWithoutLive`, `IdleWithoutPing`, `FillsUntouched`;
-              codes `InvalidInspectorCapacity`, `InspectorAlreadyAttached`, `InspectorSinkFailed`, `InvalidTraceRecord`,
-              `InvalidLifecycleTransition`, `InvalidStoryEvidence`, `ArtifactIdentityMismatch`, `EvidenceUnavailable`.
-              Each holds, or is moved out with a recorded reason.
+              lazy entries; hydration provenance moved to @task.V3.T116); sensitive values leave as `hmac:` keyed
+              digests with a repeat-stable Story key; `attachInspector` redacts on the way out; stream session flags
+              `ValuesWhileDown`, `RegistrationChurn`, `ProofWithoutPosition`, `PingsWithoutLive`, `IdleWithoutPing`,
+              `FillsUntouched`; codes `InvalidInspectorCapacity`, `InspectorAlreadyAttached`, `InspectorSinkFailed`,
+              `InvalidTraceRecord`, `InvalidLifecycleTransition`, `InvalidStoryEvidence`, `ArtifactIdentityMismatch`,
+              `EvidenceUnavailable`. Each holds, or is moved out with a recorded reason.
             - Claims moved from @task.V3.T48 (claims 45-47; @plan.LazyFeatures.O5): (45) `inspect(app)` returns
               `Promise<Model>` and loads every declared entry, unopened features included; (46) a rejected load rejects
               inspection with `EntryLoadFailed` naming the entry; (47) the Model of a lazy app matches the equivalent
@@ -831,23 +836,17 @@ tasks
 
 
         blocked_by  [@task.V3.T58, @task.V3.T76, @task.V3.T77, @T98, @task.V3.T111]
-        satisfies   [
-                    @plan.React.O1,
-                    @plan.React.O2,
-                    @plan.React.O3,
-                    @plan.React.O4,
-                    @plan.React.O5,
-                    @plan.ServerRendering.O4
-                    ]
+        satisfies   [@plan.React.O1, @plan.React.O2, @plan.React.O3, @plan.React.O4, @plan.React.O5]
         description
-            Build the React side @task.V3.T111's binding leaves open, from @plan.React: channels, the hydrate overlay,
-            emit delivery in React (`useOnEmit`, @spec.Host.R3), props and eligibility, with the first server render
-            (@plan.ServerRendering.O4). Publication and the binding itself (Provider, hooks, attach, grace) are
-            @task.V3.T111's (@spec.Host). `StoryPlayer` and `definePresentation` moved to @task.V3.T108; server data
-            (dehydrate, hydrate, the merge table, the Story `hydrate` step) to @task.V3.T115; the Next.js host proofs
+            Build the React side @task.V3.T111's binding leaves open, from @plan.React: channels, emit delivery in React
+            (`useOnEmit`, @spec.Host.R3), props and eligibility. The hydrate overlay, `<Hydrate>` and the first server
+            render (@plan.ServerRendering.O4) moved to @task.V3.T116, after hydration (the user deferred @task.V3.T115,
+            2026-11-28). Publication and the binding itself (Provider, hooks, attach, grace) are @task.V3.T111's
+            (@spec.Host). `StoryPlayer` and `definePresentation` moved to @task.V3.T108; server data (dehydrate,
+            hydrate, the merge table, the Story `hydrate` step) to @task.V3.T115; the Next.js host proofs
             to @task.V3.T116.
 
-            **Read first:** @plan.React.O1, @plan.React.O2, @plan.React.O3, @plan.ServerRendering.O4, @plan.Machines.O2,
+            **Read first:** @plan.React.O1, @plan.React.O2, @plan.React.O3, @plan.Machines.O2,
             @convention.view-commands, @convention.controlled-values; @spec.Host.R2, @spec.Host.R3, @spec.Host.I3,
             @spec.Host.I4 (code:wiki/specs/v3/Host.md); @spec.Changes.R19,
             @spec.Changes.R20 (code:wiki/specs/v3/Changes.md).
@@ -858,8 +857,7 @@ tasks
 
             **Supersedes:** none; `src/host/emits.ts` is new (Host companion, section 4).
         acceptance
-            - The binding's Requirements hold, shown in real Chrome and Safari; the first server render
-              matches (@plan.ServerRendering.O4).
+            - The binding's Requirements hold, shown in real Chrome and Safari.
             - `useActor(machine, { input, props })` shows this render's props before attach and queues a changed value
               from a layout effect, in FIFO order with sends; a `props` option on `useActorByRef` is a type error.
             - `useOnEmit` delivers an actor's emits after the commit of the first render at or after their turn, in
@@ -884,8 +882,6 @@ tasks
               @spec.Host.I6, @spec.Host.I24 (tests T1, T6, T8), @spec.Changes.I5, @spec.Changes.I14, @spec.Changes.I16.
             - Claims named by @proposal.plan-delivery-audit (row 21): `useNow(every)` (@plan.React, @plan.Package). It
               holds, or is moved out with a recorded reason.
-            - Claims named by @proposal.plan-delivery-audit (owned items): the `<Hydrate>` component
-              (@plan.ServerRendering). It holds, or is moved out with a recorded reason.
             - Claims named by @proposal.plan-delivery-audit-2 (items 1, 6): `InvalidProps` as a `SchemaValidation`
               reason; a selector exception is cached beside the snapshot it read, not re-run on unchanged data, and
               retried on a relevant change. Each holds, or is moved out with a recorded reason.
@@ -1262,7 +1258,7 @@ tasks
         status      draft
         priority    medium
         blocked_by  [@T30, @T115]
-        satisfies   [@plan.ServerRendering.O7]
+        satisfies   [@plan.ServerRendering.O4, @plan.ServerRendering.O7]
         description
             Prove streaming and navigation work on real Next.js hosts: request render and hydrate without mismatch,
             React 18 and 19.
@@ -1278,6 +1274,11 @@ tasks
         acceptance
             - Request render and hydrate run without a mismatch on a Next.js host, on React 18 and 19, with streaming
               and navigation (@plan.ServerRendering.O7).
+            - Moved from @task.V3.T30 and @task.V3.T49 (2026-11-28, while @task.V3.T115 is deferred): the hydrate
+              overlay, the `<Hydrate>` component, the first server render matching (@plan.ServerRendering.O4), claim 41
+              (before adoption, a hook holding the ref reads the transferred server-view snapshot without registering
+              the feature), and hydration provenance in `inspect(runtime)`. Each holds, or is moved out with a
+              recorded reason.
             - Each proof runs on the real host, and a fault planted in the hydrate path is caught there.
             - Correctness: no v3 Spec covers this yet; when its Spec exists, the Epic's Correctness item applies in full
               (fixture app, Story plus the Story of the wrong ending, two-sided type pins, a Story of the wrong ending

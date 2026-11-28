@@ -669,3 +669,7 @@ note 2026-11-28T13:45:41Z
 note 2026-11-28T13:54:00Z
     @task.V3.T48 requirements PASS (a048e6bfa; build must replace the 50 ms sleep with a Deferred). Building lead
     started.
+
+note 2026-11-28T14:38:46Z
+    Checked the queue against deferred @task.V3.T115: only T30 and T49 touched hydration; those parts moved to
+    @task.V3.T116. No queued Task is blocked by T115, T116 or T171.
