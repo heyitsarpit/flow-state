@@ -1551,8 +1551,12 @@ export const makeEntityStore = (
         (e) => succeeded(actor, operation, head, e.value),
       );
 
-      const letGo =
-        Phase.$is("Held")(head.phase) || Option.exists(ending, (e) => e.channel === "unknown");
+      const unknown = Option.exists(ending, (e) => e.channel === "unknown");
+      const letGo = Phase.$is("Held")(head.phase) || unknown;
+
+      // An unknown released at once (bare or ignored) marks its records as a held one would, so
+      // the mark it gives up next stays uncertain.
+      if (unknown && !Phase.$is("Held")(head.phase)) held(lane, actor, operation, head, false);
 
       if (letGo) keep(actor, operation, head);
 

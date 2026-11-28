@@ -139,7 +139,6 @@ describe("listen frames (EntityStore R10, I13, ListenTable)", () => {
       .send(teller("t1"), Teller.E.LookTag({ id: "t" }))
       .world(LedgerServer.relabel.drop())
       .send(teller("t1"), Teller.E.Relabel({ tag: "t", label: "gold" }))
-      .send(teller("t1"), Teller.E.CancelRelabel({ tag: "t" }))
       .checkpoint("released")
       .world(fakeFeed.emit({ branch: "north" }, { kind: "tag", seq: 4, id: "t", label: "bronze" }))
       .checkpoint("later-frame")

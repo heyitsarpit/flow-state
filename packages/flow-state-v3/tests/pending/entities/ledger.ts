@@ -223,7 +223,6 @@ export const Teller = definition({
     CancelAdjust: { account: Schema.String },
     Transfer: { from: Schema.String, to: Schema.String, cents: Schema.Number },
     Relabel: { tag: Schema.String, label: Schema.String },
-    CancelRelabel: { tag: Schema.String },
     FollowUp: {},
     WatchRanked: { branch: Schema.String },
     RetryOnUnsure: {},
@@ -318,7 +317,6 @@ export const TellerMachine = machine(Teller, ({ S, O }) => ({
     },
     Transfer: { actions: [O.Ledger.transfer.commit(({ event }) => event)] },
     Relabel: { actions: [O.Ledger.relabel.commit(({ event }) => event)] },
-    CancelRelabel: { actions: [O.Ledger.relabel.cancel(({ event }) => ({ tag: event.tag }))] },
     // A success's handler moves on the same record in its own step: the store's effects come first.
     Adjusted: [
       {

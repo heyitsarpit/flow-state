@@ -292,7 +292,7 @@ export const ruleFaults: ReadonlyArray<Fault> = [
     "WriteLanes R4",
     ["tests/write-lanes/payment-leave-and-reload.test.ts"],
     "a NotSent ending is mapped by the unknown: mapper instead of notSent:",
-    "src/core/serve.ts",
+    "src/core/ending-mapping.ts",
     "Write: (w) => w.notSent,",
     "Write: (w) => Option.some(w.unknown),",
   ),

@@ -2,6 +2,7 @@ import { Option } from "effect";
 import { headState } from "./lane-phases.ts";
 import { Cue, cell, LaneState, Move, type NotSentWhy, Replaced } from "./cells.ts";
 import { operationOf as lookup, type Values } from "./compiled.ts";
+import { endingMapping } from "./ending-mapping.ts";
 import { defect } from "./defect.ts";
 import { Act } from "./evidence-of.ts";
 import { type At, keyTextOf, laneKeyText, makeAdopt } from "./lane-adopt.ts";
@@ -443,14 +444,20 @@ export const makeMoves = (
           route: Route.Current(),
         });
       },
-      // Every hold writes the Held head's record, not in flight.
+      // An unknown the operation maps to an uncertain event is held, its head's record written,
+      // not in flight; a bare or ignored unknown is not retained and is released.
       Answer: ({ channel, reason, value, outcome, interrupt }) => {
         const lane = laneAt(at);
         const attempted = attemptedOf(lane.head);
+        const origin = outcome ? Origin.Outcome() : Origin.Decided();
 
         if (Option.isSome(interrupt)) tx.command(Command.Interrupt({ call: interrupt.value }));
 
-        if (channel === "unknown") hold(at, lane);
+        const retained = Option.exists(operationOf(at.actor, at.operation), (op) =>
+          Option.isSome(endingMapping(op, { channel, reason, origin, value })),
+        );
+
+        if (channel === "unknown" && retained) hold(at, lane);
         else vacate(at, lane);
 
         ledger.owe(
@@ -462,7 +469,7 @@ export const makeMoves = (
             value,
             route: fromOwner(lane.head.owner),
           },
-          outcome ? Origin.Outcome() : Origin.Decided(),
+          origin,
         );
       },
       Impossible: () => defect(`the lane's table rules out ${cue._tag} on ${stateAt(at.id)._tag}`),

@@ -157,11 +157,12 @@ export const Editor = definition({
   persist: true,
   states: ["OPEN"],
   events: { Open: {}, Save: { body: Schema.String }, Stamp: {} },
+  internalEvents: { StampUnsure: Flow.uncertain({}) },
   memory: { id: Flow.input(Schema.String) },
-  operations: () => ({
+  operations: ({ E }) => ({
     Notes: Notes.outcomes({
       save: { success: Flow.ignore, failure: {}, unknown: Flow.ignore },
-      stamp: { success: Flow.ignore, failure: {}, unknown: Flow.ignore },
+      stamp: { success: Flow.ignore, failure: {}, unknown: E.StampUnsure },
     }),
   }),
 });
@@ -174,6 +175,7 @@ export const EditorMachine = machine(Editor, ({ S, O }) => ({
       actions: [O.Notes.save.commit(({ memory, event }) => ({ id: memory.id, body: event.body }))],
     },
     Stamp: { actions: [O.Notes.stamp.commit(({ memory }) => ({ id: memory.id }))] },
+    StampUnsure: {},
   },
 }));
 

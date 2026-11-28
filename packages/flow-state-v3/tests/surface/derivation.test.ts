@@ -69,7 +69,8 @@ const castsOf = (file: string) => {
 // Two are Fake.http's: an endpoint's erased Schemas, and its routes' erased requests.
 // One is samplesOf's: its Story's erased steps and edges narrow to DefinitionsOf<S>.
 // Two are Fake.stream's: the stand-in service its hooks answer for, and its layer builder over R.
-const MOST_IN_TESTING = 12;
+// One is the cut's entity reader: the store keeps records erased, and the cut restores the entity's.
+const MOST_IN_TESTING = 13;
 
 // The casts the crossings door and slot absorb, and the kind-brand casts the made-value doors
 // absorb (Types R13, one point per class of cast).

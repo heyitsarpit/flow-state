@@ -1,7 +1,7 @@
-import { Cause, Option, Predicate, Result } from "effect";
-import { type Attempt, callSlot, type Mapping, Operation, type Values } from "./compiled.ts";
+import { Option, Result } from "effect";
+import { type Attempt, callSlot, Operation, type Values } from "./compiled.ts";
+import { endingMapping, unknownValueOf } from "./ending-mapping.ts";
 import { Act } from "./evidence-of.ts";
-import { SYSTEM_UNKNOWN_TAGS, Unknown } from "./vocabulary.ts";
 import { runTurn } from "./walk.ts";
 import { TurnResult, NO_ASKS } from "./walk-types.ts";
 import { type AddressKey, ROOT } from "./instances.ts";
@@ -71,85 +71,6 @@ export const makeServe = (
   const { incarnationOf } = tx;
   const { viewOf } = lanes;
   const { schedules, apply, context } = incarnations;
-
-  type SystemUnknown = (typeof SYSTEM_UNKNOWN_TAGS)[number];
-
-  const SYSTEM_TAG_BY_NAME: ReadonlyMap<string, SystemUnknown> = new Map(
-    SYSTEM_UNKNOWN_TAGS.map((tag) => [tag, tag]),
-  );
-
-  // FLOW_STATE_ALLOW_UNKNOWN: unknown payload schema varies by contract and is matched or stored per ending.
-  const UNKNOWN_BUILDERS: Readonly<Record<SystemUnknown, (value: unknown) => Unknown>> = {
-    StillUnknown: (failure) => Unknown.StillUnknown({ failure }),
-    Defect: (value) => Unknown.Defect({ cause: Cause.isCause(value) ? value : Cause.empty }),
-    Cancelled: () => Unknown.Cancelled(),
-    Restored: () => Unknown.Restored(),
-    Interrupted: () => Unknown.Interrupted(),
-    StorageFailure: () => Unknown.StorageFailure(),
-    Disposed: () => Unknown.Disposed(),
-    Abandoned: () => Unknown.Abandoned(),
-  };
-
-  const systemTagOf = (ending: Pick<Owed, "reason" | "origin" | "value">) =>
-    Origin.$match(ending.origin, {
-      Outcome: () => Option.none<SystemUnknown>(),
-      Placeholder: () => Option.none<SystemUnknown>(),
-      Decided: () => Option.fromUndefinedOr(SYSTEM_TAG_BY_NAME.get(ending.reason)),
-      ReadBack: () =>
-        ending.value === undefined ||
-        ending.reason === "StillUnknown" ||
-        (ending.reason === "StorageFailure" &&
-          Predicate.hasProperty(ending.value, "why") &&
-          ending.value.why === "StorageFailure")
-          ? Option.fromUndefinedOr(SYSTEM_TAG_BY_NAME.get(ending.reason))
-          : Option.none<SystemUnknown>(),
-    });
-
-  const unknownTagOf = (ending: Pick<Owed, "reason" | "origin" | "value">) =>
-    Option.getOrElse(systemTagOf(ending), () => "Outcome");
-
-  // FLOW_STATE_ALLOW_UNKNOWN: an ending's error or cause payload is carried verbatim inside Unknown.
-  const unknownValueOf = (ending: Pick<Owed, "reason" | "origin" | "value">) =>
-    Option.match(systemTagOf(ending), {
-      onNone: () => Unknown.Outcome({ error: ending.value }),
-      onSome: (tag) => UNKNOWN_BUILDERS[tag](ending.value),
-    });
-
-  // ── serving mail.
-  // RETURN_TYPE: an Option of the operation's mapping, whichever channel selects it.
-  const endingMapping = (
-    operation: Operation,
-    ending: Pick<Owed, "channel" | "reason" | "origin" | "value">,
-  ): Option.Option<Mapping> => {
-    // The channel picks the mapper: a NotSent never reaches a failure tag of the same name.
-    const byChannel = {
-      success: () =>
-        Operation.$match(operation, {
-          Write: (w) => w.success,
-          Read: (r) => r.success,
-          Stream: () => Option.none<Mapping>(),
-        }),
-      notSent: () =>
-        Operation.$match(operation, {
-          Write: (w) => w.notSent,
-          Read: () => Option.none<Mapping>(),
-          Stream: () => Option.none<Mapping>(),
-        }),
-      failure: () => Option.flatten(Option.fromUndefinedOr(operation.failure.get(ending.reason))),
-      unknown: () =>
-        Operation.$match(operation, {
-          Write: (w) => {
-            const matched = w.unknown.tags.get(unknownTagOf(ending));
-
-            return matched !== undefined ? matched : w.unknown.otherwise;
-          },
-          Read: () => Option.none<Mapping>(),
-          Stream: () => Option.none<Mapping>(),
-        }),
-    } as const satisfies Record<Owed["channel"], () => Option.Option<Mapping>>;
-
-    return byChannel[ending.channel]();
-  };
 
   // The depth a late ending is routed from: its owner's nearest surviving ancestor, which is the
   // deepest active state entered before the owner was (0 for the root).

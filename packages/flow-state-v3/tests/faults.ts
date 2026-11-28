@@ -315,8 +315,9 @@ const planted: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/lane-moves.ts",
-        find: '        if (channel === "unknown") hold(at, lane);',
-        replace: '        if (channel === "unknown" || channel === "success") hold(at, lane);',
+        find: '        if (channel === "unknown" && retained) hold(at, lane);',
+        replace:
+          '        if ((channel === "unknown" && retained) || channel === "success") hold(at, lane);',
       },
     ],
   },

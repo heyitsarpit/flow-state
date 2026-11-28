@@ -107,7 +107,7 @@ export const lanePolicyFaults: ReadonlyArray<Fault> = [
     rule: "WriteLanes I39",
     edits: [
       {
-        file: "src/core/serve.ts",
+        file: "src/core/ending-mapping.ts",
         find: "        Write: (w) => w.notSent,",
         replace: '        Write: (w) => Option.fromUndefinedOr(w.failure.get("NotSent")),',
       },
