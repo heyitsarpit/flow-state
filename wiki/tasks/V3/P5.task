@@ -684,6 +684,25 @@ tasks
               and Story only).
             - Reviewer focus: run.ts detach/props/dispose on a booting tab; boot-queue.ts drain's per-word confinement;
               react-bridge.ts attachNow release.
+        comment     2026-11-28T12:51:55Z
+            Close re-review of the fix round (3b6f1cd18, reviewing lead): PASS. `nub run check` is 0/0. booting-tab,
+            boot-queue, restore/indexeddb and tests/react pass, 43 of 43. `shop/booting-tab-detached` checks the
+            blocker's wrong ending.
+            - Withdrawal, checked from boot-queue.ts and run.ts:
+              - ensure, send, detach: the attach leaves, and the send stays and goes through the send table (restore,
+                deliver, or drop with SendTargetAbsent), as a React shared unmount does.
+              - A detach with nothing queued becomes a queued Release that runs in its turn.
+              - Two ensures and one detach withdraw one attach, matching the uses count.
+              - A dispose mid-queue runs in its turn, and the actor's later words get the life table's refusal.
+              - Nothing is lost or doubled. One edge: ensure, send, detach, ensure moves the send behind the re-ensure.
+                That is the "attach at its owner's first word" row already in the Spec, and the actor still gets
+                the send.
+            - Throw confinement matches R18 as amended: only an Attach drops its owner's later words; any other word's
+              throw goes to `report.deliver` and the drain goes on. A driver throw that stops the Runtime leaves the
+              later words to the life table, each reported. In bridgeAttach, `held` marks the use as taken after the
+              ensure, so a later throw releases it before raising, and a failed ensure takes no use.
+            - The two untested throw paths are acceptable: both are defect paths of a few lines with an owner and a
+              report. A test with an inline throwing host callback would pin them; I suggest it, but it doesn't block.
     T49
         title       Inspection and the flow-state/inspect route
         status      draft
