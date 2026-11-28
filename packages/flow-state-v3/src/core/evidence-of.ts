@@ -119,7 +119,7 @@ export type Act = Data.TaggedEnum<{
   // What the entity store reports: each maps to its evidence of the same name.
   Stale: { entity: string; key: string };
   ContestedField: { entity: string; key: string; field: string };
-  HiddenOrder: { domain: string; entry: string };
+  HiddenOrder: { domain: string; entry: string; records: ReadonlyArray<string> };
   VersionRequiredOnDelta: { entity: string; key: string };
   PredictionFault: { operation: string; attempt: string; field: Option.Option<string> };
   RecordHeld: { entity: string; key: string; attempt: string };

@@ -242,7 +242,7 @@ export type Evidence = Data.TaggedEnum<{
   // An answer at the version the store holds with a different value: the stored value stays.
   ContestedField: { entity: string; key: string; field: string };
   // A list answer out of its declared order: repaired as the server ranks it.
-  HiddenOrder: { domain: string; entry: string };
+  HiddenOrder: { domain: string; entry: string; records: ReadonlyArray<string> };
   // A pushed delta with no version: dropped whole.
   VersionRequiredOnDelta: { entity: string; key: string };
   // A prediction that threw, or a field it predicted that its Schema refused.

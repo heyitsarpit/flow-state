@@ -203,6 +203,15 @@ export const entity = door<
 
       if (Option.exists(version, (v) => named.has(v))) refuse(id, "order", "VersionInOrder");
 
+      // A field that takes a string orders by the server's collation, which the store cannot
+      // check: only key fields may.
+      for (const t of terms) {
+        const schema = fields[t.field];
+
+        if (!primaryKey.includes(t.field) && schema !== undefined && Schema.is(schema)(""))
+          refuse(id, "order", "WrongKind");
+      }
+
       return { entity: id, terms };
     }),
     patch: entry(`${id}.patch`, (key: Values | ReadonlyArray<Values>, patch: Values) => {

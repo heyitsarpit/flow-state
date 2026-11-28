@@ -386,6 +386,7 @@ export const makeEntityStore = (
 
     if (Result.isFailure(records)) return;
 
+    checkOrder(read, records.success);
     install(read.entity, records.success, { position: asked, kind: "read", repair: true });
     placed(
       records.success.flatMap((r) =>
@@ -395,6 +396,44 @@ export const makeEntityStore = (
       ),
       asked,
     );
+  };
+
+  // A list answer whose records break its declared order is server-ranked from then on, and the
+  // records out of place are named (HiddenOrder). Only numbers, Dates and key fields are compared.
+  const checkOrder = (read: DomainRead, records: ReadonlyArray<Values>) => {
+    if (Option.isNone(read.order) || state().serverRanked.has(read.contract)) return;
+
+    const terms = read.order.value.terms;
+    const sign = (a: Values, b: Values) => {
+      for (const { field, direction } of terms) {
+        const x = a[field];
+        const y = b[field];
+        const keyed = read.entity.primaryKey.includes(field);
+        const order =
+          x instanceof Date && y instanceof Date
+            ? x.getTime() - y.getTime()
+            : (typeof x === "number" && typeof y === "number") || (typeof x === "bigint" && typeof y === "bigint")
+              ? Number(x > y) - Number(x < y)
+              : keyed && typeof x === "string" && typeof y === "string"
+                ? byCodeUnits(x, y)
+                : 0;
+
+        if (order !== 0) return direction === "asc" ? order : -order;
+      }
+
+      return 0;
+    };
+    const named = (r: Values) => read.entity.primaryKey.map((k) => String(r[k])).join("/");
+    const broken = records.slice(1).flatMap((r, i) => {
+      const before = records[i];
+
+      return before !== undefined && sign(before, r) > 0 ? [named(before), named(r)] : [];
+    });
+
+    if (broken.length === 0) return;
+
+    set({ ...state(), serverRanked: new Set(state().serverRanked).add(read.contract) });
+    tx.act(Act.HiddenOrder({ domain: read.domain, entry: read.entry, records: [...new Set(broken)] }));
   };
 
   const readFailed = (read: DomainRead, input: Values, reason: string, asked: number) => {
@@ -494,7 +533,7 @@ export const makeEntityStore = (
       derived: () => membership || read.derivedFrom.some(changed),
     } as const satisfies Record<DomainRead["kind"], () => boolean>;
 
-    return KINDS[read.kind]();
+    return KINDS[state().serverRanked.has(read.contract) ? "serverRankedList" : read.kind]();
   };
 
   // The entry a read's answer at an input is kept under, made by the read's own operation.
