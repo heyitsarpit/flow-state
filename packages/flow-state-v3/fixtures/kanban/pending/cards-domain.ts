@@ -385,7 +385,7 @@ export const ColumnCards = definition({
     Cards: KanbanCards.outcomes({
       card: {
         value: E.Opened.from((card) => ({ title: card.title })),
-        failure: { NotFound: E.Missing.from((e) => ({ card: e.id })) },
+        failure: { NotFound: E.Missing.from((e) => ({ card: e.id })), NoResponse: Flow.ignore },
       },
       deleteCard: {
         success: E.Deleted.from((_, { input }) => ({ card: input.card })),

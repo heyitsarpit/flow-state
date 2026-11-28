@@ -295,14 +295,26 @@ export type DomainReadHandle<
   Id extends string,
   Cx,
   Names extends string,
+  P extends string = never,
 > = PlacedReadHandle<M, I, A, K, E, Id, Cx, Names> &
   Pick<ReadHandle<M, I, K, A, E, Id, Names>, "lookup"> & {
-    readonly more: <Ev>(select: (input: SelectArg<M, Ev>) => K) => ActionToken<Ev, Id>;
+    readonly more: <Ev>(
+      select: (input: SelectArg<M, Ev>) => { readonly [F in Exclude<keyof K, P>]: K[F] },
+    ) => ActionToken<Ev, Id>;
   };
+
+/**
+ * A domain write's handle: a write handle whose `commit` takes no options, since the domain's
+ * `predicts` shows the write's change (CallSiteOptimisticOnDomain).
+ */
+export type DomainWriteHandle<H, M, I, Id extends string> = Omit<H, "commit"> & {
+  readonly commit: <Ev>(select: (input: SelectArg<M, Ev>) => I) => ActionToken<Ev, Id>;
+};
 
 type HandleOf<O, K extends keyof O, M, Id extends string, L extends string, Cx> = O[K] extends {
   readonly "~domain"?: "read";
   readonly "~value"?: infer V;
+  readonly "~paged"?: () => infer P extends string;
 }
   ? DomainReadHandle<
       M,
@@ -312,20 +324,38 @@ type HandleOf<O, K extends keyof O, M, Id extends string, L extends string, Cx> 
       BoundReadError<O[K]>,
       Id,
       Cx,
-      keyof O & string
+      keyof O & string,
+      P
     >
   : O[K] extends { readonly kind: "write" }
-    ? WriteHandle<
-        M,
-        BoundInput<O[K]>,
-        BoundKey<O[K]>,
-        Id,
-        L,
-        keyof O & string,
-        BoundProgress<O[K]>,
-        BoundConcurrency<O[K]>,
-        Cx
-      >
+    ? "~domain" extends keyof O[K]
+      ? DomainWriteHandle<
+          WriteHandle<
+            M,
+            BoundInput<O[K]>,
+            BoundKey<O[K]>,
+            Id,
+            L,
+            keyof O & string,
+            BoundProgress<O[K]>,
+            BoundConcurrency<O[K]>,
+            Cx
+          >,
+          M,
+          BoundInput<O[K]>,
+          Id
+        >
+      : WriteHandle<
+          M,
+          BoundInput<O[K]>,
+          BoundKey<O[K]>,
+          Id,
+          L,
+          keyof O & string,
+          BoundProgress<O[K]>,
+          BoundConcurrency<O[K]>,
+          Cx
+        >
     : O[K] extends { readonly kind: "stream" }
       ? PlacedStreamHandle<
           M,

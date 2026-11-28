@@ -12,16 +12,19 @@ import type {
 import type { Placed } from "./contract-reads.ts";
 import type { StreamContract } from "./contract-stream-types.ts";
 import type {
+  AnyEntity,
   AnyInstruction,
-  Entity,
-  EntityKeyOf,
   EntityOrder,
   EntitySnapshot,
   FieldRef,
+  FieldsOf,
+  IdOfEntity,
   InputRef,
+  KeyOf,
   RecordRefs,
 } from "./entity-types.ts";
 import type { ReadKind } from "./core/entity-meta.ts";
+import type { Ignore } from "./flow.ts";
 import type { Branded } from "./made.ts";
 
 export type { ReadKind } from "./core/entity-meta.ts";
@@ -57,6 +60,8 @@ export type WhereRefs<F extends Fields, I> = {
   readonly input: InputRefs<I>;
 };
 
+type Flat<T> = { readonly [K in keyof T]: T[K] };
+
 // The parts of a read contract.
 type InputOf<Ct> =
   Ct extends Resource<infer F, infer _A, infer _E, infer _R, infer _K> ? StructType<F> : never;
@@ -77,12 +82,11 @@ type AnyTransaction = Transaction<any, any, any, any, any, any, any, any>;
 // oxlint-disable-next-line lint-bomb/no-explicit-any -- a stream contract's parts vary by contract; only its shape is read
 type AnyStream = StreamContract<any, any, any, any, any, "every", any, any>;
 
-type EntityId<E> = E extends { readonly id: infer Id extends string } ? Id : string;
+type EntityId<E> = IdOfEntity<E>;
 
-type EntityFields<E> = E extends Entity<string, infer F, infer _PK, infer _V> ? F : never;
+type EntityFields<E> = FieldsOf<E>;
 
-type EntityKey<E> =
-  E extends Entity<string, infer F, infer PK, infer _V> ? EntityKeyOf<F, PK> : never;
+type EntityKey<E> = KeyOf<E>;
 
 /**
  * A finished domain read: a read of contract `C` naming records of entity `E`, of kind `K`.
@@ -92,11 +96,14 @@ export type DomainReadEntry<
   E extends string,
   Ct,
   K extends ReadKind,
+  P extends string = never,
 > = Branded<"domainEntry"> & {
   readonly verb: "read";
   readonly kind: K;
   // A phantom type: the contract id, the entity id and the contract.
   readonly "~read"?: () => readonly [C, E, Ct];
+  // A phantom type: the input `pagedBy` names as the cursor, which a lane's key leaves out.
+  readonly "~paged"?: () => P;
 };
 
 /**
@@ -110,8 +117,8 @@ export type ReadOne<Ct, E> = DomainReadEntry<IdOf<Ct>, EntityId<E>, Ct, "one"> &
 };
 
 /**
- * A list read being built: its condition, order, pages, and the inputs it reads so far (`U`), and
- * whether `.unaffectedBy` narrowed its repairs (`N`).
+ * A list read being built: its condition, order, pages, the inputs it reads so far (`U`), whether
+ * `.unaffectedBy` narrowed its repairs (`N`), and its cursor input (`P`).
  */
 export type ReadList<
   Ct,
@@ -119,51 +126,52 @@ export type ReadList<
   K extends ReadKind,
   U extends string,
   N extends boolean,
-> = DomainReadEntry<IdOf<Ct>, EntityId<E>, Ct, K> & {
+  P extends string = never,
+> = DomainReadEntry<IdOf<Ct>, EntityId<E>, Ct, K, P> & {
   readonly "~uses"?: () => U;
   readonly where: <X extends WhereExpr>(
     condition: (refs: WhereRefs<EntityFields<E>, InputOf<Ct>>) => X,
-  ) => ReadList<Ct, E, K, U | InputsOfAll<X>, N>;
+  ) => ReadList<Ct, E, K, U | InputsOfAll<X>, N, P>;
   readonly orderBy: K extends "serverRankedList"
     ? N extends false
-      ? (order: EntityOrder<EntityId<E>>) => ReadList<Ct, E, "orderedList", U, N>
+      ? (order: EntityOrder<EntityId<E>>) => ReadList<Ct, E, "orderedList", U, N, P>
       : never
     : never;
-  readonly pagedBy: <P extends keyof InputOf<Ct> & string>(
-    cursor: P,
+  readonly pagedBy: <C extends keyof InputOf<Ct> & string>(
+    cursor: C,
     next: (context: {
       readonly output: OutputOf<Ct>;
       readonly input: InputOf<Ct>;
-    }) => InputOf<Ct>[P],
-  ) => ReadList<Ct, E, K, U | P, N>;
+    }) => InputOf<Ct>[C],
+  ) => ReadList<Ct, E, K, U | C, N, C>;
   readonly unordered: K extends "serverRankedList"
     ? N extends false
-      ? () => DomainReadEntry<IdOf<Ct>, EntityId<E>, Ct, "unorderedList">
+      ? () => DomainReadEntry<IdOf<Ct>, EntityId<E>, Ct, "unorderedList", P>
       : never
     : never;
   readonly unaffectedBy: K extends "serverRankedList"
-    ? (fields: ReadonlyArray<keyof EntityFields<E> & string>) => ReadList<Ct, E, K, U, true>
+    ? (fields: ReadonlyArray<keyof EntityFields<E> & string>) => ReadList<Ct, E, K, U, true, P>
     : never;
-  readonly ignoring: <const P extends ReadonlyArray<keyof InputOf<Ct> & string>>(
-    inputs: P,
-  ) => ReadList<Ct, E, K, U | P[number], N>;
+  readonly ignoring: <const G extends ReadonlyArray<keyof InputOf<Ct> & string>>(
+    inputs: G,
+  ) => ReadList<Ct, E, K, U | G[number], N, P>;
 };
 
 /**
  * A read declared on a contract, before it names its records.
  */
 export type ReadStart<Ct> = {
-  readonly one: <E extends Entity<string, Fields, ReadonlyArray<string>, string>>(
+  readonly one: <E extends AnyEntity>(
     entity: E,
   ) => ReadOne<Ct, E>;
-  readonly list: <E extends Entity<string, Fields, ReadonlyArray<string>, string>>(
+  readonly list: <E extends AnyEntity>(
     entity: E,
     records: (context: {
       readonly output: OutputOf<Ct>;
       readonly input: InputOf<Ct>;
     }) => ReadonlyArray<StructType<EntityFields<E>>>,
   ) => ReadList<Ct, E, "serverRankedList", never, false>;
-  readonly derivedFrom: <E extends Entity<string, Fields, ReadonlyArray<string>, string>>(
+  readonly derivedFrom: <E extends AnyEntity>(
     entity: E,
     fields: ReadonlyArray<keyof EntityFields<E> & string>,
   ) => ReadList<Ct, E, "derived", never, false>;
@@ -201,10 +209,18 @@ type WriteOutputOf<Ct> =
 /**
  * What a write's `predicts` or `confirms` returns: one instruction, or a list.
  */
-export type Instructions<I> =
-  | AnyInstruction
-  | (AnyInstruction & { readonly "~input"?: (input: I) => void })
-  | ReadonlyArray<AnyInstruction & { readonly "~input"?: (input: I) => void }>;
+export type Instructions<I> = InstructionOf<I> | ReadonlyArray<InstructionOf<I>>;
+
+// One instruction of a write over input `I`: a patch reads `I`, a delete or a pushed change none.
+// A plain object type with no brand: TypeScript infers a patch's `I` from the contextual return
+// type only when that type is neither an intersection nor keyed by a unique symbol.
+type InstructionOf<I> = {
+  readonly _tag: "Patch" | "Delete" | "Delta" | "Row";
+  readonly entity: string;
+  // A phantom type: the input a patch's field function reads.
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a phantom type no value holds
+  readonly "~input"?: (input: I) => void;
+};
 
 /**
  * A domain write: what its success answers with, what it predicts and what it confirms.
@@ -213,10 +229,10 @@ export type DomainWriteEntry<Ct> = Branded<"domainEntry"> & {
   readonly verb: "write";
   // A phantom type: the contract.
   readonly "~write"?: () => Ct;
-  readonly one: <E extends Entity<string, Fields, ReadonlyArray<string>, string>>(
+  readonly one: <E extends AnyEntity>(
     entity: E,
   ) => DomainWriteEntry<Ct>;
-  readonly list: <E extends Entity<string, Fields, ReadonlyArray<string>, string>>(
+  readonly list: <E extends AnyEntity>(
     entity: E,
     records: (context: {
       readonly output: WriteOutputOf<Ct>;
@@ -270,7 +286,7 @@ export type DomainListenEntry<Ct> = Branded<"domainEntry"> & {
   // A phantom type: the contract.
   readonly "~listen"?: () => Ct;
   readonly as: (
-    entities: ReadonlyArray<Entity<string, Fields, ReadonlyArray<string>, string>>,
+    entities: ReadonlyArray<AnyEntity>,
     change: (
       item: StreamItemOf<Ct>,
     ) => AnyInstruction | ReadonlyArray<AnyInstruction>,
@@ -285,12 +301,12 @@ export type DomainListenEntry<Ct> = Branded<"domainEntry"> & {
 };
 
 /**
- * Any domain entry.
+ * Any domain entry: the constraint `domain` takes. It reads only the brand and the verb, so an
+ * entry of any contract fits it.
  */
-export type AnyDomainEntry =
-  | DomainReadEntry<string, string, unknown, ReadKind>
-  | DomainWriteEntry<unknown>
-  | DomainListenEntry<unknown>;
+export type AnyDomainEntry = Branded<"domainEntry"> & {
+  readonly verb: "read" | "write" | "listen";
+};
 
 /**
  * The read inputs a list read leaves uncovered: those its condition, order, pages and `ignoring`
@@ -316,16 +332,23 @@ type ContractOfEntry<X> = X extends { readonly "~read"?: () => readonly [string,
       ? Ct
       : never;
 
+// A domain entry's data ending may be ignored: the store takes the value whether or not an event
+// is raised.
+type IgnorableData<Y> = {
+  readonly [P in keyof Y]: P extends "success" | "value" ? Y[P] | Ignore : Y[P];
+};
+
 /**
- * What `Domain.outcomes` takes: each entry's endings, as its contract's `outcomes` takes them; a
- * write is bound only when named, and a read or listen named or not.
+ * What `Domain.outcomes` takes: each entry's endings, as its contract's `outcomes` takes them, with
+ * `success` or `value` also taking `Flow.ignore`; a write is bound only when named, and a read or
+ * listen named or not.
  */
 export type DomainEndings<Es, Id extends string> = {
   readonly [K in keyof Es]?: ContractOfEntry<Es[K]> extends {
     readonly outcomes: (endings: infer X, ...rest: infer _R) => unknown;
   }
     ? X extends infer Y
-      ? Y & { readonly "~id"?: Id }
+      ? IgnorableData<Y> & { readonly "~id"?: Id }
       : never
     : never;
 };
@@ -333,10 +356,23 @@ export type DomainEndings<Es, Id extends string> = {
 /**
  * A domain read as a definition binds it: a read whose handle looks up, places and pages.
  */
-export type DomainReadBound = {
+export type DomainReadBound<P extends string = never> = {
   // A phantom type: the handle offers lookup, subscribe and more.
   // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a phantom type no value holds
   readonly "~domain"?: "read";
+  // A phantom type: the cursor input `more` leaves out.
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a phantom type no value holds
+  readonly "~paged"?: () => P;
+};
+
+/**
+ * A domain write as a definition binds it: a write whose commit takes no `optimistic`, since the
+ * domain's `predicts` shows its change.
+ */
+export type DomainWriteBound = {
+  // A phantom type: the handle's commit takes no options.
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a phantom type no value holds
+  readonly "~domain"?: "write";
 };
 
 /**
@@ -344,11 +380,12 @@ export type DomainReadBound = {
  */
 export type BoundOfEntry<X> = X extends {
   readonly "~read"?: () => readonly [string, string, infer Ct];
+  readonly "~paged"?: () => infer P extends string;
 }
   ? Ct extends Resource<infer F, infer A, infer E, infer R, infer K>
     ? Bound<"read", R, StructType<F>, KeyRecord<F, K>, string, never, Concurrency, A, E> &
         Placed<A> &
-        DomainReadBound
+        DomainReadBound<P>
     : never
   : X extends { readonly "~write"?: () => infer Ct }
     ? Ct extends Transaction<
@@ -372,7 +409,8 @@ export type BoundOfEntry<X> = X extends {
           never,
           never,
           KeyedByOf<F, Idem>
-        >
+        > &
+          DomainWriteBound
       : never
     : X extends { readonly "~listen"?: () => infer Ct }
       ? Ct extends StreamContract<
@@ -441,11 +479,12 @@ export type Domain<Id extends string, Es> = Branded<"domain"> & {
 } & {
   readonly [K in keyof Es]: Es[K] extends {
     readonly "~read"?: () => readonly [string, string, infer Ct];
+    readonly "~paged"?: () => infer P extends string;
   }
     ? {
         readonly get: (
           snapshot: EntitySnapshot,
-          input: InputOf<Ct>,
+          input: Flat<Omit<InputOf<Ct>, P>>,
         ) => AnswerView<EntityRecordOfEntry<Es[K]>> | undefined;
       }
     : Record<never, never>;
@@ -454,7 +493,7 @@ export type Domain<Id extends string, Es> = Branded<"domain"> & {
 // oxlint-disable-next-line lint-bomb/no-explicit-any -- an entry's record type is read through its entity, whatever the entity
 type EntityRecordOfEntry<X> = X extends
   | ReadOne<any, infer E>
-  | ReadList<any, infer E, any, any, any>
+  | ReadList<any, infer E, any, any, any, any>
   ? StructType<EntityFields<E>>
   : Readonly<Record<string, unknown>>;
 

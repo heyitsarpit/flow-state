@@ -62,7 +62,7 @@ export const IssueCode = Schema.Literals([
 export type IssueCode = typeof IssueCode.Type;
 
 /**
- * The eight ways a write's outcome can be uncertain.
+ * The nine ways a write's outcome can be uncertain.
  */
 export type Unknown = Data.TaggedEnum<{
   // FLOW_STATE_ALLOW_UNKNOWN: an Outcome.unknown error payload, typed at the contract.
@@ -76,10 +76,11 @@ export type Unknown = Data.TaggedEnum<{
   Interrupted: {};
   StorageFailure: {};
   Disposed: {};
+  Abandoned: {};
 }>;
 
 /**
- * The seven Flow-produced reasons on the unknown channel; `"Outcome"` holds contract
+ * The eight Flow-produced reasons on the unknown channel; `"Outcome"` holds contract
  * `Outcome.unknown` errors even if their tag collides with one of these names.
  */
 export const SYSTEM_UNKNOWN_TAGS = [
@@ -90,10 +91,11 @@ export const SYSTEM_UNKNOWN_TAGS = [
   "Interrupted",
   "StorageFailure",
   "Disposed",
+  "Abandoned",
 ] as const;
 
 /**
- * All eight {@link Unknown} branch tags in declaration order.
+ * All nine {@link Unknown} branch tags in declaration order.
  */
 export const UNKNOWN_TAGS: ReadonlySet<string> = new Set(["Outcome", ...SYSTEM_UNKNOWN_TAGS]);
 

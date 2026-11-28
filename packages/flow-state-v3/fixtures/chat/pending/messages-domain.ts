@@ -17,6 +17,7 @@ import {
   write,
 } from "../../../src/index.ts";
 import { ChatLive } from "../adapters/chat.ts";
+import { UploadsLive } from "../adapters/uploads.ts";
 import { chatApp, me } from "../app.ts";
 import { Account } from "../machines/account.ts";
 import { ChatStreamsLive, chatMessagesStream } from "../streams/adapters.ts";
@@ -173,7 +174,7 @@ export const MessageList = definition({
     Chat: ChatMessages.outcomes({
       message: {
         value: E.Quoted.from((m) => ({ text: m.text })),
-        failure: { Gone: E.QuoteGone },
+        failure: { Gone: E.QuoteGone, NoResponse: Flow.ignore },
       },
       editMessage: {
         success: E.Edited.from((m) => ({ messageId: m.id })),
@@ -298,6 +299,7 @@ export const chatMessagesSetup = runtimeSetup({
   services: Layer.mergeAll(
     ChatLive("https://chat.example"),
     MessagesLive("https://chat.example"),
+    UploadsLive("https://uploads.chat.example"),
     ChatStreamsLive,
     layerIndexedDb(),
   ),

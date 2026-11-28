@@ -313,7 +313,7 @@ describe("marks (EntityStore R9, I12, MarkTable)", () => {
   });
 
   it("MarkTable (Quiet, live covers session): a quiet doubt is hidden while a covering session with no open gap watches it, and shown again once a gap opens", async () => {
-    const { ledgerStory, teller, Teller, Account, LedgerServer, fakeFeed } =
+    const { unconfirmedOf, ledgerStory, teller, Teller, Account, LedgerServer, fakeFeed } =
       await import("./ledger.ts");
 
     const run = await ledgerStory("ledger/quiet-hidden")
@@ -335,7 +335,7 @@ describe("marks (EntityStore R9, I12, MarkTable)", () => {
     expect(run.checkpoints.hidden.entity(Account, { id: "a" })).toEqual(
       expect.objectContaining({ uncertain: false, unconfirmed: new Set() }),
     );
-    expect([...(run.checkpoints.gap.entity(Account, { id: "a" })?.unconfirmed ?? [])]).toEqual(
+    expect(unconfirmedOf(run.checkpoints.gap.entity(Account, { id: "a" }))).toEqual(
       expect.arrayContaining(["balance", "branch", "owner"]),
     );
   });

@@ -97,7 +97,9 @@ describe("three-valued conditions (EntityStore R7, I19, T6)", () => {
       version: "v",
     });
 
+    // @ts-expect-error EntityStore R7: IncompleteOrderTail, also refused at runtime
     expect(() => Row.order((r, { asc }) => [asc(r.n)])).toThrow(/IncompleteOrderTail/u);
+    // @ts-expect-error EntityStore R7: VersionInOrder, also refused at runtime
     expect(() => Row.order((r, { asc }) => [asc(r.v), asc(r.id)])).toThrow(/VersionInOrder/u);
     expect(() => Row.order((r, { asc }) => [asc(r.name), asc(r.id)])).toThrow(
       /InvalidConfiguration/u,

@@ -90,6 +90,15 @@ export type OrderOk<O, PK extends ReadonlyArray<string>, V> = [V & NamesOf<O>] e
     : false
   : false;
 
+// An order's refusal as a rest parameter. Inference of a context-sensitive builder runs in two
+// passes; in the first, `O` is still its constraint and has no last term, so it is judged only
+// once it is a tuple.
+type OrderCheck<O, PK extends ReadonlyArray<string>, V> = [LastOf<O>] extends [never]
+  ? []
+  : OrderOk<O, PK, V> extends true
+    ? []
+    : [incomplete: "IncompleteOrderTail"];
+
 /**
  * A shared record order of one entity, as `Entity.order` makes it.
  */
@@ -191,14 +200,21 @@ export type Entity<
   PK extends ReadonlyArray<keyof F & string>,
   V extends string,
 > = Branded<"entity"> & {
+  // A phantom type: the declaration's id, fields, key and version, read covariantly.
+  readonly "~entity"?: () => readonly [Id, F, PK, V];
   readonly id: Id;
   readonly primaryKey: PK;
   readonly Record: Schema.Struct<F>;
   readonly Key: Schema.Struct<Pick<F, PK[number]>>;
   readonly Order: { readonly Type: EntityOrder<Id> };
-  readonly order: <const O extends ReadonlyArray<OrderTermOf<keyof F & string>>>(
+  readonly order: <
+    const O extends readonly [
+      OrderTermOf<keyof F & string>,
+      ...ReadonlyArray<OrderTermOf<keyof F & string>>,
+    ],
+  >(
     build: (record: RecordRefs<F>, ops: OrderOps) => O,
-    ...total: OrderOk<O, PK, V> extends true ? [] : [incomplete: "IncompleteOrderTail"]
+    ...total: OrderCheck<O, PK, V>
   ) => EntityOrder<Id>;
   readonly patch: <I = unknown>(
     key: EntityKeyOf<F, PK> | ReadonlyArray<EntityKeyOf<F, PK>>,
@@ -220,14 +236,44 @@ export type Entity<
 };
 
 /**
- * Any entity.
+ * Any entity: the constraint every word that names an entity takes. It reads only the brand and
+ * the declaration, so an entity of any fields fits it.
  */
-// oxlint-disable-next-line lint-bomb/no-explicit-any -- an entity's field record and key vary by entity; only its brand is read
-export type AnyEntity = Entity<string, any, any, any>;
+export type AnyEntity = Branded<"entity"> & {
+  readonly id: string;
+  // A phantom type: the declaration's id, fields, key and version.
+  readonly "~entity"?: () => readonly [string, Fields, ReadonlyArray<string>, string];
+};
+
+/**
+ * An entity's id.
+ */
+export type IdOfEntity<E> = E extends { readonly id: infer Id extends string } ? Id : never;
+
+/**
+ * An entity's fields.
+ */
+export type FieldsOf<E> = E extends {
+  readonly "~entity"?: () => readonly [string, infer F extends Fields, ...ReadonlyArray<unknown>];
+}
+  ? F
+  : never;
+
+/**
+ * An entity's primary key, as a tuple of field names.
+ */
+export type PrimaryKeyOf<E> = E extends {
+  readonly "~entity"?: () => readonly [string, Fields, infer PK extends ReadonlyArray<string>, unknown];
+}
+  ? PK
+  : never;
+
+/**
+ * An entity's key: its primary key's fields.
+ */
+export type KeyOf<E> = EntityKeyOf<FieldsOf<E>, PrimaryKeyOf<E>>;
 
 /**
  * An entity's record type.
  */
-export type RecordOf<E> = E extends { readonly Record: Schema.Struct<infer F extends Fields> }
-  ? StructType<F>
-  : never;
+export type RecordOf<E> = StructType<FieldsOf<E>>;

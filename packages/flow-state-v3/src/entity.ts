@@ -9,6 +9,7 @@ import { door, entry } from "./entry.ts";
 import { slot } from "./handles.ts";
 import { flowError, invalid, raise } from "./error.ts";
 import type {
+  AnyEntity,
   Entity,
   KeyTuple,
   OrderOps,
@@ -70,7 +71,7 @@ export const isInputRef = (value: unknown): value is { readonly input: string } 
 /**
  * The store's reading of an entity a door was given.
  */
-export const entityMetaOf = (value: Entity<string, Fields, ReadonlyArray<string>, string>) =>
+export const entityMetaOf = (value: AnyEntity) =>
   internalsOf<EntityMeta>("entity", value);
 
 type EntityConfig = {

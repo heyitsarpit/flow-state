@@ -87,6 +87,7 @@ export const makeServe = (
     Interrupted: () => Unknown.Interrupted(),
     StorageFailure: () => Unknown.StorageFailure(),
     Disposed: () => Unknown.Disposed(),
+    Abandoned: () => Unknown.Abandoned(),
   };
 
   const systemTagOf = (ending: Pick<Owed, "reason" | "origin" | "value">) =>

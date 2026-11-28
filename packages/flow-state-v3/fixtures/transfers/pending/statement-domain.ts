@@ -169,7 +169,7 @@ export const Statement = definition({
     Bank: BankStatement.outcomes({
       transfer: {
         value: E.Opened.from((t) => ({ payee: t.payee })),
-        failure: { Gone: E.Gone.from((e) => ({ id: e.id })) },
+        failure: { Gone: E.Gone.from((e) => ({ id: e.id })), NoAnswer: Flow.ignore },
       },
       editScheduled: {
         success: E.Edited.from((t) => ({ id: t.id })),

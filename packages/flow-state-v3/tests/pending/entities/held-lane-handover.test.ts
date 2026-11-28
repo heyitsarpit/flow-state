@@ -28,8 +28,8 @@ describe("a held lane handed to another actor (EntityStore retargetHeldLane, T3)
       memory: { account: Flow.input(Schema.String) },
       operations: ({ E }) => ({
         Ledger: Ledger.outcomes({
-          account: { value: Flow.ignore, failure: { Missing: Flow.ignore } },
-          adjust: { success: Flow.ignore, failure: {}, unknown: E.Unsure },
+          account: { value: Flow.ignore, failure: { Missing: Flow.ignore, Silent: Flow.ignore } },
+          adjust: { success: Flow.ignore, failure: { Refused: Flow.ignore }, unknown: E.Unsure },
         }),
       }),
     });

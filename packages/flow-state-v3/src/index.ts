@@ -8,6 +8,7 @@ export { stream } from "./contract-streams.ts";
 export { entity } from "./entity.ts";
 
 export type {
+  AnyEntity,
   DeleteInstruction,
   Entity,
   EntityDeleted,
@@ -16,6 +17,7 @@ export type {
   EntityView,
   ListenInstruction,
   PatchInstruction,
+  RecordOf,
 } from "./entity.ts";
 
 export {

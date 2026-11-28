@@ -1,6 +1,7 @@
 import { Context, Effect, Exit, Layer, Schema } from "effect";
 import { runRules } from "../../../fixtures/rules.ts";
-import { Fake, Story } from "../../../src/host/testing/index.ts";
+import { layerIndexedDb } from "../../../src/host/persistence.ts";
+import { Fake, FakeLost, Story } from "../../../src/host/testing/index.ts";
 import {
   actorRef,
   app,
@@ -9,6 +10,7 @@ import {
   entity,
   Flow,
   machine,
+  Outcome,
   read,
   resource,
   runtimeSetup,
@@ -29,12 +31,16 @@ export const Note = entity({
 export class NotesApi extends Context.Service<
   NotesApi,
   {
-    readonly get: (input: { readonly id: string }) => Effect.Effect<typeof Note.Record.Type>;
+    readonly get: (input: {
+      readonly id: string;
+    }) => Effect.Effect<typeof Note.Record.Type, FakeLost>;
     readonly save: (input: {
       readonly id: string;
       readonly body: string;
-    }) => Effect.Effect<typeof Note.Record.Type>;
-    readonly stamp: (input: { readonly id: string }) => Effect.Effect<typeof Note.Record.Type>;
+    }) => Effect.Effect<typeof Note.Record.Type, FakeLost>;
+    readonly stamp: (input: {
+      readonly id: string;
+    }) => Effect.Effect<typeof Note.Record.Type, FakeLost>;
   }
 >()("flow-state-v3/tests/entities/NotesApi") {}
 
@@ -71,6 +77,7 @@ export const NotesServer = Fake.server("Notes", {
     }),
   },
   controls: {},
+  lost: () => new FakeLost(),
 });
 
 export const noteById = resource({
@@ -91,7 +98,10 @@ export const save = transaction({
   key: ["id"],
   concurrency: "serialize",
   services: [NotesApi],
-  commit: (input) => NotesApi.use((api) => api.save(input)),
+  commit: (input) =>
+    NotesApi.use((api) => api.save(input)).pipe(
+      Effect.catchTag("FakeLost", (e) => Outcome.unknown(e)),
+    ),
 });
 
 export const stamp = transaction({
@@ -101,7 +111,10 @@ export const stamp = transaction({
   key: ["id"],
   concurrency: "serialize",
   services: [NotesApi],
-  commit: (input) => NotesApi.use((api) => api.stamp(input)),
+  commit: (input) =>
+    NotesApi.use((api) => api.stamp(input)).pipe(
+      Effect.catchTag("FakeLost", (e) => Outcome.unknown(e)),
+    ),
 });
 
 // A field function that writes to the record it is given: frozen, so it is a prediction fault.
@@ -179,7 +192,7 @@ export const editor = actorRef(EditorMachine, { id: "n1" });
 
 export const notesSetup = runtimeSetup({
   app: app({ id: "notes", machines: { editors: EditorMachine } }),
-  services: NotesFake,
+  services: Layer.merge(Layer.provide(NotesFake, Fake.world), layerIndexedDb()),
   scope: "notes",
   persistence: { captureMs: 0 },
 });

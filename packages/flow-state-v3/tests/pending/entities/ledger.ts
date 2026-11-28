@@ -1,5 +1,6 @@
 import { Duration, Effect, Layer, Option, Schema, Stream } from "effect";
 import { runRules } from "../../../fixtures/rules.ts";
+import { layerIndexedDb } from "../../../src/host/persistence.ts";
 import { Fake, Story } from "../../../src/host/testing/index.ts";
 import {
   actorRef,
@@ -156,7 +157,11 @@ const changeOf = (frame: typeof FeedFrame.Type) => {
   if (frame.id === "") throw new Error("a frame names no record");
 
   if (frame.kind === "account")
-    return Account.delta({ id: frame.id }, { balance: frame.balance, version: frame.version });
+    return Account.delta(
+      { id: frame.id },
+      // @ts-expect-error EntityStore R10: a frame may lack its version, refused at runtime (VersionRequiredOnDelta)
+      { balance: frame.balance, version: frame.version },
+    );
 
   if (frame.kind === "tag") return Tag.row({ id: frame.id, label: frame.label });
 
@@ -246,7 +251,10 @@ export const Teller = definition({
   },
   operations: ({ E }) => ({
     Ledger: Ledger.outcomes({
-      account: { value: Flow.ignore, failure: { Missing: E.Gone.from((e) => ({ id: e.id })) } },
+      account: {
+        value: Flow.ignore,
+        failure: { Missing: E.Gone.from((e) => ({ id: e.id })), Silent: Flow.ignore },
+      },
       adjust: {
         success: E.Adjusted.from((a) => ({ account: a.id, balance: a.balance })),
         failure: { Refused: E.AdjustRefused.from((e) => ({ reason: e.reason })) },
@@ -384,7 +392,10 @@ export const LedgerFake = Layer.effect(
 
 export const ledgerSetup = runtimeSetup({
   app: ledgerApp,
-  services: LedgerFake,
+  services: Layer.merge(
+    Layer.provide(Layer.merge(LedgerFake, fakeFeed.layer(LedgerFeedApi)), Fake.world),
+    layerIndexedDb(),
+  ),
   scope: "ledger",
   persistence: { captureMs: 0 },
 });
@@ -398,5 +409,10 @@ export const ledgerStory = (id: string) =>
   });
 
 export const watchNorth = Teller.E.Watch({ branch: "north", min: 0 });
+
+// The fields a checkpoint's record shows unconfirmed; none for a deleted or absent record.
+export const unconfirmedOf = (
+  view: { readonly unconfirmed: ReadonlySet<string> } | { readonly _tag: "Deleted" } | undefined,
+) => (view !== undefined && "unconfirmed" in view ? [...view.unconfirmed] : []);
 
 export const entityKey = (entityId: string, keyText: string) => `entity/${entityId}|${keyText}`;

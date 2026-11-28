@@ -282,7 +282,7 @@ describe("forget, hide and reload mid-write (EntityStore RecordQueueTable)", () 
 
 describe("gaps and contests (EntityStore ListenTable, EntityVersionJudge 2c)", () => {
   it("ListenTable (Lost): a catch-up that answers gone marks covered fields unconfirmed and refetches the covered answer with a subscriber", async () => {
-    const { ledgerStory, teller, Teller, Account, LedgerServer, fakeFeed } =
+    const { unconfirmedOf, ledgerStory, teller, Teller, Account, LedgerServer, fakeFeed } =
       await import("./ledger.ts");
 
     const { Feed } = await import("../../../src/index.ts");
@@ -300,9 +300,7 @@ describe("gaps and contests (EntityStore ListenTable, EntityVersionJudge 2c)", (
       .checkpoint("lost")
       .run();
 
-    expect([...(run.checkpoints.lost.entity(Account, { id: "b" })?.unconfirmed ?? [])]).toContain(
-      "balance",
-    );
+    expect(unconfirmedOf(run.checkpoints.lost.entity(Account, { id: "b" }))).toContain("balance");
     expect(run.checkpoints.lost.read(LedgerServer.branch).length).toBe(
       run.checkpoints.live.read(LedgerServer.branch).length + 1,
     );

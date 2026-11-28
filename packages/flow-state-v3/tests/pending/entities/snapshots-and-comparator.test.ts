@@ -42,6 +42,7 @@ describe("the internal version comparator (EntityStore R11, EntityVersionJudge)"
         id: "Bad/Row",
         fields: { id: Schema.String, rev: Schema.String },
         primaryKey: "id",
+        // @ts-expect-error EntityStore R11: a string version is refused, also at runtime
         version: "rev",
       }),
     ).toThrow(/InvalidVersionField/u);

@@ -119,6 +119,7 @@ type ExpectedUnknown = Data.TaggedEnum<{
   Interrupted: {};
   StorageFailure: {};
   Disposed: {};
+  Abandoned: {};
 }>;
 
 const buildOrderMachine = ({ S, O }: BodyTokens<typeof OrderFlow>) =>
@@ -155,7 +156,7 @@ const baseFetchSub = fetchOrder.outcomes({
 });
 
 describe("Operations O3: Flow.Unknown variants, unknown: record form, and Flow.ignore", () => {
-  it("Flow.Unknown carries all eight tags with typed payloads and BodyTokens builds machine with zero annotations", () => {
+  it("Flow.Unknown carries all nine tags with typed payloads and BodyTokens builds machine with zero annotations", () => {
     expectTypeOf(buildOrderMachine).returns.toEqualTypeOf<Machine<typeof OrderFlow, never, true>>();
 
     type ExpectedNotSentWhy =

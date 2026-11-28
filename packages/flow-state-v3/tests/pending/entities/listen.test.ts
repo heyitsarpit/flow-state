@@ -170,7 +170,7 @@ describe("listen frames (EntityStore R10, I13, ListenTable)", () => {
   });
 
   it("ListenTable (gap): an Unproven gap marks covered non-key fields unconfirmed until a read asked after it lands; frames during the gap do not clear it", async () => {
-    const { ledgerStory, teller, Teller, Account, fakeFeed, LedgerServer } =
+    const { unconfirmedOf, ledgerStory, teller, Teller, Account, fakeFeed, LedgerServer } =
       await import("./ledger.ts");
 
     const run = await ledgerStory("ledger/unproven-gap")
@@ -192,9 +192,9 @@ describe("listen frames (EntityStore R10, I13, ListenTable)", () => {
       .checkpoint("read-after")
       .run();
 
-    expect([
-      ...(run.checkpoints["gap-open"].entity(Account, { id: "b" })?.unconfirmed ?? []),
-    ]).toContain("balance");
+    expect(unconfirmedOf(run.checkpoints["gap-open"].entity(Account, { id: "b" }))).toContain(
+      "balance",
+    );
     expect(run.checkpoints["read-after"].entity(Account, { id: "b" })).toEqual(
       expect.objectContaining({ unconfirmed: new Set() }),
     );
