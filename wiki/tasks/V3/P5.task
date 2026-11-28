@@ -1683,6 +1683,31 @@ tasks
               unobserved entry is kept 35 hours after its save (23 after ready) and is gone a day after ready.
             - Nits for the build: assert the decline's `StorageFailure`; Records R22 doesn't yet word a `Kept(Newer)`
               position that has lanes.
+        comment     2026-11-28T18:59:04Z
+            Fix-round re-review (agent reviewing lead, 2026-11-29, b0cd95b09): PASS; B1, B2 and the audit item
+            are covered.
+
+            - Reds: 15 fail for their claim's reason under `FLOW_PENDING=1`, 14 pass (the 11 plus
+              `saved-base-and-gc`'s 3).
+            - B1: the checkout is unwritten while the cart blocks, written after its dispose, and `sends(pay)` is
+              exactly 1. The "sent twice today" is not a doubled ending in Flow: a probe shows the first pay sent and
+              `Confirmed` (PAID), then the second `PayRequested` runs the root handler from PAID to PAYING and sends a
+              new attempt. The red fails only because nothing blocks yet. Fixture note: `Checkout/Pay` accepts a second
+              pay after PAID (two charges); owed to the fixture's owner, outside T173.
+            - B2: Records R23 keeps the dropped copy's lanes at its address; the picture red fails today at Turn R24
+              (`size` undefined) and asserts one unknown `Restored`, none carried, one report.
+            - Audit item: `basedOn` 1 read back after the reload and if-match 1 on the re-send, with a no-version
+              must-not; `gcTime` kept 35 h after the save (catches counting from the save) and gone 25 h after `ready`.
+              Not vacuous.
+            - Nits for the build: in this Story boot start equals `ready` (hold the restore's load to tell them apart);
+              assert `StorageFailure` and `stored.size` 0 at `blocked`; Host T14's text has a doubled "Wrong ending" and
+              trailing space.
+            - Sidecar (1, 12 findings): 2 accepted as nits, 6 changed to nits, 4 rejected (the single `Unsure` and the
+              must-not already pin them; the test header cites Plan ids, allowed in wiki-linked tests).
+        comment     2026-11-28T18:59:12Z
+            Correction to the fix-round verdict: the sidecar's citation finding is a nit, not rejected;
+            `saved-base-and-gc.test.ts` cites @plan.Persistence in its header and titles, where the house rule cites
+            rules by Spec id.
 
     T174
         title       Check and diagnostic code triage
