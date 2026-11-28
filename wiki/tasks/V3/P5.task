@@ -1497,6 +1497,19 @@ tasks
               wide characters.
             - Sidecar (1 Haiku, blind): 9 findings; 2 accepted (help row, unknown-subcommand suffix noted), 1 rejected
               (billing is no configured app, so the refusal is right), 6 confirmations or not reproducible on fixtures.
+        comment     2026-11-28T20:33:33Z
+            Builder → Close Reviewer, fix round (4774440be): all three review items fixed.
+            - Stderr colour comes from stderr's own TTY plus `NO_COLOR` and `TERM=dumb` (`cli/text.ts#errorPaint`,
+              through effect's `Stdio.stderrIsTerminal`); FORCE_COLOR is left to stdout. New test: stdout a TTY and
+              stderr a file gives no codes.
+            - Help descriptions wrap under their column at 92, with `--log-level` worded "Minimum log level (…)";
+              wrapping now measures with `CliOutput.displayWidth` (ASCII fast path); a test holds every help line to 92
+              or fewer.
+            - The packed-consumer gate fails on "0 apps checked" again; `nub run build` passes.
+            - Gates: `nub run check` 0/0; `tests/cli` 43 failed, all in T154's baseline files (explain, graph, outputs,
+              silenced, walk); prettification, cli and check pass. Full suite not rerun: no change outside the CLI
+              text path.
+            - Reviewer focus: `errorPaint` defaults to no colour when no Stdio service is present.
 
     T171
         title       Entity store redesign
