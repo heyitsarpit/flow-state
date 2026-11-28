@@ -396,7 +396,7 @@
         },
         {
           "name": "writerDecodes",
-          "description": "Whether a saved record's JSON decodes, strictly, by the one Shape codec of its kind that the writer encodes with and the boot decodes with: an actor key's position, a work key's work, an entry key's saved read entry.",
+          "description": "Whether a saved record's JSON decodes, strictly, by the one Shape codec of its kind that the writer encodes with and the boot decodes with: an actor key's position, a work key's work, an entry key's saved read entry, an entity key's saved record.",
           "href": "/reference/api#testing"
         },
         {
@@ -448,6 +448,11 @@
         {
           "name": "layerIndexedDb",
           "description": "The scope's records in the page's IndexedDB, as a `Store` Layer.",
+          "href": "/reference/api#persistence"
+        },
+        {
+          "name": "layerMemory",
+          "description": "A store in this process's memory, as a `Store` Layer.",
           "href": "/reference/api#persistence"
         }
       ]
