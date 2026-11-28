@@ -574,6 +574,46 @@ tasks
             report code. (3) Flow.ignore leaving an unknown Held contradicts @plan.Operations (released at once): the
             next builder replays it and names the wrong side before any Story is bent to fit. Next builder starts after
             the 5-hour window resets.
+        comment     2026-11-28T06:28:11Z
+            Builder 3 stop at 63b67f1c3, not ready for close review: types, Q7, persisted, Flow.ignore and promotion are
+            built; lint over the core entity files and one Story are left. Status stays in progress.
+
+            - Gates: tsc 0; type tests 354/354; full suite at 44fb717eb 56 failed = 53 T154 + construction-value (T154's
+              twice project) + the two fixed in 63b67f1c3, + filters "Running, interrupted page"; `nub run check` 86
+              (entity-store 37, entity-view 27, entity-record 15, 7 files over 500 lines incl. lane-moves); docs:build
+              not run; `wk check` valid.
+            - Red to green: entity Stories 113 to 117 of 118 (timings 14/14, forced-repair 13/13, listen 10/10,
+              snapshots 7/7); tooling green after promotion (tests/entities, fixtures/{kanban,chat,transfers}/domain).
+            - Rulings (Flow.ignore runtime fixed, Q7 yield, ignorable domain data endings): the three decision notes
+              after this one.
+            - Story.hide/show take `{ persisted }` (PageTransition, doc in Effect shape, pins in host-world
+              and persistence).
+            - Sidecars (2 Haiku): types 18 findings: 10 accepted (78e04d443), 2 changed (contract constraints by kind),
+              6 rejected (src may not import host Snapshot; predicts may touch any entity; contract ids and stream input
+              typing are the contract family's; minor). Q7/ignore check: both cases accepted, built.
+            - Step-12 cells: kanban, chat, transfers scenarios built; transfers search uses every condition word (no
+              Story yet). domainPropertyOptions pin removed: @plan.EntityDomains.O4 is @task.V3.T29's.
+
+            Next, in order:
+            1. filters-and-repair "Running, interrupted page": pageshow settles the parked page Interrupted but
+               restartRun asks nothing; trace `pageSettled`/`runAsking` (core/entity-store.ts).
+            2. Lint core: split entity-store.ts by table owner (queues, marks, forced repair, repair chains, boot), then
+               complexity in recordView, install, compareByOrder, succeeded, installSaved; unknown/annotations/typeof in
+               entity-view and entity-record; bring lane-moves and the six 500-line files under the warning.
+            3. `nub run check:fix`, `nub run check` 0/0, tests/types, full `nub run test` alone, `nub run docs:build`,
+               `wk check`; add a Story for the transfers search; then hand-over and `review`.
+        comment     2026-11-28T06:28:12Z
+            [decided: agent builder 2026-11-28] Flow.ignore: the runtime was wrong (@plan.Operations O3, lane-moves held
+            every unknown); fixed in adc285975, listen Story restored. Why: the Plan. Reverse: hold ignored unknowns and
+            change the Plan.
+        comment     2026-11-28T06:28:13Z
+            [decided: agent builder 2026-11-28] Q7: a Yield cue releases an unbound Held head when a WaitRecord write
+            joins behind it, owing unknown Abandoned to the next instance (3993a0354); the Story now expects only
+            Abandoned (disposal ends memory). A success proves quiet marks before quieting given-up ones (MarkTable, one
+            move per landing). Why: Spec Q7 and MarkTable. Reverse: drop the cue.
+        comment     2026-11-28T06:28:13Z
+            [decided: agent builder 2026-11-28] Domain.outcomes takes Flow.ignore for success or value; failure maps
+            stay exhaustive, fixtures fixed. Why: the store takes the value without an event. Reverse: require an event.
     T27
         title       Multi-tab
         status      draft
