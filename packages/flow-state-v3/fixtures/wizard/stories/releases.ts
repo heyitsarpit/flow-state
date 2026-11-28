@@ -294,15 +294,15 @@ export const confirmingInUse = Story.app(wizardConfirmingSetup, {
 export const confirmingRecords: ReadonlyArray<readonly [string, string]> = [
   [
     "actor/Wizard/Booking/inspection",
-    String.raw`{"body":{"graph":{},"instances":{},"memory":{"acceptedTerms":false,"heldUntil":600000,"slotId":"1970-01-02T09:00","warning":false},"schedules":{"CONFIRMING":{"expire":{"arming":{"_tag":"Due","armedAt":0,"attempt":0,"dueAt":600000}}}},"slots":{},"state":"CONFIRMING"},"format":8}`,
+    String.raw`{"body":{"graph":{},"instances":{},"memory":{"acceptedTerms":false,"heldUntil":600000,"slotId":"1970-01-02T09:00","warning":false},"schedules":{"CONFIRMING":{"expire":{"arming":{"_tag":"Due","armedAt":0,"attempt":0,"dueAt":600000}}}},"slots":{},"state":"CONFIRMING"},"format":9}`,
   ],
   [
     "actor/Wizard/SlotPicker/picker",
-    String.raw`{"body":{"graph":{},"instances":{},"memory":{"area":"london","day":"1970-01-02","notice":"","open":["1970-01-02T09:00","1970-01-02T11:00"],"postcode":"SW1A 1AA"},"schedules":{},"slots":{},"state":"HOLDING"},"format":8}`,
+    String.raw`{"body":{"graph":{},"instances":{},"memory":{"area":"london","day":"1970-01-02","notice":"","open":["1970-01-02T09:00","1970-01-02T11:00"],"postcode":"SW1A 1AA"},"schedules":{},"slots":{},"state":"HOLDING"},"format":9}`,
   ],
   [
     "work/Wizard/SlotPicker/picker",
-    String.raw`{"body":{"lanes":{"":{"Wizard/holdSlot":{"{}":{"displaced":[],"head":{"attempt":"att-000000000000000000006d61696e3a31-1","claims":[],"hold":"Out","rest":{"area":"london","slot":"1970-01-02T11:00"},"retryCount":0},"queue":[]}}}},"rows":[]},"format":8}`,
+    String.raw`{"body":{"lanes":{"":{"Wizard/holdSlot":{"{}":{"displaced":[],"head":{"attempt":"att-000000000000000000006d61696e3a31-1","claims":[],"hold":"Out","rest":{"area":"london","slot":"1970-01-02T11:00"},"retryCount":0},"queue":[]}}}},"rows":[]},"format":9}`,
   ],
 ];
 

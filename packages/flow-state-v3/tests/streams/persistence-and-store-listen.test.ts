@@ -222,7 +222,7 @@ describe("Streams R11, R12, I7: FORMAT = 8 bookmark persistence, CorruptBookmark
     expect(storedText).toBeDefined();
     const parsed = decodeEnvelope(storedText!);
 
-    expect(parsed.format).toBe(8);
+    expect(parsed.format).toBe(9);
 
     const canonicalSharedKey = '{"streamId":"shared-key"}';
     const bookmarks = parsed.body["bookmarks"];
@@ -252,8 +252,8 @@ describe("Streams R11, R12, I7: FORMAT = 8 bookmark persistence, CorruptBookmark
     const corruptedPayload = Result.getOrThrow(
       encodeCanonical(
         parsed.shape === undefined
-          ? { format: 8, body: corruptedBody }
-          : { format: 8, shape: parsed.shape, body: corruptedBody },
+          ? { format: 9, body: corruptedBody }
+          : { format: 9, shape: parsed.shape, body: corruptedBody },
       ),
     );
 
@@ -387,7 +387,7 @@ describe("Streams R11, R12, I7: FORMAT = 8 bookmark persistence, CorruptBookmark
     const endRaw = run.end.records.stored.get(actorStorageKey(Def.id, "legacy"));
 
     expect(endRaw).toBeDefined();
-    expect(decodeEnvelope(endRaw!).format).toBe(8);
+    expect(decodeEnvelope(endRaw!).format).toBe(9);
   });
 });
 

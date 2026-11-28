@@ -243,7 +243,7 @@ describe("the saved timer of format 6 (Schedules R3, R14; Records R12)", () => {
     );
 
     expect(savedAt(run, "saved")).toMatchObject({
-      format: 8,
+      format: 9,
       t: [
         // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- asserts encoded JSON schedule record shape from storage
         { key: { id: "far" }, selection: "0", arming: { _tag: "Refused", slot: SLOTS.arming } },
@@ -279,7 +279,7 @@ describe("the saved timer of format 6 (Schedules R3, R14; Records R12)", () => {
       restored: ["id=j held 30000 A", "id=k due 60000"],
       series: { s: { dueAt: 180_000 } },
       saved: {
-        format: 8,
+        format: 9,
         // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- asserts encoded JSON schedule record shape from storage
         s: { arming: { _tag: "Due", armedAt: 0, attempt: 2, dueAt: 180_000 } },
         t: [

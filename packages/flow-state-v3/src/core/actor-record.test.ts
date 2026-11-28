@@ -213,8 +213,8 @@ const restoredWatch = (frame: string) =>
   admit(watchMachines, new Map([["actor/Test/Watch/w", formatThree(frame)]]));
 
 describe("a reaction's baseline is its slot's value (Actors R18, Turn R22, Restore R5)", () => {
-  it("Restore R5, Actors R18, Turn R17: the record format is 8, which saves each reaction's baseline as its slot's value only, each schedule's timers, and stream bookmarks", () => {
-    expect(FORMAT).toBe(8);
+  it("Restore R5, Actors R18, Turn R17: the record format is 9, which saves each reaction's baseline as its slot's value only, each schedule's timers, and stream bookmarks", () => {
+    expect(FORMAT).toBe(9);
   });
 
   it("Restore R5, Actors R18: the format-3 step reads a reaction's baseline from its frame's value of the reaction's slot, so a kept baseline is neither lost nor made up", () => {
@@ -243,7 +243,7 @@ describe("format 4 saves a reaction's baseline only where it differs from its sl
     '"graph":{},"machine":"Test/Watch","memory":{"heard":0},"name":"w","schedules":[],' +
     '"seen":{"count":2},"state":"SHOWN"}';
 
-  it("Restore R5, Actors R18: a slot whose baselines equal it is left out, a baseline that differs is saved under its slot and event by its value, and none as an empty object; each reads back and writes the same text in format 8, stamped (Records R19)", () => {
+  it("Restore R5, Actors R18: a slot whose baselines equal it is left out, a baseline that differs is saved under its slot and event by its value, and none as an empty object; each reads back and writes the same text in format 9, stamped (Records R19)", () => {
     for (const [baselines, value] of [
       ["{}", 2],
       ['{"count":{"Heard":{"value":1}}}', 1],
@@ -260,7 +260,7 @@ describe("format 4 saves a reaction's baseline only where it differs from its sl
           : encodePosition(watchMachines, compiledOf(WatchMachine), record),
       ).toEqual(
         Result.succeed(
-          `{"body":{"graph":{},"instances":{},"memory":{"heard":0},"schedules":{},"slots":{"count":{"baselines":${baselines.replace(/^\{"count":(.*)\}$/u, "$1")},"provider":{"machine":"Test/Feed","name":"f"},"seen":{"value":2}}},"state":"SHOWN"},"format":8,"shape":"${stampOf(compiledOf(WatchMachine))}"}`,
+          `{"body":{"graph":{},"instances":{},"memory":{"heard":0},"schedules":{},"slots":{"count":{"baselines":${baselines.replace(/^\{"count":(.*)\}$/u, "$1")},"provider":{"machine":"Test/Feed","name":"f"},"seen":{"value":2}}},"state":"SHOWN"},"format":9,"shape":"${stampOf(compiledOf(WatchMachine))}"}`,
         ),
       );
     }

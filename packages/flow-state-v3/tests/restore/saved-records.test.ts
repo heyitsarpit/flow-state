@@ -63,7 +63,7 @@ const head = (hold: "Out" | "Held", rest: Schema.Json) => ({
 const workText = (
   lanes: { readonly [contract: string]: { readonly [keyText: string]: Schema.Json } },
   rows: ReadonlyArray<Schema.Json> = [],
-) => canonicalText({ body: { lanes: { "": lanes }, rows }, format: 8 });
+) => canonicalText({ body: { lanes: { "": lanes }, rows }, format: 9 });
 
 const T1 = '{"transferId":"t1"}';
 
@@ -201,7 +201,7 @@ describe("a lane holds a head, or a queue behind one, or displaced Attempts (Rec
       .checkpoint("after")
       .run();
 
-  it("Records Types LaneShape, R16: a lane with no head, or a queue with no head before it, is kept unread, and no queued commit is heard from it", async () => {
+  it("Records Types LaneShape, R16: an empty lane is kept unread; a queue with no head before it (a domain write saved while it waited on a record, EntityStore PersistentStructures) ends each queued commit NotSent", async () => {
     const control = await boot(
       "records/queue-behind-head",
       workText({
@@ -211,16 +211,16 @@ describe("a lane holds a head, or a queue behind one, or displaced Attempts (Rec
 
     expect(heard(control, 2, "sync")).toEqual(["NotSent", "Unsure"]);
 
-    for (const lane of [
-      { displaced: [], queue: [] },
-      { displaced: [], queue: [{}] },
-    ]) {
-      const forged = workText({ "Lanes/sync-serialize": { [FLOW]: lane } });
-      const run = await boot("records/headless-lane", forged);
+    const empty = workText({ "Lanes/sync-serialize": { [FLOW]: { displaced: [], queue: [] } } });
+    const emptyRun = await boot("records/headless-lane", empty);
 
-      expect(keptUnread(run, SERIALIZE_WORK, forged)).toEqual({ reported: true, bytes: true });
-      expect(heard(run, 2, "sync")).toEqual([]);
-    }
+    expect(keptUnread(emptyRun, SERIALIZE_WORK, empty)).toEqual({ reported: true, bytes: true });
+    expect(heard(emptyRun, 2, "sync")).toEqual([]);
+
+    const queued = workText({ "Lanes/sync-serialize": { [FLOW]: { displaced: [], queue: [{}] } } });
+    const queuedRun = await boot("records/headless-queue", queued);
+
+    expect(heard(queuedRun, 2, "sync")).toEqual(["NotSent"]);
   });
 });
 

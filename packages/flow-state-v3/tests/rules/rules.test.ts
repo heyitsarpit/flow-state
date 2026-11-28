@@ -787,7 +787,7 @@ describe("run rules over crafted runs, each rule seen firing", () => {
 
     const both = '{"arming":{"_tag":"Due","armedAt":0,"attempt":0,"dueAt":5,"left":5}}';
 
-    expect(text.includes('"format":8')).toBe(true);
+    expect(text.includes('"format":9')).toBe(true);
     expect(key.startsWith("actor/")).toBe(true);
     expect(brokenOfRule(recordKinds, withTimers(both))).toHaveLength(1);
     expect(brokenOfRule(recordKinds, withTimers('{"arming":{"_tag":"Idle"}}'))).toEqual([]);
