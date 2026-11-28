@@ -353,6 +353,159 @@ tasks
               @spec.Changes.I14; the Invariants its tests check after every step are @spec.Records.I3,
               @spec.Records.I11, @spec.Records.I14, @spec.Records.I16, @spec.Records.I19 (tests T1–T3, T9, T10, T13,
               T15) and @spec.Changes.I14 (tests T11).
+            - Claims (@plan.LazyFeatures.O1 to @plan.LazyFeatures.O5, @plan.Persistence.O4, @plan.Runtime.O5,
+              @proposal.plan-delivery-audit and its second pass). Each maps to a requirement in this Task's requirements
+              comment (same number) or a recorded move; moves are proposed until the orchestrator routes them.
+              1. `app({ id, machines })` takes `{ id, load, context? }` beside eager entries (O1).
+              2. `id` is the definition id and `load` is `() => Promise<Machine>` (O1).
+              3. `load` is a build-local `import()`; remote entries are outside version 1 (O1).
+              4. `context` is the entry's wiring default (O1).
+              5. A loader result with another id is a type error (O1).
+              6. A non-machine result is a type error (O1).
+              7. A wrong context provider is a type error (O1).
+              8. A missing `runtimeSetup` service is a type error; requirements include lazy machines before
+                 adoption (O1).
+              9. An entry has no services field or per-entry Layer (O1).
+              10. A service that loads heavy code reports its load failure as its own failure, and the next call retries
+                  (O1). Move (proposed): no Flow rule; it is the service's own code over the existing
+                  endings (@spec.Operations).
+              11. An undeclared machine cannot run (O1). Already checked: `ForeignActorRef` (Actors R24).
+              12. Declaring the same machine twice rejects construction (O1).
+              13. A ref carries its machine's code: actor calls and hooks never call `load` (O1). The hook half moves
+                  (proposed) to @task.V3.T30.
+              14. No `runtime.load`, loading actor lifecycle or separate lazy hook (O1).
+              15. `ensureActor(ref)` or `createActor(machine)` adopts synchronously before admitting the actor (O2).
+              16. Wiring that reaches lazy providers adopts them too (O2).
+              17. Eager wiring or setup that holds a lazy machine adopts it during readiness (O2).
+              18. Adoption accepts only the declared id and a Flow machine; another id fails `EntryMismatch` (O2).
+              19. The first accepted object binds the id; a later different object fails `EntryMismatch`; the same
+                  object again is harmless (O2).
+              20. Disposing all its actors does not deactivate the entry (O2).
+              21. Adoption enforces construction's cross-machine rules: context cycles, conflicting machine, operation,
+                  domain, entity or resource identities (O2).
+              22. A failed adoption exposes no actor, restored data or provider; the entry stays inactive and can
+                  retry (O2).
+              23. A host call throws the FlowError (O2); hook delivery moves (proposed) to @task.V3.T30 (React O5).
+              24. A successful adoption exposes the closure and its restored state together (O2).
+              25. Render, lookup-only hooks, `getSnapshot`, `useView`, runtime inspection and capture never adopt (O2).
+                  The React reads move (proposed) to @task.V3.T30.
+              26. A send never adopts or creates; it may restore from a record (O2).
+              27. `NotAdopted`: a send to a lazy entry not adopted drops with `SendTargetAbsent { NotAdopted }` (O2;
+                  Actors R16).
+              28. Adoption order changes nothing but restored data or an entity's lazy `.byKey` loader (O2). The entity
+                  half is @task.V3.T171's (entity-domain lazy adoption moved there, 2026-11-28).
+              29. Records of unopened features stay dormant: readiness loads no code, captures keep their contents (O3).
+              30. A lazy machine's lane records stay undecoded and uninvoked, and its parked endings wait (O3).
+              31. Unclaimed operation records stay dormant until their owner is adopted (O3); entity records
+                  are @task.V3.T171's.
+              32. Records of a machine no entry declares are orphans found at ready without loading code (O3). Already
+                  checked: `Kept(Orphan)` (Records fates).
+              33. Adoption restores dormant data with the Persistence O4 and O5 checks (O3; Persistence O4).
+              34. A restored consumer takes context from current providers without a spurious change (O3; Runtime O5).
+              35. A dormant record that fails to decode at adoption opens fresh, and the feature stays openable (O3).
+              36. A saved uncertain write marks its entities uncertain while its actor is dormant (O3): @task.V3.T171.
+              37. A Runtime refused persistence has no dormant records (O3).
+              38. Dormant data and adopted actors never cross Runtime, request or scope boundaries (O3).
+              39. Server preparation with refs adopts synchronously (O4). Move (proposed): @task.V3.T115, through
+                  Host R20.
+              40. Transferred lazy ids must be declared lazy, else `HydrationMalformed` (O4). Move
+                  (proposed): @task.V3.T115.
+              41. A hook holding the ref reads the transferred server snapshot before adoption (O4). Move
+                  (proposed): @task.V3.T30.
+              42. After ready, transferred entries load in parallel under a Runtime default (D25) and adopt at the later
+                  of load and first attach (O4). Move (proposed): @task.V3.T115; its adoption is Host R20's step.
+              43. A rejected or timed-out hydration load reports `EntryLoadFailed`, keeps the entry inactive and the
+                  truth, and the next attach retries (O4). Move (proposed): @task.V3.T115.
+              44. Stories never call `load`; a Story command holding the machine or ref adopts (O4). The hydration half
+                  moves (proposed) to @task.V3.T115.
+              45. `inspect(app)` loads every declared entry (O5). Move (proposed): @task.V3.T49, which
+                  owns `inspect(app)`.
+              46. A rejected load rejects `inspect(app)` with `EntryLoadFailed` (O5). Move (proposed): @task.V3.T49.
+              47. The model of a lazy app equals the eager one's but for loading (O5). Move (proposed): @task.V3.T49.
+              48. Live inspection and Story checkpoints show which entries are adopted without adopting; this is the
+                  value @task.V3.T115 transfers (O5).
+              49. `flow check` validates the fully loaded app, so unopened code hides no finding (O5).
+              50. `flow check` reports `EntryMismatch` and `EntryLoadFailed` and fails (O5).
+              51. `flow check` warns on eager wiring that defeats the split and on a `load` that is not a literal
+                  `import()` (O5); the entity `.byKey` warning is @task.V3.T171's.
+              52. `EntryLoadFailed` and `EntryMismatch` are `CATALOG` codes, `EntryMismatch` classed
+                  Defect (Diagnostics).
+        comment     2026-11-28T13:28:47Z
+            State inventory (one owner each). S20 lazy entry `Inactive | Adopted(machine)`: owner `host/entries.ts`
+            (new), written only by a holding call whose check passed and by `Boot`; the World's catalog mirrors it in
+            the `Adopt` step the call offers at once (I39). `World.dormant` (Records S4): owner fate; written by `Boot`,
+            emptied per closure by `install(Source.Adopt)`, which adds and never replaces. Fates, records, lanes, rows,
+            carried: Records' owners, unchanged. Boot queue (Host S17): T28's, unchanged; a queued attach is a holding
+            call at the drain. Transition table: @spec.Host `algorithm`, "Lazy entry" (construction, Boot, holding call
+            x4 states, life refusal, send, read/capture/wake/timer, actor disposed, scope forgotten,
+            reload/pagehide/dispose). Write order in one step: `Boot` installs, then queued words in order; a holding
+            call checks in its own stack, binds S20, then `Adopt` runs catalog, `admit(Source.Adopt)`, `install` (owed
+            identities woken), then the call's word: one publication.
+        comment     2026-11-28T13:28:48Z
+            Requirements, one per claim of the acceptance (same number), red under `FLOW_PENDING=1` in
+            `tests/pending/lazy/` unless named green. A = adoption.test, B = billing.test, F = features.test, K =
+            check.test, T = types/lazy.test-d. 1 Host R20: A "accepted beside eager ones"; T `LazyEntry`. 2 Host R20: T
+            literal id, promise loader. 3 Host R21: K "not a literal import()". 4 Host R20: T context pin; F kanban
+            panel lists the default board's columns. 5-8 Host R20 types: T wrong id, non-machine, sync loader, wrong
+            provider, unknown slot, setup without `BillingApi` (green, two-sided). 9 Host R20: T services field (green);
+            A `UnknownField`. 10 moved (proposed), no rule. 11 green: Actors R24 `ForeignActorRef`. 12 Host R20: A
+            `DuplicateMachineId` with no load. 13 Host R20, I37: A loads stay empty through ready, ensures and Boot. 14
+            T no `runtime.load` (green); at close an `rg` gate finds no lazy hook or loading lifecycle export. 15 Host
+            R20: A ensure adopts, createActor adopts. 16 A invoices closure. 17 A banner adopts plan in Boot. 18 Host
+            R21: K `wrong-machine` (panel and billing). 19 Host I36: A second object, first object binds, same object
+            again, a listener's own refusal. 20 A dispose; B closed-stays-adopted. 21 Host R20: A closure refused
+            `DuplicateContractId`; cycles through the call's own `ContextCycle` (existing). 22 Host I35: A refused
+            whole, retried the same. 23 A thrown codes, listener refusal. 24 Host I35: B dormant, adopted checkpoint
+            holds plan and unknown together. 25 Host R20, I37: A inspect twice; B captures while dormant. 26 B dropped
+            then reopened; closed-stays-adopted restores. 27 Actors R16: B, F (`NotAdopted` on billing, explainer,
+            panel). 28 Host I38: A either order. 29 Records R6, R13, I4: B bytes kept booted to dropped. 30 Records R16,
+            T10: B held head told once at adoption, never after reload. 31 Records Cache `Dormant`: no fixture has a
+            persisted read of a lazy-only contract; the build adds one to Billing or records why not. 32 green (fates).
+            33 Records R9, Persistence O4: B restore, F explainer page. 34 Changes R26: B orgsSeen 0, renamed 1. 35
+            Records R7, I11: B unreadable record opens fresh. 37 Host R18 refused load boots with no dormant state
+            (green by construction). 38 Host S20: B, F reload Inactive. 39-43, 45-47 moved (proposed). 44 F, A (no
+            load). 48 Host R21: `entries` read in A, B, F. 49-51 Host R21: K clean, collision, load-fails,
+            wrong-machine, eager-split, not-import. 52 A `CATALOG` classes. Invariants after every step: Records I3,
+            I11, I14, I16, I19 by `runRules` on every Story; Changes I14 in B (no Start, no emit at adoption).
+            Entity-domain lazy adoption (@spec.EntityStore.R11's rest, I14, I15) is @task.V3.T171's, not T48's.
+        comment     2026-11-28T13:28:57Z
+            Lazy Q7 settled [decided: agent requirements 2026-11-28]: no lazy fragment exists, so adoption is a driver
+            step beside `Boot`, not a tenth `Change` and not a pending flag (@spec.Changes.Q7, @spec.Host.R20). Trace 1:
+            a lazy machine's group is `Dormant` whole, instances included, so no incarnation reads "not adopted"; once
+            adopted its fragments are compiled and `reconcile` under `Begin` sees them as at a reload. Trace 2: an eager
+            consumer of a lazy provider has it bound in `Boot` before it begins; a lazy consumer joins a live provider
+            through its own `Begin`. Under A the `Change` has no incarnation to address; under B the flag has no host
+            turn to ride. The task description's A/B test cannot be written: no app holds a fragment apart from its
+            host. Why: no live incarnation reads adoption. Reverse: a tenth `Change`, if fragments ever load apart from
+            their host.
+        comment     2026-11-28T13:29:15Z
+            Sidecars (3 Haiku). Spec-checker (13): accepted 1 (eager-held closure checked at construction, ready never
+            fails), 3 (I38 entity exception), 4 (R21 names T49, T171 moves), 5 (Boot binds before its one replace), 6
+            (pre-ready send judged at drain), 7 (`disposeActor` holds; scope forget row), 8 (`Dormant` cache cell), 12
+            (second ensure only attaches); rejected 2 (O3 is the specific rule Persistence O4 defers to), 9 (sides
+            judged apart, I11), 10-11 (T28's queue, unchanged); 13 = adversary 7. Adversary (14): accepted 5 (check in
+            the calling stack, S20 bound before the step), 6 (ref overrides join the closure), 8 (one handle's send
+            follows its attach; T12 fixed), 11 (services in the check), and the call's own admission (cycle, missing
+            provider) joins the check; 1-4, 12 are build gotchas; 9, 10, 13 hold; 7 is for the orchestrator. Parity
+            (sweep): accepted billing in `load-fails` and `wrong-machine`, the panel's `?? 0` assert, temporary wording;
+            rejected refusal Stories (step 4's), refs in feature modules (a ref carries code), the org held twice
+            (identity key vs shown name); kanban cycle recorded as corrected.
+        comment     2026-11-28T13:29:15Z
+            Hand-over, requirements to builder (guidance). Requirements commit is red-ready: 38 reds under
+            `FLOW_PENDING=1 vp test run packages/flow-state-v3/tests/pending/lazy`, all failing on `app` refusing `{ id,
+            load }` (WrongKind), the CLI exiting 2 on that refusal, or `CATALOG` lacking the codes; 9 two-sided type
+            pins green in tests/types/lazy.test-d.ts. Start: `src/host/setup.ts` (`LazyEntry`, `MachineOf`, `machineOf`
+            raises on a lazy entry today), `context-refs.ts` (`CheckedEntry` lazy branch), `app.ts` (`AppEntrySchema`),
+            `core/admit.ts` (lazy groups go `Kept(Orphan)` today, need `dormant`), `core/incarnations.ts#deliver`
+            (`NotAdopted` from the catalog), `wiring.ts#ensureRef` (probe and ensure are two offers; adoption must be
+            one), `runtime.ts` (four maps: machines, defaults, compiledMachines, makeAdmission). Promote:
+            tests/pending/lazy/* to tests/lazy/, check projects to tests/cli/projects/lazy-*, fixtures/*/pending/* into
+            each app (session `workspaceBilling`, wizard `wizardExplained`, kanban `kanbanLazyDetail`), then register
+            them in manifests and the mix and pair sweeps. Seams: Host R20 table and I35-I39; Records `install` adds
+            under Adopt. Gotchas: a wrong-id type error reads `never` (App<M>'s id intersected); `entries` on RuntimeCut
+            is a proposed name, read by Schema in the tests, pinned exactly once named; `swapType` must hit billing's
+            key in `billing-unreadable`, adjust the Story if not; claim 31 needs a persisted read on a
+            lazy-only contract.
     T28
         title       Host adapters: IndexedDB and in-memory
         status      done

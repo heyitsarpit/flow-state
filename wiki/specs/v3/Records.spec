@@ -214,7 +214,12 @@ model
         at each boot, so a build that declares the name again reads it. A cancel naming that lane key, or `forget`,
         removes it.
 
-    Waits = Carried with a second exit: adoption of the fragment or machine runs `resolve` again on that part.
+    Waits = none. **No `Waits` cell** [decided: agent requirements 2026-11-28]: a part of a machine not
+        loaded never reaches `resolve`, since the unit of lazy loading is an app entry and a fragment
+        compiles with its host: the whole group is `Dormant` until adoption (@spec.Host.R20), then judged
+        with every fragment loaded. Why: a `Waits` cell named a fragment loaded apart from its host, which
+        no Plan has. Reverse: restore `Waits` (Carried with adoption as a second exit) if fragments ever
+        load apart from their host.
 
     Starts = the owner named in the cell begins that part as new, with a value the definition typed (a declared
         initial, an empty baseline), so it always encodes and reads back: a `Starts` cell never turns a record into
@@ -362,7 +367,7 @@ model
             | { _tag: "Contract"; subject: string; contract: string }
             | { _tag: "Lane"; subject: string; contract: string; keyText: string }
             | { _tag: "Row"; after: number }; // the count of read rows before it: order among rows holds
-        type Carried = ReadonlyArray<{ place: Place; json: Json; why: "Retired" | "Unread" | "Waits" }>;
+        type Carried = ReadonlyArray<{ place: Place; json: Json; why: "Retired" | "Unread" }>;
 
         // NEW: core/fate.ts
         type Fate = Data.TaggedEnum<{                                // each with `detail`: what failed
@@ -373,7 +378,8 @@ model
         **Live and Discard are not members** [decided: agent builder 2026-11-23]: a key with no fate in
         `World.kept` is Live, and Discard is the entry store's. Why: no state holds either (store facts only).
         Reverse: the five-member union.
-        type Source = Data.TaggedEnum<{ Boot: {}; Adopt: { entry: EntryId }; Hydrate: { token: Token } }>;
+        type Source = Data.TaggedEnum<{
+            Boot: {}; Adopt: { entries: ReadonlyArray<EntryId> }; Hydrate: { token: Token } }>;
 
         `ending` is saved by a codec per contract that is the union of exactly the endings a writer emits. That
         union is `Operations`'; this Spec requires only that it exists and is one Schema.
@@ -520,7 +526,8 @@ algorithm
         for c in s.cache: resolve by the Cache rows; any failure -> Discard
 
     install(a, source):                           // incarnations.ts `boot`, CHANGED; adoption calls it too
-        World.records, lanes, rows, kept, dormant, carried <- a   // one replace per map; rows built once
+        Boot: World.records, lanes, rows, kept, dormant, carried <- a   // one replace per map; rows built once
+        Adopt: each map gains the closure's identities and `dormant` loses them; no other identity's entry changes
         mark every key that is Live and dirty, and every Discard
         hand entries to the entry store and entity records to the entity store's judge, with the source
         for each identity with a Live position that is owed anything: ensure(actor, wake)
@@ -638,7 +645,9 @@ algorithm
                 record owed. Reverse:
             remove at boot.
         Dormant  When: the machine is declared lazy and not adopted. Bytes: kept, byte for byte. Capture: cannot
-            happen. Ensure, send, wake: send dropped `NotAdopted`. Leaves by: adoption, judged then by this table.
+            happen. Ensure, send, wake: an ensure holds the machine, so it adopts (@spec.Host.R20) and the group is
+            judged then; a send drops `NotAdopted`; no wake: what the group owes waits in its bytes. Leaves by:
+            adoption, judged then by this table.
         Discard  When: an entry or entity record fails any stage, or names a removed contract or entity. Bytes:
             removed by the next capture. Capture: removes. Ensure, send, wake: reads as absent. Leaves by: the next
             capture.
@@ -650,7 +659,7 @@ algorithm
             readonly [M in RefMapsOf<PositionShape> | RefMapsOf<WorkShape> | RefMapsOf<CacheShape>]: RefRow
         };
         type RefRow = { reads: "Read"; doesNotRead: Cell; lacksName: Cell; recordLacks: Cell; notLoaded: Cell };
-        type Cell = "Dropped" | "Carried" | "Starts" | "ResetRecord" | "Waits" | "Discard" | "Never";
+        type Cell = "Dropped" | "Carried" | "Starts" | "ResetRecord" | "Discard" | "Dormant" | "Never";
         One function, `resolve(row, saved, declared)`, walks a map against its declared names and codecs and applies
         the row. `Never` marks a cell the shape or the definition makes unreachable; `resolve` treats reaching one as
         the row's `doesNotRead` cell. Columns: present and does not read / absent from the definition / the
@@ -674,12 +683,12 @@ algorithm
         a timer's `selection`: Starts: `Unselected`, silent (row 7) / Starts: `Unselected` / Starts: `Unselected` /
             Never.
         `instances` address, `reset`: that instance Dropped (`Changes`' `Dropped` row) / Dropped / Starts: `reconcile`
-            under `Begin` / Waits.
+            under `Begin` / Never.
         inside an instance, `memory` and `schedules`: the rows above, where ResetRecord means "this instance Dropped" /
-            as above / as above / Waits.
+            as above / as above / Never.
         `bookmarks` operation, key: Dropped / Dropped / Starts: none / Never.
         Work:
-        `lanes` subject: Carried (`Unread`) / Carried (`Retired`) / Never / Waits. A subject is decoded once to its
+        `lanes` subject: Carried (`Unread`) / Carried (`Retired`) / Never / Never. A subject is decoded once to its
             address, and every lane, row and carried part under it is placed by that address, never at the root
             [decided: agent builder 2026-11-26]. Why: a text that failed to parse was reported Retired, and an
             unread displaced Attempt was written back under the root. Reverse: none wanted; a subject text is not an 
@@ -689,7 +698,7 @@ algorithm
         a head's, queued or displaced `rest`, merged with the key: the lane entry Carried / Never / a displaced `rest`
             absent: that entry stays in `displaced`, Carried / Never.
         a head's `unknown.ending`: the lane entry Carried / Never / Never / Never.
-        a row's subject, contract: that row Carried / that row Carried / Never / Waits.
+        a row's subject, contract: that row Carried / that row Carried / Never / Never.
         a row's key text, `rest`, `ending`: that row Carried / Never / `keyText` or `rest` absent: that row Carried /
             Never.
         `claims` entity, key, field, `basedOn`: that claim Dropped / Dropped / Never / Never.
@@ -704,7 +713,11 @@ algorithm
         - Position names are dropped; obligations are carried. A position is where the actor was; losing part of it
             is a reset the app is told about (R7). An obligation is something the world still owes; it is never
             dropped (R1). An owed row is judged alone.
-        - Carried, Waits and Starts are defined in `model`.
+        - Carried and Starts are defined in `model`. `Dormant`, a cache cell only: the record stays as saved,
+            unread, until a holding call adopts a machine that declares its contract or entity (@spec.Host.R20). A 
+                `slots` provider that names a lazy machine is judged
+            with it loaded: adoption's closure holds every lazy provider the consumer's wiring reaches
+            (@spec.Host.R20), so its `notLoaded` cell stays Never.
         - A `Dropped` cell is dirty and reported.
 
     Identity.
@@ -839,8 +852,10 @@ composition
 
         Changes (taken). `instances` by address with status, reset, memory and schedules, no id; lanes and rows carry
             `subject` inside the one `work` record instead of two record keys (a change of place, not of rule); marks as
-            in `model`. A lazy fragment's parts `Wait`; adoption calls `admit(Source.Adopt)` then `install` on them and
-            hands the turn walk's tenth `Change` the decoded instances. Adoption itself is not saved: it is re-derived
+            in `model`. A lazy machine's group is `Dormant` whole, fragments included; adoption, the host's `Adopt`
+            step (@spec.Host.R20), calls `admit(Source.Adopt)` then `install` on the closure's groups, and each
+            restored actor begins by `Begin` as at a boot: no `Change` carries it. Adoption itself is not saved: it is
+            re-derived
             from what is loaded. `Changes`' `Dropped` row must also cover "the instance's memory or reset value does not
             read".
 
@@ -863,7 +878,8 @@ composition
 
         Tasks. @task.V3.T92 builds the codec (Stage 1, Format plan, Reference table, Lanes and rows; it owns no state);
             @task.V3.T56 owns Fates (quarantine's exits included), the fingerprint and the `persist` row;
-            @task.V3.T48 owns `Dormant` and `Waits`; @task.V3.T115 owns `Source.Hydrate` and the precedence table;
+            @task.V3.T48 owns `Dormant` and `Source.Adopt`; @task.V3.T115 owns `Source.Hydrate` and the
+            precedence table;
             @task.V3.T28 owns the store adapters; @task.V3.T124 owns the cache rows; @task.V3.T125 and @task.V3.T126 own
             the entity records and claims. No Task's scope is changed here.
 
@@ -976,8 +992,10 @@ tests
         [@R4, @R8, @I9, @I12]
     T9  Story `transfers/retired-wire`: a lane whose operation is gone, beside two live rows. Wrong ending: the live 
         rows not delivered, or the lane dropped. [@R1, @I4, @I16, @I18]
-    T10  Story `session/lazy-inbox`: a lazy machine's records, not adopted, owed an ending. Wrong ending: `ready`
-            loading it; its bytes changing; adoption not waking it. [@R6, @R9, @I4]
+    T10  Story `session/billing-dormant`: a lazy machine's records, not adopted, owed an ending, beside an eager
+            identity restored and not yet started. Wrong ending: `ready` loading or decoding it; its bytes changing
+            through captures; adoption not waking it, waking it twice, or dropping the eager identity's restored
+            record. [@R6, @R9, @I4, @I14]
     T11  Story `home/dropped-keyed-timer`: a keyed timer whose key Schema changed. Wrong ending: a firing for the old
             key. [@R2, @R7]
     T12  Story `lanes/upgrade-5-to-6`: format 5 lane and owed records, one with a bad row. Wrong ending: old keys left

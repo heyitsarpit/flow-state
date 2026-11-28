@@ -5,7 +5,7 @@ ledger, the fit to today's code, the user's calls, the open holes and the proces
 analysis, best-guess guidance, revisable whenever building shows it wrong; each change is recorded in
 `wiki/specs/specs.log`. Section 7's calls were answered 2026-11-22.
 
-Terms (`Fate`, `Carried`, `Waits`, `Starts`, the `Shape` types, `RefRows`) are the Spec's `model` and `algorithm`.
+Terms (`Fate`, `Carried`, `Starts`, the `Shape` types, `RefRows`) are the Spec's `model` and `algorithm`.
 Other Specs are named in backticks: `Schedules`, `Changes` (the turn walk), `Operations`, `Types`, `Host`.
 
 ## 1. Walkthrough: a payment saved mid-flight, reloaded under a new build

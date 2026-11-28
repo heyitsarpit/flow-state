@@ -21,7 +21,11 @@ derives_from  [
               @plan.Testing.O8,
               @plan.Rules.O4,
               @plan.CommandLine.O2,
-              @plan.CommandLine.O3
+              @plan.CommandLine.O3,
+              @plan.LazyFeatures.O1,
+              @plan.LazyFeatures.O2,
+              @plan.LazyFeatures.O3,
+              @plan.LazyFeatures.O5
               ]
 
 requirements
@@ -234,6 +238,82 @@ requirements
                 built, outside the load task, so a blocked open hung ready with no report and held disposal (the
                 acquire is uninterruptible). Reverse: open at build.
 
+    R20  A lazy entry is adopted whole, once, by a call that holds its machine
+        source  @plan.LazyFeatures.O1, @plan.LazyFeatures.O2, @plan.LazyFeatures.O3, @plan.Runtime.O4,
+                @plan.Persistence.O4.
+        must    `app({ id, machines })` takes `{ id, load, context? }` beside eager entries and no other field on
+                it; `id` is checked against every other entry's id at construction, with no load
+                (`DuplicateMachineId`). Per Runtime each lazy entry is `Inactive` or `Adopted(machine)` (S20):
+                `Inactive` at construction and in every new Runtime, a reload's included; adoption is never saved.
+                Outside hydration (@task.V3.T115) the Runtime never calls `load`; a loaded machine reaches a Runtime
+                only through adoption, so a load that is slow, fails, or resolves after a reload, a `pagehide` death
+                or a disposal changes no state of the Runtime it outlived (the life refuses the adoption).
+                A holding call is one that holds the machine: `ensureActor(ref)`, `createActor(machine)`,
+                `disposeActor(ref)`, a queued attach at the drain, a Story's `ensure`, `create` or `dispose`, and
+                hydration's adoption of a loaded entry. Its closure is that machine with every lazy machine its
+                entry's wiring and its ref's context overrides reach, transitively, not yet adopted. The call checks
+                the closure as construction checks an app before anything changes: each machine is a Flow machine
+                whose definition id is its entry's; an id already bound is bound to this same object; every service
+                its contracts list is in the Runtime's services; and no context cycle or duplicate machine,
+                contract, domain, entity or resource id appears with what is already adopted; and the call's own word
+                passes admission (its wiring: no `ContextCycle`, `MissingContextProvider` or `ConflictingActorRef`).
+                The check runs in the
+                calling stack, so its FlowError reaches that call even from a listener while the driver runs. A
+                check that fails changes nothing: the call throws (`EntryMismatch` for an id or object mismatch,
+                otherwise the code construction would give), every entry of the closure stays `Inactive`, its
+                dormant groups keep their bytes, no actor exists, and a later holding call tries again. A check that
+                passes binds S20 at once and offers one driver step, `Adopt`, which cannot fail: it adds the
+                closure's compiled machines to the World, calls `admit(Source.Adopt)` and `install` on the closure's
+                dormant groups (Records), which add to the World and wake each owed identity, and then runs the
+                call's own word, whose ensure finds a woken identity live and only attaches. One step, one
+                publication, so no reader sees part of a closure. Holding an `Adopted` entry's own object again is
+                no step. Disposing or forgetting every actor of an entry leaves it `Adopted`; forgetting the scope
+                removes dormant keys with the rest.
+                An eager entry's wiring that names a lazy machine holds it at construction: `app` checks that
+                closure and refuses on failure, and the `Boot` step binds it before admission, so its groups are
+                admitted as loaded in the boot's one replace, providers beginning before consumers; `ready` never
+                fails on it.
+                Reads never adopt: `getSnapshot`, `inspect(runtime)`, a Story checkpoint, a capture. A send never
+                adopts and never creates: a send to an entry not `Adopted` drops with `SendTargetAbsent { NotAdopted
+                }`, whether or not a dormant record exists; a send to an `Adopted` entry follows the send table
+                (@spec.Actors.R16), restoring from its record. A call refused by the Runtime's life
+                (`RuntimeNotReady`, a stopped or disposed Runtime) adopts nothing.
+                A send made before ready waits in the boot queue (R18) and is judged at the drain, after the `Boot`
+                step installed: a handle's own send follows its attach, which adopts first; a send of another owner
+                queued before that attach drops `NotAdopted`. The adopted identities' restored endings run before
+                any later word.
+                **Adoption is a host step** [decided: agent requirements 2026-11-28]: a driver step beside `Boot`, not 
+                a tenth
+                `Change` (@spec.Changes.Q7). Why: the unit of lazy loading is an app entry and a fragment compiles
+                with its host's definition, so no live incarnation ever reads "not adopted": a host is either
+                inactive with its whole group `Dormant`, instances included, or adopted with every fragment
+                compiled, and an eager consumer of a lazy provider has it bound in `Boot`, before it begins. A
+                `Change` would have no incarnation to address and a pending flag nothing to ride. Reverse: a tenth
+                `Change`, `Adopt { address }`, if fragments ever load apart from their host.
+                **Adoption adds** [decided: agent requirements 2026-11-28]: `install` under `Source.Adopt` adds; it 
+                does not replace
+                (Records, `install`). Why: replacing each map with the closure's dropped every other restored, not
+                yet started identity, so a cart restored at boot lost its held charge when billing was adopted.
+                Reverse: one replace per map with the World's own entries merged in by the caller.
+                **Check in the call** [decided: agent requirements 2026-11-28]: the check runs in the holding call and 
+                binds S20 before the
+                step. Why: a call made from a listener while the driver runs is queued, so a check inside the step
+                would throw to the outer caller, and two queued calls holding two objects of one id would both pass.
+                Reverse: check inside the step, with re-entrant holding calls refused.
+
+    R21  Unopened features stay checked and visible
+        source  @plan.LazyFeatures.O5, @plan.CommandLine.O5.
+        must    `flow check` loads every lazy entry of each app it checks and checks the loaded app as one: a
+                finding of a lazy machine, its own or a collision with another entry, is reported as an eager
+                machine's would be. A load that rejects reports `EntryLoadFailed` naming the entry and the cause; a
+                result that is not a Flow machine, or whose definition id is not the entry's, reports
+                `EntryMismatch`; both fail the check. It warns when an eager entry's wiring names a ref of a lazy
+                machine, which adopts it at readiness and so loads the split eagerly, and when `load` is not a
+                literal `import()` optionally selecting an export. `inspect(runtime)` and every Story checkpoint
+                show each lazy entry's S20 state (`entries`, proposed name) and adopt nothing. `inspect(app)` and its
+                `EntryLoadFailed` are @task.V3.T49's; the warning for an entity on a lazy `.byKey` loader is
+                @task.V3.T171's.
+
 open
     Q1  Nothing is built, and the package sequences of `tests` are not written. The executable model checked the tables 
         of the first revision; the revised ones (several flying batches, the hidden retry, the quiet capture,
@@ -395,6 +475,12 @@ model
             calls. Not saved (IndexedDB saves the claim count and mark beside the records).
         S19 Transaction, per IndexedDB load, batch or clear: `Making | Committed | Answered`. Owner
             `platform/indexeddb.ts` `transact`. Reader the call's fiber. Not saved.
+        S20 Lazy entry, per lazy entry per Runtime: `Inactive | Adopted(machine)`. Owner the Runtime's entry table
+            (`host/entries.ts`, new), written only by a holding call whose check passed and by the `Boot` step, by the
+            table in `algorithm`, Lazy entry; the World's catalog of compiled machines mirrors it, gaining a closure
+            in the `Adopt` step that call offers at once. Readers the send table (`NotAdopted`, from the World's
+            catalog), admission (`admit` treats an `Adopted` machine as loaded), `inspect(runtime)`, hydration's
+            transfer (@task.V3.T115). Not saved: every Runtime starts `Inactive`.
         Not state: the verdict (derived from the finished run), the outcome table, `left` (a read of S9 to S11 and the
         Owners at the end), the Model and the `Turn` (`Changes`').
 
@@ -610,6 +696,23 @@ invariants
 
     I34  An open that never answers delays only the load: the boot reports it at `storageSilent`, and a disposal
         during it ends, with any connection it later gets closed at once. [@R19, @R18]
+
+    I35  Adoption is whole: after every step each closure is all `Adopted` with every dormant group of it installed,
+        or all `Inactive` with every one of its keys' bytes unchanged; no published snapshot holds an actor of an
+        `Inactive` entry. [@R20]
+
+    I36  One object per id: an `Adopted` entry's machine never changes for the Runtime's life, and its definition id is
+        the entry's. [@R20]
+
+    I37  Nothing but a holding call adopts: no send, read, capture, wake, timer or reload moves an entry out of
+        `Inactive`, and outside hydration the Runtime calls no `load`. [@R20]
+
+    I38  Order-free: two runs that adopt the same entries in different orders, with the same words between, publish
+        the same snapshots for every actor that exists in both, and the same findings, except through an entity's
+        lazy `.byKey` loader (@task.V3.T171). [@R20]
+
+    I39  Mirror: after every step each `Adopted` entry's machine is in the World's catalog and no `Inactive` entry's
+        is. [@R20]
 
 operations
     publish(q: Quiescent, p: Unpublished) -> Published
@@ -1220,6 +1323,36 @@ algorithm
         Reason by error name: `QuotaExceededError` quota; `InvalidStateError` closed; `AbortError` aborted;
         `ConstraintError` (only the fence's add raises it) fenced; any other, or none, failed.
 
+    Lazy entry, one table over S20 per lazy entry per Runtime. `o` is the machine object the input holds; a closure
+        and a holding call are R20's. Every row not listed leaves the state as it is.
+        construction
+            -: `Inactive`; an id equal to another entry's refuses `app` (`DuplicateMachineId`), with no load
+            -, held by an eager entry's wiring: `app` checks its closure; a failure refuses `app`
+        Boot step
+            Inactive, held by an eager entry's wiring: `Adopted(o)` with its closure, bound before admission, its
+                groups admitted as loaded in the one replace
+            Inactive, not held: `Inactive`; its groups `Dormant`, structure read, bytes kept
+        holding call holding o
+            Inactive, closure checks: `Adopted(o)` with its closure, bound in the call; `Adopt` offered: catalog,
+                `admit(Source.Adopt)`, `install`, owed identities woken, then the call's word; one publication
+            Inactive, a check fails: `Inactive`, closure too; the call throws (`EntryMismatch` or the construction
+                code); no key, actor or publication changes
+            Adopted(o): no change; the word runs as for an eager machine
+            Adopted(p), p not o: no change; the call throws `EntryMismatch`; no actor
+        holding call refused by the life (`RuntimeNotReady`, stopped, disposed)
+            any: no change
+        send (a handle's, an action's, a queued one, a Story's)
+            Inactive: no change; `SendTargetAbsent { NotAdopted }`, a dormant record or none
+            Adopted(_): no change; the send table (@spec.Actors.R16)
+        read (`getSnapshot`, `inspect(runtime)`, a checkpoint), capture, wake, timer
+            any: no change
+        actor disposed or forgotten
+            Adopted(_): no change
+        scope forgotten (`dispose({ forget: true })`)
+            any: dormant keys removed with the rest; the state ends with its Runtime
+        reload, `pagehide` death, Runtime disposed
+            any: the state ends with its Runtime; the next Runtime starts `Inactive`
+
 composition
     flow
         Offers `publish`, `final`, `quiescent`, `Quiescent`: the one publication, the one door to a world with no
@@ -1348,6 +1481,8 @@ coverage
     @R17   enforced_by [@I29]                            open_by [@Q1]
     @R18   enforced_by [@I30, @I31]                      open_by [@Q1]
     @R19   enforced_by [@I32, @I33, @I34]                open_by [@Q1]
+    @R20   enforced_by [@I35, @I36, @I37, @I38, @I39]    open_by [@Q1]
+    @R21   enforced_by [@I37]                            open_by [@Q1]
 
 tests
     T1  Levels. (1) The executable model: the three tables (publication, edge, tabs) as plain functions, every sequence 
@@ -1427,3 +1562,15 @@ tests
             open, two apps on one `database`. Wrong ending: a bfcache batch refused `closed`, after which every 
                 persisted
             commit ends `NotSent { NoPersistence }`. [@I32, @I33, @I34]
+    T12  Lazy entries, as Stories on the step-15 fixtures (session's `Workspace/Billing`, wizard's `Explainer`,
+            kanban's `CardDetail`) and runtime tests: each input of the Lazy entry table at each state; a dormant
+            billing record with a held plan change, kept byte for byte through captures, a send dropped `NotAdopted`,
+            then adopted with its unknown heard once; a
+            closure adopted whole and one refused whole; a second object for one id; a corrupt dormant record opened
+            fresh at adoption; a booting tab's send then ensure of billing, delivered (the attach goes first).
+            Wrong ending: `ready` loading or decoding the feature; a send adopting it; the held
+            charge told twice, or lost when another entry is adopted. [@I35, @I36, @I37, @I38, @I39]
+    T13  `flow check` over projects with lazy entries: clean, a load that rejects, a load of another machine, a lazy
+            machine whose contract id collides with an eager one's, eager wiring naming a lazy ref, a load that is
+            not a literal `import()`. Wrong ending: the collision hidden because its machine was never opened.
+            [@I37]

@@ -374,7 +374,8 @@ kind order at one instant; the wave skip; a raise counts nothing toward the loop
 - **H2. Seven invariants had no mechanical check.** Each is now a first failing check of the Spec's T1 or a planted
   fault of T13; I12 is the shared `alarmsMatch` (T14).
 - **H3. Closed.** A `resetOn` that throws under `Begin` is `StoredSource.Slot` of `Operations`, by the family rule.
-- **H4. A lazy fragment's adoption.** A build-time choice in @task.V3.T48's description (the Spec's Q7).
+- **H4. A lazy fragment's adoption.** Closed (the Spec's Q7): no lazy fragment exists; adoption is `Host`'s `Adopt`
+  step (@spec.Host.R20).
 - **H5. How a view addresses a fragment's public event.** `Host` owns it (its Q6).
 - **H6. The public face of `Published.incarnation` and of the `Turn` in evidence.** `Host` owns the faces.
 - **H7. A chain of dependent ends costs a reconcile per copy.** Decided: a stated cost (the Spec's Q8); the bench

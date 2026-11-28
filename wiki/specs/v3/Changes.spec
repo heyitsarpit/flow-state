@@ -162,8 +162,9 @@ requirements
 
     R26  A reload is quiet
         source  @plan.Machines.O1.
-        must    An occasion that compares nothing (a restore, a thaw, a use returning) leaves every saved baseline
-                and anchor as it is, and the comparing step for each kind it could have skipped runs right after it,
+        must    An occasion that compares nothing (a restore, a lazy entry's adoption, a thaw, a use returning) leaves
+                every saved baseline and anchor as it is, and the comparing step for each kind it could have skipped 
+                runs right after it,
                 in the same `apply`, without a condition.
 
 open
@@ -209,9 +210,21 @@ open
         it has no design.
         outcome  Not this Spec's: one home, `Host` Q6.
 
-    Q7  A lazy fragment's adoption (@task.V3.T48): a fact `reconcile` reads that no `Turn` writes; it needs a tenth 
+    Q7  A lazy fragment's adoption (@task.V3.T48): a fact `reconcile` reads that no `Turn` writes; it needed a tenth 
         `Change` whose reconcile can only return `Start`.
-        outcome  Not designed here.
+        outcome  **No lazy fragment; adoption is a host step** [decided: agent requirements 2026-11-28]: the unit of
+                 lazy loading is an app entry, a machine, and a fragment compiles with its host's definition, so no
+                 live incarnation reads "not adopted". Adoption is the driver's `Adopt` step beside `Boot`
+                 (@spec.Host.R20): `admit(Source.Adopt)`, `install`, and each restored actor's `Begin` from its
+                 record, quiet under R26 and I14. No tenth `Change` and no pending flag. Why: trace 1, wizard's lazy
+                 `Explainer` holding a `Driver` copy: before adoption its group is `Dormant` whole, instances included,
+                 and no incarnation exists; after it, `Driver` is compiled with it, so `reconcile` under `Begin` sees
+                 a loaded copy, as at a reload. Trace 2, an eager consumer whose provider is lazy: readiness adopts the
+                 provider in `Boot`, before the consumer begins, so no turn ever runs with a provider "not yet
+                 adopted"; a lazy consumer adopted mid-run joins its eager provider as any new consumer does, through
+                 its own `Begin`. Under A the `Change` has no incarnation to address; under B the flag has no host
+                 turn to ride. Reverse: a tenth `Change`, `Adopt { address }`, if fragments ever load apart from their
+                 host.
 
     Q8  A chain of dependent ends costs one reconcile per copy.
         outcome  Stated cost; the bench holds a case of it; no incremental reconcile is designed.
@@ -979,7 +992,7 @@ composition
         `Tick`; the host's Owner per scope; a hydration as a `Begin` from a record; the host's publication calling
         `src/host/emits.ts` once per publishing slice.
         Needs `Types`: the derived rows of `realization` (types), `derive.ts` (no body capture, `Types` Q19).
-        Lazy features (@task.V3.T48) are not designed here (Q7).
+        Lazy features: adoption is `Host`'s `Adopt` step (@spec.Host.R20; Q7); no `Change` carries it.
 
 rules
     fold       a site reached again reads its own earlier writes; two sites writing one key refuse the turn

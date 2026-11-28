@@ -961,6 +961,17 @@ A workspace shell. Today's four machines stay; billing and reads are added. Sour
   - **step 18:** server rendering, hydration (the shell); `DehydrateCommitInFlight`, `DehydrateUnsettled`, `Hydration*`
     (a shell rendered for one user hydrated under another).
 - **Scenarios:**
+  - **Lazy billing (@task.V3.T48; red at requirements, `tests/pending/lazy/billing.test.ts`, `check.test.ts`):**
+    `Workspace/Billing` (new, lazy, persisted, ⇠ `org`), T `updatePlan` over `BillingApi` (production
+    `adapters/billing.ts`, fake `server/billing.ts`); the lazy app is `fixtures/session/pending/billing.ts`.
+    - [ ] A held plan change kept byte for byte while billing is unopened, a send dropped `NotAdopted`, then adopted
+      with its unknown told once (Records T10). red: `session/billing-dormant`.
+    - [ ] The org renamed while billing is unopened: heard once at adoption. red:
+      `session/billing-renamed-while-dormant`.
+    - [ ] Closed pages leave billing adopted; a send restores it. red: `session/billing-closed-stays-adopted`.
+    - [ ] A booting tab's send then open of billing: delivered. red: `session/billing-booting-tab`.
+    - [ ] An unreadable dormant record opens fresh at adoption. red: `session/billing-unreadable`.
+    - [ ] Billing's failed load and `EntryMismatch`: `flow check` projects `load-fails`, `wrong-machine`.
   - **Shell reads (slice T21):** `Workspace/Shell`, R `profile`, `teams`, T `renameTeam` (`optimistic`,
     `writes`); tests in `tests/session/shell-reads.test.ts`; registered with samples `session-shell`.
     - [x] `session/shell-reads` (refetch), `session/invalid-write`, `session/sign-out-clears`,
@@ -1253,6 +1264,11 @@ here) for the booking; no source for the quote.
   - **step 15:** lazy entries `{ id, load }`, adoption, dormant records (`Explainer`); `EntryMismatch`, a failed load, a
     send to an unadopted entry (`Explainer`'s failed load).
 - **Scenarios:**
+  - **Lazy explainer (@task.V3.T48; red at requirements, `tests/pending/lazy/features.test.ts`):** `Explainer`
+    (new, lazy, persisted, named by topic); the lazy app is `fixtures/wizard/pending/explainer.ts`.
+    - [ ] A page turn before opening drops `NotAdopted`; reopened after a reload on the page left. red:
+      `wizard/explainer-opened`.
+    - [ ] The explainer's failed load: `flow check` project `load-fails` (a Story never loads).
   - **Fragment emits after a reorder (@task.V3.T128; red at requirements, `tests/pending/wizard/priced.test.ts`):**
     `Quote` gains `PreviewCover`, which reprices every `Addon` copy; each emits `Repriced`. One declaration each:
     the product cannot flash the repriced rows without it. No source.
@@ -1619,7 +1635,12 @@ kamp.us's optimistic lists, ui-sdk's menu, combobox and toast tests.
     - [ ] S1: workspace → board → column → card → item, with S9 at an item; S4: `Board`.
     - [ ] S2: 1,024 cards in one column under L5. S3: 8 boards with distinct domains.
     - [ ] S6 × {board first, column first, card detail first, reloaded} with cards loading.
-    - [ ] S7: a duplicate card key; a lazy `CardDetail` that brings a context cycle (step 15).
+    - [ ] S7: a duplicate card key. A lazy `CardDetail` that brings a context cycle, corrected as session's S7: a
+      cycle needs two definitions that read each other, which module order cannot build, lazy or not; adoption's
+      check runs the ensure's own `ContextCycle` (Host R20).
+    - [ ] Lazy detail (@task.V3.T48; red at requirements, `tests/pending/lazy/features.test.ts`): a menu asked
+      before any panel opened drops `NotAdopted`; opened, the panel lists the roadmap's columns. red:
+      `kanban/lazy-detail-opened`. Adopted with the wrong id: `flow check` project `wrong-machine`.
     - [ ] Nested menus close together. Copies [details.test.ts:90][ui-details] "closing a menu with a key closes its
       open submenu with the same source".
     - [ ] Stacked dialogs. Copies [alert-dialog.test.ts:17][ui-alert] "a question asked while another is open waits for

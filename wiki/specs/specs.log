@@ -1024,3 +1024,12 @@ note 2026-11-28T12:47:11Z
     @spec.Host R18: a booting tab's detach takes back its queued ensure, props and disposal queue behind their
     actor's words; a throwing queued word is reported and confined to itself; a failed attach releases its use
     (@task.V3.T28).
+
+note 2026-11-28T13:04:23Z
+    @spec.Host gains R20 (lazy entries: S20 Inactive|Adopted, one Adopt step beside Boot, whole closure or nothing,
+    sends drop NotAdopted, reads never adopt), R21 (flow check loads lazy entries), I35-I38, T12-T13 (@task.V3.T48).
+
+note 2026-11-28T13:04:23Z
+    @spec.Changes Q7 closed: no lazy fragment, adoption is Host's Adopt step, not a tenth Change; R26 names adoption.
+    @spec.Records: no Waits cell (Never), install under Source.Adopt adds instead of replacing, Dormant row fills ensure
+    and wake, T10 renamed (@task.V3.T48).
