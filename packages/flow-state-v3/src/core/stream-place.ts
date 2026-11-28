@@ -14,14 +14,9 @@ import {
 import { resolvePlacementInput } from "./stream-place-input.ts";
 import type { StreamMoves } from "./stream-moves.ts";
 import type { StreamSessions } from "./stream-session.ts";
-import { pick, type Tx } from "./tx.ts";
+import type { Tx } from "./tx.ts";
 import { actorKey, type Incarnation, type Issue, subjectOf } from "./world.ts";
-import {
-  type StreamHolder,
-  StreamPhase,
-  type StreamSession,
-  StreamTarget,
-} from "./stream-world.ts";
+import { type StreamHolder, type StreamSession, StreamTarget } from "./stream-world.ts";
 
 const holderInTouchedScope = (holder: StreamHolder, scopes: Scopes) =>
   Scopes.$match(scopes, {
@@ -37,7 +32,7 @@ export const makeStreamPlacements = (
   moves: StreamMoves,
 ) => {
   const { writeBookmark, scopeMemoryOf } = bookmarks;
-  const { openSession } = sessions;
+  const { openFresh } = sessions;
 
   const holderStillMatches = (
     operations: ReadonlyMap<string, Operation>,
@@ -220,33 +215,7 @@ export const makeStreamPlacements = (
       unplacedKeyTextsByOp,
     );
 
-    openSession(
-      {
-        id: tx.mint("stream"),
-        keyTextKey: sKey,
-        target,
-        operation: operationName,
-        contract: op.contract,
-        key: pick(admittedInput, op.keyFields),
-        keyText,
-        input: admittedInput,
-        generation: 0,
-        phase: StreamPhase.Reconnecting({ dueAt: Option.none() }),
-        idleDueAt: Option.none(),
-        idleGraceApplied: false,
-        reconnectAttempt: 0,
-        reconnectSeries: Option.none(),
-        reconnectCause: Option.none(),
-        restoredRetryUsed: false,
-        drop: Option.none(),
-        failure: Option.none(),
-        latestValue: Option.none(),
-        currentValue: Option.none(),
-      },
-      op,
-      "Initial",
-      false,
-    );
+    openFresh(target, op, keyText, admittedInput, sKey);
   };
 
   const placeEntry = (

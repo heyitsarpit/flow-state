@@ -9,7 +9,8 @@ import {
   targetActorOption,
   targetStoreOption,
 } from "./stream-bookmarks.ts";
-import type { Tx } from "./tx.ts";
+import type { Values } from "./compiled.ts";
+import { pick, type Tx } from "./tx.ts";
 import { actorKey, type CallId, Command } from "./world.ts";
 import {
   type BufferedItem,
@@ -221,6 +222,41 @@ export const makeStreamSessions = (tx: Tx, bookmarks: StreamBookmarks, releases:
     return next;
   };
 
+  const openFresh = (
+    target: StreamTarget,
+    op: StreamOp,
+    keyText: string,
+    input: Values,
+    keyTextKey: string,
+  ) =>
+    openSession(
+      {
+        id: tx.mint("stream"),
+        keyTextKey,
+        target,
+        operation: op.name,
+        contract: op.contract,
+        key: pick(input, op.keyFields),
+        keyText,
+        input,
+        generation: 0,
+        phase: StreamPhase.Reconnecting({ dueAt: Option.none() }),
+        idleDueAt: Option.none(),
+        idleGraceApplied: false,
+        reconnectAttempt: 0,
+        reconnectSeries: Option.none(),
+        reconnectCause: Option.none(),
+        restoredRetryUsed: false,
+        drop: Option.none(),
+        failure: Option.none(),
+        latestValue: Option.none(),
+        currentValue: Option.none(),
+      },
+      op,
+      "Initial",
+      false,
+    );
+
   const runCatchUp = (session: StreamSession, next: Option.Option<string>) => {
     const call = tx.mint("call");
     const bookmark = readBookmark(session.target, session.operation, session.keyText);
@@ -336,6 +372,7 @@ export const makeStreamSessions = (tx: Tx, bookmarks: StreamBookmarks, releases:
     clearSessionAlarms,
     setIdleAlarm,
     openSession,
+    openFresh,
     startRepairing,
     nextCatchUpPage,
     catchUpSettled,

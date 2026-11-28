@@ -124,9 +124,9 @@ export const makeStreamDelivery = (
     const verdict = moves.during(() => mapAndTurn(session, mapping, value, deliverTurn), land);
 
     if (verdict === "Refused" || verdict === "Stopped") {
-      Option.map(stillDelivering(session), (current) =>
-        failBatchWithDefect(current, op, deliverTurn),
-      );
+      const current = stillDelivering(session);
+
+      if (Option.isSome(current)) failBatchWithDefect(current.value, op, deliverTurn);
 
       return "Halt" as const;
     }
@@ -413,16 +413,21 @@ export const makeStreamDelivery = (
       currentValue: Option.some(val),
     };
 
-    writeBookmark(updated.target, updated.operation, updated.keyText, (b) => ({
-      ...b,
-      last: Option.some({ value: val, at: tx.env.now }),
-      heard: true,
-    }));
+    const land = () =>
+      writeBookmark(updated.target, updated.operation, updated.keyText, (b) => ({
+        ...b,
+        last: Option.some({ value: val, at: tx.env.now }),
+        heard: true,
+      }));
+
     tx.putStream(updated);
 
-    if (suppressed || Option.isNone(op.value)) return "Continue" as const;
+    if (!suppressed && Option.isSome(op.value))
+      return deliverStep(updated, op, op.value.value, val, deliverTurn, land);
 
-    return deliverStep(updated, op, op.value.value, val, deliverTurn, noLanding);
+    land();
+
+    return "Continue" as const;
   };
 
   const shouldReconnectError = (
@@ -441,11 +446,9 @@ export const makeStreamDelivery = (
 
   return {
     emitGap,
-    emitFailure,
     deliverStep,
     enterReconnectingOrFlapping,
     enterDown,
-    failBatchWithDefect,
     deliverEveryChunk,
     deliverLatestChunk,
     shouldReconnectError,

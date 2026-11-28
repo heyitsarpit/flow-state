@@ -4,7 +4,8 @@ import type { StreamBookmarks, StreamOp, StreamTurnDeliver } from "./stream-book
 import type { StreamRefetch } from "./stream-refetch.ts";
 import type { StreamSessions } from "./stream-session.ts";
 import type { Tx } from "./tx.ts";
-import type { ActorId, Incarnation, OwnedBy } from "./world.ts";
+import { defect } from "./defect.ts";
+import type { ActorId, Incarnation, IncarnationId, OwnedBy } from "./world.ts";
 import type { StreamSession, StreamSessionId } from "./stream-world.ts";
 
 /**
@@ -14,6 +15,7 @@ import type { StreamSession, StreamSessionId } from "./stream-world.ts";
 export type StreamMove = Data.TaggedEnum<{
   Refetch: {
     actor: ActorId;
+    life: IncarnationId;
     operation: StreamOp;
     owner: OwnedBy;
     key: Option.Option<Values>;
@@ -28,10 +30,7 @@ export const StreamMove = Data.taggedEnum<StreamMove>();
 
 type Verdict = ReturnType<StreamTurnDeliver>;
 
-/**
- * The verdicts whose item counts as taken, so its bookmark lands (`I8`).
- */
-export const takesItem = (verdict: Verdict) =>
+const takesItem = (verdict: Verdict) =>
   verdict === "Accepted" || verdict === "Unhandled" || verdict === "Denied";
 
 /**
@@ -45,40 +44,46 @@ export const makeStreamMoves = (
   refetches: StreamRefetch,
 ) => {
   const { opOfTarget, scopeMemoryOf, writeBookmark } = bookmarks;
-  const { clearSessionAlarms, releasePhaseCalls } = sessions;
+  const { clearSessionAlarms, releasePhaseCalls, openFresh } = sessions;
   const held = { moves: Option.none<Array<StreamMove>>() };
 
   const unplaceNow = (id: StreamSessionId, unfill: boolean) => {
     const session = tx.world().streams.get(id);
 
-    if (session === undefined || (tx.world().streamHolders.get(session.keyTextKey)?.size ?? 0) > 0)
-      return;
+    if (session === undefined) return;
 
-    if (unfill) {
-      const filled = Option.flatMap(opOfTarget(session.target, session.operation), (op) =>
-        Option.flatMap(op.fills, (field) =>
-          Option.map(scopeMemoryOf(session.target), (memory) => memory[field]),
-        ),
-      );
+    const op = opOfTarget(session.target, session.operation);
 
-      if (Option.exists(filled, (rows) => Array.isArray(rows) && rows.length === 0))
-        writeBookmark(session.target, session.operation, session.keyText, (b) => ({
-          ...b,
-          filled: false,
-        }));
-    }
+    const filled = Option.flatMap(op, (o) =>
+      Option.flatMap(o.fills, (field) =>
+        Option.map(scopeMemoryOf(session.target), (memory) => memory[field]),
+      ),
+    );
+
+    if (unfill && Option.exists(filled, (rows) => Array.isArray(rows) && rows.length === 0))
+      writeBookmark(session.target, session.operation, session.keyText, (b) => ({
+        ...b,
+        filled: false,
+      }));
 
     clearSessionAlarms(session);
     releasePhaseCalls(session);
     tx.dropStream(session.id);
+
+    const placedAgain = tx.world().streamHolders.get(session.keyTextKey)?.values().next().value;
+
+    if (placedAgain !== undefined && Option.isSome(op))
+      openFresh(session.target, op.value, session.keyText, placedAgain.input, session.keyTextKey);
   };
 
   const applyMove = (move: StreamMove) =>
     StreamMove.$match(move, {
-      Refetch: ({ actor, operation, owner, key }) =>
-        Option.map(Option.fromUndefinedOr(tx.incarnationOf(actor)), (incarnation) =>
-          refetches.refetch(incarnation, operation, owner, key),
-        ),
+      Refetch: ({ actor, life, operation, owner, key }) => {
+        const incarnation = tx.incarnationOf(actor);
+
+        if (incarnation !== undefined && incarnation.id === life)
+          refetches.refetch(incarnation, operation, owner, key);
+      },
       Unplace: ({ session, unfill }) => unplaceNow(session, unfill),
     });
 
@@ -90,17 +95,27 @@ export const makeStreamMoves = (
     operation: StreamOp,
     owner: OwnedBy,
     key: Option.Option<Values>,
-  ) => move(StreamMove.Refetch({ actor: incarnation.actor, operation, owner, key }));
+  ) =>
+    move(
+      StreamMove.Refetch({
+        actor: incarnation.actor,
+        life: incarnation.id,
+        operation,
+        owner,
+        key,
+      }),
+    );
 
   const unplace = (session: StreamSession, unfill: boolean) =>
     move(StreamMove.Unplace({ session: session.id, unfill }));
 
   const during = (turn: () => Verdict, land: () => void) => {
-    const outer = held.moves;
+    if (Option.isSome(held.moves)) return defect("a stream delivery's turn started another");
+
     const moves: Array<StreamMove> = [];
     held.moves = Option.some(moves);
     const verdict = turn();
-    held.moves = outer;
+    held.moves = Option.none();
 
     if (takesItem(verdict)) land();
 

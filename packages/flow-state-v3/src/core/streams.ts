@@ -23,7 +23,7 @@ import { makeStreamRefetch } from "./stream-refetch.ts";
 import { makeStreamRepair } from "./stream-repair.ts";
 import { makeStreamSessions, sessionAcceptsCall } from "./stream-session.ts";
 import { makeStreamSignals } from "./stream-signals.ts";
-import { pick, type Tx } from "./tx.ts";
+import type { Tx } from "./tx.ts";
 import { type CallId, Command, OwnedBy, type Incarnation } from "./world.ts";
 import {
   runningCatchUp,
@@ -65,6 +65,7 @@ export const makeStreams = (
     releasePhaseCalls,
     clearSessionAlarms,
     openSession,
+    openFresh,
     catchUpSettled,
     catchUpReleased,
   } = sessions;
@@ -402,33 +403,7 @@ export const makeStreams = (
 
     if (tx.world().streamByKey.has(sKey)) return;
 
-    openSession(
-      {
-        id: tx.mint("stream"),
-        keyTextKey: sKey,
-        target,
-        operation: op.name,
-        contract: op.contract,
-        key: pick(admittedInput, op.keyFields),
-        keyText: kt.value,
-        input: admittedInput,
-        generation: 0,
-        phase: StreamPhase.Reconnecting({ dueAt: Option.none() }),
-        idleDueAt: Option.none(),
-        idleGraceApplied: false,
-        reconnectAttempt: 0,
-        reconnectSeries: Option.none(),
-        reconnectCause: Option.none(),
-        restoredRetryUsed: false,
-        drop: Option.none(),
-        failure: Option.none(),
-        latestValue: Option.none(),
-        currentValue: Option.none(),
-      },
-      op,
-      "Initial",
-      false,
-    );
+    openFresh(target, op, kt.value, admittedInput, sKey);
   };
 
   const closeStoreListen = (listenerId: string) => {
