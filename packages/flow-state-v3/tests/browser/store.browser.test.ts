@@ -240,10 +240,18 @@ describe("the IndexedDB adapter in a real browser (Persistence O1; WriteAhead R1
 
     // Safari keeps the page, with its connection, in the cache (prototypes/safari RESULTS, item 4).
     if (!navigator.userAgent.includes("Chrome")) expect(trial.persisted).toBe(true);
+
     // Wrong ending: `landed` with nothing on disk (D1 today, on `oncomplete` alone), or `closed`,
     // which closes the edge for good.
-    expect(trial.answer === "landed" ? trial.landed === 20 : trial.landed === 0).toBe(true);
-    expect(["landed", "aborted", "none"]).toContain(trial.answer);
+    if (trial.persisted) {
+      expect(trial.answer === "landed" ? trial.landed === 20 : trial.landed === 0).toBe(true);
+      expect(["landed", "aborted", "none"]).toContain(trial.answer);
+    } else {
+      // Reloaded, not restored (Chrome may not cache the page): the dead page heard no answer, and
+      // the batch landed whole or not at all.
+      expect([0, 20]).toContain(trial.landed);
+      expect(trial.answer).not.toBe("closed");
+    }
   });
 
   it("Host R19, I34: an open another connection blocks leaves the build at once, and the load it waits in is interrupted when its scope closes", async () => {

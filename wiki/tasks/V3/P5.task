@@ -573,6 +573,11 @@ tasks
               resolve. If Vitest's browser server doesn't serve HTML (custom app type), the page arrives raw and its
               module `.ts` is still transformed. Confirm on the first run that `__trialReady` appears; if not, serve the
               page from vitest.config.ts.
+        comment     2026-11-28T11:48:16Z
+            Fix round 3 hand-over: the bfcache case checks a page reloaded instead of restored (Chrome may not cache it)
+            only for 0 or 20 keys landed and an answer that is not closed; the restored branch and Safari's persisted
+            check are unchanged. If the first close run never shows window.__trialReady, serve bfcache-trial.html from
+            tools/browser/vitest.config.ts (a public dir or a server route) instead of the repo-root path.
     T49
         title       Inspection and the flow-state/inspect route
         status      draft
