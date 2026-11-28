@@ -887,6 +887,9 @@ tasks
               item: a refused turn holds none, re-review 4's probe).
             - Reviewer focus: stream-signals.ts applyLiveSignal and replayAfterRepair; stream-deliver.ts deliverEach;
               serve.ts deliverStreamTurn.
+        comment     2026-11-28T00:50:07Z
+            Orchestrator accepts the builder's I8 call: a refused follow-up leaves the feed Live and the item accepted;
+            the orchestrator's earlier Defect suggestion is its Reverse. 2026-11-28.
     T24
         title       Entity store
         status      draft
