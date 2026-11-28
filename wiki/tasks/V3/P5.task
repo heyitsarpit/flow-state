@@ -792,6 +792,46 @@ tasks
               (tests/streams) green.
             - Then one blind Haiku sidecar (effort high) on both tables against @spec.EntityStore; gates: check 0/0,
               type tests, full suite alone (baseline 53 + walk load timeout), `wk check`.
+        comment     2026-11-28T08:57:05Z
+            Builder → Close Reviewer, fix round 2 at dd38985a1: items 1, 2 and the kanban and Hub halves of 4 are done;
+            item 3 (chat history on the domain) and the Thread half of 4 wait on a user question (below).
+
+            - Gates at dd38985a1: check:fix + check 0/0; type tests clean (in the suite); full `nub run test` alone: 54
+              failed = 53 baseline in @task.V3.T154's files + construction-value, and walk "every fixture app checks"
+              (load timeout; passes alone); docs:build not needed (no public API); `wk check` valid.
+            - Tables (938f97658, refined in 3a42814ba), both `[decided: agent builder 2026-11-28]`: `RecordQueueTable`
+              "Yield check" (the Q7 condition checked by one owner, `entity-queues.ts#yieldCheck`, once per step after
+              inputs and turns, looped after each yield; while Open; a ready waiter is any head not Held) and
+              `ResponseKindTable` (read, frame, repair, forced ask × stale, contest opened, enter/leave, cascade). First
+              sighting enters for every kind (@plan.EntityDomains); a read never reaches its own answer or paged chain;
+              repair kinds mark stale (new `entry-writes.ts#markStale`: idle entries only) and ask nothing.
+            - Red→green, item 1 (timings.test.ts): `ledger/yield-on-grace-end`, `ledger/yield-after-restore` red on the
+              old runtime; `yield-on-forget`, `yield-on-going-held` green guards. Item 2 (filters-and-repair.test.ts):
+              `ledger/first-sighting-enters`, `ledger/forced-ask-marks-stale` red on the old runtime;
+              `kanban/page-load-own-chain` fails (with 4 chain Stories) when the own-chain rule is removed.
+            - Item 4: `Kanban/BoardWithEvents` merged into Board (0f4298e03); `Chat/HubWithStreams` into Hub (3d367325c;
+              the presence Story signs in, as Hub's Open requires). Stream Stories green. `Chat/ThreadWithStreams` not
+              merged: it waits on item 3's Thread.
+            - Item 3 question for the user: a domain write cannot show a message the server has not answered yet.
+              `predicts` over an absent record shows nothing (`OverlayReplay`), and a list's membership comes only from
+              server answers ("predictions change visibility only"). So "move the echo onto the domain" has no
+              mechanism. A: Thread keeps its unanswered sends in memory as its echo; history and the Hub preview read
+              only the domain; send becomes a domain write whose success installs the message and repairs page 1. B: a
+              new store concept, a predicted create that enters the lists its condition matches (Spec + public API). C:
+              keep plain `history`. Recommend A. Either way `history.update`/`optimistic`/`invalidate` Stories
+              (Operations O3, O5, R3; generated entries) move or are re-derived, and other fixtures still cover O3
+              and O5.
+            - Sidecar (1 Haiku, blind, tables vs Spec), 12 findings: 7 accepted (retry counts as a ready waiter; yield
+              in `EntityStepOrder` 6; contest column means opened; a read's Lower vs a frame's explained; `.gone` and
+              gaps placed; Open-only; owners listed); 1 changed (paged first-sighting exception dropped for
+              @plan.EntityDomains, own chain kept); 4 rejected (reload drops given-up marks and dormant claims are
+              existing rows outside these tables; a request running when marked stale is I10's no-cascade; a forced-ask
+              `.gone` tombstone already hides the record in views).
+            - Left: the repair-kind stale and contest cells share `repairHolding`'s repair branch with the pinned leave
+              cell but have no Story of their own (no fake control makes an equal-version difference).
+            - Reviewer focus: `step.ts` Open loop (`recheckLanes`, `drain`, `yieldCheck`),
+              `entity-repairs.ts#affectedBy` own-chain skip, `changes` counting every first sighting, `markStale` on
+              Running entries.
     T27
         title       Multi-tab
         status      draft
