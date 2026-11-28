@@ -737,4 +737,146 @@ describe("Streams R6, I4: a handler's move during one delivery step", () => {
     expect(snap.memory.seqs).toEqual([6, 7, 8]);
     expect(connection).toEqual(Option.some("Live"));
   });
+
+  const runRepairSignals = (
+    seed: string,
+    open: () => Stream.Stream<typeof RowItem.Type | ReturnType<typeof Feed.live<number>>>,
+    catchUp: (
+      from: Option.Option<number>,
+    ) => Effect.Effect<ReturnType<typeof Feed.done<typeof RowItem.Type, number>>>,
+  ) => {
+    const SignalDef = definition({
+      id: "HandlerMoves/SignalRoom",
+      states: ["ON"],
+      events: {},
+      internalEvents: { Got: { seq: Schema.Number }, Gap: {}, Err: {} },
+      memory: { seqs: Flow.initial(Schema.Array(Schema.Number), []) },
+      operations: ({ E }) => ({
+        feed: contract.outcomes({
+          fills: false,
+          value: E.Got.from((v) => ({ seq: v.seq })),
+          missed: { Unproven: E.Gap, Lost: E.Gap, Reset: E.Gap },
+          failure: {
+            Closed: E.Err,
+            Silent: E.Err,
+            Flapping: E.Err,
+            Defect: E.Err,
+            Interrupted: E.Err,
+          },
+        }),
+      }),
+    });
+
+    const M = machine(SignalDef, ({ S, O }) => ({
+      default: S.ON,
+      states: { ON: { activities: [O.feed.subscribe(() => ({ room: "r1" }))] } },
+      on: {
+        Got: { updateMemory: ({ event, memory }) => ({ seqs: [...memory.seqs, event.seq] }) },
+        Gap: {},
+        Err: {},
+      },
+    }));
+
+    const tab = tabClock(
+      Host.of({
+        hidden: () => false,
+        onHidden: () => () => undefined,
+        sessionSeed: seed.padStart(32, "0"),
+        freezeValues: true,
+        workClock: Option.none(),
+        report: () => undefined,
+      }),
+      0,
+      () => {
+        throw new Error("repair signal loop did not settle");
+      },
+    );
+
+    const { runtime } = buildRuntime(
+      {
+        app: app({ id: `handler-moves-${seed}`, machines: { m: M } }),
+        services: Layer.succeed(MovePort, { open: () => open(), catchUp }),
+      },
+      tab.platform,
+      () => undefined,
+      Option.none(),
+    );
+
+    tab.perform(runtime.ready());
+    const actor = runtime.createActor(M, { input: {} });
+    tab.settle();
+    tab.perform(TestClock.adjust(Duration.millis(50)));
+    const snap = Option.getOrThrow(actor.getSnapshot());
+
+    const connection = Option.map(
+      SignalDef.O.feed.get(snap.operations, { room: "r1" }),
+      (c) => c.connection,
+    );
+
+    tab.perform(runtime.dispose());
+
+    return { seqs: snap.memory.seqs, connection };
+  };
+
+  it("Streams I6, R6: a restartAt mid-repair delivers the buffered items past the restart position, then is Live", () => {
+    const row = (seq: number) => ({ seq, text: "x" });
+
+    const { seqs, connection } = runRepairSignals(
+      "ra",
+      () =>
+        Stream.make<ReadonlyArray<typeof RowItem.Type | ReturnType<typeof Feed.live<number>>>>(
+          Feed.live({ proof: "ok" }),
+          row(4),
+          Feed.live({ head: 9 }),
+          row(5),
+          row(6),
+          row(7),
+          Feed.live({ restartAt: 6 }),
+        ).pipe(Stream.concat(Stream.never)),
+      () => Effect.never,
+    );
+
+    expect(seqs).toEqual([4, 7]);
+    expect(connection).toEqual(Option.some("Live"));
+  });
+
+  it("Streams I6, R6: a proof mid-repair over an overflowed buffer repairs again, so every item is delivered once", () => {
+    const total = 1030;
+    const all = Array.from({ length: total }, (_, i) => i + 1);
+    const row = (seq: number) => ({ seq, text: "x" });
+    const catchUps = { count: 0 };
+
+    const { seqs, connection } = runRepairSignals(
+      "ov",
+      () =>
+        Stream.make<ReadonlyArray<typeof RowItem.Type | ReturnType<typeof Feed.live<number>>>>(
+          Feed.live({ head: total }),
+        ).pipe(
+          Stream.concat(Stream.fromIterable(all.map(row))),
+          Stream.concat(Stream.make(Feed.live({ proof: "ok" }))),
+          Stream.concat(Stream.never),
+        ),
+      (from) =>
+        Effect.suspend(() => {
+          catchUps.count += 1;
+
+          return catchUps.count === 1
+            ? Effect.never
+            : Effect.succeed(
+                Feed.done({
+                  items: all
+                    .filter((seq) =>
+                      Option.match(from, { onNone: () => true, onSome: (at) => seq > at }),
+                    )
+                    .map(row),
+                  proof: "ok",
+                  through: total,
+                }),
+              );
+        }),
+    );
+
+    expect(seqs).toEqual(all);
+    expect(connection).toEqual(Option.some("Live"));
+  });
 });
