@@ -931,6 +931,35 @@ tasks
               make a refused frame drop its chunk (runtime), or say the Spec's batch is one item.
             - Tombstone-blocked read row: left (advice, not started).
             - Reviewer focus: the `trailing` exemption, `retire` in both Thread states, the domain mapper's refusal.
+        comment     2026-11-28T10:11:46Z
+            Builder → Close Reviewer, fix round 3 done at 94707127a: item 2's last check is closed; status
+            stays `review`.
+
+              - Gates at 94707127a: check:fix + check 0/0; type tests clean; full `nub run test` alone: 54 failed = the
+                53 baseline in @task.V3.T154's 8 files + walk "every fixture app checks" (load timeout; passes alone);
+                `wk check` valid; faults not run.
+              - [decided: agent builder 2026-11-28] A listen's batch is the frames one stream item maps to; a throw, an
+                entity the listen does not list, or a patch refuses it whole before any frame applies (InvalidUpdate +
+                Defect), and the session goes on (@spec.EntityStore R10, I13). The Spec's batch was the wrong side: a
+                host StreamBatch follows arrival timing and a listen has no bookmark to re-deliver, so refusing a pull
+                loses sent changes; the fake matches a real source (one item per message). Why: no change lost, none
+                shown that the server refused. Reverse: refuse the rest of the StreamBatch after listens gain
+                a bookmark.
+              - Runtime fix: `entity-listen.ts#listenFrame` skipped an unlisted entity or patch alone (no Defect) and
+                applied the rest. Red→green: `ledger/refused-frame-drops-batch` (new transfer frame, receiver as a
+                patch: the sender's balance moved on the old code); guard `ledger/transfer-batch-applies`. Chat poison
+                Story now asserts m-3 applies (its own item), one InvalidUpdate, and the Defect check the last round
+                dropped. Missed: every listen Story mapped one frame per item.
+              - Sidecar (1 Haiku, blind, traces vs Specs), 10 findings: 4 accepted (one emit's items share a pull;
+                undeclared-entity gap; patch not in the Spec; the throw Story covered only one-frame batches); 4 kept as
+                advice: a domain listen writes a bookmark though R10 says none (`stream-deliver.ts` frame path), Streams
+                R12's mapper-throw-halts reads against EntityStore R10's session-goes-on, the
+                `StoreListen`/`DeliverStoreBatch` seam still round-trips, the version check tests presence not a number;
+                2 citation nits.
+              - Left from re-review 2 advice: the tombstone-blocked read row; DuplicateSession's assertion went with the
+                audit copy in cb159650e.
+              - Reviewer focus: `listenFrame`'s validate-then-apply order, `listen.entities` (not the store's metas) as
+                the declared set, the per-frame missing-version drop kept inside a batch.
     T27
         title       Multi-tab
         status      draft
