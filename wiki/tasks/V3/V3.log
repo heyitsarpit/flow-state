@@ -671,3 +671,7 @@ note 2026-11-28T08:29:15Z
     @task.V3.T24 re-review ISSUES (f86bafb38): late unbind and repair flag half fixed (2nd round each), chat merge
     shaped around old Stories. Ruled: domain is Thread's only history; step-11 duplicate machines merged in the same
     round.
+
+note 2026-11-28T08:30:27Z
+    @task.V3.T24 builder 4 rotated before fix round 2 (resume 0285b79af, tables proposed). Builder 5 started: tables
+    into the Spec first, then code, chat domain as Thread's only history, step-11 duplicate machines merged.
