@@ -1,4 +1,5 @@
 // @effect-diagnostics unstableApiUsage:off -- explain runs inside effect/cli's environment and uses its Path service, which Effect marks unstable.
+import { redactorOf } from "../trace-redact.ts";
 import { Console, Data, Effect, Option, Path } from "effect";
 import { compiledOption } from "../../compiled-of.ts";
 import type { Compiled } from "../../core/compiled.ts";
@@ -231,6 +232,12 @@ export const storyRunData = (
   };
 };
 
+// A failed run's verdict as it leaves the process: every secret its run learned a digest.
+const shownVerdict = (failed: StoryFailed) =>
+  // SAFETY: a redacted copy keeps every field of the verdict; only its text becomes digests.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the redacted copy of a Verdict
+  redactorOf(failed.run.trace).value(failed.verdict) as Verdict;
+
 /**
  * Emits a `story run` verdict failure to stdout and fails with {@link StoryVerdictFailed} (`exit 1`).
  */
@@ -239,16 +246,18 @@ export const emitStoryVerdictFailure = Effect.fn("emitStoryVerdictFailure")(func
   failed: StoryFailed,
   format: "text" | "json",
 ) {
-  const status: EnvelopeStatus = Option.isSome(failed.verdict.unfinished) ? "incomplete" : "failed";
+  const status: EnvelopeStatus = Option.isSome(shownVerdict(failed).unfinished)
+    ? "incomplete"
+    : "failed";
 
   if (format === "json") {
     yield* writeJsonOut(
       "story run",
       status,
-      storyRunData(story.id, status, failed.run, verdictToJson(failed.verdict)),
+      storyRunData(story.id, status, failed.run, verdictToJson(shownVerdict(failed))),
     );
 
-    return yield* new StoryVerdictFailed({ verdict: failed.verdict });
+    return yield* new StoryVerdictFailed({ verdict: shownVerdict(failed) });
   }
 
   const paint = yield* currentPaint;
@@ -258,19 +267,19 @@ export const emitStoryVerdictFailure = Effect.fn("emitStoryVerdictFailure")(func
 
   const lines = [
     sectionHeader(`story ${id}`, `${markOf(mark, paint)} ${paint.bold(label)}`, paint),
-    ...verdictLines(failed.verdict, story.id, paint),
+    ...verdictLines(shownVerdict(failed), story.id, paint),
     ...footer(
       mark,
       status === "incomplete"
-        ? `${id} incomplete · ${Option.match(failed.verdict.unfinished, { onNone: () => "", onSome: (limit) => `unfinished: ${limit}` })}`
-        : `${id} failed · ${verdictCounts(failed.verdict)}`,
+        ? `${id} incomplete · ${Option.match(shownVerdict(failed).unfinished, { onNone: () => "", onSome: (limit) => `unfinished: ${limit}` })}`
+        : `${id} failed · ${verdictCounts(shownVerdict(failed))}`,
       paint,
     ),
   ];
 
   yield* Console.log(lines.join("\n"));
 
-  return yield* new StoryVerdictFailed({ verdict: failed.verdict });
+  return yield* new StoryVerdictFailed({ verdict: shownVerdict(failed) });
 });
 
 /**
@@ -282,31 +291,33 @@ export const emitTraceVerdictFailure = Effect.fn("emitTraceVerdictFailure")(func
   limit: number,
   format: "text" | "json",
 ) {
-  const status: EnvelopeStatus = Option.isSome(failed.verdict.unfinished) ? "incomplete" : "failed";
+  const status: EnvelopeStatus = Option.isSome(shownVerdict(failed).unfinished)
+    ? "incomplete"
+    : "failed";
 
   if (format === "json") {
     const view = traceViewOfTrace(failed.run.trace, failed.run.checkpoints, viewOptions);
 
     yield* writeJsonOut("trace", status, {
       ...view,
-      verdict: verdictToJson(failed.verdict),
+      verdict: verdictToJson(shownVerdict(failed)),
     });
 
-    return yield* new StoryVerdictFailed({ verdict: failed.verdict });
+    return yield* new StoryVerdictFailed({ verdict: shownVerdict(failed) });
   }
 
   const paint = yield* currentPaint;
   const options = { ...viewOptions, limit };
   const view = traceViewOfTrace(failed.run.trace, {}, options);
   const { body } = traceDocument(view, options, paint);
-  const counts = verdictCounts(failed.verdict);
+  const counts = verdictCounts(shownVerdict(failed));
   const id = view.summary.story;
 
   const lines = [
     ...body,
     "",
     sectionHeader("verdict", counts, paint),
-    ...verdictLines(failed.verdict, id, paint),
+    ...verdictLines(shownVerdict(failed), id, paint),
     ...footer(
       status === "incomplete" ? "warn" : "error",
       `${id} ${status === "incomplete" ? "incomplete" : "failed"} · ${counts}`,
@@ -316,7 +327,7 @@ export const emitTraceVerdictFailure = Effect.fn("emitTraceVerdictFailure")(func
 
   yield* Console.log(lines.join("\n"));
 
-  return yield* new StoryVerdictFailed({ verdict: failed.verdict });
+  return yield* new StoryVerdictFailed({ verdict: shownVerdict(failed) });
 });
 
 /**

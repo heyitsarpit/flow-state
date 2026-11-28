@@ -14,9 +14,9 @@ import {
   cardShopSetup,
   checkoutCard,
   enteredCard,
-} from "../../fixtures/shop/stories/inspection.ts";
+} from "../../fixtures/shop/inspection.ts";
 import { usual } from "../../fixtures/shop/stories/usual.ts";
-import { ACCOUNT_NUMBER, payeesRedacted } from "../../fixtures/transfers/stories/inspection.ts";
+import { ACCOUNT_NUMBER, payeesRedacted } from "../../fixtures/transfers/inspection.ts";
 
 // Sensitive values leave the process only as keyed digests (Inspection R10, I8; EntityDomains
 // O2). The Story of the wrong ending is `shop/card-redacted`: the card number, its last four

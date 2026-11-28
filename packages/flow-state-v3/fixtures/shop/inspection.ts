@@ -1,6 +1,6 @@
 import { Effect, Redacted, Schema } from "effect";
-import { Story } from "../../../src/host/testing/index.ts";
-import { runRules } from "../../rules.ts";
+import { Story } from "../../src/host/testing/index.ts";
+import { runRules } from "../rules.ts";
 import {
   actorRef,
   app,
@@ -9,7 +9,7 @@ import {
   machine,
   runtimeSetup,
   transaction,
-} from "../../../src/index.ts";
+} from "../../src/index.ts";
 
 /**
  * The card a shopper types at checkout: its number is a `Schema.Redacted` value and the

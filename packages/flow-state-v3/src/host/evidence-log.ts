@@ -12,6 +12,9 @@ export type Accepted = { readonly sequence: number; readonly evidence: Evidence 
  */
 export type EvidenceLog = {
   readonly sequence: () => number;
+  // The last sequence whose state is published: a sink is given no record past it.
+  readonly published: () => number;
+  readonly onPublished: (listener: () => void) => () => void;
   readonly booted: () => boolean;
   readonly bootstrap: () => ReadonlyArray<Accepted>;
   readonly secondTab: () => boolean;
@@ -24,8 +27,10 @@ export type EvidenceLog = {
  */
 export const makeEvidenceLog = () => {
   const hooks = new Set<(evidence: Evidence, sequence: number) => void>();
+  const publications = new Set<() => void>();
   const bootstrap: Array<Accepted> = [];
   let sequence = 0;
+  let published = 0;
   let booted = false;
   let secondTab = false;
 
@@ -43,6 +48,12 @@ export const makeEvidenceLog = () => {
             hooks.delete(hook);
       }
     },
+    // A publication: every record accepted so far describes published state.
+    publish: () => {
+      published = sequence;
+
+      for (const listener of publications) listener();
+    },
     // The boot is over: a sink attached from now on is late.
     boot: () => {
       booted = true;
@@ -55,6 +66,12 @@ export const makeEvidenceLog = () => {
     },
     view: {
       sequence: () => sequence,
+      published: () => published,
+      onPublished: (listener: () => void) => {
+        publications.add(listener);
+
+        return () => void publications.delete(listener);
+      },
       booted: () => booted,
       bootstrap: () => bootstrap,
       secondTab: () => secondTab,

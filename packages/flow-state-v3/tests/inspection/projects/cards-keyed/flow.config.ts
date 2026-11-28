@@ -1,5 +1,5 @@
 import { defineConfig } from "../../../../src/host/testing/index.ts";
-import { cardShop } from "../../../../fixtures/shop/stories/inspection.ts";
+import { cardShop } from "../../../../fixtures/shop/inspection.ts";
 
 // A test key, standing in for the project's key a real config reads from its environment.
 const config = defineConfig({

@@ -9,21 +9,6 @@ const KIND = "flow-state/trace";
 
 const VERSION = 1;
 
-const MEMBERS = [
-  "appFingerprint",
-  "appId",
-  "checkpoints",
-  "cleanup",
-  "end",
-  "events",
-  "failure",
-  "kind",
-  "outcome",
-  "seed",
-  "storyId",
-  "version",
-];
-
 const EventDocument = Schema.Struct({
   sequence: Schema.Number,
   step: Schema.Number,
@@ -51,6 +36,9 @@ const TraceDocument = Schema.Struct({
  * One event of an exported Trace, as JSON.
  */
 export type EventJson = typeof EventDocument.Type;
+
+// The document's members, as its Schema names them.
+const MEMBERS = Object.keys(TraceDocument.fields).toSorted();
 
 const refused = (
   code: "InvalidTraceRecord" | "InvalidLifecycleTransition" | "InvalidStoryEvidence",

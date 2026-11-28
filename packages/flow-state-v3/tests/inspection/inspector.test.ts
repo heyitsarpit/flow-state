@@ -7,7 +7,7 @@ import {
   cardShopSetup,
   checkoutCard,
   enteredCard,
-} from "../../fixtures/shop/stories/inspection.ts";
+} from "../../fixtures/shop/inspection.ts";
 
 // Inspector sinks (Inspection R8, R9, I6, I7; the SinkLife table). Each record a sink gets has
 // the Runtime-wide sequence; a buffer keeps the newest `capacity` of them.

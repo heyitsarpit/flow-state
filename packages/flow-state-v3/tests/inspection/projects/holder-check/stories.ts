@@ -1,1 +1,1 @@
-export { holderRefused } from "../../../../fixtures/shop/stories/inspection.ts";
+export { holderRefused } from "../../../../fixtures/shop/inspection.ts";

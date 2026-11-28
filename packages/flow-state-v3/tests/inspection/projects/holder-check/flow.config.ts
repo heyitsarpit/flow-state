@@ -1,5 +1,5 @@
 import { defineConfig } from "../../../../src/host/testing/index.ts";
-import { holderCheckShop } from "../../../../fixtures/shop/stories/inspection.ts";
+import { holderCheckShop } from "../../../../fixtures/shop/inspection.ts";
 
 const config = defineConfig({ apps: [{ app: holderCheckShop, stories: ["stories.ts"] }] });
 

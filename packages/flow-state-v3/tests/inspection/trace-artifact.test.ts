@@ -3,8 +3,8 @@ import { FlowError } from "../../src/index.ts";
 import { encodeCanonical } from "../../src/host/internals.ts";
 import { describe, expect, it } from "vite-plus/test";
 import { inspect, trace } from "../../src/host/inspect.ts";
-import { cardRedacted, cardShop } from "../../fixtures/shop/stories/inspection.ts";
-import { payeesRedacted } from "../../fixtures/transfers/stories/inspection.ts";
+import { cardRedacted, cardShop } from "../../fixtures/shop/inspection.ts";
+import { payeesRedacted } from "../../fixtures/transfers/inspection.ts";
 
 // A Trace exports to canonical bytes and imports with validation (Inspection R11, I9); the
 // projections read Traces and run no code (Inspection R13). Each invalid vector is built from a

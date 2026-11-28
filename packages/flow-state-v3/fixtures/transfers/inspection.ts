@@ -1,7 +1,7 @@
 import { Schema } from "effect";
-import { Story } from "../../../src/host/testing/index.ts";
-import { runRules } from "../../rules.ts";
-import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../../src/index.ts";
+import { Story } from "../../src/host/testing/index.ts";
+import { runRules } from "../rules.ts";
+import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../src/index.ts";
 
 const AccountNumber = Schema.String.annotate({ sensitive: true });
 

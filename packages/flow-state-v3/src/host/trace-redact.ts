@@ -1,7 +1,7 @@
 import { Predicate } from "effect";
-import type { ActorId } from "../core/world.ts";
 import { isList, makeRedactor, processKey, type Redactor } from "./redact.ts";
 import {
+  isActorId,
   learnActor,
   learnCut as learnCutActors,
   learnEvent,
@@ -27,6 +27,9 @@ const redacted = new WeakMap<Trace, Trace>();
 // The Traces `trace.import` returned (S8): already redacted, so never digested again.
 const imported = new WeakSet<Trace>();
 
+// The redacted copies this module made: each is redacted, and reads its original's redactor.
+const copies = new WeakSet<Trace>();
+
 const NO_SCHEMAS: Schemas = new Map();
 
 /**
@@ -51,12 +54,6 @@ export const markImported = (trace: Trace) => {
  * Whether a Trace came from `trace.import`.
  */
 export const isImported = (trace: Trace) => imported.has(trace);
-
-const isActorId = (value: unknown): value is ActorId =>
-  Predicate.hasProperty(value, "machine") &&
-  Predicate.hasProperty(value, "name") &&
-  Predicate.isString(value.machine) &&
-  Predicate.isString(value.name);
 
 // FLOW_STATE_ALLOW_UNKNOWN: a step's fields, read by their names before they are trusted.
 type StepValue = unknown;
@@ -180,7 +177,7 @@ const digestedInput = (redactor: Redactor, input: Readonly<Record<string, unknow
  */
 // RETURN_TYPE: the Trace contract every printer reads.
 export const redactedOf = (trace: Trace): Trace => {
-  if (imported.has(trace)) return trace;
+  if (imported.has(trace) || copies.has(trace)) return trace;
 
   const known = redacted.get(trace);
 
@@ -206,7 +203,8 @@ export const redactedOf = (trace: Trace): Trace => {
 
   attachPrivateFields(copy, privateFieldsOf(trace));
   redacted.set(trace, copy);
-  imported.add(copy);
+  redactors.set(copy, redactor);
+  copies.add(copy);
 
   return copy;
 };

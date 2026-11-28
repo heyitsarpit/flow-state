@@ -212,7 +212,7 @@ Stripe's 3-D Secure flow (<https://docs.stripe.com/payments/3d-secure>, not chec
     slow read, non-durable (quota at checkout; a slow read). built: `shop/quota-at-checkout`, `shop/booting-tab-adds`.
   - **step 14:** multi-tab ownership (Web Lock, second tab) (a second tab pays the same cart).
   - **step 16:** `inspect`, `trace.export`/`trace.import`, sinks, redaction (card details redacted in the checkout
-    trace). Red in `fixtures/shop/stories/inspection.ts` (`shop/card-redacted`, `Shop/CardEntry` in its own app
+    trace). Red in `fixtures/shop/inspection.ts` (`shop/card-redacted`, `Shop/CardEntry` in its own app
     `shop/cards`, so no checkout Story or sample changes before the build; the build may fold it into the shop app).
   - **step 18:** server rendering, hydration (`ProductPage`); `DehydrateCommitInFlight`, `DehydrateUnsettled`,
     `Hydration*` (a request rendered while `addLine` is in flight (`DehydrateCommitInFlight`)).
@@ -632,7 +632,7 @@ kamp.us for rows restored after a failure.
   - **step 11:** `stream` `delivers: "every"`, `position`, `catchUp` (S `notifications`). built:
     `bank/notifications-reconnect`, `bank/notifications-rewind`.
   - **step 16:** `inspect`, `trace.export`/`trace.import`, sinks, redaction (account numbers redacted). Red in
-    `fixtures/transfers/stories/inspection.ts` (`transfers/payees-redacted`, `Bank/Payees`).
+    `fixtures/transfers/inspection.ts` (`transfers/payees-redacted`, `Bank/Payees`).
   - **@task.V3.T81:** an event field whose Schema transforms (`StandingOrder`'s `DateFromString` dates); construction
     refusals (builders in `stories/structure.ts`).
   - **Runtime and boot guards (@task.V3.T173, built):** in `fixtures/transfers/stories/guards.ts`: a release whose
@@ -1773,7 +1773,7 @@ checked here).
     `UnplacedStream` (one connection for every thread). built: `chat/messages-flapping-restore`,
     `chat/messages-catchup-missed-overdue`, `chat/messages-poison-pill-refused`, `chat/presence-and-reply`.
   - **step 16:** `inspect`, `trace.export`/`trace.import`, sinks, redaction (a sink). Red in
-    `fixtures/chat/stories/inspection.ts`: one Story per stream flag (`chat/flag-*`), read through the run's own
+    `fixtures/chat/inspection.ts`: one Story per stream flag (`chat/flag-*`), read through the run's own
     sink; `chat/presence-and-reply` flags `FillsUntouched` (its reply handler never writes `chunks`). Left: a
     buffer on a chat Runtime outside a Story, which needs the chat's live adapters.
   - **step 18:** `useActor` (React) (Strict Mode).

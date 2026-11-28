@@ -1,1 +1,1 @@
-export { cardRedacted, savedCardRemoved } from "../../../../fixtures/shop/stories/inspection.ts";
+export { cardRedacted, savedCardRemoved } from "../../../../fixtures/shop/inspection.ts";

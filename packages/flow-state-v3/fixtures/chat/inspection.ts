@@ -1,17 +1,17 @@
-import { Story } from "../../../src/host/testing/index.ts";
-import { runRules } from "../../rules.ts";
-import { ThreadMessagesFake } from "../domain/messages-server.ts";
-import { Thread } from "../machines/thread.ts";
-import { AssistantFake, UploadsFake } from "../server/layer.ts";
-import { ChatMessagesStreamApi, PresenceStreamApi } from "../streams/adapters.ts";
+import { Story } from "../../src/host/testing/index.ts";
+import { runRules } from "../rules.ts";
+import { ThreadMessagesFake } from "./domain/messages-server.ts";
+import { Thread } from "./machines/thread.ts";
+import { AssistantFake, UploadsFake } from "./server/layer.ts";
+import { ChatMessagesStreamApi, PresenceStreamApi } from "./streams/adapters.ts";
 import {
   chatStreamsSetup,
   fakeChatMessages,
   fakeChatPresence,
   fakeChatReply,
   generalStreamThread,
-} from "../streams/chat-streams.ts";
-import { ReplyStreamApi } from "../streams/reply-stream.ts";
+} from "./streams/chat-streams.ts";
+import { ReplyStreamApi } from "./streams/reply-stream.ts";
 
 const general = { thread: "general" };
 

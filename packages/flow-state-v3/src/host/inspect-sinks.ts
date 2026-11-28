@@ -1,7 +1,8 @@
 import { Data, Option, Predicate, Result } from "effect";
 import type { Evidence } from "../core/evidence.ts";
 import { type Diagnostic, diagnosticOf, flowError, type FlowError, raise } from "../error.ts";
-import type { Redactor } from "./redact.ts";
+import { isList, type Redactor } from "./redact.ts";
+import { afterTurn } from "./platform/later.ts";
 import type { EvidenceLog } from "./evidence-log.ts";
 import { learnCut, learnEvidence, type Schemas } from "./redact-learn.ts";
 import { type JsonValue, toJsonValue } from "./trace-sanitize.ts";
@@ -81,18 +82,18 @@ type Sink = {
   readonly waiters: Array<Waiter>;
 };
 
-// A sink's life and the last sequence it was given.
-type SinkState = { readonly life: Life; readonly delivered: number };
+// A sink's life and the last sequence it was given; a disposing one keeps the promise its first
+// `dispose()` answered.
+type SinkState = {
+  readonly life: Life;
+  readonly delivered: number;
+  readonly disposing: Option.Option<Promise<void>>;
+};
 
 // The Plan's `drain()` and `dispose()` answer Promises: the only ones here, made in one place.
 const promised = (register: (resolve: () => void, reject: (error: FlowError) => void) => void) =>
   // oxlint-disable-next-line lint-bomb/no-unwrapped-promise-in-effect-core -- the Plan's attachInspector drain() and dispose() are Promises, settled by a delivery that runs outside any Runtime fiber
   new Promise<void>(register);
-
-// Runs `deliver` on a later task: after the turn and its publication, never inside it.
-const afterTurn = (deliver: () => void) =>
-  // oxlint-disable-next-line lint-bomb/no-unwrapped-promise-in-effect-core -- a sink's records reach it after the publication, from outside any Runtime fiber
-  void promised((resolve) => resolve()).then(deliver);
 
 const failedError = (name: string) =>
   flowError([{ code: "InspectorSinkFailed", path: ["attachInspector"], details: { name } }]);
@@ -117,11 +118,16 @@ export const makeSinks = (options: {
   readonly disposed: () => boolean;
 }) => {
   let delivering = false;
-  const sinks = new Set<Sink>();
-
   const states = new Map<Sink, SinkState>();
 
-  const stateOf = (sink: Sink) => states.get(sink) ?? { life: "Disposed" as const, delivered: 0 };
+  const stateOf = (sink: Sink) =>
+    states.get(sink) ?? { life: "Disposed" as const, delivered: 0, disposing: Option.none() };
+
+  // The sinks a record may still reach: attached ones, and disposing ones for their prefix.
+  const open = () =>
+    [...states].flatMap(([sink, state]) =>
+      state.life === "Attached" || state.life === "Disposing" ? [sink] : [],
+    );
 
   // FLOW_STATE_ALLOW_UNKNOWN: any value a record carries, redacted and written as JSON.
   const digested = (value: unknown) => objectOf(toJsonValue(options.redactor.value(value)));
@@ -131,7 +137,7 @@ export const makeSinks = (options: {
     const cut = options.cut();
     const actors = Predicate.hasProperty(cut, "actors") ? cut.actors : [];
 
-    learnCut(options.redactor, options.schemas(), Array.isArray(actors) ? actors : []);
+    learnCut(options.redactor, options.schemas(), isList(actors) ? actors : []);
 
     return digested(cut);
   };
@@ -149,17 +155,16 @@ export const makeSinks = (options: {
 
   const settle = (sink: Sink) => {
     const { delivered } = stateOf(sink);
-    const open = sink.waiters.filter((waiter) => waiter.through > delivered);
+    const waiting = sink.waiters.filter((waiter) => waiter.through > delivered);
 
     for (const waiter of sink.waiters) if (waiter.through <= delivered) waiter.resolve();
 
-    sink.waiters.splice(0, sink.waiters.length, ...open);
+    sink.waiters.splice(0, sink.waiters.length, ...waiting);
   };
 
   const fail = (sink: Sink, after: number) => {
     states.set(sink, { ...stateOf(sink), life: "Failed" });
     sink.queue.splice(0);
-    sinks.delete(sink);
 
     const error = failedError(sink.name);
 
@@ -170,16 +175,22 @@ export const makeSinks = (options: {
       Option.none(),
     );
 
-    for (const other of sinks)
+    for (const other of open())
       other.queue.push({
         kind: "ready",
         record: InspectorRecord.SinkFailed({ after, diagnostic }),
       });
   };
 
-  // Delivers one sink's queue in order; a callback that throws fails its sink alone.
+  // Whether a record may be delivered now: an evidence record once its state is published.
+  const due = (queued: Queued) =>
+    queued.kind === "ready" || queued.sequence <= options.log.published();
+
+  // Delivers one sink's due records in order; a callback that throws fails its sink alone.
   const deliverTo = (sink: Sink) => {
-    for (let queued = sink.queue.shift(); queued !== undefined; queued = sink.queue.shift()) {
+    for (let queued = sink.queue[0]; queued !== undefined && due(queued); queued = sink.queue[0]) {
+      sink.queue.shift();
+
       const record = shown(queued);
       const state = stateOf(sink);
       const after = queued.kind === "evidence" ? queued.sequence : state.delivered;
@@ -195,14 +206,6 @@ export const makeSinks = (options: {
     }
   };
 
-  const deliver = () => {
-    delivering = false;
-
-    for (const sink of sinks) deliverTo(sink);
-
-    for (const sink of sinks) settle(sink);
-  };
-
   const later = () => {
     if (!delivering) {
       delivering = true;
@@ -210,10 +213,28 @@ export const makeSinks = (options: {
     }
   };
 
-  options.hook((evidence, sequence) => {
-    for (const sink of sinks) sink.queue.push({ kind: "evidence", sequence, evidence });
+  // Delivers every sink; a failure's diagnostic queued for a sink already visited goes on the
+  // next task.
+  const deliver = () => {
+    delivering = false;
 
-    if (sinks.size > 0) later();
+    for (const sink of open()) deliverTo(sink);
+
+    for (const sink of open()) settle(sink);
+
+    if (open().some((sink) => sink.queue.some(due))) later();
+  };
+
+  options.hook((evidence, sequence) => {
+    const attached = [...states].flatMap(([sink, state]) =>
+      state.life === "Attached" ? [sink] : [],
+    );
+
+    for (const sink of attached) sink.queue.push({ kind: "evidence", sequence, evidence });
+  });
+
+  options.log.onPublished(() => {
+    if (open().some((sink) => sink.queue.length > 0)) later();
   });
 
   const drain = (sink: Sink) =>
@@ -231,16 +252,17 @@ export const makeSinks = (options: {
     });
 
   const dispose = (sink: Sink) => {
-    const { life } = stateOf(sink);
+    const state = stateOf(sink);
 
-    if (life === "Failed" || life === "Disposed") return drain(sink);
+    if (state.life !== "Attached") return Option.getOrElse(state.disposing, () => drain(sink));
 
-    states.set(sink, { ...stateOf(sink), life: "Disposing" });
-
-    return drain(sink).then(() => {
+    const disposing = drain(sink).then(() => {
       states.set(sink, { ...stateOf(sink), life: "Disposed" });
-      sinks.delete(sink);
     });
+
+    states.set(sink, { ...state, life: "Disposing", disposing: Option.some(disposing) });
+
+    return disposing;
   };
 
   const attach = (name: string, take: (record: InspectorRecord) => void) => {
@@ -259,7 +281,11 @@ export const makeSinks = (options: {
     const through = options.log.sequence();
     const sink: Sink = { name, take, queue: [], waiters: [] };
 
-    states.set(sink, { life: "Attached", delivered: booted ? through : 0 });
+    states.set(sink, {
+      life: "Attached",
+      delivered: booted ? through : 0,
+      disposing: Option.none(),
+    });
 
     if (booted)
       sink.queue.push(
@@ -274,7 +300,6 @@ export const makeSinks = (options: {
         ...options.log.bootstrap().map((accepted) => ({ kind: "evidence" as const, ...accepted })),
       );
 
-    sinks.add(sink);
     later();
 
     return { drain: () => drain(sink), dispose: () => dispose(sink) };

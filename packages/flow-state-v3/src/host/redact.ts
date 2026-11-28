@@ -1,6 +1,7 @@
-import { Cause, Option, Predicate, Redacted, Result, type SchemaAST } from "effect";
+import { Cause, Option, Predicate, Redacted, Result, SchemaAST } from "effect";
 import { writeCanonical } from "../core/codec.ts";
-import { hex, hmacSha256 } from "./digest.ts";
+import { hmacSha256 } from "./digest.ts";
+import { Hex } from "effect/encoding";
 import { randomBytes } from "./platform/entropy.ts";
 import { isSensitiveAst, propertiesOf } from "./sensitive.ts";
 
@@ -41,15 +42,36 @@ const sensitiveLeaves = (root: SchemaAST.AST, value: Value) => {
     const [ast, held] = next;
 
     if (isSensitiveAst(ast)) found.push(held);
-    else if (Predicate.isObjectOrArray(held)) {
-      const properties = propertiesOf(ast);
-
-      for (const [name, type] of properties)
-        if (Predicate.hasProperty(held, name)) pending.push([type, held[name]]);
-    }
+    else pending.push(...inner(ast, held));
   }
 
   return found;
+};
+
+// The pairs of Schema and value under one: a struct's fields, a record's entries, a list's items,
+// and every member of a union (a value read through each, at worst noting too much).
+// RETURN_TYPE: the pairs the walk's stack holds, each branch's literal tuples widened alike.
+const inner = (ast: SchemaAST.AST, held: Value): ReadonlyArray<readonly [SchemaAST.AST, Value]> => {
+  if (SchemaAST.isUnion(ast)) return ast.types.map((type) => [type, held] as const);
+
+  if (SchemaAST.isSuspend(ast)) return [[ast.thunk(), held]];
+
+  if (isList(held) && SchemaAST.isArrays(ast))
+    return held.map((item, index) => [ast.elements[index] ?? ast.rest[0] ?? ast, item] as const);
+
+  if (!Predicate.isObject(held) || isList(held)) return [];
+
+  const fields = [...propertiesOf(ast)].flatMap(([name, type]) =>
+    Predicate.hasProperty(held, name) ? [[type, held[name]] as const] : [],
+  );
+
+  const entries = SchemaAST.isObjects(ast)
+    ? ast.indexSignatures.flatMap((signature) =>
+        Object.values(held).map((item) => [signature.type, item] as const),
+      )
+    : [];
+
+  return [...fields, ...entries];
 };
 
 // The raw text a sensitive leaf stands for, when it is text.
@@ -84,7 +106,7 @@ export const makeRedactor = (key: Uint8Array): Redactor => {
 
     return Result.match(writeCanonical(raw, "zero"), {
       onFailure: () => "unencodable",
-      onSuccess: (canonical) => `hmac:${hex(hmacSha256(key, encoder.encode(canonical)))}`,
+      onSuccess: (canonical) => `hmac:${Hex.encode(hmacSha256(key, encoder.encode(canonical)))}`,
     });
   };
 

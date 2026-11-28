@@ -1,5 +1,3 @@
-import { Option } from "effect";
-
 // SHA-256 and HMAC-SHA-256 (FIPS 180-4, RFC 2104), synchronous on every host: Effect's `Digest`
 // and `Mac` run on WebCrypto, which only answers asynchronously, while a Story run, `trace.export`
 // and every trace print are synchronous.
@@ -108,17 +106,3 @@ export const hmacSha256 = (key: Uint8Array, message: Uint8Array) => {
 
   return sha256(joined(outer, sha256(joined(inner, message))));
 };
-
-/**
- * Bytes as lowercase hex.
- */
-export const hex = (bytes: Uint8Array) =>
-  Array.from(bytes, (x) => x.toString(16).padStart(2, "0")).join("");
-
-/**
- * Lowercase hex as bytes; none when the text is not an even run of hex digits.
- */
-export const fromHex = (text: string) =>
-  /^(?:[0-9a-f]{2})+$/u.test(text)
-    ? Option.some(Uint8Array.from(text.match(/../gu) ?? [], (pair) => Number.parseInt(pair, 16)))
-    : Option.none<Uint8Array>();

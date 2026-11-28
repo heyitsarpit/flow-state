@@ -5,7 +5,7 @@ import { entry } from "../../entry.ts";
 import { refuseWithCause } from "../../error.ts";
 import { isMade } from "../../made.ts";
 import type { App } from "../runtime.ts";
-import { fromHex } from "../digest.ts";
+import { Hex } from "effect/encoding";
 
 /**
  * The key of a config's brand: how the CLI tells a `defineConfig` result from a lookalike.
@@ -115,7 +115,9 @@ export const defineConfig = entry(
       stories: safe.stories ?? [],
       silence: safe.silence ?? {},
       digestKey: Option.map(
-        Option.flatMap(Option.fromUndefinedOr(safe.digestKey), fromHex),
+        Option.flatMap(Option.fromUndefinedOr(safe.digestKey), (text) =>
+          Result.getSuccess(Hex.decode(text)),
+        ),
         (key) => Redacted.make(key),
       ),
     };

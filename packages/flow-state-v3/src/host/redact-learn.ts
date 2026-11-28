@@ -10,7 +10,12 @@ import type { Redactor } from "./redact.ts";
  */
 export type Schemas = ReadonlyMap<string, Compiled>;
 
-const isActorId = (value: unknown): value is ActorId =>
+/**
+ * Whether a value names an actor: its machine id and name.
+ */
+// RETURN_TYPE: a type guard states the identity it narrows to.
+// FLOW_STATE_ALLOW_UNKNOWN: any field a record holds, read by its names before it is trusted.
+export const isActorId = (value: unknown): value is ActorId =>
   Predicate.hasProperty(value, "machine") &&
   Predicate.hasProperty(value, "name") &&
   Predicate.isString(value.machine) &&
@@ -68,6 +73,12 @@ export const learnEvidence = (redactor: Redactor, schemas: Schemas, evidence: Ev
     );
 };
 
+// FLOW_STATE_ALLOW_UNKNOWN: a snapshot's context, each slot read through its own Schema.
+const learnContext = (redactor: Redactor, compiled: Compiled, context: unknown) => {
+  for (const [slot, read] of compiled.context)
+    if (Predicate.hasProperty(context, slot)) redactor.learn(read.json.ast, context[slot]);
+};
+
 /**
  * Notes the sensitive values a cut's actors hold: each one's memory, and the input its name is
  * made from.
@@ -84,6 +95,12 @@ export const learnCut = (redactor: Redactor, schemas: Schemas, actors: ReadonlyA
 
         if (Predicate.hasProperty(row, "snapshot") && Predicate.hasProperty(row.snapshot, "memory"))
           redactor.learn(c.memory.ast, row.snapshot.memory);
+
+        if (
+          Predicate.hasProperty(row, "snapshot") &&
+          Predicate.hasProperty(row.snapshot, "context")
+        )
+          learnContext(redactor, c, row.snapshot.context);
       });
     }
 };

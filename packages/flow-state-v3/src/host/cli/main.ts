@@ -1,4 +1,5 @@
 // @effect-diagnostics unstableApiUsage:off -- the CLI is built on effect/cli and its Path service, which Effect marks unstable; chosen over parsing argv by hand.
+import { redactorOf } from "../trace-redact.ts";
 import { Console, Data, Effect, Layer, Option, Path, Predicate, Result } from "effect";
 import { Argument, CliOutput, Command, Flag } from "effect/cli";
 import { type FlowError, flowError } from "../../error.ts";
@@ -184,7 +185,17 @@ const buildStoryRunRefusal = (
   fault: RunFault,
   includePartialData: boolean,
 ) => {
-  const details = runFaultDetails(fault);
+  const raw = runFaultDetails(fault);
+
+  // A failure's summary leaves with every secret its run learned as a digest.
+  const details = {
+    ...raw,
+    summary: Option.match(raw.trace, {
+      onNone: () => raw.summary,
+      onSome: (t) => redactorOf(t).text(raw.summary),
+    }),
+  };
+
   const step = Option.getOrElse(details.step, () => null);
   const now = Option.getOrElse(details.now, () => null);
   const view = Option.map(details.trace, (t) => traceViewOfTrace(t, {}));

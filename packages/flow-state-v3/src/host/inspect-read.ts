@@ -14,7 +14,8 @@ import { encodeCanonical } from "../core/codec.ts";
 import type { ActorId } from "../core/world.ts";
 import type { ActorRef, Machine } from "../definition.ts";
 import { flowError, raise } from "../error.ts";
-import { hex, sha256 } from "./digest.ts";
+import { sha256 } from "./digest.ts";
+import { Hex } from "effect/encoding";
 import type { Model } from "./inspect-model.ts";
 import {
   alternativesOf,
@@ -363,7 +364,7 @@ export const modelText = (model: Model | Omit<Model, "appFingerprint">) =>
   Result.getOrElse(encodeCanonical(model), () => "");
 
 const fingerprintOf = (body: Omit<Model, "appFingerprint">) =>
-  `sha256:${hex(sha256(new TextEncoder().encode(modelText(body))))}`;
+  `sha256:${Hex.encode(sha256(new TextEncoder().encode(modelText(body))))}`;
 
 // The Model of entries already read: each loaded machine compiled, none run.
 const modelFrom = (app: App, entries: ReadonlyArray<Entry>, mode: FactsMode) => {

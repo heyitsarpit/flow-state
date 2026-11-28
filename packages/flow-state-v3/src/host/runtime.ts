@@ -29,7 +29,7 @@ import { catalogOf, type EntryTable, makeEntryTable } from "./entries.ts";
 import { makeBootQueue, type BootQueue } from "./boot-queue.ts";
 import { Host, type Platform, storedAtBoot } from "./host.ts";
 import { makeEmits } from "./emits.ts";
-import { makePublication } from "./publication.ts";
+import { makePublication, type Publication } from "./publication.ts";
 import { type Actor, type LocalActor, makeHandles, type PropsPatchOf } from "./actor-handle.ts";
 import { Store, StoreScope } from "./store.ts";
 
@@ -207,6 +207,20 @@ const LOAD_SILENT = "load silent";
 // The store's load, a task of the Runtime's work, so a disposal during the boot interrupts it.
 const LOAD = "load";
 
+// A publication that marks the evidence log as published each time it publishes.
+// RETURN_TYPE: the Publication contract the driver takes.
+const publishing = (publication: Publication, published: () => void): Publication => ({
+  ...publication,
+  publish: (world, pending, deliver) => {
+    publication.publish(world, pending, deliver);
+    published();
+  },
+  final: (ended, stoppedAs) => {
+    publication.final(ended, stoppedAs);
+    published();
+  },
+});
+
 /**
  * Builds a Runtime over a platform, with its driver beside it for Flow's own suite (the public
  * Runtime does not carry it); `traced` hears each Owner's tasks and reports for a dev trace.
@@ -286,11 +300,10 @@ export const buildRuntime = <R = never, A extends App = App>(
     store: () => Option.getOrElse(store, () => defect("a capture before the store was found")),
     captureMs: config.persistence?.captureMs ?? Duration.toMillis(RuntimeDefaults.captureInterval),
     admit,
-    publication: makePublication({
-      machines: () => driver.machines,
-      emits,
-      report: report.deliver,
-    }),
+    publication: publishing(
+      makePublication({ machines: () => driver.machines, emits, report: report.deliver }),
+      log.publish,
+    ),
     onPagehide: () => {
       driver.interruptCalls();
     },

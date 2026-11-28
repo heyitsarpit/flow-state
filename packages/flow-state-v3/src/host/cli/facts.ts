@@ -28,7 +28,7 @@ type Field = unknown;
 const nodesIn = (field: Field): ReadonlyArray<Expression> => {
   if (Array.isArray(field)) return field.flatMap(nodesIn);
 
-  // SAFETY: an oxc value with a string `type` is an AST node; only expression kinds are read.
+  // SAFETY: an oxc value with a `type` field is an AST node; only expression kinds are read.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- an oxc AST node
   return Predicate.hasProperty(field, "type") ? [field as Expression] : [];
 };

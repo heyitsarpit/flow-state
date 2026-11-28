@@ -1,6 +1,7 @@
 import { Data, Option, Predicate, Result } from "effect";
 import { writeCanonical } from "../core/codec.ts";
 import { flowError, type FlowError } from "../error.ts";
+import type { Evidence } from "../core/evidence.ts";
 import type { Model } from "./inspect-model.ts";
 import {
   documentOf,
@@ -90,35 +91,55 @@ const listOf = (value: JsonValue) => (isList(value) ? value : []);
 const member = (value: JsonValue, key: string) =>
   value !== null && Predicate.isObject(value) && !isList(value) ? (value[key] ?? null) : null;
 
-// The section each evidence tag belongs to; a tag no section names is a diagnostic.
-const SECTION_OF = new Map<string, Section>(
-  Object.entries({
-    Turn: "transitions",
-    SendTargetAbsent: "sends",
-    Emitted: "emits",
-    Schedule: "schedules",
-    Incarnated: "lifecycle",
-    Finished: "lifecycle",
-    RuntimeDisposed: "lifecycle",
-    Published: "lifecycle",
-    Lane: "lanes",
-    Minted: "lanes",
-    Sent: "lanes",
-    Parked: "lanes",
-    Unparked: "lanes",
-    Ended: "endings",
-    Delivered: "endings",
-    Recorded: "endings",
-    ListRepair: "repairs",
-    RepairOverdue: "repairs",
-    HiddenOrder: "repairs",
-    Stale: "resources",
-    ContestedField: "resources",
-    RecordHeld: "resources",
-    StreamDown: "resources",
-    StreamFlagged: "diagnostics",
-  } satisfies Partial<Record<string, Section>>),
-);
+// The section each evidence tag belongs to: a closed table, so a new tag must be placed.
+const SECTION_OF = {
+  Turn: "transitions",
+  ListRepair: "repairs",
+  Exited: "transitions",
+  Called: "transitions",
+  Minted: "lanes",
+  Sent: "lanes",
+  Ended: "endings",
+  Delivered: "endings",
+  Parked: "lanes",
+  Unparked: "lanes",
+  Recorded: "endings",
+  Unhandled: "diagnostics",
+  InvalidInput: "diagnostics",
+  RefetchDropped: "diagnostics",
+  InvalidUpdate: "diagnostics",
+  InvalidKey: "diagnostics",
+  SendTargetAbsent: "sends",
+  Denied: "diagnostics",
+  Schedule: "schedules",
+  Lane: "lanes",
+  Issue: "diagnostics",
+  Incarnated: "lifecycle",
+  Finished: "lifecycle",
+  RuntimeDisposed: "lifecycle",
+  Published: "lifecycle",
+  Emitted: "emits",
+  PropsChanged: "transitions",
+  Reported: "restore",
+  HoldForgotten: "restore",
+  SlowWork: "diagnostics",
+  TurnStorm: "diagnostics",
+  EndedWithWork: "lifecycle",
+  DiscardedOnRelease: "resources",
+  DeliveryDenied: "diagnostics",
+  StreamDown: "resources",
+  StreamFlagged: "diagnostics",
+  Stale: "resources",
+  ContestedField: "resources",
+  HiddenOrder: "repairs",
+  VersionRequiredOnDelta: "resources",
+  PredictionFault: "diagnostics",
+  RecordHeld: "resources",
+  RepairOverdue: "repairs",
+  GuardContradicted: "diagnostics",
+} as const satisfies Record<Evidence["_tag"], Section>;
+
+const isEvidenceTag = (tag: string): tag is Evidence["_tag"] => Object.hasOwn(SECTION_OF, tag);
 
 const ISSUES = new Set(["Issue", "Denied", "Unhandled", "Reported", "InvalidInput"]);
 
@@ -136,9 +157,7 @@ const sectionOf = (record: EventJson["record"]): Option.Option<Section> => {
 
   const evidence = tagOf(record, "evidence", "_tag");
 
-  if (evidence === "Reported") return Option.some("restore");
-
-  return Option.some(SECTION_OF.get(evidence) ?? "diagnostics");
+  return isEvidenceTag(evidence) ? Option.some(SECTION_OF[evidence]) : Option.none<Section>();
 };
 
 // The actor an event names, as its machine and its whole key text.

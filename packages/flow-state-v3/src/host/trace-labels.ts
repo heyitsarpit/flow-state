@@ -174,7 +174,8 @@ const sanitizeWorldWord = (
           `${escaped(server.name)}.${escaped(endpoint)} cleanup ${outcome}`,
         storage: ({ word: kind, reason }) =>
           `storage ${kind}${kind === "refuse" ? ` ${reason}` : ""}`,
-        stored: ({ key }) => `storage put ${sanitizeKey(key, includeAll)} <redacted>`,
+        stored: ({ key, text }) =>
+          `storage put ${sanitizeKey(key, includeAll)} ${escaped(mapString(text))}`,
         mutated: ({ kind }) => `storage mutate ${kind}`,
         network: ({ word: kind }) => `network ${kind}`,
         lockLost: ({ tab }) => `lock lost ${escaped(tab.name)}`,

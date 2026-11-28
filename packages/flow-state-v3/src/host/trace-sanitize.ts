@@ -1,3 +1,4 @@
+import { makeRedactor, processKey } from "./redact.ts";
 import { Cause, Formatter, Option, Predicate, Redactable, Redacted } from "effect";
 import { LOCAL_PREFIX } from "../core/identity.ts";
 import type { Values } from "../core/compiled.ts";
@@ -129,13 +130,11 @@ type ToJsonFn = (key: string) => unknown;
 // RETURN_TYPE: a type guard narrows a candidate `toJSON` member before invocation.
 const isToJson = (value: RawValue): value is ToJsonFn => Predicate.isFunction(value);
 
+// A value printed outside a run's own redaction still leaves as a digest: under the process's key.
+const processRedactor = makeRedactor(processKey);
+
 const specialSanitized = (raw: RawValue) => {
-  if (Redacted.isRedacted(raw))
-    return Option.some<JsonValue>(
-      Predicate.hasProperty(raw, "label") && Predicate.isString(raw.label)
-        ? `<redacted:${escaped(raw.label)}>`
-        : "<redacted>",
-    );
+  if (Redacted.isRedacted(raw)) return Option.some<JsonValue>(processRedactor.digest(raw));
 
   if (Predicate.hasProperty(raw, Redactable.symbolRedactable))
     return Option.some<JsonValue>("<redacted>");

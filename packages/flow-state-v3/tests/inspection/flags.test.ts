@@ -10,7 +10,7 @@ import {
   proofWithoutPosition,
   registrationChurn,
   valuesWhileDown,
-} from "../../fixtures/chat/stories/inspection.ts";
+} from "../../fixtures/chat/inspection.ts";
 import { chatPresenceAndReplyStory } from "../../fixtures/chat/streams/chat-stream-stories.ts";
 
 // Stream session flags (Inspection R14, I10; Diagnostics O2): each set once when its condition
