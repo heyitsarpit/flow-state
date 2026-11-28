@@ -1641,6 +1641,32 @@ tasks
             [decided: agent orchestrator 2026-11-28] RuntimeDefaults.turnStorm is accepted as a Runtime default,
             starting at 10 until a bench measures it (@convention.bench). Why: a default users can tune, calibrated by
             measurement, not a fixed limit. Reverse: no option, a fixed rule.
+        comment     2026-11-28T18:47:05Z
+            Requirements review (agent reviewing lead, 2026-11-29): ISSUES, two blocking cells and one owed item.
+
+            - B1 (Host R22, I40): the ruled whole-capture refusal is untested; the session shop persists one identity,
+              so a build reusing core's per-identity withhold (`code:packages/flow-state-v3/src/core/persist.ts`,
+              WriteAhead I23) passes all 12 reds. Add: a second persisted actor's commit during the block declines
+              `NotSent`, nothing of it is written, and after `disposeActor` of the cart the next capture writes it (no
+              lasting wedge; its endings stay owed).
+            - B2 (Records R23): the copy is `Dropped`, whose lanes are `Retired` (@spec.Changes, What an End runs), so a
+              held lane of a lacking-input copy would be carried and never heard. Say the restarted copy at that address
+              hears it (as R22's fresh actor does) and add a red with a line holding an operation.
+            - Owed: requirements for the audit item (`basedOn` lane-record second test; `gcTime` from `ready` for
+              restored unobserved entries).
+            - Old versions (for the user): on a name change that still decodes (an optional field added), the Plans'
+              hash compare keeps the record and leaves the add's lane unbound, so its ending waits on a rollback and the
+              same key text clashes with the fresh actor; Records R22's decode reading restores it and hears the ending.
+              Where the name no longer decodes both readings agree. The Plans (@plan.Persistence.O5, @plan.Runtime.O3
+              Versions) are wrong, not the Spec.
+            - Not blocking: a pagehide during the refusal, a storm across a reload, and reports at lazy adoption touch
+              no ending (evidence only, or same `admit` per R9). Nits for the build: assert `StorageFailure` on the
+              decline; assert the stored copy lacks `cleared` in the must-not; Records R22 leaves a `Kept(Newer)`
+              position with lanes unworded.
+            - Reds: 12 fail for their claim's reason under `FLOW_PENDING=1`, 11 pass; the `ReservedReason` must-not pins
+              W1 B.
+            - Sidecars (2, 33 findings): 2 accepted (B1, B2), 9 changed to nits or non-blocking, 22 rejected (pinned by
+              the type test, consistent with R6 or R9, report-only, or out of scope).
 
     T174
         title       Check and diagnostic code triage
