@@ -522,6 +522,28 @@ tasks
             D1-shaped case is the evidence. PT8 now describes the test-only exclusion. Counts: 12 Node reds, 2 Chrome
             reds, 4 pending guards. nub run check: format, lint and types 0/0; check:plans fails only on an unresolved
             proposal reference in V3.log from 415c4f562, not this round.
+        comment     2026-11-28T11:41:23Z
+            Re-review of fix round 1 (9c95d61b6, reviewing lead): ISSUES, 1 blocker, which is a record fix only. B1 to
+            B5 are closed, and B6's Chrome half is closed. `nub run check` is clean. With FLOW_PENDING=1 the run gave 12
+            reds (each for its stated reason; the 3 booting-tab reds fail RuntimeNotReady because Story words don't
+            queue yet) and 8 greens.
+            - B6 remaining: the hand-over names `prototypes/safari/run.ts --only item2` as Safari's D1 run, but item2 is
+              the quota probe (run.ts:207). The bfcache pagehide batch is item5/item5b (run.ts:277, 336; RESULTS section
+              5), and it drives the prototype page, not `layerIndexedDb`. Name item5/5b and how the close points it at
+              the production adapter. Accepting "the D1-shaped case is the evidence" instead changes acceptance A1, so
+              it needs the user's yes.
+            - Real clock in RQ20 (10.2 s, LIMITS.blockedOpenSilent): accepted. A Story always injects its own Store
+              (testing/run.ts:385), so `layerIndexedDb` can't run under the tab's TestClock without a new seam.
+              `storageSilent` is a fixed default, and no new Fake word was the call. Revisit only if the Store
+              seam opens.
+            - Nits for the build: the store.browser blocked-open case (`opening.pollUnsafe()` toBeDefined) and
+              indexeddb.test.ts:342 accept a failed build. Assert success, since the Spec's blocked open waits rather
+              than fails. The ready-fails guard asserts only isFailure. The draft dying-write case never counts the
+              writes it says aren't sent. memory-store.test.ts:8 ("until flow-state/persistence exports it") and the
+              "Today" lines go at the route switch and promotion.
+            - Sidecar (blind, 12 findings): 3 changed into the nits above. Rejected 4: two describe the intended reds,
+              the real clock is accepted above, and D1's single-key batch leaves atomicity to the existing R12 100-key
+              case. 5 were confirmations.
     T49
         title       Inspection and the flow-state/inspect route
         status      draft
