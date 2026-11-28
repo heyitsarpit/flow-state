@@ -192,24 +192,27 @@ describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStrea
 
   it("Streams R5, R9, R16, T4: kanban/boardEvents multiplexes boards cleanly, supports DuplicateSession, and leaves boardEvents UnplacedStream in TABLE", async () => {
     const kanbanFix = await import("../../fixtures/kanban/streams/board-events.ts");
+    const { board } = await import("../../fixtures/kanban/app.ts");
+    const { Board } = await import("../../fixtures/kanban/machines/board.ts");
     const mRun = await kanbanFix.boardMultiplexAndMoveStory.run();
     const uRun = await kanbanFix.boardUnplacedInTableStory.run();
     const dRun = await kanbanFix.boardDuplicateSessionStory.run();
 
-    expect(mRun.end.read(kanbanFix.eventsBoard("roadmap"))?.memory.cardLocations["c2"]).toBe(
-      "done",
-    );
-    expect(mRun.end.read(kanbanFix.eventsBoard("bugs"))?.memory.cardLocations["b1"]).toBe("triage");
+    expect(mRun.end.read(board("roadmap"))?.memory.remoteLog).toEqual([
+      { seq: 1, cardId: "c2", column: "done" },
+    ]);
+    expect(mRun.end.read(board("bugs"))?.memory.remoteLog).toEqual([
+      { seq: 1, cardId: "b1", column: "triage" },
+    ]);
     expect(
-      kanbanFix.BoardWithEvents.O.boardEvents.get(
-        uRun.checkpoints["in-table"].read(kanbanFix.eventsBoard("roadmap"))!.operations,
-        { board: "roadmap" },
-      ),
+      Board.O.boardEvents.get(uRun.checkpoints["in-table"].read(board("roadmap"))!.operations, {
+        board: "roadmap",
+      }),
     ).toEqual(Option.none());
     expect(
       Option.isSome(
-        kanbanFix.BoardWithEvents.O.boardEvents.get(
-          uRun.checkpoints["back-in-board"].read(kanbanFix.eventsBoard("roadmap"))!.operations,
+        Board.O.boardEvents.get(
+          uRun.checkpoints["back-in-board"].read(board("roadmap"))!.operations,
           { board: "roadmap" },
         ),
       ),
@@ -217,7 +220,7 @@ describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStrea
     expect(dRun.evidence.some((e) => e._tag === "Reported" && e.code === "DuplicateSession")).toBe(
       true,
     );
-    expect(dRun.end.read(kanbanFix.eventsBoard("roadmap"))?.memory.auditCount).toBe(1);
+    expect(dRun.end.read(board("roadmap"))?.memory.auditCount).toBe(1);
   });
 
   it("Streams R8, R12, I8, R16, T4: chat streams recover Flapping on online, halt poison pill on Refused, host Presence under Hub with drop.at, verify T ask + S reply reload, and cover catchUp/missed/ReleaseOverdue", async () => {
