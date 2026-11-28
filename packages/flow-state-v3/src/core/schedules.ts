@@ -37,7 +37,8 @@ import { type ActorId, type Incarnation, trackOf } from "./world.ts";
 import { type AddressKey, type Instance, InstanceStep } from "./instances.ts";
 import type { Move } from "./tree.ts";
 import type { ScopeWork } from "./walk-types.ts";
-import { Arming, type Failure, Scheduled, type TimerKey } from "./timers.ts";
+import type { Failure, Scheduled, TimerKey } from "./timers.ts";
+import { fireOf } from "./schedule-fire.ts";
 import { addressKey } from "./address.ts";
 
 // What a committed turn decided for the instances: its steps, each scope's work and each
@@ -85,22 +86,6 @@ type TurnWork = {
   readonly fired: Option.Option<Firing>;
 };
 
-// The key of the timer a firing came from: the one whose run carries its arming.
-const firedKey = (schedules: ReadonlyMap<string, Scheduled>, firing: Firing) =>
-  Option.flatMap(Option.fromUndefinedOr(schedules.get(firing.slot)), (scheduled) =>
-    Option.flatMap(
-      Option.fromUndefinedOr(
-        Scheduled.$match(scheduled, {
-          Single: ({ timer }) => [timer],
-          Keyed: ({ timers }) => [...timers.values()],
-        }).find(
-          (timer) => Arming.$is("Armed")(timer.arming) && timer.arming.run.arming === firing.arming,
-        ),
-      ),
-      (timer) => Option.map(timer.key, (key) => key.value),
-    ),
-  );
-
 export const makeSchedules = (tx: Tx) => {
   const { syncAlarms, wake } = makeScheduleAlarms(tx);
 
@@ -110,19 +95,7 @@ export const makeSchedules = (tx: Tx) => {
     firing: Firing,
     schedules: ReadonlyMap<string, Scheduled>,
     address: string,
-  ) =>
-    tx.act(
-      Act.Schedule({
-        actor: incarnation.actor,
-        schedule: firing.name,
-        address,
-        action: "fire",
-        key: firedKey(schedules, firing),
-        reasons: [],
-        dueAt: Option.none(),
-        left: Option.none(),
-      }),
-    );
+  ) => tx.act(Act.Schedule(fireOf(incarnation.actor, firing, schedules, address)));
 
   const stepper =
     (actor: ActorId, track: string, armedAt: number) => (series: Series, attempt: number) =>

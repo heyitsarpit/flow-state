@@ -35,14 +35,17 @@ const joined = (id: string) =>
     .send(generalStreamThread, Thread.E.Join());
 
 /**
- * Story of the wrong ending: the server says the messages feed is down and then sends a message
- * anyway. Right ending: the session is flagged `ValuesWhileDown` and the message is handled as the
- * session's rules say. Wrong ending: the flag drops the message or changes the session's state.
+ * Story of the wrong ending: the server says the messages feed is down and sends a message on the
+ * same connection anyway. Right ending: the session is flagged `ValuesWhileDown` and the message is
+ * handled as the session's rules say: a value after the down is not delivered. Wrong ending: the
+ * flag changes the session's state, or the value is delivered.
  */
 export const valuesWhileDown = joined("chat/flag-values-while-down")
   .world(fakeChatMessages.live(general, { head: 0 }))
-  .world(fakeChatMessages.down(general, "server restart"))
-  .world(fakeChatMessages.emit(general, message(1)))
+  .world(
+    fakeChatMessages.down(general, "server restart"),
+    fakeChatMessages.emit(general, message(1)),
+  )
   .checkpoint("flagged");
 
 /**

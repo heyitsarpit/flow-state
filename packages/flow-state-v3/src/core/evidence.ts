@@ -6,6 +6,7 @@ import type { Values } from "./compiled.ts";
 import type { Input } from "./input.ts";
 import type { EndCause, Status } from "./instances.ts";
 import type { PartCause } from "./walk-types.ts";
+import type { StreamFlag } from "./stream-world.ts";
 
 export type { Channel } from "./vocabulary.ts";
 
@@ -258,6 +259,8 @@ export type Evidence = Data.TaggedEnum<{
     operation: string;
     reason: string;
   };
+  // A stream session's diagnostic flag, set once: it decides nothing.
+  StreamFlagged: { flag: StreamFlag; operation: string; key: string };
   // An answer older than the record the store holds: dropped, its field not shown.
   Stale: { entity: string; key: string };
   // An answer at the version the store holds with a different value: the stored value stays.

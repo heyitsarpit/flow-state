@@ -139,7 +139,13 @@ const storiesIn = Effect.fn("storiesIn")(function* (
   if (foreign !== undefined) return yield* failed("ForeignStory", foreign.id);
 
   return stories.map((story) => {
-    const run = runEffect(story[SubjectId], story.id, story.steps, Option.none(), switchOfStory(story));
+    const run = runEffect(
+      story[SubjectId],
+      story.id,
+      story.steps,
+      Option.none(),
+      switchOfStory(story),
+    );
 
     return {
       id: story.id,

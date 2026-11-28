@@ -18,6 +18,7 @@ import { type ActorId, Command, type Incarnation, Phase } from "./world.ts";
 import type { CleanupOf, Why } from "./evidence.ts";
 import { shownState } from "./shown.ts";
 import type { Emit } from "./walk-types.ts";
+import type { StreamFlag } from "./stream-world.ts";
 
 // An owed row as its reports name it.
 type RowRef = { readonly operation: string; readonly attempt: Option.Option<string> };
@@ -115,6 +116,7 @@ export type Act = Data.TaggedEnum<{
     operation: string;
     reason: string;
   };
+  StreamFlagged: { flag: StreamFlag; operation: string; key: string };
   InvalidInput: { actor: ActorId; operation: string };
   RefetchDropped: { actor: ActorId; operation: string };
   InvalidUpdate: {
@@ -297,6 +299,7 @@ export const evidenceOf = (act: Act): ReadonlyArray<Evidence> =>
     DiscardedOnRelease: (discarded) => [Evidence.DiscardedOnRelease(discarded)],
     DeliveryDenied: (denied) => [Evidence.DeliveryDenied(denied)],
     StreamDown: (down) => [Evidence.StreamDown(down)],
+    StreamFlagged: (flagged) => [Evidence.StreamFlagged(flagged)],
     InvalidInput: ({ actor, operation }) => [Evidence.InvalidInput({ actor, operation })],
     RefetchDropped: ({ actor, operation }) => [Evidence.RefetchDropped({ actor, operation })],
     InvalidUpdate: ({ actor, store, operation }) => [

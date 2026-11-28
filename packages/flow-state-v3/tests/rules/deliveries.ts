@@ -358,6 +358,7 @@ const follow = (ledger: Ledger, e: Evidence, at: number) =>
     RepairOverdue: nothing,
     GuardContradicted: nothing,
     StreamDown: nothing,
+    StreamFlagged: nothing,
   });
 
 /**

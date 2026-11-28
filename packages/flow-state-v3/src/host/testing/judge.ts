@@ -600,6 +600,7 @@ const handleRuntimeEvidence = (
     RepairOverdue: ignore,
     GuardContradicted: ignore,
     StreamDown: ignore,
+    StreamFlagged: ignore,
   });
 };
 

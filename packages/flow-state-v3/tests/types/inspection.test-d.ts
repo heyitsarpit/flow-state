@@ -2,6 +2,7 @@ import { Redacted, type Result } from "effect";
 import { describe, expectTypeOf, it } from "vite-plus/test";
 import {
   attachInspector,
+  type InspectorAttachment,
   type InspectorBuffer,
   type InspectorRecord,
   inspect,
@@ -201,5 +202,54 @@ describe("Inspection R12: render prints a Model in one of three formats", () => 
 
     // @ts-expect-error Inspection R12: the formats are text, json and mermaid
     void render(model, "svg");
+  });
+});
+
+describe("Inspection R5, R8, R11: the cut's members, a callback's attachment and the Trace header (Q9)", () => {
+  it("Inspection R5: the cut carries its sequence, clock, version, releasing calls and persistence", () => {
+    expectTypeOf<RuntimeCut["sequence"]>().toEqualTypeOf<number>();
+    expectTypeOf<RuntimeCut["now"]>().toEqualTypeOf<number>();
+    expectTypeOf<RuntimeCut["version"]>().toEqualTypeOf<number>();
+    expectTypeOf<RuntimeCut["persistence"]>().toEqualTypeOf<
+      "Persisted" | "NoPersistence" | "SecondTabNoPersistence"
+    >();
+    expectTypeOf<RuntimeCut["releasing"][number]>().toEqualTypeOf<{
+      readonly operation: string;
+      readonly key: string;
+      readonly age: number;
+      readonly overdue: boolean;
+    }>();
+    expectTypeOf<RuntimeCut["actors"][number]["schedules"][number]["status"]>().toEqualTypeOf<
+      "running" | "paused"
+    >();
+    expectTypeOf<RuntimeCut["streams"][number]["flags"]>().toEqualTypeOf<ReadonlyArray<string>>();
+
+    expectTypeOf(inspect(runtime).now).toEqualTypeOf<number>();
+
+    // @ts-expect-error Inspection R5: the cut names its clock `now`
+    void inspect(runtime).clock;
+  });
+
+  it("Inspection R8: a callback's attachment drains and disposes with Promises", () => {
+    expectTypeOf(attachInspector(runtime, () => undefined)).toEqualTypeOf<InspectorAttachment>();
+    expectTypeOf<InspectorAttachment["drain"]>().toEqualTypeOf<() => Promise<void>>();
+    expectTypeOf<InspectorAttachment["dispose"]>().toEqualTypeOf<() => Promise<void>>();
+
+    // @ts-expect-error Inspection R8: a callback hears one record, nothing more
+    void attachInspector(runtime, (record: InspectorRecord, at: number) => [record, at]);
+  });
+
+  it("Inspection R11: a Trace's header names its app, fingerprint, outcome, end and cleanup", () => {
+    expectTypeOf<Trace["appId"]>().toEqualTypeOf<string>();
+    expectTypeOf<Trace["appFingerprint"]>().toEqualTypeOf<string>();
+    expectTypeOf<Trace["outcome"]>().toEqualTypeOf<"completed" | "failed">();
+    expectTypeOf<Trace["cleanup"]>().toEqualTypeOf<"done" | "failed">();
+
+    const outcome = (value: Trace["outcome"]) => value;
+
+    expectTypeOf(outcome("failed")).toEqualTypeOf<"completed" | "failed">();
+
+    // @ts-expect-error Inspection R11: an outcome is completed or failed
+    void outcome("maybe");
   });
 });

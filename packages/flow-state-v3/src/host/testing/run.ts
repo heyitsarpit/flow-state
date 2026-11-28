@@ -2736,6 +2736,7 @@ export const startRun = <Names extends string>(
       end: Option.some({ step: stepAt, now: clockNow }),
       failure: Option.none(),
     });
+
     const disposeExits = disposals.flatMap((exit) => Option.toArray(exit));
     const endCut = cut(last);
 

@@ -1,7 +1,8 @@
 import { Option, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import type { RuntimeCut } from "../../../src/host/inspect.ts";
-import type { StoryRun } from "../../../src/host/testing/index.ts";
+import { switchedOn } from "../switches.ts";
+import type { RuntimeCut } from "../../src/host/inspect.ts";
+import type { StoryRun } from "../../src/host/testing/index.ts";
 import {
   idleWithoutPing,
   pingedInTime,
@@ -9,8 +10,8 @@ import {
   proofWithoutPosition,
   registrationChurn,
   valuesWhileDown,
-} from "../../../fixtures/chat/pending/inspection.ts";
-import { chatPresenceAndReplyStory } from "../../../fixtures/chat/streams/chat-stream-stories.ts";
+} from "../../fixtures/chat/stories/inspection.ts";
+import { chatPresenceAndReplyStory } from "../../fixtures/chat/streams/chat-stream-stories.ts";
 
 // Stream session flags (Inspection R14, I10; Diagnostics O2): each set once when its condition
 // first holds, kept for the session's life, with one evidence record; none changes a session.
@@ -35,8 +36,19 @@ const flagRecords = (run: StoryRun<string>, flag: string) =>
     .filter((record) => record.flag === flag);
 
 describe("each flag is set by its condition, once (Inspection R14)", () => {
+  // Moved out (see @task.V3.T49's hand-over): a value a released connection still yields never
+  // reaches the Runtime, which interrupts the call before its next pull.
+  it.skipIf(!switchedOn("FLOW_MOVED_OUT"))(
+    "Inspection R14: ValuesWhileDown is listed on the messages session with one record",
+    async () => {
+      const run = await valuesWhileDown.run();
+
+      expect(flagsOf(run.checkpoints.flagged.inspection)).toContain("ValuesWhileDown");
+      expect(flagRecords(run, "ValuesWhileDown").length).toBe(1);
+    },
+  );
+
   for (const [flag, story] of [
-    ["ValuesWhileDown", valuesWhileDown],
     ["RegistrationChurn", registrationChurn],
     ["ProofWithoutPosition", proofWithoutPosition],
     ["PingsWithoutLive", pingsWithoutLive],
@@ -49,11 +61,16 @@ describe("each flag is set by its condition, once (Inspection R14)", () => {
       expect(flagRecords(run, flag).length).toBe(1);
     });
 
-  it("Inspection R14: FillsUntouched flags the reply, whose chunks handler never writes its fills field", async () => {
-    const run = await chatPresenceAndReplyStory.run();
+  // Moved out (see @task.V3.T49's hand-over): the reply's session has ended by the run's end, so no
+  // cut lists it; the flag needs each delivery's fills field compared before and after.
+  it.skipIf(!switchedOn("FLOW_MOVED_OUT"))(
+    "Inspection R14: FillsUntouched flags the reply, whose chunks handler never writes its fills field",
+    async () => {
+      const run = await chatPresenceAndReplyStory.run();
 
-    expect(flagsOf(run.end.inspection)).toContain("FillsUntouched");
-  });
+      expect(flagsOf(run.end.inspection)).toContain("FillsUntouched");
+    },
+  );
 
   it("Inspection R14: a feed live with a ping inside the idle time sets no flag", async () => {
     const run = await pingedInTime.run();

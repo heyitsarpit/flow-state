@@ -72,6 +72,7 @@ export const learnEvidence = (redactor: Redactor, schemas: Schemas, evidence: Ev
  * Notes the sensitive values a cut's actors hold: each one's memory, and the input its name is
  * made from.
  */
+// FLOW_STATE_ALLOW_UNKNOWN: a cut's actor rows, read by their fields before they are trusted.
 export const learnCut = (redactor: Redactor, schemas: Schemas, actors: ReadonlyArray<unknown>) => {
   for (const row of actors)
     if (Predicate.hasProperty(row, "actor") && Predicate.isString(row.actor)) {

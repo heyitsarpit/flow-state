@@ -46,6 +46,18 @@ import { emptyWorld } from "../core/world.ts";
 import { loose } from "../test/loose.ts";
 import { compiledOf } from "../compiled-of.ts";
 
+// A test host that never hides, with no clock of its own.
+const quietHost = (sessionSeed = "0".repeat(32)) =>
+  Host.of({
+    hidden: () => false,
+    onHidden: () => () => undefined,
+    sessionSeed,
+    digestKey: new Uint8Array(32),
+    freezeValues: true,
+    workClock: Option.none(),
+    report: () => undefined,
+  });
+
 class Bell extends Context.Service<
   Bell,
   { readonly ring: (tone: string) => Effect.Effect<string> }
@@ -377,18 +389,7 @@ describe("a defect inside a step (Actors R25)", () => {
     };
 
     const platform = Context.add(
-      Context.make(
-        Host,
-        Host.of({
-          hidden: () => false,
-          onHidden: () => () => undefined,
-          sessionSeed: "0".repeat(32),
-          digestKey: new Uint8Array(32),
-          freezeValues: true,
-          workClock: Option.none(),
-          report: () => undefined,
-        }),
-      ),
+      Context.make(Host, quietHost()),
       Store,
       Store.of({ load: Effect.succeed(broken), write: () => Effect.void, clear: Effect.void }),
     );
@@ -422,18 +423,7 @@ describe("a defect inside a step (Actors R25)", () => {
     };
 
     const platform = Context.add(
-      Context.make(
-        Host,
-        Host.of({
-          hidden: () => false,
-          onHidden: () => () => undefined,
-          sessionSeed: "0".repeat(32),
-          digestKey: new Uint8Array(32),
-          freezeValues: true,
-          workClock: Option.none(),
-          report: () => undefined,
-        }),
-      ),
+      Context.make(Host, quietHost()),
       Store,
       Store.of({ load: Effect.succeed(broken), write: () => Effect.void, clear: Effect.void }),
     );
@@ -525,18 +515,7 @@ const tallyOver = (store: Map<string, string>, sessionSeed: string) =>
       persistence: { captureMs: 60_000 },
     },
     Context.add(
-      Context.make(
-        Host,
-        Host.of({
-          hidden: () => false,
-          onHidden: () => () => undefined,
-          sessionSeed,
-          digestKey: new Uint8Array(32),
-          freezeValues: true,
-          workClock: Option.none(),
-          report: () => undefined,
-        }),
-      ),
+      Context.make(Host, quietHost(sessionSeed)),
       Store,
       Store.of({
         load: Effect.sync(() => new Map(store)),

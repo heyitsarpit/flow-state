@@ -1,3 +1,4 @@
+import { makeStreamFlags } from "./stream-flags.ts";
 import { Option, Result } from "effect";
 import { Alarm } from "./alarms.ts";
 import type { Change } from "./change.ts";
@@ -56,6 +57,7 @@ export const makeStreams = (
   const repair = makeStreamRepair(tx, bookmarks, sessions, delivery);
   const placements = makeStreamPlacements(tx, bookmarks, sessions, moves);
   const signals = makeStreamSignals(tx, bookmarks, sessions, delivery);
+  const flag = makeStreamFlags(tx);
   const { stepStreamBatch } = makeStreamBatches(tx, bookmarks, sessions, delivery, signals);
 
   const { opOfTarget } = bookmarks;
@@ -263,9 +265,13 @@ export const makeStreams = (
 
         if (Option.isNone(op)) return;
 
-        releasePhaseCalls(session);
+        if (!session.pinged) flag(session.id, "IdleWithoutPing");
+
+        const flagged = tx.world().streams.get(sid) ?? session;
+
+        releasePhaseCalls(flagged);
         enterReconnectingOrFlapping(
-          { ...session, idleDueAt: Option.none() },
+          { ...flagged, idleDueAt: Option.none() },
           op.value,
           "Silent",
           FeedFailure.Silent(),

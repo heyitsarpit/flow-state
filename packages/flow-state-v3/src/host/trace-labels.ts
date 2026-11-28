@@ -99,6 +99,7 @@ export const buildAliases = (events: ReadonlyArray<TraceEvent>, includeAll: bool
       RepairOverdue: () => undefined,
       GuardContradicted: () => undefined,
       StreamDown: () => undefined,
+      StreamFlagged: () => undefined,
     });
   }
 

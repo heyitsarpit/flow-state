@@ -1,6 +1,7 @@
 import { Cause, Context, Deferred, Duration, Effect, Layer, Option, Result, Scope } from "effect";
 import { RuntimeDefaults } from "../core/defaults.ts";
-import { Evidence } from "../core/evidence.ts";
+import type { Evidence } from "../core/evidence.ts";
+import { type EvidenceLog, makeEvidenceLog } from "./evidence-log.ts";
 import { Input, Stored } from "../core/step.ts";
 import { endedBy, isStopped, Verdict } from "../core/life.ts";
 import type { ActorId, Use, Wiring } from "../core/world.ts";
@@ -121,22 +122,6 @@ type Internals = {
   };
 };
 
-/**
- * One accepted evidence record with its Runtime-wide sequence.
- */
-export type Accepted = { readonly sequence: number; readonly evidence: Evidence };
-
-/**
- * A Runtime's evidence acceptance (S1): the last sequence, whether the boot is over, the records
- * kept until then, and whether the boot found a second tab, which saves nothing.
- */
-export type EvidenceLog = {
-  readonly sequence: () => number;
-  readonly booted: () => boolean;
-  readonly bootstrap: () => ReadonlyArray<Accepted>;
-  readonly secondTab: () => boolean;
-};
-
 const internals = new WeakMap<WeakKey, Internals>();
 
 /**
@@ -251,8 +236,7 @@ export const buildRuntime = <R = never, A extends App = App>(
   // Eager wiring that names a lazy machine holds it: bound before the boot admits any record.
   if (refusals.length === 0) entries.bindHeld();
 
-  const sinks = new Set<(evidence: Evidence, sequence: number) => void>();
-  const log = { sequence: 0, booted: false, secondTab: false, bootstrap: new Array<Accepted>() };
+  const log = makeEvidenceLog();
   const host = Context.get(platform, Host);
   const report = makeRuntimeReport(host.report);
   const emits = makeEmits(report.deliver);
@@ -313,22 +297,7 @@ export const buildRuntime = <R = never, A extends App = App>(
     onPageshow: () => {
       driver.resumeAfterPagehide();
     },
-    // Each record takes the next sequence; until the boot is over it is kept for a sink attached
-    // before it. A hook that throws detaches only itself; hooks never change a step.
-    sink: (batch) => {
-      for (const e of batch) {
-        log.sequence += 1;
-
-        if (!log.booted) log.bootstrap.push({ sequence: log.sequence, evidence: e });
-
-        if (Evidence.$is("Reported")(e) && e.code === "SecondTabNoPersistence")
-          log.secondTab = true;
-
-        for (const sink of sinks)
-          if (Result.isFailure(Result.try({ try: () => sink(e, log.sequence), catch: () => sink })))
-            sinks.delete(sink);
-      }
-    },
+    sink: log.accept,
   });
 
   const rejected = (code: "RuntimeNotReady" | "RuntimeDisposed") =>
@@ -439,8 +408,7 @@ export const buildRuntime = <R = never, A extends App = App>(
     if (Verdict.$is("Reject")(verdict)) return yield* Effect.fail(rejected(verdict.code));
 
     bootQueue.drain((thrown) => report.deliver(Cause.die(thrown)));
-    log.booted = true;
-    log.bootstrap.length = 0;
+    log.boot();
 
     for (const listener of Array.from(bootListeners)) listener();
   });
@@ -554,17 +522,8 @@ export const buildRuntime = <R = never, A extends App = App>(
 
   internals.set(runtime, {
     driver,
-    attach: (sink) => {
-      sinks.add(sink);
-
-      return () => void sinks.delete(sink);
-    },
-    evidence: {
-      sequence: () => log.sequence,
-      booted: () => log.booted,
-      bootstrap: () => log.bootstrap,
-      secondTab: () => log.secondTab,
-    },
+    attach: log.attach,
+    evidence: log.view,
     digestKey: host.digestKey,
     onReport: report.subscribe,
     onBooted: (listener) => {

@@ -391,6 +391,12 @@ export type TraceViewEvent<
         readonly reason: string;
       }
     | {
+        readonly kind: "streamFlagged";
+        readonly flag: string;
+        readonly op: string;
+        readonly key: string;
+      }
+    | {
         readonly kind: "entity";
         readonly code: string;
         readonly detail: string;

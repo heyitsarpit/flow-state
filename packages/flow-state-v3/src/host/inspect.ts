@@ -16,7 +16,7 @@ import {
 } from "./inspect-sinks.ts";
 import { makeRedactor } from "./redact.ts";
 import { type App, type DefsOf, internalsOf, isRuntime, type Runtime } from "./runtime.ts";
-import { traceTools, type TraceTools } from "./trace-artifact.ts";
+import { traceTools, type TraceTools } from "./trace-projections.ts";
 
 export type {
   Digested,
@@ -189,7 +189,7 @@ export type {
   TraceSections,
   TraceSummary,
   TraceTools,
-} from "./trace-artifact.ts";
+} from "./trace-projections.ts";
 
 /**
  * Exports, imports and projects Story Traces.

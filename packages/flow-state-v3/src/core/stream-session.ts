@@ -1,3 +1,4 @@
+import { makeStreamFlags } from "./stream-flags.ts";
 import { Duration, Option } from "effect";
 import { Alarm } from "./alarms.ts";
 import { RuntimeDefaults } from "./defaults.ts";
@@ -70,6 +71,8 @@ export const sessionAcceptsCall = (
   );
 
 export const makeStreamSessions = (tx: Tx, bookmarks: StreamBookmarks, releases: StreamRelease) => {
+  const flag = makeStreamFlags(tx);
+
   const { setAlarm, clearAlarm } = tx;
   const { readBookmark } = bookmarks;
 
@@ -180,8 +183,12 @@ export const makeStreamSessions = (tx: Tx, bookmarks: StreamBookmarks, releases:
         Alarm.StreamReconnect({ session: session.id, actor: targetActorOption(session.target) }),
       );
       tx.putStream(updated);
+      flag(session.id, "RegistrationChurn");
 
-      return updated;
+      return Option.getOrElse(
+        Option.fromUndefinedOr(tx.world().streams.get(session.id)),
+        () => updated,
+      );
     }
 
     const call = tx.mint("call");
@@ -201,6 +208,7 @@ export const makeStreamSessions = (tx: Tx, bookmarks: StreamBookmarks, releases:
       idleGraceApplied: applyGrace,
       latestValue: Option.none(),
       currentValue: Option.none(),
+      pinged: false,
       phase: StreamPhase.Connecting({ call, awaitingSignal: true }),
     };
 
@@ -253,6 +261,7 @@ export const makeStreamSessions = (tx: Tx, bookmarks: StreamBookmarks, releases:
         drop: Option.none(),
         failure: Option.none(),
         flags: [],
+        pinged: false,
         latestValue: Option.none(),
         currentValue: Option.none(),
       },

@@ -1,13 +1,13 @@
 import { Effect, Option, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { attachInspector, type InspectorRecord } from "../../../src/host/inspect.ts";
-import { FlowError, RuntimeDefaults } from "../../../src/index.ts";
+import { attachInspector, type InspectorRecord } from "../../src/host/inspect.ts";
+import { FlowError, RuntimeDefaults } from "../../src/index.ts";
 import {
   CardEntry,
   cardShopSetup,
   checkoutCard,
   enteredCard,
-} from "../../../fixtures/shop/pending/inspection.ts";
+} from "../../fixtures/shop/stories/inspection.ts";
 
 // Inspector sinks (Inspection R8, R9, I6, I7; the SinkLife table). Each record a sink gets has
 // the Runtime-wide sequence; a buffer keeps the newest `capacity` of them.

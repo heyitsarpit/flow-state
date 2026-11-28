@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { CATALOG } from "../../../src/host/internals.ts";
+import { CATALOG } from "../../src/host/internals.ts";
 
 // Each inspection code is catalogued (Inspection R16; Diagnostics O2): a code outside the
 // catalog is a Flow defect.

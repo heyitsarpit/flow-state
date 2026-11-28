@@ -271,6 +271,7 @@ const evidenceText = (evidence: Evidence) =>
     RecordHeld: (e) => `RecordHeld ${entityDetail(e)}`,
     RepairOverdue: (e) => `RepairOverdue ${entityDetail(e)}`,
     GuardContradicted: (e) => `GuardContradicted ${entityDetail(e)}`,
+    StreamFlagged: ({ flag, operation, key }) => `stream ${operation} ${key} flagged ${flag}`,
     StreamDown: ({ actor, store, operation, reason }) =>
       `stream ${operation} down at ${Option.getOrElse(store, () => actorKey(actor))}: ${reason}`,
   });

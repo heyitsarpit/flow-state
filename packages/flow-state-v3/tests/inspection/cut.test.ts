@@ -1,6 +1,6 @@
 import { Effect, Option, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { inspect, type RuntimeCut } from "../../../src/host/inspect.ts";
+import { inspect, type RuntimeCut } from "../../src/host/inspect.ts";
 import {
   actorRef,
   app,
@@ -9,9 +9,9 @@ import {
   machine,
   type Runtime,
   runtimeSetup,
-} from "../../../src/index.ts";
-import { chatMessagesCatchUpMissedAndOverdueStory } from "../../../fixtures/chat/streams/chat-stream-stories.ts";
-import { idleNeverReturns } from "../../../fixtures/sign-in/stories/idle.ts";
+} from "../../src/index.ts";
+import { chatMessagesCatchUpMissedAndOverdueStory } from "../../fixtures/chat/streams/chat-stream-stories.ts";
+import { idleNeverReturns } from "../../fixtures/sign-in/stories/idle.ts";
 
 // inspect(runtime) returns the whole committed cut (Inspection R5, R6; Host I6; Operations R8,
 // I11). The members are decoded by a Schema written from R5, so a missing member fails here

@@ -1,7 +1,9 @@
-import { Option, Predicate } from "effect";
+import { Option } from "effect";
 import { Alarm, alarmKey } from "../core/alarms.ts";
 import { Operation, operationOf, type Values } from "../core/compiled.ts";
-import { Releasing } from "../core/entry-view.ts";
+import { Releasing, Request } from "../core/entry-view.ts";
+import { StreamPhase } from "../core/stream-world.ts";
+import type { Timers, TimerView } from "../timer-types.ts";
 import { laneKeyText } from "../core/lane-moves.ts";
 import type { Delivery } from "../core/ledger.ts";
 import { type Life, lifecycleOf } from "../core/life.ts";
@@ -198,18 +200,23 @@ const keyedByOf = (driver: Driver, lane: Lane) =>
     },
   );
 
-const scheduleRows = (snapshot: Snapshot) =>
-  Object.entries(snapshot.schedules).flatMap(([name, timers]) =>
-    (Array.isArray(timers) ? timers : [timers]).map((timer): CutSchedule => {
-      const key =
-        Predicate.hasProperty(timer, "key") && Predicate.isObject(timer.key)
-          ? Option.some<Values>(timer.key)
-          : Option.none<Values>();
+type KeyedTimer = { readonly key: Values } & TimerView;
 
-      return "dueAt" in timer
-        ? { name, status: "running", dueAt: timer.dueAt, key }
-        : { name, status: "paused", left: timer.left, pausedBy: timer.pausedBy, key };
-    }),
+// RETURN_TYPE: a type guard states the keyed list it narrows a schedule's timers to.
+const isKeyed = (timers: Timers[string]): timers is ReadonlyArray<KeyedTimer> =>
+  Array.isArray(timers);
+
+// RETURN_TYPE: one row of the exported cut's schedules.
+const rowOf = (name: string, timer: TimerView, key: Option.Option<Values>): CutSchedule =>
+  "dueAt" in timer
+    ? { name, status: "running", dueAt: timer.dueAt, key }
+    : { name, status: "paused", left: timer.left, pausedBy: timer.pausedBy, key };
+
+const scheduleRows = (snapshot: Snapshot) =>
+  Object.entries(snapshot.schedules).flatMap(([name, timers]: readonly [string, Timers[string]]) =>
+    isKeyed(timers)
+      ? timers.map((timer) => rowOf(name, timer, Option.some(timer.key)))
+      : [rowOf(name, timers, Option.none())],
   );
 
 const workOf = (driver: Driver) => {
@@ -222,7 +229,7 @@ const workOf = (driver: Driver) => {
       waitsFor: isInFlight(lane) ? ("reply" as const) : ("release" as const),
     })),
     ...[...world.entries.values()]
-      .filter((entry) => entry.request._tag === "Running")
+      .filter((entry) => Request.$is("Running")(entry.request))
       .map((entry) => ({
         kind: "read" as const,
         operation: entry.read.operation,
@@ -338,7 +345,7 @@ export const cutOf = (runtime: Runtime): RuntimeCut => {
       key: session.keyText,
       state: session.phase._tag,
       drop: Option.map(session.drop, (d) => d.at),
-      proof: session.phase._tag === "Live" ? session.phase.proof : Option.none<string>(),
+      proof: StreamPhase.$is("Live")(session.phase) ? session.phase.proof : Option.none<string>(),
       flags: [...session.flags],
     })),
     domains: domainsOf(world.entityStore),

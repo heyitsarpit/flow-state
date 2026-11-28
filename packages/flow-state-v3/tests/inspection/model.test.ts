@@ -2,14 +2,14 @@ import { Formatter, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { inspect, Model, render } from "../../../src/host/inspect.ts";
-import { inspectWith, typeFactsOf } from "../../../src/host/internals.ts";
-import { storeChecked } from "../../../fixtures/shop/grown-app.ts";
-import { app, definition, Flow, FlowError, machine } from "../../../src/index.ts";
-import { workspace } from "../../../fixtures/session/app.ts";
-import { workspaceBilling } from "../../../fixtures/session/stories/billing.ts";
-import { BillingMachine } from "../../../fixtures/session/machines/billing.ts";
-import { authApp, authIdle } from "../../../fixtures/sign-in/app.ts";
+import { inspect, Model, render } from "../../src/host/inspect.ts";
+import { inspectWith, typeFactsOf } from "../../src/host/internals.ts";
+import { storeChecked } from "../../fixtures/shop/grown-app.ts";
+import { app, definition, Flow, FlowError, machine } from "../../src/index.ts";
+import { workspace } from "../../fixtures/session/app.ts";
+import { workspaceBilling } from "../../fixtures/session/stories/billing.ts";
+import { BillingMachine } from "../../fixtures/session/machines/billing.ts";
+import { authApp, authIdle } from "../../fixtures/sign-in/app.ts";
 
 // inspect(app) (Inspection R1 to R4, R12; LazyFeatures O5). Expected results come from the
 // Spec rows cited in each test's name; nothing here reads what the build produces first.
@@ -39,7 +39,7 @@ const bytes = (model: Model) => render(model, "json");
 // Every TypeScript source under the fixture folders named, as absolute paths.
 const sourcesOf = (...folders: ReadonlyArray<string>) =>
   folders.flatMap((folder) => {
-    const root = fileURLToPath(new URL(`../../../fixtures/${folder}/`, import.meta.url));
+    const root = fileURLToPath(new URL(`../../fixtures/${folder}/`, import.meta.url));
 
     return readdirSync(root, { recursive: true, encoding: "utf8" })
       .filter((file) => file.endsWith(".ts") && !file.includes("pending"))

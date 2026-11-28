@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Duration, Effect, Option, Redacted, Schema } from "effect";
+import { Duration, Effect, Formatter, Option, Redacted, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { Evidence } from "../../src/host/internals.ts";
 import { manifests } from "../../fixtures/index.ts";
@@ -371,7 +371,9 @@ describe("shared sanitizer, Flow.private, Redacted and UNSAFE escaping", () => {
     expect(publishedHidden?.diff["pub"]).toEqual({ from: "", to: "hello\\u202e\\u0085world" });
     expect(Object.keys(publishedHidden?.diff ?? {}).toSorted()).toEqual(["pub", "tok"]);
     expect(publishedHidden?.memory["pub"]).toBe("hello\\u202e\\u0085world");
-    expect(digest.test(String(publishedHidden?.memory["tok"]))).toBe(true);
+    expect(digest.test(Formatter.formatJson(publishedHidden?.memory["tok"]).slice(1, -1))).toBe(
+      true,
+    );
     expect("priv" in (publishedHidden?.memory ?? {})).toBe(false);
     expect("priv" in (hiddenView.checkpoints[0]?.actors["Test/Secret/s1"]?.memory ?? {})).toBe(
       false,

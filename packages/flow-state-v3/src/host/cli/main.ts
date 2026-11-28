@@ -244,6 +244,7 @@ let warnedNoDigestKey = false;
 const noDigestKey = (story: Found) => {
   if (story.keyed || warnedNoDigestKey) return Effect.void;
 
+  // oxlint-disable-next-line lint-bomb/no-module-level-mutable-state -- the Spec's rule is once per process, so its one mark lives as long as the process
   warnedNoDigestKey = true;
 
   return Console.error(

@@ -75,6 +75,7 @@ const quoted = (text: string) => {
 /**
  * A redactor over a key: Story runs share one per run, a live Runtime holds its own.
  */
+// RETURN_TYPE: the Redactor protocol the trace, the sinks and the CLI share.
 export const makeRedactor = (key: Uint8Array): Redactor => {
   const secrets = new Map<string, string>();
 
@@ -103,17 +104,10 @@ export const makeRedactor = (key: Uint8Array): Redactor => {
     return out;
   };
 
-  const learnRedacted = (root: Value) => {
-    const seen = new Set<Value>();
-    const pending = [root];
-
-    for (let next = pending.pop(); next !== undefined; next = pending.pop())
-      if (Redacted.isRedacted(next)) Option.map(rawText(next), note);
-      else if (Predicate.isObjectOrArray(next) && !seen.has(next) && !Predicate.isFunction(next)) {
-        seen.add(next);
-        pending.push(...childrenOf(next));
-      }
-  };
+  const learnRedacted = (root: Value) =>
+    walk(root, (leaf) => {
+      if (Redacted.isRedacted(leaf)) Option.map(rawText(leaf), note);
+    });
 
   return {
     digest,
@@ -121,19 +115,10 @@ export const makeRedactor = (key: Uint8Array): Redactor => {
     learn: (ast, value) => {
       for (const leaf of sensitiveLeaves(ast, value)) Option.map(rawText(leaf), note);
     },
-    learnAll: (value, keep) => {
-      const seen = new Set<Value>();
-      const pending = [value];
-
-      for (let next = pending.pop(); next !== undefined; next = pending.pop())
-        if (Predicate.isString(next)) {
-          if (!keep.has(next)) note(next);
-        }
-        else if (Predicate.isObjectOrArray(next) && !seen.has(next) && !Predicate.isFunction(next)) {
-          seen.add(next);
-          pending.push(...childrenOf(next));
-        }
-    },
+    learnAll: (value, keep) =>
+      walk(value, (leaf) => {
+        if (Predicate.isString(leaf) && !keep.has(leaf)) note(leaf);
+      }),
     value: (value) => {
       learnRedacted(value);
 
@@ -142,15 +127,42 @@ export const makeRedactor = (key: Uint8Array): Redactor => {
   };
 };
 
-// The values an object holds, its Map keys and Option value included.
-const childrenOf = (value: object): ReadonlyArray<Value> => {
-  if (Option.isOption(value)) return Option.toArray(value);
+/**
+ * Whether a value is a list: an array, read as a readonly list of unknown values.
+ */
+// RETURN_TYPE: a type guard states the list it narrows to.
+export const isList = (value: Value): value is ReadonlyArray<Value> => Array.isArray(value);
 
-  if (value instanceof Map) return [...value].flat();
+const mapItems = (map: ReadonlyMap<Value, Value>) => [...map.keys(), ...map.values()];
 
-  if (value instanceof Set || Array.isArray(value)) return [...value];
+const setItems = (set: ReadonlySet<Value>) => [...set.values()];
 
-  return Object.values(value);
+// The values a value holds: its fields, items, Map keys and entries, and Option value.
+const childrenOf = (value: Value) => {
+  if (Option.isOption(value)) return Option.toArray<Value>(value);
+
+  if (value instanceof Map) return mapItems(value);
+
+  if (value instanceof Set) return setItems(value);
+
+  if (isList(value)) return [...value];
+
+  return Predicate.isObject(value) && !Predicate.isFunction(value) ? Object.values(value) : [];
+};
+
+// Visits every leaf a value holds, each object once, with its own stack.
+const walk = (root: Value, visit: (leaf: Value) => void) => {
+  const seen = new Set<Value>();
+  const pending = [root];
+
+  for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+    visit(next);
+
+    if (Predicate.isObjectOrArray(next) && !seen.has(next) && !Redacted.isRedacted(next)) {
+      seen.add(next);
+      pending.push(...childrenOf(next));
+    }
+  }
 };
 
 type Ways = { readonly digest: (value: Value) => string; readonly text: (text: string) => string };
@@ -162,7 +174,7 @@ const isPlain = (value: Value) =>
   Array.isArray(value) ||
   (Predicate.isObject(value) &&
     !Predicate.isFunction(value) &&
-    ([Object.prototype, null].includes(Object.getPrototypeOf(value)) ||
+    ([Object.prototype, null].includes(Reflect.getPrototypeOf(value)) ||
       Object.keys(value).length > 0));
 
 // One value with each sensitive part digested and each learned secret replaced in its text,
@@ -190,53 +202,51 @@ const copied = (root: Value, ways: Ways) => {
     return container ? Option.none<Value>() : Option.some(value);
   };
 
-  for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
-    const { value, entered } = next;
+  const enter = (value: Value) => {
+    const shown = leaf(value);
 
-    if (!done.has(value)) {
-      const shown = leaf(value);
+    if (Option.isSome(shown)) {
+      done.set(value, shown.value);
 
-      if (Option.isSome(shown)) done.set(value, shown.value);
-      else if (!entered) {
-        done.set(value, value);
-        pending.push({ value, entered: true });
-        pending.push(
-          ...childrenOf(Predicate.isObjectOrArray(value) ? value : {}).map((child) => ({
-            value: child,
-            entered: false,
-          })),
-        );
-      }
-    } else if (entered)
+      return;
+    }
+
+    done.set(value, value);
+    pending.push({ value, entered: true });
+    pending.push(...childrenOf(value).map((child) => ({ value: child, entered: false })));
+  };
+
+  for (let next = pending.pop(); next !== undefined; next = pending.pop())
+    if (!done.has(next.value)) enter(next.value);
+    else if (next.entered)
       done.set(
-        value,
-        rebuilt(value, (child) => done.get(child) ?? child, ways),
+        next.value,
+        rebuilt(next.value, (child) => done.get(child) ?? child, ways),
       );
-  }
 
   return done.get(root) ?? root;
 };
+
+const rebuiltMap = (map: ReadonlyMap<Value, Value>, copy: (child: Value) => Value, ways: Ways) =>
+  new Map([...map].map(([k, v]) => [Predicate.isString(k) ? ways.text(k) : copy(k), copy(v)]));
 
 // A container rebuilt from its children's copies.
 const rebuilt = (value: Value, copy: (child: Value) => Value, ways: Ways) => {
   if (Option.isOption(value)) return Option.map(value, copy);
 
-  if (value instanceof Map)
-    return new Map(
-      [...value].map(([k, v]) => [Predicate.isString(k) ? ways.text(k) : copy(k), copy(v)]),
-    );
+  if (value instanceof Map) return rebuiltMap(value, copy, ways);
 
-  if (value instanceof Set) return new Set([...value].map(copy));
+  if (value instanceof Set) return new Set(setItems(value).map(copy));
 
-  if (Array.isArray(value)) return value.map(copy);
+  if (isList(value)) return value.map(copy);
 
-  const fields = Object.fromEntries(
-    Object.entries(Predicate.isObject(value) ? value : {}).map(([k, v]) => [ways.text(k), copy(v)]),
-  );
+  const own = Predicate.isObject(value) && !Predicate.isFunction(value) ? value : {};
+  const fields = Object.fromEntries(Object.entries(own).map(([k, v]) => [ways.text(k), copy(v)]));
+  const prototype = Reflect.getPrototypeOf(own);
 
-  const prototype: object | null = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype) Reflect.setPrototypeOf(fields, prototype);
 
-  return prototype === Object.prototype ? fields : Object.assign(Object.create(prototype), fields);
+  return fields;
 };
 
 /**

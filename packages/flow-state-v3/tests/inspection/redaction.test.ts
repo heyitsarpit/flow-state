@@ -1,10 +1,10 @@
 import { Effect, Formatter, Predicate, Redacted } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { attachInspector, inspect, trace } from "../../../src/host/inspect.ts";
-import { render, TraceRecord } from "../../../src/host/trace.ts";
+import { attachInspector, inspect, trace } from "../../src/host/inspect.ts";
+import { render, TraceRecord } from "../../src/host/trace.ts";
 import { fileURLToPath } from "node:url";
-import { traceView } from "../../../src/host/testing/index.ts";
-import { cli } from "../../cli/run.ts";
+import { traceView } from "../../src/host/testing/index.ts";
+import { cli } from "../cli/run.ts";
 import {
   CARD_NUMBER,
   CARDHOLDER,
@@ -14,9 +14,9 @@ import {
   cardShopSetup,
   checkoutCard,
   enteredCard,
-} from "../../../fixtures/shop/pending/inspection.ts";
-import { usual } from "../../../fixtures/shop/stories/usual.ts";
-import { ACCOUNT_NUMBER, payeesRedacted } from "../../../fixtures/transfers/pending/inspection.ts";
+} from "../../fixtures/shop/stories/inspection.ts";
+import { usual } from "../../fixtures/shop/stories/usual.ts";
+import { ACCOUNT_NUMBER, payeesRedacted } from "../../fixtures/transfers/stories/inspection.ts";
 
 // Sensitive values leave the process only as keyed digests (Inspection R10, I8; EntityDomains
 // O2). The Story of the wrong ending is `shop/card-redacted`: the card number, its last four

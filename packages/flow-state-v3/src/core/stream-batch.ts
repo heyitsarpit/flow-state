@@ -1,3 +1,4 @@
+import { makeStreamFlags } from "./stream-flags.ts";
 import { Option } from "effect";
 import { Releasing } from "./entry-view.ts";
 import { Act } from "./evidence-of.ts";
@@ -34,6 +35,18 @@ export const releasingEvidenceActor = (rel: Extract<Releasing, { readonly _tag: 
  * One host pull batch into its session: the generation and holders are checked before each item,
  * data and signals are applied in order, and the pull's ack is told after the last.
  */
+// Whether a session is down or waiting to reconnect: a value now arrives while it is down.
+const isDown = (session: StreamSession) =>
+  StreamPhase.$match(session.phase, {
+    Waiting: () => false,
+    Connecting: () => false,
+    Live: () => false,
+    Repairing: () => false,
+    Reconnecting: () => true,
+    Flapping: () => true,
+    Down: () => true,
+  });
+
 export const makeStreamBatches = (
   tx: Tx,
   bookmarks: StreamBookmarks,
@@ -45,6 +58,7 @@ export const makeStreamBatches = (
   const { setIdleAlarm, startRepairing } = sessions;
   const { deliverEveryChunk, deliverLatestChunk } = delivery;
   const { applySignal } = signals;
+  const flag = makeStreamFlags(tx);
 
   const discardBatchTail = (
     sessionOpt: Option.Option<StreamSession>,
@@ -163,6 +177,39 @@ export const makeStreamBatches = (
       : deliverEveryChunk(updated.value, op, val, deliverTurn);
   };
 
+  // A ping marks its connection as pinged, and flags one that never went live.
+  const notePing = (session: StreamSession, connecting: boolean) => {
+    const current = tx.world().streams.get(session.id);
+
+    if (current !== undefined && !current.pinged) tx.putStream({ ...current, pinged: true });
+
+    if (connecting) flag(session.id, "PingsWithoutLive");
+  };
+
+  // A live proof naming no position, on a positioned "every" stream.
+  const proofWithoutPosition = (
+    op: StreamOp,
+    item: Extract<StreamBatchItem, { readonly _tag: "Signal" }>,
+  ) =>
+    item.kind === "Live" &&
+    Option.isSome(item.proof) &&
+    Option.isNone(item.head) &&
+    Option.isNone(item.restartAt) &&
+    op.delivers === "every" &&
+    Option.isSome(op.position);
+
+  // The flags a signal sets; none changes the session.
+  const noteSignal = (
+    session: StreamSession,
+    op: StreamOp,
+    item: Extract<StreamBatchItem, { readonly _tag: "Signal" }>,
+    connecting: boolean,
+  ) => {
+    if (item.kind === "Ping") notePing(session, connecting);
+
+    if (proofWithoutPosition(op, item)) flag(session.id, "ProofWithoutPosition");
+  };
+
   const stepSignalItem = (
     session: StreamSession,
     op: StreamOp,
@@ -171,13 +218,19 @@ export const makeStreamBatches = (
     remainingItems: ReadonlyArray<StreamBatchItem>,
     deliverTurn: StreamTurnDeliver,
   ) => {
+    const connecting = StreamPhase.$is("Connecting")(session.phase);
     const sigOut = applySignal(session, op, item, deliverTurn);
+
+    noteSignal(session, op, item, connecting);
 
     if (sigOut.refused) return "Halted" as const;
 
     if (sigOut.stop) {
-      if (remainingItems.some(StreamBatchItem.$is("Data")))
+      if (remainingItems.some(StreamBatchItem.$is("Data"))) {
+        if (item.kind === "Down") flag(session.id, "ValuesWhileDown");
+
         discardBatchTail(Option.some(session), call, remainingItems);
+      }
 
       return "AckAndStop" as const;
     }
@@ -202,6 +255,10 @@ export const makeStreamBatches = (
       Option.isNone(sessionOpt) ||
       holdersCount === 0
     ) {
+      Option.map(sessionOpt, (session) => {
+        if (input.items.slice(index).some(StreamBatchItem.$is("Data")) && isDown(session))
+          flag(session.id, "ValuesWhileDown");
+      });
       discardBatchTail(sessionOpt, input.call, input.items.slice(index));
 
       return "AckAndStop" as const;
@@ -225,6 +282,12 @@ export const makeStreamBatches = (
         input.items.slice(index + 1),
         deliverTurn,
       );
+
+    if (
+      isDown(session) ||
+      (StreamPhase.$is("Connecting")(session.phase) && Option.isSome(session.reconnectCause))
+    )
+      flag(session.id, "ValuesWhileDown");
 
     return processBatchData(session, opOpt.value, tx.env.admit(item.value), deliverTurn) === "Halt"
       ? ("Halted" as const)

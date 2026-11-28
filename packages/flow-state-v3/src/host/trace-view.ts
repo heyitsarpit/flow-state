@@ -194,6 +194,7 @@ const stepKindCount = (evidence: Evidence) => {
     RepairOverdue: () => "other" as const,
     GuardContradicted: () => "other" as const,
     StreamDown: () => "other" as const,
+    StreamFlagged: () => "other" as const,
   });
 };
 

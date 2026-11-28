@@ -202,6 +202,8 @@ export type StreamSession = {
   // The diagnostic flags set on the session, each once, in the order they were set; they decide
   // nothing.
   readonly flags: ReadonlyArray<StreamFlag>;
+  // Whether the open connection has pinged since it connected, for `IdleWithoutPing`.
+  readonly pinged: boolean;
 };
 
 /**

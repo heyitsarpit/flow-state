@@ -1,10 +1,10 @@
 import { Result, Schema } from "effect";
-import { FlowError } from "../../../src/index.ts";
-import { encodeCanonical } from "../../../src/host/internals.ts";
+import { FlowError } from "../../src/index.ts";
+import { encodeCanonical } from "../../src/host/internals.ts";
 import { describe, expect, it } from "vite-plus/test";
-import { inspect, trace } from "../../../src/host/inspect.ts";
-import { cardRedacted, cardShop } from "../../../fixtures/shop/pending/inspection.ts";
-import { payeesRedacted } from "../../../fixtures/transfers/pending/inspection.ts";
+import { inspect, trace } from "../../src/host/inspect.ts";
+import { cardRedacted, cardShop } from "../../fixtures/shop/stories/inspection.ts";
+import { payeesRedacted } from "../../fixtures/transfers/stories/inspection.ts";
 
 // A Trace exports to canonical bytes and imports with validation (Inspection R11, I9); the
 // projections read Traces and run no code (Inspection R13). Each invalid vector is built from a
@@ -192,9 +192,7 @@ describe("projections (Inspection R13)", () => {
     const model = await inspect(cardShop);
     const coverage = trace.coverage(model, [(await cardRedacted.run()).trace]);
 
-    expect(coverage.transitions.filter((place) => place.startsWith("Shop/CardEntry "))).toEqual(
-      [],
-    );
+    expect(coverage.transitions.filter((place) => place.startsWith("Shop/CardEntry "))).toEqual([]);
     expect(trace.coverage(model, []).transitions.length).toBeGreaterThan(0);
   });
 });

@@ -23,7 +23,7 @@ const traced = (name: string) => [
 const freshCli = async () => {
   vi.resetModules();
 
-  return (await import("../../cli/run.ts")).cli;
+  return (await import("../cli/run.ts")).cli;
 };
 
 const digestsOf = (text: string) => [...text.matchAll(DIGEST)].map((match) => match[0]);

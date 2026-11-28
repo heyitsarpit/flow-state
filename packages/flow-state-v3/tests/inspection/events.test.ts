@@ -1,9 +1,9 @@
 import { Option, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { Evidence } from "../../../src/host/internals.ts";
-import type { StoryRun } from "../../../src/host/testing/index.ts";
-import { instanceRecheckedStory } from "../../../fixtures/home/stories/schedules.ts";
-import { idleNeverReturns, idleUsual } from "../../../fixtures/sign-in/stories/idle.ts";
+import { Evidence } from "../../src/host/internals.ts";
+import type { StoryRun } from "../../src/host/testing/index.ts";
+import { instanceRecheckedStory } from "../../fixtures/home/stories/schedules.ts";
+import { idleNeverReturns, idleUsual } from "../../fixtures/sign-in/stories/idle.ts";
 
 // Schedule and emit evidence (Inspection R7; Machines O2, O5). One `Schedule` record per timer
 // change, with its action, and pause and resume naming their reasons.

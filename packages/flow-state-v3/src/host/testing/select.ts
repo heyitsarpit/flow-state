@@ -335,6 +335,7 @@ const NAMES_EVENT = {
   RepairOverdue: false,
   GuardContradicted: false,
   StreamDown: false,
+  StreamFlagged: false,
 } as const satisfies {
   readonly [K in Evidence["_tag"]]: K extends EventRecord["_tag"] ? true : false;
 };

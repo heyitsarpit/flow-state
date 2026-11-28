@@ -449,6 +449,13 @@ export const buildEvidenceEvent = (
       code: "GuardContradicted",
       detail: escaped(entityDetail(e)),
     }),
+    StreamFlagged: ({ flag, operation, key }) => ({
+      ...base,
+      kind: "streamFlagged" as const,
+      flag,
+      op: escaped(operation),
+      key: escaped(mapStr(key)),
+    }),
     StreamDown: ({ actor, store, operation, reason }) => ({
       ...base,
       kind: "streamDown" as const,

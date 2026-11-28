@@ -1,6 +1,6 @@
-import type { ScheduleAction } from "./evidence.ts";
+import { changeSeen, type Seen } from "./schedule-seen.ts";
 import { Brand, Data, Option, Result } from "effect";
-import type { Schedule, Values } from "./compiled.ts";
+import type { Schedule } from "./compiled.ts";
 import type { Step } from "./schedule-plan.ts";
 import type { ActivationId, ArmingId } from "./world.ts";
 import {
@@ -83,17 +83,7 @@ export type Occasion = Data.TaggedEnum<{
  */
 export const Occasion = Data.taggedEnum<Occasion>();
 
-/**
- * A timer change the decision records: an arm, a restart, a disarm, a pause or a resume, with the
- * timer's key, its reasons, when it is due and the time a pause left.
- */
-export type Seen = {
-  readonly action: Exclude<ScheduleAction, "fire">;
-  readonly key: Option.Option<Values>;
-  readonly reasons: ReadonlyArray<string>;
-  readonly dueAt: Option.Option<number>;
-  readonly left: Option.Option<number>;
-};
+export type { Seen } from "./schedule-seen.ts";
 
 /**
  * What a schedule's functions read after the occasion, each failing with the slot that threw: its
@@ -426,35 +416,6 @@ const timed = (
   });
 };
 
-// The arm, restart or disarm a decision made of a timer: a start that armed it while it ran
-// (and not by its own firing) restarts it; a disarm of a running timer disarms it.
-const changed = (
-  pass: Pass,
-  timer: Tracked,
-  arming: Arming,
-  cause: { readonly mine: boolean; readonly armedNow: boolean },
-) => {
-  const running = Arming.$is("Armed")(timer.arming);
-  const key = Option.map(timer.key, (k) => k.value);
-  const noted = { key, reasons: valueOf(timer.reasons), left: Option.none<number>() };
-
-  if (cause.armedNow && Arming.$is("Armed")(arming))
-    pass.seen.push({
-      ...noted,
-      action: running && !cause.mine ? "restart" : "arm",
-      dueAt: Timing.$match(arming.run.timing, {
-        Due: ({ dueAt }) => Option.some(dueAt),
-        Held: () => Option.none<number>(),
-      }),
-    });
-  else if (
-    running &&
-    Arming.$is("Idle")(arming) &&
-    Option.exists(turnOf(pass.occasion), (t) => t.disarmed)
-  )
-    pass.seen.push({ ...noted, action: "disarm", dueAt: Option.none() });
-};
-
 // One timer through tables Selection, Arming, Firing, Reasons and Timing; the same timer when no
 // field changed.
 const decideTimer = (pass: Pass, timer: Tracked, isNew: boolean) => {
@@ -462,7 +423,14 @@ const decideTimer = (pass: Pass, timer: Tracked, isNew: boolean) => {
   const { selection, restart } = selected(pass, timer);
   const { arming, armedNow } = armed(pass, timer, { restart, isNew });
 
-  if (!Occasion.$is("Wake")(pass.occasion)) changed(pass, timer, arming, { mine, armedNow });
+  if (!Occasion.$is("Wake")(pass.occasion))
+    pass.seen.push(
+      ...changeSeen(timer, arming, {
+        mine,
+        armedNow,
+        disarmed: Option.exists(turnOf(pass.occasion), (t) => t.disarmed),
+      }),
+    );
   const firing = fired(pass, timer, mine, armedNow);
   const reasons = reasoned(pass, timer);
   const timing = timed(pass, timer.key, arming, valueOf(reasons));

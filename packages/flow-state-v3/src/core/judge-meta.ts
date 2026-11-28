@@ -247,6 +247,7 @@ const CARRIES_JUDGE_META = {
   RepairOverdue: false,
   GuardContradicted: false,
   StreamDown: false,
+  StreamFlagged: false,
 } as const satisfies Record<Evidence["_tag"], boolean>;
 
 /**

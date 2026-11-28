@@ -405,10 +405,10 @@ coverage
     @R16   enforced_by [@I6]         proven_by [@T9]
 
 tests
-    T1  Model (`tests/pending/inspection/model.test.ts`): the session app and its lazy Billing, eager twin, loader 
+    T1  Model (`tests/inspection/model.test.ts`): the session app and its lazy Billing, eager twin, loader 
         counts, `EntryLoadFailed`, key order, fingerprint change, a spy on every closure and Layer,
             `TypeFactsUnavailable` on the auth app. [@R1..@R4]
-    T2  Cut (`tests/pending/inspection/cut.test.ts`): the cut's members decoded by a Schema written from R5, a read 
+    T2  Cut (`tests/inspection/cut.test.ts`): the cut's members decoded by a Schema written from R5, a read 
         inside a turn, a checkpoint equal to the read, sequence unchanged. [@R5, @R6]
     T3  Events and flags (`events.test.ts`, `flags.test.ts`): sign-in and home schedule and emit records with one 
         sequence; one chat Story per flag and its wrong ending. [@R7, @R14]

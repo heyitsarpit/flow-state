@@ -1,6 +1,6 @@
 import { Predicate } from "effect";
 import type { ActorId } from "../core/world.ts";
-import { makeRedactor, processKey, type Redactor } from "./redact.ts";
+import { isList, makeRedactor, processKey, type Redactor } from "./redact.ts";
 import {
   learnActor,
   learnCut as learnCutActors,
@@ -58,35 +58,46 @@ const isActorId = (value: unknown): value is ActorId =>
   Predicate.isString(value.machine) &&
   Predicate.isString(value.name);
 
-// Notes what a step names: an actor's input, a sent event's payload, a fake's truth.
+// FLOW_STATE_ALLOW_UNKNOWN: a step's fields, read by their names before they are trusted.
+type StepValue = unknown;
+
+// Notes the input a step's actor is made from and, for a send, its event's payload.
+const learnStepActor = (redactor: Redactor, schemas: Schemas, step: StepValue) => {
+  if (!Predicate.hasProperty(step, "actor") || !isActorId(step.actor)) return;
+
+  learnActor(redactor, schemas, step.actor);
+
+  if (Predicate.hasProperty(step, "event") && Predicate.hasProperty(step.event, "_tag"))
+    learnEvent(redactor, schemas, step.actor, String(step.event._tag), { ...step.event });
+};
+
+// Notes every string a step's world words hold: a fake's truth and a control's input.
+const learnWords = (redactor: Redactor, step: StepValue, keep: ReadonlySet<string>) => {
+  const words = Predicate.hasProperty(step, "words") ? step.words : [];
+
+  for (const word of isList(words) ? words : []) {
+    if (Predicate.hasProperty(word, "input")) redactor.learnAll(word.input, keep);
+
+    if (Predicate.hasProperty(word, "text")) redactor.learnAll(word.text, keep);
+  }
+};
+
+// Notes what a step names, and what each step of a scope it opens names.
 const learnStep = (
   redactor: Redactor,
   schemas: Schemas,
-  root: unknown,
+  root: StepValue,
   keep: ReadonlySet<string>,
 ) => {
   const pending = [root];
 
   for (let step = pending.pop(); step !== undefined; step = pending.pop()) {
-    if (Predicate.hasProperty(step, "actor") && isActorId(step.actor)) {
-      learnActor(redactor, schemas, step.actor);
+    learnStepActor(redactor, schemas, step);
+    learnWords(redactor, step, keep);
 
-      if (
-        Predicate.hasProperty(step, "event") &&
-        Predicate.hasProperty(step.event, "_tag") &&
-        Predicate.isString(step.event._tag)
-      )
-        learnEvent(redactor, schemas, step.actor, step.event._tag, { ...step.event });
-    }
+    const inner = Predicate.hasProperty(step, "steps") ? step.steps : [];
 
-    if (Predicate.hasProperty(step, "words") && Array.isArray(step.words))
-      for (const word of step.words) {
-        if (Predicate.hasProperty(word, "input")) redactor.learnAll(word.input, keep);
-
-        if (Predicate.hasProperty(word, "text")) redactor.learnAll(word.text, keep);
-      }
-
-    if (Predicate.hasProperty(step, "steps") && Array.isArray(step.steps)) pending.push(...step.steps);
+    pending.push(...(isList(inner) ? inner : []));
   }
 };
 
@@ -143,22 +154,31 @@ export const redactorOf = (trace: Trace) => {
  * Notes the sensitive values a checkpoint's cut holds: each actor's memory and the input its name
  * is made from.
  */
+// FLOW_STATE_ALLOW_UNKNOWN: a checkpoint's cut, read by its actors before it is trusted.
 export const learnCut = (trace: Trace, inspection: unknown) => {
   const redactor = redactorOf(trace);
   const actors = Predicate.hasProperty(inspection, "actors") ? inspection.actors : [];
 
-  learnCutActors(redactor, redactions.get(trace)?.schemas() ?? NO_SCHEMAS, Array.isArray(actors) ? actors : []);
+  learnCutActors(
+    redactor,
+    redactions.get(trace)?.schemas() ?? NO_SCHEMAS,
+    isList(actors) ? actors : [],
+  );
 
   return redactor;
 };
 
+// FLOW_STATE_ALLOW_UNKNOWN: a request's input holds whatever its contract takes.
 const digestedInput = (redactor: Redactor, input: Readonly<Record<string, unknown>>) =>
-  Object.fromEntries(Object.entries(input).map(([field, value]) => [field, redactor.digest(value)]));
+  Object.fromEntries(
+    Object.entries(input).map(([field, value]) => [field, redactor.digest(value)]),
+  );
 
 /**
  * A Trace as it leaves the process: every sensitive value, request input and fake's truth a
  * digest, each learned secret replaced wherever it is quoted. An imported Trace is already so.
  */
+// RETURN_TYPE: the Trace contract every printer reads.
 export const redactedOf = (trace: Trace): Trace => {
   if (imported.has(trace)) return trace;
 
