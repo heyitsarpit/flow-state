@@ -1,9 +1,5 @@
 log V3
 
-note 2026-11-25T18:04:31Z
-    Host B requirements review ISSUES at cd800d81b: the faults runner counts a timeout under load as a catch (earlier
-    parallel verdicts may hold made-up catches); fix round sent; T146 acceptance amended.
-
 note 2026-11-25T23:27:06Z
     [decided: user 2026-11-26] Records I20 judged in sweep runs only (on @task.V3.T146).
 
@@ -686,3 +682,11 @@ note 2026-11-28T18:38:46Z
 note 2026-11-28T19:00:02Z
     @task.V3.T173 requirements PASS (666981e60): 15 reds; B1's 'double send' was two requests, but shop's Checkout/Pay
     charges twice after PAID (fixture bug, fixed in the build). Building lead started.
+
+note 2026-11-28T19:48:49Z
+    Evicted 1 notes older than 2026-11-25 (naive eviction, the user, 2026-11-26); commit
+    b0754f1fd holds them.
+
+note 2026-11-28T19:48:50Z
+    @task.V3.T173 done: close review PASS, owed fixes at b0754f1fd; page T173-runtime-guards. Next: @task.V3.T170 (CLI
+    format, no requirements phase: one builder and one close review).
