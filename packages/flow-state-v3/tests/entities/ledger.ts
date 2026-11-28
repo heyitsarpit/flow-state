@@ -410,7 +410,11 @@ export const watchNorth = Teller.E.Watch({ branch: "north", min: 0 });
 
 // The fields a checkpoint's record shows unconfirmed; none for a deleted or absent record.
 export const unconfirmedOf = (
-  view: { readonly unconfirmed: ReadonlySet<string> } | { readonly _tag: "Deleted" } | undefined,
-) => (view !== undefined && "unconfirmed" in view ? [...view.unconfirmed] : []);
+  view: Option.Option<{ readonly unconfirmed: ReadonlySet<string> } | { readonly _tag: "Deleted" }>,
+) =>
+  Option.match(view, {
+    onNone: () => [],
+    onSome: (v) => ("unconfirmed" in v ? [...v.unconfirmed] : []),
+  });
 
 export const entityKey = (entityId: string, keyText: string) => `entity/${entityId}|${keyText}`;

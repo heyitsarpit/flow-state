@@ -1,3 +1,4 @@
+import { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { isDeleted } from "./views.ts";
 
@@ -299,7 +300,9 @@ describe("gaps and contests (EntityStore ListenTable, EntityVersionJudge 2c)", (
       .checkpoint("lost")
       .run();
 
-    expect(unconfirmedOf(run.checkpoints.lost.entity(Account, { id: "b" }))).toContain("balance");
+    expect(
+      unconfirmedOf(Option.fromUndefinedOr(run.checkpoints.lost.entity(Account, { id: "b" }))),
+    ).toContain("balance");
     expect(run.checkpoints.lost.read(LedgerServer.branch).length).toBe(
       run.checkpoints.live.read(LedgerServer.branch).length + 1,
     );

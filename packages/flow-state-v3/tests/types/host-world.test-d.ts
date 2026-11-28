@@ -89,6 +89,11 @@ describe("tabs are values (Host R17)", () => {
     expectTypeOf(story.show).toBeCallableWith(second);
     expectTypeOf(story.freeze).parameter(0).toEqualTypeOf<TabValue | undefined>();
     expectTypeOf(story.resume).parameter(0).toEqualTypeOf<TabValue | undefined>();
+    // A persisted hide or show is a bfcache navigation, firing pagehide or pageshow.
+    expectTypeOf(story.hide({ persisted: true })).toEqualTypeOf<typeof story>();
+    expectTypeOf(story.show(second, { persisted: true })).toEqualTypeOf<typeof story>();
+    // @ts-expect-error WriteAhead R10: the option is named after PageTransitionEvent.persisted
+    void story.hide({ bfcache: true });
     // closeTab and reload also take the default tab's death options alone: two signatures.
     expectTypeOf(story.closeTab).toBeCallableWith(second);
     expectTypeOf(story.closeTab).toBeCallableWith(second, { inflight: "land" });

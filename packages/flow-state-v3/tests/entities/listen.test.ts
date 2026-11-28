@@ -1,3 +1,4 @@
+import { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { isDeleted } from "./views.ts";
 
@@ -10,7 +11,6 @@ import { isDeleted } from "./views.ts";
 describe("listen frames (EntityStore R10, I13, ListenTable)", () => {
   it("EntityStore R10: listen over a stream that delivers only the latest value is refused (ListenRequiresEvery)", async () => {
     const { listen, domain, stream } = await import("../../src/index.ts");
-    const { Account } = await import("./ledger.ts");
     const { Schema, Stream } = await import("effect");
 
     const latest = stream({
@@ -26,7 +26,7 @@ describe("listen frames (EntityStore R10, I13, ListenTable)", () => {
     expect(() =>
       domain("Latest", {
         // @ts-expect-error EntityStore R10: ListenRequiresEvery, also refused at runtime
-        feed: listen(latest).as([Account], (f) => Account.delta({ id: f.id }, f)),
+        feed: listen(latest),
       }),
     ).toThrow(/ListenRequiresEvery/u);
   });
@@ -190,9 +190,11 @@ describe("listen frames (EntityStore R10, I13, ListenTable)", () => {
       .checkpoint("read-after")
       .run();
 
-    expect(unconfirmedOf(run.checkpoints["gap-open"].entity(Account, { id: "b" }))).toContain(
-      "balance",
-    );
+    expect(
+      unconfirmedOf(
+        Option.fromUndefinedOr(run.checkpoints["gap-open"].entity(Account, { id: "b" })),
+      ),
+    ).toContain("balance");
     expect(run.checkpoints["read-after"].entity(Account, { id: "b" })).toEqual(
       expect.objectContaining({ unconfirmed: new Set() }),
     );

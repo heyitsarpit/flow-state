@@ -1,3 +1,4 @@
+import { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import type { Cut } from "../../src/host/testing/index.ts";
 
@@ -335,8 +336,8 @@ describe("marks (EntityStore R9, I12, MarkTable)", () => {
     expect(run.checkpoints.hidden.entity(Account, { id: "a" })).toEqual(
       expect.objectContaining({ uncertain: false, unconfirmed: new Set() }),
     );
-    expect(unconfirmedOf(run.checkpoints.gap.entity(Account, { id: "a" }))).toEqual(
-      expect.arrayContaining(["balance", "branch", "owner"]),
-    );
+    expect(
+      unconfirmedOf(Option.fromUndefinedOr(run.checkpoints.gap.entity(Account, { id: "a" }))),
+    ).toEqual(expect.arrayContaining(["balance", "branch", "owner"]));
   });
 });

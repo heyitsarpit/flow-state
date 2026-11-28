@@ -24,17 +24,19 @@ export const claimsIn = (body: unknown) => {
   const found: Array<{ readonly [field: string]: unknown }> = [];
   const stack = [body];
 
-  while (stack.length > 0) {
-    const next = stack.pop();
+  // FLOW_STATE_ALLOW_UNKNOWN: one value of the body, a list, an object or a leaf.
+  const children = (next: unknown) => {
+    if (Predicate.isIterable(next) && !Predicate.isString(next)) return Array.from(next);
 
-    if (Array.isArray(next)) stack.push(...next);
-    else if (Predicate.isObject(next)) {
-      if ("claims" in next && Array.isArray(next.claims))
-        found.push(...next.claims.filter(Predicate.isObject));
+    if (!Predicate.isObject(next)) return [];
 
-      stack.push(...Object.values(next));
-    }
-  }
+    if ("claims" in next && Array.isArray(next.claims))
+      found.push(...next.claims.filter(Predicate.isObject));
+
+    return Object.values(next);
+  };
+
+  while (stack.length > 0) stack.push(...children(stack.pop()));
 
   return found;
 };
