@@ -135,7 +135,10 @@ describe("inspect(app) reads an app without running it (Inspection R1, I1)", () 
     const eager = await inspect(
       app({
         id: workspaceBilling.id,
-        machines: { ...workspace.machines, billing: BillingMachine },
+        machines: {
+          ...workspaceBilling.machines,
+          billing: { machine: BillingMachine, context: workspaceBilling.machines.billing.context },
+        },
       }),
     );
 
@@ -293,6 +296,7 @@ describe("the Model carries what the graph prints (Inspection R2)", () => {
     expect(checkout?.contextReads).toContainEqual({
       slot: "count",
       machine: "Shop/Cart",
+      instance: "Shop/Cart[owner=main]",
       fields: ["lines"],
       onChange: "CartChanged",
     });

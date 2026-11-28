@@ -212,6 +212,32 @@ export const CATALOG = {
   CorruptBookmark: reported("Failure", named),
   FillsOtherKey: reported("Failure", named),
   DuplicateSession: reported("Failure", named),
+  CodecMalformed: withReasons(
+    "Failure",
+    [
+      "utf8",
+      "json",
+      "nonCanonical",
+      "cycle",
+      "negativeZero",
+      "nonFinite",
+      "loneSurrogate",
+      "notPlain",
+      "sparse",
+    ],
+    named,
+  ),
+  CodecSchemaMismatch: row("Failure", named),
+  TypeFactsUnavailable: row("Failure", named),
+  InvalidInspectorCapacity: row("Failure", named),
+  InspectorAlreadyAttached: row("Failure", named),
+  InspectorSinkFailed: row("Failure", named),
+  InvalidTraceRecord: row("Failure", named),
+  InvalidLifecycleTransition: row("Failure", named),
+  InvalidStoryEvidence: row("Failure", named),
+  ArtifactIdentityMismatch: row("Failure", named),
+  EvidenceUnavailable: row("Failure", named),
+  NoDigestKey: row("Failure", named),
 } as const satisfies Record<string, Row>;
 
 /**

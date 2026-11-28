@@ -47,15 +47,23 @@ describe("the idle sign-out (Schedules R1, R3, R5, R11, R14)", () => {
     ]);
   });
 
-  it("Schedules R3, T4: the sign-out that never comes back: a count read before an unreadable report and a reload still restarts the wait when the user is active again", async () => {
+  it("Schedules R3, T4: the sign-out that never comes back: a video pauses the wait, activity resumes it, and a count read before an unreadable report and a reload still restarts it when the user is active again", async () => {
     const run = await played(idleNeverReturns);
 
     expect(
       ["watching", "unreadable", "reloaded", "active again", "signed out"].map((n) => at(run, n)),
     ).toEqual([
-      { state: "SIGNED_IN", timers: {}, issues: [] },
-      { state: "SIGNED_IN", timers: {}, issues: [`schedule idle ${SLOT.restartOn}`] },
-      { state: "SIGNED_IN", timers: {}, issues: [`schedule idle ${SLOT.restartOn}`] },
+      { state: "SIGNED_IN", timers: { idle: { left: 840_000, pausedBy: ["video"] } }, issues: [] },
+      {
+        state: "SIGNED_IN",
+        timers: { idle: { dueAt: 900_000 } },
+        issues: [`schedule idle ${SLOT.restartOn}`],
+      },
+      {
+        state: "SIGNED_IN",
+        timers: { idle: { dueAt: 900_000 } },
+        issues: [`schedule idle ${SLOT.restartOn}`],
+      },
       { state: "SIGNED_IN", timers: { idle: { dueAt: 960_000 } }, issues: [] },
       { state: "SIGNED_OUT", timers: {}, issues: [] },
     ]);

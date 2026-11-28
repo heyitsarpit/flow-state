@@ -73,6 +73,19 @@ const PLAN_CODES = [
   "InvalidKey",
   "UserClosure",
   "SelectedNoKey",
+  // Inspection's (Inspection R16, Inspection O2 to O6).
+  "CodecMalformed",
+  "CodecSchemaMismatch",
+  "TypeFactsUnavailable",
+  "InvalidInspectorCapacity",
+  "InspectorAlreadyAttached",
+  "InspectorSinkFailed",
+  "InvalidTraceRecord",
+  "InvalidLifecycleTransition",
+  "InvalidStoryEvidence",
+  "ArtifactIdentityMismatch",
+  "EvidenceUnavailable",
+  "NoDigestKey",
 ] as const;
 
 // Report codes no Plan names, put to the user: allowed until the answer, then

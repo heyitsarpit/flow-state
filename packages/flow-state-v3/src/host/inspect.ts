@@ -18,6 +18,8 @@ import { Alarm } from "../core/alarms.ts";
 import { isInFlight } from "../core/tx.ts";
 import type { Driver } from "./driver.ts";
 import { Model } from "./inspect-model.ts";
+import { modelOf } from "./inspect-read.ts";
+import { renderModel } from "./inspect-render.ts";
 import type { Trace } from "./trace-record.ts";
 import { defect } from "../core/defect.ts";
 import type { Diagnostic, FlowError } from "../error.ts";
@@ -289,9 +291,6 @@ type Inspect = {
   (app: App): Promise<Model>;
 };
 
-// Reading an app's Model, refused until it is built.
-const modelOf = async (subject: App) => defect(`inspect(${subject.id}) is not built`);
-
 /**
  * Reads a Runtime's state as a {@link RuntimeCut}, or an app's structure as a {@link Model}.
  *
@@ -316,7 +315,7 @@ const modelOf = async (subject: App) => defect(`inspect(${subject.id}) is not bu
 export const inspect = door<Inspect>("inspect", (subject: Runtime | App) =>
   isRuntime(subject)
     ? cutOf(internalsOf(subject).driver, internalsOf(subject).entries)
-    : modelOf(subject),
+    : modelOf(subject, { facts: Option.none(), lenient: false }),
 );
 
 export { Model };
@@ -434,8 +433,7 @@ export const trace: TraceTools = {
  *
  * Synchronous and deterministic: equal Models give equal text.
  */
-export const render: (model: Model, format: ModelFormat) => string = (model, format) =>
-  defect(`render(${model.appId}, ${format}) is not built`);
+export const render: (model: Model, format: ModelFormat) => string = renderModel;
 
 /**
  * The formats {@link render} prints a Model in.

@@ -36,7 +36,7 @@ export const idleUsual = idleStory("sign-in/idle-usual")
   .checkpoint("signed in again");
 
 /**
- * The sign-out that never comes back: a playing video stops the wait, one activity report arrives
+ * The sign-out that never comes back: a playing video pauses the wait, one activity report arrives
  * unreadable, the page reloads, and the user is active again. Right ending: the wait starts again
  * and the session is signed out fifteen minutes later. Wrong ending: the reload forgets the count
  * the page last read, the next count is taken as a first reading, and the session is never signed

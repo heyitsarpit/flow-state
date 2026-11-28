@@ -65,6 +65,7 @@ export const AuthSession = definition({
     notice: Flow.initial(Schema.String, ""),
     report: Flow.initial(Schema.String, "0"),
     idleMs: Flow.initial(Schema.Number, 900_000),
+    watching: Flow.initial(Schema.Boolean, false),
   },
   operations: ({ E }) => ({
     save: setUsername.outcomes({
@@ -78,7 +79,7 @@ export const AuthSession = definition({
       failure: { Unanswered: E.MeFailed, Defect: E.MeFailed, Interrupted: E.MeFailed },
     }),
   }),
-  schedules: { idle: { restartOn: Schema.Number } },
+  schedules: { idle: { restartOn: Schema.Number, pausedBy: ["video"] } },
   emits: { SignedOut: { why: Schema.Literals(["idle", "user"]) } },
 });
 
@@ -107,7 +108,7 @@ const account = ({ memory }: { readonly memory: typeof AuthSession.Memory.Type }
  * one keeps the handle and the hold until a retry lands: an unsure save is sent once more by itself,
  * then again as the same Attempt on Retry; a refused one is saved anew. A signed-in session is
  * signed out once it has sat idle for the policy's time; each new activity count starts the wait
- * again, and a playing video stops it until the user is active again. A policy longer than the
+ * again, and a playing video pauses it until the user is active again. A policy longer than the
  * longest timer, or an activity report the page cannot read, is the session's issue until the next
  * policy or report. A sensitive change asks the user to sign in again first; signing out meanwhile
  * interrupts it, which the session notes. Signing out tells the page once why: idle, so it can say
@@ -120,7 +121,8 @@ export const AuthSessionMachine = machine(AuthSession, ({ S, E, O, emits }) => (
     MeRead: {},
     MeFailed: {},
     NotSaved: {},
-    Activity: { updateMemory: ({ event }) => ({ report: event.report }) },
+    Activity: { updateMemory: ({ event }) => ({ report: event.report, watching: false }) },
+    VideoStarted: { updateMemory: () => ({ watching: true }) },
     PolicyLoaded: { updateMemory: ({ event }) => ({ idleMs: event.idleMs }) },
   },
   states: {
@@ -264,7 +266,7 @@ export const AuthSessionMachine = machine(AuthSession, ({ S, E, O, emits }) => (
           send: E.TimedOut,
           armOn: [Flow.entry],
           restartOn: ({ memory }) => countOf(memory.report),
-          disarmOn: [E.VideoStarted],
+          paused: { video: ({ memory }) => memory.watching },
         },
       },
     },

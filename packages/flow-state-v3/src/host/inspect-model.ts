@@ -62,6 +62,7 @@ const OutcomeModel = Schema.Struct({
 const ContextReadModel = Schema.Struct({
   slot: Schema.String,
   machine: Schema.String,
+  instance: Schema.NullOr(Schema.String),
   fields: Names,
   onChange: Schema.NullOr(Schema.String),
 });
@@ -120,7 +121,13 @@ const OperationModel = Schema.Struct({
 
 const DomainModel = Schema.Struct({ id: Schema.String, entity: Schema.String, fields: Names });
 
-const SendModel = Schema.Struct({ from: Schema.String, to: Schema.String, event: Schema.String });
+const SendModel = Schema.Struct({
+  from: Schema.String,
+  place: Schema.String,
+  event: Schema.String,
+  count: Schema.Number,
+  note: Schema.NullOr(Schema.String),
+});
 
 const EntryModel = Schema.Struct({
   name: Schema.String,

@@ -20,7 +20,7 @@ export type Location = {
   readonly line: Option.Option<number>;
 };
 
-type Segment = string | number;
+export type Segment = string | number;
 
 type Consts = ReadonlyMap<string, Expression>;
 
@@ -36,7 +36,7 @@ type Written = {
 
 // The expression under parentheses, a type assertion, a satisfies or a non-null assertion.
 // RETURN_TYPE: recursive through nested wrappers.
-const bare = (expression: Expression): Expression =>
+export const bare = (expression: Expression): Expression =>
   expression.type === "ParenthesizedExpression" ||
   expression.type === "TSAsExpression" ||
   expression.type === "TSSatisfiesExpression" ||
@@ -153,7 +153,7 @@ const followDirect = (from: Expression, path: ReadonlyArray<Segment>, consts: Co
     Option.none(),
   );
 
-const follow = (from: Expression, path: ReadonlyArray<Segment>, consts: Consts) => {
+export const follow = (from: Expression, path: ReadonlyArray<Segment>, consts: Consts) => {
   const direct = followDirect(from, path, consts);
 
   if (Option.isSome(direct) || path[0] !== "rules") return direct;
@@ -166,7 +166,7 @@ const lineAt = (text: string, offset: number) => text.slice(0, offset).split("\n
 // A machine's definition path: its rules build if chained, its body first, then its definition's
 // config; any other value's own init.
 // RETURN_TYPE: recursive through chained `.rules(...)` calls.
-const rootsOf = (init: Expression): ReadonlyArray<Expression> => {
+export const rootsOf = (init: Expression): ReadonlyArray<Expression> => {
   const node = bare(init);
 
   if (
@@ -184,7 +184,7 @@ const rootsOf = (init: Expression): ReadonlyArray<Expression> => {
   return written.length === 0 ? [init] : written.toReversed();
 };
 
-const declarationsOf = (program: Program) =>
+export const declarationsOf = (program: Program) =>
   program.body.flatMap((statement) => {
     const exported = statement.type === "ExportNamedDeclaration";
     const declaration = exported ? statement.declaration : statement;

@@ -15,6 +15,7 @@ import {
   type Wording,
 } from "./check-messages.ts";
 import { SUBJECT_HELP } from "./check-subjects.ts";
+import { INSPECTION_MESSAGES } from "./inspect-messages.ts";
 
 export type { Message, Path, Wording } from "./check-messages.ts";
 
@@ -491,4 +492,5 @@ export const MESSAGES: { readonly [C in Code]: Wording<C> } = {
       `${name ?? where(path)} has two concurrent actor sessions sharing one stream target and key`,
       "Subscribe each keyed stream target in at most one active actor or instance.",
     ),
+  ...INSPECTION_MESSAGES,
 };
