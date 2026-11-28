@@ -122,13 +122,16 @@ requirements
                 `O.x.refetch(k?)`
                 forgets the target bookmark(s), interrupts active `call`/`catchUpCall` into `World.releasing`, resets
                 `reconnectAttempt = 0`, `reconnectSeries = None`, `reconnectCause = None`, `restoredRetryUsed = false`,
-                clears `"latest"` `row.value`, and enters `Waiting` (if releasing) or `Connecting`. A refetch, unplace 
-                or
-                other move made by an outcome handler's turn during a delivery wins: the delivering step sees the
-                session's generation change and writes nothing more for the old call 
+                clears `"latest"` `row.value`, and enters `Waiting` (if releasing) or `Connecting`. A move made by a
+                turn during a delivery (`O.x.refetch`, an unplace by a state change, a scope's end or freeze, its
+                actor's end) is held until the delivery step ends: the turn runs, the taken item's bookmark lands
+                (each catch-up item's own; a `"latest"` value's `last`/`heard` only when taken), the held moves apply
+                in order, and nothing more is delivered for the old call
+                (code:packages/flow-state-v3/src/core/stream-moves.ts#makeStreamMoves)
                 [decided: agent builder 2026-11-28].
-                Why: the delivery's stale copy overwrote the refetched session, so a refetch from a handler reopened
-                nothing. Reverse: queue handler refetches until the delivery step ends.
+                Why: one owner of turn, bookmark, move and stop; applying moves at once lost an accepted item's
+                bookmark on an unplace and let a buffered replay deliver past a refetch. Reverse: apply moves at once
+                and fence each later item by the session's generation.
 
     R7  `ReleaseOverdue`, `disposalEnds`, `callIssues`, and `pagehide` / `bfcache`
         source  @plan.Operations.O4, @plan.Runtime.O6, @spec.Operations, @spec.Host, @task.V3.T25.

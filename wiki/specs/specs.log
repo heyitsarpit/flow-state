@@ -944,3 +944,7 @@ note 2026-11-28T00:00:00Z
     @spec.Streams R1 (`reconnect.while` infers after `subscribe`), R7 (sessions keep no actor), R8 (a source's end is
     told before cleanup), R14 (samples carry `StreamWord`); @spec.Records `FORMAT = 8` and bookmarks by operation
     (@task.V3.T25).
+
+note 2026-11-28T00:22:42Z
+    @spec.Streams R6: a delivery's turn holds its stream moves until the item's bookmark lands, then they apply and the
+    old call stops; replaces the generation check (@task.V3.T25).
