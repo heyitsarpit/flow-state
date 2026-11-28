@@ -78,12 +78,12 @@ try {
   if (!help.includes("check")) throw new Error("flow --help names no check command");
 
   const checked = run("flow check over the fixtures", bin, ["check", "--project-root", pkg], { cwd: consumer });
-  const apps = checked.split("\n").filter((line) => line.startsWith("app "));
+  const summary = checked.split("\n").find((line) => / apps? checked · \d+ errors?, /u.test(line));
 
-  if (apps.length === 0 || apps.some((line) => !line.includes(" 0 errors"))) throw new Error("flow check found errors");
+  if (summary === undefined || !summary.includes(" checked · 0 errors,")) throw new Error("flow check found errors");
 
   console.log(`packed consumer: ${routes.length} routes import, flow --help and flow check pass`);
-  console.log(apps.join("\n"));
+  console.log(summary);
 } catch (error) {
   console.error(`packed consumer: ${error instanceof Error ? error.message : String(error)}`);
   process.exitCode = 1;
