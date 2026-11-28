@@ -160,7 +160,7 @@ describe("a type crosses into the erased core at named functions only (Types R13
 // Types I4's named crossings, by file and function: `door`, `slot`, `project`, `provided`; the
 // mint (`core/tx.ts#branded`); `tx.ts#draft` and `codec.ts`'s JSON entry; the seven in
 // `core/boundary.ts`; the made-value door's two (`made.ts`); the Diagnostic's one class
-// (`error.ts`, at module level); Effect's Duration input (`compiled.ts#durationOf`); and a stream
+// (`error.ts`, at module level); Effect's Duration input (`compiled-schedule.ts#durationOf`); and a stream
 // session's erased failure on its row (`stream-rows.ts#failureOfSession`).
 // `refs.ts#slotRefs` waits on its spike (Types Q12), so it is neither required nor refused here.
 const NAMED_CROSSINGS = [
@@ -180,7 +180,7 @@ const NAMED_CROSSINGS = [
   "made.ts#describe",
   "made.ts#madeOf",
   "error.ts#(module)",
-  "core/compiled.ts#durationOf",
+  "core/compiled-schedule.ts#durationOf",
   "core/stream-rows.ts#failureOfSession",
 ];
 

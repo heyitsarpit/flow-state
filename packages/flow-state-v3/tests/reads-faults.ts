@@ -79,7 +79,7 @@ export const readsFaults: ReadonlyArray<Fault> = [
     rule: "Operations R15",
     edits: [
       {
-        file: "src/core/lanes.ts",
+        file: "src/core/lane-view.ts",
         find: "LaneView.Held({ retryCount: l.head.retryCount })",
         replace: "LaneView.Held({ retryCount: 0 })",
       },

@@ -96,7 +96,7 @@ export const doorFaults: ReadonlyArray<Fault> = [
     rule: "Types R1",
     edits: [
       {
-        file: "src/definition.ts",
+        file: "src/definition-declare.ts",
         find: "    persist: config.persist ?? false,\n",
         replace: "    persist: config.persist ?? false,\n    states: config.states,\n",
       },
@@ -122,7 +122,7 @@ export const doorFaults: ReadonlyArray<Fault> = [
     rule: "Operations R10",
     edits: [
       {
-        file: "src/definition.ts",
+        file: "src/definition-declare.ts",
         find: "  const declaration = frozen({",
         replace: "  const declaration = ({",
       },

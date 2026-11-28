@@ -1,8 +1,8 @@
 import type { Values } from "./compiled-slots.ts";
 import { DomainEntry, type DomainListen } from "./entity-meta.ts";
-import { Equal, Hash, Option, Predicate, Result } from "effect";
+import { Equal, Option, Predicate, Result } from "effect";
 import { Alarm } from "./alarms.ts";
-import { callSlot, type Mapping, ReconnectSchedule } from "./compiled.ts";
+import { callSlot, type Mapping } from "./compiled.ts";
 import { Act } from "./evidence-of.ts";
 import { FeedFailure } from "./rows.ts";
 import {
@@ -27,6 +27,7 @@ import {
   type StreamSession,
   StreamTarget,
 } from "./stream-world.ts";
+import { nextReconnectDelay } from "./stream-backoff.ts";
 
 /**
  * How one delivery step ends for its call: `Continue` delivers the next item, `Stop` ends the old
@@ -34,41 +35,12 @@ import {
  */
 export type StepEnd = ReturnType<StreamDelivery["deliverStep"]>;
 
-type ReconnectSeriesType =
-  StreamSession["reconnectSeries"] extends Option.Option<infer S> ? S : never;
-
-type DelayStep = {
-  readonly dueAt: number;
-  readonly series: Option.Option<ReconnectSeriesType>;
-};
-
 const failureFromCause = (flapped: StreamFlapCause) =>
   StreamFlapCause.$match(flapped, {
     Closed: () => FeedFailure.Closed(),
     Silent: () => FeedFailure.Silent(),
     Flapping: () => FeedFailure.Flapping(),
   });
-
-const stepBackoffDelay = (
-  tx: Tx,
-  session: StreamSession,
-  baseMs: number,
-  factor: number,
-  maxMs: number,
-  attempts: Option.Option<number>,
-) => {
-  if (Option.isSome(attempts) && session.reconnectAttempt >= attempts.value)
-    return Option.none<DelayStep>();
-
-  const raw = Math.min(maxMs, baseMs * factor ** session.reconnectAttempt);
-
-  const h =
-    (Hash.string(`${tx.env.seed}:${session.id}:${session.reconnectAttempt}`) >>> 0) / 0x1_0000_0000;
-
-  const ms = Math.round(raw * (0.8 + 0.2 * h));
-
-  return Option.some<DelayStep>({ dueAt: tx.env.now + Math.max(0, ms), series: Option.none() });
-};
 
 export const makeStreamDelivery = (
   tx: Tx,
@@ -212,28 +184,6 @@ export const makeStreamDelivery = (
     moves.during(() => mapAndTurn(session, mapping.value, payload, deliverTurn), noLanding);
   };
 
-  const nextReconnectDelay = (session: StreamSession, schedule: ReconnectSchedule) =>
-    ReconnectSchedule.$match(schedule, {
-      Backoff: ({ baseMs, factor, maxMs, attempts }) =>
-        stepBackoffDelay(tx, session, baseMs, factor, maxMs, attempts),
-      Series: ({ series }) => {
-        const activeSeries = Option.getOrElse(session.reconnectSeries, () => series);
-
-        const stepped = tx.env.step({
-          id: session.id,
-          series: activeSeries,
-          attempt: session.reconnectAttempt + 1,
-          armedAt: tx.env.now,
-          now: tx.env.now,
-        });
-
-        return Option.map(stepped, ({ ms }) => ({
-          dueAt: tx.env.now + Math.max(0, ms),
-          series: Option.some(activeSeries),
-        }));
-      },
-    });
-
   const enterReconnectingOrFlapping = (
     session: StreamSession,
     op: StreamOp,
@@ -245,7 +195,7 @@ export const makeStreamDelivery = (
     clearSessionAlarms(session);
 
     const scheduleOpt = Option.flatMap(op.reconnect, (r) => r.schedule);
-    const delayOpt = Option.flatMap(scheduleOpt, (s) => nextReconnectDelay(session, s));
+    const delayOpt = Option.flatMap(scheduleOpt, (s) => nextReconnectDelay(tx, session, s));
 
     writeBookmark(session.target, session.operation, session.keyText, (b) => ({
       ...b,

@@ -7,8 +7,7 @@ import { defect } from "./defect.ts";
 import { Act } from "./evidence-of.ts";
 import { type At, keyTextOf, laneKeyText, makeAdopt } from "./lane-adopt.ts";
 import { Life } from "./life.ts";
-import { type AttemptFacts, type LedgerSteps, Origin, Route, routeFrom } from "./ledger.ts";
-import { type AddressKey, subjectKeyOf } from "./instances.ts";
+import { type LedgerSteps, Origin, Route, routeFrom } from "./ledger.ts";
 import { pick, type Tx } from "./tx.ts";
 import type { Channel } from "./vocabulary.ts";
 import {
@@ -19,7 +18,6 @@ import {
   type Displaced,
   DisplacedEnding,
   type Head,
-  type IncarnationId,
   type Lane,
   type LaneId,
   OwnedBy,
@@ -28,6 +26,8 @@ import {
 } from "./world.ts";
 import type { Persistence } from "./persist.ts";
 import type { EntityStore } from "./entity-store.ts";
+import { attemptedOf, oweOf } from "./lane-rows.ts";
+import type { AddressKey } from "./instances.ts";
 
 export { type At, keyTextOf, laneKeyText };
 
@@ -87,30 +87,6 @@ export const makeMoves = (
   const { saveActor, saveAwaited, setLane, sendLane, dropLane } = persistence;
 
   const open = () => Life.$is("Open")(tx.world().life);
-
-  const attemptedOf = (head: Head) =>
-    Option.some({
-      retryCount: head.retryCount,
-      mayHaveApplied: sentBefore(head),
-      progress: head.progress,
-    });
-
-  // A write's row: owed to the identity and heard by its owner's subject, whatever is at its lane.
-  const oweOf = (
-    at: At,
-    attempt: Option.Option<AttemptId>,
-    input: Values,
-    owner: OwnedBy,
-    attempted: Option.Option<AttemptFacts> = Option.none(),
-  ) => ({
-    actor: at.actor,
-    life: Option.none<IncarnationId>(),
-    operation: at.operation,
-    attempt,
-    attempted,
-    input: Option.some(input),
-    scope: subjectKeyOf(owner),
-  });
 
   // Where an ending of work an activation owns is routed from: that activation while the Runtime
   // is open, the active leaf once it is disposing.

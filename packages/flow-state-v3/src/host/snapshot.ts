@@ -4,7 +4,7 @@ import { answerView } from "../core/entity-pages.ts";
 import { recordView } from "../core/entity-view.ts";
 import { asItIs } from "../core/frozen.ts";
 import { begunInstances } from "../core/instance-steps.ts";
-import { laneViewFrom } from "../core/lanes.ts";
+import { laneViewFrom } from "../core/lane-view.ts";
 import { pendingOwners } from "../core/serve.ts";
 import { LaneView } from "../core/turn.ts";
 import { savedScheduleIssues } from "../core/schedule-issues.ts";

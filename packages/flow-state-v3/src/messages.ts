@@ -11,10 +11,10 @@ import {
   type Message,
   type Path,
   said,
-  SUBJECT_HELP,
   where,
   type Wording,
 } from "./check-messages.ts";
+import { SUBJECT_HELP } from "./check-subjects.ts";
 
 export type { Message, Path, Wording } from "./check-messages.ts";
 

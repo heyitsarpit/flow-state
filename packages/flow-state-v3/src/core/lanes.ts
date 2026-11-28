@@ -1,27 +1,19 @@
 import { Option, Result } from "effect";
 import { Cue, LaneState, Move } from "./cells.ts";
-import {
-  type Concurrency,
-  Operation,
-  operationOf as compiledOperationOf,
-  type ReadWrite,
-  type Values,
-} from "./compiled.ts";
+import { type Concurrency, Operation, type ReadWrite, type Values } from "./compiled.ts";
 import type { EntrySteps } from "./entries.ts";
 import { type Member, MemberTarget } from "./evidence.ts";
 import { type At, keyTextOf, makeMoves } from "./lane-moves.ts";
 import { awaits, cueMoves, onWireAs } from "./lane-phases.ts";
 import { keptOn, type LedgerSteps, Route } from "./ledger.ts";
-import { LaneView } from "./turn.ts";
 import { type AddressKey, subjectKeyOf } from "./instances.ts";
 import { makeLaneMembers } from "./lane-members.ts";
-import { operationAt } from "./instance-steps.ts";
 import type { StreamSteps } from "./streams.ts";
 
 // The path of an instance's slot from its host's root, by slot names: the prefix its fragment's
 // operations are held under.
 
-import { isInFlight, type Machines, pick, type Tx } from "./tx.ts";
+import { pick, type Tx } from "./tx.ts";
 import type { Channel, Decline } from "./vocabulary.ts";
 import {
   type ActorId,
@@ -30,16 +22,15 @@ import {
   type CallId,
   type CarriedPart,
   type Incarnation,
-  type Lane,
   laneId,
   type LaneId,
   OwnedBy,
   Phase,
   subjectOf,
-  type World,
 } from "./world.ts";
 import { type Persistence, workKept } from "./persist.ts";
 import type { EntityStore } from "./entity-store.ts";
+import { laneViewIn } from "./lane-view.ts";
 
 // A commit's cue by its operation's concurrency policy.
 const commitCue = {
@@ -54,58 +45,9 @@ const policyOf = (operation: Operation) =>
   Operation.$is("Write")(operation) ? operation.concurrency : "reject";
 
 /**
- * A guard or member's view of one write lane from an immutable map of lanes and an incarnation:
- * `Idle`, `InFlight`, or `Held` with its retry count.
- */
-export const laneViewFrom =
-  (
-    lanes: ReadonlyMap<LaneId, Lane>,
-    machines: Machines,
-    incarnation: Incarnation,
-    admit: (value: Values) => Values,
-    own: Option.Option<LaneId> = Option.none(),
-  ) =>
-  (scope: AddressKey, operation: string, key: Option.Option<Values>) =>
-    Option.match(
-      Option.flatMap(operationAt(scope, operation), (scoped) =>
-        Option.flatMap(
-          compiledOperationOf(machines, incarnation.actor.machine, scoped.name),
-          (op) => {
-            const named = Option.isSome(key) || op.keyFields.length === 0;
-
-            const id = named
-              ? Option.map(keyTextOf(op, admit(Option.getOrElse(key, () => ({})))), (text) =>
-                  laneId(incarnation.actor, op.name, text, scoped.subject),
-                )
-              : Option.filter(own, (laneKey) => lanes.get(laneKey)?.operation === op.name);
-
-            return Option.flatMap(id, (laneKey) => Option.fromUndefinedOr(lanes.get(laneKey)));
-          },
-        ),
-      ),
-      {
-        onNone: () => LaneView.Idle(),
-        onSome: (l) =>
-          isInFlight(l) ? LaneView.InFlight() : LaneView.Held({ retryCount: l.head.retryCount }),
-      },
-    );
-
-/**
- * A guard or member's view of one write lane from a world and its incarnation: `Idle`, `InFlight`,
- * or `Held` with its retry count.
- */
-export const laneViewIn = (
-  world: World,
-  machines: Machines,
-  incarnation: Incarnation,
-  admit: (value: Values) => Values,
-  own: Option.Option<LaneId> = Option.none(),
-) => laneViewFrom(world.lanes, machines, incarnation, admit, own);
-
-/**
  * Write lanes as one table: each member, turn end, answer, admitted or kept ending and disposal
  * is a cue; the table's move is applied here and its reports derived by `evidenceOf`. Lookups
- * and the guards' lane view live here too.
+ * live here too; the guards' lane view is lane-view.ts's.
  */
 export const makeLanes = (
   tx: Tx,

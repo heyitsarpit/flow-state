@@ -19,7 +19,7 @@ export const constructionFaults: ReadonlyArray<Fault> = [
     rule: "Compile R2, R4",
     edits: [
       {
-        file: "src/definition.ts",
+        file: "src/definition-declare.ts",
         find: "const declare = (raw: unknown, fragment: boolean) => {\n  const config = admitConfig(raw);",
         replace:
           "const declare = (raw: unknown, fragment: boolean) => {\n  void Object.keys(raw as object);\n  const config = admitConfig(raw);",

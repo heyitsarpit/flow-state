@@ -13,10 +13,9 @@ import {
   toJsonValue,
 } from "./trace-sanitize.ts";
 import { buildAliases, eventActorHint, sanitizedStepLabel } from "./trace-labels.ts";
+import { actorOfEvent, isIssueEvent } from "./trace-filters.ts";
 import {
-  actorOfEvent,
   buildEvidenceEvent,
-  isIssueEvent,
   type JsonRecord,
   type StateName,
   type TraceViewDiff,

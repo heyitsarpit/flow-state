@@ -473,7 +473,7 @@ export const fragmentFaults: ReadonlyArray<Fault> = [
     rule: "Machines, one name namespace",
     edits: [
       {
-        file: "src/definition.ts",
+        file: "src/definition-declare.ts",
         find: "    ...slotNameFindings(slots, new Set(Object.keys(memory))),",
         replace: "    ...slotNameFindings(slots, new Set<string>()),",
       },
