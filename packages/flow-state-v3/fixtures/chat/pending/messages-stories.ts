@@ -146,6 +146,7 @@ export const readMarkPredicted = Story.app(chatMessagesSetup, {
   .checkpoint("unread")
   .world(Messages.markRead.hold())
   .ensure(general)
+  .send(general, MessageList.E.Open())
   .checkpoint("predicted")
   .world(Messages.markRead.release())
   .checkpoint("read");

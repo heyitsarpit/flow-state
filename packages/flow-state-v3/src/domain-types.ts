@@ -359,17 +359,25 @@ type UnionToIntersection<U> = (U extends any ? (x: U) => void : never) extends (
  */
 export type OperationsEntry<Id extends string = string> =
   | Bound<"write" | "read" | "stream", unknown, Values, Values, Id>
-  | DomainBinding<Readonly<Record<string, Bound>>>;
+  | DomainBinding<Readonly<Record<string, Bound>>>
+  | (Branded<"domain"> & { readonly entries: Readonly<Record<string, AnyDomainEntry>> });
 
 /**
  * A definition's operations with each bound domain's entries flattened to `<name>:<entry>`.
  */
 export type FlatOperations<O> = {
-  readonly [K in keyof O as O[K] extends DomainBinding<infer _B> ? never : K]: O[K];
+  readonly [K in keyof O as O[K] extends DomainBinding<infer _B> | Branded<"domain"> ? never : K]: O[K];
 } & UnionToIntersection<
   {
     readonly [K in keyof O]: O[K] extends DomainBinding<infer B>
       ? { readonly [E in keyof B as `${K & string}:${E & string}`]: B[E] }
-      : Record<never, never>;
+      : O[K] extends Branded<"domain"> & { readonly entries: infer Es }
+        ? {
+            readonly [E in keyof BoundEntries<Es, Record<never, never>> as `${K & string}:${E & string}`]: BoundEntries<
+              Es,
+              Record<never, never>
+            >[E];
+          }
+        : Record<never, never>;
   }[keyof O]
 >;

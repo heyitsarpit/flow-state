@@ -65,7 +65,7 @@ export type ConfirmedField = {
  * **Details**
  *
  * `unconfirmed` names fields the server has not confirmed since a write's success left them
- * predicted, or a gap; `unheldSince` is when no answer, claim or mark last held it.
+ * predicted, or a gap, each with the position it became so: a read asked after it confirms it; `unheldSince` is when no answer, claim or mark last held it.
  */
 export type EntityRecord = Data.TaggedEnum<{
   Present: {
@@ -73,7 +73,7 @@ export type EntityRecord = Data.TaggedEnum<{
     keyText: string;
     key: Values;
     fields: ReadonlyMap<string, ConfirmedField>;
-    unconfirmed: ReadonlySet<string>;
+    unconfirmed: ReadonlyMap<string, number>;
   };
   Tombstone: {
     entity: string;

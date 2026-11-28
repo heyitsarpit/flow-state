@@ -4,7 +4,14 @@ import { CallResult } from "./input.ts";
 import { Life } from "./life.ts";
 import { parseEntityKey } from "./record-key.ts";
 import type { Values } from "./compiled.ts";
-import type { DomainRead, DomainWrite, EntityMeta, Instruction } from "./entity-meta.ts";
+import type {
+  DomainListen,
+  DomainRead,
+  DomainWrite,
+  EntityMeta,
+  Instruction,
+} from "./entity-meta.ts";
+import { evalWhere } from "./entity-eval.ts";
 import { FieldPatch, Instruction as Instr } from "./entity-meta.ts";
 import { asItIs } from "./frozen.ts";
 import {
@@ -39,6 +46,9 @@ import {
   type LaneId,
   Phase,
 } from "./world.ts";
+
+// The identity a store's report names in place of an actor's.
+const STORE = "__store__";
 
 /**
  * How an answer reached the store: a read asked at a position, a write's success positioned at its
@@ -218,10 +228,13 @@ export const makeEntityStore = (
 
       if (anyStale) stale(meta, keyText.value);
 
-      const unconfirmed = new Set(present?.unconfirmed ?? []);
+      // A field unconfirmed since a position is confirmed by a read or write asked after it; a
+      // frame confirms nothing.
+      const unconfirmed = new Map(present?.unconfirmed ?? []);
 
-      if (!source.repair || source.kind !== "frame")
-        for (const name of meta.valueFields) if (Object.hasOwn(record, name)) unconfirmed.delete(name);
+      if (source.kind !== "frame")
+        for (const [name, since] of unconfirmed)
+          if (Object.hasOwn(record, name) && source.position > since) unconfirmed.delete(name);
 
       putRecord(
         ek,
@@ -597,6 +610,9 @@ export const makeEntityStore = (
           givenUpAt: Option.none(),
         }),
       ]);
+
+      // While its forced repair runs, the unknown holds the record's queue: the wait is named.
+      if (predicting) tx.act(Act.RecordHeld({ entity: claim.entity, key: claim.keyText, attempt: head.id }));
     }
   };
 
@@ -997,14 +1013,14 @@ export const makeEntityStore = (
       if (record === undefined || !EntityRecord.$is("Present")(record)) continue;
 
       const fields = new Map(record.fields);
-      const unconfirmed = new Set(record.unconfirmed);
+      const unconfirmed = new Map(record.unconfirmed);
       const has = carried.get(ek) ?? new Set<string>();
 
       for (const name of claim.fields) {
         const field = fields.get(name);
 
         if (has.has(name) && field !== undefined) fields.set(name, { ...field, settled: Math.max(field.settled, seq + 1) });
-        else if (!has.has(name)) unconfirmed.add(name);
+        else if (!has.has(name)) unconfirmed.set(name, tx.world().counter);
       }
 
       Option.map(metaOf(claim.entity), (meta) =>
@@ -1075,7 +1091,7 @@ export const makeEntityStore = (
           const records = new Map(state().records);
           records.set(
             ek,
-            EntityRecord.Present({ entity: meta.id, keyText, key: keyValues, fields, unconfirmed: new Set() }),
+            EntityRecord.Present({ entity: meta.id, keyText, key: keyValues, fields, unconfirmed: new Map() }),
           );
           set({ ...state(), records });
         },
@@ -1106,6 +1122,144 @@ export const makeEntityStore = (
     for (const claim of head.claims) requestForced(entityKeyOf(claim.entity, claim.keyText));
   };
 
+  // ── listen frames and gaps (`ListenTable`).
+
+  /**
+   * A domain listen's frame, in the step it lands, positioned there: its delta, row or delete
+   * judged as any answer. A mapper that throws drops the whole batch; a delta of a versioned
+   * entity without its version is dropped alone.
+   */
+  // FLOW_STATE_ALLOW_UNKNOWN: a stream item is the contract's own, mapped by the listen.
+  const listenFrame = (listen: DomainListen, _input: Values, item: unknown) => {
+    const invalid = () =>
+      tx.act(
+        Act.InvalidUpdate({
+          actor: { machine: STORE, name: listen.domain },
+          store: Option.some(`${listen.domain}:${listen.entry}`),
+          operation: listen.entry,
+        }),
+      );
+
+    const mapped = Result.try(() => listen.map.run(item));
+
+    if (Result.isFailure(mapped)) {
+      invalid();
+      tx.act(Act.Defect());
+
+      return;
+    }
+
+    const source: Source = { position: tx.mintPosition(), kind: "frame", repair: false };
+
+    for (const instruction of Array.isArray(mapped.success) ? mapped.success : [mapped.success]) {
+      const meta = metaOf(instruction.entity);
+
+      if (Option.isNone(meta)) {
+        invalid();
+
+        continue;
+      }
+
+      Instr.$match(instruction, {
+        Delta: ({ key, fields }) => {
+          const missing = Option.exists(meta.value.version, (v) => fields[v] === undefined);
+
+          if (missing) {
+            tx.act(
+              Act.VersionRequiredOnDelta({
+                entity: meta.value.id,
+                key: Option.getOrElse(meta.value.keyText.run(key), () => ""),
+              }),
+            );
+            invalid();
+
+            return;
+          }
+
+          install(meta.value, [{ ...key, ...fields }], source);
+        },
+        Row: ({ record }) => {
+          install(meta.value, [record], source);
+          absentOmitted(meta.value, record);
+        },
+        Delete: ({ key, version }) => tombstone(meta.value, key, version, source),
+        Patch: () => invalid(),
+      });
+    }
+  };
+
+  // A whole row's omitted optional fields are confirmed absent.
+  const absentOmitted = (meta: EntityMeta, row: Values) =>
+    Option.map(meta.keyText.run(row), (text) => {
+      const ek = entityKeyOf(meta.id, text);
+      const record = state().records.get(ek);
+
+      if (record === undefined || !EntityRecord.$is("Present")(record)) return;
+
+      const omitted = [...meta.optional].filter((f) => !Object.hasOwn(row, f));
+
+      if (omitted.length > 0)
+        putRecord(
+          ek,
+          meta,
+          Option.some({
+            ...record,
+            fields: new Map([...record.fields].filter(([name]) => !omitted.includes(name))),
+          }),
+        );
+    });
+
+  /**
+   * A domain listen's gap: an Unproven, Lost or Reset gap marks the covered records' non-key
+   * fields unconfirmed until a read asked after it lands; End and Release mark nothing.
+   */
+  const listenGap = (
+    listen: DomainListen,
+    input: Values,
+    kind: "Unproven" | "Lost" | "Reset" | "End" | "Release",
+  ) => {
+    const MARKS = { Unproven: true, Lost: true, Reset: true, End: false, Release: false } as const;
+
+    if (!MARKS[kind]) return;
+
+    const at = tx.mintPosition();
+
+    for (const [ek, record] of state().records) {
+      if (!EntityRecord.$is("Present")(record)) continue;
+
+      const meta = metaOf(record.entity);
+
+      if (Option.isNone(meta) || !listen.entities.some((e) => e.id === record.entity)) continue;
+
+      const covered = Option.match(listen.covers, {
+        onNone: () => true,
+        onSome: (where) =>
+          evalWhere(
+            where,
+            (f) =>
+              Option.map(
+                Option.fromUndefinedOr(record.fields.get(f) ?? (Object.hasOwn(record.key, f) ? { value: record.key[f] } : undefined)),
+                (c) => c.value,
+              ),
+            input,
+          ) !== "No",
+      });
+
+      if (covered)
+        putRecord(
+          ek,
+          meta.value,
+          Option.some({
+            ...record,
+            unconfirmed: new Map([
+              ...record.unconfirmed,
+              ...meta.value.valueFields.map((f) => [f, at] as const),
+            ]),
+          }),
+        );
+    }
+  };
+
   /**
    * An identity forgotten: each of its domain lanes is let go, its marks given up and never
    * deleted, its queues freed and their waiters woken.
@@ -1119,6 +1273,8 @@ export const makeEntityStore = (
     install,
     readSettled,
     settled,
+    listenFrame,
+    listenGap,
     forgotten,
     claimsFor,
     first,

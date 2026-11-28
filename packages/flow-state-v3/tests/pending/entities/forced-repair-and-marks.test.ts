@@ -107,7 +107,7 @@ describe("the forced repair (EntityStore R9, I12, ForcedRepairTable)", () => {
     const { Story } = await import("../../../src/host/testing/index.ts");
     const { runRules } = await import("../../../fixtures/rules.ts");
 
-    const { chatMessagesSetup, messagesOf } =
+    const { chatMessagesSetup, MessageList, messagesOf } =
       await import("../../../fixtures/chat/pending/messages-domain.ts");
 
     const { ThreadSummary } = await import("../../../fixtures/chat/pending/messages.ts");
@@ -140,6 +140,7 @@ describe("the forced repair (EntityStore R9, I12, ForcedRepairTable)", () => {
     })
       .world(Messages.markRead.drop())
       .ensure(messagesOf("general"))
+      .send(messagesOf("general"), MessageList.E.Open())
       .checkpoint("unsure")
       .run();
 

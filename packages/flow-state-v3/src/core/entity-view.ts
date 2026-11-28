@@ -272,7 +272,7 @@ export const recordView = (
 
   const predicted = new Set<string>();
   const uncomputed = new Set<string>();
-  const unconfirmed = new Set<string>(record.unconfirmed);
+  const unconfirmed = new Set<string>(record.unconfirmed.keys());
 
   for (const claim of claims) {
     if (!claim.predicting) {

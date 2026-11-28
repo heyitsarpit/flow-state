@@ -16,7 +16,7 @@ import {
   type StreamTurnDeliver,
 } from "./stream-bookmarks.ts";
 import { makeStreamBatches } from "./stream-batch.ts";
-import { makeStreamDelivery } from "./stream-deliver.ts";
+import { type ListenSink, makeStreamDelivery } from "./stream-deliver.ts";
 import { makeStreamMoves } from "./stream-moves.ts";
 import { makeStreamPlacements } from "./stream-place.ts";
 import { makeStreamRefetch } from "./stream-refetch.ts";
@@ -46,12 +46,13 @@ export const makeStreams = (
   tx: Tx,
   releases: StreamRelease,
   apply: (incarnation: Incarnation, change: Change) => void,
+  listen: ListenSink,
 ) => {
   const bookmarks = makeStreamBookmarks(tx, apply);
   const sessions = makeStreamSessions(tx, bookmarks, releases);
   const refetches = makeStreamRefetch(tx, bookmarks, sessions);
   const moves = makeStreamMoves(tx, bookmarks, sessions, refetches);
-  const delivery = makeStreamDelivery(tx, bookmarks, sessions, moves);
+  const delivery = makeStreamDelivery(tx, bookmarks, sessions, moves, listen);
   const repair = makeStreamRepair(tx, bookmarks, sessions, delivery);
   const placements = makeStreamPlacements(tx, bookmarks, sessions, moves);
   const signals = makeStreamSignals(tx, bookmarks, sessions, delivery);

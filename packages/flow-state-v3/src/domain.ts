@@ -30,7 +30,7 @@ import { slot } from "./handles.ts";
 import { fieldRefsOf, inputRefsOf, isFieldRef, isInputRef } from "./entity.ts";
 import { flowError, invalid, raise } from "./error.ts";
 import { Flow } from "./flow.ts";
-import { internalsOf, made, ownerOf } from "./made.ts";
+import { internalsOf, isMade, made, ownerOf } from "./made.ts";
 
 export type * from "./domain-types.ts";
 
@@ -672,11 +672,17 @@ export const domainEntryOfBound = (internals: BoundInternals) =>
     : Option.none<CoreEntry>();
 
 /**
- * Whether a value is a domain bound into `operations`.
+ * A domain's bound entries in `operations`: a binding's, or a bare domain's with every read and
+ * listen bound with no endings mapped.
  */
-export const domainEntriesOf = (value: Held) =>
-  Predicate.hasProperty(value, "entries") && Predicate.hasProperty(value, "domain")
-    ? Option.some(value.entries as Readonly<Record<string, Held>>)
-    : Option.none<Readonly<Record<string, Held>>>();
+export const domainEntriesOf = (value: Held): Option.Option<Readonly<Record<string, Held>>> => {
+  if (isMade("domainBinding")(value) && Predicate.hasProperty(value, "entries"))
+    return Option.some(value.entries as Readonly<Record<string, Held>>);
+
+  if (isMade("domain")(value) && Predicate.hasProperty(value, "outcomes") && Predicate.isFunction(value.outcomes))
+    return domainEntriesOf(value.outcomes({}));
+
+  return Option.none();
+};
 
 export { draftFace as domainEntryFace };

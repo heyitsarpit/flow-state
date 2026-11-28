@@ -149,6 +149,7 @@ export const MessageList = definition({
   id: "Chat/MessageList",
   states: ["OPEN"],
   events: {
+    Open: {},
     Older: {},
     Quote: { messageId: Schema.String },
     Edit: { messageId: Schema.String, text: Schema.String },
@@ -197,10 +198,11 @@ export const MessageListMachine = machine(MessageList, ({ S, O }) => ({
         O.Chat.history.subscribe(({ memory }) => ({ thread: memory.thread, before: null })),
         O.Chat.pushed.subscribe(({ memory }) => ({ thread: memory.thread })),
       ],
-      entry: [O.Chat.markRead.commit(({ memory }) => ({ thread: memory.thread }))],
     },
   },
   on: {
+    // Opening a thread marks it read: a machine body has no entry actions, so the view sends Open.
+    Open: { actions: [O.Chat.markRead.commit(({ memory }) => ({ thread: memory.thread }))] },
     Older: { actions: [O.Chat.history.more(({ memory }) => ({ thread: memory.thread }))] },
     Quote: { actions: [O.Chat.message.lookup(({ event }) => ({ id: event.messageId }))] },
     Edit: {

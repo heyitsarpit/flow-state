@@ -1,3 +1,5 @@
+import type { Values } from "./compiled-slots.ts";
+import { DomainEntry, type DomainListen } from "./entity-meta.ts";
 import { Equal, Hash, Option, Predicate, Result } from "effect";
 import { Alarm } from "./alarms.ts";
 import { callSlot, type Mapping, ReconnectSchedule } from "./compiled.ts";
@@ -73,7 +75,14 @@ export const makeStreamDelivery = (
   bookmarks: StreamBookmarks,
   sessions: StreamSessions,
   moves: StreamMoves,
+  listen: ListenSink,
 ) => {
+  // A domain listen's session: its frames and gaps go to the entity store in this step.
+  const listenOf = (op: StreamOp) =>
+    Option.flatMap(op.domain, (entry) =>
+      DomainEntry.$is("Listen")(entry) ? Option.some(entry.listen) : Option.none(),
+    );
+
   const { setAlarm } = tx;
   const { readBookmark, writeBookmark } = bookmarks;
 
@@ -159,6 +168,14 @@ export const makeStreamDelivery = (
       return "Continue" as const;
     }
 
+    const gapListen = listenOf(op);
+
+    if (Option.isSome(gapListen)) {
+      listen.gap(gapListen.value, session.input, kind);
+
+      return "Continue" as const;
+    }
+
     const mapping = op.missed.get(kind);
 
     if (mapping === undefined || Option.isNone(mapping)) return "Continue" as const;
@@ -176,6 +193,14 @@ export const makeStreamDelivery = (
   ) => {
     if (StreamTarget.$is("StoreListen")(session.target)) {
       tx.command(Command.NotifyStoreGap({ listenerId: session.target.listenerId, reason: tag }));
+
+      return;
+    }
+
+    const endListen = listenOf(op);
+
+    if (Option.isSome(endListen)) {
+      listen.gap(endListen.value, session.input, "End");
 
       return;
     }
@@ -376,6 +401,24 @@ export const makeStreamDelivery = (
       return "Continue" as const;
     }
 
+    // A domain listen's frame applies to the store in the step it lands, never to the actor.
+    const frameListen = listenOf(op);
+
+    if (Option.isSome(frameListen)) {
+      listen.frame(frameListen.value, sNext.input, val);
+
+      const posVal = readPositionCursor(op, val);
+
+      writeBookmark(sNext.target, sNext.operation, sNext.keyText, (b) => ({
+        ...b,
+        at: Option.isSome(posVal) ? posVal : b.at,
+        filled: true,
+        resetPending: false,
+      }));
+
+      return "Continue" as const;
+    }
+
     if (Option.isNone(op.value)) return "Continue" as const;
 
     return deliverStep(sNext, op, op.value.value, val, deliverTurn, () => {
@@ -512,3 +555,12 @@ export const makeStreamDelivery = (
 };
 
 export type StreamDelivery = ReturnType<typeof makeStreamDelivery>;
+
+/**
+ * Where a domain listen's frames and gaps go: the entity store, in the step each lands.
+ */
+export type ListenSink = {
+  // FLOW_STATE_ALLOW_UNKNOWN: a stream item is the contract's own, mapped by the listen.
+  readonly frame: (listen: DomainListen, input: Values, item: unknown) => void;
+  readonly gap: (listen: DomainListen, input: Values, kind: "Unproven" | "Lost" | "Reset" | "End" | "Release") => void;
+};
