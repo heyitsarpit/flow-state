@@ -675,3 +675,7 @@ note 2026-11-28T08:29:15Z
 note 2026-11-28T08:30:27Z
     @task.V3.T24 builder 4 rotated before fix round 2 (resume 0285b79af, tables proposed). Builder 5 started: tables
     into the Spec first, then code, chat domain as Thread's only history, step-11 duplicate machines merged.
+
+note 2026-11-28T08:57:49Z
+    @task.V3.T24 fix round 2: yield check and ResponseKindTable built, Board and Hub merged; chat blocked on echo. Ruled
+    A per @plan.EntityDomains (pending creates are memory drafts); builder 5 continues with chat and ThreadWithStreams.
