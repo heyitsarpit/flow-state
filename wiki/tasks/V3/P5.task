@@ -437,6 +437,26 @@ tasks
             blocked, quota on disk or bfcache; browser checks to add at the close: two apps on one database, a version
             change mid-batch, a deletion while open. Counts: 11 reds, 3 pending guards, 2 built Stories, 9 type pins (6
             exact, 3 refusals).
+        comment     2026-11-28T11:18:06Z
+            Hand-over (Requirements -> Builder, guidance): requirements at e2a5e4522; Spec at bf2c857b1, ed346fe32
+            (@spec.Host R18, R19, S17-S19, tables Boot queue / Store connection / Transaction, I30-I34, T10-T11,
+            companion calls 14-16). Start: src/host/react.ts createSharedBridge, react-local.ts, react-bridge.ts
+            mountBridgeAttach, owners/react-pool.ts notifyReady: replace the per-bridge buffers with one boot queue per
+            Runtime (S17); testing/run.ts act() (ensure, create, send) on a booting tab writes the same queue. Then
+            src/host/platform/indexeddb.ts: open inside the load (S18), abort() on a throw while making,
+            complete-after-failed refused aborted, one answer chain per build (I32); persistence.ts exports layerMemory.
+            Promotion: tests/pending/adapters/boot-queue.test.ts -> tests/session/, booting-tab.test.ts -> tests/shop/,
+            indexeddb.test.ts -> tests/restore/; fixtures/shop/pending/boot-queue.ts -> fixtures/shop/stories/ and
+            register bootingTabAdds; in tests/types/persistence.test-d.ts replace const layerMemory = Fake.storage.layer
+            with the route import; add storeContract on the route's layerMemory to tests/restore/store-contract.test.ts.
+            Seams: Boot step -> publication -> drain -> ready's waiters; the core life keeps Send while Booting
+            RuntimeNotReady (the queue is host-side); a refused attach raises to its own boundary and the drain goes on.
+            To build with no red yet: RQ14 guards (a dying store write keeps the draft: edge.ts already refuses it
+            failed; a second layerMemory() boots empty) and the browser cases (two apps on one database, a version
+            change mid-batch, a deletion while open; bump TOTAL in tools/browser/run.ts). Gotchas: lint forbids tests
+            importing src/host/platform, so drive the adapter through flow-state/persistence; no-timers bans
+            queueMicrotask (the stand-in uses Promise.then); FLOW_PENDING=1 runs pending files, which tsc and lint
+            already cover; tests/stories/silent-drops.test.ts fails on T154's baseline, not here.
     T49
         title       Inspection and the flow-state/inspect route
         status      draft
