@@ -12,6 +12,7 @@ import type {
 import type { Exactly } from "./derive.ts";
 import type { LookedUp, Placed, ReadEndings } from "./contract-reads.ts";
 import type { Flow, Ignore, OutcomeFailure, OutcomeUnknown } from "./flow.ts";
+import type { DomainEntry } from "./core/entity-meta.ts";
 import type { Branded } from "./made.ts";
 
 /**
@@ -489,6 +490,8 @@ export type BoundInternals = (
 ) & {
   readonly textOfKey: (value: Values) => Option.Option<string>;
   readonly services: Services;
+  // What the operation means for entity records, when a domain bound it.
+  readonly domain: Option.Option<DomainEntry>;
 };
 
 /**
@@ -528,6 +531,9 @@ export type Idempotency<F extends Fields> = "attempt" | ReadonlyArray<keyof F & 
 export type CommitContextOf<F extends Fields, Key extends ReadonlyArray<string>, P> = {
   readonly attempt: Attempt<StructType<F>, KeyRecord<F, Key>>;
   readonly progress: (value: P) => void;
+  // The version a domain write's one record was predicted over, for the server's If-Match; none
+  // for a write with no prediction or a record with no version.
+  readonly basedOn: Option.Option<number>;
 };
 
 /**
@@ -545,6 +551,7 @@ export type Transaction<
 > = {
   readonly kind: "transaction";
   readonly id: string;
+  readonly guarded: boolean;
   readonly input: Schema.Struct<F>;
   readonly key: Key;
   readonly concurrency: C;

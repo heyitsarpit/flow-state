@@ -116,6 +116,15 @@ export type Act = Data.TaggedEnum<{
     operation: string;
   };
   Reported: Reported;
+  // What the entity store reports: each maps to its evidence of the same name.
+  Stale: { entity: string; key: string };
+  ContestedField: { entity: string; key: string; field: string };
+  HiddenOrder: { domain: string; entry: string };
+  VersionRequiredOnDelta: { entity: string; key: string };
+  PredictionFault: { operation: string; attempt: string; field: Option.Option<string> };
+  RecordHeld: { entity: string; key: string; attempt: string };
+  RepairOverdue: { entity: string; key: string };
+  GuardContradicted: { operation: string; attempt: string };
   Silent: { operation: string; attempt: string };
   Ended: {
     actor: ActorId;
@@ -144,6 +153,7 @@ const headOf = (state: LaneState) =>
 const REPLACED = {
   Acknowledging: Option.some<LaneFact>("Superseded"),
   Unsent: Option.some<LaneFact>("Superseded"),
+  WaitRecord: Option.some<LaneFact>("Superseded"),
   Withdrawing: Option.none<LaneFact>(),
   Recapturing: Option.some<LaneFact>("Released"),
   Resending: Option.some<LaneFact>("Released"),
@@ -167,6 +177,7 @@ const COMMITS = {
   DisposalStarts: false,
   BoundPassed: false,
   Leave: false,
+  RecordFree: false,
 } as const satisfies Record<Cue["_tag"], boolean>;
 
 const queuedOf = (state: LaneState) =>
@@ -249,6 +260,14 @@ export const evidenceOf = (act: Act): ReadonlyArray<Evidence> =>
     ],
     HoldForgotten: (forgotten) => [Evidence.HoldForgotten(forgotten)],
     Reported: (report) => [Evidence.Reported(report)],
+    Stale: (e) => [Evidence.Stale(e)],
+    ContestedField: (e) => [Evidence.ContestedField(e)],
+    HiddenOrder: (e) => [Evidence.HiddenOrder(e)],
+    VersionRequiredOnDelta: (e) => [Evidence.VersionRequiredOnDelta(e)],
+    PredictionFault: (e) => [Evidence.PredictionFault(e)],
+    RecordHeld: (e) => [Evidence.RecordHeld(e)],
+    RepairOverdue: (e) => [Evidence.RepairOverdue(e)],
+    GuardContradicted: (e) => [Evidence.GuardContradicted(e)],
     ReadReplaced: ({ operation }) => [
       Evidence.Lane({ kind: "Superseded", operation, attempt: Option.none() }),
     ],
@@ -347,6 +366,7 @@ export const evidenceOf = (act: Act): ReadonlyArray<Evidence> =>
         Answered: none,
         DisposalStarts: none,
         BoundPassed: none,
+        RecordFree: none,
       });
 
       return [...ended, ...dropped, ...minted, ...told, ...sent];

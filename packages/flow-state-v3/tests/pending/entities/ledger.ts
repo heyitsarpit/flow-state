@@ -21,7 +21,7 @@ import {
   write,
 } from "../../../src/index.ts";
 
-import { Account, FeedFrame, LedgerApi, LedgerFeedApi, Tag } from "./ledger-records.ts";
+import { Account, byBalance, FeedFrame, LedgerApi, LedgerFeedApi, Tag } from "./ledger-records.ts";
 import { LedgerServer } from "./ledger-server.ts";
 
 export { Account, Silent, Tag } from "./ledger-records.ts";
@@ -343,7 +343,7 @@ export const TellerMachine = machine(Teller, ({ S, O }) => ({
   },
 }));
 
-export const teller = (name: string) => actorRef(TellerMachine, name);
+export const teller = (name: string) => actorRef(TellerMachine, { teller: name });
 
 export const ledgerApp = app({ id: "ledger", machines: { tellers: TellerMachine } });
 

@@ -118,6 +118,7 @@ const buildStreamInternals = (
     position: Option.fromUndefinedOr(safe.position),
     textOfKey: inputCodecs.textOfKey,
     services: safe.services,
+    domain: Option.none(),
   };
 };
 

@@ -454,6 +454,10 @@ export const makeTx = (machines: Machines, world0: World, env: Env) => {
     put,
     drop,
     replace,
+    setEntityStore: (next: World["entityStore"]) => {
+      world.entityStore = next;
+      touchedAll = true;
+    },
     setLife: (life: World["life"]) => {
       world.life = life;
       touchedAll = true;

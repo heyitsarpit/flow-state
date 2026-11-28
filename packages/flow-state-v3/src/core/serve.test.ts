@@ -31,8 +31,9 @@ const lane = (phase: Phase, owner: number, queued: ReadonlyArray<number>): Lane 
     phase,
     progress: Option.none(),
     started: Option.none(),
+    claims: [],
   },
-  queue: queued.map((q) => ({ input: {}, owner: ownedBy(q) })),
+  queue: queued.map((q) => ({ input: {}, owner: ownedBy(q), seq: 0 })),
 });
 
 describe("pending work a late turn may not leave (Turn R21, I27)", () => {

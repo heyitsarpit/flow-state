@@ -124,8 +124,8 @@ export const makeServe = (
     const byChannel = {
       success: () =>
         Operation.$match(operation, {
-          Write: (w) => Option.some(w.success),
-          Read: (r) => Option.some(r.success),
+          Write: (w) => w.success,
+          Read: (r) => r.success,
           Stream: () => Option.none<Mapping>(),
         }),
       notSent: () =>

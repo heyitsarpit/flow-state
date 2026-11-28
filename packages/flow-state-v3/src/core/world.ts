@@ -1,6 +1,7 @@
 import { Brand, Data, Option, type Schema } from "effect";
 import { laneText, ownerText } from "./record-key.ts";
 import type { Ledger, OwedId } from "./ledger.ts";
+import { type Claim, emptyEntityStore, type EntityStoreState } from "./entity-record.ts";
 import { Life } from "./life.ts";
 import type { IssueCode } from "./vocabulary.ts";
 import type { SavedSchedules, ScheduleMap } from "./record-shape.ts";
@@ -281,6 +282,8 @@ export type Ended = { readonly state: string; readonly memory: Values; readonly 
  *
  * - `Acknowledging`: never sent; its acknowledgement batch is out.
  * - `Unsent`: never sent; waits for its turn to end.
+ * - `WaitRecord`: never sent; a domain write behind another write on a record it predicts, waiting
+ *   to be first in every record queue it joined.
  * - `Withdrawing`: never sent; a cancel came while it was acknowledging, and waits for storage.
  * - `Recapturing`: sent before; its re-send waits for its lane record's capture.
  * - `Resending`: sent before; a retry owes its re-send, which waits for its turn to end.
@@ -291,6 +294,7 @@ export type Ended = { readonly state: string; readonly memory: Values; readonly 
 export type Phase = Data.TaggedEnum<{
   Acknowledging: { ticket: TicketId };
   Unsent: {};
+  WaitRecord: {};
   Withdrawing: { ticket: TicketId };
   Recapturing: { ticket: TicketId };
   Resending: {};
@@ -319,6 +323,8 @@ export type Head = {
   // The position its Attempt started at, which a success write compares landed data with; none
   // for a head restored from a record. Never saved.
   readonly started: Option.Option<number>;
+  // What a domain write's head claims of each record it predicts: saved with the head.
+  readonly claims: ReadonlyArray<Claim>;
 };
 
 /**
@@ -337,6 +343,7 @@ export const sentBefore = (head: Head) => head.retryCount > 0 || SENT_BEFORE[hea
 const SENT_BEFORE = {
   Acknowledging: false,
   Unsent: false,
+  WaitRecord: false,
   Withdrawing: false,
   Recapturing: true,
   Resending: true,
@@ -349,7 +356,7 @@ const SENT_BEFORE = {
  * A commit waiting behind a lane's head: its input and owning activation. It has no Attempt until
  * it is promoted.
  */
-export type Queued = { readonly input: Values; readonly owner: OwnedBy };
+export type Queued = { readonly input: Values; readonly owner: OwnedBy; readonly seq: number };
 
 /**
  * A write lane while it is not Idle: an identity's operation at one key, with the commits queued
@@ -584,6 +591,7 @@ export type World = {
   readonly holders: ReadonlyMap<EntryKey, ReadonlyMap<string, Holder>>;
   readonly chains: ReadonlyMap<ChainId, Chain>;
   readonly chainCount: number;
+  readonly entityStore: EntityStoreState;
 };
 
 /**
@@ -652,6 +660,7 @@ export const emptyWorld = (persistence: boolean): World => ({
   holders: new Map(),
   chains: new Map(),
   chainCount: 0,
+  entityStore: emptyEntityStore(),
 });
 
 /**
@@ -661,6 +670,7 @@ export const waitOf = (lane: Lane) =>
   Phase.$match(lane.head.phase, {
     Acknowledging: ({ ticket }) => Option.some<string>(ticket),
     Unsent: () => Option.none<string>(),
+    WaitRecord: () => Option.none<string>(),
     Withdrawing: ({ ticket }) => Option.some<string>(ticket),
     Recapturing: ({ ticket }) => Option.some<string>(ticket),
     Resending: () => Option.none<string>(),
@@ -689,6 +699,8 @@ export type Command = Data.TaggedEnum<{
       readonly retryCount: number;
       readonly mayHaveApplied: boolean;
     };
+    // FLOW_STATE_ALLOW_UNKNOWN: a version has its entity's version field's type.
+    basedOn: Option.Option<unknown>;
   };
   // A read's request belongs to its entry, so it runs in the Runtime's work, not a life's.
   Lookup: { call: CallId; machine: string; operation: string; input: Values };

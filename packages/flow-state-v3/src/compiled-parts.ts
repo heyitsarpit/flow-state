@@ -221,6 +221,7 @@ export const storeStreamOperationOf = (streamContract: unknown) => {
     pages: Option.none(),
     missed: new Map(),
     failure: new Map(),
+    domain: internals.domain,
   });
 };
 
@@ -242,6 +243,7 @@ export const operationOf = (name: string, bound: Bound) => {
     inputJson: bound.inputJson,
     walk: operationWalkOf(bound),
     failure,
+    domain: internalsOf<BoundInternals>("bound", bound).domain,
   };
 
   const place = `operations.${name}.call`;
@@ -303,7 +305,7 @@ export const operationOf = (name: string, bound: Bound) => {
   if (bound.kind === "stream" || internals.kind === "stream")
     return defect(`the operation ${name} mixes stream and non-stream parts`);
 
-  const success = mappingOf(bound.success, `operations.${name}.${dataKeyOf(bound)}`);
+  const success = optionalMapping(bound.success, `operations.${name}.${dataKeyOf(bound)}`);
 
   if (internals.kind === "read")
     return Operation.Read({

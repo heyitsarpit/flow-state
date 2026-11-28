@@ -2,6 +2,7 @@ import { Option, Predicate, Result, Schema } from "effect";
 import type { Values } from "./core/compiled.ts";
 import type { Bound, BoundInternals, Fields, ValidFills } from "./contract.ts";
 import type { DefinitionFillsCheck } from "./contract-stream-types.ts";
+import type { FlatOperations, OperationsEntry } from "./domain-types.ts";
 import { tokensOf } from "./events.ts";
 import { readHandle, writeHandle } from "./handles.ts";
 import { streamHandle } from "./stream-handles.ts";
@@ -135,7 +136,7 @@ type DefinitionConfig<
   Ev extends Readonly<Record<string, EventFields>>,
   In extends Readonly<Record<string, EventFields>>,
   M extends MemoryConfig,
-  O extends Readonly<Record<string, Bound>>,
+  O extends Readonly<Record<string, OperationsEntry>>,
   Cx extends ContextConfig,
   Id extends string,
   Sch extends ScheduleDecls,
@@ -268,6 +269,10 @@ export const SHARED_DEFINITION_KEYS = [
  */
 export type SharedDefinitionKey = typeof Declared | (typeof SHARED_DEFINITION_KEYS)[number];
 
+// A definition's operations flattened, as every reader past `operations` sees them.
+type FlatOps<O> =
+  FlatOperations<O> extends infer F extends Readonly<Record<string, Bound>> ? F : never;
+
 const pick = (tokens: Values, names: ReadonlyArray<string>) =>
   Object.fromEntries(names.map((name) => [name, tokens[name]]));
 
@@ -300,9 +305,7 @@ export const definition = door<
     // RETURN_TYPE: the exported Definition keeps every literal type for S, E and O.
     const In extends Readonly<Record<string, EventFields>> = Record<never, never>,
     M extends MemoryConfig = Record<never, never>,
-    O extends Readonly<
-      Record<string, Bound<"write" | "read" | "stream", unknown, Values, Values, Id>>
-    > = Record<never, never>,
+    O extends Readonly<Record<string, OperationsEntry<Id>>> = Record<never, never>,
     Cx extends ContextConfig = Record<never, never>,
     const Id extends string = string,
     const Sch extends ScheduleDecls = Record<never, never>,
@@ -313,8 +316,8 @@ export const definition = door<
     config: DefinitionConfig<States, Ev, In, M, O, Cx, Id, Sch, Tr, Em, Pr> &
       DefinitionCheck<States, Id> &
       SlotCheck<SlotsOf<States, Tr>, MemoryOf<M>> &
-      DefinitionFillsCheck<O, MemoryOf<M>>,
-  ) => Definition<States, Ev, In, M, O, Cx, Id, Sch, Tr, false, Em, Pr>
+      DefinitionFillsCheck<FlatOperations<O>, MemoryOf<M>>,
+  ) => Definition<States, Ev, In, M, FlatOps<O>, Cx, Id, Sch, Tr, false, Em, Pr>
 >("definition", (config: ErasedConfig) => declare(config, false));
 
 /**
@@ -386,7 +389,7 @@ const declare = (raw: unknown, fragment: boolean) => {
 
   const events = tokensOf(config.id, owner, { ...publicEvents.safe, ...internalEvents.safe });
 
-  const { operations, malformed } = operationsOfConfig(
+  const { operations, malformed, nested } = operationsOfConfig(
     config.operations,
     pick(events, Object.keys(internalEvents.safe)),
   );
@@ -477,9 +480,17 @@ const declare = (raw: unknown, fragment: boolean) => {
     return readHandle(name, textOfKey, owner);
   };
 
-  const handles = Object.fromEntries(
-    Object.entries(operations).map(([name, bound]) => [name, handleOf(name, bound)]),
-  );
+  const handles: Record<string, Values> = {};
+
+  for (const [name, bound] of Object.entries(operations))
+    Option.match(Option.fromUndefinedOr(nested.get(name)), {
+      onNone: () => {
+        handles[name] = handleOf(name, bound);
+      },
+      onSome: ([domain, entry]) => {
+        handles[domain] = { ...handles[domain], [entry]: handleOf(name, bound) };
+      },
+    });
 
   const leaves = tree.nodes.filter((n) => n.children.length === 0).map((n) => n.path);
 

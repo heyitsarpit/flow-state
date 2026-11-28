@@ -28,10 +28,20 @@ import { Duration } from "effect";
  * - `slowWorkBudget`: a step slower than this is reported SlowWork, on a host that times work
  *   (dev only): one 60 Hz frame, about a hundred times the bench's ordinary turn.
  *
+ * - `repairSlots`: how many background repairs of entity answers run at once; the rest wait in
+ *   priority order.
+ * - `forcedRepairMaxAsks`: how many times a forced repair of an unknown write's record is asked
+ *   before RepairOverdue is reported; news asks again.
+ * - `entityGcTime`: how long a confirmed entity record no answer, claim or mark holds is kept, and
+ *   how long a versioned tombstone guards its record.
+ *
  * None of them caps a size or a queue: a mailbox, a lane's queue, a key, a name and a record have
  * no limit beyond the host's memory and storage quota.
  */
 export const RuntimeDefaults = {
+  repairSlots: 4,
+  forcedRepairMaxAsks: 3,
+  entityGcTime: Duration.minutes(5),
   freeGrace: Duration.millis(100),
   disposalBound: Duration.seconds(5),
   storageSilent: Duration.seconds(10),

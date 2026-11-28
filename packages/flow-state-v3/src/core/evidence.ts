@@ -1,4 +1,4 @@
-import { Data, type Option } from "effect";
+import { Data, Option } from "effect";
 import type { ReportCode } from "./catalog.ts";
 import type { Channel, IssueCode } from "./vocabulary.ts";
 import type { ActorId } from "./world.ts";
@@ -237,6 +237,22 @@ export type Evidence = Data.TaggedEnum<{
     operation: string;
     reason: string;
   };
+  // An answer older than the record the store holds: dropped, its field not shown.
+  Stale: { entity: string; key: string };
+  // An answer at the version the store holds with a different value: the stored value stays.
+  ContestedField: { entity: string; key: string; field: string };
+  // A list answer out of its declared order: repaired as the server ranks it.
+  HiddenOrder: { domain: string; entry: string };
+  // A pushed delta with no version: dropped whole.
+  VersionRequiredOnDelta: { entity: string; key: string };
+  // A prediction that threw, or a field it predicted that its Schema refused.
+  PredictionFault: { operation: string; attempt: string; field: Option.Option<string> };
+  // A record an unknown write holds while its forced repair runs.
+  RecordHeld: { entity: string; key: string; attempt: string };
+  // A forced repair asked as many times as the Runtime allows without placing its record.
+  RepairOverdue: { entity: string; key: string };
+  // A guarded write that succeeded over a base the store knew was stale.
+  GuardContradicted: { operation: string; attempt: string };
 }>;
 
 /**
@@ -248,3 +264,23 @@ export const Evidence = Data.taggedEnum<Evidence>();
  * The one {@link Evidence} variant a tag names; a misspelt tag does not compile.
  */
 export type EvidenceOf<T extends Evidence["_tag"]> = Extract<Evidence, { readonly _tag: T }>;
+
+/**
+ * The entity store's evidence as one line of text: the fields it names, in order.
+ */
+export const entityDetail = (
+  evidence: EvidenceOf<
+    | "Stale"
+    | "ContestedField"
+    | "HiddenOrder"
+    | "VersionRequiredOnDelta"
+    | "PredictionFault"
+    | "RecordHeld"
+    | "RepairOverdue"
+    | "GuardContradicted"
+  >,
+) =>
+  Object.entries(evidence)
+    .filter(([k]) => k !== "_tag")
+    .map(([k, v]) => `${k}=${Option.isOption(v) ? String(Option.getOrElse(v, () => "")) : String(v)}`)
+    .join(" ");

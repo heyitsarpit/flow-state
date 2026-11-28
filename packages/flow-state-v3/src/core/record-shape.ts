@@ -1,3 +1,4 @@
+import { SavedClaim } from "./entity-record.ts";
 import { Result, Schema } from "effect";
 import { decodeCanonical, encodeCanonical } from "./codec.ts";
 import type { SavedCodec } from "./compiled.ts";
@@ -6,7 +7,7 @@ import { Decline, IssueCode } from "./vocabulary.ts";
 /**
  * Flow's record format, one number for every kind of record.
  */
-export const FORMAT = 8;
+export const FORMAT = 9;
 
 /**
  * The first format of the current envelopes: a work record, a position's body and a saved entry's
@@ -210,7 +211,7 @@ const Head = Schema.Struct({
   retryCount: Count,
   hold: Schema.Literals(["Out", "Held"]),
   unknown: Schema.optionalKey(Schema.Struct({ ending: UnknownEnding, kept: Schema.Boolean })),
-  claims: Schema.Tuple([]),
+  claims: Schema.Array(SavedClaim),
 });
 
 const DisplacedAttempt = Schema.Struct({
@@ -338,7 +339,7 @@ export type Work = typeof Work.Type;
 const envelopeOf = <S extends Schema.Top>(body: S) =>
   Schema.Struct({
     body,
-    format: Schema.Literals([ENVELOPE_SINCE, 7, FORMAT]),
+    format: Schema.Literals([ENVELOPE_SINCE, 7, 8, FORMAT]),
     shape: Schema.optionalKey(Schema.String),
   });
 

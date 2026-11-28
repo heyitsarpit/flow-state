@@ -131,6 +131,7 @@ export const makeAdopt = (
       DisposalStarts: notACommit,
       BoundPassed: notACommit,
       Leave: notACommit,
+      RecordFree: notACommit,
     });
   };
 

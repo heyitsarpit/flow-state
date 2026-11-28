@@ -236,6 +236,14 @@ const CARRIES_JUDGE_META = {
   Finished: false,
   DiscardedOnRelease: false,
   DeliveryDenied: false,
+  Stale: false,
+  ContestedField: false,
+  HiddenOrder: false,
+  VersionRequiredOnDelta: false,
+  PredictionFault: false,
+  RecordHeld: false,
+  RepairOverdue: false,
+  GuardContradicted: false,
   StreamDown: false,
 } as const satisfies Record<Evidence["_tag"], boolean>;
 

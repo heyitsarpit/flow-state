@@ -1,3 +1,4 @@
+import { savedClaimOf } from "./entity-record.ts";
 import { Option, Predicate, Result, type Schema } from "effect";
 import { Canonical, toCanonicalJson, writeCanonical } from "./codec.ts";
 import type { Compiled, Operation, Values } from "./compiled.ts";
@@ -164,7 +165,7 @@ const laneEntry = (operation: Operation, lane: Lane, unknown: Option.Option<Owed
       rest,
       retryCount: lane.head.retryCount + (Phase.$is("Recapturing")(lane.head.phase) ? 1 : 0),
       hold: Phase.$is("Held")(lane.head.phase) ? "Held" : "Out",
-      claims: [],
+      claims: lane.head.claims.map(savedClaimOf),
       ...Option.match(unknown, {
         onNone: () => ({}),
         onSome: (u) => ({

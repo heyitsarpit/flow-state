@@ -19,12 +19,13 @@ type CaseKeys<T extends { readonly _tag: string }, Tag extends T["_tag"]> = Excl
 const exactRecords = [
   true satisfies Equal<
     keyof Head,
-    "id" | "input" | "retryCount" | "owner" | "phase" | "progress" | "started"
+    "id" | "input" | "retryCount" | "owner" | "phase" | "progress" | "started" | "claims"
   >,
   true satisfies Equal<
     Phase["_tag"],
     | "Acknowledging"
     | "Unsent"
+    | "WaitRecord"
     | "Withdrawing"
     | "Recapturing"
     | "Resending"
@@ -97,6 +98,7 @@ const exactRecords = [
     | "holders"
     | "chains"
     | "chainCount"
+    | "entityStore"
     | "releasingByActor"
     | "streams"
     | "streamByKey"
@@ -127,7 +129,8 @@ type Rows =
   | "Answered"
   | "DisposalStarts"
   | "BoundPassed"
-  | "Leave";
+  | "Leave"
+  | "RecordFree";
 
 type RowsTotal = { readonly [R in Rows]: Equal<keyof Table[R], StateTag> };
 

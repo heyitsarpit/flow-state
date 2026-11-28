@@ -17,6 +17,7 @@ const head = (phase: Phase, sent = false) => ({
   phase,
   progress: Option.none(),
   started: Option.none(),
+    claims: [],
 });
 
 const phases = {
@@ -28,6 +29,7 @@ const phases = {
   OnWire: Phase.OnWire({ call }),
   Cancelling: Phase.Cancelling({ call }),
   Held: Phase.Held(),
+  WaitRecord: Phase.WaitRecord(),
 };
 
 type StateName = "Idle" | keyof typeof phases;
@@ -42,6 +44,7 @@ const states: ReadonlyArray<StateName> = [
   "OnWire",
   "Cancelling",
   "Held",
+  "WaitRecord",
 ];
 
 const stateOf = (name: StateName, sent = false) =>
@@ -283,7 +286,26 @@ const rows: ReadonlyArray<{
       Cancelling: "StepAside",
     },
   },
-];
+  // a waiting domain write first in every record queue it joined (EntityStore RecordQueueTable):
+  // only a WaitRecord head is acknowledged; every other state stays.
+  {
+    cue: "record-free",
+    sent: false,
+    of: Cue.RecordFree(),
+    expected: { ...allOf("Stay"), WaitRecord: "Flush acknowledge" },
+  },
+].map((row) =>
+  // A WaitRecord head is a never-sent head as Unsent is, except that its turn's end sends nothing.
+  row.cue === "record-free"
+    ? row
+    : {
+        ...row,
+        expected: {
+          ...row.expected,
+          WaitRecord: row.cue === "turn-ended" ? "Stay" : (row.expected["Unsent"] ?? "Stay"),
+        },
+      },
+);
 
 describe("the write lane's table (WriteLanes algorithm cell)", () => {
   for (const row of rows)

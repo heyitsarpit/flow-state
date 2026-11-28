@@ -7,6 +7,7 @@ import { makeIncarnations } from "./incarnations.ts";
 import { awaits } from "./lane-phases.ts";
 import { makeLanes } from "./lanes.ts";
 import { makeEntries } from "./entries.ts";
+import { makeEntityStore } from "./entity-store.ts";
 import { makeReleases } from "./releases.ts";
 import { makeStreams } from "./streams.ts";
 import { makeLedger } from "./ledger.ts";
@@ -14,7 +15,7 @@ import { makePersistence } from "./persist.ts";
 import { makeServe } from "./serve.ts";
 import { type Env, type Machines, makeTx } from "./tx.ts";
 import { admit, Life, Verdict } from "./life.ts";
-import { type ActorId, actorKey, Mail, byStart, type World } from "./world.ts";
+import { type ActorId, actorKey, Mail, byStart, Phase, type World } from "./world.ts";
 import { Alarm, byDeadline } from "./alarms.ts";
 import { Change } from "./change.ts";
 import { scheduleOrder } from "./schedule-plan.ts";
@@ -70,7 +71,8 @@ export const step = (machines: Machines, world0: World, input: Input, env: Env) 
   }
 
   const ledger = makeLedger(tx, persistence);
-  const entries = makeEntries(tx, ledger, persistence);
+  const store = makeEntityStore(tx, persistence);
+  const entries = makeEntries(tx, ledger, persistence, store);
 
   const releases = makeReleases(
     tx,
@@ -86,7 +88,7 @@ export const step = (machines: Machines, world0: World, input: Input, env: Env) 
     incarnations.apply(Option.some(incarnation), change);
   });
 
-  const lanes = makeLanes(tx, persistence, ledger, entries, streams);
+  const lanes = makeLanes(tx, persistence, ledger, entries, streams, store);
   const answers = makeAnswers(tx, lanes, entries);
   const incarnations = makeIncarnations(tx, persistence, ledger, lanes, entries, streams);
   const serve = makeServe(tx, lanes, incarnations, ledger);
@@ -158,7 +160,14 @@ export const step = (machines: Machines, world0: World, input: Input, env: Env) 
       // A store that failed to load is never written, nor is one another open holds: the Runtime
       // runs without persistence and says why once.
       Stored.$match(stored, {
-        Loaded: ({ records }) => incarnations.boot(records),
+        Loaded: ({ records }) => {
+          store.installSaved(records);
+          incarnations.boot(records);
+
+          for (const [id, lane] of tx.world().lanes)
+            if (Phase.$is("Held")(lane.head.phase) && lane.head.claims.length > 0)
+              store.restoredHeld(id, lane.actor, lane.operation, lane.head);
+        },
         Refused: () => {
           tx.noPersistence();
           tx.act(Act.Reported({ code: "StorageFailure", record: Option.none(), reason: "load" }));

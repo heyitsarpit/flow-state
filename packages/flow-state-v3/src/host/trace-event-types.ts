@@ -378,4 +378,9 @@ export type TraceViewEvent<
         readonly op: string;
         readonly reason: string;
       }
+    | {
+        readonly kind: "entity";
+        readonly code: string;
+        readonly detail: string;
+      }
   );

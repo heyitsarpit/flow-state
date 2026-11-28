@@ -371,6 +371,7 @@ it("WriteAhead I11: an identity whose actor record cannot encode at a capture wr
       phase: Phase.Held(),
       progress: Option.none(),
       started: Option.none(),
+    claims: [],
     },
     queue: [],
   });
@@ -557,6 +558,7 @@ it("WriteAhead R13: a ticket whose identity's actor record stops encoding before
       phase: Phase.Unsent(),
       progress: Option.none(),
       started: Option.none(),
+    claims: [],
     },
     queue: [],
   };

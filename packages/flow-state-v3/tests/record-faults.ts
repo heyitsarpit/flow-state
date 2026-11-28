@@ -50,8 +50,8 @@ export const recordFaults: ReadonlyArray<Fault> = [
     [RESTORE],
     "a saved head carries a mayHaveApplied member no Shape names",
     WORK,
-    "      claims: [],\n",
-    "      claims: [],\n      mayHaveApplied: false,\n",
+    "      claims: lane.head.claims.map(savedClaimOf),\n",
+    "      claims: lane.head.claims.map(savedClaimOf),\n      mayHaveApplied: false,\n",
   ),
   fault(
     "owed-row-without-channel",

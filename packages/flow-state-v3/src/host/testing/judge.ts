@@ -589,6 +589,14 @@ const handleRuntimeEvidence = (
     SlowWork: ignore,
     DiscardedOnRelease: ignore,
     DeliveryDenied: ignore,
+    Stale: ignore,
+    ContestedField: ignore,
+    HiddenOrder: ignore,
+    VersionRequiredOnDelta: ignore,
+    PredictionFault: ignore,
+    RecordHeld: ignore,
+    RepairOverdue: ignore,
+    GuardContradicted: ignore,
     StreamDown: ignore,
   });
 };

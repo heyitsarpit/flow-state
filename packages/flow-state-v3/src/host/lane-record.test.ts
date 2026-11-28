@@ -61,8 +61,9 @@ const restoredFrom = (
       phase: Phase.OnWire({ call: Brand.nominal<CallId>()("call-1") }),
       progress: Option.none(),
       started: Option.none(),
+    claims: [],
     },
-    queue: Array.from({ length: queued }, () => ({ input, owner: OwnedBy.Root() })),
+    queue: Array.from({ length: queued }, () => ({ input, owner: OwnedBy.Root(), seq: 0 })),
   };
 
   const id = laneId(lane.actor, "write", '{"repo":"flow"}');
@@ -123,6 +124,7 @@ it("a Held head whose unknown is still owed saves it in its slot, and a boot owe
     phase: Phase.Held(),
     progress: Option.none(),
     started: Option.none(),
+    claims: [],
   };
 
   const unknown: Owed = {

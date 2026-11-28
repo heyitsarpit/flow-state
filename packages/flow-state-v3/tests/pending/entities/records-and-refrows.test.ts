@@ -90,7 +90,7 @@ describe("confirmed records (EntityStore R1, I1, I4, I5; Records R18, I8)", () =
 
     const run = await ledgerStory("ledger/no-regress")
       .ensure(teller("t1"))
-      .world(LedgerServer.account.hold())
+      .world(LedgerServer.account.hold({ at: "response" }))
       .send(teller("t1"), Teller.E.Look({ id: "a" }))
       .world(LedgerServer.setBalance({ id: "a", balance: 300 }))
       .send(teller("t1"), Teller.E.Watch({ branch: "north", min: 0 }))

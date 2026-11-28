@@ -162,13 +162,14 @@ export const makeDriver = (options: {
 
   const perform = (command: Command) =>
     Command.$match(command, {
-      Invoke: ({ call: id, machine, operation, input: given, attempt }) =>
+      Invoke: ({ call: id, machine, operation, input: given, attempt, basedOn }) =>
         Operation.$match(operationAt(machine, operation), {
           Write: (op) =>
             call("write", work, id, () =>
               op.call.run(given, {
                 attempt: { ...attempt, operation, input: given },
                 progress: (value) => input(Input.Progress({ call: id, value })),
+                basedOn,
               }),
             ),
           Read: () => defect(`${machine}.${operation} is not a write`),

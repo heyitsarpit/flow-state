@@ -1,3 +1,4 @@
+import { entityDetail } from "../core/evidence.ts";
 import { Data, Duration, Option } from "effect";
 import type { StorageReason } from "../core/catalog.ts";
 import type { Values } from "../core/compiled.ts";
@@ -247,6 +248,14 @@ const evidenceText = (evidence: Evidence) =>
       `discarded ${count} chunk(s) of ${operation} at ${Option.getOrElse(store, () => actorKey(actor))} on release`,
     DeliveryDenied: ({ actor, operation, event }) =>
       `delivery of ${operation} (${event}) denied at ${actorKey(actor)}`,
+    Stale: (e) => `Stale ${entityDetail(e)}`,
+    ContestedField: (e) => `ContestedField ${entityDetail(e)}`,
+    HiddenOrder: (e) => `HiddenOrder ${entityDetail(e)}`,
+    VersionRequiredOnDelta: (e) => `VersionRequiredOnDelta ${entityDetail(e)}`,
+    PredictionFault: (e) => `PredictionFault ${entityDetail(e)}`,
+    RecordHeld: (e) => `RecordHeld ${entityDetail(e)}`,
+    RepairOverdue: (e) => `RepairOverdue ${entityDetail(e)}`,
+    GuardContradicted: (e) => `GuardContradicted ${entityDetail(e)}`,
     StreamDown: ({ actor, store, operation, reason }) =>
       `stream ${operation} down at ${Option.getOrElse(store, () => actorKey(actor))}: ${reason}`,
   });

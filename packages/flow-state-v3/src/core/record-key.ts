@@ -97,6 +97,23 @@ export const parseKey = (text: string) =>
 export const parseOwner = (text: string) =>
   Option.filter(ownerOf(text), (owner) => ownerText(owner) === text);
 
+const ENTITY = "entity/";
+
+/**
+ * A stored key read as a saved entity record's: its entity and its key text, when it is one of an
+ * entity the caller knows; only a key that prints back to the same text.
+ */
+export const parseEntityKey = (stored: string, entities: ReadonlyArray<string>) => {
+  if (!stored.startsWith(ENTITY)) return Option.none<{ entity: string; text: string }>();
+
+  const rest = stored.slice(ENTITY.length);
+  const entity = entities.find((e) => rest.startsWith(`${e}|`));
+
+  return entity === undefined
+    ? Option.none<{ entity: string; text: string }>()
+    : Option.some({ entity, text: rest.slice(entity.length + 1) });
+};
+
 const ENTRY = "entry/";
 
 /**

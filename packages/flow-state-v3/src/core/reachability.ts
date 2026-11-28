@@ -32,7 +32,7 @@ export const altCanFireFromLeaf = (alt: Alternative, leaf: string) =>
 export const endingEventsOfOp = (op: Operation) =>
   Operation.$match(op, {
     Write: ({ success, failure, notSent, unknown }) => {
-      const out = [success.event];
+      const out = Option.toArray(success).map((m) => m.event);
 
       for (const maybe of failure.values()) if (Option.isSome(maybe)) out.push(maybe.value.event);
 
@@ -46,7 +46,7 @@ export const endingEventsOfOp = (op: Operation) =>
       return out;
     },
     Read: ({ success, failure }) => {
-      const out = [success.event];
+      const out = Option.toArray(success).map((m) => m.event);
 
       for (const maybe of failure.values()) if (Option.isSome(maybe)) out.push(maybe.value.event);
 

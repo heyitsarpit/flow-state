@@ -88,6 +88,14 @@ export const buildAliases = (events: ReadonlyArray<TraceEvent>, includeAll: bool
       SlowWork: () => undefined,
       DiscardedOnRelease: () => undefined,
       DeliveryDenied: () => undefined,
+      Stale: () => undefined,
+      ContestedField: () => undefined,
+      HiddenOrder: () => undefined,
+      VersionRequiredOnDelta: () => undefined,
+      PredictionFault: () => undefined,
+      RecordHeld: () => undefined,
+      RepairOverdue: () => undefined,
+      GuardContradicted: () => undefined,
       StreamDown: () => undefined,
     });
   }

@@ -1,3 +1,4 @@
+import type { EntityStore } from "./entity-store.ts";
 import { Equal, Option } from "effect";
 import { Alarm } from "./alarms.ts";
 import type { Operation, Values } from "./compiled.ts";
@@ -54,7 +55,12 @@ type Landed = Option.Option.Value<Entry["data"]>["value"];
  * holders and releasing calls, and of the Collect alarms. Each change of an entry is one cue of
  * the entry table, applied to the entry's phase.
  */
-export const makeEntries = (tx: Tx, ledger: LedgerSteps, persistence: Persistence) => {
+export const makeEntries = (
+  tx: Tx,
+  ledger: LedgerSteps,
+  persistence: Persistence,
+  entityStore: EntityStore,
+) => {
   const store = makeEntryStore(tx, persistence);
 
   // The entries a step took a hold from: judged at the step's end.
@@ -266,6 +272,19 @@ export const makeEntries = (tx: Tx, ledger: LedgerSteps, persistence: Persistenc
 
       const ending = endingOf(result);
       const idle = { ...entry, request: Request.Idle() };
+
+      // A domain read's records go to the entity store before the ending is heard.
+      entityStore.readSettled(
+        entry.contract,
+        entry.key,
+        ReadEnding.$match(ending, {
+          Landed: ({ value }) => ({ value: Option.some(value), failure: Option.none() }),
+          Failed: ({ reason }) => ({ value: Option.none(), failure: Option.some(reason) }),
+          Defect: () => ({ value: Option.none(), failure: Option.none() }),
+          Interrupted: () => ({ value: Option.none(), failure: Option.none() }),
+        }),
+        asked,
+      );
 
       // A placement sees landed data once it changes, and every landed ending that is not data.
       if (ReadEnding.$is("Landed")(ending)) {

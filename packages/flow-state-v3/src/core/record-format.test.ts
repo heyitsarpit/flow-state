@@ -1,6 +1,7 @@
 import { Hash, Result, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { encodeCanonical } from "./codec.ts";
+import { EntityEnvelope } from "./entity-record.ts";
 import { EntryRecord, FORMAT, PositionRecord, WorkRecord } from "./record-shape.ts";
 
 // The Shapes' bodies as JSON Schema, digested: what a stored body of each kind may hold. The
@@ -8,7 +9,7 @@ import { EntryRecord, FORMAT, PositionRecord, WorkRecord } from "./record-shape.
 const bodiesDigest = () =>
   Result.map(
     encodeCanonical(
-      [PositionRecord, WorkRecord, EntryRecord].map((r) =>
+      [PositionRecord, WorkRecord, EntryRecord, EntityEnvelope].map((r) =>
         Schema.toJsonSchemaDocument(r.fields.body),
       ),
     ),
@@ -18,8 +19,8 @@ const bodiesDigest = () =>
 describe("one format number for the Shapes (Records R12, I15)", () => {
   it("Records R12, I15: the pair (FORMAT, the Shapes' digest) is pinned, so a Shape change ships only with a format step, and a format step only with a Shape change", () => {
     expect({ format: FORMAT, bodies: bodiesDigest() }).toEqual({
-      format: 8,
-      bodies: Result.succeed("8g6o9v"),
+      format: 9,
+      bodies: Result.succeed("6x6e8a"),
     });
   });
 });

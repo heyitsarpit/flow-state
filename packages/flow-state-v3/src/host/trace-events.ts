@@ -1,3 +1,4 @@
+import { entityDetail } from "../core/evidence.ts";
 import { Option, Predicate } from "effect";
 import { Evidence, MemberTarget, type Part, StepShown } from "../core/evidence.ts";
 import { PartCause } from "../core/walk-types.ts";
@@ -474,6 +475,14 @@ export const buildEvidenceEvent = (
       op: escaped(operation),
       event: escaped(event),
     }),
+    Stale: (e) => ({ ...base, kind: "entity" as const, code: "Stale", detail: escaped(entityDetail(e)) }),
+    ContestedField: (e) => ({ ...base, kind: "entity" as const, code: "ContestedField", detail: escaped(entityDetail(e)) }),
+    HiddenOrder: (e) => ({ ...base, kind: "entity" as const, code: "HiddenOrder", detail: escaped(entityDetail(e)) }),
+    VersionRequiredOnDelta: (e) => ({ ...base, kind: "entity" as const, code: "VersionRequiredOnDelta", detail: escaped(entityDetail(e)) }),
+    PredictionFault: (e) => ({ ...base, kind: "entity" as const, code: "PredictionFault", detail: escaped(entityDetail(e)) }),
+    RecordHeld: (e) => ({ ...base, kind: "entity" as const, code: "RecordHeld", detail: escaped(entityDetail(e)) }),
+    RepairOverdue: (e) => ({ ...base, kind: "entity" as const, code: "RepairOverdue", detail: escaped(entityDetail(e)) }),
+    GuardContradicted: (e) => ({ ...base, kind: "entity" as const, code: "GuardContradicted", detail: escaped(entityDetail(e)) }),
     StreamDown: ({ actor, store, operation, reason }) => ({
       ...base,
       kind: "streamDown" as const,

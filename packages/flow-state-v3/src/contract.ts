@@ -2,6 +2,7 @@ import { Context, Duration, type Effect, Option, Predicate, Result, Schema, Stru
 import { type Walker, walkerOf } from "./core/boundary.ts";
 import { DurationObject, FieldSchema, intakeWithCause, isPlainCallback } from "./core/intake.ts";
 import { writeJson } from "./core/codec.ts";
+import type { OutputSchema } from "./contract-reads.ts";
 import type { Concurrency, ReadWrite, SavedCodec, Values } from "./core/compiled.ts";
 import type { PersistOptions } from "./contract-reads.ts";
 import { door, entry } from "./entry.ts";
@@ -250,6 +251,8 @@ const TransactionConfigSchema = Schema.Struct({
     Schema.UndefinedOr(Schema.Union([Schema.Literal("attempt"), Schema.Array(Schema.String)])),
   ),
   progress: Schema.optionalKey(Schema.UndefinedOr(FieldSchema)),
+  output: Schema.optionalKey(Schema.UndefinedOr(FieldSchema)),
+  guarded: Schema.optionalKey(Schema.UndefinedOr(Schema.Boolean)),
   commit: CommitFnSchema,
 });
 
@@ -348,6 +351,10 @@ export const transaction = door<
     readonly idempotency?: Idem;
     // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: a write without progress reports none
     readonly progress?: ProgressSchema<P>;
+    // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: a write's output Schema, which a domain write reads records from
+    readonly output?: OutputSchema<A>;
+    // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: a guarded write's success proves its base; unguarded by default
+    readonly guarded?: boolean;
     readonly commit: (
       input: StructType<F>,
       context: CommitContextOf<F, Key, P>,
@@ -374,6 +381,7 @@ export const transaction = door<
       concurrency: safe.concurrency,
       services: safe.services,
       idempotency: safe.idempotency ?? "attempt",
+      guarded: safe.guarded ?? false,
       commit: entry(`${safe.id}.commit`, safe.commit),
       outcomes: entry(
         `${safe.id}.outcomes`,
@@ -414,6 +422,7 @@ export const transaction = door<
               writes: Option.fromUndefinedOr(parsedOptions.writes),
               textOfKey: codecs.textOfKey,
               services: safe.services,
+              domain: Option.none(),
             } satisfies BoundInternals,
           );
         },
@@ -536,6 +545,7 @@ export const resource = door<
               saved,
               textOfKey: codecs.textOfKey,
               services: safe.services,
+              domain: Option.none(),
             } satisfies BoundInternals,
           );
         },

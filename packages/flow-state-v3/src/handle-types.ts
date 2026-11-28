@@ -267,7 +267,43 @@ export type PlacedStreamHandle<
     });
 
 export type Handles<O, M, Id extends string, L extends string, Cx = Values> = {
-  readonly [K in keyof O]: O[K] extends { readonly kind: "write" }
+  readonly [K in keyof O as K extends `${infer D}.${string}` ? D : K]: K extends `${infer D}.${string}`
+    ? {
+        readonly [E in keyof O as E extends `${D}.${infer N}` ? N : never]: HandleOf<O, E, M, Id, L, Cx>;
+      }
+    : HandleOf<O, K, M, Id, L, Cx>;
+};
+
+/**
+ * A domain read's handle: it looks up, places, pages with `more`, and reads its rows.
+ */
+export type DomainReadHandle<M, I, A, K, E, Id extends string, Cx, Names extends string> = PlacedReadHandle<
+  M,
+  I,
+  A,
+  K,
+  E,
+  Id,
+  Cx,
+  Names
+> &
+  Pick<ReadHandle<M, I, K, A, E, Id, Names>, "lookup"> & {
+    readonly more: <Ev>(select: (input: SelectArg<M, Ev>) => K) => ActionToken<Ev, Id>;
+  };
+
+type HandleOf<O, K extends keyof O, M, Id extends string, L extends string, Cx> =
+  O[K] extends { readonly "~domain"?: "read"; readonly "~value"?: infer V }
+    ? DomainReadHandle<
+        M,
+        BoundInput<O[K]>,
+        NonNullable<V> extends () => readonly [infer A] ? A : BoundReadValue<O[K]>,
+        BoundKey<O[K]>,
+        BoundReadError<O[K]>,
+        Id,
+        Cx,
+        keyof O & string
+      >
+    : O[K] extends { readonly kind: "write" }
     ? WriteHandle<
         M,
         BoundInput<O[K]>,
@@ -312,7 +348,6 @@ export type Handles<O, M, Id extends string, L extends string, Cx = Values> = {
             Id,
             keyof O & string
           >;
-};
 
 type SnapshotOperation<B> = B extends { readonly kind: "write" }
   ? [keyof BoundKey<B>] extends [never]

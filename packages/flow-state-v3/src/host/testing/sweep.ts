@@ -96,6 +96,7 @@ const judgeSweepRun = (
 export const PHASES: ReadonlyArray<Phase["_tag"]> = [
   "Acknowledging",
   "Unsent",
+  "WaitRecord",
   "Withdrawing",
   "Recapturing",
   "Resending",

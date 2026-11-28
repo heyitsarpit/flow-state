@@ -42,6 +42,7 @@ import {
   type Writes,
 } from "./compiled-slots.ts";
 import type { AttemptId } from "./world.ts";
+import type { DomainEntry } from "./entity-meta.ts";
 
 export {
   Action,
@@ -410,6 +411,8 @@ export type CommitContext = {
   readonly attempt: Attempt;
   // FLOW_STATE_ALLOW_UNKNOWN: a progress value has the type its contract's progress Schema decodes.
   readonly progress: (value: unknown) => void;
+  // FLOW_STATE_ALLOW_UNKNOWN: a version has its entity's version field's type.
+  readonly basedOn: Option.Option<unknown>;
 };
 
 /**
@@ -452,10 +455,13 @@ export type Operation = Data.TaggedEnum<{
     idempotency: "attempt" | ReadonlyArray<string>;
     call: Slot<Commit>;
     writes: Option.Option<Slot<Writes>>;
-    success: Mapping;
+    // None when a domain write ignores its success.
+    success: Option.Option<Mapping>;
     failure: ReadonlyMap<string, Option.Option<Mapping>>;
     notSent: Option.Option<Mapping>;
     unknown: UnknownRoutes;
+    // What the write means for entity records, when a domain bound it.
+    domain: Option.Option<DomainEntry>;
   };
   Read: {
     name: string;
@@ -479,8 +485,11 @@ export type Operation = Data.TaggedEnum<{
       readonly decode: Slot<SavedCodec["decode"]>;
     }>;
     call: Slot<Lookup>;
-    success: Mapping;
+    // None when a domain read ignores its data.
+    success: Option.Option<Mapping>;
     failure: ReadonlyMap<string, Option.Option<Mapping>>;
+    // What the read means for entity records, when a domain bound it.
+    domain: Option.Option<DomainEntry>;
   };
   Stream: {
     name: string;
@@ -518,6 +527,8 @@ export type Operation = Data.TaggedEnum<{
     pages: Option.Option<Mapping>;
     missed: ReadonlyMap<string, Option.Option<Mapping>>;
     failure: ReadonlyMap<string, Option.Option<Mapping>>;
+    // What the stream means for entity records, when a domain bound it as a listen.
+    domain: Option.Option<DomainEntry>;
   };
 }>;
 

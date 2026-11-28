@@ -192,6 +192,7 @@ const formatEventWith = ({ all, full }: TextFormatContext) =>
       deliveryDenied: (e) =>
         `delivery of ${e.op} (${e.event}) denied at ${actorDisplayName(e.actor, all)}`,
       streamDown: (e) => `stream ${e.op} down at ${actorDisplayName(e.actor, all)}: ${e.reason}`,
+      entity: (e) => `${e.code} ${e.detail}`,
     }),
   );
 

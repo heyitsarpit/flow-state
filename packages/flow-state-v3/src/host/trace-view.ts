@@ -183,6 +183,14 @@ const stepKindCount = (evidence: Evidence) => {
     Emitted: () => "other" as const,
     DiscardedOnRelease: () => "other" as const,
     DeliveryDenied: () => "other" as const,
+    Stale: () => "other" as const,
+    ContestedField: () => "other" as const,
+    HiddenOrder: () => "other" as const,
+    VersionRequiredOnDelta: () => "other" as const,
+    PredictionFault: () => "other" as const,
+    RecordHeld: () => "other" as const,
+    RepairOverdue: () => "other" as const,
+    GuardContradicted: () => "other" as const,
     StreamDown: () => "other" as const,
   });
 };

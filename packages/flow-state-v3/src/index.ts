@@ -5,6 +5,51 @@ export { resource, transaction } from "./contract.ts";
 
 export { stream } from "./contract-streams.ts";
 
+export { entity } from "./entity.ts";
+
+export type {
+  DeleteInstruction,
+  Entity,
+  EntityDeleted,
+  EntityOrder,
+  EntitySnapshot,
+  EntityView,
+  ListenInstruction,
+  PatchInstruction,
+} from "./entity.ts";
+
+export {
+  and,
+  between,
+  contains,
+  domain,
+  eq,
+  gt,
+  gte,
+  isNull,
+  listen,
+  lt,
+  lte,
+  not,
+  oneOf,
+  or,
+  overlaps,
+  read,
+  serverMatches,
+  write,
+} from "./domain.ts";
+
+export type {
+  AnswerView,
+  Domain,
+  DomainBinding,
+  DomainListenEntry,
+  DomainReadEntry,
+  DomainWriteEntry,
+  ReadKind,
+  WhereExpr,
+} from "./domain-types.ts";
+
 export {
   Feed,
   type MultiplexConfig,

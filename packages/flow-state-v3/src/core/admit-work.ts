@@ -1,3 +1,4 @@
+import { claimOfSaved } from "./entity-record.ts";
 import { Option, Predicate, Result, Schema } from "effect";
 import type { Compiled, Operation, Values } from "./compiled.ts";
 import { Origin, type Owed } from "./ledger.ts";
@@ -276,6 +277,7 @@ const restored = (actor: ActorId, operation: Operation, where: Where, lane: Read
               input,
               retryCount: saved.retryCount,
               subject,
+              claims: saved.claims.map(claimOfSaved),
             }),
           ],
         ],

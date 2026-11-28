@@ -39,6 +39,7 @@ import {
   type World,
 } from "./world.ts";
 import { type Persistence, workKept } from "./persist.ts";
+import type { EntityStore } from "./entity-store.ts";
 
 // A commit's cue by its operation's concurrency policy.
 const commitCue = {
@@ -112,10 +113,11 @@ export const makeLanes = (
   ledger: LedgerSteps,
   entries: EntrySteps,
   streams: StreamSteps,
+  store: EntityStore,
 ) => {
   const { lanesOf } = tx;
 
-  const moves = makeMoves(tx, persistence, ledger);
+  const moves = makeMoves(tx, persistence, ledger, store);
 
   const { operationOf, atOf, report, applyDisplaced, endQueue, releaseQueued, leaveDisplaced } =
     moves;
@@ -127,6 +129,24 @@ export const makeLanes = (
   const apply = (at: At, cue: Cue): Move => {
     const head = tx.world().lanes.get(at.id)?.head;
     const move = moves.apply(at, cue);
+
+    // The store moves first: a success's records, the queues the head frees and the waiters they
+    // promote, all before the ending is heard.
+    const ending = Move.$is("Answer")(move)
+      ? Option.some({ channel: move.channel, value: move.value })
+      : Option.none();
+
+    for (const waiter of store.laneMoved(
+      at.id,
+      at.actor,
+      at.operation,
+      Option.fromUndefinedOr(head),
+      Option.fromUndefinedOr(tx.world().lanes.get(at.id)),
+      ending,
+    ))
+      Option.map(Option.fromUndefinedOr(tx.world().lanes.get(waiter)), (lane) =>
+        apply(atOf(waiter, lane), Cue.RecordFree()),
+      );
 
     if (head === undefined) return move;
     const before = head.id;

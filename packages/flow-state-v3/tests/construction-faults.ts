@@ -34,9 +34,9 @@ export const constructionFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/config.ts",
-        find: "  const opsParsed = operationsIntake(called.success);\n\n  if (Result.isFailure(opsParsed) && Option.isSome(opsParsed.failure.thrown))\n    return refuseWithCause(opsParsed.failure.findings, opsParsed.failure.thrown);\n\n  return Result.match(opsParsed, {\n    onFailure: ({ findings }) => ({ operations: none, malformed: findings }),\n    onSuccess: ({ value }) => ({ operations: value, malformed: noMalformed }),\n  });",
+        find: "  const opsParsed = operationsIntake(isUnknownObject(called.success) ? flat : called.success);\n\n  if (Result.isFailure(opsParsed) && Option.isSome(opsParsed.failure.thrown))\n    return refuseWithCause(opsParsed.failure.findings, opsParsed.failure.thrown);\n\n  return Result.match(opsParsed, {\n    onFailure: ({ findings }) => ({ operations: none, malformed: findings, nested: noNesting }),\n    onSuccess: ({ value }) => ({ operations: value, malformed: noMalformed, nested }),\n  });",
         replace:
-          "  return { operations: called.success as unknown as typeof none, malformed: noMalformed };",
+          "  return { operations: called.success as unknown as typeof none, malformed: noMalformed, nested };",
       },
     ],
   },

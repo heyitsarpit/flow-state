@@ -1,3 +1,4 @@
+import { isEntityRecordKey } from "./entity-record.ts";
 import { Duration, Equal, Option, Schema } from "effect";
 import type { Values } from "./compiled.ts";
 import { inputOfName, LOCAL_PREFIX } from "./identity.ts";
@@ -406,7 +407,10 @@ export const makeIncarnations = (
     // Saved read entries are a cache, installed apart from the identities' records.
     entries.install(stored);
 
-    const admitted = admit(tx.machines, new Map([...stored].filter(([key]) => !isEntryKey(key))));
+    const admitted = admit(
+      tx.machines,
+      new Map([...stored].filter(([key]) => !isEntryKey(key) && !isEntityRecordKey(key))),
+    );
 
     tx.replace("records", new Map(admitted.records.map((r) => [actorKey(r.actor), r])));
 

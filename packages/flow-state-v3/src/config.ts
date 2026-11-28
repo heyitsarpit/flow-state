@@ -1,3 +1,4 @@
+import { domainEntriesOf } from "./domain.ts";
 import {
   Data,
   Duration,
@@ -439,6 +440,10 @@ export const admitConfig = (raw: Value) => {
 /**
  * Evaluates a definition's operations callback and decodes its returned bindings cleanly once.
  */
+// FLOW_STATE_ALLOW_UNKNOWN: what an operations callback returned, before it is decoded.
+const isUnknownObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  Predicate.isObject(value) && !Array.isArray(value);
+
 export const operationsOfConfig = (
   operations: ErasedConfig["operations"],
   // FLOW_STATE_ALLOW_UNKNOWN: internal event tokens passed to the definition's operations callback.
@@ -446,8 +451,10 @@ export const operationsOfConfig = (
 ) => {
   const none: Readonly<Record<string, BoundOf>> = {};
   const noMalformed: ReadonlyArray<Finding> = [];
+  const noNesting: ReadonlyMap<string, readonly [string, string]> = new Map();
 
-  if (operations === undefined) return { operations: none, malformed: noMalformed };
+  if (operations === undefined)
+    return { operations: none, malformed: noMalformed, nested: noNesting };
 
   const called = Result.try({
     try: () => operations({ E: events }),
@@ -463,14 +470,32 @@ export const operationsOfConfig = (
       ),
     );
 
-  const opsParsed = operationsIntake(called.success);
+  // A domain bound by `Domain.outcomes` is flattened: each of its entries is an operation named
+  // `<name>.<entry>`, and its handle sits at `O.<name>.<entry>`.
+  const nested = new Map<string, readonly [string, string]>();
+  // FLOW_STATE_ALLOW_UNKNOWN: what the callback returned, each value decoded next.
+  const flat: Record<string, unknown> = Object.fromEntries(
+    Object.entries(isUnknownObject(called.success) ? called.success : {}).flatMap(([name, value]) =>
+      Option.match(domainEntriesOf(value), {
+        onNone: (): ReadonlyArray<readonly [string, unknown]> => [[name, value]],
+        onSome: (entries) =>
+          Object.entries(entries).map(([entry, bound]) => {
+            nested.set(`${name}.${entry}`, [name, entry]);
+
+            return [`${name}.${entry}`, bound] as const;
+          }),
+      }),
+    ),
+  );
+
+  const opsParsed = operationsIntake(isUnknownObject(called.success) ? flat : called.success);
 
   if (Result.isFailure(opsParsed) && Option.isSome(opsParsed.failure.thrown))
     return refuseWithCause(opsParsed.failure.findings, opsParsed.failure.thrown);
 
   return Result.match(opsParsed, {
-    onFailure: ({ findings }) => ({ operations: none, malformed: findings }),
-    onSuccess: ({ value }) => ({ operations: value, malformed: noMalformed }),
+    onFailure: ({ findings }) => ({ operations: none, malformed: findings, nested: noNesting }),
+    onSuccess: ({ value }) => ({ operations: value, malformed: noMalformed, nested }),
   });
 };
 

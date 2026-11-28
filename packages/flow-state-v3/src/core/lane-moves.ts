@@ -26,6 +26,7 @@ import {
   sentBefore,
 } from "./world.ts";
 import type { Persistence } from "./persist.ts";
+import type { EntityStore } from "./entity-store.ts";
 
 export { type At, keyTextOf, laneKeyText };
 
@@ -39,6 +40,7 @@ export const restoredHeadLane = (params: {
   readonly input: Values;
   readonly retryCount: number;
   readonly subject: Option.Option<AddressKey>;
+  readonly claims: Head["claims"];
 }) => ({
   actor: params.actor,
   operation: params.operation,
@@ -53,6 +55,7 @@ export const restoredHeadLane = (params: {
     phase: Phase.Held(),
     progress: Option.none(),
     started: Option.none(),
+    claims: params.claims,
   },
   queue: [],
 });
@@ -73,7 +76,12 @@ export const retargetedLane = (lane: Lane, actor: ActorId) => ({
  * The write lane's table applied: a cue meets a lane state, the table's move changes the world
  * through the step's working state, and `evidenceOf` derives the reports it determines.
  */
-export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps) => {
+export const makeMoves = (
+  tx: Tx,
+  persistence: Persistence,
+  ledger: LedgerSteps,
+  store: EntityStore,
+) => {
   const { persisted } = tx;
   const { saveActor, saveAwaited, setLane, sendLane, dropLane } = persistence;
 
@@ -212,12 +220,26 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
           retryCount: head.retryCount,
           mayHaveApplied: sentBefore(head),
         },
+        basedOn: head.claims.length === 1 ? Option.flatMap(Option.fromUndefinedOr(head.claims[0]), (c) => c.basedOn) : Option.none(),
       }),
     );
   };
 
-  const flush = (at: At, lane: Lane, purpose: "acknowledge" | "capture") => {
+  const flush = (at: At, waiting: Lane, purpose: "acknowledge" | "capture") => {
     const resend = purpose === "capture";
+
+    // A domain write behind another on a record it claims waits, never sent, until it is first in
+    // every record queue it joined; once first, its claims are rebased over the records now.
+    if (!resend && waiting.head.claims.length > 0 && !store.first(waiting.head)) {
+      setLane(at.id, { ...waiting, head: { ...waiting.head, phase: Phase.WaitRecord() } });
+
+      return;
+    }
+
+    const lane =
+      !resend && Phase.$is("WaitRecord")(waiting.head.phase)
+        ? { ...waiting, head: store.rebased(waiting.head) }
+        : waiting;
     const sendCount = lane.head.retryCount + (resend ? 1 : 0);
 
     // A head not yet sent whose Runtime lost the store, such as one promoted after the loss, is
@@ -255,16 +277,23 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
   const hold = (at: At, lane: Lane) =>
     setLane(at.id, { ...lane, head: { ...lane.head, phase: Phase.Held() } });
 
+  // A new head; a domain write's head claims the records its prediction names.
   // RETURN_TYPE: a new head of the World's Head contract.
-  const headFor = (input: Values, owner: OwnedBy): Head => ({
-    id: tx.mintAttempt(),
-    input,
-    retryCount: 0,
-    owner,
-    phase: Phase.Unsent(),
-    progress: Option.none(),
-    started: Option.some(tx.mintPosition()),
-  });
+  const headFor = (at: At, input: Values, owner: OwnedBy, seq: Option.Option<number> = Option.none()): Head => {
+    const id = tx.mintAttempt();
+    const started = Option.getOrElse(seq, () => tx.mintPosition());
+
+    return {
+      id,
+      input,
+      retryCount: 0,
+      owner,
+      phase: Phase.Unsent(),
+      progress: Option.none(),
+      started: Option.some(started),
+      claims: store.claimsFor(at.actor, at.operation, input, Option.some(id)),
+    };
+  };
 
   // A release let the head's Attempt go: it leaves the lane, and its open rows close, so no
   // instance hears it.
@@ -283,7 +312,7 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
       return;
     }
 
-    setLane(at.id, { ...lane, head: headFor(next.input, next.owner), queue: rest });
+    setLane(at.id, { ...lane, head: headFor(at, next.input, next.owner, Option.some(next.seq)), queue: rest });
   };
 
   // The call or ticket a displaced head waits on: its interrupted call, or its storage ticket.
@@ -291,6 +320,7 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
     Phase.$match(lane.head.phase, {
       Acknowledging: () => defect("an Acknowledging head is superseded, never displaced"),
       Unsent: () => defect("an Unsent head is superseded, never displaced"),
+      WaitRecord: () => defect("a WaitRecord head is superseded, never displaced"),
       Withdrawing: ({ ticket }) => ({ key: ticket, head: lane.head }),
       Recapturing: () => defect("a Recapturing head is released, never displaced"),
       Resending: () => defect("a Resending head is released, never displaced"),
@@ -316,17 +346,17 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
         setLane(at.id, {
           actor: at.actor,
           operation: at.operation,
-          head: headFor(input, owner),
+          head: headFor(at, input, owner),
           queue: [],
         }),
       Queue: ({ input, owner, latest }) => {
         const lane = laneAt(at);
-        const queued = { input, owner };
+        const queued = { input, owner, seq: tx.mintPosition() };
         setLane(at.id, { ...lane, queue: latest ? [queued] : [...lane.queue, queued] });
       },
       Replace: ({ input, owner, ended }) => {
         const lane = laneAt(at);
-        setLane(at.id, { ...lane, head: headFor(input, owner), queue: [] });
+        setLane(at.id, { ...lane, head: headFor(at, input, owner), queue: [] });
 
         if (Replaced.$is("Released")(ended)) ledger.released(at.actor, lane.head.id);
       },
@@ -340,7 +370,7 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
       Displace: ({ input, owner, owed }) => {
         const lane = laneAt(at);
         displace(at, lane, owed ? DisplacedEnding.Owed() : DisplacedEnding.Recorded());
-        setLane(at.id, { ...lane, head: headFor(input, owner), queue: [] });
+        setLane(at.id, { ...lane, head: headFor(at, input, owner), queue: [] });
       },
       // A declined commit has no Attempt and no lane; its ending is a row like any other.
       Decline: ({ why }) => {

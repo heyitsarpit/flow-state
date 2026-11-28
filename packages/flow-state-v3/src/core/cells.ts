@@ -30,6 +30,8 @@ export type Cue = Data.TaggedEnum<{
   BoundPassed: {};
   // An ended instance's release on leave of a head commanded before the turn that ended it.
   Leave: {};
+  // Every record queue a waiting domain write joined has it first: it may be sent.
+  RecordFree: {};
 }>;
 
 /**
@@ -224,6 +226,7 @@ export const table = {
     Idle: mint,
     Acknowledging: declineBeside,
     Unsent: declineBeside,
+    WaitRecord: declineBeside,
     Withdrawing: declineBeside,
     Recapturing: declineBeside,
     Resending: declineBeside,
@@ -235,6 +238,7 @@ export const table = {
     Idle: mint,
     Acknowledging: supersede,
     Unsent: supersede,
+    WaitRecord: supersede,
     Withdrawing: queueLatest,
     Recapturing: queueLatest,
     Resending: queueLatest,
@@ -246,6 +250,7 @@ export const table = {
     Idle: mint,
     Acknowledging: queueSerial,
     Unsent: queueSerial,
+    WaitRecord: queueSerial,
     Withdrawing: queueSerial,
     Recapturing: queueSerial,
     Resending: queueSerial,
@@ -257,6 +262,7 @@ export const table = {
     Idle: mint,
     Acknowledging: supersede,
     Unsent: supersede,
+    WaitRecord: supersede,
     Withdrawing: displace(true),
     Recapturing: releaseFor,
     Resending: releaseFor,
@@ -268,6 +274,7 @@ export const table = {
     Idle: stay,
     Acknowledging: stay,
     Unsent: stay,
+    WaitRecord: stay,
     Withdrawing: stay,
     Recapturing: stay,
     Resending: stay,
@@ -279,6 +286,7 @@ export const table = {
     Idle: stay,
     Acknowledging: (head) => Move.Withdraw({ ticket: head.phase.ticket }),
     Unsent: () => Move.EndUnsent({ why: "Cancelled" }),
+    WaitRecord: () => Move.EndUnsent({ why: "Cancelled" }),
     Withdrawing: stay,
     Recapturing: () => Move.Release(),
     Resending: () => Move.Release(),
@@ -290,6 +298,7 @@ export const table = {
     Idle: stay,
     Acknowledging: stay,
     Unsent: () => Move.Flush({ purpose: "acknowledge" }),
+    WaitRecord: stay,
     Withdrawing: stay,
     Recapturing: stay,
     Resending: () => Move.Flush({ purpose: "capture" }),
@@ -301,6 +310,7 @@ export const table = {
     Idle: impossible,
     Acknowledging: () => Move.Send(),
     Unsent: impossible,
+    WaitRecord: impossible,
     Withdrawing: () => Move.EndUnsent({ why: "Cancelled" }),
     Recapturing: () => Move.Resend(),
     Resending: impossible,
@@ -312,6 +322,7 @@ export const table = {
     Idle: impossible,
     Acknowledging: () => Move.EndUnsent({ why: "StorageFailure" }),
     Unsent: impossible,
+    WaitRecord: impossible,
     Withdrawing: () => Move.EndUnsent({ why: "StorageFailure" }),
     Recapturing: () => Move.HoldRefused(),
     Resending: impossible,
@@ -323,6 +334,7 @@ export const table = {
     Idle: impossible,
     Acknowledging: impossible,
     Unsent: impossible,
+    WaitRecord: impossible,
     Withdrawing: impossible,
     Recapturing: impossible,
     Resending: impossible,
@@ -334,6 +346,7 @@ export const table = {
     Idle: stay,
     Acknowledging: () => Move.EndUnsent({ why: "Disposed" }),
     Unsent: () => Move.EndUnsent({ why: "Disposed" }),
+    WaitRecord: () => Move.EndUnsent({ why: "Disposed" }),
     Withdrawing: () => Move.EndUnsent({ why: "Disposed" }),
     Recapturing: () => Move.Become({ phase: Phase.Held() }),
     Resending: () => Move.Become({ phase: Phase.Held() }),
@@ -345,6 +358,7 @@ export const table = {
     Idle: stay,
     Acknowledging: stay,
     Unsent: stay,
+    WaitRecord: stay,
     Withdrawing: stay,
     Recapturing: stay,
     Resending: stay,
@@ -356,12 +370,25 @@ export const table = {
     Idle: stay,
     Acknowledging: release,
     Unsent: release,
+    WaitRecord: release,
     Withdrawing: release,
     Recapturing: release,
     Resending: release,
     OnWire: stepAside,
     Cancelling: stepAside,
     Held: release,
+  },
+  RecordFree: {
+    Idle: stay,
+    Acknowledging: stay,
+    Unsent: stay,
+    WaitRecord: () => Move.Flush({ purpose: "acknowledge" }),
+    Withdrawing: stay,
+    Recapturing: stay,
+    Resending: stay,
+    OnWire: stay,
+    Cancelling: stay,
+    Held: stay,
   },
 } as const satisfies Table;
 
@@ -382,6 +409,7 @@ const at = <C extends Cue["_tag"]>(row: Row<C>, state: LaneState, cue: CueOf<C>)
       Phase.$match(head.phase, {
         Acknowledging: (phase) => row.Acknowledging({ ...head, phase }, cue),
         Unsent: (phase) => row.Unsent({ ...head, phase }, cue),
+        WaitRecord: (phase) => row.WaitRecord({ ...head, phase }, cue),
         Withdrawing: (phase) => row.Withdrawing({ ...head, phase }, cue),
         Recapturing: (phase) => row.Recapturing({ ...head, phase }, cue),
         Resending: (phase) => row.Resending({ ...head, phase }, cue),
@@ -409,4 +437,5 @@ export const cell = (state: LaneState, cue: Cue) =>
     DisposalStarts: (c) => at(table.DisposalStarts, state, c),
     BoundPassed: (c) => at(table.BoundPassed, state, c),
     Leave: (c) => at(table.Leave, state, c),
+    RecordFree: (c) => at(table.RecordFree, state, c),
   });

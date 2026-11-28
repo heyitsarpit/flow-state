@@ -56,7 +56,17 @@ export type Kind =
   | "optional"
   | "ignore"
   | "rule"
-  | "rules";
+  | "rules"
+  | "entity"
+  | "domain"
+  | "domainEntry"
+  | "domainBinding"
+  | "fieldRef"
+  | "inputRef"
+  | "orderTerm"
+  | "entityOrder"
+  | "instruction"
+  | "where";
 
 /**
  * A type's kind of made value, as a phantom key: what tells one kind from another in the types.

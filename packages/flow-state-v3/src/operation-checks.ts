@@ -1,3 +1,4 @@
+import type { BoundInternals } from "./contract-types.ts";
 import { Option, Result, SchemaAST } from "effect";
 import { endingOf } from "./events.ts";
 import { isUncertain } from "./config.ts";
@@ -9,7 +10,7 @@ import type { EventFields } from "./definition.ts";
 import type { Finding } from "./error.ts";
 import { UNKNOWN_TAGS } from "./core/vocabulary.ts";
 import { checkCallbackArg } from "./handles.ts";
-import { isMade } from "./made.ts";
+import { internalsOf, isMade } from "./made.ts";
 
 const unknownFindings = (
   name: string,
@@ -67,7 +68,10 @@ const endingFindings = (
   causes: Array<CauseValue>,
 ) =>
   endingsOf(bound).flatMap(([place, e]) =>
-    Option.match(endingOf(e), {
+    // A domain entry may ignore its data: the store has its records whatever the machine hears.
+    isMade("ignore")(e) && Option.isSome(internalsOf<BoundInternals>("bound", bound).domain)
+      ? []
+      : Option.match(endingOf(e), {
       onNone: () => [invalid(["operations", name, ...place], "WrongKind", { about: "ending" })],
       onSome: ({ event, from }) => {
         if (Option.isSome(from)) {

@@ -410,6 +410,17 @@ export const readHandle = (
     ),
   ),
   cancel: keyed("Cancel", owner, operation)(Option.none()),
+  // A paged domain read's next page: a lookup of its key, which the store pages on.
+  more: builder(`O.${operation}.more`, (select: (input: SelectArg<Values>) => Values) =>
+    member(owner, operation, (at, path) =>
+      Result.map(checkCallbackArg(select, path, "action"), (fn) =>
+        Action.Lookup({
+          operation,
+          select: slot<(input: SelectInput) => Values>(`${at}.more`, fn),
+        }),
+      ),
+    ),
+  ),
   subscribe: Object.assign(
     builder(
       `O.${operation}.subscribe`,

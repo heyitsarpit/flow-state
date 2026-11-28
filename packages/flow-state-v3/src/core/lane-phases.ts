@@ -25,6 +25,7 @@ export const onWire = (lane: Lane) =>
   Phase.$match(lane.head.phase, {
     Acknowledging: () => false,
     Unsent: () => false,
+    WaitRecord: () => false,
     Withdrawing: () => false,
     Recapturing: () => false,
     Resending: () => false,
