@@ -196,7 +196,7 @@ tasks
               two-sided type pins, a Story of the wrong ending per new runtime rule).
     T24
         title       Entity store
-        status      draft
+        status      in_progress
         priority    high
 
         blocked_by  [@task.V3.T21, @T25, @task.V3.T92, @task.V3.T56, @T98]
