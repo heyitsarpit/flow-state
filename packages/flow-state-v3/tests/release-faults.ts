@@ -22,8 +22,8 @@ export const releaseFaults: ReadonlyArray<Fault> = [
     ["tests/transfers/releases.test.ts", "tests/wizard/releases.test.ts"],
     "a position whose stamp is another definition's is reset by its stamp, though it reads",
     "src/core/admit.ts",
-    "  Result.match(resolvePosition(machines, compiled, named.actor, named.input, position.body), {",
-    '  Result.match(\n    Option.exists(position.shape, (s) => s !== stampOf(compiled))\n      ? Result.fail(Fate.Reset({ why: "State", detail: "stamp" }))\n      : resolvePosition(machines, compiled, named.actor, named.input, position.body),\n    {',
+    "  Result.match(resolvePosition(machines, compiled, named.actor, named.input, position.body, lazy), {",
+    '  Result.match(\n    Option.exists(position.shape, (s) => s !== stampOf(compiled))\n      ? Result.fail(Fate.Reset({ why: "State", detail: "stamp" }))\n      : resolvePosition(machines, compiled, named.actor, named.input, position.body, lazy),\n    {',
   ),
   fault(
     "stamp-missing",

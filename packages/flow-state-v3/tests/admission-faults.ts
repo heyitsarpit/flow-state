@@ -67,9 +67,9 @@ export const admissionFaults: ReadonlyArray<Fault> = [
     "Records R4, I9, reference table (slots)",
     [RESTORE],
     "a slot's saved provider is bound without its provider machine's name codec",
-    "src/core/admit-position.ts",
-    "          actorNamed(machines, p.machine, p.name),\n          () => p.machine === declared.provider,",
-    "          Option.some({ actor: { machine: p.machine, name: p.name }, input: {} }),\n          () => true,",
+    "src/core/record-names.ts",
+    "          namedOf(machines, lazy, p.machine, p.name),\n          () => p.machine === declared.provider,",
+    "          Option.some({ actor: { machine: p.machine, name: p.name } }),\n          () => true,",
   ),
   fault(
     "baseline-by-place",
