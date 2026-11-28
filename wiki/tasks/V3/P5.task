@@ -869,6 +869,38 @@ tasks
               contest, and `ContestTable` settles that contest rather than opening one.
             - Reviewer focus: `heldElsewhere` order at each `hold` caller; `Thread` JOINING/READY placements; the
               generated-test exception.
+        comment     2026-11-28T09:39:31Z
+            Close re-review 2 (6c05dc4f0, code 488a01690): ISSUES (3 blocking, all on moved coverage; reviewing lead, 2
+            Haiku sidecars). Affected suites 770/770; nub run check clean. All four probes pass, end by grace included.
+            ResponseKindTable holds: walking every cell, repair and forced-ask responses only mark stale (I10), versions
+            never lower, and own-answer skips only the reader's own chain. The yield check is one pass per step, looped
+            after each yield, Open only. heldElsewhere keeps and frees holds correctly. Kanban's merges lose no
+            Story id.
+              1. Coverage lost in the chat rewrite. Story chat/sent-write-invalid is deleted (Story ids stay,
+                 @convention.fixtures), and nothing asserts @plan.Operations.O5's whole-batch rule (a valid write in the
+                 same batch not applied). shell-reads.test.ts:49-53 has one write and doesn't check that nothing
+                 applied. The planted faults invalid-write-applied, batch-partly-applied and optimistic-not-applied
+                 (tests/reads-faults.ts:349, 362, ~282) still run tests/chat/reads.test.ts, which asserts none of
+                 them now.
+              2. The poison-pill and catch-up Stories run on a test-only subscription: Thread.ToggleShadowMessages and
+                 auditMessages (fixtures/chat/machines/thread.ts:51, 91, 140-156, 318), sent only from
+                 chat-stream-stories.ts. No product has that wiring. The poison test now reads m-1 from the store, which
+                 the poisoned consumer never writes, so the old check that m-2 and m-3 were not applied is gone. Put the
+                 Streams rows on a consumer that is really there and keep that check.
+              3. Generated entries: the leave case is reachable. Hub's preview looks up {thread, before: null}
+                 (hub.ts:47), the thread's newest page, and Leave clears that entry (thread.ts:363), so with the
+                 preview's lookup waiting, Clear on Running starts a read. The reached check was swapped for an
+                 invalidation case, and the main check gained a Posted exemption that would also pass two requests at
+                 once. Make the generator reach the leave case and keep its check; let the exemption pass only when the
+                 first call answered before the trailing one. Repair contest: the argument fails. A fake control that
+                 changes a value without bumping its version makes a repair answer at an equal version but differing,
+                 which opens a contest. Add it and the Story. Advice: a read blocked by a tombstone gets Stale evidence
+                 and no holder repair (entity-judge.ts#installOne), with no ResponseKindTable row; an unanswered send
+                 across Leave keeps its draft and drops its answer (Sent only in READY), so it shows twice on rejoin.
+                 Sidecars: blind 10: 6 confirmations, 1 accepted as advice (tombstone row), 3 rejected (a yield gives
+                 the mark up and asks a read, as MarkTable lists; dormant claims wait for @task.V3.T48; the rest
+                 confirm). Adversary 15: 7 accepted (into 1-3), 1 accepted as advice (Leave duplicate), the rest confirm
+                 or are cosmetic.
     T27
         title       Multi-tab
         status      draft
