@@ -325,6 +325,33 @@ tasks
             2 left as Records rules (an acked head restores Held; a dormant claim waits for @task.V3.T48); fixture
             parity 20, 15 accepted, 3 changed (Board/moveCard redefinition is the one edit; S3 and chat reshaped in the
             catalog), 2 left (L3/L4 load Stories and E1-E8 samples per app).
+        comment     2026-11-28T02:07:18Z
+            Requirements review: ISSUES (6 blocking; reviewing lead, 2 Haiku sidecars). Reds all fail at import
+            (entity); spot-checks below.
+              1. `.world(X.lose())` before the call is StoryScriptFault 'nothing held': lose releases a held call
+                 (code:packages/flow-state-v3/src/host/testing/fake.ts#release; house use hold, send, lose,
+                 production-lanes.test.ts:493). 20 Stories in tests/pending/entities (claims-and-queues
+                 86,228,231,253,272; forced-repair-and-marks 25-318 x11; listen 139; records-and-refrows 343; snapshots
+                 146; step-order 110) and kanban cards-stories:72, chat messages-stories:100, transfers
+                 statement-stories:53 can never pass. Use hold/send/lose or close().
+              2. step12-fixtures:62-70 expects card 0 unpredicted, but cards-stories:153-159 holds 4, releases 3; card
+                 0's second move (latest, cards-domain:103) is sent after its first settles and takes the 4th hold.
+                 Wrong ending.
+              3. I7 is vacuous: claims-and-queues:184-199 and step-order:128-147 sum commutative patches
+                 (ledger.ts:149), so any order passes. Use an order-dependent prediction (relabel's constant label).
+              4. Spec-named cases with no Story, not listed as left: T3 retargetHeldLane (exists in
+                 src/core/lane-moves.ts), T4 pagehide while OnWire and retry behind another holder, T8
+                 Cancelling->Answered(Cancelled) and GuardContradicted, ListenTable Lost/Reset, judge 2c ContestedField,
+                 T11 domainPropertyOptions and census. No Story forgets during WaitRecord/OnWire, reloads or hides in
+                 Acknowledging, or moves from a handler (step-order:81-126 send from the Story).
+              5. ForcedRepairTable is silent on a forced ask answering .gone (spec:504 vs rows at spec:698-706): an
+                 unknown delete proved by .gone may stay Asking or raise a false RepairOverdue. Add a row and a Story.
+              6. R2 (spec:42-45) clears claims on cancel in the step; RecordQueueTable Held x a cancel's end and I2 keep
+                 them while the forced repair runs. Align R2, pin one reading. Advice: step12:102-108 asserts length
+                 only; step12:28-41 should assert 'done'; drop the Task id in claims-and-queues:80. Rejected: row 4
+                 (Dropped is None), 'demote' (Quiet), listen:130 (Flow.ignore releases), refusal directives (tsc clean,
+                 intended), Q8 (inbox has unaffectedBy). Declared gaps (R11 rest, I14, I15, R15/I17, Q7, Q8) are named;
+                 no requirement assumes Q7 or Q8.
     T27
         title       Multi-tab
         status      draft
