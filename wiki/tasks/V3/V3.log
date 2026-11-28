@@ -633,3 +633,7 @@ note 2026-11-28T00:57:46Z
     @task.V3.T25 done: close re-review PASS at 3d448c39e (c62498a41), nits routed c7c4cfada; page T25-streams, loop
     findings 25-27 proposed; eviction run. Next: @task.V3.T24 requirements, @spec.EntityStore review first (user,
     2026-11-28).
+
+note 2026-11-28T02:30:46Z
+    User widened orchestrator authority (2026-11-28, Epic Authority tag): small public API and correctness calls are
+    made and listed for the user. Q7 A and Q8 A decided and sent to the T24 requirements lead's fix round 2.

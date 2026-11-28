@@ -112,6 +112,10 @@ description
     Orchestrator decides: design calls in P2 to P5 and P9; the internal module layout and the tests' layout; small
     public API changes (a flag, a default, a field or member name, where an option sits); small amendments to a Task's
     acceptance that keep it correct and the work going (the user, 2026-11-12). Each is noted for the user's read.
+    [decided: user 2026-11-28] "you can make all internals decisions that affect correctness for end user and
+    consistency for developers. small public api changes are also allowed, just inform me later": the orchestrator
+    also decides open Spec questions that add a small public word, tagged as agent decisions and listed for the user.
+    Why: the run keeps going while the user is away. Reverse: such questions wait for the user again.
 
     User decides: public entry-point names; new concepts; large public API changes; relaxing a gate; changes to the
     Plans' decisions or outcomes, and any edit to a Plan (list the change and wait for the user's yes); scope; the frame
