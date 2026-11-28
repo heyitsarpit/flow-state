@@ -349,7 +349,7 @@ tasks
               T15) and @spec.Changes.I14 (tests T11).
     T28
         title       Host adapters: IndexedDB and in-memory
-        status      in_progress
+        status      review
         priority    high
         blocked_by  [@task.V3.T58]
         satisfies   [@plan.Persistence.O1, @plan.Persistence.O3, @plan.Inspection.O2, @plan.Persistence.O6]
@@ -584,6 +584,36 @@ tasks
             [decided: agent orchestrator 2026-11-28] a setup with persistence but no scope, or an empty-string scope, is
             refused at construction, not run without saving (audit row, runtime.ts:253, config.ts:366). Why: silent data
             loss or a shared partition. Reverse: allow it with a warning.
+        comment     2026-11-28T12:31:49Z
+            Hand-over (Builder -> Close Reviewer): T28 built at 806b00a88 (afae0c4a6, a45a05ec7, fa418424b, a0d65d81b).
+            - Gates: `nub run check` 0/0; type pins green (tests/types/persistence.test-d.ts on the route import); `nub
+              run test` alone at 806b00a88: 27942 passed, 54 failed = T154's 53 in its 8 files +
+              tests/stories/fork.test.ts reminders-many-bills, a 5 s load timeout (2.7 s alone, passes); `nub run
+              docs:build` ok (layerMemory added); `wk check` valid.
+            - Browsers, alone, in sequence: Chrome 58/58; Safari 26.6 58/58 (55 required unattended; the 3 hide cases
+              ran too), the real bfcache D1 case included (`__trialReady` appeared, no config change).
+            - Red -> green: tests/restore/indexeddb.test.ts 4 -> 0 failing of 6; tests/session/boot-queue.test.ts 4 -> 0
+              of 8 (+1 StrictMode wrong ending); tests/shop/booting-tab.test.ts 3 -> 0 of 3;
+              tests/browser/store.browser.test.ts 2 Chrome reds -> green, +3 cases (two apps on one database, version
+              change mid-batch, deletion while open; TOTAL 58); tests/surface empty-scope refusal (new, red before).
+            - Rulings: booting-tab's second queued word is SetQuantity l1, not Add l3 (the drain is one pass, so a
+              second Add is AddInFlight; the restored line now decides NoLine); an attach queues ahead of its owner's
+              kept sends (layout-effect sends, StrictMode); S17 owner is `boot-queue.ts` in the Runtime's internals
+              (specs.log); a drained, mounted handle's send waits for its own attach (React O2); Chrome aborts a
+              committing transaction on any failed request even with preventDefault, so the D1-shaped Chrome case is
+              answered by the request's name, Safari's real bfcache case is the D1 evidence; layerIndexedDb opens at the
+              load, so the default-name case loads first; empty scope refused by `Schema.isNonEmpty` (no-scope was
+              already refused).
+            - Sidecars (Haiku high): spec 9 findings, race 8, Effect 15. Accepted: kept-send remount order, local send
+              after a failed ready, failed start not dropping, drop during the drain, abort before the refusal, single
+              send target, tagged attachment phase, one refusal hook, two withdraw operations, one fallback for offer,
+              Story refusals all reported, Spec ids out of src. Rejected: clear self-fencing (Store contract), finalizer
+              failing a pending open (also interrupted), forget during an in-flight load is fenced (table row
+              Open(none)), Deferred chain instead of the answer FIFO (needs a fiber per call or the caller's fiber),
+              pre-existing transact phases and comments.
+            - Catalog: step 13 cells U for pa and dr; shop slow read and draft quota scenarios [x].
+            - Reviewer focus: react-bridge.ts bridgeAttach and boot-queue.ts offer/drain (ordering, withdraw, refusal
+              routing); indexeddb.ts Link table and answerInOrder; run.ts pageAttach/pageSend on a booting tab.
     T49
         title       Inspection and the flow-state/inspect route
         status      draft
