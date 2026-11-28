@@ -681,6 +681,12 @@ tasks
               merged (inspectorCapacity: the stub throws first; pay, home and sign-in fixtures follow the catalog
               notes). Leak adversary 20 findings, 15 accepted, 5 merged as notes. Missed by the tests: weak assertions
               (> 0, size > 0) and the checkpoint print path.
+        comment     2026-11-28T21:49:58Z
+            [decided: agent orchestrator 2026-11-29] Q4 revised after the review: a key built from the Story id and seed
+            is derivable from public data, which @plan.Inspection forbids. Story digests use a project key from
+            flow.config.ts (read from the environment, never committed); with no key set, a per-process random key and a
+            one-time warning that digests will not repeat across runs. Live Runtimes keep a fresh random key. Why:
+            repeat-stable without a derivable key. Reverse: per-process only.
     T29
         title       The rest of Story and Fake, and `story describe`
         status      draft
