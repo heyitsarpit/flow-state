@@ -240,7 +240,7 @@ describe("forget, hide and reload mid-write (EntityStore RecordQueueTable)", () 
 
   it("RecordQueueTable (Acknowledging, pagehide): a write waiting for its save sends nothing while hidden; the save landing sends it", async () => {
     const { ledgerStory, teller, Teller, LedgerServer } = await import("./ledger.ts");
-    const { Fake } = await import("../../../src/host/testing/index.ts");
+    const { Fake } = await import("../../src/host/testing/index.ts");
 
     const run = await ledgerStory("ledger/ack-hidden")
       .ensure(teller("t1"))
@@ -260,7 +260,7 @@ describe("forget, hide and reload mid-write (EntityStore RecordQueueTable)", () 
 
   it("RecordQueueTable (Acknowledging, reload): a reload before the save lands restores no head and no claim; nothing is sent and nothing reads uncertain", async () => {
     const { ledgerStory, teller, Teller, Account, LedgerServer } = await import("./ledger.ts");
-    const { Fake } = await import("../../../src/host/testing/index.ts");
+    const { Fake } = await import("../../src/host/testing/index.ts");
 
     const run = await ledgerStory("ledger/ack-reloaded")
       .ensure(teller("t1"))
@@ -284,7 +284,7 @@ describe("gaps and contests (EntityStore ListenTable, EntityVersionJudge 2c)", (
     const { unconfirmedOf, ledgerStory, teller, Teller, Account, LedgerServer, fakeFeed } =
       await import("./ledger.ts");
 
-    const { Feed } = await import("../../../src/index.ts");
+    const { Feed } = await import("../../src/index.ts");
 
     const run = await ledgerStory("ledger/lost-gap")
       .ensure(teller("t1"))

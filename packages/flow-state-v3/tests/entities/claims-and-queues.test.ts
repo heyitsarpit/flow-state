@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import type { Cut } from "../../../src/host/testing/index.ts";
+import type { Cut } from "../../src/host/testing/index.ts";
 import { claimsIn } from "./views.ts";
 
 // Claims in the lane head and the record queues across actors (EntityStore R2, R5, I2, I6, I7,
@@ -149,7 +149,7 @@ describe("record queues across actors (EntityStore R5, I6, I7, RecordQueueTable)
 
   it("RecordQueueTable (Acknowledging, Ack refused): the refused write ends NotSent { StorageFailure }, its claim goes and the waiter behind it is sent", async () => {
     const { ledgerStory, teller, Teller, LedgerServer } = await import("./ledger.ts");
-    const { Fake } = await import("../../../src/host/testing/index.ts");
+    const { Fake } = await import("../../src/host/testing/index.ts");
 
     const run = await ledgerStory("ledger/ack-refused")
       .ensure(teller("t1"))

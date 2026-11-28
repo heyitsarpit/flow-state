@@ -1,5 +1,5 @@
 import { Context, type Effect, type Option, Schema, type Stream } from "effect";
-import { entity, type Feed } from "../../../src/index.ts";
+import { entity, type Feed } from "../../src/index.ts";
 
 // The ledger's records and ports: a versioned account, an unversioned tag, the errors its server
 // answers with, and the frames its feed pushes.

@@ -2,7 +2,7 @@ import { Effect, Layer, Option, Schema, Stream } from "effect";
 import * as React from "react";
 import { act } from "react";
 import { describe, expect, it } from "vite-plus/test";
-import { GRACE_WAIT_MS, pauseMs, renderInDom } from "../../react/dom.ts";
+import { GRACE_WAIT_MS, pauseMs, renderInDom } from "../react/dom.ts";
 
 // A held lane handed to another actor (EntityStore `retargetHeldLane`, I2, T3; `RecordQueueTable`
 // Held rows; `MarkTable` Held). The handover is driven the way it happens: a local actor whose write
@@ -13,8 +13,8 @@ import { GRACE_WAIT_MS, pauseMs, renderInDom } from "../../react/dom.ts";
 
 describe("a held lane handed to another actor (EntityStore retargetHeldLane, T3)", () => {
   it("EntityStore retargetHeldLane, I2, T3: the adopter's retry succeeding ends the mark the ended actor's write left; until then the record stays uncertain", async () => {
-    const { app, definition, Flow, machine, runtimeSetup } = await import("../../../src/index.ts");
-    const { FlowProvider, useActor, useView } = await import("../../../src/react/index.ts");
+    const { app, definition, Flow, machine, runtimeSetup } = await import("../../src/index.ts");
+    const { FlowProvider, useActor, useView } = await import("../../src/react/index.ts");
     const { Account, Ledger, Silent } = await import("./ledger.ts");
     const { LedgerApi, LedgerFeedApi } = await import("./ledger-records.ts");
 
@@ -61,27 +61,27 @@ describe("a held lane handed to another actor (EntityStore retargetHeldLane, T3)
       services: Layer.merge(
         quietFeed,
         Layer.succeed(
-        LedgerApi,
-        LedgerApi.of({
-          account: ({ id }) =>
-            Effect.succeed({ id, branch: "north", owner: "ana", balance: 100, version: 1 }),
-          adjust: ({ account, by }) =>
-            shouldLose
-              ? Effect.fail(new Silent())
-              : Effect.succeed({
-                  id: account,
-                  branch: "north",
-                  owner: "ana",
-                  balance: 100 + by,
-                  version: 2,
-                }),
-          branch: () => Effect.succeed([]),
-          tag: ({ id }) => Effect.succeed({ id, label: "" }),
-          ranked: () => Effect.succeed([]),
-          transfer: () => Effect.succeed([]),
-          relabel: ({ tag, label }) => Effect.succeed({ id: tag, label }),
-          closeAccount: () => Effect.succeed({ version: 2 }),
-        }),
+          LedgerApi,
+          LedgerApi.of({
+            account: ({ id }) =>
+              Effect.succeed({ id, branch: "north", owner: "ana", balance: 100, version: 1 }),
+            adjust: ({ account, by }) =>
+              shouldLose
+                ? Effect.fail(new Silent())
+                : Effect.succeed({
+                    id: account,
+                    branch: "north",
+                    owner: "ana",
+                    balance: 100 + by,
+                    version: 2,
+                  }),
+            branch: () => Effect.succeed([]),
+            tag: ({ id }) => Effect.succeed({ id, label: "" }),
+            ranked: () => Effect.succeed([]),
+            transfer: () => Effect.succeed([]),
+            relabel: ({ tag, label }) => Effect.succeed({ id: tag, label }),
+            closeAccount: () => Effect.succeed({ version: 2 }),
+          }),
         ),
       ),
     });

@@ -1,5 +1,5 @@
 import { Exit, Schema } from "effect";
-import { Fake } from "../../../src/host/testing/index.ts";
+import { Fake } from "../../src/host/testing/index.ts";
 import { Account, Missing, Refused, Silent, Tag } from "./ledger-records.ts";
 
 // The ledger's fake server: three accounts and a tag, every change bumping one sequence that the

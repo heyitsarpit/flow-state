@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { Cut } from "../../../src/host/testing/index.ts";
+import type { Cut } from "../../src/host/testing/index.ts";
 
 // Unknown endings, the forced repair and the marks (EntityStore R9, I12, `ForcedRepairTable`,
 // `MarkTable`, `RecordQueueTable` Held rows). Expected results are those rows: an unknown keeps its
@@ -105,26 +105,26 @@ describe("the forced repair (EntityStore R9, I12, ForcedRepairTable)", () => {
   });
 
   it("ForcedRepairTable (absent, no carrier): a record no answer or loader carries settles at once without a lookup, frees the queue, drops the touched field, keeps the mark", async () => {
-    const { Story } = await import("../../../src/host/testing/index.ts");
-    const { runRules } = await import("../../../fixtures/rules.ts");
+    const { Story } = await import("../../src/host/testing/index.ts");
+    const { runRules } = await import("../../fixtures/rules.ts");
 
     const { chatMessagesSetup, MessageList, messagesOf } =
-      await import("../../../fixtures/chat/pending/messages-domain.ts");
+      await import("../../fixtures/chat/domain/messages-domain.ts");
 
-    const { ThreadSummary } = await import("../../../fixtures/chat/pending/messages.ts");
+    const { ThreadSummary } = await import("../../fixtures/chat/domain/messages.ts");
 
     const { Messages, ThreadMessagesFake } =
-      await import("../../../fixtures/chat/pending/messages-server.ts");
+      await import("../../fixtures/chat/domain/messages-server.ts");
 
-    const { fakePushed } = await import("../../../fixtures/chat/pending/messages-stories.ts");
+    const { fakePushed } = await import("../../fixtures/chat/domain/messages-stories.ts");
 
     const { ChatMessagesStreamApi, PresenceStreamApi } =
-      await import("../../../fixtures/chat/streams/adapters.ts");
+      await import("../../fixtures/chat/streams/adapters.ts");
 
-    const { fakeChatPresence } = await import("../../../fixtures/chat/streams/chat-streams.ts");
+    const { fakeChatPresence } = await import("../../fixtures/chat/streams/chat-streams.ts");
 
     const { AssistantFake, HistoryFake, MessagesFake, UploadsFake } =
-      await import("../../../fixtures/chat/server/layer.ts");
+      await import("../../fixtures/chat/server/layer.ts");
 
     const run = await Story.app(chatMessagesSetup, {
       id: "chat/read-mark-no-carrier",
@@ -274,10 +274,9 @@ describe("marks (EntityStore R9, I12, MarkTable)", () => {
   });
 
   it("MarkTable (Quiet, guarded proof): a version equal to the base proves nothing; a version strictly past it ends the quiet mark", async () => {
-    const { editProvedByVersion } =
-      await import("../../../fixtures/chat/pending/messages-stories.ts");
+    const { editProvedByVersion } = await import("../../fixtures/chat/domain/messages-stories.ts");
 
-    const { ChatMessage } = await import("../../../fixtures/chat/pending/messages.ts");
+    const { ChatMessage } = await import("../../fixtures/chat/domain/messages.ts");
 
     const run = await editProvedByVersion.run();
 

@@ -1,7 +1,7 @@
 import { Duration, Effect, Layer, Option, Schema, Stream } from "effect";
-import { runRules } from "../../../fixtures/rules.ts";
-import { layerIndexedDb } from "../../../src/host/persistence.ts";
-import { Fake, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../fixtures/rules.ts";
+import { layerIndexedDb } from "../../src/host/persistence.ts";
+import { Fake, Story } from "../../src/host/testing/index.ts";
 import {
   actorRef,
   and,
@@ -21,7 +21,7 @@ import {
   stream,
   transaction,
   write,
-} from "../../../src/index.ts";
+} from "../../src/index.ts";
 
 import { Account, byBalance, FeedFrame, LedgerApi, LedgerFeedApi, Tag } from "./ledger-records.ts";
 import { LedgerServer } from "./ledger-server.ts";

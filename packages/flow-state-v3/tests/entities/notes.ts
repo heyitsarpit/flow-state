@@ -1,7 +1,7 @@
 import { Context, Effect, Exit, Layer, Schema } from "effect";
-import { runRules } from "../../../fixtures/rules.ts";
-import { layerIndexedDb } from "../../../src/host/persistence.ts";
-import { Fake, FakeLost, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../fixtures/rules.ts";
+import { layerIndexedDb } from "../../src/host/persistence.ts";
+import { Fake, FakeLost, Story } from "../../src/host/testing/index.ts";
 import {
   actorRef,
   app,
@@ -16,7 +16,7 @@ import {
   runtimeSetup,
   transaction,
   write,
-} from "../../../src/index.ts";
+} from "../../src/index.ts";
 
 // A note editor whose predictions break the rules on purpose, so each prediction fault has a Story:
 // a field function that writes to its frozen record, one that answers differently on its second

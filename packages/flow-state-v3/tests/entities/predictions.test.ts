@@ -116,11 +116,10 @@ describe("predictions (EntityStore R6, I9, T5, OverlayReplay)", () => {
   });
 
   it("OverlayReplay (Delete claim): a predicted delete reads Deleted everywhere; its definite failure restores the row", async () => {
-    const { reversalFailed } =
-      await import("../../../fixtures/transfers/pending/statement-stories.ts");
+    const { reversalFailed } = await import("../../fixtures/transfers/domain/statement-stories.ts");
 
-    const { Transfer } = await import("../../../fixtures/transfers/pending/statement.ts");
-    const { statementOf } = await import("../../../fixtures/transfers/pending/statement-domain.ts");
+    const { Transfer } = await import("../../fixtures/transfers/domain/statement.ts");
+    const { statementOf } = await import("../../fixtures/transfers/domain/statement-domain.ts");
 
     const run = await reversalFailed.run();
 

@@ -1,8 +1,8 @@
 import { Option, Predicate, Result, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { isDeleted, isTombstone, SavedHeld, SavedTombstone } from "./views.ts";
-import { encodeCanonical } from "../../../src/host/internals.ts";
-import { Fake, type Cut } from "../../../src/host/testing/index.ts";
+import { encodeCanonical } from "../../src/host/internals.ts";
+import { Fake, type Cut } from "../../src/host/testing/index.ts";
 
 // Confirmed records, their saved form and the reference table (EntityStore R1, R3, R4, I1, I3-I5,
 // `EntityRefRows`; Records R9, R15, R18, I8, I10, I16, I18, I19). Expected results are those rows:
@@ -131,10 +131,9 @@ describe("confirmed records (EntityStore R1, I1, I4, I5; Records R18, I8)", () =
 
 describe("tombstones and the one GC clock (EntityStore R4, I5, Q1, T2)", () => {
   it("EntityStore R4, I5: a versioned confirmed delete leaves a tombstone that a read asked before it, landing after, cannot resurrect", async () => {
-    const { cardDeletedByOther } =
-      await import("../../../fixtures/kanban/pending/cards-stories.ts");
+    const { cardDeletedByOther } = await import("../../fixtures/kanban/domain/cards-stories.ts");
 
-    const { Card } = await import("../../../fixtures/kanban/pending/card.ts");
+    const { Card } = await import("../../fixtures/kanban/domain/card.ts");
 
     const run = await cardDeletedByOther.run();
 
@@ -146,7 +145,7 @@ describe("tombstones and the one GC clock (EntityStore R4, I5, Q1, T2)", () => {
 
   it("EntityStore R4, Q1: the versioned tombstone is saved with its version and no `at`, and is collected one entityGcTime after it is unheld", async () => {
     const { ledgerStory, teller, Teller, fakeFeed } = await import("./ledger.ts");
-    const { RuntimeDefaults } = await import("../../../src/index.ts");
+    const { RuntimeDefaults } = await import("../../src/index.ts");
 
     // A `.gone` read names no version, so the tombstone comes from a versioned delete frame; the
     // south list holds it until the teller watches north and that answer is collected.
@@ -204,7 +203,7 @@ describe("tombstones and the one GC clock (EntityStore R4, I5, Q1, T2)", () => {
 
   it("EntityStore R4, Q1: a record restored at boot is unheld from the boot and collected entityGcTime later, never kept by a saved clock", async () => {
     const { ledgerStory, teller, Teller } = await import("./ledger.ts");
-    const { RuntimeDefaults } = await import("../../../src/index.ts");
+    const { RuntimeDefaults } = await import("../../src/index.ts");
 
     const run = await ledgerStory("ledger/restored-collected")
       .ensure(teller("t1"))
@@ -260,7 +259,9 @@ describe("the reference table over saved entity records and claims (EntityStore 
     const { key, run } = await mutated((b) => ({ ...b, fields: {} }));
 
     expect(run.checkpoints.booted.records.stored.has(key)).toBe(false);
-    expect(run.evidence.some((e) => e._tag === "Reported" && e.code === "EntityDiscarded")).toBe(true);
+    expect(run.evidence.some((e) => e._tag === "Reported" && e.code === "EntityDiscarded")).toBe(
+      true,
+    );
   });
 
   it("EntityRefRows row 2, I4, Records I8: a primary-key field inside Held.fields discards the record", async () => {
@@ -319,7 +320,7 @@ describe("the reference table over saved entity records and claims (EntityStore 
   });
 
   it("EntityStore R3, T1; Records R5, I10: every mutation of a saved entity record boots without a defect and leaves the record kept, a field dropped, or the record removed, never rewritten by the admission itself", async () => {
-    const { MUTATION_KINDS, StoryScriptFault } = await import("../../../src/host/testing/index.ts");
+    const { MUTATION_KINDS, StoryScriptFault } = await import("../../src/host/testing/index.ts");
     const { ledgerStory, teller, Teller } = await import("./ledger.ts");
     let applied = 0;
 

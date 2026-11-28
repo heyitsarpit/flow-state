@@ -9,7 +9,7 @@ import { isDeleted } from "./views.ts";
 
 describe("listen frames (EntityStore R10, I13, ListenTable)", () => {
   it("EntityStore R10: listen over a stream that delivers only the latest value is refused (ListenRequiresEvery)", async () => {
-    const { listen, domain, stream } = await import("../../../src/index.ts");
+    const { listen, domain, stream } = await import("../../src/index.ts");
     const { Account } = await import("./ledger.ts");
     const { Schema, Stream } = await import("effect");
 

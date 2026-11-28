@@ -10,7 +10,7 @@ import { millis } from "./views.ts";
 
 describe("the internal version comparator (EntityStore R11, EntityVersionJudge)", () => {
   it("EntityVersionJudge: (incoming, stored) over numbers, Dates and bigints; None against Some; NaN and invalid Dates are Incomparable", async () => {
-    const { compareEntityVersion } = await import("../../../src/host/internals.ts");
+    const { compareEntityVersion } = await import("../../src/host/internals.ts");
 
     const rows: ReadonlyArray<readonly [unknown, unknown, string]> = [
       [undefined, undefined, "Incomparable"],
@@ -34,7 +34,7 @@ describe("the internal version comparator (EntityStore R11, EntityVersionJudge)"
   });
 
   it("EntityStore R11: a string version field is refused at construction (InvalidVersionField)", async () => {
-    const { entity } = await import("../../../src/index.ts");
+    const { entity } = await import("../../src/index.ts");
     const { Schema } = await import("effect");
 
     expect(() =>
@@ -51,9 +51,9 @@ describe("the internal version comparator (EntityStore R11, EntityVersionJudge)"
 
 describe("passive reads and evidence (EntityStore R13, I18, T11, T12)", () => {
   it("EntityStore R13: Entity.get reads exactly the picked fields with their status, missing fields marked missing, undefined for an absent record, and changes nothing", async () => {
-    const { cardMoveConfirmed } = await import("../../../fixtures/kanban/pending/cards-stories.ts");
-    const { Card } = await import("../../../fixtures/kanban/pending/card.ts");
-    const { columnOf } = await import("../../../fixtures/kanban/pending/cards-domain.ts");
+    const { cardMoveConfirmed } = await import("../../fixtures/kanban/domain/cards-stories.ts");
+    const { Card } = await import("../../fixtures/kanban/domain/card.ts");
+    const { columnOf } = await import("../../fixtures/kanban/domain/cards-domain.ts");
 
     const run = await cardMoveConfirmed.run();
     const snapshot = run.checkpoints.predicted.read(columnOf("roadmap", "todo"));
@@ -77,10 +77,9 @@ describe("passive reads and evidence (EntityStore R13, I18, T11, T12)", () => {
   });
 
   it("EntityStore R13 (Domain.entry.get): an answer reads as the lane plus stale and its ordered pages, undefined with no active answer", async () => {
-    const { cardPagesRepaired } = await import("../../../fixtures/kanban/pending/cards-stories.ts");
+    const { cardPagesRepaired } = await import("../../fixtures/kanban/domain/cards-stories.ts");
 
-    const { KanbanCards, columnOf } =
-      await import("../../../fixtures/kanban/pending/cards-domain.ts");
+    const { KanbanCards, columnOf } = await import("../../fixtures/kanban/domain/cards-domain.ts");
 
     const run = await cardPagesRepaired.run();
     const snapshot = run.checkpoints["two-pages"].read(columnOf("roadmap", "todo"));
@@ -103,9 +102,9 @@ describe("passive reads and evidence (EntityStore R13, I18, T11, T12)", () => {
   });
 
   it("EntityStore I18: across a move of one card the other cards keep exactly the same view objects", async () => {
-    const { thousandCards } = await import("../../../fixtures/kanban/pending/cards-stories.ts");
-    const { Card } = await import("../../../fixtures/kanban/pending/card.ts");
-    const { columnOf } = await import("../../../fixtures/kanban/pending/cards-domain.ts");
+    const { thousandCards } = await import("../../fixtures/kanban/domain/cards-stories.ts");
+    const { Card } = await import("../../fixtures/kanban/domain/card.ts");
+    const { columnOf } = await import("../../fixtures/kanban/domain/cards-domain.ts");
 
     const run = await thousandCards.run();
     const before = run.checkpoints.burst.read(columnOf("roadmap", "todo"));
@@ -124,8 +123,8 @@ describe("passive reads and evidence (EntityStore R13, I18, T11, T12)", () => {
   });
 
   it("EntityStore R13, T11: cp.entity reads data, predicted, uncertain and unconfirmed at a checkpoint without advancing time or starting work", async () => {
-    const { cardMoveUnknown } = await import("../../../fixtures/kanban/pending/cards-stories.ts");
-    const { Card } = await import("../../../fixtures/kanban/pending/card.ts");
+    const { cardMoveUnknown } = await import("../../fixtures/kanban/domain/cards-stories.ts");
+    const { Card } = await import("../../fixtures/kanban/domain/card.ts");
 
     const run = await cardMoveUnknown.run();
     const cut = run.checkpoints.unsure;

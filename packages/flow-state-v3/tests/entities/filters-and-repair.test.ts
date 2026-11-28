@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { Cut } from "../../../src/host/testing/index.ts";
+import type { Cut } from "../../src/host/testing/index.ts";
 import { millis } from "./views.ts";
 
 // Three-valued conditions, key-ended order, and conservative bounded repair (EntityStore R7, R8, I10,
@@ -9,17 +9,17 @@ import { millis } from "./views.ts";
 // answer kind, never cascading, at most `repairSlots` at once, a paged chain rebuilt in one slot.
 
 const listCalls = async (cut: Cut) => {
-  const { Cards } = await import("../../../fixtures/kanban/pending/cards-server.ts");
+  const { Cards } = await import("../../fixtures/kanban/domain/cards-server.ts");
 
   return cut.read(Cards.list);
 };
 
 describe("three-valued conditions (EntityStore R7, I19, T6)", () => {
   it("ThreeValuedWhereAndRepair golden table: every operator over absent fields, null and absent inputs, empty oneOf, serverMatches and a Date tie answers as the table says", async () => {
-    const { evalWhere } = await import("../../../src/host/internals.ts");
+    const { evalWhere } = await import("../../src/host/internals.ts");
 
     const { and, or, not, eq, oneOf, gt, between, isNull, serverMatches } =
-      await import("../../../src/index.ts");
+      await import("../../src/index.ts");
 
     const rows: ReadonlyArray<
       readonly [string, unknown, Record<string, unknown>, Record<string, unknown>, string]
@@ -87,7 +87,7 @@ describe("three-valued conditions (EntityStore R7, I19, T6)", () => {
   });
 
   it("EntityStore R7: an order whose tail is not the whole primary key, or that orders by a version or a non-key string, is refused at construction", async () => {
-    const { entity } = await import("../../../src/index.ts");
+    const { entity } = await import("../../src/index.ts");
     const { Schema } = await import("effect");
 
     const Row = entity({
@@ -110,7 +110,7 @@ describe("three-valued conditions (EntityStore R7, I19, T6)", () => {
 
 describe("repair per answer kind, never cascading (EntityStore R8, I10, T7)", () => {
   it("ThreeValuedWhereAndRepair 3: a card leaving an ordered list rebuilds the loaded chain 1..P in one slot and swaps it at once", async () => {
-    const { cardPagesRepaired } = await import("../../../fixtures/kanban/pending/cards-stories.ts");
+    const { cardPagesRepaired } = await import("../../fixtures/kanban/domain/cards-stories.ts");
 
     const run = await cardPagesRepaired.run();
     const before = (await listCalls(run.checkpoints["two-pages"])).length;
@@ -149,8 +149,8 @@ describe("repair per answer kind, never cascading (EntityStore R8, I10, T7)", ()
   });
 
   it("ThreeValuedWhereAndRepair 5: a derived count repairs when a record enters or leaves its column, not when only a title changes", async () => {
-    const { cardPagesRepaired } = await import("../../../fixtures/kanban/pending/cards-stories.ts");
-    const { Cards } = await import("../../../fixtures/kanban/pending/cards-server.ts");
+    const { cardPagesRepaired } = await import("../../fixtures/kanban/domain/cards-stories.ts");
+    const { Cards } = await import("../../fixtures/kanban/domain/cards-server.ts");
 
     const run = await cardPagesRepaired.run();
 
@@ -161,8 +161,8 @@ describe("repair per answer kind, never cascading (EntityStore R8, I10, T7)", ()
   });
 
   it("ThreeValuedWhereAndRepair 4: a server-ranked search repairs on any field change except its unaffectedBy fields", async () => {
-    const { eightBoards } = await import("../../../fixtures/kanban/pending/cards-stories.ts");
-    const { Cards } = await import("../../../fixtures/kanban/pending/cards-server.ts");
+    const { eightBoards } = await import("../../fixtures/kanban/domain/cards-stories.ts");
+    const { Cards } = await import("../../fixtures/kanban/domain/cards-server.ts");
 
     const run = await eightBoards.run();
     const searched = run.checkpoints.moved.read(Cards.search).filter((c) => c.input.board === "b3");
@@ -171,8 +171,8 @@ describe("repair per answer kind, never cascading (EntityStore R8, I10, T7)", ()
   });
 
   it("ThreeValuedWhereAndRepair 2, Q8: an `.unordered()` set repairs only when a record joins or leaves it, never for a field its condition does not read", async () => {
-    const { payeeSet } = await import("../../../fixtures/transfers/pending/statement-stories.ts");
-    const { Statements } = await import("../../../fixtures/transfers/pending/statement-server.ts");
+    const { payeeSet } = await import("../../fixtures/transfers/domain/statement-stories.ts");
+    const { Statements } = await import("../../fixtures/transfers/domain/statement-server.ts");
 
     const run = await payeeSet.run();
     const asked = (cut: typeof run.end) => cut.read(Statements.byPayee).length;
@@ -206,8 +206,8 @@ describe("repair per answer kind, never cascading (EntityStore R8, I10, T7)", ()
   });
 
   it("EntityStore I10: a repair's response updates copies and marks newly affected answers stale but starts no further lookup", async () => {
-    const { cardPagesRepaired } = await import("../../../fixtures/kanban/pending/cards-stories.ts");
-    const { Cards } = await import("../../../fixtures/kanban/pending/cards-server.ts");
+    const { cardPagesRepaired } = await import("../../fixtures/kanban/domain/cards-stories.ts");
+    const { Cards } = await import("../../fixtures/kanban/domain/cards-server.ts");
 
     const run = await cardPagesRepaired.advance("1 second").checkpoint("quiet").run();
 
@@ -218,7 +218,7 @@ describe("repair per answer kind, never cascading (EntityStore R8, I10, T7)", ()
   });
 
   it("EntityStore R8, I11 (Q1, Q6): the defaults are repairSlots 4, forcedRepairMaxAsks 3 and one entityGcTime", async () => {
-    const { RuntimeDefaults } = await import("../../../src/index.ts");
+    const { RuntimeDefaults } = await import("../../src/index.ts");
 
     expect([RuntimeDefaults.repairSlots, RuntimeDefaults.forcedRepairMaxAsks]).toEqual([4, 3]);
     expect(RuntimeDefaults.entityGcTime).toBeDefined();
@@ -258,16 +258,16 @@ describe("repair per answer kind, never cascading (EntityStore R8, I10, T7)", ()
 
 describe("one answer's repair chain (EntityStore RepairChainTable)", () => {
   const pagedStory = async (id: string) => {
-    const { Story } = await import("../../../src/host/testing/index.ts");
-    const { runRules } = await import("../../../fixtures/rules.ts");
+    const { Story } = await import("../../src/host/testing/index.ts");
+    const { runRules } = await import("../../fixtures/rules.ts");
 
     const { kanbanCardsSetup, columnOf, ColumnCards } =
-      await import("../../../fixtures/kanban/pending/cards-domain.ts");
+      await import("../../fixtures/kanban/domain/cards-domain.ts");
 
-    const { Cards, CardsFake } = await import("../../../fixtures/kanban/pending/cards-server.ts");
-    const { fakeCardEvents } = await import("../../../fixtures/kanban/pending/cards-stories.ts");
-    const { BoardsFake } = await import("../../../fixtures/kanban/server/boards.ts");
-    const { BoardSocket } = await import("../../../fixtures/kanban/streams/board-events.ts");
+    const { Cards, CardsFake } = await import("../../fixtures/kanban/domain/cards-server.ts");
+    const { fakeCardEvents } = await import("../../fixtures/kanban/domain/cards-stories.ts");
+    const { BoardsFake } = await import("../../fixtures/kanban/server/boards.ts");
+    const { BoardSocket } = await import("../../fixtures/kanban/streams/board-events.ts");
 
     const todo = columnOf("roadmap", "todo");
 
@@ -316,7 +316,7 @@ describe("one answer's repair chain (EntityStore RepairChainTable)", () => {
   });
 
   it("RepairChainTable (Running, page fails): the previous chain stays, stale with the failure", async () => {
-    const { Card } = await import("../../../fixtures/kanban/pending/card.ts");
+    const { Card } = await import("../../fixtures/kanban/domain/card.ts");
     const { Cards, fakeCardEvents, story } = await pagedStory("kanban/rebuild-fails");
 
     const run = await story

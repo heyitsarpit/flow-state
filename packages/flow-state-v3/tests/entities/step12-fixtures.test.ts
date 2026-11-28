@@ -8,8 +8,8 @@ import { isDeleted } from "./views.ts";
 
 describe("kanban's cards domain (EntityStore R16, T12)", () => {
   it("a moved card shows in its new column at once and is confirmed at its next revision", async () => {
-    const { cardMoveConfirmed } = await import("../../../fixtures/kanban/pending/cards-stories.ts");
-    const { Card } = await import("../../../fixtures/kanban/pending/card.ts");
+    const { cardMoveConfirmed } = await import("../../fixtures/kanban/domain/cards-stories.ts");
+    const { Card } = await import("../../fixtures/kanban/domain/card.ts");
 
     const run = await cardMoveConfirmed.run();
 
@@ -26,9 +26,9 @@ describe("kanban's cards domain (EntityStore R16, T12)", () => {
   });
 
   it("wrong ending: a move refused because another member moved the card first never leaves the card where the refused move put it", async () => {
-    const { cardMoveConflict } = await import("../../../fixtures/kanban/pending/cards-stories.ts");
-    const { Card } = await import("../../../fixtures/kanban/pending/card.ts");
-    const { cardsBoard } = await import("../../../fixtures/kanban/pending/cards-domain.ts");
+    const { cardMoveConflict } = await import("../../fixtures/kanban/domain/cards-stories.ts");
+    const { Card } = await import("../../fixtures/kanban/domain/card.ts");
+    const { cardsBoard } = await import("../../fixtures/kanban/domain/cards-domain.ts");
 
     const run = await cardMoveConflict.run();
 
@@ -43,10 +43,10 @@ describe("kanban's cards domain (EntityStore R16, T12)", () => {
 
   it("a remote change to the card while my move is out leaves my prediction shown over the new base, and nothing new is sent", async () => {
     const { remoteChangeWhileMoving } =
-      await import("../../../fixtures/kanban/pending/cards-stories.ts");
+      await import("../../fixtures/kanban/domain/cards-stories.ts");
 
-    const { Card } = await import("../../../fixtures/kanban/pending/card.ts");
-    const { Cards } = await import("../../../fixtures/kanban/pending/cards-server.ts");
+    const { Card } = await import("../../fixtures/kanban/domain/card.ts");
+    const { Cards } = await import("../../fixtures/kanban/domain/cards-server.ts");
 
     const run = await remoteChangeWhileMoving.run();
 
@@ -61,10 +61,10 @@ describe("kanban's cards domain (EntityStore R16, T12)", () => {
   });
 
   it("1,024 cards in one column under a burst of moves: a card's second move waits for its first, and its last move wins once answered", async () => {
-    const { thousandCards } = await import("../../../fixtures/kanban/pending/cards-stories.ts");
-    const { Card } = await import("../../../fixtures/kanban/pending/card.ts");
+    const { thousandCards } = await import("../../fixtures/kanban/domain/cards-stories.ts");
+    const { Card } = await import("../../fixtures/kanban/domain/card.ts");
 
-    const { Cards } = await import("../../../fixtures/kanban/pending/cards-server.ts");
+    const { Cards } = await import("../../fixtures/kanban/domain/cards-server.ts");
 
     const run = await thousandCards.run();
 
@@ -81,8 +81,8 @@ describe("kanban's cards domain (EntityStore R16, T12)", () => {
   });
 
   it("eight boards over one card store: a move on one board repairs only answers it can change", async () => {
-    const { eightBoards } = await import("../../../fixtures/kanban/pending/cards-stories.ts");
-    const { Cards } = await import("../../../fixtures/kanban/pending/cards-server.ts");
+    const { eightBoards } = await import("../../fixtures/kanban/domain/cards-stories.ts");
+    const { Cards } = await import("../../fixtures/kanban/domain/cards-server.ts");
 
     const run = await eightBoards.run();
 
@@ -97,10 +97,9 @@ describe("kanban's cards domain (EntityStore R16, T12)", () => {
   });
 
   it("an empty column reads an empty first page and a zero count", async () => {
-    const { emptyColumn } = await import("../../../fixtures/kanban/pending/cards-stories.ts");
+    const { emptyColumn } = await import("../../fixtures/kanban/domain/cards-stories.ts");
 
-    const { KanbanCards, columnOf } =
-      await import("../../../fixtures/kanban/pending/cards-domain.ts");
+    const { KanbanCards, columnOf } = await import("../../fixtures/kanban/domain/cards-domain.ts");
 
     const run = await emptyColumn.run();
     const snapshot = run.checkpoints.empty.read(columnOf("roadmap", "todo"));
@@ -113,8 +112,7 @@ describe("kanban's cards domain (EntityStore R16, T12)", () => {
   });
 
   it("the samples run under the generator with no broken rule", async () => {
-    const { kanbanCardsSamples } =
-      await import("../../../fixtures/kanban/pending/cards-stories.ts");
+    const { kanbanCardsSamples } = await import("../../fixtures/kanban/domain/cards-stories.ts");
 
     expect(kanbanCardsSamples.steps.length).toBeGreaterThan(0);
   });
@@ -122,10 +120,10 @@ describe("kanban's cards domain (EntityStore R16, T12)", () => {
 
 describe("chat's messages domain (EntityStore R16, T12)", () => {
   it("history pages load newest first and show oldest first, 45 messages over three pages", async () => {
-    const { historyPages } = await import("../../../fixtures/chat/pending/messages-stories.ts");
+    const { historyPages } = await import("../../fixtures/chat/domain/messages-stories.ts");
 
     const { ChatMessages, messagesOf } =
-      await import("../../../fixtures/chat/pending/messages-domain.ts");
+      await import("../../fixtures/chat/domain/messages-domain.ts");
 
     const run = await historyPages.run();
     const snapshot = run.checkpoints.all.read(messagesOf("general"));
@@ -144,9 +142,9 @@ describe("chat's messages domain (EntityStore R16, T12)", () => {
 
   it("an edit shows at once and is confirmed at the message's next version; a refused edit never stays shown", async () => {
     const { editConfirmed, editStale } =
-      await import("../../../fixtures/chat/pending/messages-stories.ts");
+      await import("../../fixtures/chat/domain/messages-stories.ts");
 
-    const { ChatMessage } = await import("../../../fixtures/chat/pending/messages.ts");
+    const { ChatMessage } = await import("../../fixtures/chat/domain/messages.ts");
 
     const confirmed = await editConfirmed.run();
     const stale = await editStale.run();
@@ -160,8 +158,8 @@ describe("chat's messages domain (EntityStore R16, T12)", () => {
   });
 
   it("a deleted message quoted reads Gone and leaves a tombstone the older page cannot bring back", async () => {
-    const { quotedDeleted } = await import("../../../fixtures/chat/pending/messages-stories.ts");
-    const { ChatMessage } = await import("../../../fixtures/chat/pending/messages.ts");
+    const { quotedDeleted } = await import("../../fixtures/chat/domain/messages-stories.ts");
+    const { ChatMessage } = await import("../../fixtures/chat/domain/messages.ts");
 
     const run = await quotedDeleted.run();
 
@@ -171,11 +169,10 @@ describe("chat's messages domain (EntityStore R16, T12)", () => {
   });
 
   it("opening a thread predicts its read mark on the unversioned summary; the ranked inbox keeps its order", async () => {
-    const { readMarkPredicted } =
-      await import("../../../fixtures/chat/pending/messages-stories.ts");
+    const { readMarkPredicted } = await import("../../fixtures/chat/domain/messages-stories.ts");
 
-    const { ThreadSummary } = await import("../../../fixtures/chat/pending/messages.ts");
-    const { Messages } = await import("../../../fixtures/chat/pending/messages-server.ts");
+    const { ThreadSummary } = await import("../../fixtures/chat/domain/messages.ts");
+    const { Messages } = await import("../../fixtures/chat/domain/messages-server.ts");
 
     const run = await readMarkPredicted.run();
 
@@ -188,11 +185,10 @@ describe("chat's messages domain (EntityStore R16, T12)", () => {
 
 describe("transfers' statement domain (EntityStore R16, T12)", () => {
   it("statement pages load newest first, 60 transfers over three pages", async () => {
-    const { statementPages } =
-      await import("../../../fixtures/transfers/pending/statement-stories.ts");
+    const { statementPages } = await import("../../fixtures/transfers/domain/statement-stories.ts");
 
     const { BankStatement, statementOf } =
-      await import("../../../fixtures/transfers/pending/statement-domain.ts");
+      await import("../../fixtures/transfers/domain/statement-domain.ts");
 
     const run = await statementPages.run();
     const snapshot = run.checkpoints.all.read(statementOf("acct-1"));
@@ -206,9 +202,9 @@ describe("transfers' statement domain (EntityStore R16, T12)", () => {
 
   it("an amount edit is predicted and confirmed; a refused edit shows the bank's amount", async () => {
     const { amountPredicted, editChanged } =
-      await import("../../../fixtures/transfers/pending/statement-stories.ts");
+      await import("../../fixtures/transfers/domain/statement-stories.ts");
 
-    const { Transfer } = await import("../../../fixtures/transfers/pending/statement.ts");
+    const { Transfer } = await import("../../fixtures/transfers/domain/statement.ts");
 
     const predicted = await amountPredicted.run();
     const changed = await editChanged.run();
@@ -223,9 +219,9 @@ describe("transfers' statement domain (EntityStore R16, T12)", () => {
 
   it("guarded: a given-up edit's doubt turns quiet on a read, and a read showing the version past its base ends it", async () => {
     const { unknownEndedByVersion } =
-      await import("../../../fixtures/transfers/pending/statement-stories.ts");
+      await import("../../fixtures/transfers/domain/statement-stories.ts");
 
-    const { Transfer } = await import("../../../fixtures/transfers/pending/statement.ts");
+    const { Transfer } = await import("../../fixtures/transfers/domain/statement.ts");
 
     const run = await unknownEndedByVersion.run();
 
@@ -242,9 +238,9 @@ describe("transfers' statement domain (EntityStore R16, T12)", () => {
 
   it("a transfer cancelled elsewhere reads Gone and stays gone when an older page lands", async () => {
     const { cancelledElsewhere } =
-      await import("../../../fixtures/transfers/pending/statement-stories.ts");
+      await import("../../fixtures/transfers/domain/statement-stories.ts");
 
-    const { Transfer } = await import("../../../fixtures/transfers/pending/statement.ts");
+    const { Transfer } = await import("../../fixtures/transfers/domain/statement.ts");
 
     const run = await cancelledElsewhere.run();
 
