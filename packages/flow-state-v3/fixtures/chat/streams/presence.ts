@@ -1,6 +1,5 @@
 import { Schema } from "effect";
 import { definition, Flow, machine, trait } from "../../../src/index.ts";
-import { Account } from "../machines/account.ts";
 import { chatPresenceStream } from "./adapters.ts";
 
 /**
