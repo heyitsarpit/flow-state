@@ -200,7 +200,7 @@ tasks
               two-sided type pins, a Story of the wrong ending per new runtime rule).
     T24
         title       Entity store
-        status      in_progress
+        status      review
         priority    high
 
         blocked_by  [@task.V3.T21, @T25, @task.V3.T92, @task.V3.T56, @T98]
@@ -628,6 +628,45 @@ tasks
             [decided: agent orchestrator 2026-11-28] `Domain.outcomes` accepts `Flow.ignore` for `success`/`value`;
             failure maps stay exhaustive. Why: a small public API change the store needs no event for. Reverse: require
             an event.
+        comment     2026-11-28T07:39:21Z
+            Builder → Close Reviewer at 1fe7e333d (code at 088323faa): entity Stories 121/121, `nub run check` 0/0;
+            ruling 1's merges are left, the rest is done.
+
+            - Gates: check:fix + check 0/0; type tests clean (in the suite); full `nub run test` alone at 088323faa: 54
+              failed = 53 baseline (@task.V3.T154's 7 files + construction-value) + walk "every fixture app checks" (5 s
+              timeout under load, passes alone); docs:build regenerated (1fe7e333d); `wk check` valid. `nub run faults`:
+              not judged, its unchanged stress tier times out at 240 s twice (tooling cap, not run here); tests/faults
+              anchors pass.
+            - Red→green: builder 1 0→54 (claims, step-order, predictions); builder 2 →113/118; builder 3 →117/118
+              (timings, forced-repair, listen, snapshots); builder 4 filters 16/17→20/20 (+3 Stories), golden table +
+              overlaps rows.
+            - Last red (c98be0503): the runtime was wrong. A repair's first page is the answer's own entry call; its
+              Interrupted ending reached the store as "no value" (like Defect), so the chain settled failed. Missed
+              because the pagehide Stories only interrupted store-asked pages and forced asks.
+            - Found by the blind sidecar, fixed with Stories (a48929735): `RepairChainTable` "last subscriber leaves"
+              was unbuilt (a dropped request leaked its repair slot), and a change waiting on a failed page was dropped.
+              `unheld` now tells the store `requestDropped` for every last-hold loss.
+            - Found by the new transfers search Story (2dcb1d52d): `evalWhere` answered every `overlaps` Maybe; now
+              Yes/No over closed ranges per `ThreeValuedWhereAndRepair`.
+            - Split: entity-store.ts → one module per table (6de815c08: judge, queues, marks, repairs, listen, collect,
+              boot; shared context owns store calls; judge reaches marks/repairs through typed ports);
+              entity-view/record without casts or typeof (b8132e52d, entity-pages.ts); 7 files over 500 lines split by
+              concern (d2bab3d69; lane-moves keeps the lane table whole per WriteLanes).
+            - Rulings: the three orchestrator tags above; ruling 2 done (817f374b5). Ruling 1 checked: transfers OK
+              (`Statement` is a new concept); kanban's domain `Board`/`moveCard` duplicate
+              `machines/board.ts`/`operations/writes.ts` (and `ColumnCards` overlaps `Column`); chat's `MessageList`
+              duplicates `Thread`'s history. Not merged: the domain move needs cards seeded in the Cards truth (Conflict
+              otherwise), so 8 kanban files / 23 move refs and moves.test change, and
+              app.ts→board.ts→cards-domain.ts→app.ts would cycle. Needs its own pass.
+            - Sidecars (2 Haiku): pageshow blind check 14 findings: 4 accepted and fixed (stranded restart, Interrupted
+              owed while restarted, failed page drops restart, last subscriber leaves), 1 accepted as intended (a user
+              read of a repair's entry is its request), 1 rejected (same-key restart during readSettled is unreachable),
+              rest confirmations. Split check 8: no field has two writers; `settling` is the router's; echo now reads
+              own keys (accepted: Reflect.get saw prototype members); rest confirm equivalence.
+            - Step-12 cells: transfers built and used (search Story added); kanban and chat scenarios built but not
+              marked used until ruling 1's merges land.
+            - Reviewer focus: entries.ts settle order (entry put Idle before `readSettled`), `requestDropped` on Idle
+              entries, the judge ports cycle, `foldClaim` purity vs the old mutating fold.
     T27
         title       Multi-tab
         status      draft
