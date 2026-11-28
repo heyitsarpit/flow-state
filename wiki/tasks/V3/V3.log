@@ -691,3 +691,7 @@ note 2026-11-28T09:40:08Z
 note 2026-11-28T09:56:10Z
     @task.V3.T24 fix round 3: 4 of 5 done (c6aeced4e); builder 5 rotated. Builder 6 started on the listen batch rule (a
     refused frame drops its whole batch vs per-frame mapping).
+
+note 2026-11-28T10:20:42Z
+    @task.V3.T24 re-review 3 ISSUES (9d73e541b): one blocker, Streams R12/I8 lost its Story to the listen move; bookmark
+    reason vs code. Small fix round 4 sent to builder 6.
