@@ -3306,6 +3306,8 @@ tasks
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
               follow the public types convention (@convention.public-types); each new runtime rule has a Story of its
               wrong ending.
+            - Claims named by @proposal.plan-delivery-audit (owned items): `graph --format json`. It holds, or is moved
+              out with a recorded reason.
         comment     2026-11-25T01:39:29Z
             [decided: user 2026-11-25] "accepted": @proposal.check-rules-audit Q1-Q7 as recommended: build
             UnhandledEvent for endings and schedule sends (the reaction row renamed ReactionUnhandled), StateUnreachable

@@ -534,6 +534,8 @@ tasks
               `SubjectAbsent`; the `StoryInvalidCommand` family; `--overwrite` with no-clobber atomic artifact writes;
               `trace <artifact>` queries (`--attempt`, `--read`, `--entity`, `--sequence`). Each holds, or is moved out
               with a recorded reason.
+            - Claims named by @proposal.plan-delivery-audit (owned items): `Fake.call`, `Fake.control` and `Fake.http`
+              finished as @plan.Testing states. Each holds, or is moved out with a recorded reason.
         comment     2026-11-25T02:01:02Z
             [decided: user 2026-11-25] "accepted": @proposal.cli-commands-audit Q4, Q5 A and Q8: trace --view refusals;
             Evidence Denied.at and guard and a schedule Turn.cause now, Emitted.listeners later with the Host; machine
@@ -643,6 +645,8 @@ tasks
               @spec.Host.I6, @spec.Host.I24 (tests T1, T6, T8), @spec.Changes.I5, @spec.Changes.I14, @spec.Changes.I16.
             - Claims named by @proposal.plan-delivery-audit (row 21): `useNow(every)` (@plan.React, @plan.Package). It
               holds, or is moved out with a recorded reason.
+            - Claims named by @proposal.plan-delivery-audit (owned items): the `<Hydrate>` component
+              (@plan.ServerRendering). It holds, or is moved out with a recorded reason.
         comment     2026-11-27T14:27:18Z
             [decided: user 2026-11-27] No longer held by @proposal.react-instrumentation-bippy: it is superseded by
             @proposal.ui-bridge, which only @task.V3.T108 builds. Why: the accepted design needs no React
