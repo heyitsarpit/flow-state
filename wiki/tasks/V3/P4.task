@@ -3407,6 +3407,10 @@ tasks
               or the walk, typed, and deterministic (R10 safe). Fixture and app() changes match the 2026-11-25
               decisions; other reds unchanged in strength. Mermaid ids (path, numbered on collision) are readable and
               deterministic, though inserting a colliding state renumbers later ones.
+        comment     2026-11-29T02:46:23Z
+            [decided: agent orchestrator 2026-11-29] flow explain requires --app for an operand two apps define
+            differently (@plan.CommandLine O1, unique exact match); mockup 05's third view is updated to show --app.
+            Why: the Plan's ambiguity rule. Reverse: pick the first app, which the Plan forbids.
 
     T155
         title       Test reporter: what matters first
