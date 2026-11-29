@@ -1,28 +1,12 @@
 import type { Duration } from "effect";
 import type { InspectorRecord } from "./inspect-sinks.ts";
 import { captureRequest } from "./platform/server.ts";
-import type { Envelope } from "./hydration-envelope.ts";
+import type { Hydration } from "./hydration-envelope.ts";
 import type { Runtime, RuntimeSetup } from "./runtime.ts";
-import type { App, DefsOf } from "./setup.ts";
 
-/**
- * One request's captured data for an app: opaque and JSON-safe, so a server component passes it
- * as a prop. Only `dehydrate` makes one.
- *
- * **When to use**
- *
- * Hand it from the server render to the client's hydration; never build or edit one.
- *
- * **Gotchas**
- *
- * It carries the setup's scope and its request: a Runtime of another scope, or a never-readied
- * Runtime that took another request's payload, refuses it.
- */
-export type Hydration<A extends App = App> = Envelope & {
-  // A phantom: the app's definitions, so a payload of one app is not a payload of another.
-  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a phantom type: it carries the app's type and holds no value
-  readonly "~hydration"?: DefsOf<A>;
-};
+export type { Hydration } from "./hydration-envelope.ts";
+
+import type { App } from "./setup.ts";
 
 /**
  * What `dehydrate` takes beside the setup and the preparation: how long settling may take, and

@@ -5,7 +5,7 @@ import { byCodeUnits } from "../core/world.ts";
 import { compiledOf } from "../compiled-of.ts";
 import { catalogOf } from "./entries.ts";
 import { sha256 } from "./platform/hmac.ts";
-import { type App, lazyEntriesOf } from "./setup.ts";
+import { type App, type DefsOf, lazyEntriesOf } from "./setup.ts";
 
 /**
  * A payload as it travels: its app, the app's shape digest, its scope (empty with none), its
@@ -37,6 +37,25 @@ export const Envelope = Schema.Struct({
   }),
   omitted: Schema.Array(Schema.Struct({ place: Schema.String, reason: Schema.String })),
 });
+
+/**
+ * One request's captured data for an app: opaque and JSON-safe, so a server component passes it
+ * as a prop. Only `dehydrate` makes one.
+ *
+ * **When to use**
+ *
+ * Hand it from the server render to the client's hydration; never build or edit one.
+ *
+ * **Gotchas**
+ *
+ * It carries the setup's scope and its request: a Runtime of another scope, or a never-readied
+ * Runtime that took another request's payload, refuses it.
+ */
+export type Hydration<A extends App = App> = Envelope & {
+  // A phantom: the app's definitions, so a payload of one app is not a payload of another.
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a phantom type: it carries the app's type and holds no value
+  readonly "~hydration"?: DefsOf<A>;
+};
 
 /**
  * The decoded {@link Envelope}.

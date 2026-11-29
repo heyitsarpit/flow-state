@@ -20,6 +20,7 @@ import { flowError, invalid, raise } from "../error.ts";
 import type { AnyDefinition } from "../definition.ts";
 import type { Parts } from "../derive.ts";
 import type { EmitHandlersOf } from "../emit-types.ts";
+import type { Hydration } from "../host/hydration-envelope.ts";
 import type { Snapshot } from "../host/snapshot.ts";
 import type {
   Actor,
@@ -460,4 +461,36 @@ export function useNow(every: Duration.Input): number {
   );
 
   return shown.now;
+}
+
+/**
+ * Props of {@link Hydrate}: one request's payload, from `dehydrate` on the server, and the subtree
+ * that shows it.
+ */
+export type HydrateProps<A extends App = App> = {
+  readonly payload: Hydration<A>;
+  readonly children?: ReactNode;
+};
+
+/**
+ * Shows a server render's payload to its subtree, then hands it to the Runtime.
+ *
+ * **When to use**
+ *
+ * Around each client subtree a server component prepared, inside the {@link FlowProvider} of the
+ * Runtime the payload fills; a layout and each streamed segment may each pass their own.
+ *
+ * **Details**
+ *
+ * In render the hooks beneath read the payload, nearest boundary first, so the first client render
+ * matches the server's. At commit the payload applies as one store version, and each actor it
+ * inserted is held until its first consumer attaches or the boundary unmounts.
+ *
+ * **Gotchas**
+ *
+ * - Outside a provider it throws `HydrateOutsideProvider`.
+ */
+// RETURN_TYPE: React component contract preserves ReactNode.
+export function Hydrate<A extends App>(props: HydrateProps<A>): ReactNode {
+  return props.children;
 }

@@ -148,6 +148,16 @@ export const guestHeld = shell("session/guest-held")
   .checkpoint("taken");
 
 /**
+ * The guest's session, taken over by the Story's first show of it, stays shown ten seconds later
+ * with the server's org name: the show's own use outlives the hold it took over.
+ */
+export const guestKept = shell("session/guest-kept")
+  .hydrate(guestHeader, "guest")
+  .ensure(guestSession)
+  .advance("10 seconds")
+  .checkpoint("kept");
+
+/**
  * The session's server-data Stories that end well, as the manifest lists them.
  */
 export const hydrationStories = {
@@ -163,4 +173,5 @@ export const hydrationStories = {
   twoSegmentsBeforeReady,
   guestHeader,
   guestHeld,
+  guestKept,
 };

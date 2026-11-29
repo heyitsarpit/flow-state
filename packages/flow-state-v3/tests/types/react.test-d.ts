@@ -26,9 +26,14 @@ import {
   type RuntimeSetup,
   type Snapshot,
 } from "../../src/index.ts";
+import { miniCart } from "../../fixtures/shop/app.ts";
+import { headerServerSetup } from "../../fixtures/shop/servers.ts";
+import { dehydrate, type Hydration } from "../../src/host/server.ts";
 import {
   FlowProvider,
   type FlowProviderProps,
+  Hydrate,
+  type HydrateProps,
   useActor,
   type UseActorOptions,
   useActorByRef,
@@ -322,5 +327,33 @@ describe("useNow (React O4; PT1–PT7)", () => {
     void useNow();
     // @ts-expect-error React O4: a cadence is a Duration
     void useNow("soon");
+  });
+});
+
+type HeaderApp = NonNullable<(typeof headerServerSetup)["~app"]>;
+
+describe("Hydrate (Hydration R15; ServerRendering O4; PT7)", () => {
+  it("Hydration R15: takes the payload dehydrate resolves, with no cast", async () => {
+    // No-annotation user snippet (PT7): a server component's payload handed to the boundary.
+    const payload = await dehydrate(
+      headerServerSetup,
+      (runtime) => {
+        runtime.ensureActor(miniCart);
+      },
+      { within: "2 seconds" },
+    );
+
+    expectTypeOf(payload).toEqualTypeOf<Hydration<HeaderApp>>();
+    expectTypeOf(Hydrate({ payload, children: "cart" })).toEqualTypeOf<ReactNode>();
+    expectTypeOf<HydrateProps<HeaderApp>>().toEqualTypeOf<{
+      readonly payload: Hydration<HeaderApp>;
+      // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- React passes children as the element's third argument
+      readonly children?: ReactNode;
+    }>();
+
+    // @ts-expect-error Hydration R15: the payload is required
+    void Hydrate({ children: "cart" });
+    // @ts-expect-error Hydration R15: only a payload dehydrate made is one
+    void Hydrate({ payload: "cart" });
   });
 });

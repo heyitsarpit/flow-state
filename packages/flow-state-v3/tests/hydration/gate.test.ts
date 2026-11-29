@@ -78,4 +78,11 @@ describe("the first ensure takes a hydrate's hold over with its ref's wiring (Hy
 
     expect(run.checkpoints.taken.read(guestSession)?.context.org).toBe("Globex Server");
   });
+
+  it("Hydration R12, R17 (Story of the wrong ending): the first ensure's own use outlives the hold it took over, so the guest's session is still shown, wired as its ref says, ten seconds later", async () => {
+    const run = await sessionStories.guestKept.run();
+
+    expect(run.checkpoints.kept.read(guestSession)?.context.org).toBe("Globex Server");
+    expect(run.checkpoints.kept.read(guestSession)?.lifecycle).toBe("active");
+  });
 });
