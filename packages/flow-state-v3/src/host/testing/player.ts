@@ -1,5 +1,6 @@
 import { Clock, Duration, Effect, Fiber, Option, Predicate } from "effect";
 import { createElement, type ReactNode, useEffect, useRef, useState } from "react";
+import { defect } from "../../core/defect.ts";
 import { sameValue } from "../../core/same.ts";
 import { entry } from "../../entry.ts";
 import { flowError, invalid, raise } from "../../error.ts";
@@ -13,7 +14,7 @@ import {
   type Surface,
 } from "../surface.ts";
 import { stageOf } from "./frame-surface.ts";
-import type { Frame, StoryRun } from "./run.ts";
+import type { Cut, Frame, StoryRun } from "./run.ts";
 import type { Scripted } from "./story.ts";
 
 type Tagged = { readonly _tag: string };
@@ -204,7 +205,6 @@ const sendOf = (step: StepValue, index: number): Option.Option<SendStep> => {
 
 // What the player reads of a recorded run, once (S10).
 const recordingOf = (run: StoryRun<string>, scenes: ReadonlyArray<Scene<string>>) => {
-  const frames = run.frames;
   const steps: ReadonlyArray<StepValue> = run.steps;
 
   const checkpoints = steps.flatMap((step, index) =>
@@ -215,6 +215,20 @@ const recordingOf = (run: StoryRun<string>, scenes: ReadonlyArray<Scene<string>>
       ? [{ name: step.name, index }]
       : [],
   );
+
+  // A scene whose checkpoint comes before the run's first publication shows the checkpoint's
+  // recorded cut: the state the Story held there, which no frame shows.
+  const firstStep = run.frames[0]?.step ?? Number.POSITIVE_INFINITY;
+
+  const early = checkpoints.flatMap((c) => {
+    const cut = run.checkpoints[c.name];
+
+    return c.index < firstStep && cut !== undefined && scenes.some((s) => s.at === c.name)
+      ? [frameOfCut(cut, c.index, run.frames[0])]
+      : [];
+  });
+
+  const frames: ReadonlyArray<Frame> = [...early, ...run.frames];
 
   const frameAtStep = (index: number) =>
     Math.max(
@@ -264,6 +278,16 @@ const recordingOf = (run: StoryRun<string>, scenes: ReadonlyArray<Scene<string>>
 };
 
 type Recording = ReturnType<typeof recordingOf>;
+
+// A checkpoint's cut as a frame of its step, in the tab of the run's first frame.
+const frameOfCut = (cut: Cut, step: number, first: Frame | undefined): Frame => ({
+  step,
+  tab: first?.tab ?? defect("a run with checkpoints and no frame"),
+  now: cut.now,
+  cause: 0,
+  inspection: cut.inspection,
+  read: (ref) => cut.read(ref),
+});
 
 // Where an element stands for a player: live, or why not.
 const causeOf = (el: Element): Option.Option<GapCause> => {
@@ -493,7 +517,8 @@ type Started = {
 // gesture window (S7), pacing (S8) and reports (S9).
 const start = (recording: Recording, options: Started) => {
   const { doc, frames } = { doc: options.doc, frames: recording.frames };
-  let applying = false;
+  // The first frame is applied by the mount itself.
+  let applying = true;
 
   const stage = stageOf(frames[recording.first] ?? frameMissing(), {
     presenting: true,

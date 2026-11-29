@@ -46,16 +46,6 @@ export class Boundary extends React.Component<
   }
 }
 
-const setGlobal = <T>(
-  name: "window" | "document" | "navigator" | "IS_REACT_ACT_ENVIRONMENT",
-  value: T,
-) => {
-  Object.defineProperty(globalThis, name, {
-    configurable: true,
-    writable: true,
-    value,
-  });
-};
 
 // The window's DOM classes and functions a component or a test reaches as globals.
 const DOM_GLOBALS = [

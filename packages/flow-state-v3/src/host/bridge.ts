@@ -128,8 +128,12 @@ const nodeIn = (value: unknown, seen: Set<object>): boolean => {
   return Object.values(value).some((v) => nodeIn(v, seen));
 };
 
-const refuseNodes = (event: Tagged) => {
-  const field = Object.entries(event).find(([, v]) => nodeIn(v, new Set()));
+// A built payload's fields as its map returned them, before the constructor copies them.
+// FLOW_STATE_ALLOW_UNKNOWN: what a map returned.
+const refuseNodes = (tag: string, fields: unknown) => {
+  const field = Predicate.isObject(fields)
+    ? Object.entries(fields).find(([, v]) => nodeIn(v, new Set()))
+    : undefined;
 
   if (field === undefined) return;
 
@@ -137,16 +141,16 @@ const refuseNodes = (event: Tagged) => {
     flowError([
       {
         code: "InvalidEvent",
-        path: ["E", event._tag, field[0]],
-        details: { reason: "PayloadRefused", name: event._tag },
+        path: ["E", tag, field[0]],
+        details: { reason: "PayloadRefused", name: tag },
       },
     ]),
   );
 };
 
 /**
- * Sends a gesture's event through its Surface: refuses a DOM node in the payload, tells observers
- * of the Fired record, then sends unless the builder returned null.
+ * Sends a gesture's event through its Surface: tells observers of the Fired record, then sends
+ * unless the builder returned null.
  */
 const deliver = (
   core: SurfaceCore,
@@ -155,8 +159,6 @@ const deliver = (
   event: Option.Option<Tagged>,
   origin: () => Origin,
 ) => {
-  Option.map(event, refuseNodes);
-
   if (heard(core))
     fire(core, {
       actor: actorOfHandle(actor),
@@ -206,6 +208,7 @@ const sendPlan = (value: RowValue): Pick<RowPlan, "sends" | "build"> =>
             const fields: unknown = map(e, undefined);
 
             if (fields === null) return Option.none();
+            refuseNodes(made.event, fields);
 
             const event: Tagged = token(fields);
 

@@ -1,6 +1,6 @@
 /* oxlint-disable lint-bomb/no-nullish-function-contracts, flow-state/no-hand-typed-callback -- a `.from` map returning null, and the `{ send }` form's event, type only once built (presentation.test-d.ts pins both) */
 import type * as React from "react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { basket } from "../../fixtures/number-input/order-app.ts";
 import { OrderForm } from "../../fixtures/number-input/machines/order-form.ts";
 import { Stepper, StepperMachine } from "../../fixtures/number-input/machines/stepper.ts";
@@ -11,7 +11,8 @@ import { mainCart } from "../../fixtures/shop/app.ts";
 import { Cart } from "../../fixtures/shop/machines/cart.ts";
 import { rowMenu } from "../../fixtures/session/mail-app.ts";
 import { RowMenu } from "../../fixtures/session/machines/row-menu.ts";
-import { useActor, useActorByRef } from "../../src/react/index.ts";
+import { useActor, useActorByRef, useView } from "../../src/react/index.ts";
+import type { Tracked } from "./mail-view.tsx";
 import { loose } from "../../src/test/loose.ts";
 import { handle } from "../../src/react/index.ts";
 
@@ -175,4 +176,26 @@ export function UnlistedButton() {
       Unlisted
     </button>
   );
+}
+
+/**
+ * A library that reports the row menu closing from an effect, as a focus-out callback does.
+ */
+export function OpenEcho({ tracked }: { readonly tracked: Tracked }) {
+  const menu = useActorByRef(rowMenu, {});
+  const open = useView(menu, (s) => s.state === "OPEN");
+
+  const report = handle.callback(
+    menu,
+    (now: boolean) => {
+      tracked.builds.push("echo");
+
+      return now ? null : RowMenu.E.Close({ itemId: "m-7", reason: "focus-out" });
+    },
+    { sends: [RowMenu.E.Close], name: "onOpenChange" },
+  );
+
+  useEffect(() => report(open), [open]);
+
+  return null;
 }

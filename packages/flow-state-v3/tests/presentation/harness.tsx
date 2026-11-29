@@ -273,8 +273,6 @@ export const controlsOf = async (
   // The overlay is aria-busy while a frame settles and its control is looked up.
   const settled = () => waitUntil(() => overlay().getAttribute("aria-busy") !== "true", 3000);
 
-  await settled();
-
   const position = () => {
     const { frame, step, scene, mode } = overlay().dataset;
 
@@ -301,6 +299,8 @@ export const controlsOf = async (
   const seek = async (to: { readonly frame: number } | { readonly scene: string }) => {
     const there = () =>
       "frame" in to ? position().frame === to.frame : position().scene === to.scene;
+
+    await settled();
 
     for (let n = 0; n < 200 && !there(); n++) {
       const back = "frame" in to ? position().frame > to.frame : false;

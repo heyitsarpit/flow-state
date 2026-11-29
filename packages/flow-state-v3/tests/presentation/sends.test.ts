@@ -69,6 +69,15 @@ const liveMail = async () => {
         await pauseMs(20);
       });
     },
+    // A pointer press with no mouse events: Base UI dismisses on the pointerdown alone.
+    pointer: async (el: Element) => {
+      await act(async () => {
+        el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse" }));
+        el.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "mouse" }));
+        el.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+        await pauseMs(20);
+      });
+    },
     // oxlint-disable-next-line lint-bomb/no-effect-runner-in-domain -- the test disposes its Runtime at its own boundary
     dispose: async () => {
       await view.unmount();
@@ -97,7 +106,7 @@ describe("Presentation sends", () => {
         document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       });
       await live.press(live.view.container.querySelector('[aria-label="Actions for bob"]'));
-      await live.press(document.body);
+      await live.pointer(document.body);
 
       const closes = live.fired.filter((f) => f.event?._tag === "Close");
       expect(sentTags(live.fired)).toEqual(["Open", "Archive", "Open", "Close", "Open", "Close"]);

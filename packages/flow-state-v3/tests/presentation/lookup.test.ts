@@ -8,8 +8,10 @@ import {
   mailEscapeCloses,
 } from "../../fixtures/session/stories/mail.ts";
 import { pauseMs } from "../react/dom.ts";
-import { playMail } from "./harness.tsx";
-import { shipped } from "./mail-view.tsx";
+import { createElement, Fragment } from "react";
+import { OpenEcho } from "./fixture-views.tsx";
+import { playMail, tracked } from "./harness.tsx";
+import { MailView, shipped } from "./mail-view.tsx";
 import {
   type Connection,
   definePresentation,
@@ -212,19 +214,30 @@ describe("Presentation lookup", () => {
     }
   });
 
-  it("V16, Presentation R13: applying the archived frame closes the open menu, and Base UI's focus-out callback is ignored (wrong ending: a Fired, PressedOther or Mismatch during the frame change)", async () => {
-    const played = await playMail(archiveTour(), "react");
+  it("V16, Presentation R13: applying the archived frame closes the open menu, and a library's callback during the frame change is ignored (wrong ending: a Fired, PressedOther or Mismatch during the frame change)", async () => {
+    const seen = tracked();
+
+    // Base UI calls nothing when a controlled `open` closes it, so a library that reports the
+    // change from an effect stands in for its focus-out callback.
+    const played = await playMail(archiveTour(), "react", {
+      view: createElement(
+        Fragment,
+        null,
+        createElement(MailView, { tracked: seen, confirm: () => true, planted: shipped }),
+        createElement(OpenEcho, { tracked: seen }),
+      ),
+    });
 
     try {
       await played.playing.seek({ scene: "menuOpen" });
       document.body.querySelector<HTMLElement>("[role=menuitem]")?.focus();
       expect(document.activeElement?.getAttribute("role")).toBe("menuitem");
       const before = played.playing.reports().length;
-      const builds = played.seen.builds.length;
+      const builds = seen.builds.length;
       expect(document.body.querySelector("[role=menu]")).not.toBeNull();
       await played.playing.seek({ scene: "archived" });
       expect(document.body.querySelector("[role=menu]")).toBeNull();
-      expect(played.seen.builds.slice(builds)).toContain("onOpenChange");
+      expect(seen.builds.slice(builds)).toContain("echo");
       const during = played.playing.reports().slice(before);
       expect(during.flatMap((r) => r.codes)).not.toContain("PressedOther");
       expect(during.flatMap((r) => r.codes)).not.toContain("Mismatch");

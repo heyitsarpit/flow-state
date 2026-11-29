@@ -5,6 +5,7 @@ import { Window } from "happy-dom";
 import { describe, expect, it } from "vite-plus/test";
 import { mailSearch, rowMenu } from "../../fixtures/session/mail-app.ts";
 import { MailSearch, MailSearchMachine } from "../../fixtures/session/machines/mail-search.ts";
+import { DoorLock, DoorLockMachine } from "../../fixtures/session/machines/door-lock.ts";
 import { RowMenu } from "../../fixtures/session/machines/row-menu.ts";
 import { mailArchive } from "../../fixtures/session/stories/mail.ts";
 import { runRules } from "../../fixtures/rules.ts";
@@ -40,29 +41,10 @@ const ready = async (runtime: { readonly ready: () => Effect.Effect<void, FlowEr
 
 describe("Presentation payloads", () => {
   it("Presentation R5, V9: an event field marked private is redacted from exported evidence (wrong ending: the passcode in the exported trace)", async () => {
-    const Lock = definition(
-      loose({
-        id: "Payloads/Lock",
-        states: ["LOCKED", "OPEN"],
-        events: { Unlock: { passcode: Flow.private(loose(Schema.String)), door: Schema.String } },
-      }),
-    );
-
-    const LockMachine = machine(
-      Lock,
-      loose(() => ({
-        default: "LOCKED",
-        states: { LOCKED: { on: { Unlock: { target: "OPEN" } } }, OPEN: {} },
-      })),
-    );
-
-    const lock = ref(LockMachine, "main");
-    const unlock: (payload: { readonly passcode: string; readonly door: string }) => never = loose(
-      Lock.E["Unlock"],
-    );
+    const lock = ref(DoorLockMachine, "main");
 
     const run = await Story.app(
-      runtimeSetup({ app: app({ id: "payloads", machines: { lock: LockMachine } }) }),
+      runtimeSetup({ app: app({ id: "payloads", machines: { lock: DoorLockMachine } }) }),
       {
         id: "payloads/unlock",
         fixtures: [],
@@ -70,7 +52,7 @@ describe("Presentation payloads", () => {
       },
     )
       .ensure(lock)
-      .send(lock, unlock({ passcode: "hunter2", door: "front-door" }))
+      .send(lock, DoorLock.E.Unlock({ passcode: "hunter2", door: "front-door" }))
       .checkpoint("open")
       .run();
 
