@@ -1116,3 +1116,8 @@ note 2026-11-29T02:56:49Z
     Five @spec.Inspection notes were hand-stamped in the future (12:00-23:00Z); restamped 02:10-02:50Z. @spec.Inspection
     R2's field list gains @task.V3.T154's Model additions (guard subjects, raise copies, walk markers, triggers, prop
     reactions, initial state).
+
+note 2026-11-29T03:16:18Z
+    @spec.Stories gains R19-R30 for @task.V3.T29 (frames, together, advance forms, setContext, reset, at-settled
+    checkpoints, named errors, Fake.http, StoryFrame, options, Story commands), a state inventory and three tables.
+    R4, R6, R13, R15 match the built code and the user's 2026-11-28 names; scope checkpoints settle; Q1, Q3 rewritten.

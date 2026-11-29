@@ -3,10 +3,15 @@ status        proposed
 basis         A guide for the test tooling, written with skill:to-spec and skill:to-design; revisable whenever
               building shows it wrong, each change logged in wiki/specs/specs.log.
 location      packages/flow-state-v3/src/host/testing
-derives_from  [@plan.Testing.O1, @plan.Testing.O2, @plan.Testing.O3, @plan.Testing.O4, @plan.Inspection.O1,
-              @plan.Inspection.O4, @plan.Pending.D7]
-provides      Story, Story.Step, Fake.server, Fake.call, Fake.control, Fake.world, Fake.Lost, Fake.storage,
-              Fake.network, the run,
+derives_from  [@plan.Testing.O1, @plan.Testing.O2, @plan.Testing.O3, @plan.Testing.O4, @plan.Testing.O6,
+              @plan.Testing.O8, @plan.Inspection.O1, @plan.Inspection.O4, @plan.CommandLine.O1,
+              @plan.CommandLine.O2, @plan.CommandLine.O4, @plan.EntityDomains.O4, @plan.Pending.D7]
+provides      Story, Story.Step, Fake.server, Fake.call, Fake.control, Fake.world, Fake.Lost, Fake.Refused,
+              Fake.Closed, Fake.http, Fake.storage, Fake.network, the run, run.frames, together, the advance
+              forms, setContext, reset, checkpoint at a settlement, StoryFrame, the named Story errors,
+              propertyTest's quietWithin and domainPropertyOptions, the Runtime options repairSlots,
+              checkReplays and audit, story describe, story list --coverage, story run --trace-output with
+              --overwrite, trace --at and trace <artifact> queries,
               checkpoints, the runtime cut inspect(runtime), the trace run.trace and render(trace, "text"),
               forkReloads
 
@@ -51,31 +56,43 @@ requirements
         must    `run()` returns a Promise of a StoryRun: `steps`, `evidence` (every Runtime evidence record in
                 order, every operation ending among them with its operation, Attempt, channel and reason), 
                 `checkpoints` by
-                name, `end`, a cut after the last step, and `trace` (R16). Each call runs in a fresh world: an empty 
-                store, the
+                name, `end`, a cut after the last step, `frames` (R19) and `trace` (R16). Each call runs in a fresh
+                world: an empty store, the
                 server registry at each server's `initial`, a Runtime of its own, time 0. A fault of the script, not
-                of the app, rejects the Promise with StoryFailed naming it: a wire or storage word that finds nothing
-                held, a hold, drop or refuse that no call or write used by the run's end, a repeated checkpoint name
-                in a step array, a handler or control that throws, a tab that does not boot (a fixture's Layer
-                fails to build, or the Runtime's boot fails), and a step R3 forbids after `disposeRuntime()`.
+                of the app, rejects the Promise with the named error R25 gives it (a word that finds nothing held, a
+                step on a tab in the wrong life, a step after `disposeRuntime()`, a handler or control that throws);
+                a malformed Story (a repeated checkpoint name in a step array, a word a scope may not hold, malformed
+                rules options) or a tab that does not boot (a fixture's Layer fails to build, or the Runtime's boot
+                fails) rejects with StoryScriptFault. A hold, drop or refuse that no call or write used by the run's
+                end is the verdict's UnusedWireRule (@spec.Host), not a rejection.
+                **Named errors replace StoryFailed's reasons** [decided: agent requirements 2026-11-29] Why: the
+                built runner rejects script faults with StoryScriptFault and a free-text problem, and @plan.Testing.O8
+                names the errors; a verdict alone is StoryFailed. Reverse: one StoryScriptFault with a problem text.
 
     R5  A step settles; time moves only by advance
         source  @plan.Testing.O2.
         must    Every step applies its input, then runs the tab's queued tasks until none is left, before the next
                 step. After every step the tab is idle: no task queued and no input waiting in the driver.
                 `advance(d)` moves the tab's time to now plus d, waking each sleep due on the way in time order and
-                settling after each; nothing else moves time. A run never yields to the host and arms no host
+                settling after each; nothing else moves time (R21 gives every advance form). A checkpoint inside
+                a tab scope (`openTab`, `inTab`) captures after the scope's earlier words have settled, as a
+                top-level checkpoint does.
+                **A scope's checkpoint reads a settled tab** [decided: agent requirements 2026-11-29] Why: the
+                runner takes the cut inside the scope loop before the scope's attaches drain, so the read misses
+                the ensure it follows. Reverse: a scope settles once, after its last word.
+                A run never yields to the host and arms no host
                 timer. Precondition: no fixture resumes a fiber from a host Promise (`Effect.promise`,
                 `Effect.tryPromise`, a real `fetch`); such a fiber resumes outside the settle, so a run that has
                 one is outside this Spec (Q3).
 
     R6  The turn limit
         source  @plan.Testing.O2.
-        must    Each step may run 10,000 turns per instant; past that the run rejects with StoryTurnLimit, reason
-                Turns, naming the step and the instant and carrying the evidence before the batch that holds the
-                10,001st turn (@I7); later steps do not run. A settle that does not end within 100,000 tasks rejects 
-                with StoryTurnLimit, reason
-                Settle, carrying the evidence so far.
+        must    Each step may run 10,000 turns per instant; past that the run ends unfinished with reason Turns,
+                naming the step and the instant and keeping the evidence before the batch that holds the 10,001st
+                turn (@I7); later steps do not run, and run() rejects StoryFailed with that verdict. A settle that
+                does not end within 100,000 tasks, or an advance past more than 100,000 deadlines, ends the run
+                unfinished with reason Settle, keeping the evidence so far. There is no StoryTurnLimit error and no
+                `maxTurns` option (@plan.Testing.O2, decided by the user 2026-11-28).
 
     R7  Fixtures replace the setup's services
         source  @plan.Testing.O1, @plan.Testing.O3.
@@ -116,7 +133,10 @@ requirements
                 dropped at response. `drop({ at })` makes the
                 endpoint's next call fail with the server's lost error at once: at "request" (the default) the
                 handler never
-                runs; at "response" it runs once and its answer is lost. A held call never released is never
+                runs; at "response" it runs once and its answer is lost. `refuse()` and `close()` are the connection's
+                words (R26): the next call is refused at request (the handler never runs) or closed at response (it
+                runs once), failing with Fake.Refused or Fake.Closed for a server whose `lost` is Fake.Lost, and
+                with the server's lost error otherwise. A held call never released is never
                 answered, so only the commit's own deadline ends it. When that deadline interrupts the waiter, the
                 call stays held: a later `release()` acts on it, runs the handler if it has not run, and completes
                 nothing. There is no word that answers with a given Exit: every
@@ -175,8 +195,8 @@ requirements
                 disposeActor; a `disposeRuntime` forgets no use). `reload({ reattach: false })` ensures none of them,
                 so only what the boot itself wakes is live. A store write still held at the reload is aborted then,
                 as the Plan's "aborted on close" says, and leaves the held list, so a later release reaches only the
-                live tab's writes; `reload({ heldWrites: "land" })` (Pending D11 (merged; text at accf8012d)) lands 
-                every held write of the
+                live tab's writes; `reload({ inflight: "land" })` (@plan.Testing.O3, decided by the user
+                2026-11-28; it was `heldWrites`) lands every held write of the
                 dying open at the reload instant instead. Either way its waiter is never completed. Nothing from a
                 dead tab writes to the store or is answered afterwards. Releasing a dead tab's held call runs the 
                 handler if it has not run, so truth and the call's log
@@ -190,12 +210,13 @@ requirements
                 seed is fixed by n, and host
                 time and randomness never choose an order.
 
-    R15  Not exported yet
+    R15  The `flow-state/testing` route
         source  @plan.Package.O1; @plan.Testing.O1 (one public Story for apps and Flow's own tests).
-        must    Story, Fake and `inspect(runtime)` are the design of the public `flow-state/testing` and
-                `flow-state/inspect` routes, and Flow's own tests use that same tooling by its path inside the
-                package. No public route exports them before @task.V3.T29 exports `flow-state/testing` and
-                @task.V3.T49 exports `flow-state/inspect`.
+        must    The package's `./testing` route exports Story, Fake, propertyTest, domainPropertyOptions, the
+                selectors, `traceView`, the named errors of R25 and every type their signatures name, built from
+                `src/host/testing/index.ts`, so its declarations carry the types the source has (`Story.app` infers
+                its definitions from the setup, @R20 to @R24 type as in the source). The root, `react` and
+                `persistence` routes export none of it. Flow's own tests reach the same module by its path.
 
     R16  A run prints as a trace
         source  @plan.Inspection.O4; @plan.Testing.O4.
@@ -231,27 +252,204 @@ requirements
                 itself is not saved, since a reload abandons it, so a fork starts with its reload. A fork never
                 changes the Story's own run or another fork; a fault of the own run fails the whole call.
 
+    R19  Frames
+        source  @plan.Testing.O4.
+        must    `run.frames` holds one frame for every publication a tab's Runtime commits, a settlement's
+                included, in commit order across tabs, never collapsed: two publications at one instant are two
+                frames. A frame holds its `step` (the index of the step that ran it, -1 at a tab's first boot),
+                `tab` (`{ name, open }`), `now`, `cause` (the run-wide sequence of the evidence record whose commit
+                published it, a Turn or a settlement's ending), `read(ref)` as a cut reads it, and `inspection`'s
+                lanes and work at that commit. A frame refers to evidence by sequence and copies none. Every step
+                ends with a step cut, its checkpoint when it names one: the step's latest frame of the tab plus the
+                evidence position, fake truth, call log and store at the step's end, so a step that publishes
+                nothing still reads its own effects (R12). A frame, once recorded, never changes; a reload adds no
+                frame of the dead open; a rejected run keeps its frames on its trace.
+                Case: draft's two uploads released in one step give two frames, each naming its own ending's
+                sequence; the wrong ending is one frame for both, or a frame whose `read` shows an upload
+                unsettled after its ending's sequence.
+
+    R20  together
+        source  @plan.Testing.O2.
+        must    `together(...inputs)` takes one or more inputs, each a `send(ref, event)`, a control word or
+                `{ advance: d }`, and is the only concurrency word. Admission is held in every live tab while the
+                inputs arrive in list order: a send joins its actor's mailbox, a control changes truth at once, and
+                `{ advance: d }` moves the world's time by d, each deadline due on the way joining its actor's
+                mailbox behind the inputs listed before it. No turn runs and no publication happens while
+                admission is held. Then admission resumes and the step settles once: the queued inputs run in
+                arrival order. A checkpoint, reload, page word or another `together` is not an input (a type
+                error). An input that would fault alone (R25) rejects the step before any input arrives. The
+                trace shows one step with every input in its data form.
+                Case: kanban's two cards moved in one `together`: both moves arrive before either turn, so the
+                second move's guard reads the board before the first move's write; the wrong ending is the
+                second turn seeing the first one's published board.
+                **A deadline in together queues behind earlier inputs** [decided: agent requirements 2026-11-29]
+                Why: admission is held, so a woken timer is an arrival like any other; list order is the only
+                total order the Story states. Reverse: deadlines run first at their instants.
+
+    R21  The advance forms
+        source  @plan.Testing.O2.
+        must    The world has one time cursor, `now`, written only by these words (table TimeCursor):
+                - `advance(d)`: d a finite nonnegative Duration.Input; moves to now plus d, firing every running
+                    deadline due at or before it in time order, each at its own instant, settling after each.
+                - `advance({ to })`: an epoch millisecond at or after now; the same as `advance(to - now)`.
+                - `advance({ next: address })`: moves to the earliest running deadline the address matches
+                    (`actor`, `schedule`, `timer`, `key`, `tab`), firing every running deadline due on the way;
+                    with no running match it rejects StoryInvalidCommand NoDeadline before moving.
+                - `advance(d, { suspended: true })`: the default tab is a page in the background for d: no
+                    deadline of its open fires inside the window; at now plus d every one due in it fires, in time
+                    order, at that resume instant, settling after each. Other tabs move as under `advance(d)`.
+                    Its page life does not change; a hidden page is `hide()`.
+                A paused timer never fires under any form and its `left` does not shrink while paused. A commit's
+                own deadline is a running deadline: it fires on the way, and under `suspended` at the resume
+                instant, ending a held call's commit TimedOut then. A negative, infinite or NaN duration, an
+                unparsable input or a `to` before now rejects InvalidDuration before time moves.
+                Case: kanban's toaster with one toast paused by Hovered and one running: `advance({ next })`
+                lands on the running one; with both paused it rejects NoDeadline at the same `now`; `advance("1
+                hour")` leaves the paused one's `left` unchanged. The wrong ending is a paused toast expiring.
+                **suspended is the default tab only, stamped at resume** [decided: agent requirements 2026-11-29]
+                Why: a background page's timers fire late and read the clock when they run; one tab is one page.
+                Reverse: every live tab, or each deadline stamped at its own instant.
+
+    R22  setContext and a machine Story's context
+        source  @plan.Testing.O1; @plan.Runtime.O5; @plan.Machines.O7.
+        must    `Story.machine(machine, { context })` takes the context the definition declares, required
+                exactly when declared and typed by it; it is the subject's silent baseline. `setContext(value)`
+                replaces the subject's context as a production provider update would: a value the Runtime's own
+                context comparison finds changed runs `onContext` as an ordinary turn; an equal value is silent,
+                with no turn and no evidence. The update is an input in arrival order, so a commit already in
+                flight keeps running and its ending reaches the actor in its new context. After a reload the
+                subject starts from the last value set, silently. `setContext` on a definition that declares no
+                context, and on an app Story, is a type error.
+                Case: home's Room with `mode` changed by setContext runs its `C.mode.change` turn once; set to the
+                same mode again, no turn; the wrong ending is a turn on the equal value or the old mode after a
+                reload.
+
+    R23  reset(subject) of a trait
+        source  @plan.Testing.O1; @plan.Machines.O1 (a trait's `resetOn`).
+        must    A trait's fragment Story stands in for the host's `resetOn` value: `enter(input, { subject })`
+                gives the first value, and `reset(subject)` gives the next. A value Equal to the current one is
+                silent. A different value ends the incarnation exactly as a host's would (`whenAbandoned` runs,
+                its work is kept or released by its declared policy) and starts a fresh one with that value; null
+                or undefined leaves the trait unplaced until a later reset gives a value. `reset` before `enter`
+                or after `leave` rejects StoryInvalidCommand NotEntered. `reset` on a subroutine's Story is a type
+                error.
+                Case: chat's thread trait reset to another thread while a send is held: `whenAbandoned` runs once
+                and the held send's ending reaches no incarnation that did not make it.
+
+    R24  A checkpoint at a settlement
+        source  @plan.Testing.O4.
+        must    `checkpoint(name, { at: { settled: O.x } })` names the frame (R19) of the publication that applied
+                a settlement of operation O.x during the step before the checkpoint, with that step's truth,
+                calls and store as they stood at that publication. O.x is a definition's operation handle (a
+                string is a type error). No such settlement in that step rejects SubjectAbsent; two or more reject
+                AmbiguousRead naming each, since a step that settles one operation twice cannot say which.
+                Case: draft's upload released inside an advance: the checkpoint at its settlement reads the
+                image uploaded and the later autosave not yet sent.
+
+    R25  The named Story errors
+        source  @plan.Testing.O3; @plan.Testing.O8.
+        must    run() rejects with one of these tagged errors, each carrying `step`, `now` and `trace` as
+                StoryScriptFault does, and `reason` where it names one:
+                - StoryInvalidCommand: a word that cannot act now. Reasons ActorAbsent (detach with no use held),
+                    AlreadyEntered, NotEntered, NothingHeld (release, lose or a storage release with nothing held),
+                    NoDeadline (R21), NoConnection (a stream word with no open connection), RuntimeDisposed (a
+                    Runtime word after `disposeRuntime()`), and the tab table's reasons (TabOpen, TabClosed,
+                    TabNotOpen, AlreadyHidden, AlreadyShown, NotHidden, AlreadyFrozen, NotFrozen, TabFrozen,
+                    DuplicateTab, NotHolder).
+                - SubjectAbsent: a step names something the run does not have: a machine the app does not run, a
+                    server, endpoint or control outside its world, or a settlement R24 finds none of.
+                - AmbiguousRead: R24's two settlements.
+                - InvalidDuration: R21's invalid time.
+                - StoryFakeError: a broken fake. Reasons NoRoute (Fake.http has no route), InvalidInput (a request
+                    or control input its fields reject), Crashed (a handler or control throws), UnplacedStream (a
+                    stream word for a stream no placement opened), InvalidRefusal (a handler's Exit carries
+                    Fake.Lost, Fake.Refused or Fake.Closed: a handler decides the result, never the wire).
+                - DuplicateFixture: two fixtures provide one service Tag; it rejects before either Layer is built,
+                    for a caller the type error of R7 does not reach.
+                Every one rejects before the step changes anything it would have changed.
+                **The family takes the built tab reasons and RuntimeDisposed** [decided: agent requirements
+                2026-11-29] Why: T112's tab table already faults with these names; one family reads one way.
+                Reverse: the Plan's eight reasons only, the rest StoryScriptFault.
+
+    R26  Fake.http and the connection errors
+        source  @plan.Testing.O3; @plan.Pending.D7.
+        must    `Fake.http(server, routes)` is a Layer of Effect's `HttpClient` over one fake server: a request
+                whose method and path match a route reaches that endpoint through the run's world, so every wire
+                word acts on it; success and a declared failure answer as JSON with the route's status. A server
+                behind no port names `lost: () => new Fake.Lost()`; its calls refused or closed fail with
+                Fake.Refused or Fake.Closed (R9), and the binding maps Fake.Lost, Fake.Refused and Fake.Closed,
+                and only those, to an HttpClientError TransportError. An unmatched route is StoryFakeError NoRoute
+                and a body the endpoint's fields reject is InvalidInput. A Promise-based adapter (an SDK whose
+                calls return Promises, given a fetch built over the same server) runs inside a Story's settle.
+                Case: home's sensor adapter over Fake.http with the readings endpoint closed at response: the
+                handler runs once and the poll ends with the transport failure the adapter maps; the wrong
+                ending is a 200 answer or a second handler run.
+
+    R27  StoryFrame
+        source  @plan.Testing.O4.
+        must    `<StoryFrame frame={frame} tab?>` renders real components from a frame with no attachment,
+                restoration or operation start. An actor the frame holds reads its snapshot there; an ensuring
+                hook for one it lacks returns the pre-attach snapshot and is reported as a gap of the frame; a
+                lookup returns null; `useNow` returns the frame's `now`; a click sends nothing.
+
+    R28  Property-test options
+        source  @plan.Testing.O6; @plan.EntityDomains.O4.
+        must    `propertyTest(story, { quietWithin })` takes a finite nonnegative Duration.Input, 60 seconds by
+                default; pending work at that horizon is Inconclusive, never Pass; an invalid value rejects
+                InvalidDuration before any run. Shrinking stops at 1,000 candidates, and a result that hit the
+                bound says so. `domainPropertyOptions(domains, inputs)` builds the options of
+                @plan.EntityDomains.O4: its steps, its oracle check at every publication and its quietness, with
+                probe subscriptions on every read entry. Stories and propertyTest run with `checkReplays` on.
+
+    R29  The Runtime's test options
+        source  @plan.Runtime.O2; @plan.EntityDomains.O1; @plan.EntityDomains.O4; @plan.EntityDomains.O5.
+        must    `runtimeSetup({ repairSlots })` sets how many entity repairs run at once (a positive safe integer,
+                the default `RuntimeDefaults.repairSlots`). `checkReplays: true` calls each recorded field function
+                twice and compares, a difference a PredictionFault; off by default outside Stories. `audit: true`,
+                off by default and never on in production, refetches every active answer not repaired after each
+                settlement, push or observed change, publishing nothing: a membership difference is HiddenFilter
+                and a missing `alsoChanges` is UndeclaredEffect naming the write and the read.
+
+    R30  The Story commands
+        source  @plan.CommandLine.O1; @plan.CommandLine.O2; @plan.CommandLine.O3.
+        must    Each prints text in the CLI's step-grouped layout (the T170 noise budget, the nearest accepted
+                mockup) and one JSON envelope:
+                - `story describe <story-id>` prints from the plan alone, starting nothing: the subject and its
+                    kind, options, every step with its index in its data form, the checkpoints, and every fake
+                    server the plan names with its endpoints, controls and their Schemas.
+                - `story list --coverage` lists what no Story reaches (transitions, exits, callbacks, ending
+                    handlers, lane and stream cells, Flow reasons, pause reasons never active, emits never produced,
+                    fan-out copies never skipped), as reached or not, never as checked.
+                - `story run --trace-output <path>` checks the destination before the run and writes the run's
+                    Trace artifact (@spec.Inspection R11) even after an execution failure, which stays primary. An
+                    existing entry rejects unless `--overwrite` is given, and `--overwrite` without a destination
+                    rejects InvalidUsage; publication is atomic (readers see the old bytes or the whole new
+                    artifact), replaces a symlink's entry and never its target, never overwrites a racing creator,
+                    and leaves no temporary file; `-` is not a destination. A failure to write is OutputFailed.
+                - `trace <story-id> --at <checkpoint>` prints the run up to that checkpoint and its cut (mockup
+                    10); an unknown name fails InvalidUsage UnknownCheckpoint before running.
+                - `trace <artifact|->` reads an exported Trace and loads no app: `--attempt <id>` selects one
+                    Attempt's records, `--read <domain.entry>` its repairs and causes, `--entity <Entity:key>` (split
+                    at the first colon) its field sources, candidates, predictions, uncertainty and queued work at
+                    the cut `--sequence <n>` names (entity queries only). An unknown selector in complete evidence
+                    fails InvalidArtifactOperand UnknownSelector; in a truncated window it is insufficient evidence.
+                    Every answer names its selection and completeness.
+
 open
-    Q1  Cut from @plan.Testing for this first slice.
-        outcome  Story.machine and Story.fragment, tabs, together, setContext, hydration, frames, the address
-                 scheme, the `storage` and `seed` options, the wire word duplicate and `times`, the cut reads
-                 `state`, `memory`, `lane`, `attempt`, `entity`, `operations` and `schedules`, `run.frames` and
-                 `run.payloads`,
-                 Fake.http, Fake.Refused and Fake.Closed, the Plan's finer error names (StoryFakeError,
-                 UnusedWireRule, DuplicateFixture, in place of StoryFailed's reasons), discovery, trace export,
-                 redaction, the trace's control, verdict and cleanup events, the finishing horizon, cleanup at the end 
-                 of a run and the advance limit (StoryTurnLimit
-                 reason Advance, more than 100,000 deadlines in one advance) are not built.
+    Q1  Still cut from @plan.Testing after @task.V3.T29.
+        outcome  Hydration (`dehydrate`, `hydrate`, `run.payloads`) is @task.V3.T115's and @task.V3.T116's;
+                 `serverView(label)` reads a payload label, so it moves with them (proposed: agent requirements
+                 2026-11-29, for the orchestrator). StoryPlayer and `definePresentation` are @task.V3.T108's. The
+                 address scheme beyond R21's `next` fields, the cut reads `lane`, `attempt` and `operations`, the
+                 `storage` and `seed` constructor options, the finishing horizon and HostTimeWait are not built.
 
     Q2  Batches out are the persistence edge's, not the world's.
         outcome  The runtime cut shows no batch out; the fake store's batch log shows each held write.
 
     Q3  A fiber resumed by a host Promise.
-        outcome  Proposed: R5's precondition stands, and the settle moves to @plan.Testing.O2's microtask drain
-                 when the first Promise-based adapter runs in a Story (Fake.http, an SDK). Until then a breach parks
-                 the fiber outside the settle, so its commit ends at its own deadline (a TimedOut the world did not
-                 cause) or never ends; the Plan's detector for a fiber still parked, HostTimeWait (@plan.Testing.O2),
-                 is deferred with the finishing horizon.
+        outcome  R26 needs a Promise-based adapter inside the settle, which @plan.Testing.O2's microtask drain
+                 gives (K quiet hops, a hop cap ending the run unfinished with reason Settle). Until it is built,
+                 R5's precondition stands for every other host Promise; HostTimeWait stays cut (Q1).
 
     Q4  Run rules and the reload sweep.
         outcome  They live in `tests/rules/` as plain functions named by the core Spec rule each checks, applied to
@@ -271,6 +469,66 @@ model
 
     Cut = now, inspection, calls, truth, store records and batches, captured at one step's end.
 
+    StateInventory = Each state of a run has one owner, its only writer. [decided: agent requirements 2026-11-29]
+        S1  Time cursor `now`, the world's instant. Owner the time words of R21 and together's `{ advance }`.
+            Readers each open's clock, cuts, frames. Kept by a fork (R18).
+        S2  Each live open's clock. Owner the run's clock move, which brings it to S1 (a frozen open at its
+            resume, the default tab under `suspended` at the window's end). Readers that open's fibers.
+        S3  Admission gate, `Open | Held`, one per run. Owner `together`, which holds it from its first input to
+            its last. Readers every tab's driver: no turn starts while Held.
+        S4  Frame log `run.frames`, append-only. Owner the run's publication sink in `src/host/`. Readers step
+            cuts, R24's checkpoints, StoryFrame, the trace.
+        S5  Checkpoints by name. Owner the checkpoint step. Reader `run.checkpoints`.
+        S6  A call's status (R10). Owner the fake world's wire step (table CallState). Readers `read(endpoint)`,
+            `calls`, the trace.
+        S7  Each endpoint's waiting wire words, a queue. Owner `world` words (append) and a call's arrival
+            (take one, never while offline).
+        S8  A machine Story's subject context. Owner the `context` option, then `setContext`. Readers the
+            subject's provider stand-in, and the next open after a reload.
+        S9  A trait Story's reset value. Owner `enter`'s `subject`, then `reset`. Reader the stand-in host.
+
+    TimeCursor = S1 and S2 by input. A cell names what moves and what fires.
+        advance(d)            S1 to now+d. Running deadlines due at or before it fire at their instants, in
+            order, settling after each, a commit's own deadline among them. Paused: never; `left` kept. A frozen
+            open's clock stays until its resume.
+        advance({ to })       As advance(to - now). to before now: InvalidDuration, nothing moves.
+        advance({ next: a })  S1 to the earliest running deadline a matches; every running deadline due on the
+            way fires as under advance(d). No running match (none, or all paused): NoDeadline, nothing moves.
+        advance(d, { suspended: true })  S1 to now+d. The default tab's open fires nothing inside the window;
+            at now+d each of its running deadlines due in the window fires at now+d, in due order, settling after
+            each; a held call's commit deadline ends it TimedOut at now+d. Other opens: as advance(d). Paused:
+            never.
+        together(..., { advance: d }, ...)  S3 Held. S1 to now+d; each deadline due joins its mailbox behind
+            the inputs before it. On resume they run in arrival order, at S1.
+        invalid duration      InvalidDuration before S1 or S2 moves, under every form.
+        reload                S1 unchanged; the next open starts at S1 (I6).
+
+    CallState = S6 for one call, by what reaches it. Statuses are R10's.
+        arrives, no word, online   handled, then answered.
+        arrives, offline           dropped at request; S7 untouched (R17).
+        arrives, a waiting word    the word's own status (R9): held, dropped, refused or closed at request or
+            response, late, never, or a duplicate's second entry.
+        release                    the oldest held call of the endpoint: handler runs if it has not; answered
+            if its tab is live, handled and never answered if dead (R13). Nothing held: NothingHeld.
+        lose                       as release, but the answer is lost: dropped at response.
+        commit deadline fires      the waiter ends TimedOut; the call keeps its status (R9).
+        suspended window ends      a `late` answer due inside the window answers at the resume instant.
+        together                   no call arrives while S3 is Held (no turn runs); a control in it changes
+            truth before any call of the step.
+        trait reset or leave       the abandoned incarnation's call keeps its status; its ending follows the
+            commit's own release policy, never a Story word.
+
+    FrameLog = S4 and S5 by input.
+        publication committed       append one frame: step, tab, now, cause, reads, lanes and work.
+        step ends                   its step cut: the latest frame of the tab plus the evidence position,
+            truth, calls and store at the step's end.
+        checkpoint(name)            S5[name] := the step cut; a repeated name: StoryScriptFault.
+        checkpoint(name, { at })    one settlement of O.x in the step before: S5[name] := its frame with
+            that publication's truth, calls and store. None: SubjectAbsent. Two or more: AmbiguousRead.
+        together arriving           nothing: S3 Held, no publication.
+        reload                      the dead open's frames stay; it adds none.
+        run rejects                 the frames so far stay on the rejection's trace; no end is made.
+
 invariants
     I1  Building a Story, chaining a step, or declaring a server, endpoint, control or fixture builds no Layer and 
         starts no Runtime; the first Layer is built inside run(). [@R1, @R7]
@@ -286,8 +544,9 @@ invariants
 
     I6  A tab's time changes only by advance; a reload's next open starts at the dead open's time. [@R5, @R13]
 
-    I7  Each step may run 10,000 turns per instant; the driver's batch that holds the 10,001st rejects the run with 
-        StoryTurnLimit naming the step and the instant, before any of the batch executes; later steps do not run
+    I7  Each step may run 10,000 turns per instant; the driver's batch that holds the 10,001st ends the run unfinished 
+        with reason Turns, naming the step and the instant, before any of the batch executes; later
+        steps do not run
         and the evidence before that batch survives, so up to the 10,000th turn when each batch is one turn.
         Decision (agent, 2026-11-16): the bound is judged per batch, as built. Why: a batch is applied whole, so
         part of it cannot run. Reverse: split a crossing batch at the bound in the driver. [@R6]
@@ -340,6 +599,35 @@ invariants
          [...s.steps.slice(0, p), r, ...x] })` give equal evidence, checkpoints, end and trace, or
         reject alike; `forkReloads`' own run equals `s.run()`. [@R13, @R14, @R18]
 
+    I24  `run.frames` has one frame per committed publication, in commit order; each frame's `cause` is the sequence of 
+         an evidence record of `run.evidence`, causes never decrease, and no frame changes after it
+        is recorded. [@R19]
+
+    I25  While a `together` step's inputs arrive, no turn runs and no frame is recorded; its queued inputs then run in 
+         list order. [@R20]
+
+    I26  Only R21's words and together's `{ advance }` move `now`; a paused timer never fires and its `left` is 
+         unchanged by any advance; an advance that rejects leaves `now` and every open's clock unchanged. [@R21]
+
+    I27  A machine Story's `setContext` with an equal value adds no evidence; with a changed one, exactly one 
+         `onContext` turn; after a reload the subject's context is the last value set. [@R22]
+
+    I28  A trait Story's `reset` with an Equal value adds no evidence; with a different one, the incarnation ends once 
+         (one `whenAbandoned`) and one fresh incarnation starts. [@R23]
+
+    I29  A checkpoint at a settlement reads the frame whose cause is that settlement's ending, and only when the step 
+         holds exactly one. [@R24]
+
+    I30  Every named error of R25 rejects before its step changes any state of the inventory. [@R25]
+
+    I31  A call through Fake.http reaches its endpoint exactly as a port fake's call does: one log entry, the same 
+         status, the handler run at most once. [@R26]
+
+    I32  Rendering a StoryFrame starts no attachment, restoration, operation or send. [@R27]
+
+    I33  A Story command that reads a plan or an artifact starts no Runtime, actor, fixture or fake; a failed 
+         `--trace-output` publication leaves an existing destination's bytes unchanged. [@R30]
+
 composition
     flow
         Design note. A Story's run boots open 1 of its tab at time 0 and applies the steps in order. A step drives
@@ -372,24 +660,36 @@ realization typescript
         the Story test is a plain test).
 
 coverage
-    @R1    enforced_by [@I1, @I2]                                                                 open_by [@Q1]
-    @R2    enforced_by [@I2, @I3]                                                                 open_by [@Q1]
-    @R3    enforced_by [@I4], the step-word Story tests                                           open_by [@Q1]
-    @R4    enforced_by [@I17], the script-fault Story tests                                       open_by [@Q1]
-    @R5    enforced_by [@I4, @I5, @I6]                                                            open_by [@Q3]
-    @R6    enforced_by [@I7]                                                                      open_by [@Q1]
-    @R7    enforced_by [@I1, @I19], the type of `Story.app`                                       open_by [@Q1]
+    @R1    enforced_by [@I1, @I2]                                                               open_by [@Q1]
+    @R2    enforced_by [@I2, @I3]                                                               open_by [@Q1]
+    @R3    enforced_by [@I4], the step-word Story tests                                         open_by [@Q1]
+    @R4    enforced_by [@I17], the script-fault Story tests                                     open_by [@Q1]
+    @R5    enforced_by [@I4, @I5, @I6]                                                          open_by [@Q3]
+    @R6    enforced_by [@I7]                                                                    open_by [@Q1]
+    @R7    enforced_by [@I1, @I19], the type of `Story.app`                                     open_by [@Q1]
     @R8    enforced_by [@I9], the types of `Fake.server`, `Fake.call` and `Fake.control`    open_by [@Q1]
-    @R9    enforced_by [@I8, @I10, @I11, @I17]                                                    open_by [@Q1]
-    @R10   enforced_by [@I8, @I9, @I12]                                                           open_by [@Q1]
-    @R11   enforced_by [@I13, @I17]                                                               open_by [@Q1]
-    @R12   enforced_by [@I15, @I16], the type of `checkpoints`                                    open_by [@Q1, @Q2]
-    @R13   enforced_by [@I6, @I10, @I13, @I14]                                                    open_by [@Q1]
-    @R14   enforced_by [@I18]                                                                     open_by [@Q1]
-    @R15   enforced_by lint's import rules and the package's public routes                        open_by [@Q1]
-    @R16   enforced_by [@I20, @I21]                                                               open_by [@Q1]
-    @R17   enforced_by [@I22]                                                                     open_by [@Q1]
-    @R18   enforced_by [@I23]                                                 proven_by [@T16]
+    @R9    enforced_by [@I8, @I10, @I11, @I17]                                                  open_by [@Q1]
+    @R10   enforced_by [@I8, @I9, @I12]                                                         open_by [@Q1]
+    @R11   enforced_by [@I13, @I17]                                                             open_by [@Q1]
+    @R12   enforced_by [@I15, @I16], the type of `checkpoints`                                  open_by [@Q1, @Q2]
+    @R13   enforced_by [@I6, @I10, @I13, @I14]                                                  open_by [@Q1]
+    @R14   enforced_by [@I18]                                                                   open_by [@Q1]
+    @R15   enforced_by the package's routes and their built declarations    proven_by [@T13]
+    @R16   enforced_by [@I20, @I21]                                                             open_by [@Q1]
+    @R17   enforced_by [@I22]                                                                   open_by [@Q1]
+    @R18   enforced_by [@I23]                                               proven_by [@T16]
+    @R19   enforced_by [@I24]                                               proven_by [@T17]
+    @R20   enforced_by [@I25]                                               proven_by [@T18]
+    @R21   enforced_by [@I6, @I26]                                          proven_by [@T19]
+    @R22   enforced_by [@I27]                                               proven_by [@T20]
+    @R23   enforced_by [@I28]                                               proven_by [@T20]
+    @R24   enforced_by [@I29]                                               proven_by [@T21]
+    @R25   enforced_by [@I30]                                               proven_by [@T22]
+    @R26   enforced_by [@I31]                                               proven_by [@T23]
+    @R27   enforced_by [@I32]                                               proven_by [@T24]
+    @R28   enforced_by the propertyTest result and the options' types       proven_by [@T25]
+    @R29   enforced_by the setup's types and the domain Stories             proven_by [@T25]
+    @R30   enforced_by [@I33]                                               proven_by [@T26]
 
 tests
     T1  Inert chain: a fixture whose Layer counts its builds is in a Story; the count is 0 after building the Story and 
@@ -413,11 +713,10 @@ tests
             ends it unknown Disposed at the 5 s bound (@spec.Actors.I35); world applies a control; advance fires the
             nudge at 20 s and the deadline at 30 s, in that order, and not at 19,999 or 29,999 ms; reload ensures
             again; a checkpoint holds now, inspection, calls, truth and store. [@I4, @I6]
-    T5  Settle and turn limit: a machine that sends itself an event every turn rejects with StoryTurnLimit naming the 
-        step and instant, with the turns before the crossing batch in the evidence (10,000 when each batch is one
-            turn); a commit that yields forever rejects with StoryTurnLimit reason Settle; a schedule due every
-            millisecond, advanced past 100,000 deadlines in one step, rejects with StoryTurnLimit reason Advance.
-            [@R6, @I4, @I7]
+    T5  Settle and turn limit: a machine that sends itself an event every turn ends unfinished with reason Turns naming 
+        the step and instant, with the turns before the crossing batch in the evidence (10,000 when each
+            batch is one turn); a commit that yields forever, and a schedule due every millisecond advanced past
+            100,000 deadlines in one step, end unfinished with reason Settle. [@R6, @I4, @I7]
     T6  Fake server: a control changes truth and the next call is answered by the handler's rule (a limit control makes 
         the next transfer Declined); `read(server)` shows truth after each; the transfers port fake passes the
             bank contract test over `Fake.world`, outside a Story. [@I9]
@@ -447,8 +746,8 @@ tests
              re-sends nothing. [@I8, @I14]
     T12  The long transfers Story (about 100 steps over two accounts with reloads) runs, and every request of one 
          transfer carries one idempotency key (@spec.WriteLanes.I6). [@I18]
-    T13  Not exported: no public route of the package re-exports `src/host/testing` or `inspect(runtime)` (grep of the 
-         routes); Flow's tests reach them by path. [@R15]
+    T13  The testing route: the built `./testing` declarations export Story, Fake, propertyTest, domainPropertyOptions 
+         and the named errors; the root route names neither the tooling nor inspect. [@R15]
     T14  Trace of `transfers/lost-then-reload`: filtered to steps, requests, endings and writes, it equals a list 
          stated by hand from @spec.WriteAhead.R10, @spec.WriteAhead.R13, @spec.Restore.R1, @spec.Restore.R3, 
          @spec.Codec.R5's record kinds, and
@@ -465,3 +764,34 @@ tests
              faults (a fork that starts the store empty, the servers fresh, the actors dropped or the clock at 0).
              Under FLOW_REPLAY_SWEEP=true the reload sweep also runs the replay and fails at any position whose
              verdict differs. [@I23]
+    T17  Frames (`draft/uploads-together`, red first): two uploads released in one step give two frames whose causes 
+         are their endings' sequences, in order; a step that publishes nothing has a step cut and no frame;
+            a reload adds no frame of the dead open. Wrong ending: one frame for two publications. [@I24]
+    T18  together (`kanban/moves-together`, `chat/sends-together`): both inputs arrive before either turn; a deadline 
+         inside it queues behind the earlier input; a checkpoint as an input is a type error. Wrong
+            ending: the second turn reads the first one's publication. [@I25]
+    T19  Time (`kanban/toaster-next-paused`): `advance({ next })` skips a paused toast; all paused is NoDeadline at an 
+         unchanged `now`; `advance("1 hour")` keeps `left`; `advance({ to })` backwards and `advance(-1)` are
+            InvalidDuration; `advance(d, { suspended: true })` fires an overdue toast at the resume instant and ends
+            a held call TimedOut there. Wrong ending: a paused timer firing. [@I26]
+    T20  setContext and reset (`home/room-set-context`, `chat/thread-reset`): one `onContext` turn on a change, none on 
+         an equal value, the value kept across a reload; reset to another thread ends the incarnation
+            once, an Equal reset is silent, reset before enter is NotEntered. [@I27, @I28]
+    T21  A checkpoint at a settlement (`draft/upload-settled-at`): reads that frame; two settlements are AmbiguousRead; 
+         none is SubjectAbsent. [@I29]
+    T22  Named errors: each reason of R25 from one Story, beside a control Story that passes; the time and world are 
+         unchanged at the rejection. [@I30]
+    T23  Fake.http (`home/sensors-closed`): a route reaches its endpoint once; refused and closed fail Fake.Refused and 
+         Fake.Closed and map to TransportError; no route is NoRoute; a bad body is InvalidInput; a handler
+            answering Fake.Lost is InvalidRefusal; a Promise-based adapter settles inside the step. [@I31]
+    T24  StoryFrame renders a frame's actors with no start, reports a gap for an absent actor, `useNow` is the frame's 
+         now and a click sends nothing. [@I32]
+    T25  Options: `quietWithin` 0 makes pending work Inconclusive; a property whose shrink never converges stops at 
+         exactly 1,000 candidates and says so; `domainPropertyOptions` passes kanban's domain and fails a planted
+            wrong oracle; `repairSlots: 1` runs one repair at a time; `checkReplays` and `audit` report
+            PredictionFault, HiddenFilter and UndeclaredEffect.
+    T26  Story commands: `story describe` prints the plan in data form with no Runtime started; `story list --coverage` 
+         lists unreached transitions; `--trace-output` writes an artifact that imports, refuses an
+            existing file without `--overwrite`, and leaves it unchanged on a failed write; `trace --at` stops at the
+            checkpoint; `trace <artifact> --attempt/--read/--entity --sequence` answer from the file alone, and an
+            unknown selector is UnknownSelector. [@I33]
