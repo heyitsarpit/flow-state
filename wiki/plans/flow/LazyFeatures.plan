@@ -89,12 +89,13 @@ outcomes
 
         After ready() resolves, the client loads transferred inactive entries in parallel, each bounded by a named
         Runtime default (D25); ready() never waits for them. A Hydrate boundary committed later starts loads for its own
-        entries the same way. A loaded entry adopts when its load finishes or at the first attach holding its ref,
-        whichever comes later, installing its transferred state under the merge rules; until then the server view stays
-        on screen.
+        entries the same way. [decided: user 2026-11-29] A background load only warms the code and reports a broken
+        chunk; the entry adopts at the first call that holds its machine, since a ref carries its code, installing its
+        transferred state under the merge rules; until then the server view stays on screen. Why: @spec.Hydration Q1,
+        "rewording approved". Reverse: adopt when the load finishes or at the first attach, whichever comes later.
 
         A rejected or timed-out load reports EntryLoadFailed with its cause; the entry stays inactive and its
-        transferred state provisional, persisted data stays dormant, and the next attach retries the load. A failed load
+        transferred state provisional, persisted data stays dormant, and the next holding call adopts. A failed load
         never loses the transferred truth.
 
         Stories never call load, including during hydration. A transferred lazy entry remains inactive until a Story
