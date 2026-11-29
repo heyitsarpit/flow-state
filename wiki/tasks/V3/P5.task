@@ -1037,6 +1037,108 @@ tasks
             one-sided `toExtend` pins rejected (lines from T111, untouched here); unscoped `@ts-expect-error` and the
             `Parameters` pin rejected (house style; payloads pinned); server subscription rejected (render-time
             registration is the wrong build it catches).
+        comment     2026-11-29T11:46:11Z
+            State inventory, fix round (supersedes the first inventory's S1 table and blocking finding; B4, B5, S2,
+            S5, S6).
+
+            Attach phase, one owner per bridge (B4). Both bridges (`createLocalBridge`, `createSharedBridge`) hold one
+            tagged phase owned by `bridgeAttach`; `attached`, `liveHandle`, `liveUnsub` and the `Attachment` enum fold
+            into it, and no read writes it.
+
+            | From       | Word                                       | To / work                                          |
+            | ---------- | ------------------------------------------ | -------------------------------------------------- |
+            | Unattached | mount before ready                         | Queued (boot queue entry, Host R18)                |
+            | Unattached | mount when open                            | Attached(actor)                                    |
+            | Queued     | the drain runs the attach                  | Attached(actor)                                    |
+            | Queued     | unmount                                    | Unattached; the queued attach is withdrawn         |
+            | Attached   | the actor's End publication (dispose, end) | Ended(last snapshot), written by that publication  |
+            | Attached   | unmount                                    | Unattached; the use released, `liveHandle` cleared |
+            | Ended      | a read                                     | the last snapshot, disposed (React O4)             |
+            | Ended      | a mounted ensuring hook (shared)           | Attached(fresh incarnation) (React O3)             |
+            | any        | Runtime disposal                           | Ended(last snapshot)                               |
+
+            S1, props, one base in both phases (B5). `rendered` is the last props value a render passed.
+
+            | Phase      | Word                          | Work                                                       |
+            | ---------- | ----------------------------- | ---------------------------------------------------------- |
+            | any        | render props equal `rendered` | nothing                                                    |
+            | Unattached | render props p differ         | `rendered` := p; slot := p                                 |
+            | Attached   | layout effect, p differs      | `rendered` := p; one `Input.Props`, the whole p            |
+            | Unattached | `setProps(patch)`             | slot := slot merged with patch; `rendered` kept            |
+            | Attached   | `setProps(patch)`             | one `Input.Props(patch)`; `rendered` kept                  |
+            | Unattached | attach                        | `Create` carries slot, no `Inputs` change                  |
+            | any        | a prop its Schema refuses     | throws `SchemaValidation` (`InvalidProps`), queues nothing |
+
+            A discarded render writes nothing: `rendered` moves only in a committed layout effect, and before attach the
+            slot takes the committed render's props.
+
+            S2, pre-attach sends:
+
+            | Phase      | Word            | Work                                                         |
+            | ---------- | --------------- | ------------------------------------------------------------ |
+            | Queued     | send            | a boot-queue word behind the handle's attach (Host R18)      |
+            | Unattached | send, when open | buffered on the handle, FIFO, no cap                         |
+            | any → Att. | attach          | buffered sends offered once, in order, after lane deliveries |
+            | Queued     | unmount         | a local's words withdrawn; a shared handle's go to the drain |
+            | Ended      | send            | the send table (a restore, a drop with `SendTargetAbsent`)   |
+
+            S5, `useNow`:
+
+            | From    | Word                          | To / work                                        |
+            | ------- | ----------------------------- | ------------------------------------------------ |
+            | none    | commit                        | Ticking(every): a sleep on the Runtime Clock     |
+            | Ticking | the sleep ends                | re-render with the clock's epoch ms; sleep again |
+            | Ticking | a commit with another `every` | the sleep is replaced                            |
+            | Ticking | unmount or Runtime disposal   | none; the sleep is interrupted                   |
+            | none    | render (first or discarded)   | reads the clock once, schedules nothing          |
+
+            S6, reads of a lazy ref:
+
+            | Entry    | Word                      | Work                                                       |
+            | -------- | ------------------------- | ---------------------------------------------------------- |
+            | Inactive | render, a lookup, a view  | read the memo (record, transferred view), register nothing |
+            | Inactive | an ensuring hook's commit | adopt with the ref's machine, no `load`                    |
+            | Inactive | adoption refused          | FlowError thrown next render (React O5); no actor          |
+            | Adopted  | any hook                  | as an eager entry                                          |
+        comment     2026-11-29T11:46:12Z
+            An emit made before a hook's first commit is never heard: listening starts at the commit, and the queue
+            holds only emits of publications after it [decided: agent requirements-lead 2026-11-29]. Why: React O3 says
+            listening is not a use and a discarded render delivers nothing; an earlier emit belongs to no committed
+            render. Reverse: replay emits since the render's version at the first commit.
+        comment     2026-11-29T11:46:14Z
+            Selectors: a success is cached in the hook, the latest only; a failure is cached beside the snapshot object
+            it read, keyed by the selector function, in a WeakMap collected with the snapshot
+            [decided: agent requirements-lead 2026-11-29]. An inline selector is a new key each render, so after a
+            boundary reset it re-runs once; memory is bounded by live snapshots times the failing selectors that read
+            them. Why: a boundary unmounts the hook, so only a cache outside it can rethrow unrun, and keeping successes
+            per hook stops inline selectors growing the shared map. Reverse: one cache per hook for both, where a reset
+            always re-runs.
+        comment     2026-11-29T11:46:16Z
+            `runtime.disposeActor` takes a `useActor` handle and ends that local; the view then reads the disposed
+            snapshot with its last props [decided: agent requirements-lead 2026-11-29]. Why: `disposeActor`'s type takes
+            `Actor<D>`, which a `LocalActor` is, and React O4 keeps a disposed snapshot's last state; today it refuses
+            the handle as a ref (`InvalidConfiguration`). Reverse: refuse a hook's handle with a typed error and drop
+            the S6 stepper-first red.
+        comment     2026-11-29T11:46:18Z
+            Fix round done: 34 reds in `tests/pending/react/` (was 26), each failing on its own rule; chat's Strict Mode
+            item passes on the binding as built and is kept green in `tests/react/typing-line.test.ts`.
+
+            - B1: "a render that lowers the stock" (props, discarded in a transition) and "first render is suspended"
+              (lazy, no adoption before the commit).
+            - B2: the EntryMismatch red counts billing actors (one, the copy's); the hydration red's server moves acme
+              to `team`; the picker's first frame reads `data-value` from the stepper's `value` prop.
+            - B3: `lifecycle.test.ts`: S6 form first, and stepper first, the ended-local trap (today it fails as
+              `disposeActor` refuses the hook's handle); chat's Strict Mode guard as above.
+            - B4, B5: the fix-round inventory comment (one attach phase per bridge with Ended; one props base).
+            - Should-fix: `onPage` checked after the commit (shrink reads three pages; Read the page again runs outside
+              the click); a throwing `Chose` handler reported, `Focus` still runs; disposed and quarantined lookups; a
+              subroutine's emits under `REAUTH`; S2, S5, S6 tables; the first-commit and inline-selector rules tagged;
+              Host R18 cited; the sign-in countdown mounts only while cooling down, so its Strict Mode red fails
+              on `useOnEmit`.
+            - Kept: `InvalidProps` (decision 4 with the user). Story tier: B, pending the user.
+
+            Start here and seams are as in the first hand-over, plus `src/host/runtime.ts` `disposeActor` (`identityOf`
+            treats a bridge handle as a ref).
     T106
         title       Rules with `.rules(build)`: invariants, turns and terminals, judged by Story tooling, with coverage
         status      done
