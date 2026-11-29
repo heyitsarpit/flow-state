@@ -702,3 +702,7 @@ note 2026-11-29T01:36:35Z
 note 2026-11-29T01:36:36Z
     @task.V3.T49 done: close re-review PASS (6eeb8a1d4); Safari attended run owed; flaky cut test routed to T29; page
     T49-inspection. Next: @task.V3.T154 (graph and explain on inspect(app)).
+
+note 2026-11-29T02:37:52Z
+    @task.V3.T154 built (890a8c92b): graph and explain render inspect(app) per mockups 05, 11-13; exit 130/143; full
+    suite down from about 50 baseline failures to 2 (one owned by T29, one load timeout). Close review started.
