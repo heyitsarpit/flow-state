@@ -1,6 +1,6 @@
 "use client";
 
-import { Option } from "effect";
+import { type Duration, Option, type Types } from "effect";
 import {
   createContext,
   createElement,
@@ -15,10 +15,21 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { Values } from "../core/compiled.ts";
+import { defect } from "../core/defect.ts";
 import type { AnyDefinition } from "../definition.ts";
 import type { Parts } from "../derive.ts";
+import type { EmitHandlersOf } from "../emit-types.ts";
 import type { Snapshot } from "../host/snapshot.ts";
-import type { Actor, ActorRef, App, LocalActor, Machine, Runtime, RuntimeSetup } from "../index.ts";
+import type {
+  Actor,
+  ActorRef,
+  App,
+  LocalActor,
+  Machine,
+  PropsPatchOf,
+  Runtime,
+  RuntimeSetup,
+} from "../index.ts";
 import {
   commitSetupEntry,
   entryForRuntime,
@@ -71,13 +82,26 @@ export type FlowProviderProps<R = never, A extends App = App> =
       readonly children?: ReactNode;
     };
 
-/**
- * Options accepted by {@link useActor}: `input` is required when the machine declares `Flow.input`
- * fields and optional otherwise; props are updated via `LocalActor.setProps`.
- */
-export type UseActorOptions<D extends AnyDefinition> = [keyof Parts<D>["Input"]] extends [never]
+type InputOption<D extends AnyDefinition> = [keyof Parts<D>["Input"]] extends [never]
   ? { readonly input?: Parts<D>["Input"] }
   : { readonly input: Parts<D>["Input"] };
+
+type PropsOption<D extends AnyDefinition> = [keyof Parts<D>["Props"]] extends [never]
+  ? { readonly props?: never }
+  : { readonly props?: PropsPatchOf<D> };
+
+/**
+ * Options accepted by {@link useActor}: `input` is required when the machine declares `Flow.input`
+ * fields and optional otherwise; `props`, only for a machine that declares props, is read on every
+ * render and applied whole.
+ *
+ * **Gotchas**
+ *
+ * - A prop left out of `props` returns to its default.
+ */
+export type UseActorOptions<D extends AnyDefinition> = Types.Simplify<
+  InputOption<D> & PropsOption<D>
+>;
 
 const ProviderContext = createContext<ProviderEntry | null>(null);
 
@@ -343,4 +367,42 @@ export function useView<D extends AnyDefinition, U>(
   };
 
   return useSyncExternalStore(subscribe, getSelected, getSelected);
+}
+
+/**
+ * Hears an actor's emits in a component: each handler of the latest render, called after the
+ * commit of the first render whose snapshot is at or after the emit's turn.
+ *
+ * **When to use**
+ *
+ * For a one-shot signal a machine gives its view: move focus, relay a change to the state that owns
+ * a value, show a toast. A fragment's emits are heard under its instance name, and an `.each`
+ * copy's handler hears its keys.
+ *
+ * **Details**
+ *
+ * Emits queue in turn order and flush in order; a render React discards delivers nothing, and a
+ * server render delivers nothing. Listening is not a use: it keeps no actor alive.
+ */
+// RETURN_TYPE: a hook that only listens returns nothing.
+export function useOnEmit<D extends AnyDefinition>(
+  _actor: Actor<D>,
+  _handlers: EmitHandlersOf<D>,
+): void {
+  useProviderEntry("useOnEmit");
+}
+
+/**
+ * The Runtime Clock's time in epoch milliseconds, read again every `every`.
+ *
+ * **When to use**
+ *
+ * Wherever a view shows time (a countdown to a schedule's `dueAt`, "sent a minute ago"): read it
+ * here rather than from `Date.now`, so Stories and frames control it.
+ */
+// RETURN_TYPE: the Runtime Clock's epoch milliseconds.
+export function useNow(_every: Duration.Input): number {
+  useProviderEntry("useNow");
+
+  return defect("useNow is not built");
 }

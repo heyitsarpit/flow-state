@@ -50,7 +50,7 @@ const PackageExports = Schema.fromJsonString(
 
 // ── 1. Package route & minimal export surface (Package O1; React O1–O4) ─────────────────
 describe("the minimal React binding route (Package O1; React O1)", () => {
-  it("Package O1: package.json exports ./react, src/react/index.ts starts with 'use client' and exposes the minimal binding", () => {
+  it("Package O1: package.json exports ./react, src/react/index.ts starts with 'use client' and exposes the binding", () => {
     const pkg = Schema.decodeUnknownSync(PackageExports)(
       readFileSync(new URL("package.json", PACKAGE), "utf8"),
     );
@@ -68,6 +68,8 @@ describe("the minimal React binding route (Package O1; React O1)", () => {
       "FlowProvider",
       "useActor",
       "useActorByRef",
+      "useNow",
+      "useOnEmit",
       "useView",
     ]);
   });

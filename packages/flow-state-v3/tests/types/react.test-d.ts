@@ -1,12 +1,13 @@
 // @effect-diagnostics missingEffectContext:off -- the wrong line checking RuntimeSetup<never> under FlowProvider<ShopApi> intentionally triggers Effect's missing service context check
 import type { ReactNode } from "react";
-import { Schema } from "effect";
+import { type Duration, Schema } from "effect";
 import { describe, expectTypeOf, it } from "vite-plus/test";
 import { CardMenu, CardMenuMachine } from "../../fixtures/kanban/machines/card-menu.ts";
 import { basket, orderSetup } from "../../fixtures/number-input/order-app.ts";
 import type { OrderForm } from "../../fixtures/number-input/machines/order-form.ts";
 import { Stepper, StepperMachine } from "../../fixtures/number-input/machines/stepper.ts";
 import { badge, mainSession, workspaceSetup } from "../../fixtures/session/app.ts";
+import { roadmap } from "../../fixtures/kanban/told-app.ts";
 import type { Badge } from "../../fixtures/session/machines/badge.ts";
 import { Session } from "../../fixtures/session/machines/session.ts";
 import { mainCart, mainFlow, shopSetup, storeSetup } from "../../fixtures/shop/app.ts";
@@ -31,6 +32,8 @@ import {
   useActor,
   type UseActorOptions,
   useActorByRef,
+  useNow,
+  useOnEmit,
   useView,
 } from "../../src/react/index.ts";
 
@@ -136,9 +139,15 @@ describe("useActor (React O2; PT1–PT7)", () => {
     /* oxlint-disable lint-bomb/no-optional-domain-properties -- pins exact optional option and patch shapes of UseActorOptions and PropsPatchOf */
     expectTypeOf<UseActorOptions<typeof Stepper>>().toEqualTypeOf<{
       readonly input?: typeof Stepper.Input.Type;
+      readonly props?: PropsPatchOf<typeof Stepper>;
     }>();
     expectTypeOf<UseActorOptions<typeof CardMenu>>().toEqualTypeOf<{
       readonly input: typeof CardMenu.Input.Type;
+      readonly props?: PropsPatchOf<typeof CardMenu>;
+    }>();
+    expectTypeOf<UseActorOptions<typeof Secret>>().toEqualTypeOf<{
+      readonly input?: typeof Secret.Input.Type;
+      readonly props?: never;
     }>();
     expectTypeOf(useActor(StepperMachine)).toEqualTypeOf<LocalActor<typeof Stepper>>();
     expectTypeOf(useActor(StepperMachine, {})).toEqualTypeOf<LocalActor<typeof Stepper>>();
@@ -184,8 +193,21 @@ describe("useActor (React O2; PT1–PT7)", () => {
     void useActor(CardMenuMachine, {});
     // @ts-expect-error React O2: input field type is enforced by Schema
     void useActor(CardMenuMachine, { input: { card: 42, board: "b1", workspace: "w1" } });
-    // @ts-expect-error React O2: minimal binding keeps setProps directly and rejects `{ props }` option
-    void useActor(StepperMachine, { props: { value: 1 } });
+    expectTypeOf(useActor(StepperMachine, { props: { value: 1, max: 3 } })).toEqualTypeOf<
+      LocalActor<typeof Stepper>
+    >();
+    expectTypeOf(
+      useActor(CardMenuMachine, {
+        input: { card: "c1", board: "b1", workspace: "w1" },
+        props: { priority: "high", readOnly: true },
+      }),
+    ).toEqualTypeOf<LocalActor<typeof CardMenu>>();
+    // @ts-expect-error React O2: an unknown prop is refused in the props option
+    void useActor(StepperMachine, { props: { bogus: 1 } });
+    // @ts-expect-error React O2: a prop's value type is enforced in the props option
+    void useActor(StepperMachine, { props: { value: "one" } });
+    // @ts-expect-error React O2: a machine that declares no props takes no props option
+    void useActor(SecretMachine, { props: { shown: 1 } });
     // @ts-expect-error React O2: an ActorRef is not a Machine
     void useActor(mainFlow);
   });
@@ -238,5 +260,67 @@ describe("useView (React O4; Types outside; PT1–PT7)", () => {
     void useView(CheckoutFlowMachine, (s) => s.state);
     // @ts-expect-error React O4: custom comparator argument is rejected
     void useView(flow, (s) => s.state, Object.is);
+  });
+});
+
+describe("useOnEmit (React O3; Changes R19; PT1–PT7)", () => {
+  it("takes an exact handle and a record typed by its emits and slots, with each payload and a copy's keys inferred", () => {
+    const stepper = useActor(StepperMachine, { props: { value: 1 } });
+    const menu = useActor(CardMenuMachine, { input: { card: "c1", board: "b1", workspace: "w1" } });
+    const board = useActorByRef(roadmap, {});
+    const maybe = useActorByRef(mainFlow);
+
+    // No-annotation user snippet (PT7): the controlled stepper's relay.
+    expectTypeOf(useOnEmit(stepper, { Change: ({ by }) => void by })).toEqualTypeOf<void>();
+    useOnEmit(stepper, { Change: ({ by }) => expectTypeOf(by).toEqualTypeOf<number>() });
+    useOnEmit(menu, {
+      Focus: ({ trigger }) => expectTypeOf(trigger).toEqualTypeOf<string>(),
+      Prioritized: ({ level }) => expectTypeOf(level).toEqualTypeOf<"low" | "medium" | "high">(),
+    });
+    useOnEmit(board, {
+      lanes: {
+        stack: {
+          checklist: {
+            Checked: ({ text }, { key, keys }) => {
+              expectTypeOf(text).toEqualTypeOf<string>();
+              expectTypeOf(key).toEqualTypeOf<string>();
+              expectTypeOf(keys).toEqualTypeOf<readonly [string, string, string]>();
+            },
+          },
+        },
+      },
+    });
+    expectTypeOf<Parameters<typeof useOnEmit<typeof Stepper>>>().toEqualTypeOf<
+      [actor: Actor<typeof Stepper>, handlers: Parameters<Actor<typeof Stepper>["onEmit"]>[0]]
+    >();
+
+    // @ts-expect-error React O3: a misspelt emit is a type error
+    useOnEmit(stepper, { Chnage: () => undefined });
+    // @ts-expect-error React O3: a payload is typed by the emit's Schema
+    useOnEmit(stepper, { Change: ({ by }: { readonly by: string }) => void by });
+    // @ts-expect-error React O3: a nullable lookup is branched before listening
+    useOnEmit(maybe, {});
+    // @ts-expect-error React O3: a ref is not a handle
+    useOnEmit(mainFlow, {});
+    // @ts-expect-error React O3: a Machine is not a handle
+    useOnEmit(StepperMachine, {});
+  });
+});
+
+describe("useNow (React O4; PT1–PT7)", () => {
+  it("takes the re-render Duration and returns the Runtime Clock's epoch milliseconds", () => {
+    // No-annotation user snippet (PT7): seconds left to a schedule's due time.
+    const now = useNow("1 second");
+    const leftOf = (dueAt: number) => Math.ceil((dueAt - now) / 1000);
+
+    expectTypeOf(now).toEqualTypeOf<number>();
+    expectTypeOf(leftOf(30_000)).toEqualTypeOf<number>();
+    expectTypeOf(useNow(1000)).toEqualTypeOf<number>();
+    expectTypeOf<Parameters<typeof useNow>>().toEqualTypeOf<[every: Duration.Input]>();
+
+    // @ts-expect-error React O4: the cadence is required
+    void useNow();
+    // @ts-expect-error React O4: a cadence is a Duration
+    void useNow("soon");
   });
 });

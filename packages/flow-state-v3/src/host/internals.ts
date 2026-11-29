@@ -107,3 +107,5 @@ export const openStoreListen = (
 export { compareEntityVersion } from "../core/entity-version.ts";
 
 export { evalWhereOf as evalWhere } from "./entity-internals.ts";
+
+export { browserPlatform } from "./platform/browser.ts";
