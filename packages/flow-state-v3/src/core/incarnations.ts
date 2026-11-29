@@ -17,6 +17,7 @@ import type { StreamSteps } from "./streams.ts";
 import { isEntryKey } from "./entry-store.ts";
 import type { LedgerSteps } from "./ledger.ts";
 import { admit, admitHydrated } from "./admit.ts";
+import { makeHolds } from "./hydrate-merge.ts";
 import { dropOf, keepsBytes } from "./fate.ts";
 import { positionKey, workKey } from "./persist.ts";
 import { ownerText, parseKey, RecordKey } from "./record-key.ts";
@@ -119,13 +120,21 @@ export const makeIncarnations = (
     );
   };
 
-  // A use added to a live actor: its first wakes the actor's schedules, as a `Use` change.
+  // A use added to a live actor: its first wakes the actor's schedules, as a `Use` change; a
+  // consumer's use claims what a payload inserted.
   const addUse = (actor: ActorId, use: Use) => {
     const returned = !used(actor);
     tx.putUses(actor, [...(tx.world().uses.get(actorKey(actor)) ?? []), use]);
 
     if (returned) apply(live(actor), Change.Use({ returned }));
+
+    if (use !== "context" && use !== "hydrate") holds.claim(actor);
   };
+
+  // A mount's holds on what a payload inserted, through this use table.
+  const holds = makeHolds(tx, (actor, holding) =>
+    holding ? addUse(actor, "hydrate") : release(actor, "hydrate"),
+  );
 
   const ensure = (
     actor: ActorId,
@@ -533,6 +542,8 @@ export const makeIncarnations = (
     setProps,
     insert,
     activate,
+    hold: holds.hold,
+    unhold: holds.unhold,
     schedules,
     start,
     ensure,

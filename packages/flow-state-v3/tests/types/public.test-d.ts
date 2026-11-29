@@ -146,7 +146,7 @@ describe("Inspection: a cut names the app's states and operations", () => {
   it("a use names its actor by key and its use by the closed set", () => {
     expectTypeOf(cut.inspection.uses[0]?.actor).toEqualTypeOf<ActorKey | undefined>();
     expectTypeOf(cut.inspection.uses[0]?.uses).toEqualTypeOf<ReadonlyArray<Use> | undefined>();
-    expectTypeOf<Use>().toEqualTypeOf<"story" | "host" | "component" | "context">();
+    expectTypeOf<Use>().toEqualTypeOf<"story" | "host" | "component" | "context" | "hydrate">();
     expectTypeOf(cut.inspection.uses[0]?.uses[0]).toEqualTypeOf<Use | undefined>();
     // @ts-expect-error Inspection: hook is no use
     void (cut.inspection.uses[0]?.uses[0] === "hook");

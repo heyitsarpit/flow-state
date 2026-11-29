@@ -7,7 +7,8 @@ import type { Machines } from "../core/tx.ts";
 import type { Compiled } from "../core/compiled.ts";
 import { decodeName } from "../core/identity.ts";
 import { parseKey, RecordKey } from "../core/record-key.ts";
-import { type ActorId, actorKey, type Staged, type World } from "../core/world.ts";
+import type { Staged } from "../core/hydrate-merge.ts";
+import { type ActorId, actorKey, type World } from "../core/world.ts";
 import { flowErrorOf } from "../error.ts";
 import type { Emits } from "./emits.ts";
 import {

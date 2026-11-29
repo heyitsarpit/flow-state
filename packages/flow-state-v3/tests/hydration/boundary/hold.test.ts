@@ -1,7 +1,7 @@
 import * as React from "react";
 import { describe, expect, it } from "vite-plus/test";
-import { GuestBanner } from "../../../fixtures/session/pending/workspace-page.tsx";
-import { LaterCart, StoreHeader } from "../../../fixtures/shop/pending/header-view.tsx";
+import { GuestBanner } from "../../../fixtures/session/workspace-page.tsx";
+import { LaterCart, StoreHeader } from "../../../fixtures/shop/header-view.tsx";
 import { inspect } from "../../../src/host/inspect.ts";
 import { Hydrate } from "../../../src/react/index.ts";
 import { renderInDom } from "../../react/dom.ts";
@@ -121,7 +121,7 @@ describe("the first consumer takes the hold over (Hydration R17)", () => {
       );
       expect(
         inspect(client.runtime)
-          .actors.filter((a) => String(a.actor).startsWith("Session/"))
+          .actors.filter((a) => String(a.actor).startsWith("Workspace/Session/"))
           .map((a) => a.uses),
       ).toEqual([["component"]]);
     } finally {

@@ -7,12 +7,12 @@ import {
   CartPeek,
   PricesAsOf,
   StoreHeader,
-} from "../../../fixtures/shop/pending/header-view.tsx";
+} from "../../../fixtures/shop/header-view.tsx";
 import { inspect } from "../../../src/host/inspect.ts";
 import { Hydrate } from "../../../src/react/index.ts";
 import { entriesOf } from "../../lazy/entries.ts";
 import { provided } from "../../react/harness.ts";
-import { OrgName, WorkspaceShell } from "../../../fixtures/session/pending/workspace-page.tsx";
+import { OrgName, WorkspaceShell } from "../../../fixtures/session/workspace-page.tsx";
 import {
   billingPage,
   closedHeader,
@@ -51,7 +51,8 @@ describe("the first client render matches the server's (Hydration R16; ServerRen
     const client = headerClient(LINES);
     await client.ready();
     client.runtime.ensureActor(miniCart);
-    await client.adjust("1 second");
+    // Within the free grace: the client's cart is live, and its read has landed.
+    await client.adjust("10 millis");
 
     const view = await hydrateInDom(html, tree(client.runtime));
 
@@ -85,7 +86,8 @@ describe("the first client render matches the server's (Hydration R16; ServerRen
     const client = headerClient(LINES);
     await client.ready();
     client.runtime.ensureActor(miniCart);
-    await client.adjust("1 second");
+    // Within the free grace: the client's cart is live, and its read has landed.
+    await client.adjust("10 millis");
 
     const view = await hydrateInDom(html, tree(client.runtime));
 
@@ -247,7 +249,8 @@ describe("a server render reads no Runtime data (Hydration R16; ServerRendering 
     try {
       await server.ready();
       server.runtime.ensureActor(miniCart);
-      await server.adjust("1 second");
+      // Within the free grace: the render Runtime's own cart is live.
+      await server.adjust("10 millis");
 
       expect(render(closed)).toContain('data-cart="CLOSED"');
       expect(inspect(server.runtime).actors.map((a) => a.snapshot.state)).toEqual(["SHOWN"]);

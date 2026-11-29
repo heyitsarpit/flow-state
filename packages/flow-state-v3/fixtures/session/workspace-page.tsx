@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import { Hydrate, type HydrateProps, useActorByRef, useView } from "../../../src/react/index.ts";
-import { acme, guestSession } from "../app.ts";
-import { PlanBadge } from "../billing-view.tsx";
+import { Hydrate, type HydrateProps, useActorByRef, useView } from "../../src/react/index.ts";
+import { acme, guestSession } from "./app.ts";
+import { PlanBadge } from "./billing-view.tsx";
 
 /**
  * The workspace as a server streams it: the layout's payload around the whole shell, and the

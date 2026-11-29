@@ -71,9 +71,7 @@ import {
   type ScopeClaims,
 } from "../host.ts";
 import { captureOf, isSettled } from "../hydration-capture.ts";
-import { Envelope } from "../hydration-envelope.ts";
-import { parseKey } from "../../core/record-key.ts";
-import { graphIn } from "../../core/record-of.ts";
+import { Envelope, payloadIdOf } from "../hydration-envelope.ts";
 import { Store } from "../store.ts";
 import { StreamHooks, type StreamTestHooks } from "../streams.ts";
 import { inspect, type RuntimeCut } from "../inspect.ts";
@@ -963,9 +961,6 @@ type Page = {
   readonly onlineListeners: Set<() => void>;
   readonly showListeners: Set<() => void>;
   locals: number;
-  // The actors a hydrate inserted, each held as a mounted boundary holds it until the Story's first
-  // ensure of it takes the hold over.
-  readonly hydrated: Set<string>;
   readonly uses: Map<string, Use>;
   readonly remade: Array<Remade>;
 };
@@ -2075,7 +2070,6 @@ export const startRun = <Names extends string>(
       onlineListeners,
       showListeners,
       locals: 0,
-      hydrated: new Set(),
       uses: kept.uses,
       remade: kept.remade,
     };
@@ -2809,12 +2803,6 @@ export const startRun = <Names extends string>(
 
         attach(tab, actor, context);
 
-        // A hold a hydrate took passes to this ensure, which made its own use with its overrides.
-        if (page.hydrated.delete(actorKey(actor)))
-          pageWord(tab, actorKey(actor), () =>
-            tab.built.driver.input(Input.Release({ actor, use: "story" })),
-          );
-
         const count = page.uses.get(actorKey(actor))?.count ?? 0;
         page.uses.set(actorKey(actor), { actor, context, count: count + 1 });
       },
@@ -2884,7 +2872,6 @@ export const startRun = <Names extends string>(
         });
 
         page.uses.delete(actorKey(actor));
-        page.hydrated.delete(actorKey(actor));
       },
       checkpoint: ({ name, settled }) => {
         if (checkpoints.has(name)) scriptFault(`checkpoint ${name} twice`);
@@ -3049,51 +3036,20 @@ export const startRun = <Names extends string>(
       },
     });
 
-  // The actors a payload carries a position of.
-  // FLOW_STATE_ALLOW_UNKNOWN: a payload is checked by the Runtime's gate before it is trusted.
-  const carried = (payload: unknown) =>
-    Option.match(Schema.decodeUnknownOption(Envelope)(payload), {
-      onNone: () => [],
-      onSome: (envelope) =>
-        Object.keys(envelope.pieces.actors).flatMap((key) =>
-          Option.toArray(Option.map(parseKey(key), (parsed) => parsed.owner)),
-        ),
-    });
-
-  // Holds each actor the payloads inserted in a page, live once it is ready and not before, as a
-  // hydrate boundary that stays mounted does, until the Story's first ensure of it. Each hold binds
-  // as the hydrated actor does. A page still booting holds them once its boot is over.
+  // Holds each actor the payloads inserted in a page, as a hydrate boundary that stays mounted
+  // does, until a consumer's first use claims it; a page still booting holds them once its boot is
+  // over, in the order of its other words.
   // FLOW_STATE_ALLOW_UNKNOWN: each payload is checked by the Runtime's gate before it is trusted.
-  const holdInserted = (page: Page, given: ReadonlyArray<unknown>, before: ReadonlySet<string>) => {
-    const { driver, runtime } = page.opened.built;
+  const holdInserted = (page: Page, given: ReadonlyArray<unknown>) => {
+    const { hydration } = internalsOf(page.opened.built.runtime);
 
-    if (!Life.$is("Open")(driver.world().life)) {
-      const stop = internalsOf(runtime).onBooted(() => {
-        stop();
-        holdInserted(page, given, before);
-      });
-
-      return;
-    }
-
-    const world = driver.world();
-
-    const inserted = given.flatMap(carried).flatMap((actor) => {
-      const key = actorKey(actor);
-      const live = world.incarnations.get(key);
-      const fresh = !before.has(key) && !page.uses.has(key) && !page.hydrated.has(key);
-
-      return live !== undefined && fresh ? [live] : [];
-    });
-
-    for (const live of inserted) {
-      page.hydrated.add(actorKey(live.actor));
-      attach(
-        page.opened,
-        live.actor,
-        new Map([[actorKey(live.actor), live.bound], ...graphIn(world, live)]),
+    for (const payload of given)
+      Option.match(
+        Option.flatMap(Schema.decodeUnknownOption(Envelope)(payload), (envelope) =>
+          Result.getSuccess(payloadIdOf(envelope)),
+        ),
+        { onNone: () => undefined, onSome: (id) => void hydration.hold(id) },
       );
-    }
   };
 
   // The hydrate steps leading an open from the planned step at `index`: the payloads applied
@@ -3165,7 +3121,7 @@ export const startRun = <Names extends string>(
         const page = pageAt("reload", reload.tab);
         die(page, reload);
         const leading = reload.tab === DEFAULT_TAB ? leadingFrom(n - base + 1) : [];
-        holdInserted(reopen(page, reload.reattach, leading), leading, new Set());
+        holdInserted(reopen(page, reload.reattach, leading), leading);
       },
       dehydrate: ({ label, within }) =>
         void payloads.set(label, dehydrateOn(pageAt("inTab", DEFAULT_TAB), within, id)),
@@ -3176,16 +3132,15 @@ export const startRun = <Names extends string>(
           const leading = leadingFrom(n - base);
           leadingDone.delete(next);
           const page = openOf(DEFAULT_TAB, 1, { uses: new Map(), remade: [] }, subject, leading);
-          holdInserted(page, leading, new Set());
+          holdInserted(page, leading);
 
           return;
         }
 
         const page = pageAt("inTab", DEFAULT_TAB);
-        const before = new Set(page.opened.built.driver.world().incarnations.keys());
         const payload = payloadOf(from);
         internalsOf(page.opened.built.runtime).hydration.hydrate(payload);
-        holdInserted(page, [payload], before);
+        holdInserted(page, [payload]);
       },
       closeTab: (death) => {
         die(pageAt("closeTab", death.tab), death);

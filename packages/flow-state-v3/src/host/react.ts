@@ -72,8 +72,21 @@ export const createSharedLookup = <D extends AnyDefinition>(
   const { driver, handles } = entry.internals;
   let cached = Option.none<Actor<D>>();
 
+  let overlaid = Option.none<Actor<D>>();
+
+  const overlaidHandle = () => {
+    const made = Option.getOrElse(overlaid, () => handles.shared(ref.machine, actor));
+    overlaid = Option.some(made);
+
+    return made;
+  };
+
   return {
     actor,
+    compiled: compiledOf(ref.machine),
+    // The handle a hook shows while a payload above it carries the identity: the same object each
+    // render, so React's server snapshot stays stable.
+    overlaid: overlaidHandle,
     getSnapshot: () => {
       if (!driver.publication.shows(actor)) {
         cached = Option.none();
@@ -88,6 +101,17 @@ export const createSharedLookup = <D extends AnyDefinition>(
     subscribe: (listener: () => void) => driver.publication.watchShown(actor, listener),
   };
 };
+
+const bridgeNames = new WeakMap<WeakKey, ActorId>();
+
+/**
+ * The identity a handle names: a shared bridge's ref, or a handle's own; none for a local actor's
+ * handle, which no payload carries.
+ */
+export const namedActorOf = <D extends AnyDefinition>(actor: Actor<D>) =>
+  Option.orElse(Option.fromUndefinedOr(bridgeNames.get(actor)), () =>
+    isHandle(actor) ? Option.some(linkOf(actor).actor) : Option.none(),
+  );
 
 type SharedLive<D extends AnyDefinition> = { readonly actor: ActorId; readonly handle: Actor<D> };
 
@@ -227,6 +251,7 @@ export const createSharedBridge = <D extends AnyDefinition>(
   );
 
   bridgeOwners.set(handle, entry);
+  bridgeNames.set(handle, actor);
   registerListen(handle, listen);
   registerBridge(handle, driver, () =>
     AttachPhase.$match(attachment.phase(), {

@@ -32,9 +32,9 @@ import {
   type Lane,
   type LaneId,
   sourceText,
-  Staged,
   type World,
 } from "../core/world.ts";
+import { Staged } from "../core/hydrate-merge.ts";
 import { fateText, notPersisted, type Unread, unreadCode } from "../core/fate.ts";
 import type { AnyDefinition, Operations } from "../definition.ts";
 import { diagnosticOf, type Finding } from "../error.ts";

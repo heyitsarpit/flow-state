@@ -6,11 +6,12 @@ import { RuntimeDefaults } from "../core/defaults.ts";
 import { type HydrationReport, Hydrating as Step, Input } from "../core/input.ts";
 import { Verdict } from "../core/life.ts";
 import { parseEntryKey, parseKey, RecordKey } from "../core/record-key.ts";
-import { type ActorRecord, Staged as StagedPiece } from "../core/world.ts";
+import { Staged as StagedPiece } from "../core/hydrate-merge.ts";
+import type { ActorRecord } from "../core/world.ts";
 import { compiledOf } from "../compiled-of.ts";
 import { type Finding, flowError, raise } from "../error.ts";
 import type { Machine } from "../definition.ts";
-import type { BootQueue } from "./boot-queue.ts";
+import { BootWord, type BootQueue } from "./boot-queue.ts";
 import type { Driver } from "./driver.ts";
 import { LazyLoads, type Platform } from "./host.ts";
 import type { EntryTable } from "./entries.ts";
@@ -352,31 +353,32 @@ export const makeHydration = (options: {
 
   return {
     /**
-     * Gates one payload: staged before ready, one step after, whose lazy entries then load.
+     * Gates one payload: staged before ready, one step after, whose lazy entries then load. It
+     * answers whether the gate refused it.
      */
     // FLOW_STATE_ALLOW_UNKNOWN: a payload is checked by its Schema before it is trusted.
     hydrate: (payload: unknown) => {
       // Once open a payload is a step; before, while a ready() may still run, it is staged.
       const ready = Verdict.$is("Run")(driver.verdict(STEP));
 
-      if (!ready && Verdict.$is("Reject")(driver.verdict(Input.Start()))) return;
+      if (!ready && Verdict.$is("Reject")(driver.verdict(Input.Start()))) return false;
 
       const verdict = judge(payload, ready);
 
-      if (Option.isNone(verdict)) return;
+      if (Option.isNone(verdict)) return false;
 
-      if (!ready) {
+      if (ready) {
+        driver.offer(
+          Input.Hydrate({ hydration: verdict.value, inactive: entries.inactive() }),
+          "hydrate",
+        );
+        loadsOf(lazyOf(verdict.value));
+      } else {
         held.staged.push(verdict.value);
         held.lazy.push(...lazyOf(verdict.value));
-
-        return;
       }
 
-      driver.offer(
-        Input.Hydrate({ hydration: verdict.value, inactive: entries.inactive() }),
-        "hydrate",
-      );
-      loadsOf(lazyOf(verdict.value));
+      return Step.$is("Refuse")(verdict.value);
     },
     /**
      * A holding call's `Adopt` step, with the staged pieces it refuses now the closure's Schemas
@@ -408,6 +410,19 @@ export const makeHydration = (options: {
      * The payloads staged for the boot, taken once: the `Boot` step merges them.
      */
     take: () => held.staged.splice(0),
+    /**
+     * A mount's hold of the actors the payload `id` inserted, taken once the boot is over, in the
+     * boot queue's order; the release it returns gives back the ones it still holds.
+     */
+    hold: (id: string) => {
+      const owner = { hold: id };
+      const take = () => driver.input(Input.Hold({ payload: id }));
+      const give = () => driver.input(Input.Unhold({ payload: id }));
+
+      options.bootQueue.offer(BootWord.Word({ owner, run: take }), take);
+
+      return () => options.bootQueue.offer(BootWord.Word({ owner, run: give }), give);
+    },
     /**
      * Starts the loads of the lazy entries the staged payloads named, once the Runtime is ready.
      */

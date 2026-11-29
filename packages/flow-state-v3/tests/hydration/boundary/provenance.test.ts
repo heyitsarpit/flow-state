@@ -2,7 +2,7 @@ import { Option, Result, Schema } from "effect";
 import * as React from "react";
 import { describe, expect, it } from "vite-plus/test";
 import { miniCart } from "../../../fixtures/shop/app.ts";
-import { CartButton, StoreHeader } from "../../../fixtures/shop/pending/header-view.tsx";
+import { CartButton, StoreHeader } from "../../../fixtures/shop/header-view.tsx";
 import { inspect, type RuntimeCut } from "../../../src/host/inspect.ts";
 import { applyHydration, payloadIdOf } from "../../../src/host/internals.ts";
 import { renderInDom } from "../../react/dom.ts";

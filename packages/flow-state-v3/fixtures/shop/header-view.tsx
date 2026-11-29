@@ -5,9 +5,9 @@ import {
   useActorByRef,
   useNow,
   useView,
-} from "../../../src/react/index.ts";
-import { miniCart } from "../app.ts";
-import { MiniCart } from "../machines/mini-cart.ts";
+} from "../../src/react/index.ts";
+import { miniCart } from "./app.ts";
+import { MiniCart } from "./machines/mini-cart.ts";
 
 /**
  * The storefront header as a server component hands it to the browser: the payload the server

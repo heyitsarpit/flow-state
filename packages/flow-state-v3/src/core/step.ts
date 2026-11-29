@@ -257,6 +257,8 @@ export const step = (machines: Machines, world0: World, input: Input, env: Env) 
     },
     Serve: () => undefined,
     Release: ({ actor, use }) => incarnations.release(actor, use),
+    Hold: ({ payload }) => incarnations.hold(payload),
+    Unhold: ({ payload }) => incarnations.unhold(payload),
     Send: ({ actor, tag, payload }) => incarnations.deliver(actor, { tag, payload }, Option.none()),
     Settled: ({ call, result }) => {
       if (!streams.settled(call, result, open, serve.deliverStreamTurn))

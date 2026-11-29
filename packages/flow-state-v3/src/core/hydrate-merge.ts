@@ -1,4 +1,4 @@
-import { Option, Result, Schema } from "effect";
+import { Data, Option, Result, Schema } from "effect";
 import { Alarm } from "./alarms.ts";
 import { decodeCanonical } from "./codec.ts";
 import { Operation } from "./compiled.ts";
@@ -8,7 +8,45 @@ import { type EntryPiece, Hydrating } from "./input.ts";
 import { parseEntryKey, parseKey, RecordKey } from "./record-key.ts";
 import { SavedArming, type SavedTimer } from "./record-shape.ts";
 import type { Tx } from "./tx.ts";
-import { type ActorId, type ActorRecord, actorKey, Staged } from "./world.ts";
+import {
+  type ActorId,
+  type ActorKey,
+  type ActorRecord,
+  actorKey,
+  type IncarnationId,
+} from "./world.ts";
+
+/**
+ * A hydrated piece waiting for its lazy entry's adoption: a position's record text, or a resource
+ * entry's data text and age; each with its payload's capture instant.
+ */
+export type Staged = Data.TaggedEnum<{
+  Position: { text: string; capturedAt: number };
+  Entry: { text: string; age: number; capturedAt: number };
+}>;
+
+/**
+ * Constructors and matchers for {@link Staged}.
+ */
+export const Staged = Data.taggedEnum<Staged>();
+
+/**
+ * One actor a payload inserted: the incarnation the merge activated, and whether a consumer's use
+ * has claimed it. Once that incarnation ends the actor is no longer the payload's.
+ */
+export type Inserted = {
+  readonly actor: ActorId;
+  readonly incarnation: IncarnationId;
+  readonly claimed: boolean;
+};
+
+/**
+ * One applied payload: the instant its server captured it and each actor it inserted, by key.
+ */
+export type Applied = {
+  readonly capturedAt: number;
+  readonly inserted: ReadonlyMap<ActorKey, Inserted>;
+};
 
 /**
  * What the merge table hands on once it has decided a row: records to install as restored ones,
@@ -103,7 +141,9 @@ const ownerOf = (key: string) =>
  * otherwise the younger by client-clock `at` wins and equal age keeps the client's; the hydrated
  * entry's `at` is `now - age - max(0, now - capturedAt)`, fresh at that age. A piece of a lazy
  * machine or read not adopted is staged, the first payload's kept, and decided by the same rows when
- * a holding call adopts it. A payload whose id was applied before is no step.
+ * a holding call adopts it. A payload whose id was applied before is no step. Each applied payload
+ * keeps the actors it inserted, unclaimed, for the hold; a piece staged and
+ * inserted at adoption is its holding call's, so no payload keeps it.
  */
 export const makeHydrateMerge = (tx: Tx, steps: MergeSteps) => {
   const now = () => tx.env.now;
@@ -234,8 +274,6 @@ export const makeHydrateMerge = (tx: Tx, steps: MergeSteps) => {
   ) => {
     if (tx.world().hydrated.has(payload.id)) return;
 
-    tx.put("hydrated", payload.id, payload.capturedAt);
-
     for (const report of payload.reports) tx.act(Act.Reported(report));
 
     const inserted = positions(payload.actors, payload.capturedAt, inactive);
@@ -243,6 +281,20 @@ export const makeHydrateMerge = (tx: Tx, steps: MergeSteps) => {
     for (const [key, piece] of payload.entries) entryRow(key, piece, payload.capturedAt);
 
     for (const actor of inserted) steps.activate(actor);
+
+    tx.put("hydrated", payload.id, {
+      capturedAt: payload.capturedAt,
+      inserted: new Map(
+        inserted.flatMap((actor) =>
+          Option.toArray(
+            Option.map(Option.fromUndefinedOr(tx.incarnationOf(actor)), (live) => [
+              actorKey(actor),
+              { actor, incarnation: live.id, claimed: false },
+            ]),
+          ),
+        ),
+      ),
+    });
   };
 
   // Whether a holding call's adoption lets a staged piece be read now.
@@ -294,4 +346,52 @@ export const makeHydrateMerge = (tx: Tx, steps: MergeSteps) => {
   };
 
   return { apply, adopt };
+};
+
+/**
+ * A mount's holds on what a payload inserted and a consumer's claim of it: the claim mark is this
+ * module's; each hydrate use is taken (`holding`) or given back through the use table's own `use`.
+ */
+export const makeHolds = (tx: Tx, use: (actor: ActorId, holding: boolean) => void) => {
+  // Each actor the payload inserted whose incarnation still lives and no consumer has claimed.
+  const unclaimed = (payload: string) =>
+    [...(tx.world().hydrated.get(payload)?.inserted.values() ?? [])].filter(
+      (one) => !one.claimed && tx.incarnationOf(one.actor)?.id === one.incarnation,
+    );
+
+  return {
+    /**
+     * A mount of a payload takes one hydrate use on each actor it inserted that no consumer claimed.
+     */
+    hold: (payload: string) => {
+      for (const one of unclaimed(payload)) use(one.actor, true);
+    },
+    /**
+     * A mount of a payload unmounts: one hydrate use leaves each actor it still holds.
+     */
+    unhold: (payload: string) => {
+      for (const one of unclaimed(payload)) use(one.actor, false);
+    },
+    /**
+     * A consumer's first use of an actor a payload inserted claims it: it keeps the consumer's use
+     * and loses every hydrate use, and no mount holds it again.
+     */
+    claim: (actor: ActorId) => {
+      const key = actorKey(actor);
+      const live = tx.incarnationOf(actor);
+
+      for (const [payload, applied] of tx.world().hydrated) {
+        const one = applied.inserted.get(key);
+
+        if (one === undefined || one.claimed || live?.id !== one.incarnation) continue;
+
+        tx.put("hydrated", payload, {
+          ...applied,
+          inserted: new Map([...applied.inserted, [key, { ...one, claimed: true }]]),
+        });
+
+        while ((tx.world().uses.get(key) ?? []).includes("hydrate")) use(actor, false);
+      }
+    },
+  };
 };

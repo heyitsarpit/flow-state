@@ -141,6 +141,17 @@ export type RuntimeCut<Ds extends AnyDefinition = AnyDefinition> = {
   }>;
   readonly persistence: "Persisted" | "NoPersistence" | "SecondTabNoPersistence";
   readonly lifecycle: Life["_tag"];
+  // Each applied payload in apply order, with the actors it inserted that still live and those a
+  // hydrate use still holds; and each staged lazy piece with its payload's capture instant.
+  readonly hydration: {
+    readonly payloads: ReadonlyArray<{
+      readonly id: string;
+      readonly capturedAt: number;
+      readonly inserted: ReadonlyArray<ActorKey>;
+      readonly held: ReadonlyArray<ActorKey>;
+    }>;
+    readonly staged: ReadonlyArray<{ readonly key: string; readonly capturedAt: number }>;
+  };
 };
 
 /**
@@ -423,8 +434,30 @@ const cutFrom = (source: CutSource): RuntimeCut => {
     persistence: persistenceOf(world.persistence, source.secondTab),
     lazyEntries: source.lazyEntries,
     lifecycle: lifecycleOf(world.life),
+    hydration: hydrationOf(world),
   };
 };
+
+// Provenance, derived from the applied payloads, the staged pieces and the uses: an inserted actor
+// whose incarnation ended is no longer listed.
+// RETURN_TYPE: the exported RuntimeCut contract's member, its actor keys branded.
+const hydrationOf = (world: World): RuntimeCut["hydration"] => ({
+  payloads: [...world.hydrated].map(([id, applied]) => {
+    const inserted = [...applied.inserted].filter(
+      ([key, one]) => world.incarnations.get(key)?.id === one.incarnation,
+    );
+
+    return {
+      id,
+      capturedAt: applied.capturedAt,
+      inserted: inserted.map(([, one]) => actorKey(one.actor)),
+      held: inserted
+        .filter(([key, one]) => !one.claimed && (world.uses.get(key) ?? []).includes("hydrate"))
+        .map(([, one]) => actorKey(one.actor)),
+    };
+  }),
+  staged: [...world.staged].map(([key, piece]) => ({ key, capturedAt: piece.capturedAt })),
+});
 
 /**
  * Reads a kept {@link CutPoint} as its {@link RuntimeCut}: each actor's snapshot as its World

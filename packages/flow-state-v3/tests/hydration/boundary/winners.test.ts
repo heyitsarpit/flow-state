@@ -5,7 +5,10 @@ import { runRules } from "../../../fixtures/rules.ts";
 import { mainCart, miniCart, storeSetup } from "../../../fixtures/shop/app.ts";
 import { Cart } from "../../../fixtures/shop/machines/cart.ts";
 import { MiniCart } from "../../../fixtures/shop/machines/mini-cart.ts";
-import { LaterCart, StoreHeader } from "../../../fixtures/shop/pending/header-view.tsx";
+import { StoreHeader } from "../../../fixtures/shop/header-view.tsx";
+import { acme } from "../../../fixtures/session/app.ts";
+import { Org } from "../../../fixtures/session/machines/org.ts";
+import { OrgName } from "../../../fixtures/session/workspace-page.tsx";
 import { Carts } from "../../../fixtures/shop/server/carts.ts";
 import { CartFake } from "../../../fixtures/shop/server/layer.ts";
 import { blankCheckout } from "../../../fixtures/shop/stories/hydration.ts";
@@ -14,14 +17,29 @@ import { inspect, type RuntimeCut } from "../../../src/host/inspect.ts";
 import { Evidence, onEvidence } from "../../../src/host/internals.ts";
 import { layerMemory } from "../../../src/host/persistence.ts";
 import { Story } from "../../../src/host/testing/index.ts";
+import { Hydrate } from "../../../src/react/index.ts";
 import { renderInDom } from "../../react/dom.ts";
 import { click, the } from "../../react/events.ts";
 import { provided } from "../../react/harness.ts";
-import { closedHeader, headerAddInFlight, savedHeaderClient, stalledHeaderClient } from "./apps.ts";
+import { headerAddInFlight, orgHeader, savedShellClient, stalledHeaderClient } from "./apps.ts";
+
+// An org name that appears only once the reader asks for it.
+function LaterOrg() {
+  const [shown, setShown] = React.useState(false);
+
+  return shown
+    ? React.createElement(OrgName)
+    : React.createElement("button", {
+        type: "button",
+        "data-show-org": "",
+        onClick: () => setShown(true),
+      });
+}
 
 // What a payload did not insert is never held (Hydration R17): an actor whose live incarnation or
 // saved record won keeps only the uses it had, under a Story's hydrate and under `<Hydrate>`, and
-// the cut lists it as not inserted (R18).
+// the cut lists it as not inserted (R18). The mini cart saves nothing, so the saved winner under
+// `<Hydrate>` is the workspace's org.
 
 const usesOf = (cut: RuntimeCut, prefix: string) =>
   cut.actors.filter((a) => String(a.actor).startsWith(prefix)).map((a) => a.uses);
@@ -63,21 +81,21 @@ describe("a saved winner is not held (Hydration R17)", () => {
     expect(usesOf(cut, "Shop/CheckoutFlow/")).toEqual([["hydrate"]]);
   });
 
-  it("Hydration R17: under Hydrate, the mini cart a second page loads from its saved record is not held, and opens as saved", async () => {
+  it("Hydration R17: under Hydrate, the org a second page loads from its saved record is not held, and opens as saved", async () => {
     const store = layerMemory();
-    const first = savedHeaderClient(store);
+    const first = savedShellClient(store);
     await first.ready();
-    first.runtime.ensureActor(miniCart).send(MiniCart.E.Show({ cartId: "cart-9" }));
+    first.runtime.ensureActor(acme).send(Org.E.Rename({ name: "Acme Saved" }));
     await first.adjust("1 second");
     await first.close();
 
-    const payload = await closedHeader();
-    const second = savedHeaderClient(store);
+    const payload = await orgHeader();
+    const second = savedShellClient(store);
 
     const view = await renderInDom(
       provided(
         second.runtime,
-        React.createElement(StoreHeader, { payload }, React.createElement(LaterCart)),
+        React.createElement(Hydrate, { payload }, React.createElement(LaterOrg)),
       ),
     );
 
@@ -85,12 +103,14 @@ describe("a saved winner is not held (Hydration R17)", () => {
       await second.ready();
       await second.adjust("1 second");
 
-      expect(usesOf(inspect(second.runtime), "Shop/MiniCart/").flat()).not.toContain("hydrate");
+      expect(usesOf(inspect(second.runtime), "Workspace/Org/").flat()).not.toContain("hydrate");
       expect(insertedOf(inspect(second.runtime))).toEqual(Option.some([[]]));
 
-      await click(the(view.container, "[data-show-cart]"));
+      await click(the(view.container, "[data-show-org]"));
 
-      expect(view.container.querySelector("[data-cart]")?.getAttribute("data-cart")).toBe("SHOWN");
+      expect(view.container.querySelector("[data-org]")?.getAttribute("data-org")).toBe(
+        "Acme Saved",
+      );
     } finally {
       await view.unmount();
       await second.close();

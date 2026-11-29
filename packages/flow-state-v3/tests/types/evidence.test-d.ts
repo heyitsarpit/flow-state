@@ -186,6 +186,8 @@ describe("Diagnostics R7, WriteLanes R10: the runtime cut's rows use Flow's clos
       | "ProviderRelease"
       | "Serve"
       | "Release"
+      | "Hold"
+      | "Unhold"
       | "Send"
       | "Settled"
       | "Progress"

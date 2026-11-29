@@ -16,12 +16,21 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { Values } from "../core/compiled.ts";
+import { inputOfName } from "../core/identity.ts";
+import { compiledOf } from "../compiled-of.ts";
 import { flowError, invalid, raise } from "../error.ts";
 import type { AnyDefinition } from "../definition.ts";
 import type { Parts } from "../derive.ts";
 import type { EmitHandlersOf } from "../emit-types.ts";
 import type { Hydration } from "../host/hydration-envelope.ts";
-import type { Snapshot } from "../host/snapshot.ts";
+import { initialSnapshot, project, type Snapshot } from "../host/snapshot.ts";
+import {
+  capturedAtOf,
+  clientView,
+  overlayOf,
+  type Overlays,
+  serverView,
+} from "../host/react-overlay.ts";
 import type {
   Actor,
   ActorRef,
@@ -53,6 +62,7 @@ import {
   namedEmits,
   owedEmits,
   missingProvider,
+  namedActorOf,
   selectOnce,
   slicesEqual,
   throwReadyFailure,
@@ -116,6 +126,12 @@ const useProviderEntry = (hook: string) => {
 
   return entry ?? missingProvider(hook);
 };
+
+const OverlayContext = createContext<Overlays>([]);
+
+// Whether the Runtime applied the payload of `id`.
+const appliedIn = (entry: ProviderEntry) => (id: string) =>
+  entry.internals.driver.world().hydrated.has(id);
 
 const entryForProps = <R, A extends App>(props: FlowProviderProps<R, A>) =>
   props.runtime !== undefined ? entryForRuntime(props.runtime) : peekSetupEntry(props.setup);
@@ -233,6 +249,7 @@ export function useActorByRef<D extends AnyDefinition>(
   options?: EmptyOptions,
 ): Actor<D> | null {
   const entry = useProviderEntry("useActorByRef");
+  const overlays = useContext(OverlayContext);
   const ensureMode = options !== undefined;
   const target = ref === null ? null : entry.internals.admission.namedRef(ref);
 
@@ -260,12 +277,25 @@ export function useActorByRef<D extends AnyDefinition>(
     [lookup],
   );
 
-  const readLookup = useCallback(
-    () => (lookup === null ? null : Option.getOrNull(lookup.getSnapshot())),
-    [lookup],
-  );
+  // A payload above that carries the identity shows it: always on the server and while hydrating,
+  // and on the client until that payload applies; otherwise the last publication decides.
+  const readLookup = useCallback(() => {
+    if (lookup === null) return null;
 
-  const lookedUp = useSyncExternalStore(subscribeLookup, readLookup, readLookup);
+    return Option.isSome(clientView(overlays, lookup.compiled, lookup.actor, appliedIn(entry)))
+      ? lookup.overlaid()
+      : Option.getOrNull(lookup.getSnapshot());
+  }, [entry, lookup, overlays]);
+
+  const readServerLookup = useCallback(() => {
+    if (lookup === null) return null;
+
+    return Option.isSome(serverView(overlays, lookup.compiled, lookup.actor))
+      ? lookup.overlaid()
+      : null;
+  }, [lookup, overlays]);
+
+  const lookedUp = useSyncExternalStore(subscribeLookup, readLookup, readServerLookup);
 
   if (ensured !== null) return ensured.handle;
 
@@ -334,23 +364,47 @@ export function useView<D extends AnyDefinition, U>(
 ) {
   const entry = useProviderEntry("useView");
   assertOwnActor(entry, actor);
+  const overlays = useContext(OverlayContext);
+  const compiled = compiledOf(actor.machine);
+  const named = namedActorOf(actor);
 
-  const cacheRef = useRef<
-    Option.Option<{
-      readonly actor: Actor<D>;
-      readonly lifecycle: ReturnType<typeof entryLifecycle>;
-      readonly snap: Option.Option<Snapshot<D, "outside">>;
-      readonly select: (snapshot: Snapshot<D, "outside">) => U;
-      readonly value: U;
-    }>
-  >(Option.none());
+  type Cache = Option.Option<{
+    readonly actor: Actor<D>;
+    readonly lifecycle: ReturnType<typeof entryLifecycle>;
+    readonly snap: Option.Option<Snapshot<D, "outside">>;
+    readonly select: (snapshot: Snapshot<D, "outside">) => U;
+    readonly value: U;
+  }>;
+
+  const cacheRef = useRef<Cache>(Option.none());
+  const serverCacheRef = useRef<Cache>(Option.none());
+
+  // The pre-attach view of the named identity, from its input: what an ensuring hook shows on the
+  // server and while hydrating when no payload above carries it.
+  const initial = useMemo(
+    () =>
+      project<D>(
+        Option.some(
+          initialSnapshot(
+            compiled,
+            Option.match(named, {
+              onNone: () => ({}),
+              onSome: (a) => inputOfName(compiled, a.name),
+            }),
+            {},
+            "active",
+          ),
+        ),
+      ),
+    [compiled, Option.getOrUndefined(named)?.name],
+  );
 
   const subscribe = useCallback((listener: () => void) => actor.subscribe(listener), [actor]);
 
-  const getSelected = () => {
-    const snapOption = actor.getSnapshot();
+  // The slice `select` takes of `snapOption`, as `cached` holds it when nothing it read changed or
+  // the new slice equals it: the same value for the same inputs, as React requires of a snapshot.
+  const selectedFrom = (cached: Cache, snapOption: Option.Option<Snapshot<D, "outside">>) => {
     const lifecycle = entryLifecycle(entry);
-    const cached = cacheRef.current;
 
     if (
       Option.isSome(cached) &&
@@ -359,29 +413,37 @@ export function useView<D extends AnyDefinition, U>(
       Object.is(snapOption, cached.value.snap) &&
       Object.is(select, cached.value.select)
     )
-      return cached.value.value;
+      return cached.value;
 
     const snapshot = Option.getOrElse(snapOption, () => emptyFallbackSnapshot(entry, actor));
     const next = selectOnce(snapshot, select);
 
-    if (Option.isSome(cached) && slicesEqual(next, cached.value.value)) {
-      cacheRef.current = Option.some({
-        actor,
-        lifecycle,
-        snap: snapOption,
-        select,
-        value: cached.value.value,
-      });
+    const value =
+      Option.isSome(cached) && slicesEqual(next, cached.value.value) ? cached.value.value : next;
 
-      return cached.value.value;
-    }
-
-    cacheRef.current = Option.some({ actor, lifecycle, snap: snapOption, select, value: next });
-
-    return next;
+    return { actor, lifecycle, snap: snapOption, select, value };
   };
 
-  return useSyncExternalStore(subscribe, getSelected, getSelected);
+  const getSelected = () => {
+    const shown = project<D>(
+      Option.flatMap(named, (a) => clientView(overlays, compiled, a, appliedIn(entry))),
+    );
+
+    const kept = selectedFrom(cacheRef.current, Option.isSome(shown) ? shown : actor.getSnapshot());
+    cacheRef.current = Option.some(kept);
+
+    return kept.value;
+  };
+
+  const getServerSelected = () => {
+    const shown = project<D>(Option.flatMap(named, (a) => serverView(overlays, compiled, a)));
+    const kept = selectedFrom(serverCacheRef.current, Option.isSome(shown) ? shown : initial);
+    serverCacheRef.current = Option.some(kept);
+
+    return kept.value;
+  };
+
+  return useSyncExternalStore(subscribe, getSelected, getServerSelected);
 }
 
 /**
@@ -418,6 +480,9 @@ export function useOnEmit<D extends AnyDefinition>(
 
   useLayoutEffect(() => owed.flush(actor, seen, handlers));
 }
+
+// useNow's ticks re-render it through its own state, so React's store needs no subscription.
+const unsubscribed = () => () => undefined;
 
 // The milliseconds of `every`, refused when it is no positive finite duration.
 const everyOf = (every: Duration.Input) =>
@@ -456,6 +521,7 @@ export function useNow(every: Duration.Input): number | null {
   const entry = useProviderEntry("useNow");
   const { driver } = entry.internals;
   const period = everyOf(every);
+  const server = Option.getOrNull(capturedAtOf(useContext(OverlayContext)));
   const [shown, setShown] = useState(() => ({ driver, now: driver.now() }));
 
   if (shown.driver !== driver) setShown({ driver, now: driver.now() });
@@ -465,7 +531,11 @@ export function useNow(every: Duration.Input): number | null {
     [entry, driver, period],
   );
 
-  return shown.now;
+  return useSyncExternalStore<number | null>(
+    unsubscribed,
+    () => shown.now,
+    () => server,
+  );
 }
 /* oxlint-enable lint-bomb/no-nullish-function-contracts */
 
@@ -498,5 +568,29 @@ export type HydrateProps<A extends App = App> = {
  */
 // RETURN_TYPE: React component contract preserves ReactNode.
 export function Hydrate<A extends App>(props: HydrateProps<A>): ReactNode {
-  return props.children;
+  const entry = useContext(ProviderContext) ?? outsideProvider();
+  const outer = useContext(OverlayContext);
+  const overlay = overlayOf(props.payload);
+  const [refused, setRefused] = useState(Option.none<typeof overlay>());
+
+  // Every layout effect of a commit runs before any passive one, so the children's attaches in
+  // this commit meet the applied payload.
+  useLayoutEffect(() => {
+    const { hydration } = entry.internals;
+
+    if (hydration.hydrate(props.payload)) setRefused(Option.some(overlay));
+
+    return Option.match(overlay.id, { onNone: () => () => undefined, onSome: hydration.hold });
+  }, [entry, overlay]);
+
+  const shown = useMemo<Overlays>(
+    () => [{ overlay, refused: Option.exists(refused, (r) => r === overlay) }, ...outer],
+    [overlay, refused, outer],
+  );
+
+  return createElement(OverlayContext.Provider, { value: shown }, props.children);
 }
+
+// RETURN_TYPE: never; a boundary outside a provider is a defect of the page's tree.
+const outsideProvider = (): never =>
+  raise(flowError([{ code: "HydrateOutsideProvider", path: ["Hydrate"], details: {} }]));

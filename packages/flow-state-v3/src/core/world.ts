@@ -8,6 +8,7 @@ import type { SavedSchedules, ScheduleMap } from "./record-shape.ts";
 import type { Operation, Values } from "./compiled.ts";
 import type { Selected } from "./slots.ts";
 import type { Alarmed } from "./alarms.ts";
+import type { Applied, Staged } from "./hydrate-merge.ts";
 import type { Unread } from "./fate.ts";
 import type { AddressKey, Instances } from "./instances.ts";
 import type { Scheduled, TimerKey } from "./timers.ts";
@@ -445,7 +446,7 @@ export type Wiring = ReadonlyMap<string, ReadonlyMap<string, ActorId>>;
 /**
  * Who holds a use of an identity.
  */
-export type Use = "story" | "host" | "component" | "context";
+export type Use = "story" | "host" | "component" | "context" | "hydrate";
 
 /**
  * An identity's saved record, as the Runtime's copy holds it.
@@ -540,7 +541,7 @@ export type Carried = ReadonlyArray<CarriedPart>;
  * stay until the identity saves over them, and every other fate's until forget removes them.
  * `dormant` holds the text of each record of a lazy machine not adopted, by its key: no actor of it
  * exists, so nothing writes over it, and adoption judges it then. `hydrated` holds the id of each
- * payload the Runtime applied, with its capture instant; `staged` each hydrated piece whose machine
+ * payload the Runtime applied, with its capture instant and the actors it inserted; `staged` each hydrated piece whose machine
  * or read is not adopted yet, by its record key, the first payload's kept. `carried` holds each
  * identity's carried work parts, and `legacy` the format 5 keys its next work write removes.
  *
@@ -585,7 +586,7 @@ export type World = {
   readonly nonDurable: ReadonlyMap<string, ActorId>;
   readonly kept: ReadonlyMap<string, Unread>;
   readonly dormant: ReadonlyMap<string, string>;
-  readonly hydrated: ReadonlyMap<string, number>;
+  readonly hydrated: ReadonlyMap<string, Applied>;
   readonly staged: ReadonlyMap<string, Staged>;
   readonly carried: ReadonlyMap<string, Carried>;
   readonly legacy: ReadonlyMap<string, ReadonlyArray<string>>;
@@ -603,20 +604,6 @@ export type World = {
   readonly chainCount: number;
   readonly entityStore: EntityStoreState;
 };
-
-/**
- * A hydrated piece waiting for its lazy entry's adoption: a position's record text, or a resource
- * entry's data text and age; each with its payload's capture instant.
- */
-export type Staged = Data.TaggedEnum<{
-  Position: { text: string; capturedAt: number };
-  Entry: { text: string; age: number; capturedAt: number };
-}>;
-
-/**
- * Constructors and matchers for {@link Staged}.
- */
-export const Staged = Data.taggedEnum<Staged>();
 
 /**
  * The sends counted toward the loop guard for one admitted event, and that event, as the refusal

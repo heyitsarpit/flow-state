@@ -10,4 +10,4 @@ import type { App } from "./setup.ts";
 export const applyHydration = <R, A extends App>(
   runtime: Runtime<R, A>,
   payload: Hydration<A>,
-): void => internalsOf(runtime).hydration.hydrate(payload);
+): void => void internalsOf(runtime).hydration.hydrate(payload);

@@ -3,7 +3,7 @@ import * as React from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vite-plus/test";
 import { PlanBadge } from "../../../fixtures/session/billing-view.tsx";
-import { CartButton, StoreHeader } from "../../../fixtures/shop/pending/header-view.tsx";
+import { CartButton, StoreHeader } from "../../../fixtures/shop/header-view.tsx";
 import { inspect } from "../../../src/host/inspect.ts";
 import { Hydrate } from "../../../src/react/index.ts";
 import { entriesOf } from "../../lazy/entries.ts";

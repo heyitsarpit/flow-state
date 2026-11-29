@@ -117,6 +117,10 @@ export type Input = Data.TaggedEnum<{
   ProviderRelease: { graceMs: number };
   Serve: {};
   Release: { actor: ActorId; use: Use };
+  // A hydrate boundary's mount takes one hydrate use on each unclaimed actor its payload inserted;
+  // its unmount gives back the ones it still holds.
+  Hold: { payload: string };
+  Unhold: { payload: string };
   Send: { actor: ActorId; tag: string; payload: Values };
   Settled: { call: CallId; result: CallResult };
   // A commit on the wire reported how far it got, with `progress(p)`.

@@ -262,9 +262,6 @@ describe("Hydration R18: hydration provenance in the cut", () => {
   it("Hydration R18: the cut lists each applied payload, what it inserted and holds, and staged pieces", () => {
     type Name = RuntimeCut["actors"][number]["actor"];
 
-    // Today's limit, which the build flips: the cut has no hydration member.
-    expectTypeOf<"hydration" extends keyof RuntimeCut ? true : false>().toEqualTypeOf<false>();
-    // @ts-expect-error Hydration R18 builds the provenance member; delete this line when it types
     expectTypeOf<RuntimeCut["hydration"]>().toEqualTypeOf<{
       readonly payloads: ReadonlyArray<{
         readonly id: string;
@@ -277,11 +274,6 @@ describe("Hydration R18: hydration provenance in the cut", () => {
 
     type Uses = "story" | "host" | "component" | "context" | "hydrate";
 
-    // Today's limit, which the build flips: no use is a hydrate's.
-    expectTypeOf<RuntimeCut["actors"][number]["uses"][number]>().toEqualTypeOf<
-      Exclude<Uses, "hydrate">
-    >();
-    // @ts-expect-error Hydration R17 builds the hydrate use; delete this line when it types
     expectTypeOf<RuntimeCut["actors"][number]["uses"][number]>().toEqualTypeOf<Uses>();
   });
 });

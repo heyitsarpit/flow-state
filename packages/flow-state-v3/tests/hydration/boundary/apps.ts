@@ -3,7 +3,7 @@ import { BillingLive } from "../../../fixtures/session/adapters/billing.ts";
 import { IdentityLive } from "../../../fixtures/session/adapters/identity.ts";
 import { acme } from "../../../fixtures/session/app.ts";
 import { Org, OrgMachine } from "../../../fixtures/session/machines/org.ts";
-import { orgServerSetup } from "../../../fixtures/session/servers.ts";
+import { shellServerSetup } from "../../../fixtures/session/servers.ts";
 import { SessionMachine } from "../../../fixtures/session/machines/session.ts";
 import * as sessionStories from "../../../fixtures/session/stories/hydration.ts";
 import { MiniCartMachine } from "../../../fixtures/shop/machines/mini-cart.ts";
@@ -58,55 +58,52 @@ export const stalledHeaderClient = () => {
   return { ...client, answer: () => Effect.runSync(Deferred.succeed(gate, undefined)) };
 };
 
-/**
- * The header's app in the browser, persisted to `store`: a second client over the same store loads
- * what the first saved.
- */
-export const savedHeaderClient = (store: ReturnType<typeof layerMemory>) =>
-  clientOf(
-    app({ id: "shop", machines: { miniCart: MiniCartMachine } }),
-    Layer.merge(
-      Layer.succeed(CartViewApi, {
-        cart: () => Effect.succeed({ lines: {} }),
-        quickAdd: () => Effect.void,
-      }),
-      store,
-    ),
-    "shop",
-    true,
-  );
+// The workspace shell's app as the browser builds it, and the count of the loads of billing's code.
+const shellApp = () => {
+  const loads = { count: 0 };
+
+  const shell = app({
+    id: "workspace",
+    machines: {
+      org: OrgMachine,
+      session: { machine: SessionMachine, context: { org: acme } },
+      billing: {
+        id: "Workspace/Billing",
+        load: () => {
+          loads.count += 1;
+
+          return import("../../../fixtures/session/machines/billing.ts").then(
+            (m) => m.BillingMachine,
+          );
+        },
+        context: { orgName: acme },
+      },
+    },
+  });
+
+  return { shell, loads };
+};
+
+const shellServices = Layer.merge(
+  IdentityLive("https://id.example"),
+  BillingLive("https://billing.example"),
+);
 
 /**
  * The workspace shell in the browser, counting the loads of billing's code.
  */
 export const shellClient = () => {
-  const loads = { count: 0 };
+  const { shell, loads } = shellApp();
 
-  const client = clientOf(
-    app({
-      id: "workspace",
-      machines: {
-        org: OrgMachine,
-        session: { machine: SessionMachine, context: { org: acme } },
-        billing: {
-          id: "Workspace/Billing",
-          load: () => {
-            loads.count += 1;
-
-            return import("../../../fixtures/session/machines/billing.ts").then(
-              (m) => m.BillingMachine,
-            );
-          },
-          context: { orgName: acme },
-        },
-      },
-    }),
-    Layer.merge(IdentityLive("https://id.example"), BillingLive("https://billing.example")),
-    "workspace",
-  );
-
-  return { ...client, loads };
+  return { ...clientOf(shell, shellServices, "workspace"), loads };
 };
+
+/**
+ * The workspace shell in the browser, persisted to `store`: a second client over the same store
+ * loads what the first saved.
+ */
+export const savedShellClient = (store: ReturnType<typeof layerMemory>) =>
+  clientOf(shellApp().shell, Layer.merge(shellServices, store), "workspace", true);
 
 /**
  * The header the server rendered after the shopper closed the mini cart.
@@ -133,10 +130,11 @@ export const emptyHeader = () =>
   dehydrate(headerServerSetup, () => undefined, { within: "1 second" });
 
 /**
- * The header the server rendered while the shopper's add was still on the wire.
+ * The header the server rendered while the shopper's add was still on the wire: the server Story
+ * run as the source of a page whose world holds the add.
  */
 export const headerAddInFlight = async () =>
-  required((await shopStories.headerAddInFlight.run()).payloads, "header");
+  required((await shopStories.hydratedAddInFlight.run()).payloads, "header");
 
 /**
  * The org header the server rendered, renamed there.
@@ -145,11 +143,11 @@ export const orgHeader = async () =>
   required((await sessionStories.orgHeader.run()).payloads, "org");
 
 /**
- * The org header captured for a page, the org renamed `name` on that server.
+ * The org header captured for a page by the shell's server, the org renamed `name` there.
  */
 export const orgNamed = (name: string) =>
   dehydrate(
-    orgServerSetup,
+    shellServerSetup,
     (runtime) => {
       runtime.ensureActor(acme).send(Org.E.Rename({ name }));
     },
