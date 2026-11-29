@@ -1441,6 +1441,10 @@ tasks
               and clean items aren't findings). Adversary 11: 4 accepted, 2 changed, 5 rejected (sensitive shapes and
               settling were checked clean; the snapshot race needs a Hydrate queued between offer and step, which no
               driver path shows).
+        comment     2026-11-29T10:23:29Z
+            [deferred: agent orchestrator 2026-11-29] src/core/stamp.ts keeps its 32-bit hash. Why: the stamp only picks
+            a failing record's report code; a collision mislabels a report, never refuses or keeps a record. Reopen if:
+            the stamp ever decides whether a record is kept, refused or reset.
     T116
         title       Next.js host proofs
         status      draft
