@@ -1491,6 +1491,21 @@ tasks
             - Gates at 4a1582f59: `nub run check` 0 and 0; `nub run test` alone 28664 passed, 0 failed; `test:next`
               passes all three hosts (the App Router host now checks badges after back); plants fail 11 (`hold-dropped`)
               and 10 (`apply-late`) checks across all three; `wk check` valid. Page updated with the replay line.
+        comment     2026-11-29T15:34:40Z
+            Fix-round re-review at 4a1582f59: PASS. Each mutation fails its own red in `tests/hydration/boundary` (31
+            pass at base); I ran them in a scratch worktree.
+
+              - Replay: with the gate's replay turned into no step, "the header remounted…after the cart ended" fails.
+                When the position row ignores saved records, "a younger saved record still wins on replay" fails, along
+                with the saved-org winner.
+              - Re-read: with `onApplied` stubbed, "applied after the cart button subscribed" fails. `holdAdmission`
+                lives only in `src/host/internals.ts`, which no `package.json` export route imports; only tests use it.
+              - Forget: a local eviction, not a promise. @plan.Runtime says forget "removes the identity's record" so
+                the next ensure starts fresh. It is a repair for retired, old-version or undecodable records, and the
+                Runtime API has no per-actor forget: only Stories send `Input.Forget`. Erasing a scope is `dispose({
+                forget: true })`, which drops S1 with the Runtime. After a forget, any payload carrying the identity
+                inserts it, so a replay acting the same way is predictable.
+              - Skew: both client halves expect "Acme Client".
 
     T125
         title       Entity store: confirmed records
