@@ -818,6 +818,31 @@ tasks
             - Reviewer focus: generate.ts PropertyTestFailedError.message is raw (a Story failure summary R10 names);
               node:crypto means traces print only on server runtimes (R10 Reverse); short secrets rewrite inside
               structural strings by design.
+        comment     2026-11-29T00:57:23Z
+            Close re-review, redaction fix round (reviewing lead, 2026-11-29, at 7b198d27d): ISSUES. Gates: nub run
+            check 0/0; inspection, streams, chat, the route guard and the type pins: 241 pass.
+            - B1 Crypto breaks the browser. Chrome hide.browser.test 'changes at 0 s and 3 s' now fails 'platform
+              crypto: node:crypto': every Story run hashes its fingerprint (run.ts:1558), and inspect(app) does too
+              (inspect-read.ts:366), against @plan.Inspection V1's 'equal bytes on Node and a browser'. WebCrypto subtle
+              does not fit: R11's export, the trace prints and a Story run's fingerprint are synchronous. Use a pure
+              synchronous SHA-256/HMAC checked by RFC 4231 and FIPS 180 vectors (node:crypto optional where present),
+              then run the browser suite.
+            - B2 Raw Story failures, agreeing with the coordinator: PropertyTestFailedError.message
+              (generate.ts:1302-1306) prints breaches built by faultSummary raw, and its result field carries the raw
+              run. Check StoryFailed's own verdict and run fields too (verdict.ts:770): Vitest prints a thrown error's
+              fields beside its digested message.
+            - Confirm in the fix: the CLI envelope's diagnosticJson (envelope.ts:26) prints a Diagnostic path naming an
+              actor built from a sensitive input raw, which contradicts 'details only leave through the digested
+              message'; inspect-read.ts:57 and cli/check.ts:159 put user Error messages into FlowError details.
+            - Accepted: one owner, every way out probed reaches redact.ts except the paths above; the 7 leak reds;
+              ValuesWhileDown (keeping the Down tail in its slice turns an unseen drop into DiscardedOnRelease plus the
+              flag, with nothing doubled; Streams I4 should name this cause); FillsUntouched; the disarm Story. Noted
+              for later: a back-reference in a cyclic value and toJSON on an empty class (redact.ts:444, :422); a
+              one-character secret or a secret equal to a run name (by design, Q15); the store-listen close skips
+              FillsUntouched (streams.ts:417). Sidecars (2 Haiku): adversary 15, 4 accepted (2 into B2, 2 to confirm), 5
+              noted, 6 rejected (kept keys learned from their Schema position; browser reportError is app runtime);
+              blind 12, 4 accepted (B1 from items 1-4, Streams I4 drift), 8 rejected or noted (positive digest checks in
+              leaks.test are weak but sufficient).
     T29
         title       The rest of Story and Fake, and `story describe`
         status      draft
