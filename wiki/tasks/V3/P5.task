@@ -1462,6 +1462,28 @@ tasks
                 not a full run.
               - The booting Story's held write is a second tab's sign-in: a held commit across the reload broke
                 WriteLanes I3, which is not T115's.
+        comment     2026-11-29T10:45:34Z
+            Fix round 2 re-review (reviewing lead, code daa0b07fc): PASS. Hydration tests 77/77; check 0/0. Each fix has
+            a red that fails without it (mutation-checked): adopting with `() => false` (the two lockers), dispose's
+            marker clear (closed-header-disposed), the boot wait (closed-header-booting), and the pre-fix hold plus
+            ensure (guest-held). No outside imports or temporary names.
+            - Route, not T115's: the I3 breach the old booting Story hit is real and needs no hydrate. Repro (lock-free,
+              persisted storeMiniCartSetup with the full rules): openTab(second, ensure mainShopper and mainCart),
+              world(Fake.storage.hold()), inTab(second, send Cart.Add), reload({ reattach: false }),
+              world(Fake.storage.release()), advance 10 s. It fails "WriteLanes I3: add ... unknown Restored": the
+              reloaded tab's Boot (code:packages/flow-state-v3/src/core/step.ts, Boot;
+              code:packages/flow-state-v3/src/core/incarnations.ts, install) restores the second tab's live Attempt as
+              Restored outside a start. Either the runtime or the start key
+              (code:packages/flow-state-v3/tests/rules/places.ts, by actor name) is wrong. It belongs to the multi-tab
+              write-lane work (@proposal.tab-takeover), so record it there with this repro. The sign-in swap is fine for
+              T115, but this Story was the only one exercising the defect.
+            - Low: the stream key and position reds call sensitiveStream, not the gate on a payload; the gate path is
+              pinned only by the stream last red. Position can't tell which field is marked, since a sensitive output
+              sets it anyway. No red checks that the ensure's own use survives the hold's release: skipping attach then
+              releasing still passes guest-held.
+            - Sidecars (2 Haiku): blind 16: 6 accepted, 2 changed, 8 rejected (the resource and fragment reds pin
+              unchanged code; the reachable onBooted race isn't real). Adversary 9: 3 accepted (the I3 mechanism, the
+              checker candidate, the sweep gap), 2 changed (a repro was run, no hydrate needed), 4 rejected.
     T116
         title       Next.js host proofs
         status      draft
