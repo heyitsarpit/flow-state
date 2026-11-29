@@ -1,28 +1,5 @@
 log V3
 
-note 2026-11-25T23:27:06Z
-    [decided: user 2026-11-26] Records I20 judged in sweep runs only (on @task.V3.T146).
-
-note 2026-11-26T00:17:17Z
-    Amendment (2026-11-26, user): a re-review of a small fix round is a fresh Opus at low effort from the reviewer's
-    record. Commit: 385143c94.
-
-note 2026-11-26T00:22:18Z
-    Amendment (2026-11-26, user): instructions compacted, 8 vitest workers; dropped: the closed T134 slice's
-    six-compaction exception, the NaN example, three restatements of defaults. Commit: afa71ca31.
-
-note 2026-11-26T00:24:34Z
-    Amendment (2026-11-26, user): naive eviction of old comments, notes, proposals and pages at each slice's close, by
-    script. Commit: 45a4b8f18.
-
-note 2026-11-26T00:31:54Z
-    Evicted 104 notes older than 2026-11-23 (naive eviction, the user, 2026-11-26); commit
-    accf8012d holds them.
-
-note 2026-11-26T01:11:12Z
-    Host B builder 4 handed over at a17d22852 (66 of 67 stress files green, 5 of 6 seam files ported); builder 5 started
-    from the T136 resume note.
-
 note 2026-11-26T02:46:23Z
     Host B at review (through 9add3134d; seam.ts gone; 67 of 67 stress files green); the decline routing bug and the I15
     seed-25 breach go to the close review, the surface unhandled errors to @task.V3.T111.
@@ -717,3 +694,11 @@ note 2026-11-28T23:52:04Z
 note 2026-11-29T00:06:15Z
     @task.V3.T49 close review ISSUES (e0265f0b7): redaction leaks on many paths, third blocking round in that area; one
     redesign ordered (digest by Schema position, one owner, platform crypto). Fresh builder started.
+
+note 2026-11-29T01:36:35Z
+    Evicted 6 notes older than 2026-11-26 (naive eviction, the user, 2026-11-26); commit
+    485697851 holds them.
+
+note 2026-11-29T01:36:36Z
+    @task.V3.T49 done: close re-review PASS (6eeb8a1d4); Safari attended run owed; flaky cut test routed to T29; page
+    T49-inspection. Next: @task.V3.T154 (graph and explain on inspect(app)).

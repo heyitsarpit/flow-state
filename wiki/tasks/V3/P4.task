@@ -3344,10 +3344,6 @@ tasks
             [decided: user 2026-11-25] "accepted, record this": @proposal.graph-explain-requirements Q1-Q9 as
             recommended (Q1 A, Q2 A with its marker words, Q3 B, Q4 A, Q5 A both, Q6 A, Q7 B, Q8 A, Q9 A); D49 amended
             in @plan.Pending. The build runs after Host A and Host B.
-        comment     2026-11-25T17:17:10Z
-            **CLI graph and explain** (deferred by the user 2026-11-25, "cli and debugger will stay deferred"; reopened by
-            the user 2026-11-29, now in the P5 Order after T49): its requirements (58 reds, pending tests) and the nine accepted answers stay as written. Reopen if:
-            the user asks, or the debugger ladder reopens (the two share trace output and internal names).
         comment     2026-11-28T20:40:24Z
             [decided: user 2026-11-29] flow graph keeps text, JSON and Mermaid (a state diagram per machine and a
             flowchart of sends and context reads), and its text view keeps every feature the CLI has after T170. Why:
