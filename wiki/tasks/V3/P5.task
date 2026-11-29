@@ -1304,6 +1304,26 @@ tasks
               `within`, chained reads.
             - Q1 is merged by the user (header kept). Watch: the nursery and readings Stories set world words before
               their source runs; fix the Story, not the expectation.
+        comment     2026-11-29T08:41:15Z
+            Fix round re-review (reviewing lead): ISSUES, 1 blocking. 61 reds fail for not built, an absent code or the
+            sensitive test's two gaps (FLOW_PENDING=1).
+            - Blocking: the nursery stream-last red is wired wrong. Fake.stream.emit reaches only open connections
+              (code:packages/flow-state-v3/src/host/testing/stream-fake.ts#applyWord), and hydratedNursery emits before
+              any session opens, so the server never hears 21.5. not.toContain("21.5") then passes on a leaking build,
+              and heard > 0 fails on a correct one. A source may not set world (R12), so run nurseryPage as its own
+              Story with the emit after Connected, and assert heard on the server and 21.5 absent from its payload.
+              home/hydrated-readings (22.5) has the same flaw.
+            - B1: accepted. A refusal is the safe ending: loud, and nothing leaks. Risk for the build: react is an
+              optional peer, so flow-state/server must reach React's cache without a hard import. Its Gotcha should tell
+              hosts without a request cache to capture once per request; the request option stays the Reverse.
+            - B3, B4 and the should-fixes hold: overdue-boost counts BoostEnded (0 or 2 fails), the older-payload and
+              equal-age reds tell the sides apart, and two-segments is one source run.
+            - internals.ts is not reachable from any package export.
+            - Small: also search CARDHOLDER in the card payload; the hydrate(7) pin already failed before this round.
+            - Sidecar (1 blind Haiku), 10 findings: 2 accepted (the nursery), 1 changed (CARDHOLDER), 7 rejected.
+              Rejected: payloads {} is the stub's (the build fills it); hmac: is real (inspect-sinks.ts); a no-op
+              applier is caught by the other merge reds; a source run keeps every label (R12); hydrate("nope") is
+              checked at run time.
     T116
         title       Next.js host proofs
         status      draft
