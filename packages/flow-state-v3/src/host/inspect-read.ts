@@ -6,11 +6,15 @@ import {
   Action,
   Guard,
   InternalsId,
-  type Mapping,
-  Operation,
   Target,
 } from "../core/compiled.ts";
 import { encodeCanonical } from "../core/codec.ts";
+import {
+  endingsOf,
+  placedOf,
+  schedulesOf as declaredSchedules,
+  walkOf,
+} from "../core/reach.ts";
 import type { ActorId } from "../core/world.ts";
 import type { ActorRef, Machine } from "../definition.ts";
 import { type Finding, flowError, raise } from "../error.ts";
@@ -145,12 +149,56 @@ const guardsOf = (machine: string, alternative: Alternative, denials: Denials) =
         Port: () => "Port" as const,
       }),
       place,
+      subject: Guard.$match(guard, {
+        InState: (g) => g.state,
+        Check: () => null,
+        Idle: (g) => g.operation,
+        Retryable: (g) => g.operation,
+        Port: (g) => g.port,
+      }),
       denyCodes: Guard.$is("Check")(guard) ? denials.codes(machine, place) : [],
     };
   });
 
-const transitionsOf = (compiled: Compiled, denials: Denials) =>
-  alternativesOf(compiled).map(({ from, event, alternative }) => ({
+// Whether a fragment in a state takes an event: at the state, an ancestor or its root.
+const takes = (fragment: Compiled, path: string, event: string) =>
+  fragment.root.has(event) ||
+  (fragment.states.get(path)?.chain ?? []).some((p) => fragment.states.get(p)?.on.has(event));
+
+// Each raise's copy states: every state of the slot's fragment, or its root when it has none, as
+// handling the event or skipping it.
+const copiesOf = (compiled: Compiled, alternative: Alternative) =>
+  alternative.raises.flatMap((raise) => {
+    const slot = compiled.slots.find((s) => s.name === raise.slot);
+
+    if (slot === undefined) return [];
+
+    const paths = [...slot.fragment.states.keys()];
+
+    return (paths.length === 0 ? [""] : paths).map((state) => ({
+      raise: `${raise.slot}.${raise.event}`,
+      state,
+      outcome: takes(slot.fragment, state, raise.event) ? ("handled" as const) : ("skipped" as const),
+    }));
+  });
+
+// The walk's markers on an alternative: behind an unguarded one, on a state no path enters, or
+// handling an internal event nothing sends.
+const markersOf = (
+  walk: ReturnType<typeof walkOf>,
+  from: string,
+  event: string,
+  alternative: Alternative,
+) => [
+  ...(walk.shadowed.has(alternative.at) ? ["shadowed"] : []),
+  ...(walk.unreached.includes(from) ? ["unreached"] : []),
+  ...(walk.unsourced.includes(event) ? ["unsourced"] : []),
+];
+
+const transitionsOf = (compiled: Compiled, denials: Denials) => {
+  const walk = walkOf(compiled);
+
+  return alternativesOf(compiled).map(({ from, event, alternative }) => ({
     from,
     event,
     place: alternative.at,
@@ -168,7 +216,10 @@ const transitionsOf = (compiled: Compiled, denials: Denials) =>
     raises: alternative.raises.map((raise) => `${raise.slot}.${raise.event}`),
     sends: alternative.actions.filter((action) => Action.$is("Send")(action)).length,
     emits: alternative.emits.map((emit) => emit.name),
+    copies: copiesOf(compiled, alternative),
+    markers: markersOf(walk, from, event, alternative),
   }));
+};
 
 // Each event with its fields; an emit is always told to the actor's listeners, so public.
 const eventsOf = (entries: Compiled["events"], told: boolean) =>
@@ -179,13 +230,16 @@ const eventsOf = (entries: Compiled["events"], told: boolean) =>
   }));
 
 const schedulesOf = (compiled: Compiled) =>
-  [...compiled.states.values()].flatMap((node) =>
-    node.schedules.map((schedule) => {
+  declaredSchedules(compiled).map(({ state, schedule }) => {
       const codecs = compiled.schedules.get(schedule.name);
 
       return {
         name: schedule.name,
-        state: node.path,
+        state,
+        send: schedule.send,
+        onEntry: schedule.onEntry,
+        armOn: [...schedule.armOn],
+        disarmOn: [...schedule.disarmOn],
         key: Option.match(
           Option.flatMap(Option.fromUndefinedOr(codecs), (c) => c.key),
           {
@@ -203,33 +257,7 @@ const schedulesOf = (compiled: Compiled) =>
           onSome: (c) => [...c.reasons],
         }),
       };
-    }),
-  );
-
-const mappingsOf = (operation: Operation) => {
-  const named = (outcome: string, mapping: Option.Option<Mapping>) =>
-    Option.toArray(Option.map(mapping, (m) => ({ outcome, event: m.event })));
-
-  const failures = (failure: ReadonlyMap<string, Option.Option<Mapping>>) =>
-    [...failure].flatMap(([tag, mapping]) => named(`failure ${tag}`, mapping));
-
-  return Operation.$match(operation, {
-    Write: (op) => [
-      ...named("success", op.success),
-      ...failures(op.failure),
-      ...named("notSent", op.notSent),
-      ...[...op.unknown.tags].flatMap(([tag, mapping]) => named(`unknown ${tag}`, mapping)),
-      ...named("unknown", op.unknown.otherwise),
-    ],
-    Read: (op) => [...named("success", op.success), ...failures(op.failure)],
-    Stream: (op) => [
-      ...named("value", op.value),
-      ...named("pages", op.pages),
-      ...failures(op.missed),
-      ...failures(op.failure),
-    ],
-  });
-};
+    });
 
 const readText = (read: Compiled["context"] extends ReadonlyMap<string, infer S> ? S : never) =>
   read.reads.map((r) => {
@@ -300,7 +328,7 @@ const rulesOf = (compiled: Compiled) =>
         name: rule.name,
         state: Option.getOrNull(rule.state),
       })),
-      turns: rules.turns.map((rule) => rule.name),
+      turns: rules.turns.map((rule) => ({ name: rule.name, on: Option.getOrNull(rule.on) })),
       terminals: [...rules.terminals],
     }),
   });
@@ -315,6 +343,8 @@ const machineModelOf = (
     Option.match(compiled.rules, { onNone: () => [], onSome: (r) => r.terminals }),
   );
 
+  const unreached = new Set(walkOf(compiled).unreached);
+
   return {
     id: compiled.id,
     persisted: compiled.persist,
@@ -323,6 +353,7 @@ const machineModelOf = (
       sensitive: holdsSensitive(field.schema.ast),
     })),
     props: [...compiled.props.checks.keys()].map((name) => ({ name, sensitive: false })),
+    initial: compiled.initial,
     events: eventsOf(compiled.events, false),
     emits: eventsOf(compiled.emits, true),
     states: [...compiled.states.values()].map((node) => ({
@@ -330,18 +361,22 @@ const machineModelOf = (
       parent: Option.getOrNull(node.parent),
       default: Option.getOrNull(node.default),
       terminal: terminals.has(node.path),
+      markers: unreached.has(node.path) ? ["unreached"] : [],
     })),
     transitions: transitionsOf(compiled, denials),
     schedules: schedulesOf(compiled),
-    placements: [...compiled.states.values()].flatMap((node) =>
-      node.placements.map((placement) => ({
-        state: node.path,
-        operation: placement.operation,
-        each: placement.each,
-      })),
-    ),
+    placements: [
+      ...compiled.rootPlacements.map((placement) => ({ state: "", placement })),
+      ...[...compiled.states.values()].flatMap((node) =>
+        node.placements.map((placement) => ({ state: node.path, placement })),
+      ),
+    ].map(({ state, placement }) => ({
+      state,
+      operation: placement.operation,
+      each: placement.each,
+    })),
     outcomes: [...compiled.operations.values()].flatMap((operation) =>
-      mappingsOf(operation).map((m) => ({ operation: operation.name, ...m })),
+      endingsOf(operation).map((m) => ({ operation: operation.name, ...m })),
     ),
     contextReads: [...compiled.context].map(([slot, read]) => ({
       slot,
@@ -352,6 +387,10 @@ const machineModelOf = (
         Option.fromUndefinedOr(compiled[InternalsId].reactions.find((r) => r.slot === slot)),
         { onNone: () => null, onSome: (reaction) => reaction.event.event },
       ),
+    })),
+    propReactions: compiled[InternalsId].propReactions.map((r) => ({
+      prop: r.slot,
+      event: r.event.event,
     })),
     fragments: fragmentsOf(compiled),
     rules: rulesOf(compiled),
@@ -378,6 +417,15 @@ const modelFrom = (app: App, entries: ReadonlyArray<Entry>, mode: FactsMode) => 
 
   const machines = compiled.map(({ compiled: c }) => c);
 
+  const placed = [
+    ...new Map(
+      machines.flatMap((c) => placedOf(c).slice(1)).map(({ compiled: f }) => [f.id, f] as const),
+    ).values(),
+  ].toSorted(byText((f) => f.id));
+
+  // A fragment's guards have no type facts of their own: its deny codes are listed as known.
+  const fragmentDenials = denialsOf({ facts: mode.facts, lenient: true });
+
   const body = {
     kind: "flow-state/model" as const,
     version: 1 as const,
@@ -388,6 +436,7 @@ const modelFrom = (app: App, entries: ReadonlyArray<Entry>, mode: FactsMode) => 
       loading: entry.lazy ? ("lazy" as const) : ("eager" as const),
     })),
     machines: compiled.map(({ entry, compiled: c }) => machineModelOf(c, entry.context, denials)),
+    fragments: placed.map((f) => machineModelOf(f, NO_WIRING, fragmentDenials)),
     operations: machines.flatMap(operationsOf),
     domains: domainsOf(machines),
     sends: machines.flatMap((c) => sendsOf(c, mode)),

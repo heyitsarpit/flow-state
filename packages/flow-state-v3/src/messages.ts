@@ -204,6 +204,11 @@ const USAGE = {
     said(`no Story has the id ${name ?? ""}`, "Name a Story flow story list names."),
   UnknownMachine: (_, { name }) =>
     said(`no machine has the id ${name ?? ""}`, "Name a machine of the config's apps."),
+  AmbiguousMachine: (_, { name, other }) =>
+    said(
+      `the machine id ${name ?? ""} is in more than one app: ${other ?? ""}`,
+      "Pass --app with one of those apps.",
+    ),
   Arguments: () =>
     said(
       "the command's arguments are not valid",

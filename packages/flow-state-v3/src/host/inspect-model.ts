@@ -13,7 +13,14 @@ const EventModel = Schema.Struct({
 const GuardModel = Schema.Struct({
   kind: Schema.Literals(["State", "Check", "Idle", "Retryable", "Port"]),
   place: Schema.String,
+  subject: Schema.NullOr(Schema.String),
   denyCodes: Names,
+});
+
+const CopyModel = Schema.Struct({
+  raise: Schema.String,
+  state: Schema.String,
+  outcome: Schema.Literals(["handled", "skipped"]),
 });
 
 const ActionModel = Schema.Struct({ kind: Schema.String, operation: Schema.NullOr(Schema.String) });
@@ -30,6 +37,8 @@ const TransitionModel = Schema.Struct({
   raises: Names,
   sends: Schema.Number,
   emits: Names,
+  copies: Schema.Array(CopyModel),
+  markers: Names,
 });
 
 const StateModel = Schema.Struct({
@@ -37,11 +46,16 @@ const StateModel = Schema.Struct({
   parent: Schema.NullOr(Schema.String),
   default: Schema.NullOr(Schema.String),
   terminal: Schema.Boolean,
+  markers: Names,
 });
 
 const ScheduleModel = Schema.Struct({
   name: Schema.String,
   state: Schema.String,
+  send: Schema.String,
+  onEntry: Schema.Boolean,
+  armOn: Names,
+  disarmOn: Names,
   key: Schema.NullOr(Schema.Array(FieldModel)),
   restartOn: Schema.Boolean,
   pauseReasons: Names,
@@ -84,7 +98,7 @@ const RulesModel = Schema.Struct({
   invariants: Schema.Array(
     Schema.Struct({ name: Schema.String, state: Schema.NullOr(Schema.String) }),
   ),
-  turns: Names,
+  turns: Schema.Array(Schema.Struct({ name: Schema.String, on: Schema.NullOr(Schema.String) })),
   terminals: Names,
 });
 
@@ -95,6 +109,7 @@ const MachineModel = Schema.Struct({
   persisted: Schema.Boolean,
   memory: Schema.Array(FieldModel),
   props: Schema.Array(FieldModel),
+  initial: Schema.String,
   events: Schema.Array(EventModel),
   emits: Schema.Array(EventModel),
   states: Schema.Array(StateModel),
@@ -103,6 +118,7 @@ const MachineModel = Schema.Struct({
   placements: Schema.Array(PlacementModel),
   outcomes: Schema.Array(OutcomeModel),
   contextReads: Schema.Array(ContextReadModel),
+  propReactions: Schema.Array(Schema.Struct({ prop: Schema.String, event: Schema.String })),
   fragments: Schema.Array(FragmentModel),
   rules: RulesModel,
 });
@@ -145,8 +161,12 @@ const EntryModel = Schema.Struct({
  * **Details**
  *
  * Ids are `string`: the Model is a tool's view across apps. It lists the app's entries, each
- * machine's Schemas by field name, states, transitions with guards and actions, schedules,
- * placements, outcome edges, context reads, fragments and rules; every operation with its input and
+ * machine's Schemas by field name, states, transitions with guards (and what each reads: a state
+ * token, an operation's lane, a port) and actions, each raise's copy states handled or skipped,
+ * schedules with their send, arm and disarm events, placements, outcome edges, context reads,
+ * props reactions, fragments and rules; each fragment definition the machines place, by id, read
+ * as a machine is; the markers one reachability and producer walk derives
+ * (`shadowed`, `unreached`, `unsourced`); every operation with its input and
  * idempotency; each entity domain; the static send graph; the check's warnings; and `appFingerprint`, SHA-256 of the canonical Model without it. It holds no
  * closure, Effect, Layer, service or live state.
  */
@@ -156,6 +176,7 @@ export const Model = Schema.Struct({
   appId: Schema.String,
   entries: Schema.Array(EntryModel),
   machines: Schema.Array(MachineModel),
+  fragments: Schema.Array(MachineModel),
   operations: Schema.Array(OperationModel),
   domains: Schema.Array(DomainModel),
   sends: Schema.Array(SendModel),

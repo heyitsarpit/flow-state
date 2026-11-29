@@ -67,12 +67,16 @@ describe("Inspection R1, R2: inspect(app) is a Promise of the exported Model Sch
     void loading("deferred");
   });
 
-  it("Inspection R2: a schedule lists its key, restartOn and pause reasons; a guard its deny codes", () => {
+  it("Inspection R2: a schedule lists its send, arming, key, restartOn and pause reasons; a guard its deny codes", () => {
     type Machine = Model["machines"][number];
 
     expectTypeOf<Machine["schedules"][number]>().toEqualTypeOf<{
       readonly name: string;
       readonly state: string;
+      readonly send: string;
+      readonly onEntry: boolean;
+      readonly armOn: ReadonlyArray<string>;
+      readonly disarmOn: ReadonlyArray<string>;
       // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- pins the Model Schema's NullOr: plain JSON for tools
       readonly key: ReadonlyArray<{ readonly name: string; readonly sensitive: boolean }> | null;
       readonly restartOn: boolean;

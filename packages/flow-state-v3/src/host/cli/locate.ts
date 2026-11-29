@@ -268,13 +268,13 @@ const namedId = (value: unknown) =>
     ? Option.some(value.id)
     : Option.none<string>();
 
-// Every export of the project's modules the config reaches through value imports inside the root,
-// in the order they are read: each with the value its namespace holds and where it is written.
-const exportsFrom = Effect.fn("exportsFrom")(function* (root: string, entry: string) {
+// Every project module the config reaches through value imports inside the root, parsed, in the
+// order they are read.
+const modulesFrom = Effect.fn("modulesFrom")(function* (root: string, entry: string) {
   const path = yield* Path.Path;
   const read = new Set<string>();
   const pending = [entry];
-  const found: Array<Effect.Success<ReturnType<typeof writtenIn>>[number]> = [];
+  const found: Array<{ readonly file: string; readonly module: { readonly text: string; readonly program: Program } }> = [];
 
   // The modules a parsed file imports inside the root.
   const importedBy = (file: string, program: Program) =>
@@ -290,9 +290,28 @@ const exportsFrom = Effect.fn("exportsFrom")(function* (root: string, entry: str
 
       if (Option.isSome(module)) {
         pending.push(...importedBy(file, module.value.program));
-        found.push(...(yield* writtenIn(root, file, module.value)));
+        found.push({ file, module: module.value });
       }
     }
+
+  return found;
+});
+
+/**
+ * Every project source file the config reaches through value imports inside the root: the files
+ * the type facts are read from.
+ */
+export const sourcesFrom = Effect.fn("sourcesFrom")(function* (root: string, entry: string) {
+  return (yield* modulesFrom(root, entry)).map(({ file }) => file);
+});
+
+// Every export of the project's modules the config reaches through value imports inside the root,
+// in the order they are read: each with the value its namespace holds and where it is written.
+const exportsFrom = Effect.fn("exportsFrom")(function* (root: string, entry: string) {
+  const found: Array<Effect.Success<ReturnType<typeof writtenIn>>[number]> = [];
+
+  for (const { file, module } of yield* modulesFrom(root, entry))
+    found.push(...(yield* writtenIn(root, file, module)));
 
   return found;
 });

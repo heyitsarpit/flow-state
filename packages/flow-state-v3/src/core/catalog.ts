@@ -177,7 +177,11 @@ export const CATALOG = {
     reasons: StorageFailureReason.literals,
     details: { reason: StorageFailureReason, ...issue },
   },
-  InvalidUsage: withReasons("Failure", ["UnknownStory", "UnknownMachine", "Arguments"], named),
+  InvalidUsage: withReasons(
+    "Failure",
+    ["UnknownStory", "UnknownMachine", "AmbiguousMachine", "Arguments"],
+    named,
+  ),
   ConfigLoadFailed: withReasons(
     "Failure",
     [

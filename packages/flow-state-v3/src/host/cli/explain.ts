@@ -1,11 +1,9 @@
 // @effect-diagnostics unstableApiUsage:off -- explain runs inside effect/cli's environment and uses its Path service, which Effect marks unstable.
 import { redactorOf } from "../trace-redact.ts";
-import { Console, Data, Effect, Option, Path } from "effect";
-import { compiledOption } from "../../compiled-of.ts";
-import type { Compiled } from "../../core/compiled.ts";
+import { Console, Data, Effect, Option } from "effect";
+import { severityOf } from "../../core/checks.ts";
 import { flowError } from "../../error.ts";
 import { escaped } from "../../render.ts";
-import { machineOf, type App } from "../runtime.ts";
 import type { StoryRun } from "../testing/run.ts";
 import { Horizon, type StoryFailed, type Verdict } from "../testing/verdict.ts";
 import type { JsonValue } from "../trace-sanitize.ts";
@@ -19,13 +17,24 @@ import {
   railLines,
   optionalText,
   present,
-  railList,
   sectionHeader,
 } from "../text-layout.ts";
 import { traceViewOfTrace, type TraceViewOptions } from "../trace-view.ts";
 import type { Found } from "./discover.ts";
-import { configAt } from "./discover.ts";
 import { type EnvelopeStatus, writeJsonOut } from "./envelope.ts";
+import {
+  codeExplained,
+  handlersOf,
+  isCode,
+  isReason,
+  isSilenceable,
+  machineExplained,
+  reasonExplained,
+  reasonRows,
+  stateExplained,
+  triedBy,
+} from "./explain-text.ts";
+import { machineIn, modelsAt } from "./graph.ts";
 import { currentPaint } from "./text.ts";
 
 /**
@@ -38,33 +47,8 @@ export class StoryVerdictFailed extends Data.TaggedError("StoryVerdictFailed")<{
 
 const unknownTarget = (id: string) =>
   flowError([
-    { code: "InvalidUsage", path: ["explain", id], details: { reason: "Arguments", name: id } },
+    { code: "InvalidUsage", path: ["explain", id], details: { reason: "UnknownMachine", name: id } },
   ]);
-
-const collectById = (apps: ReadonlyArray<{ readonly app: App }>) => {
-  const byId = new Map<string, Compiled>();
-
-  const visit = (compiled: Compiled) => {
-    const existing = byId.get(compiled.id);
-
-    if (
-      existing === undefined ||
-      (Option.isNone(existing.rules) && Option.isSome(compiled.rules))
-    ) {
-      byId.set(compiled.id, compiled);
-    }
-
-    for (const slot of compiled.slots) visit(slot.fragment);
-  };
-
-  for (const { app } of apps) {
-    for (const entry of Object.values(app.machines)) {
-      Option.map(compiledOption(machineOf(entry)), visit);
-    }
-  }
-
-  return byId;
-};
 
 const UNFINISHED = {
   Settle: "settle limit reached before queued work drained",
@@ -328,112 +312,83 @@ export const emitTraceVerdictFailure = Effect.fn("emitTraceVerdictFailure")(func
 });
 
 /**
- * Prints declared invariants, turns rules, and terminals for a machine or placed fragment id, or
- * notes `no rules` when none are attached.
+ * Options for `flow explain`: the project root, an optional app, the operand (a code, a check's
+ * reason, or a machine id with an optional state and event) and the output format.
  */
-export const explain = Effect.fn("explain")(function* (options: {
+export type ExplainOptions = {
   readonly projectRoot: string;
-  readonly id: string;
+  readonly app: Option.Option<string>;
+  readonly operands: ReadonlyArray<string>;
   readonly format: "text" | "json";
-}) {
-  const path = yield* Path.Path;
-  const config = yield* configAt(path.resolve(options.projectRoot));
-  const byId = collectById(config.apps);
-  const target = byId.get(options.id);
+};
 
-  if (target === undefined) return yield* Effect.fail(unknownTarget(options.id));
+const arguments_ = (operands: ReadonlyArray<string>) =>
+  flowError([
+    {
+      code: "InvalidUsage",
+      path: ["explain", ...operands],
+      details: { reason: "Arguments", name: operands.join(" ") },
+    },
+  ]);
 
-  if (Option.isNone(target.rules)) {
-    if (options.format === "json") {
-      yield* writeJsonOut("explain", "completed", {
-        id: escaped(target.id),
-        rules: null,
+const printed = (lines: ReadonlyArray<string>) => Console.log(lines.join("\n"));
+
+/**
+ * Explains, from the app's Model and the catalog alone, with no guard evaluated and no Story run: a
+ * code's reasons with their severities, a check's reason and how to comply, a machine's rules and
+ * facts, or what a state of a machine does with an event.
+ */
+export const explain = Effect.fn("explain")(function* (options: ExplainOptions) {
+  const [operand = "", state, event, ...extra] = options.operands;
+  const paint = yield* currentPaint;
+
+  if (extra.length > 0 || (state !== undefined && event === undefined))
+    return yield* Effect.fail(arguments_(options.operands));
+
+  if (state === undefined && isCode(operand)) {
+    if (options.format === "json")
+      return yield* writeJsonOut("explain", "completed", {
+        code: operand,
+        reasons: reasonRows(operand),
       });
 
-      return;
-    }
-
-    const paint = yield* currentPaint;
-    const id = escaped(target.id);
-
-    yield* Console.log(
-      [
-        sectionHeader(id, "0 rules", paint),
-        ...railList(["no invariants, turn rules, or terminals declared"], paint),
-        "",
-        ...footer("ok", `explained ${id}`, paint),
-      ].join("\n"),
-    );
-
-    return;
+    return yield* printed(codeExplained(operand, paint));
   }
 
-  const rules = target.rules.value;
+  if (state === undefined && isReason(operand)) {
+    if (options.format === "json")
+      return yield* writeJsonOut("explain", "completed", {
+        reason: operand,
+        severity: severityOf(operand),
+        silenceable: isSilenceable(operand),
+      });
 
-  if (options.format === "json") {
-    yield* writeJsonOut("explain", "completed", {
-      id: escaped(target.id),
-      rules: {
-        invariants: rules.invariants.map((inv) => ({
-          name: escaped(inv.name),
-          in: Option.match(inv.state, { onNone: () => null, onSome: escaped }),
-        })),
-        turns: rules.turns.map((trn) => ({
-          name: escaped(trn.name),
-          on: Option.match(trn.on, { onNone: () => null, onSome: escaped }),
-        })),
-        terminals: rules.terminals.map(escaped),
-      },
+    return yield* printed(reasonExplained(operand, paint));
+  }
+
+  const models = yield* modelsAt(options.projectRoot, options.app);
+  const { machine } = yield* machineIn(models, operand, "explain");
+
+  if (machine === undefined) return yield* Effect.fail(unknownTarget(operand));
+
+  if (state === undefined || event === undefined) {
+    if (options.format === "json")
+      return yield* writeJsonOut("explain", "completed", { machine });
+
+    return yield* printed(machineExplained(machine, paint));
+  }
+
+  if (!machine.states.some((s) => s.path === state))
+    return yield* Effect.fail(arguments_(options.operands));
+
+  if (options.format === "json")
+    return yield* writeJsonOut("explain", "completed", {
+      machine: machine.id,
+      state,
+      event,
+      alternatives: triedBy(machine, state, event),
+      handledIn: handlersOf(machine, event),
     });
 
-    return;
-  }
-
-  const paint = yield* currentPaint;
-  const id = escaped(target.id);
-
-  const rows = [
-    ...rules.invariants.map((inv) => ({
-      kind: "invariant",
-      name: escaped(inv.name),
-      scope: optionalText(inv.state, (state) => `in ${escaped(state)}`),
-    })),
-    ...rules.turns.map((trn) => ({
-      kind: "turn",
-      name: escaped(trn.name),
-      scope: optionalText(trn.on, (event) => `on ${escaped(event)}`),
-    })),
-  ];
-
-  const nameWidth = Math.max(0, ...rows.map((row) => row.name.length)) + 2;
-
-  const terminals = rules.terminals.length === 0 ? "none" : rules.terminals.map(escaped).join(", ");
-
-  const header = [
-    counted(rules.invariants.length, "invariant"),
-    counted(rules.turns.length, "turn"),
-    counted(rules.terminals.length, "terminal"),
-  ].join(", ");
-
-  yield* Console.log(
-    [
-      sectionHeader(id, header, paint),
-      ...railList(
-        [
-          ...rows.map(
-            (row) =>
-              `${paint.cyan(row.kind.padEnd(11))}${
-                row.scope === ""
-                  ? paint.bold(row.name)
-                  : `${paint.bold(row.name.padEnd(nameWidth))}${paint.dim(row.scope)}`
-              }`,
-          ),
-          `${paint.cyan("terminals".padEnd(11))}${terminals}`,
-        ],
-        paint,
-      ),
-      "",
-      ...footer("ok", `explained ${id}`, paint),
-    ].join("\n"),
-  );
+  return yield* printed(stateExplained(machine, state, event, paint));
 });

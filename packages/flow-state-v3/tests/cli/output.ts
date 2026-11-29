@@ -1,5 +1,6 @@
 import { Formatter, Option, Predicate, Schema } from "effect";
 import { manifests } from "../../fixtures/index.ts";
+import { Model } from "../../src/host/inspect.ts";
 import { compiledOf } from "../../src/host/internals.ts";
 import type { App } from "../../src/index.ts";
 import { cli } from "./run.ts";
@@ -191,6 +192,36 @@ export const objectsWith = (root: Node, fields: ReadonlyArray<string>) => {
   return found;
 };
 
+const GraphData = Schema.Struct({ models: Schema.Array(Model) });
+
+/**
+ * The objects a graph's JSON (`{ models }`, each a Model) holds, flattened by machine, as Flow's
+ * tests read them: each edge (a transition) with its machine, the state it leaves (`root` for the
+ * root's), its place as `at`, its target with whether it is by history, and the note of what its
+ * sends name; each state, schedule and placement with its machine.
+ */
+// FLOW_STATE_ALLOW_UNKNOWN: a printed envelope's data, decoded here.
+export const projected = (data: unknown) =>
+  Option.match(Schema.decodeUnknownOption(GraphData)(data), {
+    onNone: () => [],
+    onSome: ({ models }) =>
+      models.flatMap((model) =>
+        [...model.machines, ...model.fragments].map((m) => ({
+          edges: m.transitions.map((t) => ({
+            ...t,
+            machine: m.id,
+            from: t.from === "" ? "root" : t.from,
+            at: t.place,
+            target: t.target === null ? null : { path: t.target, history: t.history },
+            sent: model.sends.find((s) => s.from === m.id && s.place === t.place)?.note ?? null,
+          })),
+          states: m.states.map((s) => ({ ...s, machine: m.id })),
+          schedules: m.schedules.map((s) => ({ ...s, machine: m.id })),
+          placements: m.placements.map((p) => ({ ...p, machine: m.id })),
+        })),
+      ),
+  });
+
 /**
  * A graph's edges as its JSON prints them: each object naming its machine, the state it leaves
  * (or the machine's root), its event and its alternative's place.
@@ -289,6 +320,7 @@ const stateLine = (line: string) => {
       (m) => (PLAIN.test(m[3] ?? "") ? [m[1] ?? "", m[2] ?? ""] : ["?"]),
     ],
     [/^(\S+) : (.*)$/u, (m) => (PLAIN.test(m[2] ?? "") ? [m[1] ?? ""] : ["?"])],
+    [/^note (?:left|right) of (\S+)$/u, (m) => [m[1] ?? ""]],
   ];
 
   for (const [pattern, ids] of tests) {
@@ -300,11 +332,18 @@ const stateLine = (line: string) => {
   return Option.none<ReadonlyArray<string>>();
 };
 
-// One flowchart line and the ids it names, or none when the grammar refuses it.
+// One flowchart line and the ids it names, or none when the grammar refuses it: a node with a
+// quoted label, boxed (`["…"]`) or double-boxed (`[["…"]]`); a link, plain, dotted or thick, its
+// label between pipes or quoted inside the link (`-. "…" .->`, `-- "…" -->`, `== "…" ==>`).
 const flowLine = (line: string) => {
   const tests: ReadonlyArray<readonly [RegExp, (m: RegExpExecArray) => ReadonlyArray<string>]> = [
     [/^(\S+)\["[^"]*"\]$/u, (m) => [m[1] ?? ""]],
+    [/^(\S+)\[\["[^"]*"\]\]$/u, (m) => [m[1] ?? ""]],
     [/^(\S+) (?:-->|-\.->|==>)(?:\|"?[^"|]*"?\|)? (\S+)$/u, (m) => [m[1] ?? "", m[2] ?? ""]],
+    [
+      /^(\S+) (?:-\. "[^"]*" \.->|-- "[^"]*" -->|== "[^"]*" ==>) (\S+)$/u,
+      (m) => [m[1] ?? "", m[2] ?? ""],
+    ],
     [/^subgraph (\S+)(?: \["[^"]*"\])?$/u, (m) => [m[1] ?? ""]],
     [/^end$/u, () => []],
   ];
@@ -332,10 +371,22 @@ const kindOf = (head: string) => {
  * No Mermaid parser is installed, so this checks the subset Flow prints.
  */
 export const mermaidOf = (body: string) => {
+  // A note block (`note right of <id>` … `end note`) holds free text: only its opening line is a
+  // statement, naming its state.
   const lines = body
     .split("\n")
     .map((l) => l.trim())
-    .filter((l) => l !== "" && !l.startsWith("%%"));
+    .filter((l) => l !== "" && !l.startsWith("%%"))
+    .reduce<{ readonly kept: Array<string>; readonly inNote: boolean }>(
+      ({ kept, inNote }, line) => {
+        if (inNote) return { kept, inNote: line !== "end note" };
+
+        if (/^note (?:left|right) of \S+$/u.test(line)) return { kept: [...kept, line], inNote: true };
+
+        return { kept: [...kept, line], inNote: false };
+      },
+      { kept: [], inNote: false },
+    ).kept;
 
   const [head = "", ...rest] = lines;
 
@@ -364,9 +415,13 @@ type Arrow = { readonly from: string; readonly to: string; readonly label: strin
 // What one line of a diagram reads as: each pattern with how its groups become the value.
 type Reading<T> = ReadonlyArray<readonly [RegExp, (groups: ReadonlyArray<string>) => T]>;
 
+// A node's label is its text up to a line break (`<br/>`): the machine id, then what it shows.
 const NODE_LINES: Reading<Declared> = [
   [/^state "([^"]*)" as (\S+?)(?: \{)?$/u, ([label = "", id = ""]) => ({ label, id })],
-  [/^(\S+)\["([^"]*)"\]$/u, ([id = "", label = ""]) => ({ label, id })],
+  [
+    /^(\S+)\["([^"]*)"\]$/u,
+    ([id = "", label = ""]) => ({ label: label.split("<br/>")[0] ?? label, id }),
+  ],
 ];
 
 const ARROW_LINES: Reading<Arrow> = [
@@ -374,6 +429,14 @@ const ARROW_LINES: Reading<Arrow> = [
   [
     /^(\S+) (?:-->|-\.->|==>)(?:\|"?([^"|]*)"?\|)? (\S+)$/u,
     ([from = "", label = "", to = ""]) => ({ from, to, label }),
+  ],
+  [
+    /^(\S+) (?:-\. "([^"]*)" \.->|-- "([^"]*)" -->|== "([^"]*)" ==>) (\S+)$/u,
+    ([from = "", dotted, plain, thick, to = ""]) => ({
+      from,
+      to,
+      label: dotted ?? plain ?? thick ?? "",
+    }),
   ],
 ];
 

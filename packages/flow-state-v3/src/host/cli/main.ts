@@ -11,6 +11,7 @@ import type { Paint } from "../text-layout.ts";
 import type { JsonValue } from "../trace-sanitize.ts";
 import { type StepRange, traceViewOfTrace, type TraceViewOptions } from "../trace-view.ts";
 import { check } from "./check.ts";
+import { graph } from "./graph.ts";
 import { discover, type Found } from "./discover.ts";
 import {
   emitStoryVerdictFailure,
@@ -244,8 +245,22 @@ const buildStoryRunRefusal = (
   });
 };
 
-const targetId = Argument.String("id").pipe(
-  Argument.withDescription("The machine or fragment definition id"),
+const operands = Argument.String("operand").pipe(
+  Argument.withDescription(
+    "A code, a check's reason, or a machine id with an optional state path and event",
+  ),
+  Argument.variadic({ min: 1, max: 3 }),
+);
+
+const machineOperand = Argument.String("machine").pipe(
+  Argument.withDescription("A machine id: print that machine alone"),
+  Argument.optional,
+);
+
+const graphFormat = Flag.Literals("format", ["text", "json", "mermaid"]).pipe(
+  Flag.withDescription('Output format: text, json or mermaid (default: "text")'),
+  Flag.withMetavar("text|json|mermaid"),
+  Flag.withDefault("text"),
 );
 
 // Whether this process warned that the project gives no digest key: it warns once.
@@ -383,14 +398,25 @@ const checked = Command.make(
 
 const explained = Command.make(
   "explain",
-  { projectRoot, id: targetId, format: formatFlag },
+  { projectRoot, app: appFlag, operands, format: formatFlag },
   (options) => explain(options),
-).pipe(Command.withDescription("Print declared rules and terminals for a machine or fragment id"));
+).pipe(
+  Command.withDescription(
+    "Explain a code, a check's reason, a machine's rules and facts, or a state's handling of an event",
+  ),
+);
+
+const graphed = Command.make(
+  "graph",
+  { projectRoot, app: appFlag, machine: machineOperand, format: graphFormat },
+  (options) => graph(options),
+).pipe(Command.withDescription("Print an app's structure as text, JSON or Mermaid"));
 
 const flow = Command.make("flow").pipe(
   Command.withSubcommands([
     checked,
     explained,
+    graphed,
     Command.make("story").pipe(
       Command.withDescription("List and run Stories (list, run)"),
       Command.withSubcommands([list, run]),
