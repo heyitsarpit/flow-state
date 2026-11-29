@@ -577,7 +577,7 @@ tasks
               eager app's except for lazy-loading information. Each holds, or is moved out with a recorded reason.
     T29
         title       The rest of Story and Fake, and `story describe`
-        status      in_progress
+        status      review
         priority    medium
         blocked_by  [@T49, @task.V3.T23, @task.V3.T69, @task.V3.T70]
         satisfies   [
@@ -784,6 +784,26 @@ tasks
             Requirements PASS (6f0e75fe5). [decided: agent orchestrator 2026-11-29] The noise-budget red
             (tests/pending/stories/cli.test.ts:162) belongs to @task.V3.T31, which owns the default trace layout; the
             T29 builder moves it to T31's pending tests. Why: one owner per output. Reverse: T29 builds the layout.
+        comment     2026-11-29T05:31:34Z
+            Builder -> Close Reviewer: built at 954742e24 (code at 4d2677602). Gates: check 0/0; type tests 319/319;
+            full test alone 28389 passed, 0 failed; docs:build ok; wk check valid.
+              - Red->green: tests/stories frames-time 14 (adds timer vs late in a suspended window), focus 6 (R24 also
+                reads truth and batches), errors-fakes 14 (Promise SDK ends in the send's step via runPromiseWith),
+                owed-options 3 (quietWithin, 1,000-candidate bound, repairSlots/checkReplays), route 1; tests/cli
+                story-commands 12; explain trace --at 1.
+              - Held pending with reasons (proposed, see @spec.Stories R22, R27, @spec.Operations T8): setContext x2
+                (needs a Runtime context-override seam), StoryFrame x1 (to T108), displaced Cancelling success x1
+                (answer must be caught at the wire). Noise-budget red moved to tests/pending/cli for @task.V3.T31.
+                checkReplays's double call proposed to T171 (option admitted). trace - (stdin) and next's key not built.
+              - Calls: frames at a turn's Published record, inspection read lazily at a kept commit; drain = 64 idle
+                microtask turns; Story runs serialized; late answers arm after their slice; R25 named errors replace
+                StoryScriptFault text (rules skip ActorAbsent from reload sweeps). Spec fixes logged in specs.log.
+              - Sidecars (4 Haiku): tables 8 (1 accepted, 1 changed, 4 rejected, 2 not T29's); timings 8 (2 accepted, 1
+                changed, 4 rejected, 1 unverified); Effect 17 (2 accepted, 15 rejected as existing patterns); CLI 15 (6
+                accepted, 1 changed, 8 rejected).
+              - Reviewer focus: run.ts frames/settlementOf/runStepDraining and the run queue; clock.ts stampedAt
+                (restamps TestClock's private sleeps); story-commands.ts publishArtifact; memory: schedule-sequences
+                peaks ~3.8 GB with frames (2.5 GB without).
 
     T31
         title       CLI outputs designed for people
