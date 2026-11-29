@@ -926,7 +926,7 @@ tasks
               `RulesBypassed`, and the lint rules `no-bare-export` and `rules-argument`.
     T108
         title       Story presentation and the UI bridge: StoryPlayer, definePresentation, handle
-        status      in_progress
+        status      review
         priority    high
         blocked_by  [@T30, @T29, @T49]
         satisfies   [
@@ -1136,6 +1136,45 @@ tasks
             install a second React) and two small gaps; the builder's first commit fixes them before any build: drop
             the >react overrides and confirm one React copy, assert a public field present in the private-field red,
             delete the null-ending pin's self-comparisons. Build starts.
+        comment     2026-11-29T18:44:42Z
+            Build done; hand-over to the close review (code HEAD 955db8e02, records 89d4a71b8).
+            Page: `wiki/plans/flow/references/pages/T108-presentation.md`.
+
+            - Gates: `nub run check` 0/0; full suite alone at 955db8e02 28729 passed, 0 failed; Chrome 69/69 (`node
+              tools/browser/run.ts --only chrome`); `nub run build`, `nub run docs:build`, `wk check` pass. Close-gate
+              `rg` on limit pins is empty.
+            - Red→green: 35/35 presentation reds and the StoryFrame red; 4 limit pins deleted and typing. Added 1 red
+              (Pause mid-settle, a wrong press in autoplay), seen failing without its fix.
+            - Homes: Surface, registry and held refs `src/host/surface.ts`; rows and sends `src/host/bridge.ts`; DOM
+              `dom-bridge.ts`, `surface-of.ts`; React `src/react/handle.ts`, `frame.ts`; frame Surface, player and
+              judging `src/host/testing/{frame-surface,player,playback,story-frame,observe}.ts`. Views and presentations
+              in fixtures (coordinator's change): session `mail-view.tsx`, `mail-dom.ts`, `header-view.tsx`,
+              `presentations/{mail,header}.ts` (manifest `presentations`), shop `quantity-box.tsx`, number-input
+              `presented-stepper.tsx`, `machines/door-lock.ts`; catalog row written back.
+            - Rulings (tagged in @spec.Presentation, logged in specs.log): callbacks keyed by actor, name and sends;
+              Origin rides on Fired, no trace note; `Flow.private` event fields digested; overlay `aria-busy`; playback
+              opens at the first scene, early checkpoints show their cut; inert is a gap; form submit judged by its
+              submitter; pacing 120/500 ms. Test fixes: mouse press adds mousedown (Base UI opens on it); V16 uses an
+              effect-driven callback (Base UI calls none on a controlled close); V1/V2 counts follow the callback key;
+              V5 steps to the Submitted frame; V13 expects one report fewer than checkpoints.
+            - Lock: the first commit's re-resolve split vitest; `nub.lock` is the original plus Base UI on the root's
+              React 19.2.7 and types (overrides dropped), installed frozen.
+            - T9: bridge +2.8 KB gz (8.0 KB min) on the root route; `handle` alone does not tree-shake (~196 KB gz).
+              1,000 re-renders of six bridged buttons, no observer: ~68 ms vs ~47 ms plain; heap not measured
+              (no `--expose-gc`).
+            - Sidecars (2 Haiku, high): accepted 14 (Pause mid-settle, dwell after a viewer press, StoryPlayer
+              re-keying, StoryFrame release under Strict Mode, all matches spotlit, callback chip, visibility-hidden,
+              inert unreachable, keyboard only for keys, callback Connection at call, update by sameValue, S4 inventory,
+              hold meaning, settled() throws on timeout). Rejected: Strict Mode's second run (two mounts), time-window
+              gate vs gesture (no trusted signal in tests), machine-Story early cut (no cut), private fields in
+              Fired/reports (not evidence), stale callback entries (the key's cost), throwing onReport, Map/Set nodes,
+              shared prop names, per-render ref cost (measured), local input under a frame, React ref memory. Changed:
+              `tab` kept and unused.
+            - Reviewer focus: `tab` on `frameSurface`/`StoryFrame` is accepted and ignored; callback Connections never
+              leave until the Surface is released, so a stale `SentByCallback` is possible; the O8 real views
+              (`workspace-view.tsx`, `checkout-view.tsx`, `order-view.tsx`) are not converted; Plan V16's Base UI
+              focus-out claim; a script's `button.click()` submit is trusted in Chrome; the CLI does not list
+              presentations (manifest only).
 
     T114
         title       Run verdict: what fails a run
