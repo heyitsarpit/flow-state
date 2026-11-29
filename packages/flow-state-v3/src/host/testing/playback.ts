@@ -66,7 +66,7 @@ export type Scene<Names extends string> = {
   readonly at: Names;
   // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's word: a scene may carry no caption
   readonly caption?: string;
-  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's word: a scene may hold no longer than a frame
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's word: the least time the scene's frame stays shown in autoplay
   readonly hold?: Duration.Input;
   // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's word: a scene may name no route
   readonly route?: string;
@@ -261,7 +261,9 @@ export type Recording = ReturnType<typeof recordingOf>;
 const causeOf = (el: Element): Option.Option<GapCause> => {
   if (!el.isConnected) return Option.some("Detached");
 
-  if (el.closest("[hidden]") !== null) return Option.some("Hidden");
+  const shown = !("checkVisibility" in el) || el.checkVisibility({ visibilityProperty: true });
+
+  if (el.closest("[hidden]") !== null || !shown) return Option.some("Hidden");
 
   if (el.closest("[inert]") !== null) return Option.some("Inert");
 
@@ -291,10 +293,9 @@ const judgedOf = (el: Element) =>
     ? (el.querySelector("button[type=submit], input[type=submit], button:not([type])") ?? el)
     : el;
 
+// An inert control is no live control, so it is a gap (`Inert`), never judged here.
 const disabledOf = (el: Element) =>
-  el.matches(":disabled") ||
-  el.getAttribute("aria-disabled") === "true" ||
-  el.closest("[inert]") !== null;
+  el.matches(":disabled") || el.getAttribute("aria-disabled") === "true";
 
 /**
  * Whether two Connection or step actors are the same identity.

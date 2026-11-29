@@ -4,6 +4,7 @@ import type { ActorId } from "../core/world.ts";
 import type { AnyDefinition, Machine } from "../definition.ts";
 import { defect } from "../core/defect.ts";
 import { compiledOf } from "../compiled-of.ts";
+import { sameValue } from "../core/same.ts";
 import { type Actor, bridgeOf, isHandle, type LocalActor, linkOf } from "./actor-handle.ts";
 import type { Driver } from "./driver.ts";
 import type { ActorRef } from "./refs.ts";
@@ -247,7 +248,10 @@ const register = (core: SurfaceCore, key: Element | string, connection: Connecti
 const update = (core: SurfaceCore, key: Element | string, connection: Connection) => {
   const byName = stateOf(core).registry.get(key);
 
-  if (byName?.has(connection.name) === true) byName.set(connection.name, connection);
+  const known = byName?.get(connection.name);
+
+  if (known !== undefined && !sameValue(known.sends, connection.sends))
+    byName?.set(connection.name, connection);
 };
 
 const drop = (core: SurfaceCore, el: Element, name: string) => {

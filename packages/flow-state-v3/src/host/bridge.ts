@@ -85,7 +85,7 @@ const trustedInputOf = (event: Event): Origin["input"] => {
 
   if (pointer === "mouse" || pointer === "touch" || pointer === "pen") return pointer;
 
-  if (event.type.startsWith("key") || event.type === "input") return "keyboard";
+  if (event.type.startsWith("key")) return "keyboard";
 
   if (event.type === "click" && Predicate.hasProperty(event, "detail") && event.detail === 0)
     return "virtual";
@@ -368,16 +368,25 @@ export const makeCallback = <Args extends CallbackArgs>(
   const name = Option.getOrElse(options.name, () => "callback");
   const tags = options.sends.map(tagOfToken);
 
-  const connection = declareCallback(core, {
+  const declared: Connection = {
     actor: actorOfHandle(actor),
     source,
     name,
     target: null,
     sends: Sends.Callback({ tags }),
-  });
+  };
+
+  declareCallback(core, declared);
 
   return (...args: Args) => {
+    if (core.presenting)
+      for (const arg of args)
+        for (const key of keysOf(Predicate.hasProperty(arg, "event") ? arg.event : arg))
+          presentingEvents.add(key);
+
     const built = build(...args);
+    // Looked up at the call, so a callback made before the Surface was observed is still named.
+    const connection = declareCallback(core, declared);
 
     const event = Option.liftPredicate(built, isTagged);
 

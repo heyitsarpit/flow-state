@@ -351,7 +351,7 @@ export const structureFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/config.ts",
-        find: "Schema.Union([UncertainEvent, Payload])",
+        find: "Schema.Union([UncertainEvent, Schema.Record(Schema.String, Schema.declare(isEventField))])",
         replace: "Schema.Unknown",
       },
     ],

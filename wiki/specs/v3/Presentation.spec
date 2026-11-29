@@ -133,7 +133,8 @@ requirements
                 name is a type error; a fragment-alone Story is a type error. An untyped scene naming an unknown
                 checkpoint throws `InvalidConfiguration` with its path before anything plays [decided: agent
                 requirements-lead 2026-11-29] Why: Package O3's refusal of a bad configuration, reused. Reverse:
-                a named code of its own. A scene carries `caption`, `hold` and `route` and applies until the
+                a named code of its own. A scene carries `caption`, `hold` (the least time its frame stays shown in 
+                autoplay) and `route` and applies until the
                 next scene. A presentation holds no event callbacks.
 
     R10  play and StoryPlayer
@@ -172,7 +173,8 @@ requirements
     R12  UI and machine disagree
         source  @plan.Presentation.O1; @plan.Presentation.O7.
         must    The step's recorded outcome (allowed, or denied with reasons) is compared with the element's
-                `disabled`, `aria-disabled` and `inert`: `Allowed` or `Denied`, and `Mismatch` when they
+                `disabled` and `aria-disabled` (an inert one is no live control, so a `Gap` with cause `Inert`):
+                `Allowed` or `Denied`, and `Mismatch` when they
                 disagree, both ways. A form's submit is judged by its submitter, its first submit button.
 
     R13  Autoplay and interactive playback
@@ -207,8 +209,8 @@ model
             unsubscribe. Readers S1's gate on a live Surface (R6), the Fired fan-out.
         S3  Held refs, per element and prop: `Attached | ReleasePending`. Owner the host's held ref, which the
             React adapter calls (`src/react/` only adapts props). Writers React's ref calls and the microtask.
-        S4  Origin notes, per send: keyed by trace position. Owner the driver's trace. Writer the bridge's send
-            path. Readers trace render and export, Fired. Never in turn input.
+        S4  Origin, per send: carried on its Fired record (R5, no trace note). Writer the bridge's send path.
+            Reader observers. Never in turn input.
         S5  Frame publication: the shown frame and its republish count. Owner the frame Surface. Writers the
             player's apply, an inert send (republish, same frame). Readers `useView`, `getSnapshot`.
         S6  Playback position and mode: `{ frame, step, scene, mode }`. Owner the player. Writers in

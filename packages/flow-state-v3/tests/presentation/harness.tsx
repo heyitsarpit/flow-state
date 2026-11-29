@@ -276,7 +276,11 @@ export const controlsOf = async (
   };
 
   // The overlay is aria-busy while a frame settles and its control is looked up.
-  const settled = () => waitUntil(() => overlay().getAttribute("aria-busy") !== "true", 3000);
+  const settled = async () => {
+    await waitUntil(() => overlay().getAttribute("aria-busy") !== "true", 3000);
+
+    if (overlay().getAttribute("aria-busy") === "true") throw new Error("the player never settled");
+  };
 
   const position = () => {
     const { frame, step, scene, mode } = overlay().dataset;

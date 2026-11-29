@@ -145,9 +145,11 @@ const overlayOf = (doc: Document) => {
   const overlay = doc.createElement("div");
   const caption = doc.createElement("p");
   const spotlight = doc.createElement("div");
+  const chip = doc.createElement("span");
 
   overlay.dataset["flowPlayer"] = "";
   spotlight.dataset["flowSpotlight"] = "";
+  chip.dataset["flowChip"] = "";
   Object.assign(spotlight.style, {
     position: "fixed",
     pointerEvents: "none",
@@ -155,7 +157,7 @@ const overlayOf = (doc: Document) => {
   });
   spotlight.hidden = true;
 
-  return { overlay, caption, spotlight };
+  return { overlay, caption, spotlight, chip };
 };
 
 // The player once its run is recorded: the stage, the overlay, the position, pacing (S8) and
@@ -179,7 +181,7 @@ const start = (recording: Recording, options: Started) => {
 
   const observed = observeCore(stage.core);
   const stageEl = doc.createElement("div");
-  const { overlay, caption, spotlight } = overlayOf(doc);
+  const { overlay, caption, spotlight, chip } = overlayOf(doc);
   const running = { fiber: Option.none<Fiber.Fiber<void>>() };
 
   stageEl.dataset["flowStage"] = "";
@@ -187,23 +189,31 @@ const start = (recording: Recording, options: Started) => {
 
   const mounted = { unmount: options.mount(stage.surface, stageEl) };
 
+  // Every matched control is spotlit; the first is scrolled into view.
   const spot = (targets: ReadonlyArray<Element>, pressing: boolean) => {
     const [first] = targets;
 
-    spotlight.hidden = first === undefined;
+    if (first !== undefined && "scrollIntoView" in first)
+      first.scrollIntoView({ block: "nearest" });
 
-    if (first === undefined) return;
-
-    if ("scrollIntoView" in first) first.scrollIntoView({ block: "nearest" });
-
-    const box = first.getBoundingClientRect();
     spotlight.dataset["pressing"] = String(pressing);
-    Object.assign(spotlight.style, {
-      left: `${String(box.left)}px`,
-      top: `${String(box.top)}px`,
-      width: `${String(box.width)}px`,
-      height: `${String(box.height)}px`,
-    });
+    spotlight.replaceChildren(
+      ...targets.map((target) => {
+        const box = target.getBoundingClientRect();
+        const ring = doc.createElement("div");
+
+        Object.assign(ring.style, {
+          position: "fixed",
+          outline: "3px solid",
+          left: `${String(box.left)}px`,
+          top: `${String(box.top)}px`,
+          width: `${String(box.width)}px`,
+          height: `${String(box.height)}px`,
+        });
+
+        return ring;
+      }),
+    );
   };
 
   const sceneAt = (frame: number) =>
@@ -231,6 +241,9 @@ const start = (recording: Recording, options: Started) => {
       },
     });
   };
+
+  // The mode as it stands now: a viewer's press changes it while an Effect waits.
+  const modeNow = () => position.mode;
 
   const move = (m: Move) => {
     position = moved(position, m);
@@ -294,6 +307,14 @@ const start = (recording: Recording, options: Started) => {
 
       yield* Effect.sync(() => {
         Option.map(judged, (j) => options.report(j.report));
+        // A step only a library callback sends shows as a chip, not a spotlight (R11).
+        chip.textContent = Option.match(judged, {
+          onNone: () => "",
+          onSome: (j) =>
+            j.report.codes.includes("SentByCallback")
+              ? `${j.report.expected._tag}: sent by a library callback`
+              : "",
+        });
         spot(targets(frame), false);
         move(Move.LookedUp());
       });
@@ -310,6 +331,10 @@ const start = (recording: Recording, options: Started) => {
       const now = yield* Clock.currentTimeMillis;
 
       yield* wait(shownAt + Math.max(options.minDwell, hold) - now);
+
+      // A viewer's press during the dwell made the mode interactive: nothing moves then.
+      if (modeNow() !== "autoplay") return;
+
       yield* Effect.sync(() => spot(targets(frame), true));
       yield* show(frame + 1, false);
     });
@@ -353,6 +378,7 @@ const start = (recording: Recording, options: Started) => {
     Pause: () => {
       halt();
       move(Move.SetMode({ mode: "paused" }));
+      move(Move.Settled());
       move(Move.LookedUp());
     },
     "Previous frame": () => go(position.frame - 1),
@@ -413,7 +439,7 @@ const start = (recording: Recording, options: Started) => {
     return button;
   });
 
-  overlay.append(caption, ...buttons, spotlight);
+  overlay.append(caption, chip, ...buttons, spotlight);
   render();
   run(Effect.flatMap(Clock.currentTimeMillis, (now) => land(position.frame, now)));
 
@@ -509,7 +535,7 @@ function Player<Names extends string>(
     Option.none<{ readonly surface: Surface; readonly key: number }>(),
   );
 
-  const given = "presentation" in props ? props.presentation : { run: props.run };
+  const source = "presentation" in props ? props.presentation : props.run;
 
   onReport.current = props.onReport;
 
@@ -519,6 +545,8 @@ function Player<Names extends string>(
     if (el === null) return undefined;
 
     const mounts = { count: 0 };
+
+    const given = "story" in source ? source : { run: source };
 
     const { stop } = play(given, {
       root: el,
@@ -532,7 +560,7 @@ function Player<Names extends string>(
     });
 
     return stop;
-  }, [given]);
+  }, [source]);
 
   return createElement(
     "div",

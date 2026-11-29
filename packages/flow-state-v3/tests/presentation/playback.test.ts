@@ -181,6 +181,39 @@ describe("Presentation playback", () => {
     }
   });
 
+  it("Presentation R13: Pause during a settling frame keeps a viewer's press heard, and a wrong press during autoplay stops it where it is (wrong ending: a press dropped after Pause, or the frame moving after a wrong press)", async () => {
+    const paused = await playMail(inboxTour, "react", { mode: "autoplay" });
+
+    try {
+      const first = paused.playing.position().frame;
+      await paused.playing.pause();
+      await typeInto(
+        paused.root.querySelector<HTMLInputElement>('[aria-label="search mail"]'),
+        "x",
+      );
+      expect(paused.fired.map((f) => f.event?._tag)).toEqual(["QueryChanged"]);
+      expect(paused.playing.position().frame).toBe(first + 1);
+    } finally {
+      paused.stop();
+    }
+
+    const auto = await playMail(inboxTour, "react", { mode: "autoplay" });
+
+    try {
+      await waitUntil(() => auto.playing.reports().length > 0);
+      const at = auto.playing.position().frame;
+      const bob = auto.root.querySelector('[aria-label="Actions for bob"]');
+      await act(async () => {
+        bob?.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+      });
+      await pauseMs(400);
+      expect(auto.playing.reports().at(-1)?.codes).toContain("PressedOther");
+      expect(auto.playing.position()).toMatchObject({ frame: at, mode: "interactive" });
+    } finally {
+      auto.stop();
+    }
+  });
+
   it("Presentation R10: play's stop removes the overlay and releases the frame Surface (wrong ending: an overlay left on the page)", async () => {
     const played = await playMail(inboxTour, "dom");
     await played.playing.seek({ scene: "results" });

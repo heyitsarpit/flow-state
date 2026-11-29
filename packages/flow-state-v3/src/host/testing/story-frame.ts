@@ -1,4 +1,4 @@
-import { createElement, type ReactNode, useEffect, useMemo } from "react";
+import { createElement, type ReactNode, useMemo } from "react";
 import type { AnyDefinition } from "../../definition.ts";
 import { FlowProvider } from "../../react/index.ts";
 import { door } from "../../entry.ts";
@@ -24,8 +24,6 @@ function FrameOf<Ds extends AnyDefinition>(props: StoryFrameProps<Ds>): ReactNod
     () => stageOf(props.frame, { presenting: false, firing: () => true }),
     [props.frame],
   );
-
-  useEffect(() => stage.release, [stage]);
 
   return createElement(FlowProvider, { surface: stage.surface }, props.children);
 }
