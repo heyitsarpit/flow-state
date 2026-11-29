@@ -843,6 +843,26 @@ tasks
               noted, 6 rejected (kept keys learned from their Schema position; browser reportError is app runtime);
               blind 12, 4 accepted (B1 from items 1-4, Streams I4 drift), 8 rejected or noted (positive digest checks in
               leaks.test are weak but sufficient).
+        comment     2026-11-29T01:23:45Z
+            Hand-over, fix round 2, Builder → Close Reviewer (HEAD 98a6ad173). Status review.
+            - Gates: nub run check exit 0, 0/0; types, route guard and inspection 428 pass; nub run test alone 28276
+              pass, 51 fail, same baseline files; docs:build and build (packed consumer) pass; browser Chrome alone
+              58/58; Safari alone stalls after hide.browser.test (2 skipped, display-bound unattended) and was cut at
+              590 s, as in the first combined run, so it needs an attended run.
+            - B1: one pure SHA-256/HMAC module, code:packages/flow-state-v3/src/host/platform/hmac.ts, FIPS 180-4 (abc,
+              448-bit, a million a), RFC 4231 cases 1-7 and a node:crypto byte cross-check over 200 lengths; decision
+              tagged in @spec.Inspection.R10. Chrome also failed to load two suites because internals re-exported
+              typeFactsOf from the CLI reader (oxc-parser); it now imports it on call.
+            - B2: StoryFailed and PropertyTestFailed print through toJSON, each record, evidence and step digested by
+              the failing run (trace-redact.ts besideRun); the property message too; the failing run is kept per
+              failure. Reds in leaks.test (thrown Story error), each failed with the fix toggled off.
+            - FlowError details: check findings and inspect(app) EntryLoadFailed go through redactedFindings (an actor
+              name text read by its machine identity, its sensitive input learned); the loader cause stays readable for
+              Host R21, rewritten for learned forms. No red for a check path naming a sensitive actor: no fixture app
+              has such a static finding; run FlowErrors reach the envelope only as the trace-redacted summary.
+            - Streams I4 names the values-after-Down discard.
+            - Reviewer focus: the no-red check path above; a loader message quoting a secret not used as an actor name
+              stays raw (no position names it).
     T29
         title       The rest of Story and Fake, and `story describe`
         status      draft
