@@ -128,30 +128,23 @@ export const definePresentation: <Names extends string>(
 /**
  * Where a played presentation stands.
  */
-export type Position = {
-  readonly frame: number;
-  readonly step: number;
-  readonly scene: string | null;
-  readonly mode: "autoplay" | "interactive" | "paused";
-};
-
 /**
- * The plain DOM player's controls.
+ * The overlay's controls, by their accessible names: the playback controls of @plan.Testing.O9.
  */
-export type Playing = {
-  readonly ready: Promise<void>;
-  readonly stop: () => void;
-  readonly pause: () => void;
-  readonly resume: () => void;
-  readonly seek: (to: { readonly frame: number } | { readonly scene: string }) => void;
-  readonly next: () => void;
-  readonly previous: () => void;
-  readonly position: () => Position;
-  readonly reports: () => ReadonlyArray<PlaybackReport>;
-};
+export const CONTROLS = [
+  "Play",
+  "Pause",
+  "Previous frame",
+  "Next frame",
+  "Previous scene",
+  "Next scene",
+  "Restart",
+] as const;
 
 /**
- * Plays a presentation over the user's UI mounted under a frame Surface.
+ * Plays a presentation over the user's UI mounted under a frame Surface. The overlay, marked
+ * `[data-flow-player]` with its `data-frame`, `data-step`, `data-scene` and `data-mode`, holds the
+ * controls; each step's report reaches `onReport`.
  */
 export const play: <Names extends string>(
   presentation: Presentation<Names> | { readonly run: StoryRun<Names> },
@@ -159,15 +152,16 @@ export const play: <Names extends string>(
     readonly root: HTMLElement;
     readonly mount: (surface: Surface, el: HTMLElement) => () => void;
     readonly mode?: "autoplay" | "interactive";
+    readonly onReport?: (report: PlaybackReport) => void;
   },
-) => Playing = notBuilt("play");
+) => { readonly stop: () => void } = notBuilt("play");
 
 /**
- * The React player: the plain DOM player around a React tree.
+ * The React player: the plain DOM player, with its controls, around a React tree.
  */
 export const StoryPlayer: <Names extends string>(
   props: ({ readonly presentation: Presentation<Names> } | { readonly run: StoryRun<Names> }) & {
     readonly children?: React.ReactNode;
-    readonly onPlaying?: (playing: Playing) => void;
+    readonly onReport?: (report: PlaybackReport) => void;
   },
 ) => React.ReactNode = notBuilt("StoryPlayer");

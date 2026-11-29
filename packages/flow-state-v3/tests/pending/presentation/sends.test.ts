@@ -207,7 +207,7 @@ describe("Presentation sends", () => {
     );
 
     try {
-      played.playing.seek({ scene: "menuOpen" });
+      await played.playing.seek({ scene: "menuOpen" });
       const button = played.root.querySelector("button");
       await act(async () => {
         button?.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));

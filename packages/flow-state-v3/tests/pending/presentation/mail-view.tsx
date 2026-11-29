@@ -4,17 +4,8 @@ import { mailSearch, rowMenu } from "../../../fixtures/session/mail-app.ts";
 import { MailSearch } from "../../../fixtures/session/machines/mail-search.ts";
 import { RowMenu } from "../../../fixtures/session/machines/row-menu.ts";
 import { useActorByRef, useView } from "../../../src/react/index.ts";
-import { loose } from "../../../src/test/loose.ts";
 import { queryOf } from "./mail-dom.ts";
-import { handle, type Spread } from "./react.ts";
-
-// The hoisted Base UI resolves its own copy of React's types, so a spread reaches its parts through
-// this until the package declares Base UI beside React.
-const baseUi = (spread: Spread<HTMLElement>) => {
-  const props: Readonly<Record<never, never>> = loose(spread);
-
-  return props;
-};
+import { handle } from "./react.ts";
 
 // The session fixture's mail screen as an app writes it with the React bridge (Presentation O4): a
 // search form of plain elements and a Base UI menu per inbox row, which owns its own listeners.
@@ -34,13 +25,18 @@ export type Tracked = {
  */
 export type Planted = {
   readonly disableSubmit: boolean;
+  readonly ariaDisabledSubmit: boolean;
   readonly declareFor: (id: string) => string;
 };
 
 /**
  * The screen as an app ships it.
  */
-export const shipped: Planted = { disableSubmit: false, declareFor: (id) => id };
+export const shipped: Planted = {
+  disableSubmit: false,
+  ariaDisabledSubmit: false,
+  declareFor: (id) => id,
+};
 
 /**
  * The mail screen. `confirm` stands in for `window.confirm`.
@@ -95,7 +91,11 @@ export function MailView({
             }),
           })}
         />
-        <button type="submit" disabled={planted.disableSubmit}>
+        <button
+          type="submit"
+          disabled={planted.disableSubmit}
+          aria-disabled={planted.ariaDisabledSubmit}
+        >
           Search
         </button>
       </form>
@@ -123,9 +123,7 @@ export function MailView({
               >
                 <Menu.Trigger
                   aria-label={`Actions for ${m.from}`}
-                  {...baseUi(
-                    handle.declare(menu, RowMenu.E.Open({ itemId: planted.declareFor(m.id) })),
-                  )}
+                  {...handle.declare(menu, RowMenu.E.Open({ itemId: planted.declareFor(m.id) }))}
                 >
                   ⋯
                 </Menu.Trigger>
@@ -133,18 +131,16 @@ export function MailView({
                   <Menu.Positioner>
                     <Menu.Popup>
                       <Menu.Item
-                        {...baseUi(
-                          handle(
-                            menu,
-                            { onClick: RowMenu.E.Archive() },
-                            {
-                              onClick: (e) => {
-                                tracked.confirms.push(m.id);
+                        {...handle(
+                          menu,
+                          { onClick: RowMenu.E.Archive() },
+                          {
+                            onClick: (e) => {
+                              tracked.confirms.push(m.id);
 
-                                if (!handle.presenting(e) && !confirm()) handle.skip(e);
-                              },
+                              if (!handle.presenting(e) && !confirm()) handle.skip(e);
                             },
-                          ),
+                          },
                         )}
                       >
                         Archive

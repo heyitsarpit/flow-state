@@ -4,18 +4,19 @@ import type * as React from "react";
 import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import type { Frame, StoryRun } from "../../../src/host/testing/index.ts";
-import { renderInDom } from "../../react/dom.ts";
+import { renderInDom, waitUntil } from "../../react/dom.ts";
 import { MailView, type Planted, shipped, type Tracked } from "./mail-view.tsx";
 import { mountMail } from "./mail-dom.ts";
 import { FlowProvider } from "./react.ts";
 import type { Surface } from "./root.ts";
 import {
+  type CONTROLS,
   type Fired,
   type Observed,
   frameSurface,
   observe,
+  type PlaybackReport,
   play,
-  type Playing,
   type Presentation,
   StoryPlayer,
 } from "./testing.ts";
@@ -147,8 +148,16 @@ export const playMail = async <Names extends string>(
     return () => act(() => reactRoot.unmount());
   };
 
-  const playing = play(presentation, { root, mount, mode: options.mode ?? "interactive" });
-  await playing.ready;
+  const reports: Array<PlaybackReport> = [];
+
+  const { stop } = play(presentation, {
+    root,
+    mount,
+    mode: options.mode ?? "interactive",
+    onReport: (r) => void reports.push(r),
+  });
+
+  const playing = await controlsOf(root, reports, stop);
 
   return {
     playing,
@@ -205,9 +214,9 @@ export const underSurface = (surface: Surface, view: React.ReactElement) => (
 export const playerTree = <Names extends string>(
   presentation: Presentation<Names>,
   seen: Tracked,
-  onPlaying: (playing: Playing) => void,
+  reports: Array<PlaybackReport>,
 ) => (
-  <StoryPlayer presentation={presentation} onPlaying={onPlaying}>
+  <StoryPlayer presentation={presentation} onReport={(r) => void reports.push(r)}>
     <MailView tracked={seen} confirm={() => true} planted={shipped} />
   </StoryPlayer>
 );
@@ -224,4 +233,81 @@ export const typeInto = async (input: HTMLInputElement | null, text: string) => 
     setter?.call(input, text);
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
+};
+
+/**
+ * Where the overlay says a played presentation stands.
+ */
+export type Position = {
+  readonly frame: number;
+  readonly step: number;
+  readonly scene: string | null;
+  readonly mode: string;
+};
+
+/**
+ * The overlay's controls under `root`, driven by their accessible names, with the reports heard so
+ * far: what a viewer presses, as a test presses it.
+ */
+export const controlsOf = async (
+  root: ParentNode,
+  reports: ReadonlyArray<PlaybackReport>,
+  stop: () => void,
+) => {
+  await waitUntil(() => root.querySelector("[data-flow-player]") !== null);
+
+  const overlay = () => {
+    const found = root.querySelector<HTMLElement>("[data-flow-player]");
+
+    if (found === null) throw new Error("no player overlay");
+
+    return found;
+  };
+
+  const position = () => {
+    const { frame, step, scene, mode } = overlay().dataset;
+
+    const at: Position = {
+      frame: Number(frame),
+      step: Number(step),
+      scene: scene ?? null,
+      mode: mode ?? "",
+    };
+
+    return at;
+  };
+
+  const press = async (name: (typeof CONTROLS)[number]) => {
+    const button = overlay().querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
+
+    if (button === null) throw new Error(`no ${name} control`);
+    await act(async () => {
+      button.click();
+    });
+  };
+
+  const seek = async (to: { readonly frame: number } | { readonly scene: string }) => {
+    const there = () =>
+      "frame" in to ? position().frame === to.frame : position().scene === to.scene;
+
+    for (let n = 0; n < 200 && !there(); n++) {
+      const back = "frame" in to ? position().frame > to.frame : false;
+
+      if ("frame" in to) await press(back ? "Previous frame" : "Next frame");
+      else await press(n < 50 ? "Next scene" : "Previous scene");
+    }
+
+    if (!there()) throw new Error("the player never reached the requested place");
+  };
+
+  return {
+    stop,
+    seek,
+    next: () => press("Next frame"),
+    previous: () => press("Previous frame"),
+    pause: () => press("Pause"),
+    resume: () => press("Play"),
+    position,
+    reports: () => reports,
+  };
 };

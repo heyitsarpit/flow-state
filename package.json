@@ -42,6 +42,7 @@
     "report:unused": "knip --workspace packages/flow-state-v3 --no-exit-code"
   },
   "devDependencies": {
+    "@base-ui/react": "1.9.0",
     "@effect/language-service": "0.87.5",
     "@effect/platform-node": "4.1.4",
     "@effect/platform-node-shared": "4.1.4",
@@ -61,7 +62,11 @@
   },
   "overrides": {
     "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8000",
-    "vitest": "5.1.0"
+    "vitest": "5.1.0",
+    "@base-ui/react>@types/react": "19.2.17",
+    "@base-ui/react>react": "19.2.7",
+    "@base-ui/utils>@types/react": "19.2.17",
+    "@base-ui/utils>react": "19.2.7"
   },
   "devEngines": {
     "packageManager": {

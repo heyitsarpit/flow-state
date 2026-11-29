@@ -23,7 +23,7 @@ describe("Presentation registry", () => {
       );
 
       try {
-        played.playing.seek({ scene: "menuOpen" });
+        await played.playing.seek({ scene: "menuOpen" });
         const declared = () => played.connections().filter((c) => c.name === "declare");
         expect(declared().map((c) => c.sends)).toEqual([
           { _tag: "Fixed", event: RowMenu.E.Open({ itemId: "m-7" }) },
@@ -32,7 +32,7 @@ describe("Presentation registry", () => {
         expect(played.connections().filter((c) => c.target === null)).toHaveLength(
           renderer === "react" ? 2 : 1,
         );
-        played.playing.seek({ scene: "archived" });
+        await played.playing.seek({ scene: "archived" });
         expect(declared().map((c) => c.sends)).toEqual([
           { _tag: "Fixed", event: RowMenu.E.Open({ itemId: "m-8" }) },
         ]);
@@ -90,10 +90,16 @@ describe("Presentation registry", () => {
     const live = surfaceOf(runtime);
 
     const unobserved = await renderInDom(mailTree(live));
+    const late = observe(live);
 
-    await unobserved.unmount();
+    try {
+      await unobserved.rerender(mailTree(live));
+      expect(late.connections()).toEqual([]);
+    } finally {
+      await unobserved.unmount();
+    }
+
     const observed = observe(live);
-    expect(observed.connections()).toEqual([]);
 
     const watched = await renderInDom(mailTree(live));
 

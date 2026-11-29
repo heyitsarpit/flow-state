@@ -1,15 +1,15 @@
-/* oxlint-disable flow-state/no-host-apis, flow-state/no-timers, flow-state/no-clock, lint-bomb/no-nullish-function-contracts -- happy-dom gestures and the player's real pacing, timed by the wall clock */
+/* oxlint-disable flow-state/no-host-apis, flow-state/no-timers, flow-state/no-clock, lint-bomb/no-nullish-function-contracts, lint-bomb/no-tag-literal-comparison -- happy-dom gestures and the player's real pacing, timed by the wall clock; reports are the Plan's plain tagged data */
 import { act, createElement } from "react";
 import { describe, expect, it } from "vite-plus/test";
 import { RowMenu } from "../../../fixtures/session/machines/row-menu.ts";
 import { mailArchive, mailArchiveClosed } from "../../../fixtures/session/stories/mail.ts";
 import { headerPresented } from "../../../fixtures/session/stories/presented.ts";
 import { OrgRename } from "./fixture-views.tsx";
-import { FlowError } from "../../../src/index.ts";
+import { refusal } from "../../refusals.ts";
 import { loose } from "../../../src/test/loose.ts";
 import { pauseMs, renderInDom, waitUntil } from "../../react/dom.ts";
-import { playerTree, playMail, tracked, typeInto } from "./harness.tsx";
-import { definePresentation, type Playing } from "./testing.ts";
+import { controlsOf, playerTree, playMail, tracked, typeInto } from "./harness.tsx";
+import { definePresentation, type PlaybackReport } from "./testing.ts";
 
 // Playback over recorded frames (Presentation R9, R10, R13, R14; Testing O9, V9; V11, V12).
 
@@ -37,12 +37,12 @@ describe("Presentation playback", () => {
 
     try {
       for (const at of ["archived", "inbox", "menuOpen", "results", "archived"]) {
-        played.playing.seek({ scene: at });
+        await played.playing.seek({ scene: at });
         expect(played.playing.position().scene).toBe(at);
       }
 
-      played.playing.previous();
-      played.playing.next();
+      await played.playing.previous();
+      await played.playing.next();
       expect(runs.count).toBe(1);
       expect(played.playing.position().scene).toBe("archived");
     } finally {
@@ -57,8 +57,8 @@ describe("Presentation playback", () => {
     const played = await playMail(loose({ run, scenes, pacing: {} }), "dom");
 
     try {
-      played.playing.seek({ frame: run.frames.length - 1 });
-      played.playing.seek({ frame: 0 });
+      await played.playing.seek({ frame: run.frames.length - 1 });
+      await played.playing.seek({ frame: 0 });
       expect(run.evidence.length).toBe(evidence);
       expect(run.trace.events.length).toBe(trace);
     } finally {
@@ -67,9 +67,9 @@ describe("Presentation playback", () => {
   });
 
   it("Testing V9, Presentation R9: an untyped scene naming an unknown checkpoint is refused before playing (wrong ending: a scene that never shows)", () => {
-    expect(() => definePresentation(mailArchive, loose({ scenes: [{ at: "resultz" }] }))).toThrow(
-      FlowError,
-    );
+    expect(
+      refusal(() => definePresentation(mailArchive, loose({ scenes: [{ at: "resultz" }] }))),
+    ).toEqual([["InvalidConfiguration", "scenes.0.at"]]);
   });
 
   it("V11, Presentation R13: autoplay runs no builder; interactive pressing Bob's trigger at results builds Open{m-8}, sends nothing and reports PressedOther (wrong ending: a send during playback, or advancing on the wrong row)", async () => {
@@ -80,6 +80,13 @@ describe("Presentation playback", () => {
     try {
       await waitUntil(() => auto.playing.position().scene === "archived", 5000);
       expect(auto.playing.position().scene).toBe("archived");
+
+      for (const tag of ["QueryChanged", "Submitted", "Open", "Archive"]) {
+        expect(auto.playing.reports().findLast((r) => r.expected._tag === tag)?.codes).toContain(
+          "ControlFound",
+        );
+      }
+
       expect(auto.seen.builds).toEqual([]);
       expect(auto.fired).toEqual([]);
     } finally {
@@ -89,7 +96,7 @@ describe("Presentation playback", () => {
     const viewer = await playMail(definePresentation(mailArchive, { scenes }), "react");
 
     try {
-      viewer.playing.seek({ scene: "results" });
+      await viewer.playing.seek({ scene: "results" });
       const bob = viewer.root.querySelector('[aria-label="Actions for bob"]');
       await act(async () => {
         bob?.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
@@ -109,7 +116,7 @@ describe("Presentation playback", () => {
     const played = await playMail(definePresentation(mailArchive, { scenes }), "react");
 
     try {
-      played.playing.seek({ scene: "inbox" });
+      await played.playing.seek({ scene: "inbox" });
       const input = played.root.querySelector<HTMLInputElement>('[aria-label="search mail"]');
       await typeInto(input, "x");
       expect(played.playing.position().step).toBeGreaterThan(0);
@@ -120,7 +127,7 @@ describe("Presentation playback", () => {
     }
   });
 
-  it("Presentation R13 (Q10): a backward move remounts the screen, clearing state outside frames; a forward move keeps it (wrong ending: a draft surviving a move back)", async () => {
+  it("Presentation R13: a backward move remounts the screen, clearing state outside frames; a forward move keeps it (wrong ending: a draft surviving a move back)", async () => {
     const played = await playMail(
       definePresentation(headerPresented, { scenes: [{ at: "header" }, { at: "named" }] }),
       "react",
@@ -128,12 +135,12 @@ describe("Presentation playback", () => {
     );
 
     try {
-      played.playing.seek({ scene: "header" });
+      await played.playing.seek({ scene: "header" });
       const draft = () => played.root.querySelector<HTMLInputElement>('[aria-label="org name"]');
       await typeInto(draft(), "Ac");
-      played.playing.seek({ scene: "named" });
+      await played.playing.seek({ scene: "named" });
       expect(draft()?.value).toBe("Ac");
-      played.playing.seek({ scene: "header" });
+      await played.playing.seek({ scene: "header" });
       expect(draft()?.value).toBe("");
     } finally {
       played.stop();
@@ -187,7 +194,7 @@ describe("Presentation playback", () => {
 
   it("Presentation R10: play's stop removes the overlay and releases the frame Surface (wrong ending: an overlay left on the page)", async () => {
     const played = await playMail(definePresentation(mailArchive, { scenes }), "dom");
-    played.playing.seek({ scene: "results" });
+    await played.playing.seek({ scene: "results" });
     expect(document.querySelector("[data-flow-player]")).not.toBeNull();
     played.playing.stop();
     expect(document.querySelector("[data-flow-player]")).toBeNull();
@@ -197,19 +204,17 @@ describe("Presentation playback", () => {
 
   it("Presentation R10, Testing O9: StoryPlayer renders the user's own screen from the frames, and its handlers see presenting (wrong ending: a live Runtime behind the player, or analytics fired in a demo)", async () => {
     const seen = tracked();
-    const handed: Array<Playing> = [];
+    const reports: Array<PlaybackReport> = [];
 
     const view = await renderInDom(
-      playerTree(definePresentation(mailArchive, { scenes }), seen, (p) => {
-        handed.push(p);
-      }),
+      playerTree(definePresentation(mailArchive, { scenes }), seen, reports),
     );
 
     try {
-      await waitUntil(() => handed.length === 1);
-      await handed[0]?.ready;
-      act(() => handed[0]?.seek({ scene: "results" }));
+      const controls = await controlsOf(view.container, reports, () => undefined);
+      await controls.seek({ scene: "results" });
       expect(view.container.querySelectorAll("[data-row]")).toHaveLength(2);
+      expect(reports.findLast((r) => r.expected._tag === "Open")?.codes).toContain("ControlFound");
       const form = view.container.querySelector("form");
       await act(async () => {
         form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));

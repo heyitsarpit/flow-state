@@ -50,6 +50,22 @@ describe("Presentation over the fixture views", () => {
     } finally {
       await dom.unmount();
     }
+
+    const played = await playMail(
+      definePresentation(headerPresented, { scenes: [{ at: "header" }] }),
+      "react",
+      { view: createElement(OrgRename) },
+    );
+
+    try {
+      await played.playing.seek({ scene: "header" });
+      const report = played.playing.reports().findLast((r) => r.expected._tag === "Rename");
+      expect(report?.codes).toContain("ControlFound");
+      expect(report?.codes).not.toContain("PayloadDiffers");
+      expect(report?.control?.name).toBe("onClick");
+    } finally {
+      played.stop();
+    }
   });
 
   it("O8 case 2, Presentation R2: a guarded send with a bad number fires null and sends nothing (wrong ending: SetQuantity with NaN)", async () => {
@@ -128,7 +144,7 @@ describe("Presentation over the fixture views", () => {
     );
 
     try {
-      played.playing.seek({ scene: "named" });
+      await played.playing.seek({ scene: "named" });
       const report = played.playing.reports().findLast((r) => r.expected._tag === "Ping");
       expect(report?.codes).toContain("Gap");
       expect(report?.cause).toBe("NotRendered");
@@ -143,7 +159,7 @@ describe("Presentation over the fixture views", () => {
     );
 
     try {
-      shown.playing.seek({ scene: "named" });
+      await shown.playing.seek({ scene: "named" });
       const report = shown.playing.reports().findLast((r) => r.expected._tag === "Ping");
       expect(report?.codes).toContain("ControlFound");
     } finally {

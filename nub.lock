@@ -5,6 +5,10 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
+  '@base-ui/react>@types/react': 19.2.17
+  '@base-ui/react>react': 19.2.7
+  '@base-ui/utils>@types/react': 19.2.17
+  '@base-ui/utils>react': 19.2.7
   vite: npm:@voidzero-dev/vite-plus-core@8.3.8000
   vitest: 5.1.0
 
@@ -12,6 +16,9 @@ importers:
 
   .:
     devDependencies:
+      '@base-ui/react':
+        specifier: 1.9.0
+        version: 1.9.0(@types/react@19.2.17)(react@19.2.7)(react-dom@19.3.1(react@19.3.1))
       '@effect/language-service':
         specifier: 0.87.5
         version: 0.87.5
@@ -4926,6 +4933,17 @@ snapshots:
       '@babel/helper-string-parser': 7.29.13
       '@babel/helper-validator-identifier': 7.29.7
 
+  '@base-ui/react@1.9.0(@types/react@19.2.17)(react@19.2.7)(react-dom@19.3.1(react@19.3.1))':
+    dependencies:
+      '@babel/runtime': 8.1.0
+      '@base-ui/utils': 0.5.0(@types/react@19.2.17)(react@19.2.7)(react-dom@19.3.1(react@19.3.1))
+      '@floating-ui/react-dom': 2.1.9(react@19.2.7)(react-dom@19.3.1(react@19.3.1))
+      '@floating-ui/utils': 0.2.12
+      '@types/react': 19.2.17
+      react: 19.2.7
+      react-dom: 19.3.1(react@19.3.1)
+      use-sync-external-store: 1.7.0(react@19.2.7)
+
   '@base-ui/react@1.9.0(@types/react@19.3.0)(react@19.3.1)(react-dom@19.3.1(react@19.3.1))':
     dependencies:
       '@babel/runtime': 8.1.0
@@ -4936,6 +4954,16 @@ snapshots:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
       use-sync-external-store: 1.7.0(react@19.3.1)
+
+  '@base-ui/utils@0.5.0(@types/react@19.2.17)(react@19.2.7)(react-dom@19.3.1(react@19.3.1))':
+    dependencies:
+      '@babel/runtime': 8.1.0
+      '@floating-ui/utils': 0.2.12
+      '@types/react': 19.2.17
+      react: 19.2.7
+      react-dom: 19.3.1(react@19.3.1)
+      reselect: 5.3.0
+      use-sync-external-store: 1.7.0(react@19.2.7)
 
   '@base-ui/utils@0.5.0(@types/react@19.3.0)(react@19.3.1)(react-dom@19.3.1(react@19.3.1))':
     dependencies:
@@ -5270,6 +5298,12 @@ snapshots:
     dependencies:
       '@floating-ui/core': 1.8.0
       '@floating-ui/utils': 0.2.12
+
+  '@floating-ui/react-dom@2.1.9(react@19.2.7)(react-dom@19.3.1(react@19.3.1))':
+    dependencies:
+      '@floating-ui/dom': 1.8.0
+      react: 19.2.7
+      react-dom: 19.3.1(react@19.3.1)
 
   '@floating-ui/react-dom@2.1.9(react@19.3.1)(react-dom@19.3.1(react@19.3.1))':
     dependencies:
@@ -9502,6 +9536,10 @@ snapshots:
       picocolors: 1.1.1
 
   urlpattern-polyfill@10.1.0: {}
+
+  use-sync-external-store@1.7.0(react@19.2.7):
+    dependencies:
+      react: 19.2.7
 
   use-sync-external-store@1.7.0(react@19.3.1):
     dependencies:

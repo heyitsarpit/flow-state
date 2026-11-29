@@ -6,6 +6,7 @@ import { MailSearch } from "../../fixtures/session/machines/mail-search.ts";
 import { RowMenu } from "../../fixtures/session/machines/row-menu.ts";
 import { Badge } from "../../fixtures/session/machines/badge.ts";
 import { mailArchive } from "../../fixtures/session/stories/mail.ts";
+import { signIn } from "../../fixtures/session/operations/writes.ts";
 import { threeDSecureAlone } from "../../fixtures/shop/stories/fragments.ts";
 import * as TestingRoute from "../../src/host/testing/index.ts";
 import type { StoryRun } from "../../src/host/testing/index.ts";
@@ -41,7 +42,7 @@ describe("Presentation types", () => {
         onChange: MailSearch.E.QueryChanged.from((e) => ({ query: e.currentTarget.value })),
       }),
     ).toEqualTypeOf<Spread>();
-    // @ts-expect-error T108 builds a `.from` map that returns null to send nothing (Presentation R2); delete when it types
+    // @ts-expect-error Presentation R2 limit: a `.from` map that returns null to send nothing not built yet; delete when it types
     handle(search, { onChange: MailSearch.E.QueryChanged.from(() => null) });
     // @ts-expect-error Presentation R2: a `.from` returning fields that are not the event's
     handle(search, { onChange: MailSearch.E.QueryChanged.from(() => ({ q: "x" })) });
@@ -61,7 +62,7 @@ describe("Presentation types", () => {
         onSubmit: MailSearch.E.Submitted.from((e) => ({ query: queryOf(e.currentTarget) })),
       }),
     ).toEqualTypeOf<Spread>();
-    // @ts-expect-error T108 builds the `{ send, also }` form's inferred event (Presentation R1); delete when it types
+    // @ts-expect-error Presentation R1 limit: the `{ send, also }` form's inferred event not built yet; delete when it types
     handle(search, { onChange: { send: QueryChanged.from((e) => typed(e.currentTarget.value)) } });
     // @ts-expect-error Presentation R1: a fixed event of another actor's definition
     handle(search, { onClick: RowMenu.E.Archive() });
@@ -147,9 +148,9 @@ describe("Presentation types", () => {
       Testing.Presentation<"inbox" | "results" | "menuOpen" | "archived">
     >();
     expectTypeOf(observe(surface).connections()).toEqualTypeOf<ReadonlyArray<Testing.Connection>>();
-    expectTypeOf(
-      play(tour, { root, mount: () => () => undefined }),
-    ).toEqualTypeOf<Testing.Playing>();
+    expectTypeOf(play(tour, { root, mount: () => () => undefined })).toEqualTypeOf<{
+      readonly stop: () => void;
+    }>();
     // @ts-expect-error Testing O9: a scene naming a checkpoint the Story lacks
     definePresentation(mailArchive, { scenes: [{ at: "resultz" }] });
     // @ts-expect-error Testing O9: a fragment-alone Story is not playable
@@ -163,7 +164,46 @@ describe("Presentation types", () => {
     void Testing.StoryPlayer({ run, onSend: () => undefined });
   });
 
-  it("Presentation R5 (Q4): a definition marks an event field private, as it marks memory", () => {
+  it("Presentation R2: an ending refuses a mapping that may return null; it takes one that may not", () => {
+    const ended = (D: { readonly id: string }) => D.id;
+
+    const Ok = definition({
+      id: "Types/Ok",
+      states: ["A"],
+      events: {},
+      internalEvents: { Done: { user: Schema.String }, Unsure: Flow.uncertain({}) },
+      operations: ({ E }) => ({
+        signIn: signIn.outcomes({
+          success: E.Done.from((p) => ({ user: p.user })),
+          failure: { Refused: Flow.ignore },
+          notSent: E.Done.from(() => ({ user: "" })),
+          unknown: E.Unsure,
+        }),
+      }),
+    });
+
+    expectTypeOf(signIn.outcomes).toEqualTypeOf<typeof signIn.outcomes>();
+    expectTypeOf(ended(Ok)).toEqualTypeOf<string>();
+    definition({
+      id: "Types/Null",
+      states: ["A"],
+      events: {},
+      internalEvents: { Done: { user: Schema.String }, Unsure: Flow.uncertain({}) },
+      operations: ({ E }) => ({
+        signIn: signIn.outcomes({
+          /* oxlint-disable flow-state/paired-refusals -- the same ending's exact positive is Ok's above */
+          // @ts-expect-error Presentation R2: an ending slot refuses a mapping that may return null
+          success: E.Done.from((p) => (p.user === "" ? null : { user: p.user })),
+          /* oxlint-enable flow-state/paired-refusals */
+          failure: { Refused: Flow.ignore },
+          notSent: E.Done.from(() => ({ user: "" })),
+          unknown: E.Unsure,
+        }),
+      }),
+    });
+  });
+
+  it("Presentation R5: a definition marks an event field private, as it marks memory", () => {
     const P = Flow.private;
     const S = Schema.String;
 
@@ -172,7 +212,7 @@ describe("Presentation types", () => {
     ).toEqualTypeOf<{
       readonly p: string;
     }>();
-    // @ts-expect-error T108 builds private event fields (Presentation R5); delete when it types
+    // @ts-expect-error Presentation R5 limit: private event fields not built yet; delete when it types
     void definition({ id: "T/P", states: ["A"], events: { E: { p: P(S) } } });
   });
 
@@ -181,19 +221,19 @@ describe("Presentation types", () => {
       (...disconnects: ReadonlyArray<() => void>) => () => void
     >();
     /* oxlint-disable import/namespace -- the routes export these names once the build lands */
-    // @ts-expect-error T108 builds handle on flow-state/react (Presentation R1); delete when it types
+    // @ts-expect-error Presentation R1 limit: handle on flow-state/react not built yet; delete when it types
     expectTypeOf(ReactRoute.handle).toEqualTypeOf<typeof handle>();
-    // @ts-expect-error T108 builds handle on flow-state (Presentation R4); delete when it types
+    // @ts-expect-error Presentation R4 limit: handle on flow-state not built yet; delete when it types
     expectTypeOf(RootRoute.handle).toEqualTypeOf<typeof Root.handle>();
-    // @ts-expect-error T108 builds connect on flow-state (Presentation R4); delete when it types
+    // @ts-expect-error Presentation R4 limit: connect on flow-state not built yet; delete when it types
     expectTypeOf(RootRoute.connect).toEqualTypeOf<typeof connect>();
-    // @ts-expect-error T108 builds observe on flow-state/testing (Presentation R6); delete when it types
+    // @ts-expect-error Presentation R6 limit: observe on flow-state/testing not built yet; delete when it types
     expectTypeOf(TestingRoute.observe).toEqualTypeOf<typeof observe>();
-    // @ts-expect-error T108 builds definePresentation (Testing O9); delete when it types
+    // @ts-expect-error Testing O9 limit: definePresentation not built yet; delete when it types
     expectTypeOf(TestingRoute.definePresentation).toEqualTypeOf<typeof definePresentation>();
-    // @ts-expect-error T108 builds play (Presentation R10); delete when it types
+    // @ts-expect-error Presentation R10 limit: play not built yet; delete when it types
     expectTypeOf(TestingRoute.play).toEqualTypeOf<typeof play>();
-    // @ts-expect-error T108 builds StoryPlayer (Testing O9); delete when it types
+    // @ts-expect-error Testing O9 limit: StoryPlayer not built yet; delete when it types
     expectTypeOf(TestingRoute.StoryPlayer).toEqualTypeOf<typeof Testing.StoryPlayer>();
     /* oxlint-enable import/namespace */
   });

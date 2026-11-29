@@ -9,7 +9,12 @@ import {
 import { pauseMs } from "../../react/dom.ts";
 import { playMail } from "./harness.tsx";
 import { shipped } from "./mail-view.tsx";
-import { definePresentation, type PlaybackReport, type Presentation } from "./testing.ts";
+import {
+  type Connection,
+  definePresentation,
+  type PlaybackReport,
+  type Presentation,
+} from "./testing.ts";
 
 // Finding the next step's control and judging it (Presentation R11, R12; V3-V6, V13, V16).
 
@@ -32,7 +37,7 @@ describe("Presentation lookup", () => {
       const played = await playMail(archiveTour(), renderer);
 
       try {
-        played.playing.seek({ scene: "results" });
+        await played.playing.seek({ scene: "results" });
         const report = reportOf(played.playing.reports(), "Open");
         expect(report.codes).toContain("ControlFound");
         expect(report.codes).not.toContain("ControlAmbiguous");
@@ -50,7 +55,7 @@ describe("Presentation lookup", () => {
       );
 
       try {
-        played.playing.seek({ scene: "inbox" });
+        await played.playing.seek({ scene: "inbox" });
         const report = reportOf(played.playing.reports(), "Archive");
         expect(report.codes).toContain("Gap");
         expect(report.codes).not.toContain("ControlFound");
@@ -62,18 +67,30 @@ describe("Presentation lookup", () => {
     });
   }
 
-  it("V5, Presentation R12: a disabled submit the machine allows, and an enabled one it denies, are both mismatches, the second with EmptyQuery (wrong ending: a silent pass)", async () => {
+  it("V5, Presentation R12: a disabled or aria-disabled submit the machine allows, and an enabled one it denies, are all mismatches, the second with EmptyQuery (wrong ending: a silent pass)", async () => {
     const disabled = await playMail(archiveTour(), "react", {
       planted: { ...shipped, disableSubmit: true },
     });
 
     try {
-      disabled.playing.seek({ scene: "inbox" });
+      await disabled.playing.seek({ scene: "inbox" });
       const report = reportOf(disabled.playing.reports(), "Submitted");
       expect(report.codes).toEqual(expect.arrayContaining(["ControlFound", "Allowed", "Mismatch"]));
       expect(report.codes).not.toContain("Denied");
     } finally {
       disabled.stop();
+    }
+
+    const ariaDisabled = await playMail(archiveTour(), "react", {
+      planted: { ...shipped, ariaDisabledSubmit: true },
+    });
+
+    try {
+      await ariaDisabled.playing.seek({ scene: "inbox" });
+      const report = reportOf(ariaDisabled.playing.reports(), "Submitted");
+      expect(report.codes).toEqual(expect.arrayContaining(["Allowed", "Mismatch"]));
+    } finally {
+      ariaDisabled.stop();
     }
 
     const enabled = await playMail(
@@ -82,7 +99,7 @@ describe("Presentation lookup", () => {
     );
 
     try {
-      enabled.playing.seek({ scene: "inbox" });
+      await enabled.playing.seek({ scene: "inbox" });
       const report = reportOf(enabled.playing.reports(), "Submitted");
       expect(report.codes).toEqual(expect.arrayContaining(["Denied", "Mismatch"]));
       expect(report.codes).not.toContain("Allowed");
@@ -99,8 +116,8 @@ describe("Presentation lookup", () => {
     });
 
     try {
-      played.playing.seek({ scene: "results" });
-      played.playing.resume();
+      await played.playing.seek({ scene: "results" });
+      await played.playing.resume();
       await pauseMs(400);
       const report = reportOf(played.playing.reports(), "Open");
       expect(report.codes).toEqual(expect.arrayContaining(["PayloadDiffers", "ControlAmbiguous"]));
@@ -112,7 +129,7 @@ describe("Presentation lookup", () => {
     }
   });
 
-  it("V13, Presentation R11: React and raw DOM give the same codes and expected events at every checkpoint, a gap included; only causes and control names differ by design (wrong ending: the two renderers disagreeing)", async () => {
+  it("V13, Presentation R11: React and raw DOM give the same codes and expected events, and the same live (actor, sends) Connections, at every checkpoint, a gap included; causes, control names and callback counts differ by design (wrong ending: the two renderers disagreeing)", async () => {
     const judged = (r: PlaybackReport) => ({
       step: r.step,
       checkpoint: r.checkpoint,
@@ -131,15 +148,33 @@ describe("Presentation lookup", () => {
       },
     ];
 
+    const live = (c: Connection) =>
+      c.target instanceof Element &&
+      c.target.isConnected &&
+      c.target.closest("[hidden],[inert]") === null;
+
     for (const { tour, at } of tours) {
       const reports = [];
+      const sets: Array<Array<Array<Pick<Connection, "actor" | "sends">>>> = [];
 
       for (const renderer of ["react", "dom"] as const) {
         const played = await playMail(tour(), renderer);
 
         try {
-          for (const scene of at) played.playing.seek({ scene });
+          const seen: Array<Array<Pick<Connection, "actor" | "sends">>> = [];
+
+          for (const scene of at) {
+            await played.playing.seek({ scene });
+            seen.push(
+              played
+                .connections()
+                .filter(live)
+                .map((c) => ({ actor: c.actor, sends: c.sends })),
+            );
+          }
+
           reports.push(played.playing.reports().map(judged));
+          sets.push(seen);
         } finally {
           played.stop();
         }
@@ -147,6 +182,13 @@ describe("Presentation lookup", () => {
 
       expect(reports[0]?.length).toBeGreaterThanOrEqual(at.length);
       expect(reports[1]).toEqual(reports[0]);
+
+      for (const [i] of at.entries()) {
+        const [react, dom] = [sets[0]?.[i] ?? [], sets[1]?.[i] ?? []];
+        expect(react.length).toBeGreaterThan(0);
+        expect(dom).toHaveLength(react.length);
+        expect(dom).toEqual(expect.arrayContaining(react));
+      }
     }
   });
 
@@ -157,7 +199,7 @@ describe("Presentation lookup", () => {
     );
 
     try {
-      played.playing.seek({ scene: "open" });
+      await played.playing.seek({ scene: "open" });
       const report = reportOf(played.playing.reports(), "Close");
       expect(report.codes).toContain("SentByCallback");
       expect(report.codes).not.toContain("Gap");
@@ -170,13 +212,15 @@ describe("Presentation lookup", () => {
     const played = await playMail(archiveTour(), "react");
 
     try {
-      played.playing.seek({ scene: "menuOpen" });
-      played.root.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+      await played.playing.seek({ scene: "menuOpen" });
+      document.body.querySelector<HTMLElement>("[role=menuitem]")?.focus();
       expect(document.activeElement?.getAttribute("role")).toBe("menuitem");
       const before = played.playing.reports().length;
-      expect(played.root.querySelector("[role=menu]")).not.toBeNull();
-      played.playing.seek({ scene: "archived" });
-      expect(played.root.querySelector("[role=menu]")).toBeNull();
+      const builds = played.seen.builds.length;
+      expect(document.body.querySelector("[role=menu]")).not.toBeNull();
+      await played.playing.seek({ scene: "archived" });
+      expect(document.body.querySelector("[role=menu]")).toBeNull();
+      expect(played.seen.builds.slice(builds)).toContain("onOpenChange");
       const during = played.playing.reports().slice(before);
       expect(during.flatMap((r) => r.codes)).not.toContain("PressedOther");
       expect(during.flatMap((r) => r.codes)).not.toContain("Mismatch");
