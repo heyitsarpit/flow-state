@@ -789,6 +789,35 @@ tasks
               accepted (non-string, props, Q16 x2, 4242 flake, no vectors, onEvidence, Q13 noted, drain while disposing
               noted), 8 rejected or merged; adversary 15, 9 accepted (into B1), 6 noted (cycles, imported traces,
               browser reportError, stream summaries, unlearned keys, case changes) for the redesign.
+        comment     2026-11-29T00:49:31Z
+            Hand-over, close-review fix round, Builder → Close Reviewer (HEAD 820772269). Status review.
+            - Gates: nub run check 0/0 (exit 0); type tests and route guard 319 pass; nub run test alone: 28267 pass, 51
+              fail, all in baseline files (cli graph 21, explain 12, walk 5, outputs 5 of which 2 pass alone, catalog 5,
+              silenced 1, construction-value 1, silent-drops 1); docs:build, build (packed consumer) and wk check pass.
+            - Redesign: one owner, code:packages/flow-state-v3/src/host/redact.ts, digests each record by Schema
+              position where its way out builds it (redact-positions.ts names the positions), any type or container;
+              text is rewritten only where free, a sensitive string glued too. @spec.Inspection.R10 states it.
+            - Blocking defect found and removed: the last build hand-wrote SHA-256 and HMAC (host/digest.ts); now
+              node:crypto via src/host/platform/hmac.ts, RFC 4231 cases 1, 2, 6 and FIPS "abc" pinned.
+            - Red→green (tests/inspection/leaks.test.ts, fixtures/shop/wallet.ts; all 7 failed at e0265f0b7): number,
+              Option, Map key, Set item, class field, record key only, number-named actor (export, prints, summary,
+              buffer and late cut) 4; props 1; glued note 1; StoryFailed.message 1. FlowError details: no red; no way
+              out carries one except its message (free text), and setProps names only minted local actors. Flake:
+              leaksIn strips digests first; export checks cardNumber and holder positions.
+            - Q16 rejected: host keeps values after Down in one batch (streams.ts splitPullChunk), so ValuesWhileDown
+              fires; FillsUntouched built (core/stream-flags.ts), set at session end, read from its StreamFlagged
+              record, with a negative on the draft feed. Q12 decided (stream rows: @task.V3.T115). Disarm:
+              home/hub-firmware-reload Quiet (events.test).
+            - Sidecars (3 Haiku): adversary 14, 5 fixed (nested actor ids, Redacted request input, long-then-short
+              forms, tuple rest, fake stream keyText), 7 noted (numbers in fake truths, trace-less script faults,
+              keyless objects, cycles, entity keys for T171, per-record sink learning, imported trace with live
+              checkpoints), 2 rejected (boolean text, encoded-side marks); owner 19, 0 new fixes,
+              PropertyTestFailedError message noted, rest rejected (public ids, ready records, Q11 sources, in-process
+              images); Effect and crypto 18, 3 fixed (fills counted before stream moves, parseOwner, dead resolve line),
+              5 rejected, 8 nits, vectors confirmed.
+            - Reviewer focus: generate.ts PropertyTestFailedError.message is raw (a Story failure summary R10 names);
+              node:crypto means traces print only on server runtimes (R10 Reverse); short secrets rewrite inside
+              structural strings by design.
     T29
         title       The rest of Story and Fake, and `story describe`
         status      draft
