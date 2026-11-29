@@ -1419,6 +1419,28 @@ tasks
                 on each publication (`platform/server.ts#settled`), no polling.
               - Reviewer focus: the hold's wiring is the entry defaults (no overrides); `applyHydration` alone still
                 holds nothing.
+        comment     2026-11-29T10:23:00Z
+            Fix-round re-review (reviewing lead, code 4b7a61c0e): ISSUES, 1 blocking. Hydration tests 69/69; check 0/0.
+            Each fix has a red that fails without it (mutation-checked): the hold (first load and navigation), the seen
+            check, stream rows, the adopt refusal and the prepare catch. R12 is restored with a tag. Ids and the app
+            digest are SHA-256 (synchronous). Settling wakes on publication and is bounded by within. No outside imports
+            or temporary names.
+            - Blocking: code:packages/flow-state-v3/src/host/hydration-gate.ts#adopting passes `() => false` as isLazy,
+              and driver.machines holds only eager and adopted machines. When one lazy entry is adopted, every staged
+              piece of another still-lazy entry is refused as "not a machine of this app", reported HydrationMalformed
+              and dropped: the server's state for that entry is lost. Pass entries.isLazy (keep a piece outside the
+              closure staged), with a red over two lazy entries.
+            - Medium (Story tooling, run.ts ensure/dispose): a held actor disposed before its first ensure keeps its
+              page.hydrated key, so the later ensure skips attach and never recreates it. The hold attaches with no
+              context, so the first ensure's ref overrides are dropped until a reload.
+            - Low: holdInserted reads incarnations right after hydrate(), so a hydrate queued inside a held window holds
+              nothing. Reload and first-open pass an empty before set, so an actor that won by its saved record is held
+              too. No client red for a sensitive stream key, a sensitive stream position, an entry or fragment memory.
+              stamp.ts still stamps records with a 32-bit hash (outside this claim).
+            - Sidecars (2 Haiku): blind 9: 4 accepted, 2 changed, 3 rejected (the digestOf name is fine; test-strength
+              and clean items aren't findings). Adversary 11: 4 accepted, 2 changed, 5 rejected (sensitive shapes and
+              settling were checked clean; the snapshot race needs a Hydrate queued between offer and step, which no
+              driver path shows).
     T116
         title       Next.js host proofs
         status      draft
