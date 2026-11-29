@@ -16,13 +16,13 @@ description
 
     **Order:** @task.V3.T169, @task.V3.T98, @task.V3.T114, @task.V3.T106, @task.V3.T25, @task.V3.T24, @task.V3.T28,
     @task.V3.T48, @task.V3.T172, @task.V3.T173, @task.V3.T170, @task.V3.T164, @task.V3.T49, @task.V3.T154, @task.V3.T29,
-    @task.V3.T174, @task.V3.T115, @task.V3.T30, @task.V3.T116, @task.V3.T108, @task.V3.T176, @task.V3.T177,
-    @task.V3.T27, @task.V3.T31 (deferred: @task.V3.T171): the fixture catalog's steps 11 to 18 (T108, split from T30,
-    waits on its proposal), with T31 last since it ends on the user's acceptance (re-plan section 8, the user,
-    2026-11-18). T98 (construction trust, moved here from P9 by hand, the user, 2026-11-25; wk has no move) comes first:
-    every feature builds on constructed values. Streams come before the entity store, and lazy features (T48) before
-    server data (T115); re-planned by the breakdown review, the orchestrator, 2026-11-20. A `blocked_by` link is a real
-    dependency only; where several Tasks are ready, take the earliest in this order.
+    @task.V3.T174, @task.V3.T115, @task.V3.T30, @task.V3.T116, @task.V3.T108, @task.V3.T178, @task.V3.T176,
+    @task.V3.T177, @task.V3.T27, @task.V3.T31 (deferred: @task.V3.T171): the fixture catalog's steps 11 to 18 (T108,
+    split from T30, waits on its proposal), with T31 last since it ends on the user's acceptance (re-plan section 8, the
+    user, 2026-11-18). T98 (construction trust, moved here from P9 by hand, the user, 2026-11-25; wk has no move) comes
+    first: every feature builds on constructed values. Streams come before the entity store, and lazy features (T48)
+    before server data (T115); re-planned by the breakdown review, the orchestrator, 2026-11-20. A `blocked_by` link is
+    a real dependency only; where several Tasks are ready, take the earliest in this order.
 
     **Verified by:** per feature, Story tests, run rules and compile-time tests written from its Spec;
     skill:check-runtime where users touch it; skill:check-task per Task.
@@ -1294,6 +1294,10 @@ tasks
             intact. Left: the close review. Open: `tests/host/publication.test.ts` (Host R1, 150 avatars) fails only
             under `nub run test`, e.g. `expected [ 107, +0 ] to deeply equal [ +0, +0 ]`; the coordinator is checking
             whether it predates T108 (`nub run test` at 1576de65f). Status stays review.
+        comment     2026-11-29T19:50:34Z
+            The publication ordering failure predates T108: three nub run test runs at 1576de65f each failed it ([19,
+            19]); routed to @task.V3.T178. T108's close needs only the small re-review of 33fe6c84b when the
+            run resumes.
 
     T114
         title       Run verdict: what fails a run
@@ -1987,3 +1991,26 @@ tasks
               wrong ending; the tests stay, skipped behind a switch.
             - Types: `render` and `Heard` are pinned two-sided, with a no-annotation snippet.
             - Correctness: the Epic's Correctness item applies in full.
+
+    T178
+        title       Publication tells a listener before every snapshot is new
+        status      draft
+        priority    high
+        description
+            Find and fix the publication ordering bug: under full-suite load, a sign-in heard by 150 avatars tells a
+            listener while some avatars still hold the old snapshot, which Host R1 forbids (listeners are told only when
+            every snapshot is new).
+
+            **Why now:** found in @task.V3.T108's fix rounds; it predates T108. Three `nub run test` runs at `1576de65f`
+            (T108's start) each failed `tests/host/publication.test.ts` with `expected [ 19, 19 ] to deeply equal [ +0,
+            +0 ]`; at T108's HEAD it failed with `[ 60, 60 ]` and `[ 107, +0 ]`. It never fails alone or in 328 looped
+            runs under 6 busy processes, only in the full `nub run test` (which adds vitest's type-check pass).
+
+            **Read first:** @spec.Host.R1, @spec.Host.R2, @spec.Host.I3, `tests/host/publication.test.ts` (the
+            150-avatar test), @task.V3.T30's fix that made it wait on idle.
+        acceptance
+            - The cause is named with a trace: a real ordering bug in publication, or a test that observes snapshots
+              mid-publication by design.
+            - If a runtime bug: fixed, with a red that reproduces it deterministically (not only under load); if a test
+              bug: the test fixed and the reason recorded beside Host R1.
+            - `nub run test` passes 5 times in a row with this test included.
