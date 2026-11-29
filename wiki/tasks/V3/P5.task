@@ -863,6 +863,25 @@ tasks
             - Streams I4 names the values-after-Down discard.
             - Reviewer focus: the no-red check path above; a loader message quoting a secret not used as an actor name
               stays raw (no position names it).
+        comment     2026-11-29T01:36:03Z
+            Close re-review, fix round 2 (reviewing lead, 2026-11-29, at df94c276b): PASS. Gates: nub run check 0/0;
+            tests/inspection, the hmac vectors, the route guard and the type pins: 151 of 152 pass, and the one failure
+            is the flake below.
+            - Blockers cleared, by probe: a run rule throwing an Error with the sensitive holder leaves no raw value in
+              StoryFailed.message, JSON.stringify, util.inspect or Vitest's uncaught output. The pure SHA-256/HMAC
+              passes FIPS 180-4 and RFC 4231 cases 1-7 and needs no platform hash. Check findings and EntryLoadFailed go
+              through redactedFindings.
+            - A loader message quoting a secret Flow never saw at a Schema position is acceptable under R10, which
+              digests what Schemas mark. A safer later step is printing the loader Error's name only (Diagnostics
+              R9's spirit).
+            - Safari: environment, not blocking. Run alone with a 9-minute cap, it hung after hide.browser.test exactly
+              as before; its hide cases skipped as display-bound because the display was asleep (pmset UserIsActive 0),
+              and a hidden Safari page throttles later files. The T49 code a browser reaches is synchronous, and
+              oxc-parser loads only on request. Close-out: one attended Safari run.
+            - Not blocking, fix at close-out: cut.test 'two reads at one point are equal' failed once under load and
+              passed 6 of 6 alone. The cut's now and age read the live clock (driver.ts:494, inspect-cut.ts:259), so two
+              reads that straddle a millisecond differ. The test is the wrong side: pin the clock in it, and have R6 say
+              'at one instant'.
     T29
         title       The rest of Story and Fake, and `story describe`
         status      draft
