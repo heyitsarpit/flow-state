@@ -1,41 +1,5 @@
 log V3
 
-note 2026-11-26T13:25:59Z
-    T111 requirements review (1cb87e7a6): ISSUES (9 blockers, 4 nits). Delegated ruling: ./react & 4-export minimal
-    surface match @plan.React/@plan.Package/T30 split; StoryRun.reports added as small test-API field (user's read).
-    Routing to T111 requirements lead.
-
-note 2026-11-26T13:53:23Z
-    T111 requirements fix round committed at cd01f3301 (58 pending tests, 61 type pins); sending re-review to T111
-    reviewing lead.
-
-note 2026-11-26T14:00:11Z
-    T111 requirements re-review (cd01f3301): ISSUES (5 blockers remaining, 4 resolved cleanly). Routing 5 blockers back
-    to T111 requirements lead.
-
-note 2026-11-26T14:06:59Z
-    T111 requirements fix round 2 committed at ac6177aa4 (61 pending tests, 61 type pins); sending re-review to T111
-    reviewing lead.
-
-note 2026-11-26T14:10:44Z
-    T111 requirements re-review 2 (ac6177aa4): ISSUES (2 small blockers: ActorKey/local-save.ts tsc, Inert ProviderGrace
-    alarmDrift). Routing to T111 requirements lead.
-
-note 2026-11-26T14:20:36Z
-    T111 requirements fix round 3 committed at ea2dfab45 (5 files, clean pending tsc); sending re-review 3 to T111
-    reviewing lead.
-
-note 2026-11-26T14:23:22Z
-    T111 requirements re-review 3 (ea2dfab45): ISSUES (1 blocker: providerUses off-by-one in
-    react-binding.test.ts:269-327). Routing to T111 requirements lead.
-
-note 2026-11-26T14:26:12Z
-    T111 requirements fix round 4 committed at fa2a18f57 (3 files: providerUses off-by-one + 2 nits); sending fast
-    re-review 4 to T111 reviewing lead.
-
-note 2026-11-26T14:29:54Z
-    T111 requirements PASS at fa2a18f57; starting fresh building lead (pro).
-
 note 2026-11-26T16:22:19Z
     Amendment (2026-11-26, user): removed the unread user-page stop on slice close; Q1 and P5 start stops stay as is.
 
@@ -709,3 +673,11 @@ note 2026-11-29T13:13:47Z
 note 2026-11-29T13:13:48Z
     T30 closed: React props, useOnEmit, selector failures, useNow, lazy reads; page T30-react-bindings. Chrome 68/68;
     Safari, the InvalidProps name and the React Story tier wait on the user. Next: T116.
+
+note 2026-11-29T15:35:03Z
+    Evicted 9 notes older than 2026-11-26 (naive eviction, the user, 2026-11-26); commit
+    f129b6b20 holds them.
+
+note 2026-11-29T15:35:03Z
+    T116 closed: <Hydrate>, one hold owner, replay after end, three real hosts under test:next; page
+    T116-hydrate-boundary. Q2 wording and Safari wait on the user. Next: T108.
