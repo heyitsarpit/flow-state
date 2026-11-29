@@ -664,6 +664,53 @@ tasks
         comment     2026-11-26T11:30:00Z
             Builds on @task.V3.T169's shared JSON envelope, sanitizer, `traceView` and step-grouped trace renderer
             (@proposal.cli-output-and-code-mode, accepted 2026-11-26); do not duplicate them here.
+        comment     2026-11-29T03:42:41Z
+            Claims map (requirements lead, 50faad136): 38 claims; 33 map to @spec.Stories R15, R19-R30 with reds in
+            `tests/pending/stories`, 3 hold today, 2 proposed moves. Rn = rule; files under tests/pending/stories.
+            - C1 frames R19, C2 together R20, C10-11 advance next/to + NoDeadline/InvalidDuration R21, C24 suspended
+              R21: frames-time.test.ts (9). C3 StoryFrame R27, C9 route R15: route-frame.test.ts (2).
+            - C22 setContext R22, C23 reset R23, C25 at-settled R24, C28-29 AmbiguousRead/SubjectAbsent:
+              focus.test.ts (7).
+            - C18-21 Fake.Refused/Closed, DuplicateFixture, StoryFakeError R25-26, C30 StoryInvalidCommand R25:
+              errors-fakes (11 red + 1 contrast); NoConnection and TabOpen have no red yet (builder adds one each).
+            - C5-7 describe/--coverage/--trace-output, C31 --overwrite, C32 trace <artifact> queries R30: cli.test.ts
+              (11); C8 trace --at: the existing red in tests/cli/explain.test.ts.
+            - C27 quietWithin, C36 shrink bound, C15 checkReplays, C17 repairSlots R28-29, C37 displaced Cancelling
+              (Operations T8): owed-options.test.ts (5). C38 cut.test clock pin: builder edit, no red (a flake fix).
+            - C12 fixtures step 17: pending Stories in kanban, chat, draft, transfers. C13
+              Types: tests/types/story-words.
+            - Hold today: C14 Host R9, R13, I17, I22, I23 (T114's tests); C33-34 Fake.call/control built and used.
+            - Proposed moves (orchestrator): C26 serverView -> @task.V3.T116 (reads a hydrate payload label); C4
+              domainPropertyOptions and C16 audit/HiddenFilter/UndeclaredEffect -> @task.V3.T171 (oracle and refetch
+              read the entity store under redesign). Reds stay as stubs either way.
+        comment     2026-11-29T03:42:55Z
+            State inventory (requirements lead): @spec.Stories model holds S1-S9, one owner each, and the tables
+            TimeCursor (S1 now, S2 open clocks), CallState (S6) and FrameLog (S4 frames, S5 checkpoints). Calls made
+            there: together queues a deadline behind earlier inputs; suspended is the default tab, stamped at resume;
+            the named errors take the tab table's reasons and RuntimeDisposed; together is a scope builder like openTab
+            (Plan: together(...inputs)).
+        comment     2026-11-29T03:42:56Z
+            Hand-over, requirements -> builder (guidance, not a contract). HEAD 50faad136; check 0/0; 46 reds fail for
+            the expected reason under FLOW_PENDING=1 (stub `... is not built`, StoryScriptFault, or empty `run.frames`).
+            - Start: `src/host/testing/run.ts` (frames from the publication sink; time words; together's admission
+              hold), `story.ts` (advance, together, checkpoint stubs), `steps.ts` (named errors: map each scriptFault to
+              R25), `fake.ts` (refuse/close give Fake.Refused/Closed when `lost` is Fake.Lost),
+              `machine-story.ts`, `fragment-story.ts`.
+            - Stubs to replace: `run.frames: []`, `Failure.shrinkBoundHit: false`, `StoryFrame` (returns never; needs
+              `children` and React's node type), `domainPropertyOptions`, quietWithin and setup option refusals.
+            - Promote: tests/pending/stories/* to tests/stories (cli.test.ts to tests/cli), fixtures/*/pending to each
+              app's stories; update tests/stories/story.test.ts's StoryScriptFault rows to the named errors.
+            - Gotchas: the cli harness's FileSystem is read-only (add writes for --trace-output); the shrink-bound
+              property may need tuning so the search truly reaches 1,000 (keep the assertion); route test reads dist, so
+              build first.
+            - Owed: tests/inspection/cut.test.ts "two reads at one point are equal" must pin the clock (tabClock
+              or TestClock).
+            - Riskiest: Fake.http's Promise-based adapter in the settle (@spec.Stories Q3, microtask drain); no red yet.
+            - Split proposal by state (orchestrator): frames+time+together+StoryFrame+displaced;
+              Fake+errors+setContext/reset+ Promise settle; CLI+artifacts+route; options (quietWithin, bound,
+              repairSlots, checkReplays).
+            - Lint traps: no `_tag ===` (use TraceRecord.$is from internals), no JSON.stringify, rejections
+              via `endingOf`.
 
     T31
         title       CLI outputs designed for people
