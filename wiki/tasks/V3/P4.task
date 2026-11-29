@@ -3279,7 +3279,7 @@ tasks
 
     T154
         title       CLI graph and explain
-        status      draft
+        status      in_progress
         priority    medium
         blocked_by  [@T22, @T100]
         description
