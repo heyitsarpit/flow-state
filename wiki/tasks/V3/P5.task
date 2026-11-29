@@ -1175,6 +1175,35 @@ tasks
               (`workspace-view.tsx`, `checkout-view.tsx`, `order-view.tsx`) are not converted; Plan V16's Base UI
               focus-out claim; a script's `button.click()` submit is trusted in Chrome; the CLI does not list
               presentations (manifest only).
+        comment     2026-11-29T18:51:30Z
+            Close review (reviewing lead; 2 Haiku sidecars, blind and adversary, each finding checked): ISSUES, do not
+            close. `89d4a71b8` changes no `src/`. One React copy holds (one real path for react and @types/react);
+            fixtures hold the views and presentations, listed in the session manifest and imported by the tests.
+
+            - Blocking, fix in T108: the spotlight never shows (`player.ts:158` sets `hidden` and nothing clears it; no
+              test sees it). `tab` on `frameSurface` (`frame-surface.ts:194`, `void options`) and `StoryFrame` is
+              accepted and ignored: remove it. Stale callback Connections turn a gap into `SentByCallback`: drop a frame
+              Surface's callback entries when a frame is applied and let the render register them again, with a red.
+              Implicit state machines: `Position` holds `mode`, `applying` and `busy`, and `playOver` holds `{ stopped,
+              stop }`; make each one tagged phase. `story.run()` has no rejection path (`player.ts:475`), so a failing
+              Story leaves a blank player. `speed` of 0 or below waits forever; refuse it as `InvalidConfiguration`.
+            - The user's call: "Origin rides on Fired, no trace note" drops origin from live and browser traces, which
+              @plan.Presentation O1 and O5 promise (Origin now, decided by the user). Build the trace note or get the
+              user's yes to amend the Plan. The O8 views (`workspace-view.tsx`, `checkout-view.tsx`, `order-view.tsx`)
+              are in the acceptance: convert them or get the user's yes to move them.
+            - Moves out: tree-shaking is package-wide, not the bridge's. esbuild over `dist` with Effect external
+              bundles `deny` alone at 188 KB gzipped, the same as `handle`; the bridge adds about 6 KB minified. The
+              root route does not shake (the runtime sits in the `later` chunk, and `surface.ts` imports
+              `platform/later.ts`). It goes to a new Package Task with a size gate for each word, on the user's yes. The
+              CLI listing presentations goes to `revisit.md` (the CLI is kept small).
+            - V16: the effect-made callback is the right proof of R13. Plan V16's Base UI focus-out claim is wrong;
+              changing it needs the user's yes.
+            - `events.ts`: really fixed (the per-token private check left the hot path; no timeout was raised). Cleanup:
+              the private-field unwrap is written twice (`events.ts:14-37`, `construction-events.ts:78-90`), and the
+              raw-map and `Uncertain` branches cannot be reached. Gotcha: an inline `presentation` prop runs the Story
+              again on each new identity (`player.ts:563`).
+            - Rulings: callback keys, digested private fields, `aria-busy` and opening at the first scene are sound. The
+              lock was hand-edited, not re-resolved; installed frozen, it holds.
 
     T114
         title       Run verdict: what fails a run
