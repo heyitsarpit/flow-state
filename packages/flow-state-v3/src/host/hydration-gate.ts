@@ -393,7 +393,7 @@ export const makeHydration = (options: {
           Option.toArray(
             Option.map(
               StagedPiece.$match(piece, {
-                Position: ({ text }) => positionFault(machines, () => false, key, text),
+                Position: ({ text }) => positionFault(machines, entries.isLazy, key, text),
                 Entry: ({ text }) => entryFault(machines, true, key, text),
               }),
               (reason) => [key, reason] as const,

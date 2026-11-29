@@ -23,7 +23,7 @@ export const onEvidence = (runtime: Runtime, listener: (evidence: Evidence) => v
 
 export { dataView } from "../core/data-view.ts";
 
-export { InternalsId } from "../core/compiled.ts";
+export { InternalsId, Operation } from "../core/compiled.ts";
 
 export { compiledOf, findingsOf } from "../compiled-of.ts";
 
@@ -47,7 +47,7 @@ export { CATALOG } from "../core/catalog.ts";
 
 export { applyHydration } from "./hydrate.ts";
 
-export { fieldsOf, holdsSensitive } from "./sensitive.ts";
+export { fieldsOf, holdsSensitive, sensitiveStream } from "./sensitive.ts";
 
 export { inspectWith, typeFactsOf } from "./inspect-facts.ts";
 

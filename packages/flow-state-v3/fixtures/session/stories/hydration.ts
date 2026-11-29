@@ -1,6 +1,6 @@
 import { Story } from "../../../src/host/testing/index.ts";
 import { runRules } from "../../rules.ts";
-import { acme } from "../app.ts";
+import { acme, globex, guestSession } from "../app.ts";
 import { acmeBilling, Billing } from "../machines/billing.ts";
 import { Org } from "../machines/org.ts";
 import { BillingFake, IdentityFake } from "../server/layer.ts";
@@ -127,6 +127,27 @@ export const twoSegmentsBeforeReady = shell("session/two-segments-before-ready")
   .checkpoint("adopted");
 
 /**
+ * The server renders the guest's session, wired to the other org, which it renamed.
+ */
+export const guestHeader = Story.app(shellServerSetup, {
+  id: "session/server-guest",
+  fixtures,
+  runRules,
+})
+  .ensure(guestSession)
+  .send(globex, Org.E.Rename({ name: "Globex Server" }))
+  .dehydrate("guest", { within: "2 seconds" });
+
+/**
+ * A page opens on the guest's session; the Story's first show of it, through the guest's ref and
+ * its wiring, takes the hydrate's hold over and reads the server's org name.
+ */
+export const guestHeld = shell("session/guest-held")
+  .hydrate(guestHeader, "guest")
+  .ensure(guestSession)
+  .checkpoint("taken");
+
+/**
  * The session's server-data Stories that end well, as the manifest lists them.
  */
 export const hydrationStories = {
@@ -140,4 +161,6 @@ export const hydrationStories = {
   billingChangeInFlight,
   layoutAndPage,
   twoSegmentsBeforeReady,
+  guestHeader,
+  guestHeld,
 };

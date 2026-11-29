@@ -1,8 +1,31 @@
-import { Duration, Effect, Formatter, Schema } from "effect";
+import { Duration, Effect, Formatter, Schema, Stream } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../src/index.ts";
+import {
+  actorRef,
+  app,
+  definition,
+  Flow,
+  machine,
+  resource,
+  runtimeSetup,
+  stream,
+  trait,
+} from "../../src/index.ts";
+import {
+  HomeReadingsSocket,
+  LiveReading,
+  RoomAlert,
+} from "../../fixtures/home/streams/adapters.ts";
+import { RoomWithReadingsMachine } from "../../fixtures/home/streams/live-readings.ts";
 import { inspect } from "../../src/host/inspect.ts";
-import { applyHydration, Evidence, onEvidence } from "../../src/host/internals.ts";
+import {
+  applyHydration,
+  compiledOf,
+  Evidence,
+  onEvidence,
+  Operation,
+  sensitiveStream,
+} from "../../src/host/internals.ts";
 import { dehydrate } from "../../src/host/server.ts";
 import { nurseryPage, nurseryServerSetup } from "../../fixtures/home/stories/nursery.ts";
 
@@ -187,6 +210,210 @@ describe("a lazy piece rechecked when its code loads (Hydration R4, R11)", () =>
     expect(malformed(seen)).toHaveLength(1);
     expect(Formatter.formatJson(inspect(runtime).actors)).not.toContain("1234");
     await Effect.runPromise(Effect.sleep(Duration.millis(1)));
+    await Effect.runPromise(runtime.dispose());
+  });
+});
+
+// A meter's readings as a build declares them: the client's marks the room the row is keyed by.
+const meterOf = (marked: boolean) => {
+  const readings = stream({
+    id: "Test/meterReadings",
+    input: { room: marked ? Schema.String.annotate({ sensitive: true }) : Schema.String },
+    output: LiveReading,
+    key: ["room"],
+    services: [HomeReadingsSocket],
+    delivers: "latest",
+    subscribe: (input) =>
+      Stream.service(HomeReadingsSocket).pipe(
+        Stream.flatMap((hub) => hub.stream({ room: input.room })),
+      ),
+  });
+
+  const Meter = definition({
+    id: "Test/Meter",
+    states: ["ON"],
+    events: {},
+    internalEvents: { Heard: {}, Lost: {} },
+    memory: { heard: Flow.initial(Schema.Number, 0) },
+    operations: ({ E }) => ({
+      readings: readings.outcomes({
+        value: E.Heard,
+        failure: {
+          ReadingsDown: E.Lost,
+          Closed: E.Lost,
+          Silent: E.Lost,
+          Flapping: E.Lost,
+          Defect: E.Lost,
+          Interrupted: E.Lost,
+        },
+      }),
+    }),
+  });
+
+  return compiledOf(machine(Meter, ({ S }) => ({ default: S.ON })));
+};
+
+// What the client's test marks of a meter build's readings row.
+const keyMarked = (marked: boolean) => {
+  const op = meterOf(marked).operations.get("readings");
+
+  return op !== undefined && Operation.$is("Stream")(op) && sensitiveStream(op).key;
+};
+
+// What the client's test marks of the kitchen's alerts row, its sequence marked or not.
+const positionMarked = (marked: boolean) => {
+  const op = compiledOf(RoomWithReadingsMachine).operations.get("roomAlerts");
+
+  if (op === undefined || !Operation.$is("Stream")(op)) return undefined;
+
+  const seq = marked ? Schema.Number.annotate({ sensitive: true }) : Schema.Number;
+  const output = Schema.toCodecJson(Schema.Struct({ ...RoomAlert.fields, seq }));
+
+  return sensitiveStream({ ...op, outputJson: output }).at;
+};
+
+describe("a stream row's key and position (Hydration R4)", () => {
+  it("Hydration R4: the client refuses a row under a stream key its Schema marks sensitive", () => {
+    expect([keyMarked(false), keyMarked(true)]).toEqual([false, true]);
+  });
+
+  it("Hydration R4: the client refuses a row's position its Schema marks sensitive", () => {
+    expect([positionMarked(false), positionMarked(true)]).toEqual([false, true]);
+  });
+});
+
+// A shelf of stock read through a resource, as a build declares it: the client's marks the count.
+const shelfOf = (marked: boolean) => {
+  const stock = resource({
+    id: "Test/stock",
+    input: { shelf: Schema.String },
+    output: Schema.Struct({
+      count: marked ? Schema.Number.annotate({ sensitive: true }) : Schema.Number,
+    }),
+    key: ["shelf"],
+    services: [],
+    staleTime: "10 seconds",
+    gcTime: "1 minute",
+    lookup: () => Effect.succeed({ count: 7 }),
+  });
+
+  const Shelf = definition({
+    id: "Test/Shelf",
+    states: ["SHOWN"],
+    events: {},
+    internalEvents: { Read: { count: Schema.Number }, Unread: {} },
+    memory: { count: Flow.initial(Schema.Number, 0) },
+    operations: ({ E }) => ({
+      stock: stock.outcomes({
+        value: E.Read.from((v) => ({ count: v.count })),
+        failure: { Defect: E.Unread, Interrupted: E.Unread },
+      }),
+    }),
+  });
+
+  const ShelfMachine = machine(Shelf, ({ S, O }) => ({
+    default: S.SHOWN,
+    states: { SHOWN: { activities: [O.stock.subscribe(() => ({ shelf: "a" }))] } },
+  }));
+
+  return {
+    shelf: actorRef(ShelfMachine, "a"),
+    setup: runtimeSetup({ app: app({ id: "test", machines: { shelf: ShelfMachine } }) }),
+  };
+};
+
+describe("a resource entry (Hydration R4)", () => {
+  it("Hydration R4: an entry whose data the client's Schema marks sensitive is refused", async () => {
+    const server = shelfOf(false);
+    const client = shelfOf(true);
+
+    const payload = await dehydrate(
+      server.setup,
+      (runtime) => {
+        runtime.ensureActor(server.shelf);
+      },
+      { within: "2 seconds" },
+    );
+
+    expect(Formatter.formatJson(payload)).toContain("Test/stock");
+
+    const runtime = client.setup.construct();
+    const seen: Array<Evidence> = [];
+
+    onEvidence(runtime, (e) => seen.push(e));
+    applyHydration(runtime, payload);
+    await Effect.runPromise(runtime.ready());
+
+    expect(malformed(seen)).toHaveLength(1);
+    expect(inspect(runtime).resources).toEqual([]);
+    await Effect.runPromise(runtime.dispose());
+  });
+});
+
+// A notebook placing a pad, as a build declares it: the client's marks the pad's note.
+const notebookOf = (marked: boolean) => {
+  const Pad = trait(
+    {
+      id: "Test/Pad",
+      hostEvents: { Typed: { text: Schema.String } },
+      memory: {
+        note: Flow.initial(
+          marked ? Schema.String.annotate({ sensitive: true }) : Schema.String,
+          "",
+        ),
+      },
+    },
+    () => ({ on: { Typed: { updateMemory: ({ event }) => ({ note: event.text }) } } }),
+  );
+
+  const Notebook = definition({
+    id: "Test/Notebook",
+    states: [{ OPEN: Flow.state({}, { traits: { pad: Pad } }) }],
+    events: { Type: { text: Schema.String } },
+    memory: { pages: Flow.initial(Schema.Number, 1) },
+  });
+
+  const NotebookMachine = machine(Notebook, ({ S, E }) => ({
+    default: S.OPEN,
+    states: {
+      OPEN: {
+        traits: { pad: {} },
+        on: { Type: { raise: [E.pad.Typed.from(({ event }) => ({ text: event.text }))] } },
+      },
+    },
+  }));
+
+  return {
+    notebook: actorRef(NotebookMachine, "main"),
+    type: (text: string) => Notebook.E.Type({ text }),
+    setup: runtimeSetup({ app: app({ id: "test", machines: { notebook: NotebookMachine } }) }),
+  };
+};
+
+describe("a fragment's memory (Hydration R4)", () => {
+  it("Hydration R4: a notebook whose pad's note the client's Schema marks sensitive is refused", async () => {
+    const server = notebookOf(false);
+    const client = notebookOf(true);
+
+    const payload = await dehydrate(
+      server.setup,
+      (runtime) => {
+        runtime.ensureActor(server.notebook).send(server.type("door code 1234"));
+      },
+      { within: "2 seconds" },
+    );
+
+    expect(Formatter.formatJson(payload)).toContain("door code 1234");
+
+    const runtime = client.setup.construct();
+    const seen: Array<Evidence> = [];
+
+    onEvidence(runtime, (e) => seen.push(e));
+    applyHydration(runtime, payload);
+    await Effect.runPromise(runtime.ready());
+
+    expect(malformed(seen)).toHaveLength(1);
+    expect(inspect(runtime).actors).toEqual([]);
     await Effect.runPromise(runtime.dispose());
   });
 });

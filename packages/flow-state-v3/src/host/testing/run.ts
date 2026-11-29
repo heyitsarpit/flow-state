@@ -73,6 +73,7 @@ import {
 import { captureOf, isSettled } from "../hydration-capture.ts";
 import { Envelope } from "../hydration-envelope.ts";
 import { parseKey } from "../../core/record-key.ts";
+import { graphIn } from "../../core/record-of.ts";
 import { Store } from "../store.ts";
 import { StreamHooks, type StreamTestHooks } from "../streams.ts";
 import { inspect, type RuntimeCut } from "../inspect.ts";
@@ -2806,7 +2807,13 @@ export const startRun = <Names extends string>(
         live(page, "ensure");
         own(actor);
 
-        if (!page.hydrated.delete(actorKey(actor))) attach(tab, actor, context);
+        attach(tab, actor, context);
+
+        // A hold a hydrate took passes to this ensure, which made its own use with its overrides.
+        if (page.hydrated.delete(actorKey(actor)))
+          pageWord(tab, actorKey(actor), () =>
+            tab.built.driver.input(Input.Release({ actor, use: "story" })),
+          );
 
         const count = page.uses.get(actorKey(actor))?.count ?? 0;
         page.uses.set(actorKey(actor), { actor, context, count: count + 1 });
@@ -2877,6 +2884,7 @@ export const startRun = <Names extends string>(
         });
 
         page.uses.delete(actorKey(actor));
+        page.hydrated.delete(actorKey(actor));
       },
       checkpoint: ({ name, settled }) => {
         if (checkpoints.has(name)) scriptFault(`checkpoint ${name} twice`);
@@ -3052,21 +3060,39 @@ export const startRun = <Names extends string>(
         ),
     });
 
-  // Holds each actor the payloads inserted in a page, live now and not before, as a hydrate
-  // boundary that stays mounted does, until the Story's first ensure of it.
+  // Holds each actor the payloads inserted in a page, live once it is ready and not before, as a
+  // hydrate boundary that stays mounted does, until the Story's first ensure of it. Each hold binds
+  // as the hydrated actor does. A page still booting holds them once its boot is over.
   // FLOW_STATE_ALLOW_UNKNOWN: each payload is checked by the Runtime's gate before it is trusted.
   const holdInserted = (page: Page, given: ReadonlyArray<unknown>, before: ReadonlySet<string>) => {
-    const live = page.opened.built.driver.world().incarnations;
+    const { driver, runtime } = page.opened.built;
 
-    const inserted = given.flatMap(carried).filter((actor) => {
+    if (!Life.$is("Open")(driver.world().life)) {
+      const stop = internalsOf(runtime).onBooted(() => {
+        stop();
+        holdInserted(page, given, before);
+      });
+
+      return;
+    }
+
+    const world = driver.world();
+
+    const inserted = given.flatMap(carried).flatMap((actor) => {
       const key = actorKey(actor);
+      const live = world.incarnations.get(key);
+      const fresh = !before.has(key) && !page.uses.has(key) && !page.hydrated.has(key);
 
-      return !before.has(key) && live.has(key) && !page.uses.has(key) && !page.hydrated.has(key);
+      return live !== undefined && fresh ? [live] : [];
     });
 
-    for (const actor of inserted) {
-      page.hydrated.add(actorKey(actor));
-      attach(page.opened, actor, new Map());
+    for (const live of inserted) {
+      page.hydrated.add(actorKey(live.actor));
+      attach(
+        page.opened,
+        live.actor,
+        new Map([[actorKey(live.actor), live.bound], ...graphIn(world, live)]),
+      );
     }
   };
 

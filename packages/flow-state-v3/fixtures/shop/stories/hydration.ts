@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect";
 import { app, definition, Flow, machine, runtimeSetup } from "../../../src/index.ts";
-import { Story } from "../../../src/host/testing/index.ts";
+import { Fake, Story, Tab } from "../../../src/host/testing/index.ts";
 import { runRules } from "../../rules.ts";
 import { CartViewLive } from "../adapters/carts.ts";
 import { mainCart, mainFlow, mainShopper, miniCart, miniCartSetup, storeSetup } from "../app.ts";
@@ -13,7 +13,14 @@ import { Carts } from "../server/carts.ts";
 import { Lines } from "../services.ts";
 import { CartFake, CartViewFake } from "../server/layer.ts";
 import { ShopFake } from "../../services/shop/server/layer.ts";
-import { headerServerSetup, storeServerSetup } from "../servers.ts";
+import {
+  headerServerSetup,
+  storeMiniCartServerSetup,
+  storeMiniCartSetup,
+  storeServerSetup,
+} from "../servers.ts";
+
+const second = Tab("second");
 
 const header = (id: string) => Story.app(miniCartSetup, { id, fixtures: [CartViewFake], runRules });
 
@@ -436,6 +443,51 @@ export const closedHeaderNavigated = header("shop/closed-header-navigated")
   .checkpoint("later");
 
 /**
+ * The mini cart held by the hydrate is disposed before the Story first shows it: the next show
+ * makes it afresh, open, and keeps it.
+ */
+export const closedHeaderDisposed = header("shop/closed-header-disposed")
+  .hydrate(closedHeader, "header")
+  .dispose(miniCart)
+  .ensure(miniCart)
+  .checkpoint("again")
+  .advance("10 seconds")
+  .checkpoint("kept");
+
+/**
+ * The storefront renders the mini cart closed on the server.
+ */
+export const closedStoreHeader = Story.app(storeMiniCartServerSetup, {
+  id: "shop/server-closed-store-header",
+  fixtures: [ShopFake, CartFake, CartViewFake],
+  runRules,
+})
+  .ensure(miniCart)
+  .send(miniCart, MiniCart.E.Close())
+  .dehydrate("header", { within: "2 seconds" });
+
+/**
+ * A second tab's cart line is still being written when the page reloads, so the reloaded open
+ * boots behind the write and its payload waits with it; the mini cart shown ten seconds after the
+ * boot is still the server's closed one.
+ */
+export const closedHeaderBooting = Story.app(storeMiniCartSetup, {
+  id: "shop/closed-header-booting",
+  fixtures: [ShopFake, CartFake, CartViewFake],
+  world: [Fake.locks.absent()],
+  runRules,
+})
+  .openTab(second, (t) => t.ensure(mainShopper).ensure(mainCart))
+  .world(Fake.storage.hold())
+  .inTab(second, (t) => t.send(mainCart, Cart.E.Add({ lineId: "l1", variantId: "v1" })))
+  .reload({ reattach: false })
+  .hydrate(closedStoreHeader, "header")
+  .world(Fake.storage.release())
+  .advance("10 seconds")
+  .ensure(miniCart)
+  .checkpoint("later");
+
+/**
  * The shop's server-data Stories that end well, as the manifest lists them.
  */
 export const hydrationStories = {
@@ -461,4 +513,7 @@ export const hydrationStories = {
   closedHeader,
   closedHeaderHeld,
   closedHeaderNavigated,
+  closedHeaderDisposed,
+  closedStoreHeader,
+  closedHeaderBooting,
 };

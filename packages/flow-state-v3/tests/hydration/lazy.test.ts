@@ -1,6 +1,6 @@
 import { Duration, Effect, Formatter, Layer, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { app, runtimeSetup } from "../../src/index.ts";
+import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../src/index.ts";
 import { inspect } from "../../src/host/inspect.ts";
 import { applyHydration, Evidence, onEvidence, onReport } from "../../src/host/internals.ts";
 import { dehydrate } from "../../src/host/server.ts";
@@ -170,5 +170,72 @@ describe("loads after ready warm and check the code, and adopt nothing (Hydratio
 
     expect(reported.some((r) => r.includes("HydrationMalformed"))).toBe(true);
     expect(inspect(runtime).actors).toEqual([]);
+  });
+});
+
+// Two lockers loaded on demand, the same on server and client.
+const lockerOf = (id: string) => {
+  const Locker = definition({
+    id,
+    states: ["OPEN"],
+    events: { Set: { pin: Schema.String } },
+    memory: { pin: Flow.initial(Schema.String, "") },
+  });
+
+  const LockerMachine = machine(Locker, ({ S }) => ({
+    default: S.OPEN,
+    on: { Set: { updateMemory: ({ event }) => ({ pin: event.pin }) } },
+  }));
+
+  return {
+    machine: LockerMachine,
+    ref: actorRef(LockerMachine, "main"),
+    set: (to: string) => Locker.E.Set({ pin: to }),
+  };
+};
+
+const lockerA = lockerOf("Test/LockerA");
+
+const lockerB = lockerOf("Test/LockerB");
+
+const lockersSetup = () =>
+  runtimeSetup({
+    app: app({
+      id: "test",
+      machines: {
+        a: { id: "Test/LockerA", load: () => Promise.resolve(lockerA.machine) },
+        b: { id: "Test/LockerB", load: () => Promise.resolve(lockerB.machine) },
+      },
+    }),
+  });
+
+describe("adopting one lazy entry leaves the others staged (Hydration R11)", () => {
+  it("Hydration R11: opening locker A, then locker B, opens B with the server's PIN", async () => {
+    const payload = await dehydrate(
+      lockersSetup(),
+      (runtime) => {
+        runtime.ensureActor(lockerA.ref).send(lockerA.set("1111"));
+        runtime.ensureActor(lockerB.ref).send(lockerB.set("2222"));
+      },
+      { within: "2 seconds" },
+    );
+
+    const runtime = lockersSetup().construct();
+
+    applyHydration(runtime, payload);
+    await Effect.runPromise(runtime.ready());
+    runtime.ensureActor(lockerA.ref);
+    runtime.ensureActor(lockerB.ref);
+
+    const pins = inspect(runtime).actors.map((a) => [a.actor, a.snapshot.memory["pin"]]);
+
+    expect(pins).toEqual(
+      expect.arrayContaining([
+        ["Test/LockerA/main", "1111"],
+        ["Test/LockerB/main", "2222"],
+      ]),
+    );
+    await Effect.runPromise(Effect.sleep(Duration.millis(1)));
+    await Effect.runPromise(runtime.dispose());
   });
 });

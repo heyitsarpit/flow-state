@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { Story } from "../../src/host/testing/index.ts";
 import { runRules } from "../../fixtures/rules.ts";
-import { acme } from "../../fixtures/session/app.ts";
+import { acme, guestSession } from "../../fixtures/session/app.ts";
 import { BillingFake, IdentityFake } from "../../fixtures/session/server/layer.ts";
 import { workspaceBillingSetup } from "../../fixtures/session/stories/billing.ts";
 import { names } from "./report.ts";
@@ -69,5 +69,13 @@ describe("the shape digest (Hydration R5, R6; ServerRendering O3, O4)", () => {
 
     expect(names(run, "HydrationIncompatible")).toBe(true);
     expect(run.checkpoints.refused.inspection.actors).toEqual([]);
+  });
+});
+
+describe("the first ensure takes a hydrate's hold over with its ref's wiring (Hydration R12)", () => {
+  it("Hydration R12: the guest's session, held as the server wired it, is shown through the guest's ref and reads the server's org name", async () => {
+    const run = await sessionStories.guestHeld.run();
+
+    expect(run.checkpoints.taken.read(guestSession)?.context.org).toBe("Globex Server");
   });
 });

@@ -102,7 +102,8 @@ requirements
                 The client tests what it has loaded, never trusting the server alone: memory, a slot's `seen`,
                 schedule keys, fragments and stream rows (a key, a latest value, a position); a staged lazy
                 piece is tested when its holding call adopts it, and a refused one is reported
-                `HydrationMalformed` and dropped.
+                `HydrationMalformed` and dropped; pieces of lazy entries outside the adopted closure stay
+                staged.
                 **Sensitive omission** [decided: agent requirements 2026-11-29] Why: a key, a `seen` or a name
                 made from a secret leaves it in the HTML as surely as memory does. Reverse: memory and outputs only.
                 Case: the wallet named by a sensitive member number: no piece names it, `omitted` lists one actor;
@@ -231,8 +232,10 @@ requirements
                 `story.hydrate(label)` applies one the run already holds, as a prefetched or cached payload is,
                 aged from its capture. `run.payloads` holds every payload the run and its sources stored. A Story's 
                 hydrate is a boundary that stays mounted: it holds each actor it inserted, a navigation's
-                included, until the Story's first `ensure` of it takes the hold over. `<Hydrate>`'s own hold
-                is @task.V3.T116's.
+                included, until the Story's first `ensure` of it takes the hold over with its ref's wiring; the
+                hold binds as the hydrated actor does, a payload that waits with a booting open holds once
+                the boot is over, and disposing the actor ends the hold. `<Hydrate>`'s own hold is
+                @task.V3.T116's.
                 **A Story's hydrate holds** [decided: agent orchestrator 2026-11-29] Why: @plan.ServerRendering.O5
                 requires a hold; a hydrated actor left free ends in its grace and loses the server's state.
                 Reverse: hold nothing until the first ensure. A source cycle, a missing label or a source that

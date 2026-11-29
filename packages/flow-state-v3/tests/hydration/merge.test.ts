@@ -132,3 +132,18 @@ describe("a hydrate holds what it inserted until the first ensure (Hydration R12
     expect(run.checkpoints.later.read(miniCart)?.state).toBe("CLOSED");
   });
 });
+
+describe("a hydrate's hold ends as a mounted boundary's does (Hydration R12)", () => {
+  it("Hydration R12: a held mini cart disposed before the Story shows it is made afresh, open, by the next show", async () => {
+    const run = await shopStories.closedHeaderDisposed.run();
+
+    expect(run.checkpoints.again.read(miniCart)?.state).toBe("SHOWN");
+    expect(run.checkpoints.kept.read(miniCart)?.lifecycle).toBe("active");
+  });
+
+  it("Hydration R12: a payload waiting with a reloaded open's boot holds what it inserts once the boot is over", async () => {
+    const run = await shopStories.closedHeaderBooting.run();
+
+    expect(run.checkpoints.later.read(miniCart)?.state).toBe("CLOSED");
+  });
+});
