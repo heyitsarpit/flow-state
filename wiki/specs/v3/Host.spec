@@ -339,14 +339,16 @@ requirements
         must    A provider is durable when its machine is declared `persist: true`. While the World holds a persisted
                 identity (live, or with its record still to write) whose wiring reaches, at any depth, a provider that
                 is not durable, every capture writes nothing but removals: the store keeps the last complete
-                capture, the other marks stay, and the capture's tickets are refused as any refused capture's (R6), so a commit that needs its
+                capture, the other marks stay, and the capture's tickets are refused as any refused capture's (R6), so 
+                a commit that needs its
                 acknowledgement declines `NotSent { StorageFailure }` and is never sent. The capture reports
                 `NonDurableContextProvider` naming every failing path (consumer identity, `context`, slot, then each
                 provider up to the failing one) and the failing provider's identity: once when a set of failing paths
                 first refuses, and again only when that set changes. Disposing the consumer (or forgetting it) lets the
                 next capture write. A removal (a forgotten key, or the position of an identity with neither a live
                 incarnation nor a kept record) is written even while another consumer still blocks, since a removal
-                saves no view; kept back, a disposed actor's old record would restore at the next boot. A provider with a
+                saves no view; kept back, a disposed actor's old record would restore at the next boot. A provider with 
+                a
                 bound consumer cannot be disposed (`BlockedByDependents`). A local or missing provider cannot be wired 
                 (a ref names a shared actor;
                 `MissingContextProvider` refuses at admission), so only a `persist: false` provider reaches this.
@@ -770,7 +772,8 @@ invariants
 
     I40  No mixed view saved. No batch a capture issues holds a key of a persisted identity whose wiring reaches a
         provider whose machine is `persist: false`, and while such an identity is in the World every batch a capture
-        issues holds only removals, each of which saves no view; a report follows only a refusal whose set of failing paths differs from the last
+        issues holds only removals, each of which saves no view; a report follows only a refusal whose set of failing 
+            paths differs from the last
         reported one. [@R22]
 
     I41  Told once. Per Runtime, at most one `EndedWithWork` per machine and kind; each follows an end step that

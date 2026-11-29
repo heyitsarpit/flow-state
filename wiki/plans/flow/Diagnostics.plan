@@ -136,9 +136,9 @@ outcomes
           the diagnostic names it and its time against the budget; cut the work or move it off the turn.
         - NonDurableContextProvider (@plan.Persistence.O3): persist the named providers.
         - RecordShapeChanged (proposed), FieldDropped (proposed), HoldWithoutRecord (proposed), OldVersionActor
-          (proposed), UnboundLane (proposed), HoldForgotten
-          (proposed) (@plan.Persistence.O5, @plan.Runtime.O6): expected after a release that changed a saved shape,
-          field, identity or operation; reconcile or cancel the named holds.
+          (proposed), UnboundLane (proposed), HoldForgotten (proposed) (@plan.Persistence.O5, @plan.Runtime.O6):
+          expected after a release that changed a saved shape, field, identity or operation; reconcile or cancel the
+          named holds.
         - SecondTabNoPersistence (@plan.Persistence.O7): close the other owner or continue without persistence.
         - EntryLoadFailed, EntryMismatch (@plan.LazyFeatures.O4, @plan.LazyFeatures.O2): fix the import or the
           declared id.

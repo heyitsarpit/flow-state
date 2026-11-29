@@ -67,7 +67,8 @@ requirements
         must    A payload is the envelope `{ app, digest, scope, token, capturedAt, pieces, omitted }`, encoded by
                 the one canonical codec, so equal runs give equal bytes. `pieces` holds `actors` (record texts by
                 key), `entries` (data text and age by saved-entry key), `inFlight`, `unsettled` and `dropped`:
-                each shared actor and each provider its context needs, as its position (`PositionShape`, @spec.Records), its stream
+                each shared actor and each provider its context needs, as its position (`PositionShape`, 
+                @spec.Records), its stream
                 bookmarks with each latest row's `last`, schedules with a running one's remaining delay and a paused
                 one's `left` unchanged, `restartOn` baselines (a row's `last` is left out when R4 says so); each 
                 resource entry an active placement reads (a
@@ -129,7 +130,8 @@ requirements
                 applied in this Runtime is no step (R9); each piece decodes by the client's Schemas, each lazy piece
                 names an entry declared lazy here, and no piece holds a value at a sensitive position (else
                 `HydrationMalformed`); each position passes the record admission (else `HydrationMalformed`), and
-                a record the install still refuses is reported `HydrationRejected` while the rest apply. The three reported codes fall back to client loading. After ready, a Runtime
+                a record the install still refuses is reported `HydrationRejected` while the rest apply. The three 
+                reported codes fall back to client loading. After ready, a Runtime
                 accepts every request's token (navigation).
                 **Isolation first** [decided: agent requirements 2026-11-29] Why: a payload of another account must
                 throw for being another account's, whatever else is wrong with it. Reverse: app checks first.
@@ -139,7 +141,8 @@ requirements
         must    `admit(app, Source.Hydrate)` then the merge table (`model`, MergeTable), then `install`, in one step:
                 one owner module decides every row; an install fires nothing (@spec.Records.R17). Actor: a live
                 client incarnation wins; then a saved record whose fate is `Live` (a draft, whatever it holds);
-                then the hydrated position, installed as a restored record and activated; a Story's hydrate holds it (R12),
+                then the hydrated position, installed as a restored record and activated; a Story's hydrate holds it 
+                (R12),
                 `applyHydration` alone holds nothing; admission reads it as if its machine saved, since a
                 payload carries a shared actor whether or not the device keeps it. A saved record that is
                 `Reset` or `Kept` does not beat a hydrated copy, and a `Kept` key's bytes stay (capture withholds
@@ -224,7 +227,8 @@ requirements
                 label and leaves the Runtime running. `story.hydrate(source, label?)` takes a payload or a source
                 Story with the label it dehydrates; a source runs in this run's world and clock, may not set world,
                 and its requests carry `via.tab: { name: "server", open }`: it runs in a tab of that name, booted
-                from its own setup and fixtures over the run's fakes, its checkpoints ignored. A hydrate that comes first in a tab's
+                from its own setup and fixtures over the run's fakes, its checkpoints ignored. A hydrate that comes 
+                first in a tab's
                 open (the Story's first step, the first step of `openTab`'s build, or the step right after that
                 tab's `reload`, and each hydrate right after a leading one) is leading: it applies before that
                 open's bootstrap and restore (R8). Any other hydrate is navigation. A source runs once per run, at
@@ -262,7 +266,7 @@ requirements
                 (the attempt count since the last `Live`). Its values follow @spec.Inspection.R10 on every way out.
 
 open
-    Q1  The Plan's sentences on lazy loads [decided: user 2026-11-29, merged into @plan.LazyFeatures.O4] R11 reads
+    Q1  The Plan's sentences on lazy loads [decided: user 2026-11-29, merged into @plan.LazyFeatures.O4] R11 reads 
         @plan.LazyFeatures.O4's adoption as the holding call's, since an attach holds the code; the Plan now says so.
 
 model
@@ -341,13 +345,13 @@ coverage
 tests
     T1  Capture (`tests/hydration/capture.test.ts`): the product page payload, equal bytes, persistence refused, bad 
         `within`, a throwing and an async `prepare`, cleanup kept. [@R1, @R3]
-    T2  Settle (`merge.test.ts`): a read held past `within`. Left: a send cycle drains within its step (the
-        loop guard refuses an endless one), and no fixture chains reads; the bound is the timeout. [@R2]
+    T2  Settle (`merge.test.ts`): a read held past `within`. Left: a send cycle drains within its step (the loop guard 
+        refuses an endless one), and no fixture chains reads; the bound is the timeout. [@R2]
     T3  Transfer (`capture.test.ts`): what a payload holds and never holds, the add in flight. [@R3]
     T4  Sensitive (`capture.test.ts`, `sensitive.test.ts`): the wallet, the Redacted card, the nursery's readings, an 
         encoded-side mark, a class field. [@R4]
-    T5  Gate (`gate.test.ts`, `codes.test.ts`): each code, two segments of one request, nothing applied. A
-        server clock ahead and behind (`skew.test.ts`). [@R5, @R6]
+    T5  Gate (`gate.test.ts`, `codes.test.ts`): each code, two segments of one request, nothing applied. A server clock 
+        ahead and behind (`skew.test.ts`). [@R5, @R6]
     T6  Merge (`merge.test.ts`): one Story per cell over client work, each with its wrong ending, a prefetched payload 
         older than the client's read. [@R7..@R9]
     T7  Activation and cut (`activation.test.ts`): schedules, context, the readings row. [@R10, @R14]

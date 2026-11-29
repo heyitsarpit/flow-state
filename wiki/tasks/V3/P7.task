@@ -73,8 +73,8 @@ tasks
         acceptance
             The user approves the criteria; both gates fail on their planted faults and pass on the real docs.
             - [decided: user 2026-11-29] Any Mermaid the docgen emits is render-checked with the `pele` dev dependency
-              in the docs build, failing on a `PeleError`. Why: docs diagrams that always render. Reverse: no render
-              check.
+              in the docs build, failing on a `PeleError`. Why: docs diagrams that always render. Reverse: no
+              render check.
     T34
         title       Docs sections written and ruled
         status      draft

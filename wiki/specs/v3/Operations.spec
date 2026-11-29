@@ -803,7 +803,7 @@ algorithm
         Who writes what: the lane by `cells.ts#table` through `lane-moves`; `CancelMissed` by `lanes.ts#cancel`, the 
             one place
         that compares a handle, and for a definite answer on `Cancelling` by `lanes.ts#settle` and `lane-displaced.ts`; 
-            the handle itself is 
+            the handle itself is
             user memory or an event field, decoded by the
         contract's `Attempt` Schema.
 
@@ -1297,7 +1297,7 @@ tests
          and entries are the same before and after. [@I31]
     T12  `flow check` over a bank that resends a declined transfer from every path of its handler, beside one that 
          gives up after its tries, one that resends on the user's word, and a failure tag named `Restored`. Wrong
-            ending: the giving-up handler flagged, the spin not flagged, or a `ReservedReason`. [@I32]
+             ending: the giving-up handler flagged, the spin not flagged, or a `ReservedReason`. [@I32]
     T13  Story `transfers/declined-spin`: a transfer over the limit resent at once on each decline, past the count, by 
          one form and then by two. Wrong ending: no `TurnStorm`, one per multiple of the count, one row shared by
-            two forms, a storm for a single decline, or a resend held back. [@I33]
+             two forms, a storm for a single decline, or a resend held back. [@I33]

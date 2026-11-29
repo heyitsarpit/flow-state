@@ -95,7 +95,8 @@ requirements
                 gives it the cap's hops, and one that ends then breaks PromisePending, a tooling rule of its own
                 that `off` switches apart from CleanupLeft. Forks (`forkReloads`) step and drain through the same
                 runner as `run()`. Generated runs and sweeps step synchronously and do not drain: a read still
-                waiting for its answer at their horizon is pending work, Inconclusive. Why: an exact drain needs a macrotask boundary, which this rule
+                waiting for its answer at their horizon is pending work, Inconclusive. Why: an exact drain needs a 
+                macrotask boundary, which this rule
                 forbids; that is the user's call. Reverse: a macrotask wait at each step's end.
 
     R6  The turn limit
@@ -833,7 +834,7 @@ tests
          now and a click sends nothing. [@I32]
     T25  Options: `quietWithin` 0 makes pending work Inconclusive; a property whose shrink never converges stops at 
          exactly 1,000 candidates and says so; `repairSlots: 1` runs one repair at a time; `checkReplays`
-            reports PredictionFault.
+             reports PredictionFault.
     T26  Story commands: `story describe` prints the plan in data form with no Runtime started; `story list --coverage` 
          lists unreached transitions; `--trace-output` writes an artifact that imports, refuses an
              existing file without `--overwrite`, and leaves it unchanged on a failed write; `trace --at` stops at the

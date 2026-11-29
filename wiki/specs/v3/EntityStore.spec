@@ -542,7 +542,8 @@ operations
         requires  active StreamTarget.StoreListen registration; called by `core/stream-deliver.ts` inside the step
                   the chunk lands (no `Command.DeliverStoreBatch` round trip).
         ensures   runs pure mapping inside Result.try over one item; a throw, an entity the listen does not list or
-                  a patch drops that item's whole batch before any frame applies (Act.InvalidUpdate + Defect); missing Entity.delta version drops only offending delta frame whole (VersionRequiredOnDelta +
+                  a patch drops that item's whole batch before any frame applies (Act.InvalidUpdate + Defect); missing 
+                  Entity.delta version drops only offending delta frame whole (VersionRequiredOnDelta +
                   Act.InvalidUpdate); Entity.row sets omitted non-PK optional fields confirmed absent; enforces
                   Tombstone version guard and schemaEquivalence unversioned unechoed-write doubt; matches affected
                   answers via eqBuckets or fallback scan of allAnswers(entityId) when partial Entity.delta omits an
@@ -643,8 +644,8 @@ algorithm
         Kind          stale                 contest opened        enter / leave (`ThreeValuedWhereAndRepair`)   cascade
         plain read    holders repaired      holders repaired      affected answers repaired                     yes
         frame         none (Stale only)     holders repaired      affected answers repaired                     yes
-        repair        holders marked stale  holders marked stale  affected answers marked stale                 none (I10)
-        forced ask    holders marked stale  holders marked stale  affected answers marked stale                 none (I10)
+        repair holders marked stale  holders marked stale  affected answers marked stale                 none (I10)
+        forced ask holders marked stale  holders marked stale  affected answers marked stale                 none (I10)
         "Repaired" pushes `RepairHeap` (the answer is asked as a repair); "marked stale" sets the answer stale and
         asks nothing (an answer with a request running keeps it); "holders" are the answers whose data carries the
         record. "Contest opened" is `ContestTable`'s none -> Contested row only; its other rows ask nothing. A
@@ -791,7 +792,8 @@ algorithm
             adopts the identity, its claims kept until its forced repair settles (R2), its mark stays (`MarkTable`).
         Yield check [decided: agent builder 2026-11-28]: the yield row holds whenever, while `Life.Open`, a queue's
             front is a `Held` head no live actor binds and a ready head stands behind it (any head not `Held`: a
-            `WaitRecord` write or a retry waiting its turn; a held head behind, not retried, is not ready). Events that can make it hold: a
+            `WaitRecord` write or a retry waiting its turn; a held head behind, not retried, is not ready). Events that 
+                can make it hold: a
             waiter joins; the identity is disposed, forgotten or ends by grace; the write ahead leaves or settles,
             bringing a held head to the front; a head goes `Held`; a boot restores held heads; a reload. One owner,
             `core/entity-queues.ts`, checks the condition over every queue once the step's inputs and turns have

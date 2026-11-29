@@ -18,12 +18,11 @@ outcomes
         (pay.machine.ts:42), never internal closure paths, prints a trace that reads like the Story rather than evidence
         sequence numbers, and groups a graph by state; the exact outputs are to be accepted by the user in phase 5.
 
-        Source commands accept --project-root; list, check, graph and explain accept --app (run and trace take a Story id,
-        which already names its app; [decided: user 2026-11-29] Why: the id carries the app. Reverse: --app on every
-        command). --app selects an exact app id. Without it, list lists all
-        Stories and graph/check inspect all apps; commands selecting a Story or machine require a unique exact match.
-        Ambiguous machine-id prefixes require --app; an explicit app must agree with the operand. Unknown apps or
-        operands fail rather than inspecting another app.
+        Source commands accept --project-root; list, check, graph and explain accept --app (run and trace take a Story
+        id, which already names its app; [decided: user 2026-11-29] Why: the id carries the app. Reverse: --app on every
+        command). --app selects an exact app id. Without it, list lists all Stories and graph/check inspect all apps;
+        commands selecting a Story or machine require a unique exact match. Ambiguous machine-id prefixes require --app;
+        an explicit app must agree with the operand. Unknown apps or operands fail rather than inspecting another app.
 
         story list returns declared identities; story list --coverage (OD55) lists the transitions, exits, callbacks and
         ending handlers (current and late), write-lane cells, stream cells and Flow reasons no Story reaches, plus pause
