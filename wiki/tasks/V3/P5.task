@@ -16,13 +16,13 @@ description
 
     **Order:** @task.V3.T169, @task.V3.T98, @task.V3.T114, @task.V3.T106, @task.V3.T25, @task.V3.T24, @task.V3.T28,
     @task.V3.T48, @task.V3.T172, @task.V3.T173, @task.V3.T170, @task.V3.T164, @task.V3.T49, @task.V3.T154, @task.V3.T29,
-    @task.V3.T174, @task.V3.T115, @task.V3.T30, @task.V3.T116, @task.V3.T108, @task.V3.T27, @task.V3.T31 (deferred:
-    @task.V3.T171): the fixture catalog's steps 11 to 18 (T108, split from T30, waits on its proposal), with T31 last
-    since it ends on the user's acceptance (re-plan section 8, the user, 2026-11-18). T98 (construction trust, moved
-    here from P9 by hand, the user, 2026-11-25; wk has no move) comes first: every feature builds on constructed values.
-    Streams come before the entity store, and lazy features (T48) before server data (T115); re-planned by the breakdown
-    review, the orchestrator, 2026-11-20. A `blocked_by` link is a real dependency only; where several Tasks are ready,
-    take the earliest in this order.
+    @task.V3.T174, @task.V3.T115, @task.V3.T30, @task.V3.T116, @task.V3.T108, @task.V3.T176, @task.V3.T177,
+    @task.V3.T27, @task.V3.T31 (deferred: @task.V3.T171): the fixture catalog's steps 11 to 18 (T108, split from T30,
+    waits on its proposal), with T31 last since it ends on the user's acceptance (re-plan section 8, the user,
+    2026-11-18). T98 (construction trust, moved here from P9 by hand, the user, 2026-11-25; wk has no move) comes first:
+    every feature builds on constructed values. Streams come before the entity store, and lazy features (T48) before
+    server data (T115); re-planned by the breakdown review, the orchestrator, 2026-11-20. A `blocked_by` link is a real
+    dependency only; where several Tasks are ready, take the earliest in this order.
 
     **Verified by:** per feature, Story tests, run rules and compile-time tests written from its Spec;
     skill:check-runtime where users touch it; skill:check-task per Task.
@@ -1320,8 +1320,10 @@ tasks
 
             False pass: a host proof on a fake page → caught by a run on a real Next.js host.
         acceptance
-            - Request render and hydrate run without a mismatch on a Next.js host, on React 18 and 19, with streaming
-              and navigation (@plan.ServerRendering.O7).
+            - Request render and hydrate run without a mismatch on Next.js hosts: React 19 on the App Router with
+              streaming and navigation, React 18 on the Pages Router with navigation; streaming on React 18 is proven on
+              a plain React host, since Next's App Router needs 19 (@plan.ServerRendering.O7; @proposal.next-host-proofs
+              Q2, the user 2026-11-29).
             - Moved from @task.V3.T30 and @task.V3.T49 (2026-11-28, while @task.V3.T115 is deferred): the hydrate
               overlay, the `<Hydrate>` component, the first server render matching (@plan.ServerRendering.O4), claim 41
               (before adoption, a hook holding the ref reads the transferred server-view snapshot without registering
@@ -1777,3 +1779,46 @@ tasks
             @spec.Inspection (R10, Q15), @task.V3.T31.
         deletion_reason
             Folded into T31 by the user 2026-11-29 - T31 opens with the output review and redesign pass
+
+    T176
+        title       Rename InvalidProps to PropsRefused
+        status      draft
+        priority    low
+        blocked_by  [@T108]
+
+        description
+            Rename the props refusal reason `InvalidProps` to `PropsRefused`, matching its siblings `InputRefused`
+            and `InputUnencodable`.
+
+            **Why now:** the user chose the name on 2026-11-29 (@plan.Pending D45 and @spec.Changes now say
+            `PropsRefused`); @task.V3.T30 built `InvalidProps`.
+
+            **Read first:** @task.V3.T30, `wiki/plans/flow/references/pages/T30-react-bindings.md`.
+
+            Owns no runtime state: one builder and one close review with a blind sidecar.
+        acceptance
+            - `rg InvalidProps packages/flow-state-v3 apps/docs wiki/plans/flow/references/pages` returns nothing; code,
+              tests, type pins, `CATALOG`, the message table and generated docs say `PropsRefused`.
+            - Types: `PropsRefused` replaces `InvalidProps` in the `SchemaValidation` reason union, pinned two-sided.
+            - The full suite, `nub run check` and `nub run docs:build` pass.
+    T177
+        title       A React render step in Stories
+        status      draft
+        priority    medium
+        blocked_by  [@T108]
+        description
+            Give Stories a happy-dom render step: `render(element)` mounts a view over a frame Surface, and what its
+            handlers hear is recorded as `Heard` evidence, so React rules (props from a render, emits after a commit,
+            the selector-failure cache, `useNow`) become run rules with Story verdicts, traces and CLI output.
+
+            **Why now:** the user accepted @proposal.react-story-tier on 2026-11-29 ("seems simple enough"), scheduled
+            after @task.V3.T108, which builds `StoryFrame` and the frame Surface this step reuses.
+
+            **Read first:** @proposal.react-story-tier, @task.V3.T108, @task.V3.T30, @plan.Testing, @spec.Stories.
+        acceptance
+            - A Story's `render` step mounts a view in happy-dom over @task.V3.T108's frame Surface; `Heard` evidence
+              records each handler call with its turn and commit; `flow trace` shows a commit beside its turn.
+            - @task.V3.T30's React rules that are happy-dom tests today become run rules, each with its Story of the
+              wrong ending; the tests stay, skipped behind a switch.
+            - Types: `render` and `Heard` are pinned two-sided, with a no-annotation snippet.
+            - Correctness: the Epic's Correctness item applies in full.

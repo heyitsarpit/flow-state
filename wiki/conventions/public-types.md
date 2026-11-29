@@ -137,22 +137,23 @@ in `tests/pending/` or a fixture's `pending/`. Those folders hold red requiremen
 like any file, and only the default test run leaves them out (`vite.config.ts`, `pendingTests`); `FLOW_PENDING=1 vp test
 run <path>` runs them.
 
-## A red type test is a limit pin [decided: user 2026-11-24]
+## A red type test is a limit pin [decided: user 2026-11-29]
 
 A type test that cannot pass before its build is written as its exact positive under
-`// @ts-expect-error <Task> builds <word>` (@spec.Types.R15: each pin of today's limit names the row that flips it).
+`// @ts-expect-error <Spec rule> limit: <word>` (@spec.Types.R15: each pin of today's limit names the row that flips it;
+the Spec rule, never a Task id, since code names no temporary record).
 `nub run check` stays at zero errors, which shared checkouts rely on. Once the word types, TypeScript reports the
 directive unused, so the build must delete it, and the exact positive must then compile. The directive alone is not a
 pin (any error satisfies it); the exact positive is.
 
 ```ts
-// @ts-expect-error T127 builds Emits (Changes R19); delete this line when it types
+// @ts-expect-error Changes R19 limit: Emits; delete this line when it types
 expectTypeOf(Screen.Emits.SignedIn.Type).toEqualTypeOf<{ readonly email: string }>();
 ```
 
-## Close gate: no limit pin left [decided: user 2026-11-24]
+## Close gate: no limit pin left [decided: user 2026-11-29]
 
-At a Task's close, `rg "@ts-expect-error T<n> builds"` for that Task returns nothing. It is an absence claim, so the
+At a Task's close, `rg '@ts-expect-error .* limit:'` over the Task's pin files returns nothing. It is an absence claim, so the
 Task's acceptance states it with its `rg`, as the Epic's earlier-surfacing rules require.
 
 ## The Types item

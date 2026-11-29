@@ -1,6 +1,7 @@
 ---
 proposal react-story-tier
-status proposed 2026-11-29
+status accepted user 2026-11-29 [@task.V3.T177]
+    proposed 2026-11-29
 description Asks whether a Story may render React views in happy-dom so React rules get Stories of the wrong ending.
 ---
 # A React render step in Stories (proposed)
@@ -39,7 +40,8 @@ and `flow trace` shows the commit beside the turn.
 
 ## Question
 
-1. **Should Stories get a happy-dom render step?** [open: 2026-11-29; recommend B]
+1. **Should Stories get a happy-dom render step?** [decided: user 2026-11-29]
+   Why: B, scheduled after T108: a Story render step with Heard evidence over T108's StoryFrame, in its own Task (the user: seems simple enough); one render path in the Story tooling. Reverse: React rules stay happy-dom tests.
    - A: yes, in @task.V3.T30's build: `render` plus `Heard` evidence, React rules as run rules.
    - B: not in @task.V3.T30. Keep its React rules as happy-dom tests named "Story of the wrong ending", and give
      the render step to @task.V3.T108 (`StoryFrame`, which already renders components from a run).

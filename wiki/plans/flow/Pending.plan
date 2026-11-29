@@ -31,7 +31,7 @@ decisions
     D45  @plan.Diagnostics: the code list gains RunFailed and RecordKept (accepted by the user 2026-11-25, not merged)
         **Before:** the Plan's code list lacks two codes Flow raises. **After:** `RunFailed` (a Story run's rejection)
         and `RecordKept` (a saved record kept unread) join it; `PropWithoutDefault` and `MissingService` are
-        `InvalidConfiguration` reasons and `InvalidProps` a `SchemaValidation`. **Why:** one closed code list matching
+        `InvalidConfiguration` reasons and `PropsRefused` a `SchemaValidation`. **Why:** one closed code list matching
         what the runtime raises. **Proven by:** the message-table test walking the code union. Owner: @task.V3.T100.
     D49  @plan.Inspection: `Compiled` is the Model; one `--format` flag (accepted by the user 2026-11-25, not merged)
         **Before:** Inspection describes the Model as its own value, and commands take separate format words. **After:**

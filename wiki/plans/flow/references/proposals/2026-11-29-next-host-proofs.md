@@ -1,6 +1,7 @@
 ---
 proposal next-host-proofs
-status proposed 2026-11-29
+status merged user 2026-11-29 [@task.V3.T116]
+    proposed 2026-11-29
 description Proves React 18 on Next's Pages Router and a plain streaming host, since the App Router needs 19; asks the user to accept the acceptance's new words.
 ---
 # Next.js host proofs (proposed)
@@ -29,7 +30,8 @@ A and B. Why: A keeps a real Next.js host on React 18 (request render, hydrate, 
   other host) for streaming and selective hydration on 18. One more folder and install.
 - **C:** React 19 only; the acceptance and @plan.Package.V2 drop React 18 hosts.
 
-## Q2. The acceptance's words [proposed: agent orchestrator 2026-11-29]
+## Q2. The acceptance's words [decided: user 2026-11-29]
+Why: Next's App Router needs React 19, so streaming on 18 is proven on a plain React host. Reverse: a React 18 streaming host on Next.
 
 ```text
 // Before (@task.V3.T116): Request render and hydrate run without a mismatch on a Next.js host, on React 18 and 19,

@@ -774,7 +774,7 @@ algorithm
         `Inputs` change; it has no `Turn` because no handler runs.
         `Input.Create` with props: every Schema default, overlaid with the decoded given fields; part of `Begin`
         `Input.Props` for a live local actor: `Mail.Props`, at the back of its queue
-        a patch that fails a prop's Schema: refused at `setProps` in the host (`InvalidProps`): no input, no mail
+        a patch that fails a prop's Schema: refused at `setProps` in the host (`PropsRefused`): no input, no mail
         `Mail.Props`, some field differs under `sameValue`: an `Inputs` change: props merged; each reaction on a
             changed prop, in order
         `Mail.Props`, every field equal: no change: no publication, no reaction, no evidence
