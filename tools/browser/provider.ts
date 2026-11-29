@@ -31,7 +31,26 @@ type Page = {
   readonly hide: () => Promise<void>;
   readonly show: () => Promise<void>;
   readonly trial: (path: string) => Promise<string>;
+  readonly press: (selector: string) => Promise<void>;
 };
+
+// The viewport point at the centre of the first element `selector` names, in the tests' iframe or
+// the top page: what a trusted press aims at.
+const centreOf = (selector: string) => `(() => {
+  const s = ${JSON.stringify(selector)};
+  for (const f of document.querySelectorAll("iframe")) {
+    const el = f.contentDocument?.querySelector(s);
+    if (el) {
+      const a = f.getBoundingClientRect();
+      const b = el.getBoundingClientRect();
+      return { x: a.left + b.left + b.width / 2, y: a.top + b.top + b.height / 2 };
+    }
+  }
+  const el = document.querySelector(s);
+  if (!el) return null;
+  const b = el.getBoundingClientRect();
+  return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+})()`;
 
 // How a trial drives its own tab: load a URL, and evaluate an expression there for its value.
 type Drive = {
@@ -156,6 +175,27 @@ const chrome = () => {
       front = undefined;
       await protocol!.send("Target.activateTarget", { targetId: tests });
     },
+    press: async (selector) => {
+      const targetId = await pageTarget();
+      const { sessionId } = await protocol!.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true });
+      try {
+        const { result } = await protocol!.send<{ result: { value?: { x: number; y: number } | null } }>(
+          "Runtime.evaluate",
+          { expression: centreOf(selector), returnByValue: true },
+          sessionId,
+        );
+        const at = result.value;
+        if (at === undefined || at === null) throw new Error(`press: nothing matches ${selector}`);
+        for (const type of ["mouseMoved", "mousePressed", "mouseReleased"])
+          await protocol!.send(
+            "Input.dispatchMouseEvent",
+            { type, x: at.x, y: at.y, button: "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 },
+            sessionId,
+          );
+      } finally {
+        await protocol!.send("Target.detachFromTarget", { sessionId });
+      }
+    },
     trial: async (path) => {
       const { targetId } = await protocol!.send<{ targetId: string }>("Target.createTarget", { url: "about:blank" });
       const { sessionId } = await protocol!.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true });
@@ -252,6 +292,28 @@ const safari = () => {
       if (front !== undefined) await webdriver("DELETE", `/session/${session}/window`);
       front = undefined;
       await webdriver("POST", `/session/${session}/window`, { handle: tests });
+    },
+    press: async (selector) => {
+      const at = await webdriver<{ x: number; y: number } | null>("POST", `/session/${session}/execute/sync`, {
+        script: `return (${centreOf(selector)});`,
+        args: [],
+      });
+      if (at === null) throw new Error(`press: nothing matches ${selector}`);
+      await webdriver("POST", `/session/${session}/actions`, {
+        actions: [
+          {
+            type: "pointer",
+            id: "mouse",
+            parameters: { pointerType: "mouse" },
+            actions: [
+              { type: "pointerMove", x: Math.round(at.x), y: Math.round(at.y), origin: "viewport" },
+              { type: "pointerDown", button: 0 },
+              { type: "pointerUp", button: 0 },
+            ],
+          },
+        ],
+      });
+      await webdriver("DELETE", `/session/${session}/actions`);
     },
     trial: async (path) => {
       const { handle } = await webdriver<{ handle: string }>("POST", `/session/${session}/window/new`, { type: "tab" });
@@ -365,7 +427,8 @@ export const realBrowser = () =>
   });
 
 /**
- * The page commands a browser test calls: hide and show its own tab.
+ * The page commands a browser test calls: hide and show its own tab, and press an element with a
+ * trusted mouse press.
  */
 export const pageCommands = {
   hidePage: async () => {
@@ -375,4 +438,7 @@ export const pageCommands = {
     await current?.show();
   },
   bfcacheTrial: async (_context: unknown, path: string) => (current === undefined ? "" : current.trial(path)),
+  press: async (_context: unknown, selector: string) => {
+    await current?.press(selector);
+  },
 };
