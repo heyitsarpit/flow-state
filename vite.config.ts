@@ -19,6 +19,11 @@ const frozen = [
   "tools/oxlint/**",
 ];
 
+// The host proofs: consumer apps over the packed package, each with its own install, built and run
+// by `nub run test:next` (tools/next/run.ts). Formatted, never linted: they import the packed
+// package and their hosts' frameworks, which the package's own types do not resolve.
+const hostProofs = [`${production}/hosts/**`];
+
 // Requirements written before their build, red until it lands: type-checked and linted with the
 // rest, left out of the default run only, and run alone with `FLOW_PENDING=1 vp test run <path>`.
 const pendingTests = [`${production}/tests/pending/**`, `${production}/fixtures/*/pending/**`];
@@ -420,7 +425,7 @@ export default defineConfig({
         },
       },
     ],
-    ignorePatterns: frozen,
+    ignorePatterns: [...frozen, ...hostProofs],
   },
   fmt: {
     ignorePatterns: frozen,

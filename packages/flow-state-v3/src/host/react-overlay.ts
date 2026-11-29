@@ -129,3 +129,36 @@ export const clientView = (
  */
 export const capturedAtOf = (shown: Overlays) =>
   Option.firstSomeOf(shown.map(({ overlay }) => overlay.capturedAt));
+
+/**
+ * Calls `listener` once when the payload whose overlay the client shows for `actor` applies: a
+ * hook whose actor did not change when it applied still reads the Runtime's data from then on.
+ * Returns the stop.
+ */
+export const onApplied = (
+  watch: (listener: () => void) => () => void,
+  shown: Overlays,
+  compiled: Compiled,
+  actor: ActorId,
+  applied: (id: string) => boolean,
+  listener: () => void,
+) =>
+  Option.match(
+    Option.flatMap(
+      Option.filter(nearest(shown, compiled, actor), ({ refused }) => !refused),
+      ({ overlay }) => Option.filter(overlay.id, (id) => !applied(id)),
+    ),
+    {
+      onNone: () => () => undefined,
+      onSome: (id) => {
+        const stop = watch(() => {
+          if (!applied(id)) return;
+
+          stop();
+          listener();
+        });
+
+        return stop;
+      },
+    },
+  );

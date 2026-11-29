@@ -1,0 +1,12 @@
+{
+  "name": "flow-host-react-stream",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@effect/platform-node": "4.1.4",
+    "effect": "4.1.4",
+    "oxc-parser": "0.154.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  }
+}

@@ -30,3 +30,6 @@ apps/docs/src/pages.gen.ts
 *.db
 # The bench's raw samples stay local; the CSVs beside them are committed.
 packages/flow-state-v3/bench/history/samples/
+
+# The host proofs copy the shared app into each host before a build (tools/next/run.ts).
+/packages/flow-state-v3/hosts/*/shared/

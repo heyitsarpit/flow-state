@@ -27,6 +27,7 @@ import { initialSnapshot, project, type Snapshot } from "../host/snapshot.ts";
 import {
   capturedAtOf,
   clientView,
+  onApplied,
   overlayOf,
   type Overlays,
   serverView,
@@ -273,8 +274,28 @@ export function useActorByRef<D extends AnyDefinition>(
   }, [ensured, raise]);
 
   const subscribeLookup = useCallback(
-    (listener: () => void) => (lookup === null ? () => undefined : lookup.subscribe(listener)),
-    [lookup],
+    (listener: () => void) => {
+      if (lookup === null) return () => undefined;
+
+      const { evidence } = entry.internals;
+
+      const stops = [
+        lookup.subscribe(listener),
+        onApplied(
+          evidence.onPublished,
+          overlays,
+          lookup.compiled,
+          lookup.actor,
+          appliedIn(entry),
+          listener,
+        ),
+      ];
+
+      return () => {
+        for (const stop of stops) stop();
+      };
+    },
+    [entry, lookup, overlays],
   );
 
   // A payload above that carries the identity shows it: always on the server and while hydrating,
@@ -399,7 +420,25 @@ export function useView<D extends AnyDefinition, U>(
     [compiled, Option.getOrUndefined(named)?.name],
   );
 
-  const subscribe = useCallback((listener: () => void) => actor.subscribe(listener), [actor]);
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      const { evidence } = entry.internals;
+
+      const stops = [
+        actor.subscribe(listener),
+        ...Option.toArray(
+          Option.map(named, (a) =>
+            onApplied(evidence.onPublished, overlays, compiled, a, appliedIn(entry), listener),
+          ),
+        ),
+      ];
+
+      return () => {
+        for (const stop of stops) stop();
+      };
+    },
+    [actor, entry, overlays, compiled, Option.getOrUndefined(named)?.name],
+  );
 
   // The slice `select` takes of `snapOption`, as `cached` holds it when nothing it read changed or
   // the new slice equals it: the same value for the same inputs, as React requires of a snapshot.
