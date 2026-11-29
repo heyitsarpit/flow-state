@@ -544,7 +544,9 @@ invariants
         settle as `Interrupted` -> `Down` across `bfcache`:
         `resumeAfterPagehide()` emits `Input.PageResumed` to reconnect them and apply `@Q2` grace. Inside
         `stepStreamBatch`, `(session, generation, call)` and live holders are re-checked BEFORE EACH chunk `i`:
-        mid-batch unplace/refetch/re-key discards `i..K-1` as `DiscardedOnRelease`. [@R7, @R8, @R9, @R10]
+        mid-batch unplace/refetch/re-key discards `i..K-1` as `DiscardedOnRelease`; values after a `Down` signal stay
+        in its batch (the host never cuts a pull at `Down`) and are discarded with the session flagged
+        `ValuesWhileDown` (@spec.Inspection R14, Q16). [@R7, @R8, @R9, @R10]
 
     I5  Demand-bounded pulls and `latest` coalescing. Host `Stream.toPull` keeps at most one `Input.StreamBatch` in 
         flight per call, awaiting `Deferred` `ack` resolved at `Command.AckStreamPull` **AFTER `publication.publish()`**

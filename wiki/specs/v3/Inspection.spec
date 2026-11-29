@@ -176,10 +176,14 @@ requirements
                 appears, glued to other letters too; a number where no digit touches it; a request's input or a
                 fake's truth as a whole word (Q15). A one-character secret is never looked for in text, and a tag
                 is never rewritten. A FlowError's details reach a way out only through its message, which is free
-                text. HMAC and SHA-256 are the platform's (`node:crypto`), checked against RFC 4231. Why: learning
-                strings and rewriting text left numbers, containers, record keys, props and glued secrets raw; a
-                Schema position digests every type. Reverse: asynchronous digests through WebCrypto, if a browser
-                must print traces. The key is 32 random bytes per Runtime, never exported or
+                text. Why: learning strings and rewriting text left numbers, containers, record keys, props and
+                glued secrets raw; a Schema position digests every type. Reverse: learn-and-rewrite only.
+                HMAC and SHA-256 are one pure module, `platform/hmac.ts` [decided: agent builder 2026-11-29], checked
+                against FIPS 180-4 and RFC 4231 cases 1-7 and against `node:crypto`'s bytes. Why: export, prints and
+                fingerprints are synchronous and must give equal bytes on a server and in a browser (@plan.Inspection
+                V1); WebCrypto answers only asynchronously and `node:crypto` is absent in a browser, so no platform
+                hash serves both. Reverse: a vetted synchronous library, once a dependency is agreed. The key is 32
+                random bytes per Runtime, never exported or
                 persisted. A Story run's key is the project's `digestKey` from `flow.config.ts`, which the config
                 reads from the environment and never commits; with none, a key drawn once per process, and the
                 CLI warns `NoDigestKey` once that digests will not repeat across runs. A key derived from the
