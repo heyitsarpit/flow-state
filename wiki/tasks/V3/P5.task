@@ -1283,6 +1283,42 @@ tasks
               then the hosts.
             - Risk: the Story hold's guards (`shop/closed-header-*`, `session/guest-held`, `guest-kept`) must stay green
               when `holdInserted` moves; `Use` gains `hydrate`, which the cut and `verdictOf` read.
+        comment     2026-11-29T14:00:01Z
+            Requirements review: ISSUES. The design holds (one hold owner, layout-effect apply, server snapshot as
+            overlay); five gaps block the fix round. 17 of 17 reds fail on their own rule under `FLOW_PENDING=1`; the
+            three guards each failed under a planted fault (scratch worktree: `sensitiveRows` off; key and position
+            branches off; Story ensure skipping attach when held, where `guest-held` still passed).
+
+              - Fix 1, R16 mismatch: `useNow` with no ancestor payload reads "the Runtime clock" in a server render and
+                in hydration, so server and browser text differ. Settle the no-payload case in the rule, then a red.
+              - Fix 2, R17 "nothing holds it": no red has a saved record or a live incarnation winning over the payload.
+                A build that holds the winner, or keeps the Story's `holdInserted` as a second owner, passes every red.
+                Add both as reds asserting `uses`, as a Story and under `<Hydrate>`. Shop's add-in-flight page is the
+                live-winner cell, so it belongs here. Search's `SearchPage` and kanban's board are catalog parity: due
+                at close, not blocking.
+              - Fix 3, vacuous halves: the lookup and `useNow` reds check only the hydrating render, so a lookup that
+                always returns null passes, and so does a `useNow` that always shows the capture time; assert the live
+                value after settle. The no-window shell checks `data-org=` and the absence of `none`; assert the org and
+                the plan. Provenance: the staged `capturedAt` match is met by the payloads entry, so scope it to
+                `staged`; compare `id` with the payload's digest; add an ended actor, which leaves `inserted` and `held`
+                (R17, R18).
+              - Fix 4, no nested-boundary red: R16 reads the nearest payload, and the inner layout effect applies first.
+              - Fix 5, temporary name: "T116" in `tests/types/inspection.test-d.ts` comments (lines 265, 267, 280, 284).
+              - Host, Q1: recommend A. Next 14.2.35's App Router runs a vendored `react` 18.3.0-canary, checked in its
+                tarball, and its line has had no release since 2025-12-11, so it proves nothing for a React 18.3.1 user.
+                15.5.29 is on the `backport` tag. A proves request render, hydrate, navigation and draft reload on real
+                18; only B's plain `renderToPipeableStream` host proves streaming on 18. Under A the acceptance must say
+                "streaming on 19". The happy-dom reds run on React 19 only.
+
+            Blind sidecar, 9 findings. Accepted: F1 (fix 1), F4 (Q1), F5 (fix 4). Changed: F3; a stable server snapshot
+            is a build duty, and the harness's console spy catches React's uncached-snapshot warning. Rejected: F2 (R6's
+            per-record refusal predates this slice); F6 (claim 41 is mapped, and R17 says "with its ref's wiring"); F7
+            (refusal is a value, and a throw is a Defect); F8 (`digestOf` is a synchronous SHA-256, once per payload
+            object). F9 (coverage-table pairs) is left to the close review. Adversary sidecar, 12 findings. Accepted:
+            1-6 (fix 3), 11 (fix 5), 12 (no outside imports). Changed: 8; R15 calls the throw a Defect, so assert its
+            kind if Defects carry one (minor). Rejected: 7 (`hold.test.ts:97` and the guest red assert `uses`); 9
+            (`Hydrate` cannot tie a payload to its provider's app statically, and missing and non-payload props are both
+            rejected); 10 (React reports a mismatch inside the hydrate `act`, and the React 18 gap is Q1's).
 
     T125
         title       Entity store: confirmed records
