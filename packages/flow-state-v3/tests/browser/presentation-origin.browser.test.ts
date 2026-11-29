@@ -1,4 +1,4 @@
-/* oxlint-disable flow-state/no-host-apis -- a real-browser test, as tests/browser are */
+/* oxlint-disable flow-state/no-host-apis, lint-bomb/no-tag-literal-comparison -- a real-browser test, as tests/browser are; inspector records read as data */
 import { commands } from "vite-plus/test/browser";
 import { Effect } from "effect";
 import { act, createElement } from "react";
@@ -9,6 +9,7 @@ import { Inbox, InboxMachine } from "../../fixtures/session/machines/inbox.ts";
 import { MailSearchMachine } from "../../fixtures/session/machines/mail-search.ts";
 import { RowMenuMachine } from "../../fixtures/session/machines/row-menu.ts";
 import { app, runtimeSetup } from "../../src/index.ts";
+import { attachInspector } from "../../src/host/inspect.ts";
 import { loose } from "../../src/test/loose.ts";
 import { MailView, shipped } from "../../fixtures/session/mail-view.tsx";
 import { FlowProvider } from "../../src/react/index.ts";
@@ -22,7 +23,7 @@ const pageCommands: { readonly press: (selector: string) => Promise<void> } = lo
 const { press } = pageCommands;
 
 describe("Presentation origin in a real browser", () => {
-  it("V9, Presentation R5: a trusted mouse press on Archive records mouse and trusted; a scripted click records programmatic and untrusted (wrong ending: an untrusted origin for a real press, or a DOM node in it)", async () => {
+  it("V9, Presentation R5: a trusted mouse press on Archive records mouse and trusted, on its Fired record and in the live trace; a scripted click records programmatic and untrusted (wrong ending: an untrusted origin for a real press, or a DOM node in it)", async () => {
     const runtime = runtimeSetup({
       app: app({
         id: "workspace",
@@ -39,6 +40,7 @@ describe("Presentation origin in a real browser", () => {
     observe(surface).subscribe((r) => {
       if ("origin" in r) fired.push(r);
     });
+    const buffer = attachInspector(runtime, { capacity: 500 });
     const el = document.createElement("div");
     document.body.append(el);
     const root = createRoot(el);
@@ -67,6 +69,15 @@ describe("Presentation origin in a real browser", () => {
         input: "mouse",
         trusted: true,
       });
+      await buffer.drain();
+
+      const traced = buffer
+        .snapshot()
+        .records.flatMap((r) =>
+          r._tag === "Origin" && r.origin.name === "onClick" ? [r.origin] : [],
+        );
+
+      expect(traced).toEqual([trusted?.origin]);
 
       // A script's button.click() submits through the browser's own activation, a trusted submit,
       // so the scripted gesture here is a dispatched submit event.

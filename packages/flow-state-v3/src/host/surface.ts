@@ -70,6 +70,32 @@ export type Fired = {
 };
 
 /**
+ * A send's origin as a trace notes it: its actor, its event tag and where it came from.
+ */
+export type OriginNote = {
+  readonly actor: readonly [machine: string, name: string];
+  readonly event: string;
+  readonly origin: Origin;
+};
+
+const originListeners = new WeakMap<Driver, Set<(note: OriginNote) => void>>();
+
+/**
+ * Hears each origin a live Runtime's sends through `handle` carry; returns the stop. The inspector
+ * sinks listen, so a live trace says where each send came from.
+ */
+export const onOrigin = (driver: Driver, listener: (note: OriginNote) => void) => {
+  const listeners = originListeners.get(driver) ?? new Set();
+
+  originListeners.set(driver, listeners);
+  listeners.add(listener);
+
+  return () => {
+    listeners.delete(listener);
+  };
+};
+
+/**
  * What a UI reads actors from: a live Runtime's, whose sends run, or a recorded frame's, whose
  * sends are inert.
  */
@@ -107,6 +133,11 @@ export type SurfaceCore = {
   // is applied.
   readonly firing: () => boolean;
   readonly send: (actor: Actor, event: Tagged) => void;
+  // A live Runtime's trace of origins: whether one listens, and the note; a frame Surface has none.
+  readonly trace: Option.Option<{
+    readonly listening: () => boolean;
+    readonly note: (note: OriginNote) => void;
+  }>;
 };
 
 type CoreState = {
@@ -193,6 +224,12 @@ export const liveCoreOf = (driver: Driver) => {
     runtime: () => Option.map(Option.fromUndefinedOr(liveRuntimes.get(driver)), (r) => r.runtime),
     firing: () => true,
     send: (actor, event) => actor.send(event),
+    trace: Option.some({
+      listening: () => (originListeners.get(driver)?.size ?? 0) > 0,
+      note: (note) => {
+        for (const listener of originListeners.get(driver) ?? []) listener(note);
+      },
+    }),
   };
 
   liveCores.set(driver, core);
@@ -351,6 +388,11 @@ export const fire = (core: SurfaceCore, fired: Fired) => {
   if (!state.observed || state.released || !core.firing()) return;
   tell(state, fired);
 };
+
+/**
+ * Whether a live Runtime's trace listens for origins now.
+ */
+export const noting = (core: SurfaceCore) => Option.exists(core.trace, (t) => t.listening());
 
 /**
  * Whether anyone would hear a Fired record from `core` now.

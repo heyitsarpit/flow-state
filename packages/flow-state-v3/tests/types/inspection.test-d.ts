@@ -122,9 +122,9 @@ describe("Inspection R8: attachInspector's buffered form", () => {
     void attachInspector(runtime, { capacity: "8" });
   });
 
-  it("InspectorRecord's tags are Evidence, Missed, Snapshot and SinkFailed", () => {
+  it("InspectorRecord's tags are Evidence, Origin, Missed, Snapshot and SinkFailed", () => {
     expectTypeOf<InspectorRecord["_tag"]>().toEqualTypeOf<
-      "Evidence" | "Missed" | "Snapshot" | "SinkFailed"
+      "Evidence" | "Origin" | "Missed" | "Snapshot" | "SinkFailed"
     >();
     expectTypeOf<
       Extract<InspectorRecord, { readonly _tag: "Missed" }>["through"]

@@ -11,6 +11,7 @@ import {
   declareCallback,
   fire,
   heard,
+  noting,
   type Origin,
   Sends,
   type SurfaceCore,
@@ -170,6 +171,14 @@ const deliver = (
       event: Option.getOrNull(event),
       origin: origin(),
     });
+
+  // A live trace notes the origin before the send, so it stands ahead of the turn's evidence.
+  if (noting(core))
+    Option.map(event, (e) =>
+      Option.map(core.trace, (t) =>
+        t.note({ actor: actorOfHandle(actor), event: e._tag, origin: origin() }),
+      ),
+    );
 
   Option.map(event, (e) => core.send(actor, e));
 };

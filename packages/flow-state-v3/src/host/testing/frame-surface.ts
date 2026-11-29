@@ -149,6 +149,7 @@ export const stageOf = (
     runtime: () => Option.none(),
     firing: options.firing,
     send: republish,
+    trace: Option.none(),
   };
 
   registerCore(surface, core);

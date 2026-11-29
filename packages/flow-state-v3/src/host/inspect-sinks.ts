@@ -4,6 +4,7 @@ import { type Diagnostic, diagnosticOf, flowError, type FlowError, raise } from 
 import type { Redactor } from "./redact.ts";
 import { afterTurn } from "./platform/later.ts";
 import type { EvidenceLog } from "./evidence-log.ts";
+import type { Origin, OriginNote } from "./surface.ts";
 import { cutAt, evidenceAt, type Schemas } from "./redact-positions.ts";
 import { type JsonValue, toJsonValue } from "./trace-sanitize.ts";
 
@@ -18,7 +19,8 @@ export type Digested = { readonly [field: string]: JsonValue };
 export type DigestedEvidence = { readonly _tag: Evidence["_tag"] } & Digested;
 
 /**
- * One record an inspector sink receives: an evidence record with its Runtime-wide sequence, the
+ * One record an inspector sink receives: an evidence record with its Runtime-wide sequence, a
+ * send's origin through `handle`, the
  * mark of what a late sink missed, the redacted cut a late sink starts from, or the diagnostic of
  * another sink that failed (no sequence of its own: `after` names the record whose delivery threw).
  *
@@ -28,6 +30,14 @@ export type DigestedEvidence = { readonly _tag: Evidence["_tag"] } & Digested;
  */
 export type InspectorRecord = Data.TaggedEnum<{
   Evidence: { sequence: number; evidence: DigestedEvidence };
+  // A send through `handle`: where it came from, noted before the evidence its turn writes
+  // (`after` is the last sequence then), with its actor and event tag; no payload.
+  Origin: {
+    after: number;
+    actor: readonly [machine: string, name: string];
+    event: string;
+    origin: Origin;
+  };
   Missed: { through: number };
   Snapshot: { sequence: number; cut: Digested };
   SinkFailed: { after: number; diagnostic: Diagnostic };
@@ -116,6 +126,7 @@ export const makeSinks = (options: {
   readonly log: EvidenceLog;
   readonly hook: (listener: (evidence: Evidence, sequence: number) => void) => () => void;
   readonly disposed: () => boolean;
+  readonly origins: (listener: (note: OriginNote) => void) => () => void;
 }) => {
   let delivering = false;
   const states = new Map<Sink, SinkState>();
@@ -224,6 +235,17 @@ export const makeSinks = (options: {
     );
 
     for (const sink of attached) sink.queue.push({ kind: "evidence", sequence, evidence });
+  });
+
+  options.origins((note) => {
+    for (const [sink, state] of states)
+      if (state.life === "Attached")
+        sink.queue.push({
+          kind: "ready",
+          record: InspectorRecord.Origin({ after: options.log.sequence(), ...note }),
+        });
+
+    later();
   });
 
   options.log.onPublished(() => {

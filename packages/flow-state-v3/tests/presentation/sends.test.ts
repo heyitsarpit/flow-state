@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom -- Base UI reads the DOM globals when it loads
-/* oxlint-disable flow-state/no-host-apis, flow-state/no-event-name-filter, lint-bomb/no-hand-tagged-literal, lint-bomb/no-nullish-function-contracts -- happy-dom gestures; Fired records are the Plan's plain data, not evidence; a ref takes React's null */
+/* oxlint-disable flow-state/no-host-apis, flow-state/no-event-name-filter, lint-bomb/no-hand-tagged-literal, lint-bomb/no-nullish-function-contracts, lint-bomb/no-tag-literal-comparison -- happy-dom gestures; inspector records read as data; Fired records are the Plan's plain data, not evidence; a ref takes React's null */
 import { Effect, Option } from "effect";
 import { Window } from "happy-dom";
 import { act, createElement } from "react";
@@ -12,6 +12,7 @@ import { InboxMachine } from "../../fixtures/session/machines/inbox.ts";
 import { mainInbox } from "../../fixtures/session/app.ts";
 import { Inbox } from "../../fixtures/session/machines/inbox.ts";
 import { app, runtimeSetup } from "../../src/index.ts";
+import { attachInspector } from "../../src/host/inspect.ts";
 import { loose } from "../../src/test/loose.ts";
 import { pauseMs, renderInDom } from "../react/dom.ts";
 import { frameWhere, mailTree, playMail, tracked } from "./harness.tsx";
@@ -55,6 +56,7 @@ const liveMail = async () => {
     fired,
     confirms,
     menu,
+    runtime,
     search: () => Option.getOrThrow(runtime.ensureActor(mailSearch).getSnapshot()),
     menuActor: () => surface.ensure(rowMenu).actor,
     searchActor: () => surface.ensure(mailSearch).actor,
@@ -180,6 +182,33 @@ describe("Presentation sends", () => {
       };
 
       expect(archive?.origin).toEqual(expected);
+    } finally {
+      await live.dispose();
+    }
+  });
+
+  it("Presentation R5, Plan O1: a live Runtime's trace notes each send's origin through handle ahead of its evidence (wrong ending: a live trace that cannot say where an event came from)", async () => {
+    const live = await liveMail();
+
+    try {
+      const buffer = attachInspector(live.runtime, { capacity: 500 });
+      await live.press(live.view.container.querySelector('[aria-label="Actions for ada"]'));
+      await live.press(document.querySelector("[role=menuitem]"));
+      await buffer.drain();
+      const records = buffer.snapshot().records;
+      const origins = records.flatMap((r) => (r._tag === "Origin" ? [r] : []));
+      expect(origins.map((o) => [o.event, o.origin.name, o.origin.via])).toEqual([
+        ["Open", "onOpenChange", "callback"],
+        ["Archive", "onClick", "prop"],
+      ]);
+      const archive = origins[1];
+
+      const received = records.findIndex(
+        (r) => r._tag === "Evidence" && r.sequence > (archive?.after ?? 0),
+      );
+
+      expect(received).toBeGreaterThan(records.indexOf(archive ?? records[0]!));
+      await buffer.dispose();
     } finally {
       await live.dispose();
     }

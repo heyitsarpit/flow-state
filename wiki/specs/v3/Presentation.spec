@@ -89,10 +89,11 @@ requirements
         must    A send through R1, R3 or R4 carries `Origin` (`via`, `source`, `name`, `reason?`, `input`,
                 `trusted`) when an observer is on: `pointerType` for pointer events, `keyboard` for key events,
                 `virtual` for a click with `detail === 0`, `programmatic` for an untrusted event or no event. It
-                rides on the Fired record observers hear and never enters the turn's input: `Actor.send(event)`
-                keeps its signature and replay stays exact. **No trace note** [decided: agent builder 2026-11-29]
-                Why: a trace holds the Runtime's evidence and the run's own records; a host note kind touches
-                export, revive and text with no reader yet. Reverse: an Origin trace record keyed by sequence.
+                rides on the Fired record observers hear, and a live Runtime's trace (its inspector sinks) gets an
+                `Origin` record, noted before the send so it stands ahead of the turn's evidence, with the actor,
+                the event tag and `after`, the last sequence then. It never enters the turn's input:
+                `Actor.send(event)` keeps its signature and replay stays exact. **Origin in live traces**
+                [decided: user 2026-11-27, "Origin now"] (@plan.Presentation.O5).
                 Headless Story steps carry none. Origin holds ids and kinds only. A definition marks an event
                 field private as it marks memory (`Flow.private(schema)`), which marks the field's Schema
                 sensitive, so exported evidence digests it. A built row whose fields hold a DOM node is refused
@@ -215,8 +216,8 @@ model
             unsubscribe. Readers S1's gate on a live Surface (R6), the Fired fan-out.
         S3  Held refs, per element and prop: `Attached | ReleasePending`. Owner the host's held ref, which the
             React adapter calls (`src/react/` only adapts props). Writers React's ref calls and the microtask.
-        S4  Origin, per send: carried on its Fired record (R5, no trace note). Writer the bridge's send path.
-            Reader observers. Never in turn input.
+        S4  Origin, per send: on its Fired record and, for a live Runtime, an `Origin` inspector record.
+            Writer the bridge's send path. Readers observers and inspector sinks. Never in turn input.
         S5  Frame publication: the shown frame and its republish count. Owner the frame Surface. Writers the
             player's apply, an inert send (republish, same frame). Readers `useView`, `getSnapshot`.
         S6  Playback position and mode: `{ frame, step, scene, mode }`. Owner the player. Writers in

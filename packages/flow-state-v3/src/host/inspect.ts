@@ -15,6 +15,7 @@ import {
   type Sinks,
 } from "./inspect-sinks.ts";
 import { makeRedactor } from "./redact.ts";
+import { onOrigin } from "./surface.ts";
 import { type App, type DefsOf, internalsOf, isRuntime, type Runtime } from "./runtime.ts";
 import { traceTools, type TraceTools } from "./trace-projections.ts";
 
@@ -66,6 +67,7 @@ const sinksOf = (runtime: Runtime) =>
       log: internals.evidence,
       hook: internals.attach,
       disposed: () => DISPOSING[lifecycleOf(internals.driver.world().life)],
+      origins: (listener) => onOrigin(internals.driver, listener),
     });
 
     sinksByRuntime.set(runtime, made);
@@ -123,7 +125,8 @@ const callbackOf = (runtime: Runtime, callback: (record: InspectorRecord) => voi
  * publication it describes, redacted: a sensitive value is `hmac:` plus 64 hex characters. A sink
  * attached before `ready()` resolves sees every record from sequence 1; a later one first gets a
  * `Missed` record and a `Snapshot` of the cut. A callback that throws detaches itself, and its
- * `drain` and `dispose` reject with `InspectorSinkFailed`. Passing `{ capacity? }` returns an
+ * `drain` and `dispose` reject with `InspectorSinkFailed`. A send through `handle` adds an `Origin`
+ * record (the prop or callback, input kind and trust) ahead of its turn's evidence. Passing `{ capacity? }` returns an
  * {@link InspectorBuffer} of the newest `capacity` records, `RuntimeDefaults.inspectorCapacity` by
  * default.
  *
