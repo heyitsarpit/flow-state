@@ -1289,6 +1289,11 @@ tasks
             on the Effect clock, not by poll counts. It passed 10 of 10 under the full suite's load and still fails the
             planted publish-ignores-owed-mail fault. Gates: check 0/0, full suite alone 28,625 passed, 0 failed, Chrome
             68 of 68; status stays review.
+        comment     2026-11-29T13:13:24Z
+            Fix re-review (6e62dfb3d..e1cce002e): PASS. Emit staging before Create verified by mutation (offer-then-mint
+            fails the React O3 red with an Incarnated stepper); lifecycle, lazy, publication pass (21). Lazy red fails a
+            defaults build (default notice is empty). Publication waits are condition-plus-10 s timeout, no early exit.
+            setupHolds/driverIdle sit only in host/internals.ts, no package route, no temporary names.
     T106
         title       Rules with `.rules(build)`: invariants, turns and terminals, judged by Story tooling, with coverage
         status      done
