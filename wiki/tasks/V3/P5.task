@@ -764,6 +764,22 @@ tasks
               that layout); Inspection R6 says at one instant.
             - Builder gotcha: promise-bank's fetch runs `Effect.runPromise`, which may hop to the host scheduler; if the
               run's drain cannot see it, give the fetch the tab's scheduler, keeping the SDK's Promise shape.
+        comment     2026-11-29T04:02:16Z
+            Fix-round re-review (reviewing lead, 1 Haiku sidecar), 536285810: PASS. All 4 blockers and 6 notes are
+            closed; 53 reds fail for the stated reason under FLOW_PENDING=1 and 1 contrast row holds.
+              - B1: R5 drains microtasks and Q3 is closed; the Promise-SDK red needs an ending in the send's own step.
+                B2: FrameLog keeps call, batch and truth positions; conflictedAt asserts 1 call at the settlement and 2
+                at the step end. B3: of the 3 due-order reds, 20 s and 30 s pin the order (40 s holds under either). B4:
+                the StoryFrame red reads the frame's toast; the reason pin is toEqualTypeOf, and it holds today as
+                a guard.
+              - Builder: promise-bank's fetchOver runs Effect.runPromise on the default MixedScheduler, which dispatches
+                with setImmediate (effect Scheduler.ts:97-116,185), and R5 parks on host macrotasks. Capture the run's
+                services (Effect.services, then Effect.runPromiseWith) so the SDK keeps its Promise shape on the tab's
+                scheduler; R5 could name this case.
+              - Builder, not blocking: no red puts a timer against a late answer in a suspended window, and no R24 red
+                reads store or truth at the settlement (only calls).
+              - Not T29's: the noise-budget red (tests/pending/stories/cli.test.ts:162) carries no T31 mark, and the
+                hand-over says only that T31 may own it. Move it to T31 rather than count it against T29's build.
 
     T31
         title       CLI outputs designed for people
