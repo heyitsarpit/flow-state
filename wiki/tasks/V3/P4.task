@@ -3279,7 +3279,7 @@ tasks
 
     T154
         title       CLI graph and explain
-        status      in_progress
+        status      review
         priority    medium
         blocked_by  [@T22, @T100]
         description
@@ -3352,6 +3352,41 @@ tasks
             [decided: agent orchestrator 2026-11-29] T154 runs after @task.V3.T49 and renders inspect(app)'s model as
             text, JSON and Mermaid, with no second reader of the compiled graph. Why: one graph, one source (the user's
             point that the CLI follows inspection). Reverse: T154 reads the compiled view itself.
+        comment     2026-11-29T02:36:50Z
+            Builder → Close Reviewer: built at HEAD 890a8c92b (commits c8e51b326..890a8c92b); ready for close review.
+            - Gates at HEAD: `nub run check` 0/0; `nub run build` 0 (packed consumer passes); `nub run docs:build` 0;
+              api-reference --check 0; `wk check` valid; type tests in `nub run test`. Full `nub run test` alone,
+              unpiped: exit 1, 28326 passed, 2 failed, 16 skipped (baseline: 58 T154 reds plus load flakes).
+            - Remaining failures: `explain.test.ts` "trace --at" (owner @task.V3.T29, which owns `trace --at`);
+              `outputs.test.ts` request-input redaction timed out under load (passes alone, 12/12).
+            - Outputs: `graph <machine>` = mockup 11, `graph --app` = mockup 12, `--format mermaid` = mockup 13 (state
+              ids unique: `state "<path>" as <id>`, not leaf names, so `Walk/Collide` holds), `--format json` = `{
+              models }` (a machine operand narrows its Model), explain = mockup 05's rules block then facts sections. No
+              Mermaid renderer is installed: checked against the stateDiagram-v2/flowchart grammar subset in
+              `tests/cli/output.ts#mermaidOf`, extended for notes, `[["…"]]` nodes and quoted link labels.
+            - Built beyond the brief's files, from T154's 2026-11-25 decisions: the walk (`src/core/reach.ts`:
+              UnhandledEvent, StateUnreachable, EventNeverProduced, markers), CHECKS without `stage`, runtime-only
+              reasons rowless, code rows, ReactionUnhandled, app() keeps findings (raised at start, listed by check);
+              fixtures fixed (Thermometer Unread, ResultList FAILED, Saved SavedOk, Shell Renamed, Thread Read,
+              dead CartLoaded).
+            - Model grew (inspect-model.ts) since graph reads the Model alone: guard `subject`, transition
+              `copies`/`markers`, state `markers`, schedule `send`/`onEntry`/`armOn`/`disarmOn`, `propReactions`,
+              `initial`, turn `on`, top-level `fragments`. [decided: agent builder 2026-11-29] Why: @spec.Inspection R2
+              says graph reads the Model alone. Reverse: graph reads Compiled. @spec.Inspection R2's list is not yet
+              updated (proposed).
+            - Reds changed to mockups/Model: graph JSON read via `projected` (Model shape); handler lines per mockup 11
+              (`Event[i]` under its state, not full places); "every line names a fact" allows the mockups' layout lines;
+              ResultList gains Failed; PlayGroup asserts the send note, not "unseen"; Household Next asserts GroupDone
+              (facts read it); Mermaid grammar per mockup 13; flowchart label before `<br/>`; Palette/Menu via new
+              `projects/told` (not in the config's apps); explain exact output in prettification.test; Checkout/Pay and
+              CheckRules/Box take `--app` (apps hold different definitions: ambiguous per @plan.CommandLine O1); outputs
+              leaf/--app, Model `kind` not a symbol, request input only; warnings count 5→6 and TerminalLeft errors-only
+              (walk adds a real StateUnreachable).
+            - Exit codes: `src/host/cli/run-main.ts` interrupts with `Runtime.InterruptExitCode` 130/143 after
+              finalizers; `main` no longer turns interruption into CommandDied; `tests/cli/signals.test.ts`.
+            - Reviewer focus: Model additions (public contract) and the ambiguity rule (differing definitions only);
+              walk producers (own operations only, raises excluded from UnhandledEvent); `facts.ts` skips files with no
+              `machine` call; graph tests run ~0.45 s per call, timeouts raised to 20 s.
 
     T155
         title       Test reporter: what matters first
