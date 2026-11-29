@@ -1204,6 +1204,27 @@ tasks
               again on each new identity (`player.ts:563`).
             - Rulings: callback keys, digested private fields, `aria-busy` and opening at the first scene are sound. The
               lock was hand-edited, not re-resolved; installed frozen, it holds.
+        comment     2026-11-29T19:16:47Z
+            Fix round done; back to the close review (code HEAD 38ba821bd). Gates: `nub run check` 0/0; full suite alone
+            28735 passed, 0 failed (the run before failed once on Host R1's 150-avatar publication test, which is
+            load-sensitive and passes alone; the rerun passed); Chrome 69/69; build, docs:build and wk check pass.
+
+            - Fixed, each with a red seen failing without the fix: (1) the spotlight shows the best tier's live controls
+              (V3 asserts one ring); (2) `tab` removed from `frameSurface` and `StoryFrame` (pins on both signatures);
+              (3) applying a frame drops callback Connections and the render registers them again (session
+              `IdleToolbar`, `escapeFromInboxTour`); (5) a failed `story.run()` shows an alert on the overlay and is
+              caught; (6) a non-positive `speed` throws `InvalidConfiguration` at `pacing.speed` (refuse, not clamp:
+              predictable); (7) a live Runtime's inspector trace gets an `Origin` record ahead of the send's evidence
+              (node red plus the Chrome run); (8) the real O8 views (workspace header, checkout step, order view) send
+              through `handle` (red reads their Connections).
+            - (4) `Position` is Applying, LookingUp or Shown, and a play call is Recording, Playing, Failed or Stopped:
+              illegal states are unwritable, so there is no red of their own; the Pause and autoplay reds cover
+              the moves.
+            - Cleanup: one private unwrap (definition's); admissionOf's fallback reads resolved maps only; StoryPlayer
+              Gotcha on inline presentations.
+            - Reviewer focus: callbacks drop on each apply and re-register only from components the frame re-renders;
+              the order view relays Quantity by `handle.callback` (its "+" has no declare: LineStepper has no form
+              actor); @plan.Testing.O4 still writes `tab?`.
 
     T114
         title       Run verdict: what fails a run

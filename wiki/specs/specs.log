@@ -1216,3 +1216,7 @@ note 2026-11-29T18:43:52Z
     @spec.Presentation as built (T108): callbacks keyed by declaration; Origin on Fired, no trace note; Flow.private
     event fields are digested; overlay aria-busy; first scene opens; checkpoint cuts before frames; inert is a gap;
     pacing defaults.
+
+note 2026-11-29T19:16:35Z
+    @spec.Presentation fix round (T108): Origin also goes to live traces as an Origin inspector record; no tab option; a
+    non-positive speed is refused; a failed run shows on the overlay; callbacks drop on a frame change.

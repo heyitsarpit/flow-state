@@ -25,7 +25,11 @@ viewer can click through it, with no Runtime behind the player.
 - **Reports:** each step's report says whether its control was found, ambiguous, built from a different payload,
   sent by a library callback or missing (with the cause), and whether a disabled control disagrees with the machine.
 - **Observing:** `observe(surface)` lists every declared control and each gesture's send with its origin (mouse,
-  keyboard, virtual or programmatic, trusted or not).
+  keyboard, virtual or programmatic, trusted or not). A live Runtime's inspector trace gets an `Origin` record ahead
+  of each such send's evidence, so a browser test or a live app's trace says where an event came from.
+- **Your real views use it:** session's workspace header, shop's checkout step and number-input's order view send
+  through `handle`. A Story whose run fails shows the failure on the overlay; a `speed` that is not positive is
+  refused.
 - **Private event fields:** `Flow.private(Schema.String)` in an event keeps the value out of exported evidence.
 - **Cost:** the bridge adds 2.8 KB gzipped to the root route (8.0 KB minified). 1,000 re-renders of six bridged
   buttons with no observer take about 68 ms against 47 ms with plain handlers, about 3.5 µs per element per commit.
@@ -37,6 +41,7 @@ viewer can click through it, with no Runtime behind the player.
 - @plan.Presentation V16 says Base UI calls `onOpenChange(false, "focus-out")` when a frame closes its menu. It calls
   nothing for a controlled close; the rule is tested with an effect-driven callback instead.
 - The attended Safari run, with the new trusted `press` page command. Chrome passed 69 of 69.
+- @plan.Testing.O4 still writes `<StoryFrame frame tab?>`; the build dropped `tab` (a frame is of one tab).
 - Base UI calls `onOpenChange` twice for one outside press when `open` is controlled and its update lags (pointerdown,
   then mousedown); the machine ignores the second Close.
 
