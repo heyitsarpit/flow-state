@@ -150,11 +150,7 @@ const overlayOf = (doc: Document) => {
   overlay.dataset["flowPlayer"] = "";
   spotlight.dataset["flowSpotlight"] = "";
   chip.dataset["flowChip"] = "";
-  Object.assign(spotlight.style, {
-    position: "fixed",
-    pointerEvents: "none",
-    outline: "3px solid",
-  });
+  Object.assign(spotlight.style, { pointerEvents: "none" });
   spotlight.hidden = true;
 
   return { overlay, caption, spotlight, chip };
@@ -196,6 +192,7 @@ const start = (recording: Recording, options: Started) => {
     if (first !== undefined && "scrollIntoView" in first)
       first.scrollIntoView({ block: "nearest" });
 
+    spotlight.hidden = targets.length === 0;
     spotlight.dataset["pressing"] = String(pressing);
     spotlight.replaceChildren(
       ...targets.map((target) => {

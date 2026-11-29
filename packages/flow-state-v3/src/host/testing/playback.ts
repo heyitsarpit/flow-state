@@ -415,10 +415,12 @@ export const judge = (
 };
 
 /**
- * The elements a step's controls sit on, live ones only: what the spotlight and the ghost press
- * show.
+ * The live elements of a step's best matching tier: what the spotlight and the ghost press show.
  */
-export const targetsOf = (connections: ReadonlyArray<Connection>, step: SendStep) =>
-  tiersOf(connections, step)
-    .tiers.flat()
-    .flatMap((c) => (c.target !== null && isLive(c.target) ? [c.target] : []));
+export const targetsOf = (connections: ReadonlyArray<Connection>, step: SendStep) => {
+  const live = tiersOf(connections, step).tiers.map((tier) =>
+    tier.flatMap((c) => (c.target !== null && isLive(c.target) ? [c.target] : [])),
+  );
+
+  return live.find((tier) => tier.length > 0) ?? [];
+};

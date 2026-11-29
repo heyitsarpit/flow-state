@@ -35,6 +35,9 @@ describe("Presentation lookup", () => {
         expect(report.codes).not.toContain("ControlAmbiguous");
         expect(report.checkpoint).toBe("results");
         expect(report.control?.label).toBe("Actions for ada");
+        const spotlight = played.root.querySelector<HTMLElement>("[data-flow-spotlight]");
+        expect(spotlight?.hidden).toBe(false);
+        expect(spotlight?.children).toHaveLength(1);
       } finally {
         played.stop();
       }
