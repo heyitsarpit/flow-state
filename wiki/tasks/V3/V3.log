@@ -713,3 +713,7 @@ note 2026-11-28T22:11:00Z
 note 2026-11-28T23:52:04Z
     @task.V3.T49 built and in review (a8afd53d2): 96/98 inspection checks, 2 moved out; builder names open leaks
     (non-string values, props, tab-name inputs). Close review started.
+
+note 2026-11-29T00:06:15Z
+    @task.V3.T49 close review ISSUES (e0265f0b7): redaction leaks on many paths, third blocking round in that area; one
+    redesign ordered (digest by Schema position, one owner, platform crypto). Fresh builder started.
