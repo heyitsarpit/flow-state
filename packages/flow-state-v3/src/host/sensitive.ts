@@ -1,17 +1,18 @@
 import { Option, Predicate, type Schema, SchemaAST } from "effect";
 
-/**
- * Whether a Schema node marks its value sensitive: annotated `sensitive: true`, or a
- * `Schema.Redacted` node.
- */
-export const isSensitiveAst = (ast: SchemaAST.AST) => {
-  const annotations = SchemaAST.resolve(ast);
+// FLOW_STATE_ALLOW_UNKNOWN: a node's annotations hold any key a Schema author wrote.
+const marked = (annotations: Option.Option<Readonly<Record<string, unknown>>>) =>
+  Option.exists(annotations, (a) => a["sensitive"] === true);
 
-  return (
-    annotations?.["sensitive"] === true ||
-    (SchemaAST.isDeclaration(ast) && annotations?.["expected"] === "Redacted")
-  );
-};
+/**
+ * Whether a Schema node marks its value sensitive: annotated `sensitive: true` (on the node or on
+ * any of its checks, so a check added after the annotation keeps it), or a `Schema.Redacted` node.
+ */
+export const isSensitiveAst = (ast: SchemaAST.AST) =>
+  marked(Option.fromUndefinedOr(ast.annotations)) ||
+  (ast.checks ?? []).some((check) => marked(Option.fromUndefinedOr(check.annotations))) ||
+  marked(Option.fromUndefinedOr(SchemaAST.resolve(ast))) ||
+  (SchemaAST.isDeclaration(ast) && SchemaAST.resolve(ast)?.["expected"] === "Redacted");
 
 // The node a value of this Schema is read through: a Suspend's target.
 // RETURN_TYPE: recursive through suspended Schemas.

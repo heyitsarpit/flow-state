@@ -29,11 +29,15 @@ const textOf = (value: unknown) => Formatter.formatJson(value);
 const decoded = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 
 // What must never be found on a way out: the raw values, a fragment of the card, or the old
-// placeholder text in place of a digest.
-const leaksIn = (text: string) =>
-  [CARD_NUMBER, "4242", CARDHOLDER, ACCOUNT_NUMBER, "<redacted"].filter((raw) =>
-    text.includes(raw),
+// placeholder text in place of a digest. Digests are taken out first, so a fragment is never
+// found by chance inside one.
+const leaksIn = (text: string) => {
+  const bare = text.replace(DIGEST, "");
+
+  return [CARD_NUMBER, "4242", CARDHOLDER, ACCOUNT_NUMBER, "<redacted"].filter((raw) =>
+    bare.includes(raw),
   );
+};
 
 const booted = async () => {
   const runtime = cardShopSetup.construct();
@@ -59,7 +63,8 @@ describe("every way out redacts (Inspection R10, I8)", () => {
     const text = decoded(trace.export(run.trace));
 
     expect(leaksIn(text)).toEqual([]);
-    expect(text.match(DIGEST)?.length).toBeGreaterThan(0);
+    expect(/"cardNumber":"hmac:[0-9a-f]{64}"/u.test(text)).toBe(true);
+    expect(/"holder":"hmac:[0-9a-f]{64}"/u.test(text)).toBe(true);
   });
 
   it("Inspection R10: the CLI's json print of the trace digests the sensitive name, not `<redacted>` text", async () => {

@@ -483,10 +483,12 @@ export type FragmentFacts = {
 };
 
 /**
- * A local machine's props as the core reads them: each prop's type-side check, by name, and the
- * defaults its Schemas decode, which a prop given as `undefined` returns to.
+ * A local machine's props as the core reads them: each prop's type-side check, by name, the
+ * defaults its Schemas decode, which a prop given as `undefined` returns to, and the props' struct
+ * Schema, which marks the sensitive ones.
  */
 export type PropsEntry = {
+  readonly schema: Schema.Top;
   // FLOW_STATE_ALLOW_UNKNOWN: a prop's value is of its declared type, checked here.
   readonly checks: ReadonlyMap<string, Slot<(value: unknown) => boolean>>;
   readonly defaults: Values;

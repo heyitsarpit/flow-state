@@ -1,4 +1,4 @@
-import { isImported, learnCut, redactedOf, redactorOf } from "./trace-redact.ts";
+import { isImported, redactedCut, redactedOf, redactorOf } from "./trace-redact.ts";
 import { Option, Predicate } from "effect";
 import { Evidence } from "../core/evidence.ts";
 import type { AnyDefinition } from "../definition.ts";
@@ -211,9 +211,14 @@ const machineOfActorKey = (actorKeyStr: string) => {
 const redactedCheckpoints = (trace: Trace, checkpoints: Readonly<Record<string, Cut>>) => {
   if (isImported(trace)) return checkpoints;
 
-  for (const cut of Object.values(checkpoints)) learnCut(trace, cut.inspection);
+  const digested = Object.fromEntries(
+    Object.entries(checkpoints).map(([name, cut]) => [
+      name,
+      { ...cut, inspection: redactedCut(trace, cut.inspection) },
+    ]),
+  );
 
-  return redactorOf(trace).value(checkpoints);
+  return redactorOf(trace).value(digested);
 };
 
 export const traceViewOfTrace = (

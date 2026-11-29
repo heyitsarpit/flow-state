@@ -1,29 +1,32 @@
-import { Cause, Option, Predicate, Redacted, Result, SchemaAST } from "effect";
-import { writeCanonical } from "../core/codec.ts";
-import { hmacSha256 } from "./digest.ts";
+import { Cause, Option, Predicate, Redacted, Result, Schema, SchemaAST } from "effect";
 import { Hex } from "effect/encoding";
+import { writeCanonical } from "../core/codec.ts";
 import { randomBytes } from "./platform/entropy.ts";
-import { isSensitiveAst, propertiesOf } from "./sensitive.ts";
+import { hmacSha256 } from "./platform/hmac.ts";
+import { holdsSensitive, isSensitiveAst, propertiesOf } from "./sensitive.ts";
 
 // FLOW_STATE_ALLOW_UNKNOWN: a value on its way out is any input, key, memory or record a run holds.
 type Value = unknown;
 
 /**
- * What turns raw values into the digests that leave the process: `digest` keys a value's
- * canonical bytes, `learn` notes each sensitive string under a Schema so `text` replaces it
- * wherever it is quoted, and `value` copies a value with every sensitive part a digest.
+ * What turns raw values into the digests that leave the process. `at` copies a value with every
+ * part its Schema marks sensitive replaced by that part's digest, whatever its type or container;
+ * `value` copies a record with every learned secret replaced in its text; `text` replaces every
+ * learned secret in free text.
  *
  * **Details**
  *
  * A digest is `hmac:` plus 64 lowercase hex characters of HMAC-SHA-256 over the canonical bytes; a
- * value with no canonical form leaves as `unencodable`. A string of one character is never looked
- * for inside other text: it would rewrite every word. `learnAll` notes every string a value holds
- * but those in `keep`: the run's own names (its tabs, machines, states and events), which a
- * request's input may repeat and which are never redacted.
+ * value with no canonical form leaves as `unencodable`. Each value `at` digests is learned: a
+ * string wherever it appears, glued to other letters too, and a number wherever its digits are not
+ * part of a longer number. A one-character secret is never looked for inside text: it would
+ * rewrite every word. A digest already in a text is never rewritten. `learnAll` learns every string
+ * a value holds but those in `keep`: the run's own names (its tabs, machines, states and events),
+ * which a request's input may repeat and which are never redacted.
  */
 export type Redactor = {
   readonly digest: (value: Value) => string;
-  readonly learn: (ast: SchemaAST.AST, value: Value) => void;
+  readonly at: <A>(ast: SchemaAST.AST, value: A) => A;
   readonly learnAll: (value: Value, keep: ReadonlySet<string>) => void;
   readonly text: (text: string) => string;
   readonly value: <A>(value: A) => A;
@@ -33,91 +36,158 @@ const encoder = new TextEncoder();
 
 const DIGEST = /^hmac:[0-9a-f]{64}$/u;
 
-// The sensitive leaves under a Schema: each value a sensitive node holds, at any depth.
-const sensitiveLeaves = (root: SchemaAST.AST, value: Value) => {
-  const found: Array<Value> = [];
-  const pending: Array<readonly [SchemaAST.AST, Value]> = [[root, value]];
+const DIGEST_SOURCE = "hmac:[0-9a-f]{64}";
 
-  for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
-    const [ast, held] = next;
-
-    if (isSensitiveAst(ast)) found.push(held);
-    else pending.push(...inner(ast, held));
-  }
-
-  return found;
-};
-
-// The pairs of Schema and value under one: a struct's fields, a record's entries, a list's items,
-// and every member of a union (a value read through each, at worst noting too much).
-// RETURN_TYPE: the pairs the walk's stack holds, each branch's literal tuples widened alike.
-const inner = (ast: SchemaAST.AST, held: Value): ReadonlyArray<readonly [SchemaAST.AST, Value]> => {
-  if (SchemaAST.isUnion(ast)) return ast.types.map((type) => [type, held] as const);
-
-  if (SchemaAST.isSuspend(ast)) return [[ast.thunk(), held]];
-
-  if (isList(held) && SchemaAST.isArrays(ast))
-    return held.map((item, index) => [ast.elements[index] ?? ast.rest[0] ?? ast, item] as const);
-
-  if (!Predicate.isObject(held) || isList(held)) return [];
-
-  const fields = [...propertiesOf(ast)].flatMap(([name, type]) =>
-    Predicate.hasProperty(held, name) ? [[type, held[name]] as const] : [],
-  );
-
-  const entries = SchemaAST.isObjects(ast)
-    ? ast.indexSignatures.flatMap((signature) =>
-        Object.values(held).map((item) => [signature.type, item] as const),
-      )
-    : [];
-
-  return [...fields, ...entries];
-};
-
-// The raw text a sensitive leaf stands for, when it is text.
-const rawText = (leaf: Value) => {
-  const raw = Redacted.isRedacted(leaf) ? Redacted.value(leaf) : leaf;
-
-  return Predicate.isString(raw) ? Option.some(raw) : Option.none<string>();
-};
+const isDigest = (value: Value) => Predicate.isString(value) && DIGEST.test(value);
 
 const SPECIAL = /[.*+?^${}()|[\]\\]/gu;
 
 // The longest form one pattern looks for; a longer one is found by search.
 const PATTERN_FORM = 256;
 
-const WORD = /[A-Za-z0-9]/u;
+// How a learned form is found: a sensitive string anywhere, glued to other letters too; a run's
+// secret (a request's input, a fake's truth) as a whole word; a number where no digit touches it.
+type Bound = "glued" | "word" | "number";
 
-// One pattern finding every form as a whole word: never inside a longer run of letters and digits.
-const patternOf = (forms: ReadonlyArray<string>) =>
+type Form = { readonly digested: string; readonly bound: Bound };
+
+const BOUNDS = {
+  glued: ["", ""],
+  word: ["(?<![A-Za-z0-9])", "(?![A-Za-z0-9])"],
+  number: ["(?<![0-9])", "(?![0-9])"],
+} as const satisfies Record<Bound, readonly [string, string]>;
+
+const sourceOf = (form: string, bound: Bound) => {
+  const [before, after] = BOUNDS[bound];
+
+  return `${before}${form.replaceAll(SPECIAL, "\\$&")}${after}`;
+};
+
+// One pattern finding a digest (kept as it is) or any learned form, longest first.
+const patternOf = (forms: ReadonlyArray<readonly [string, Form]>) =>
   new RegExp(
-    `(?<![A-Za-z0-9])(?:${forms.map((form) => form.replaceAll(SPECIAL, "\\$&")).join("|")})(?![A-Za-z0-9])`,
+    [DIGEST_SOURCE, ...forms.map(([form, { bound }]) => sourceOf(form, bound))].join("|"),
     "gu",
   );
 
-// A long form replaced as a whole word by search, where a pattern of it would be too large.
-const replacedLong = (text: string, form: string, digested: string) => {
-  const parts: Array<string> = [];
-  let from = 0;
-
-  for (let at = text.indexOf(form); at >= 0; at = text.indexOf(form, at + 1)) {
-    const end = at + form.length;
-    const whole = !WORD.test(text[at - 1] ?? "") && !WORD.test(text[end] ?? "");
-
-    if (whole && at >= from) {
-      parts.push(text.slice(from, at), digested);
-      from = end;
-    }
-  }
-
-  return parts.length === 0 ? text : [...parts, text.slice(from)].join("");
-};
+// A long form replaced by search, where a pattern of it would be too large.
+const replacedLong = (text: string, form: string, digested: string) =>
+  text.split(form).join(digested);
 
 // The text a quoted string takes in JSON, without its quotes.
 const quoted = (text: string) => {
   const json = Result.getOrElse(writeCanonical(text), () => `"${text}"`);
 
   return json.slice(1, -1);
+};
+
+const sensitiveCache = new WeakMap<SchemaAST.AST, boolean>();
+
+// Whether a Schema marks any part of its value sensitive, read once per node.
+const holds = (ast: SchemaAST.AST) => {
+  const known = sensitiveCache.get(ast);
+
+  if (known !== undefined) return known;
+
+  const found = holdsSensitive(ast);
+
+  sensitiveCache.set(ast, found);
+
+  return found;
+};
+
+const isCache = new WeakMap<SchemaAST.AST, (value: Value) => boolean>();
+
+// Whether a value is one a union member's Schema accepts.
+const accepts = (ast: SchemaAST.AST, value: Value) => {
+  const known = isCache.get(ast);
+  const is = known ?? Schema.is(Schema.make<Schema.Top>(ast));
+
+  if (known === undefined) isCache.set(ast, is);
+
+  return is(value);
+};
+
+// RETURN_TYPE: a type guard states the record it narrows to.
+const isPlainRecord = (value: Value): value is Readonly<Record<string, Value>> =>
+  Predicate.isObject(value) &&
+  !Predicate.isFunction(value) &&
+  !isList(value) &&
+  !Option.isOption(value) &&
+  !(value instanceof Map) &&
+  !(value instanceof Set) &&
+  !Redacted.isRedacted(value);
+
+// A struct's or record's copy: each field read through its Schema, each key a record's index
+// signature marks sensitive its digest; an instance keeps its prototype.
+// RETURN_TYPE: a copy with the value's own fields.
+const objectAt = (
+  ast: SchemaAST.Objects,
+  held: Readonly<Record<string, Value>>,
+  copy: (ast: SchemaAST.AST, value: Value) => Value,
+  key: (value: Value) => string,
+): Value => {
+  const properties = propertiesOf(ast);
+
+  const fields = Object.entries(held).map(([name, item]) => {
+    const property = properties.get(name);
+
+    if (property !== undefined) return [name, copy(property, item)] as const;
+
+    const signature = ast.indexSignatures.find((s) => accepts(s.parameter, name));
+
+    if (signature === undefined) return [name, item] as const;
+
+    return [
+      isSensitiveAst(signature.parameter) ? key(name) : name,
+      copy(signature.type, item),
+    ] as const;
+  });
+
+  const out = Object.fromEntries(fields);
+  const prototype = Reflect.getPrototypeOf(held);
+
+  if (prototype !== Object.prototype && prototype !== null) Reflect.setPrototypeOf(out, prototype);
+
+  return out;
+};
+
+// A declared container's copy (Option, Map or Set), each part read through its type parameters.
+const containerAt = (
+  [first, second]: ReadonlyArray<SchemaAST.AST>,
+  held: Value,
+  copy: (ast: SchemaAST.AST, value: Value) => Value,
+) => {
+  if (first === undefined) return Option.none<Value>();
+
+  if (Option.isOption(held)) return Option.some<Value>(Option.map(held, (v) => copy(first, v)));
+
+  if (second !== undefined && held instanceof Map)
+    return Option.some<Value>(
+      new Map([...held].map(([k, v]) => [copy(first, k), copy(second, v)])),
+    );
+
+  if (held instanceof Set) return Option.some<Value>(new Set([...held].map((v) => copy(first, v))));
+
+  return Option.none<Value>();
+};
+
+// A declaration's copy: a container's parts, or a class instance's fields, each read through its
+// type parameter; a declaration of any other shape that holds a sensitive part leaves whole as a
+// digest.
+const declarationAt = (
+  ast: SchemaAST.Declaration,
+  held: Value,
+  copy: (ast: SchemaAST.AST, value: Value) => Value,
+  whole: (value: Value) => Value,
+) => {
+  const [fields] = ast.typeParameters;
+
+  return Option.getOrElse(containerAt(ast.typeParameters, held, copy), () =>
+    fields !== undefined && SchemaAST.isObjects(fields) && isPlainRecord(held)
+      ? copy(fields, held)
+      : whole(held),
+  );
 };
 
 /**
@@ -135,27 +205,82 @@ export const makeRedactor = (key: Uint8Array): Redactor => {
   };
 
   // Each form a secret is quoted in, with its digest; the pattern is made again when one is noted.
-  const forms = new Map<string, string>();
+  const forms = new Map<string, Form>();
   let found = Option.none<{ readonly pattern: RegExp; readonly long: ReadonlyArray<string> }>();
 
-  const note = (text: string) => {
-    if (text.length > 1 && !DIGEST.test(text) && !forms.has(text)) {
-      const digested = digest(text);
-
-      forms.set(text, digested);
-      forms.set(quoted(text), digested);
+  const noteForm = (form: string, digested: string, bound: Bound) => {
+    if (form.length > 1 && !isDigest(form) && forms.get(form)?.bound !== "glued") {
+      forms.set(form, { digested, bound });
       found = Option.none();
     }
   };
 
+  // Learns a sensitive leaf: a string in its raw and JSON forms, a number by its digits, and every
+  // string and number a sensitive container holds.
+  const note = (leaf: Value) =>
+    walk(
+      leaf,
+      (part) => {
+        const raw = Redacted.isRedacted(part) ? Redacted.value(part) : part;
+
+        if (Predicate.isString(raw) && raw.length > 1 && !isDigest(raw)) {
+          const digested = digest(raw);
+
+          noteForm(raw, digested, "glued");
+          noteForm(quoted(raw), digested, "glued");
+        }
+
+        if (Predicate.isNumber(raw) && Number.isFinite(raw))
+          noteForm(String(raw), digest(raw), "number");
+
+        if (Predicate.isBigInt(raw)) noteForm(String(raw), digest(raw), "number");
+      },
+      secretPartsOf,
+    );
+
+  const sensitive = (value: Value) => {
+    if (isDigest(value)) return value;
+
+    note(value);
+
+    return digest(value);
+  };
+
+  // RETURN_TYPE: the value's copy, recursive through its Schema.
+  const copy = (ast: SchemaAST.AST, held: Value): Value => {
+    if (!holds(ast)) return held;
+
+    if (isSensitiveAst(ast)) return sensitive(held);
+
+    if (SchemaAST.isSuspend(ast)) return copy(ast.thunk(), held);
+
+    if (SchemaAST.isUnion(ast)) {
+      const members = ast.types.filter((member) => accepts(member, held));
+
+      return (members.length > 0 ? members : ast.types).reduce<Value>(
+        (out, member) => copy(member, out),
+        held,
+      );
+    }
+
+    if (SchemaAST.isDeclaration(ast)) return declarationAt(ast, held, copy, sensitive);
+
+    if (SchemaAST.isArrays(ast) && isList(held))
+      return held.map((item, index) => copy(ast.elements[index] ?? ast.rest[0] ?? ast, item));
+
+    if (SchemaAST.isObjects(ast) && isPlainRecord(held))
+      return objectAt(ast, held, copy, (name) => String(sensitive(name)));
+
+    return held;
+  };
+
   const finder = () =>
     Option.getOrElse(found, () => {
-      const known = [...forms.keys()].toSorted((a, b) => b.length - a.length);
-      const short = known.filter((form) => form.length <= PATTERN_FORM);
+      const known = [...forms].toSorted(([a], [b]) => b.length - a.length);
 
       const made = {
-        pattern: patternOf(short),
-        long: known.filter((form) => form.length > PATTERN_FORM),
+        pattern: patternOf(known.filter(([form]) => form.length <= PATTERN_FORM)),
+        long: known.flatMap(([form]) => (form.length > PATTERN_FORM ? [form] : [])),
       };
 
       found = Option.some(made);
@@ -167,33 +292,30 @@ export const makeRedactor = (key: Uint8Array): Redactor => {
     if (forms.size === 0) return written;
 
     const { pattern, long } = finder();
-    const replaced = written.replace(pattern, (form) => forms.get(form) ?? form);
+    const replaced = written.replace(pattern, (form) => forms.get(form)?.digested ?? form);
 
     return long.reduce(
-      (out, form) => (out.includes(form) ? replacedLong(out, form, forms.get(form) ?? form) : out),
+      (out, form) =>
+        out.includes(form) ? replacedLong(out, form, forms.get(form)?.digested ?? form) : out,
       replaced,
     );
   };
 
-  const learnRedacted = (root: Value) =>
-    walk(root, (leaf) => {
-      if (Redacted.isRedacted(leaf)) Option.map(rawText(leaf), note);
-    });
-
   return {
     digest,
     text,
-    learn: (ast, value) => {
-      for (const leaf of sensitiveLeaves(ast, value)) Option.map(rawText(leaf), note);
-    },
+    at: (ast, value) => copiedAs(value, (held) => copy(ast, held)),
     learnAll: (value, keep) =>
       walk(value, (leaf) => {
-        if (Predicate.isString(leaf) && !keep.has(leaf)) note(leaf);
+        if (Predicate.isString(leaf) && !keep.has(leaf) && leaf.length > 1 && !isDigest(leaf))
+          noteForm(leaf, digest(leaf), "word");
       }),
     value: (value) => {
-      learnRedacted(value);
+      walk(value, (leaf) => {
+        if (Redacted.isRedacted(leaf)) note(leaf);
+      });
 
-      return copiedAs(value, { digest, text });
+      return copiedAs(value, (held) => copied(held, { digest, text }));
     },
   };
 };
@@ -221,8 +343,13 @@ const childrenOf = (value: Value) => {
   return Predicate.isObject(value) && !Predicate.isFunction(value) ? Object.values(value) : [];
 };
 
+// The values a sensitive value holds: its children and, for a record, its keys, which are as
+// secret as its values.
+const secretPartsOf = (value: Value) =>
+  isPlainRecord(value) ? [...Object.keys(value), ...childrenOf(value)] : childrenOf(value);
+
 // Visits every leaf a value holds, each object once, with its own stack.
-const walk = (root: Value, visit: (leaf: Value) => void) => {
+const walk = (root: Value, visit: (leaf: Value) => void, parts = childrenOf) => {
   const seen = new Set<Value>();
   const pending = [root];
 
@@ -231,7 +358,7 @@ const walk = (root: Value, visit: (leaf: Value) => void) => {
 
     if (Predicate.isObjectOrArray(next) && !seen.has(next) && !Redacted.isRedacted(next)) {
       seen.add(next);
-      pending.push(...childrenOf(next));
+      pending.push(...parts(next));
     }
   }
 };
@@ -248,7 +375,14 @@ const isPlain = (value: Value) =>
     ([Object.prototype, null].includes(Reflect.getPrototypeOf(value)) ||
       Object.keys(value).length > 0));
 
-// One value with each sensitive part digested and each learned secret replaced in its text,
+// An Error as it leaves: its name, and its message as free text (a FlowError's message is made
+// from its details).
+const errorShown = (error: Error, text: (text: string) => string) => ({
+  name: error.name,
+  message: text(error.message),
+});
+
+// One value with each Redacted part digested and each learned secret replaced in its text,
 // rebuilt with its own stack, so a value of any depth is copied.
 const copied = (root: Value, ways: Ways) => {
   const done = new Map<Value, Value>();
@@ -262,8 +396,7 @@ const copied = (root: Value, ways: Ways) => {
 
     if (Redacted.isRedacted(value)) return Option.some<Value>(ways.digest(value));
 
-    if (value instanceof Error)
-      return Option.some<Value>({ name: value.name, message: ways.text(value.message) });
+    if (value instanceof Error) return Option.some<Value>(errorShown(value, ways.text));
 
     if (Cause.isCause(value)) return Option.some<Value>("[cause]");
 
@@ -298,28 +431,37 @@ const copied = (root: Value, ways: Ways) => {
   return done.get(root) ?? root;
 };
 
-const rebuiltMap = (map: ReadonlyMap<Value, Value>, copy: (child: Value) => Value, ways: Ways) =>
-  new Map([...map].map(([k, v]) => [Predicate.isString(k) ? ways.text(k) : copy(k), copy(v)]));
+const rebuiltMap = (map: ReadonlyMap<Value, Value>, copy: (child: Value) => Value) =>
+  new Map([...map].map(([k, v]) => [copy(k), copy(v)]));
 
-// A value's redacted copy as the value's own type: a copy keeps every field and only replaces
-// sensitive leaves and quoted secrets with digest text, which every printer reads as it is.
-const copiedAs = <A>(value: A, ways: Ways) =>
+/**
+ * A value's redacted copy as the value's own type: the one crossing every redaction passes. A
+ * copy keeps every field and only replaces sensitive parts and learned secrets with digest text,
+ * which every printer reads as it is.
+ */
+export const copiedAs = <A>(value: A, copy: (value: Value) => Value) =>
   // SAFETY: the copy has the value's every field; a sensitive leaf becomes its digest text.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a redacted copy, printed only
-  copied(value, ways) as A;
+  copy(value) as A;
 
 // A container rebuilt from its children's copies.
 const rebuilt = (value: Value, copy: (child: Value) => Value, ways: Ways) => {
   if (Option.isOption(value)) return Option.map(value, copy);
 
-  if (value instanceof Map) return rebuiltMap(value, copy, ways);
+  if (value instanceof Map) return rebuiltMap(value, copy);
 
   if (value instanceof Set) return new Set(setItems(value).map(copy));
 
   if (isList(value)) return value.map(copy);
 
   const own = Predicate.isObject(value) && !Predicate.isFunction(value) ? value : {};
-  const fields = Object.fromEntries(Object.entries(own).map(([k, v]) => [ways.text(k), copy(v)]));
+
+  const fields = Object.fromEntries(
+    Object.entries(own).map(([k, v]) =>
+      k === "_tag" ? ([k, v] as const) : ([ways.text(k), copy(v)] as const),
+    ),
+  );
+
   const prototype = Reflect.getPrototypeOf(own);
 
   if (prototype !== Object.prototype) Reflect.setPrototypeOf(fields, prototype);

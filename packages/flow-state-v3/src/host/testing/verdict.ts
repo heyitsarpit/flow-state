@@ -11,6 +11,7 @@ import { flowError, invalid, raise } from "../../error.ts";
 import { compiledRulesEqual } from "../../rules.ts";
 import { actorIdOf, type ActorRef, type App } from "../runtime.ts";
 import { TraceRecord } from "../trace.ts";
+import { redactorOf } from "../trace-redact.ts";
 import {
   attachRunRuleSummary,
   collectDeclaredCoverage,
@@ -764,6 +765,7 @@ export const judgeAndRecord: typeof recordJudgedVerdict = recordJudgedVerdict;
 /**
  * A Story run whose {@link Verdict} did not pass cleanly (`broken`, `neverBroke`, or `unfinished`):
  * rejects `story.run()` carrying both the computed `verdict` and the recorded `run` with its trace.
+ * Its `message` leaves the process, so every secret the run learned is a digest in it.
  */
 export class StoryFailed extends Data.TaggedError("StoryFailed")<{
   readonly verdict: Verdict;
@@ -784,6 +786,6 @@ export class StoryFailed extends Data.TaggedError("StoryFailed")<{
       parts.push(`inconclusive: ${this.verdict.inconclusive.value._tag}`);
     }
 
-    return parts.join("; ") || "Story verdict failed";
+    return redactorOf(this.run.trace).text(parts.join("; ") || "Story verdict failed");
   }
 }

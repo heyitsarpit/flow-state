@@ -1,10 +1,10 @@
 import { Data, Option, Predicate, Result } from "effect";
 import type { Evidence } from "../core/evidence.ts";
 import { type Diagnostic, diagnosticOf, flowError, type FlowError, raise } from "../error.ts";
-import { isList, type Redactor } from "./redact.ts";
+import type { Redactor } from "./redact.ts";
 import { afterTurn } from "./platform/later.ts";
 import type { EvidenceLog } from "./evidence-log.ts";
-import { learnCut, learnEvidence, type Schemas } from "./redact-learn.ts";
+import { cutAt, evidenceAt, type Schemas } from "./redact-positions.ts";
 import { type JsonValue, toJsonValue } from "./trace-sanitize.ts";
 
 /**
@@ -132,24 +132,17 @@ export const makeSinks = (options: {
   // FLOW_STATE_ALLOW_UNKNOWN: any value a record carries, redacted and written as JSON.
   const digested = (value: unknown) => objectOf(toJsonValue(options.redactor.value(value)));
 
-  // The cut as it leaves the process: its actors' sensitive values learned first.
-  const digestedCut = () => {
-    const cut = options.cut();
-    const actors = Predicate.hasProperty(cut, "actors") ? cut.actors : [];
-
-    learnCut(options.redactor, options.schemas(), isList(actors) ? actors : []);
-
-    return digested(cut);
-  };
+  // The cut as it leaves the process: its actors' sensitive values digested by their Schemas.
+  const digestedCut = () => digested(cutAt(options.redactor, options.schemas(), options.cut()));
 
   const shown = (queued: Queued) => {
     if (queued.kind === "ready") return queued.record;
 
-    learnEvidence(options.redactor, options.schemas(), queued.evidence);
+    const evidence = evidenceAt(options.redactor, options.schemas(), queued.evidence);
 
     return InspectorRecord.Evidence({
       sequence: queued.sequence,
-      evidence: { ...digested(queued.evidence), _tag: queued.evidence._tag },
+      evidence: { ...digested(evidence), _tag: evidence._tag },
     });
   };
 

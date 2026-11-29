@@ -431,6 +431,7 @@ export const reactionOf = (reaction: {
  * Compiles a definition's `props` field checks and default struct values for `Compiled`.
  */
 export const propsEntryOf = (props: Fields) => ({
+  schema: Schema.Struct(props),
   checks: new Map(
     Object.entries(props).map(([name, schema]) => [
       name,

@@ -14,7 +14,7 @@ import { encodeCanonical } from "../core/codec.ts";
 import type { ActorId } from "../core/world.ts";
 import type { ActorRef, Machine } from "../definition.ts";
 import { flowError, raise } from "../error.ts";
-import { sha256 } from "./digest.ts";
+import { sha256 } from "./platform/hmac.ts";
 import { Hex } from "effect/encoding";
 import type { Model } from "./inspect-model.ts";
 import {
