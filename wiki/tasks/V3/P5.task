@@ -1286,6 +1286,14 @@ tasks
             - Hold: the pins are two-sided (`presentation.test-d.ts:99`, `:110`); the doc is in Effect's shape; the hook
               is on the React `handle` only (Package O1 amended); the `handle.callback` Gotcha points
               to `handle.useCallback`.
+        comment     2026-11-29T19:48:39Z
+            Resume note (paused at the usage limit). State: code HEAD at the "red split" commit; `nub run check` 0/0;
+            presentation tests 44/44. Done: `handle.useCallback`, the MemoRow (per-frame context) and PropRow (hook) red
+            split, the Strict Mode and changed-`sends` count check. A mistaken `git stash pop` briefly applied
+            `stash@{0}` ("preserve pre-integration lint edits"); I restored the tree to HEAD, and that stash is still
+            intact. Left: the close review. Open: `tests/host/publication.test.ts` (Host R1, 150 avatars) fails only
+            under `nub run test`, e.g. `expected [ 107, +0 ] to deeply equal [ +0, +0 ]`; the coordinator is checking
+            whether it predates T108 (`nub run test` at 1576de65f). Status stays review.
 
     T114
         title       Run verdict: what fails a run
