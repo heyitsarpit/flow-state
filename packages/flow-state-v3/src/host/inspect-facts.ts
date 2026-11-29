@@ -5,7 +5,12 @@ import type { App } from "./runtime.ts";
 
 export type { TypeFacts } from "./inspect-read.ts";
 
-export { typeFactsOf } from "./cli/facts.ts";
+/**
+ * The type facts a project's sources give, read by the CLI's source reader, which is loaded only
+ * when asked, so no browser bundle that reaches the internals loads the parser.
+ */
+export const typeFactsOf = async (files: ReadonlyArray<string>) =>
+  (await import("./cli/facts.ts")).typeFactsOf(files);
 
 /**
  * Reads an app's Model with the type facts given, so guards that can deny list their codes.
