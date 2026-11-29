@@ -1,6 +1,6 @@
 import { Effect, Layer } from "effect";
 import * as React from "react";
-import { act, useEffect } from "react";
+import { act, useEffect, useLayoutEffect } from "react";
 import { describe, expect, it } from "vite-plus/test";
 import { OrderLines } from "../../fixtures/number-input/line-stepper.tsx";
 import { OrderForm } from "../../fixtures/number-input/machines/order-form.ts";
@@ -9,6 +9,7 @@ import { basket, orderApp } from "../../fixtures/number-input/order-app.ts";
 import { OrdersApi } from "../../fixtures/number-input/services.ts";
 import { Evidence } from "../../src/host/internals.ts";
 import { type LocalActor, runtimeSetup } from "../../src/index.ts";
+import { loose } from "../../src/test/loose.ts";
 import { useActor, useActorByRef, useView } from "../../src/react/index.ts";
 import { pauseMs, renderInDom } from "./dom.ts";
 import { fire, the } from "./events.ts";
@@ -175,6 +176,43 @@ describe("a disposed Runtime tells a hook's handle once (Host R4)", () => {
       stop?.();
       expect(told.count).toBe(1);
     } finally {
+      await view.unmount();
+    }
+  });
+});
+
+describe("a local's buffered emit listeners come before its creation (React O3)", () => {
+  it("React O3 (Story of the wrong ending): a record a stepper's handle took before attach is added before the stepper is made, so one its listeners refuse fails the attach and makes no stepper", async () => {
+    const runtime = await ordersRuntime();
+    const log = recorded(runtime);
+    const caught: Array<unknown> = [];
+
+    const Listening = () => {
+      const stepper = useActor(StepperMachine);
+
+      useLayoutEffect(() => stepper.onEmit(loose({ Change: 5 })), [stepper]);
+
+      return null;
+    };
+
+    const view = await renderInDom(
+      provided(
+        runtime,
+        React.createElement(
+          Caught,
+          { onError: (e: unknown) => void caught.push(e) },
+          React.createElement(Listening),
+        ),
+      ),
+    );
+
+    try {
+      expect(caught.map(codeOf)).toEqual([
+        { code: "InvalidConfiguration", reasons: ["WrongKind"] },
+      ]);
+      expect(log.all.filter(Evidence.$is("Incarnated"))).toEqual([]);
+    } finally {
+      log.stop();
       await view.unmount();
     }
   });

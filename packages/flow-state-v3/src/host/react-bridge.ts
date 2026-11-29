@@ -4,6 +4,7 @@ import { admitted } from "../core/intake.ts";
 import type { Compiled, Values } from "../core/compiled.ts";
 import type { AnyDefinition } from "../definition.ts";
 import type { EventOf } from "../derive.ts";
+import { type Actor, listenErased } from "./actor-handle.ts";
 import type { EmitHandlers } from "./emits.ts";
 import { FlowError, flowError, flowErrorOf, raise } from "../error.ts";
 import { type BootQueue, BootWord, type WordOwner } from "./boot-queue.ts";
@@ -70,6 +71,45 @@ export const queueEmit = (pending: Array<QueuedEmit>, handlers: EmitHandlers) =>
   return () => {
     record.cancelled = true;
     Option.match(record.stop, { onNone: () => undefined, onSome: (stop) => stop() });
+  };
+};
+
+/**
+ * Adds a bridge's buffered `onEmit` records to its actor's handle before the call that makes or
+ * ensures the actor, so they hear that call's own turn: `rollback` stops them when the call is
+ * refused, `commit` keeps them and empties the buffer.
+ */
+export const stagePendingEmits = <D extends AnyDefinition>(
+  pending: Array<QueuedEmit>,
+  preLive: Actor<D>,
+) => {
+  const staged = pending.map((record) => ({
+    record,
+    stop: record.cancelled
+      ? Option.none<() => void>()
+      : Option.some(listenErased(preLive, record.handlers)),
+  }));
+
+  return {
+    rollback: () => {
+      for (const item of staged)
+        Option.match(item.stop, { onNone: () => undefined, onSome: (fn) => fn() });
+    },
+    commit: () => {
+      for (const item of staged) {
+        Option.match(item.stop, {
+          onNone: () => undefined,
+          onSome: (stop) => {
+            if (item.record.cancelled) stop();
+            else item.record.stop = Option.some(stop);
+          },
+        });
+
+        const index = pending.indexOf(item.record);
+
+        if (index >= 0) pending.splice(index, 1);
+      }
+    },
   };
 };
 

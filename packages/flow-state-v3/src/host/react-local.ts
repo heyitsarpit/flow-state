@@ -1,4 +1,4 @@
-import { Option } from "effect";
+import { Option, Result } from "effect";
 import { compiledOf } from "../compiled-of.ts";
 import type { Values } from "../core/compiled.ts";
 import { inputFieldsOf } from "../core/identity.ts";
@@ -9,7 +9,7 @@ import { type ActorId, actorKey } from "../core/world.ts";
 import type { AnyDefinition, Machine } from "../definition.ts";
 import type { EventOf, Parts } from "../derive.ts";
 import type { EmitHandlersOf } from "../emit-types.ts";
-import { foreignActorRef } from "../error.ts";
+import { FlowError, flowErrorOf, foreignActorRef, raise } from "../error.ts";
 import {
   checkedProps,
   linkOf,
@@ -30,6 +30,7 @@ import {
   type QueuedEmit,
   queueEmit,
   sendForEvent,
+  stagePendingEmits,
 } from "./react-bridge.ts";
 import { actorIdOf, refOf } from "./refs.ts";
 import { initialSnapshot, project } from "./snapshot.ts";
@@ -215,13 +216,48 @@ export const createLocalBridge = <D extends AnyDefinition>(
           Option.filter(previous, (live) => driver.world().incarnations.has(actorKey(live.actor))),
           {
             onNone: () => {
-              const created = admission.createLocal(
-                machine,
-                { input, props: definedProps(props.slot) },
-                "component",
-              );
+              const staging = { staged: Option.none<ReturnType<typeof stagePendingEmits>>() };
 
-              return { actor: linkOf(created).actor, handle: created };
+              const created = Result.try({
+                try: () =>
+                  admission.createLocal(
+                    machine,
+                    { input, props: definedProps(props.slot) },
+                    "component",
+                    (minted) => {
+                      staging.staged = Option.some(stagePendingEmits(pendingEmits, minted));
+                    },
+                  ),
+                catch: (cause) =>
+                  cause instanceof FlowError
+                    ? cause
+                    : flowErrorOf(
+                        [
+                          {
+                            code: "Defect",
+                            path: ["useActor"],
+                            details: { reason: "CallFailed", name: "useActor" },
+                          },
+                        ],
+                        cause,
+                      ),
+              });
+
+              if (Result.isFailure(created)) {
+                Option.match(staging.staged, {
+                  onNone: () => undefined,
+                  onSome: (staged) => staged.rollback(),
+                });
+
+                return raise(created.failure);
+              }
+
+              Option.match(staging.staged, {
+                onNone: () => undefined,
+                onSome: (staged) => staged.commit(),
+              });
+
+              return { actor: linkOf(created.success).actor, handle: created.success };
             },
             onSome: (live) => {
               driver.input(

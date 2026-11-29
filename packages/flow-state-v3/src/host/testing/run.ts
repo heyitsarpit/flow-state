@@ -2202,7 +2202,7 @@ export const startRun = <Names extends string>(
     const actor = { machine, name: `${LOCAL_PREFIX}${String(counted(page.tab.name))}` };
 
     pageAttach(page.opened, actorKey(actor), () =>
-      page.opened.built.admission.createLocal(made, { input, props }, "story"),
+      page.opened.built.admission.createLocal(made, { input, props }, "story", () => undefined),
     );
 
     return actor;

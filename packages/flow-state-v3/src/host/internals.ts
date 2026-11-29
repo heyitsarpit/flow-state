@@ -2,7 +2,11 @@ import type { Cause } from "effect";
 import type { Evidence } from "../core/evidence.ts";
 import type { Values } from "../core/compiled.ts";
 import type { StreamTarget } from "../core/stream-world.ts";
-import { buildRuntime, internalsOf, type Runtime } from "./runtime.ts";
+import { actorKey } from "../core/world.ts";
+import type { App } from "./setup.ts";
+import { peekSetupEntry } from "./owners/react-pool.ts";
+import { actorIdOf, type ActorRef } from "./refs.ts";
+import { buildRuntime, internalsOf, type Runtime, type RuntimeSetup } from "./runtime.ts";
 
 /**
  * Flow's internals that its own tests and bench read: no package route exports them.
@@ -109,3 +113,12 @@ export { compareEntityVersion } from "../core/entity-version.ts";
 export { evalWhereOf as evalWhere } from "./entity-internals.ts";
 
 export { browserPlatform } from "./platform/browser.ts";
+
+/**
+ * Whether the live Runtime the providers of `setup` share holds an incarnation of `ref`'s
+ * identity: how a test over a page that builds its own provider sees an actor end.
+ */
+export const setupHolds = <R, A extends App>(setup: RuntimeSetup<R, A>, ref: ActorRef) =>
+  peekSetupEntry(setup)
+    .internals.driver.world()
+    .incarnations.has(actorKey(actorIdOf(ref)));

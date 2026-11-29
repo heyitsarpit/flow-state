@@ -60,16 +60,11 @@ const billingActors = (runtime: ReturnType<typeof counted>["runtime"]) =>
     .actors.map((a) => String(a.actor))
     .filter((a) => a.startsWith("Workspace/Billing"));
 
-// The workspace shell as a server renders it, over a billing service that takes every plan.
-const teamPlanServer = runtimeSetup({
+// The workspace shell as a server renders it. A server has no persistence, so billing's plan
+// change is never sent and its service is never called.
+const billingServer = runtimeSetup({
   app: workspaceBilling,
-  services: Layer.merge(
-    IdentityLive("https://id.example"),
-    Layer.succeed(
-      BillingApi,
-      BillingApi.of({ updatePlan: ({ org, plan }) => Effect.succeed({ org, plan }) }),
-    ),
-  ),
+  services: Layer.merge(IdentityLive("https://id.example"), Layer.mock(BillingApi)({})),
   scope: "workspace",
 });
 
@@ -215,10 +210,11 @@ describe("before adoption a hook reads the server's view (LazyFeatures O4; Host 
   it("LazyFeatures O4: after hydration the plan badge shows the server's billing while billing stays Inactive; opening it later reads the same billing", async () => {
     const { runtime } = counted();
 
-    // A server has no persistence, so its plan change is never sent and billing's notice says so:
-    // the badge cannot pass by reading billing's defaults (plan free, no notice).
+    // Billing has no read and a server cannot commit (no persistence), so no server plan differs
+    // from the default; the change is never sent and billing's notice says so: the badge cannot
+    // pass by reading billing's defaults (no notice).
     const payload = await dehydrate(
-      teamPlanServer,
+      billingServer,
       (server) => {
         server.ensureActor(acmeBilling).send(Billing.E.ChangePlan({ plan: "team" }));
       },
@@ -231,18 +227,18 @@ describe("before adoption a hook reads the server's view (LazyFeatures O4; Host 
 
     try {
       const badge = view.container.querySelector("[data-plan]");
-      const shown = [badge?.getAttribute("data-plan"), badge?.getAttribute("data-notice")];
+      const shown = badge?.getAttribute("data-notice");
 
-      expect(shown).toEqual(["free", "NoPersistence"]);
+      expect(shown).toBe("NoPersistence");
       expect(billingState(runtime)).toBe("Inactive");
       const opened = runtime.ensureActor(acmeBilling).getSnapshot();
 
       expect(
         Option.getOrElse(
-          Option.map(opened, (s) => [s.memory.plan, s.memory.notice]),
-          () => [],
+          Option.map(opened, (s) => s.memory.notice),
+          () => "none",
         ),
-      ).toEqual(shown);
+      ).toBe(shown);
     } finally {
       await view.unmount();
     }

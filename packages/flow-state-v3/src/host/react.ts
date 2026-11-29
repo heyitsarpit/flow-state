@@ -30,6 +30,7 @@ import {
   type QueuedEmit,
   queueEmit,
   sendForEvent,
+  stagePendingEmits,
 } from "./react-bridge.ts";
 import type { ActorRef } from "./refs.ts";
 import { initialSnapshot, project } from "./snapshot.ts";
@@ -57,40 +58,6 @@ export const missingProvider = (hook: string): never =>
       },
     ]),
   );
-
-const stagePendingEmits = <D extends AnyDefinition>(
-  pending: Array<QueuedEmit>,
-  preLive: Actor<D>,
-) => {
-  const staged = pending.map((record) => ({
-    record,
-    stop: record.cancelled
-      ? Option.none<() => void>()
-      : Option.some(listenErased(preLive, record.handlers)),
-  }));
-
-  return {
-    rollback: () => {
-      for (const item of staged)
-        Option.match(item.stop, { onNone: () => undefined, onSome: (fn) => fn() });
-    },
-    commit: () => {
-      for (const item of staged) {
-        Option.match(item.stop, {
-          onNone: () => undefined,
-          onSome: (stop) => {
-            if (item.record.cancelled) stop();
-            else item.record.stop = Option.some(stop);
-          },
-        });
-
-        const index = pending.indexOf(item.record);
-
-        if (index >= 0) pending.splice(index, 1);
-      }
-    },
-  };
-};
 
 /**
  * A lookup of `ref` for `useActorByRef(ref)`: a handle while the last publication shows

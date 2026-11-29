@@ -239,6 +239,7 @@ export const makeHandles = (driver: Driver, emits: Emits, hold: (machine: Machin
     // FLOW_STATE_ALLOW_UNKNOWN: caller options read once through lift before ref/props validation.
     options: unknown,
     use: Use,
+    minted: (handle: LocalActor<D>) => void = () => undefined,
   ) => {
     const compiled = compiledOf(machine);
     const what = `createActor ${compiled.id}`;
@@ -309,18 +310,21 @@ export const makeHandles = (driver: Driver, emits: Emits, hold: (machine: Machin
     );
 
     const actor = { machine: compiled.id, name: `${LOCAL_PREFIX}${locals + 1}` };
+    const handle = local(machine, actor);
     hold(machine);
+    minted(handle);
     driver.offer(Input.Create({ actor, input: safeInput, props, use }), what);
     locals += 1;
 
-    return local(machine, actor);
+    return handle;
   };
 
   const createLocal = <D extends AnyDefinition>(
     machine: Machine<D>,
     options: { readonly input: Parts<D>["Input"]; readonly props: Values },
     use: Use,
-  ) => createFromUnknown(machine, options, use);
+    minted: (handle: LocalActor<D>) => void,
+  ) => createFromUnknown(machine, options, use, minted);
 
   return { shared, local, createLocal, createFromUnknown };
 };

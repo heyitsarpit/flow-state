@@ -119,6 +119,7 @@ type Internals = {
       machine: Machine<D>,
       options: { readonly input: Parts<D>["Input"]; readonly props: Values },
       use: Use,
+      minted: (handle: LocalActor<D>) => void,
     ) => LocalActor<D>;
   };
 };
@@ -472,7 +473,8 @@ export const buildRuntime = <R = never, A extends App = App>(
       machine: Machine<D>,
       options: { readonly input: Parts<D>["Input"]; readonly props: Values },
       use: Use,
-    ) => handles.createLocal(machine, options, use),
+      minted: (handle: LocalActor<D>) => void,
+    ) => handles.createLocal(machine, options, use, minted),
     ensure: resolved.ensure,
     ensureRef: resolved.ensureRef,
     namedRef: resolved.namedRef,
