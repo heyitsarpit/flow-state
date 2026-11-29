@@ -1,18 +1,16 @@
-import { Effect, Layer, Option } from "effect";
+import { Deferred, Effect, Layer, Option } from "effect";
 import * as React from "react";
+import { act, Suspense } from "react";
 import { describe, expect, it } from "vite-plus/test";
 import { BillingLive } from "../../../fixtures/session/adapters/billing.ts";
 import { IdentityLive } from "../../../fixtures/session/adapters/identity.ts";
 import { acme } from "../../../fixtures/session/app.ts";
 import { BillingPage, PlanBadge } from "../../../fixtures/session/pending/billing-view.tsx";
-import {
-  acmeBilling,
-  Billing,
-  BillingMachine,
-} from "../../../fixtures/session/machines/billing.ts";
+import { acmeBilling, Billing } from "../../../fixtures/session/machines/billing.ts";
 import { OrgMachine } from "../../../fixtures/session/machines/org.ts";
 import { SessionMachine } from "../../../fixtures/session/machines/session.ts";
-import { shellServerSetup } from "../../../fixtures/session/servers.ts";
+import { BillingApi } from "../../../fixtures/session/services.ts";
+import { workspaceBilling } from "../../../fixtures/session/stories/billing.ts";
 import { inspect } from "../../../src/host/inspect.ts";
 import { applyHydration } from "../../../src/host/internals.ts";
 import { dehydrate } from "../../../src/host/server.ts";
@@ -56,6 +54,24 @@ const counted = () => {
 
   return { runtime, loads };
 };
+
+const billingActors = (runtime: ReturnType<typeof counted>["runtime"]) =>
+  inspect(runtime)
+    .actors.map((a) => String(a.actor))
+    .filter((a) => a.startsWith("Workspace/Billing"));
+
+// The workspace shell as a server renders it, over a billing service that takes every plan.
+const teamPlanServer = runtimeSetup({
+  app: workspaceBilling,
+  services: Layer.merge(
+    IdentityLive("https://id.example"),
+    Layer.succeed(
+      BillingApi,
+      BillingApi.of({ updatePlan: ({ org, plan }) => Effect.succeed({ org, plan }) }),
+    ),
+  ),
+  scope: "workspace",
+});
 
 const billingState = (runtime: ReturnType<typeof counted>["runtime"]) =>
   entriesOf(inspect(runtime))["Workspace/Billing"];
@@ -113,6 +129,51 @@ describe("hooks never load and only a holding hook adopts (LazyFeatures O1, O2; 
     }
   });
 
+  it("LazyFeatures O2 (Story of the wrong ending): a billing page whose first render is suspended with its sibling adopts nothing until it commits, then adopts at the commit", async () => {
+    const { runtime, loads } = counted();
+    await Effect.runPromise(runtime.ready());
+    const gate = Effect.runSync(Deferred.make<void>());
+    const caught: Array<unknown> = [];
+
+    const Gate = () => {
+      if (!Effect.runSync(Deferred.isDone(gate))) throw Effect.runPromise(Deferred.await(gate));
+
+      return null;
+    };
+
+    const view = await renderInDom(
+      provided(
+        runtime,
+        React.createElement(
+          Caught,
+          { onError: (e: unknown) => void caught.push(e) },
+          React.createElement(
+            Suspense,
+            { fallback: React.createElement("p", { "data-waiting": "yes" }) },
+            React.createElement(BillingPage),
+            React.createElement(Gate),
+          ),
+        ),
+      ),
+    );
+
+    try {
+      expect(caught.map(codeOf)).toEqual([]);
+      expect(billingState(runtime)).toBe("Inactive");
+
+      await act(async () => {
+        Effect.runSync(Deferred.succeed(gate, undefined));
+        await Effect.runPromise(Deferred.await(gate));
+      });
+
+      expect(caught.map(codeOf)).toEqual([]);
+      expect(billingState(runtime)).toBe("Adopted");
+      expect(loads.count).toBe(0);
+    } finally {
+      await view.unmount();
+    }
+  });
+
   it("LazyFeatures O2; React O5: a billing page whose adoption fails EntryMismatch gets that FlowError at its boundary, and no billing actor of its machine exists", async () => {
     const { runtime } = counted();
     await Effect.runPromise(runtime.ready());
@@ -134,7 +195,7 @@ describe("hooks never load and only a holding hook adopts (LazyFeatures O1, O2; 
 
     try {
       expect(caught.map(codeOf)).toEqual([{ code: "EntryMismatch", reasons: [""] }]);
-      expect(BillingMachine).not.toBe(BillingCopy);
+      expect(billingActors(runtime)).toHaveLength(1);
     } finally {
       await view.unmount();
     }
@@ -145,10 +206,11 @@ describe("before adoption a hook reads the server's view (LazyFeatures O4; Host 
   it("LazyFeatures O4: after hydration the plan badge shows the server's billing while billing stays Inactive; opening it later reads the same plan", async () => {
     const { runtime } = counted();
 
+    // The server moved acme to the team plan, so the badge cannot pass by reading the default.
     const payload = await dehydrate(
-      shellServerSetup,
+      teamPlanServer,
       (server) => {
-        server.ensureActor(acmeBilling);
+        server.ensureActor(acmeBilling).send(Billing.E.ChangePlan({ plan: "team" }));
       },
       { within: "2 seconds" },
     );
@@ -160,7 +222,7 @@ describe("before adoption a hook reads the server's view (LazyFeatures O4; Host 
     try {
       const shown = view.container.querySelector("[data-plan]")?.getAttribute("data-plan");
 
-      expect(shown).not.toBe("none");
+      expect(shown).toBe("team");
       expect(billingState(runtime)).toBe("Inactive");
       const opened = runtime.ensureActor(acmeBilling).getSnapshot();
 

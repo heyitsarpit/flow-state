@@ -119,14 +119,17 @@ describe("time is read through the Runtime Clock (React O4)", () => {
       await click(withText(view.container, "button", "Resend code"));
       await waitUntil(() => form()?.getAttribute("data-state") === "COOLDOWN");
 
-      expect(form()?.getAttribute("data-resend-in")).toBe("30");
+      const left = () =>
+        view.container.querySelector("[data-resend-in]")?.getAttribute("data-resend-in");
+
+      expect(left()).toBe("30");
 
       await act(async () => {
         clock.adjust("10 seconds");
       });
-      await waitUntil(() => form()?.getAttribute("data-resend-in") === "20");
+      await waitUntil(() => left() === "20");
 
-      expect(form()?.getAttribute("data-resend-in")).toBe("20");
+      expect(left()).toBe("20");
     } finally {
       await view.unmount();
       clock.close();

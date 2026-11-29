@@ -33,11 +33,16 @@ export function QuantityPicker({ stock }: { readonly stock: Option.Option<number
       setQty((q) => Math.min(Math.max(q + by, 1), max ?? Number.MAX_SAFE_INTEGER)),
   });
 
+  const shownValue = useView(stepper, (s) => s.props.value);
   const shownMax = useView(stepper, (s) => s.props.max);
   const atMax = useView(stepper, (s) => atBound(s.props, s.props.value, 1, "step"));
 
   return (
-    <div data-qty={qty} data-max={shownMax === null ? "none" : String(shownMax)}>
+    <div
+      data-qty={qty}
+      data-value={shownValue === null ? "none" : String(shownValue)}
+      data-max={shownMax === null ? "none" : String(shownMax)}
+    >
       <output>{qty}</output>
       <button
         type="button"

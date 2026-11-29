@@ -926,7 +926,9 @@ not checked here).
     - [ ] The resend countdown reads the Runtime Clock: 30 on a clock at epoch 0, 20 once it moves 10 seconds,
       never `Date.now` (React O4). red: "the resend countdown starts at 30".
     - [ ] Strict Mode: a verified code tells the page once who signed in (React O3). red: "a verified code tells
-      the page once"; it fails first on `useNow`'s stub, since the screen reads both.
+      the page once"; the countdown mounts only while the resend cools down, so this fails on its own rule.
+    - [ ] A subroutine's emits under its slot: `ReauthBanner` (`fixtures/sign-in/pending/reauth-view.tsx`) hears
+      `REAUTH`'s two asks, then passed with the email. red: `emits.test.ts`, "the session's sign-in-again step".
   - [x] **Variety:** an unedited prefilled handle needs confirming. Copies [UsernameBootstrap.test.tsx:32][kp-boot]
     "does NOT commit the unedited email prefill on the first submit — it asks to confirm". built:
     `sign-in/unconfirmed-prefill`.
@@ -1008,12 +1010,14 @@ A workspace shell. Today's four machines stay; billing and reads are added. Sour
     - [ ] The badge's lookup, its view and render leave billing Inactive and load nothing. red: "the plan badge's
       lookup".
     - [ ] The page's ensure adopts billing at its commit with the machine its ref carries, no load. red: "the
-      billing page's ensure".
+      billing page's ensure". Wrong ending: a first render suspended with its sibling adopts nothing until it
+      commits. red: "first render is suspended".
     - [ ] A second copy of billing's module bound first: the page's boundary gets `EntryMismatch`. red:
       "adoption fails".
     - [ ] After hydration the badge shows the server's billing while billing stays Inactive. red: "after hydration".
     - [ ] An org renamed and saved in an earlier session, not held now, looks up to its record, never none (Host
-      R15). red: "globex, renamed and saved".
+      R15). red: "globex, renamed and saved". Disposed in this session, it looks up disposed with its last name;
+      unreadable at boot, quarantined (Host I24). red: "renamed then disposed", "unreadable at boot".
 - **Scenarios:**
   - **Server data (@task.V3.T115; built, `tests/hydration`, Stories in
     `fixtures/session/stories/hydration.ts`):** the shell and billing rendered on the server
@@ -1259,6 +1263,8 @@ An order form of steppers, grown around today's stepper. Source: ui-sdk's number
     - [ ] Wrong ending: a child's effect pressing + in the commit that lowered max to the value is refused
       `AtBound`. red: "a child's effect".
     - [ ] Strict Mode: one stepper made with the render's props, no props update at mount. red: "one stepper".
+    - [ ] Wrong ending: a render lowering the stock, discarded while its sibling suspends in a transition, queues no
+      props update; its commit queues one. red: "a render that lowers the stock".
   - [x] **Props and emits (@task.V3.T78; `tests/number-input/stepper.test.ts`):** built: NUMBER-1 to NUMBER-12 on
     the new face and `number-input/edges`, `-max-lowered`; the order form in `tests/number-input/orders.test.ts`:
     `number-input/order-usual`, `-order-restocked`, `-load-order-many` (S2 × 64), `-order-unstocked`; samples
@@ -1268,8 +1274,9 @@ An order form of steppers, grown around today's stepper. Source: ui-sdk's number
   - [ ] **Load:** 150 gestures with reloads, built: `number-input/stress`. Thousands of turns: left, the count is the
     recorded one (counts change only by a recorded re-measurement).
   - [ ] **Structure:** S2: 64 lines in one form, built: `number-input/load-order-many`. S6 × {form first, stepper
-    first} during a hold: left by @task.V3.T111 (done) unbuilt; `OrderLines` now joins them, so it is
-    @task.V3.T30's, owed at its requirements fix round.
+    first} during a hold (@task.V3.T30; red, `tests/pending/react/lifecycle.test.ts`): form first, the page
+    re-ensures a fresh form and the line goes, "form first"; stepper first, the disposed stepper shows its last
+    props, disposed, never its initial snapshot, and asks nothing more, "stepper first".
   - [x] **Edges:** typed junk; E6: 2^53; a step of 0 or less; min above max. built: `number-input/edges`,
     `NUMBER-6`. A step from an empty field starts at 0,
     clamped into the bounds. Copies [number-input.test.ts:176][ui-number] "steps from empty start at 0, within the
@@ -1679,6 +1686,7 @@ kamp.us's optimistic lists, ui-sdk's menu, combobox and toast tests.
   - **Board views (@task.V3.T30; red at requirements, `tests/pending/react/emits.test.ts`, `props.test.ts`,
     `server.test.ts`):** shaped on the Plan's menu button (React O3); no source.
     - [ ] Escape's `Focus` runs after the commit showing the menu closed: items gone, the button focused. red.
+    - [ ] A `Chose` handler that throws is reported, and the turn's `Focus` still runs (Changes R19). red.
     - [ ] Rename's `Chose` and `Focus`, one turn, run in order by the latest render's handlers. red.
     - [ ] The priority is the view's: High asks once, a second High is refused `AlreadySet`. red.
     - [ ] Checking all on two cards tells each item's text with its column, card and item keys; nothing after
@@ -1875,8 +1883,9 @@ checked here).
     sink; `chat/presence-and-reply` flags `FillsUntouched` (its reply handler never writes `chunks`). Left: a
     buffer on a chat Runtime outside a Story, which needs the chat's live adapters.
   - **step 18:** `useActor` (React) (Strict Mode). Chat has no local machine until `Recipients` (@task.V3.T73), so
-    its `useActor` cell is @task.V3.T73's; its Strict Mode item (one messages session) is @task.V3.T30's, owed at its
-    requirements fix round.
+    its `useActor` cell is @task.V3.T73's. Strict Mode (@task.V3.T30): `TypingLine` (`fixtures/chat/typing-line.tsx`)
+    watches a thread from an effect that Strict Mode runs twice; one live presence session. built (passes today,
+    kept): `tests/react/typing-line.test.ts`.
 - **Scenarios:**
   - [x] **Composer (@task.V3.T109, @task.V3.T110, built):** a root trait
     reset by `replyTo`, with `Upload` copies (the catalog's `Attachment ◂ Composer`; `Chat/Attachment` names the older
@@ -1976,8 +1985,9 @@ checked here).
       after a non-network error".
     - [ ] A failed reply pauses the queue. Copies [chat.test.ts:6080][ai-chat] "should pause the queue when a response
       fails".
-    - [ ] Strict Mode's second mount aborts the first reconnect. Copies [use-chat.ui.test.tsx:2916][ai-react] "should
-      abort the first reconnect when StrictMode starts another".
+    - [x] Strict Mode's second mount aborts the first reconnect. Copies [use-chat.ui.test.tsx:2916][ai-react] "should
+      abort the first reconnect when StrictMode starts another". built (passes today, kept):
+      `tests/react/typing-line.test.ts`; Flow keeps one incarnation, so no second session opens.
     - [ ] A burst of errors makes one retry. Copies [liveRetry.unit.test.ts:75][kp-retry] "coalesces a burst of errors
       from one failed connect into ONE scheduled retry".
     - [ ] A rejected batch drops all its work. Copies [nkzwFateCoalescePin.test.ts:134][kp-coalesce] "a rejected

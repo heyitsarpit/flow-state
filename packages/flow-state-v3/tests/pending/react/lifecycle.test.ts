@@ -1,0 +1,117 @@
+import { Effect, Layer } from "effect";
+import * as React from "react";
+import { act, useEffect } from "react";
+import { describe, expect, it } from "vite-plus/test";
+import { OrderLines } from "../../../fixtures/number-input/pending/line-stepper.tsx";
+import { OrderForm } from "../../../fixtures/number-input/machines/order-form.ts";
+import { Stepper, StepperMachine } from "../../../fixtures/number-input/machines/stepper.ts";
+import { basket, orderApp } from "../../../fixtures/number-input/order-app.ts";
+import { OrdersApi } from "../../../fixtures/number-input/services.ts";
+import { Evidence } from "../../../src/host/internals.ts";
+import { type LocalActor, runtimeSetup } from "../../../src/index.ts";
+import { useActor, useView } from "../../../src/react/index.ts";
+import { pauseMs, renderInDom } from "../../react/dom.ts";
+import { fire, the } from "./events.ts";
+import { Caught, codeOf, provided, recorded } from "./harness.ts";
+
+// Parents ended under live children (fixtures.md S6; React O3, O4; Host R15): the order form
+// disposed while a line's stepper holds, and a stepper disposed while its form lives.
+
+const ordersRuntime = async () => {
+  const services = Layer.succeed(
+    OrdersApi,
+    OrdersApi.of({ stock: () => Effect.succeed({ left: 9 }), save: () => Effect.void }),
+  );
+
+  const runtime = runtimeSetup({ app: orderApp, services }).construct();
+  await Effect.runPromise(runtime.ready());
+
+  return runtime;
+};
+
+describe("S6 during a hold (React O3; fixtures.md S6)", () => {
+  it("React O3, S6 form first: tea held at +, the form disposed: the page's ensure re-ensures a fresh form, the line and its stepper go, and nothing more reaches the form", async () => {
+    const runtime = await ordersRuntime();
+    runtime.ensureActor(basket).send(OrderForm.E.Add({ product: "tea" }));
+    const caught: Array<unknown> = [];
+
+    const view = await renderInDom(
+      provided(
+        runtime,
+        React.createElement(
+          Caught,
+          { onError: (e: unknown) => void caught.push(e) },
+          React.createElement(OrderLines),
+        ),
+      ),
+    );
+
+    try {
+      const lines = () => the(view.container, "ul").getAttribute("data-lines");
+
+      await fire(the(view.container, "[aria-label='more tea']"), "pointerdown");
+      expect(lines()).toBe("tea:1");
+
+      await act(async () => {
+        runtime.disposeActor(basket);
+      });
+      await act(async () => {
+        await pauseMs(600);
+      });
+
+      expect(lines()).toBe("");
+      expect(caught.map(codeOf)).toEqual([]);
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("React O4, S6 stepper first (Story of the wrong ending): a held stepper disposed while its form lives shows its last props, disposed, never its initial snapshot, and its hold asks nothing more", async () => {
+    const runtime = await ordersRuntime();
+    const log = recorded(runtime);
+    const frames: Array<readonly [string, string]> = [];
+    const handles: Array<LocalActor<typeof Stepper>> = [];
+
+    // Props through setProps, which exists today, so this fails on the disposal, not the props option.
+    const Held = () => {
+      const stepper = useActor(StepperMachine);
+
+      useEffect(() => stepper.setProps({ value: 2, max: 5 }), [stepper]);
+      const lifecycle = useView(stepper, (s) => s.lifecycle);
+      const value = useView(stepper, (s) => String(s.props.value));
+
+      handles.splice(0, handles.length, stepper);
+      frames.push([lifecycle, value]);
+
+      return null;
+    };
+
+    const view = await renderInDom(provided(runtime, React.createElement(Held)));
+
+    try {
+      await act(async () => {
+        handles[0]?.send(Stepper.E.Press({ direction: 1, size: "step" }));
+      });
+      expect(frames.at(-1)).toEqual(["active", "2"]);
+      const before = frames.length;
+
+      await act(async () => {
+        const [stepper] = handles;
+
+        if (stepper !== undefined) runtime.disposeActor(stepper);
+      });
+      await act(async () => {
+        await pauseMs(500);
+      });
+
+      const after = frames.slice(before);
+
+      expect(after.find(([lifecycle]) => lifecycle !== "active")).toEqual(["disposed", "2"]);
+      expect(after).not.toContainEqual(["active", "null"]);
+      expect(log.all.filter(Evidence.$is("Emitted"))).toHaveLength(1);
+    } finally {
+      log.stop();
+      await view.unmount();
+    }
+  });
+});

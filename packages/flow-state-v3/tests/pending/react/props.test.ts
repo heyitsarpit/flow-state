@@ -1,6 +1,6 @@
-import { Effect, Layer, Option } from "effect";
+import { Deferred, Effect, Layer, Option } from "effect";
 import * as React from "react";
-import { useEffect } from "react";
+import { act, startTransition, Suspense, useEffect } from "react";
 import { describe, expect, it } from "vite-plus/test";
 import { CommandMenu } from "../../../fixtures/command-palette/pending/menu-view.tsx";
 import { MenuMachine } from "../../../fixtures/command-palette/machines/menu.ts";
@@ -26,12 +26,12 @@ import {
 } from "../../../src/index.ts";
 import { useActor } from "../../../src/react/index.ts";
 import { renderInDom } from "../../react/dom.ts";
-import { click, tap, the, withText } from "./events.ts";
+import { attributeNow, click, tap, the, withText } from "./events.ts";
 import { Caught, codeOf, provided, recorded } from "./harness.ts";
 import { cardMenuRuntime } from "./kanban.ts";
 
-// Props from a render (React O2; Changes R20, I16; Host.md question 9: props before attach are
-// creation's). Each app passes its props the way its view owns them: the quantity picker's
+// Props from a render (React O2; Changes R20, I16; Host R18: props before attach are one
+// replaceable patch its attach carries as creation's). Each app passes its props the way its view owns them: the quantity picker's
 // quantity and stock, the editor's command list, the results list's total, the board's priority.
 
 const readied = async <A extends App>(setup: RuntimeSetup<never, A>) => {
@@ -58,7 +58,7 @@ describe("the first frame shows this render's props (React O2; Changes R20)", ()
       const shown = view.container.querySelector("[data-qty]");
 
       expect(shown?.getAttribute("data-max")).toBe("3");
-      expect(shown?.getAttribute("data-qty")).toBe("1");
+      expect(shown?.getAttribute("data-value")).toBe("1");
     } finally {
       await view.unmount();
     }
@@ -183,6 +183,56 @@ describe("a changed prop is one props update, queued from a layout effect (React
     }
   });
 
+  it("React O2 (Story of the wrong ending): a render that lowers the stock but is discarded, its sibling suspended in a transition, queues no props update; its commit queues one", async () => {
+    const runtime = await readied(runtimeSetup({ app: stepperApp }));
+    const log = recorded(runtime);
+    const gate = Effect.runSync(Deferred.make<void>());
+    const control = { set: (_next: { readonly stock: number; readonly blocked: boolean }) => {} };
+
+    const Gate = ({ blocked }: { readonly blocked: boolean }) => {
+      if (blocked && !Effect.runSync(Deferred.isDone(gate)))
+        throw Effect.runPromise(Deferred.await(gate));
+
+      return null;
+    };
+
+    const Page = () => {
+      const [state, setState] = React.useState({ stock: 5, blocked: false });
+      control.set = setState;
+
+      return React.createElement(
+        Suspense,
+        { fallback: React.createElement("p", { "data-waiting": "yes" }) },
+        React.createElement(QuantityPicker, { stock: Option.some(state.stock) }),
+        React.createElement(Gate, { blocked: state.blocked }),
+      );
+    };
+
+    const view = await renderInDom(provided(runtime, React.createElement(Page)));
+
+    try {
+      const shownMax = () => the(view.container, "[data-qty]").getAttribute("data-max");
+
+      await act(async () => {
+        startTransition(() => control.set({ stock: 2, blocked: true }));
+      });
+
+      expect(propsOf(log.all, "Number/Stepper")).toEqual([]);
+      expect(shownMax()).toBe("5");
+
+      await act(async () => {
+        Effect.runSync(Deferred.succeed(gate, undefined));
+        await Effect.runPromise(Deferred.await(gate));
+      });
+
+      expect(propsOf(log.all, "Number/Stepper").map((e) => e.props["max"])).toEqual([2]);
+      expect(shownMax()).toBe("2");
+    } finally {
+      log.stop();
+      await view.unmount();
+    }
+  });
+
   it("React O2, O3 (Story of the wrong ending): the board's priority is the view's: High asks once, the view sets it, and a second High is refused AlreadySet", async () => {
     const runtime = await cardMenuRuntime();
     const asked: Array<string> = [];
@@ -224,12 +274,13 @@ describe("a changed prop is one props update, queued from a layout effect (React
     }
   });
 
-  it("React O2, O3: results shrinking below the page shown move the pager to the last page, and the list hears that page once", async () => {
+  it("React O2, O3: results shrinking below the page shown move the pager to the last page, and the list hears that page once, after the commit that shows three pages", async () => {
     const runtime = await readied(
       runtimeSetup({ app: app({ id: "search", machines: { pager: PagerMachine } }) }),
     );
 
     const pages: Array<[number, number]> = [];
+    const shownPages: Array<string> = [];
 
     const pager = (total: number) =>
       provided(
@@ -237,7 +288,10 @@ describe("a changed prop is one props update, queued from a layout effect (React
         React.createElement(ResultsPager, {
           total,
           size: 10,
-          onPage: (page, offset) => void pages.push([page, offset]),
+          onPage: (page, offset) => {
+            pages.push([page, offset]);
+            shownPages.push(Option.getOrElse(attributeNow("nav", "data-pages"), () => "none"));
+          },
         }),
       );
 
@@ -258,7 +312,7 @@ describe("a changed prop is one props update, queued from a layout effect (React
         [5, 50],
         [2, 20],
       ]);
-      expect(view.container.querySelector("nav")?.getAttribute("data-pages")).toBe("3");
+      expect(shownPages.at(-1)).toBe("3");
     } finally {
       await view.unmount();
     }

@@ -68,3 +68,29 @@ export const submit = async (container: ParentNode, value: string) => {
  * The element that has focus.
  */
 export const focused = () => document.activeElement;
+
+/**
+ * The attribute `name` of the first element on the page that `selector` matches, read now: a
+ * handler calls it to see what the committed page shows when it runs.
+ */
+export const attributeNow = (selector: string, name: string) =>
+  Option.fromNullOr(document.querySelector(selector)?.getAttribute(name) ?? null);
+
+/**
+ * A click that knows when it is running: `inside()` is true only while the click's own handlers
+ * run, so a listener can tell whether it ran inside the click or after React's commit.
+ */
+export const markedClick = () => {
+  const mark = { inside: false };
+
+  return {
+    inside: () => mark.inside,
+    click: async (target: Element) => {
+      await act(async () => {
+        mark.inside = true;
+        target.dispatchEvent(new window.Event("click", { bubbles: true, cancelable: true }));
+        mark.inside = false;
+      });
+    },
+  };
+};
