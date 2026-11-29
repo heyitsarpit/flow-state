@@ -51,7 +51,6 @@ export const Pay = definition({
     Start: { cartId: Schema.String, intentId: Schema.String },
   },
   internalEvents: {
-    CartLoaded: { totalCents: Schema.Number },
     Confirmed: { status: Schema.String, clientSecret: Schema.String, afterUnsure: Schema.Boolean },
     Declined: { code: Schema.String },
     Busy: { retryAfterMs: Schema.Number },
@@ -188,7 +187,6 @@ export const PayMachine = machine(Pay, ({ S, E, O }) => ({
         actions: [O.pay.commit(withCard)],
       },
     ],
-    CartLoaded: { updateMemory: ({ event }) => ({ totalCents: event.totalCents }) },
     CardChosen: { updateMemory: ({ event }) => ({ paymentMethodId: event.paymentMethodId }) },
     Leave: [
       {

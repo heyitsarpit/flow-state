@@ -9,6 +9,7 @@ import type { Machine } from "../definition.ts";
 import type { RequirementsOfDefinition } from "../fragment-types.ts";
 import type { ActorRef } from "./refs.ts";
 import type { Store, StoreScope } from "./store.ts";
+import { madeOf } from "../made.ts";
 
 /**
  * A machine an app declares but does not load until a call holding it adopts it: its definition
@@ -320,3 +321,18 @@ export const admitDisposeForget = (
 
   return Effect.succeed(parsed.success.value.forget === true);
 };
+
+/**
+ * What `app()` keeps beside an app's value.
+ */
+export type AppInternals = { readonly findings: ReadonlyArray<Finding> };
+
+/**
+ * The findings of an app's own construction (machines twice, ids twice, wiring), which `app()`
+ * keeps on its value: a Runtime start raises them with its machines', and `flow check` lists them.
+ */
+export const ownFindingsOf = (value: App) =>
+  Result.match(madeOf<AppInternals>("app")(value, []), {
+    onSuccess: (card) => card.internals.findings,
+    onFailure: () => [],
+  });

@@ -15,6 +15,7 @@ import {
   lazyEntriesOf,
   machineOf,
   missingServices,
+  ownFindingsOf,
 } from "./setup.ts";
 
 /**
@@ -177,7 +178,7 @@ export const catalogOf = (app: App) => {
   });
 
   return {
-    refusals: constructionFindings(eager),
+    refusals: [...ownFindingsOf(app), ...constructionFindings(eager)],
     built,
     machines: new Map(built.map((m) => [compiledOf(m).id, m])),
     defaults,

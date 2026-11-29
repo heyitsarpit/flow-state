@@ -57,7 +57,7 @@ describe("Stories read(target), evidence by token", () => {
 });
 
 // The warnings a config silences (CommandLine O5, O6): each warning reason, by the ids it is
-// silenced for. The option's name is provisional until the CLI's words are settled.
+// silenced for, the reachability and producer walk's three among them.
 type Warned =
   | "FanOutNeverHandled"
   | "ExitUnreachable"
@@ -67,12 +67,11 @@ type Warned =
   | "SharedTransaction"
   | "KeyOmitsInput";
 
-// The warnings once the reachability and producer walk reports its three (CommandLine O5).
 type Walked = Warned | "UnhandledEvent" | "StateUnreachable" | "EventNeverProduced";
 
 describe("defineConfig's silence (CommandLine O5)", () => {
   it("silence names warning reasons only, each with its ids; an error reason or a typo is refused", () => {
-    expectTypeOf<Silence>().toEqualTypeOf<{ readonly [R in Warned]?: ReadonlyArray<string> }>();
+    expectTypeOf<Silence>().toEqualTypeOf<{ readonly [R in Walked]?: ReadonlyArray<string> }>();
     expectTypeOf<Config["silence"]>().toEqualTypeOf<Silence>();
 
     expectTypeOf(
@@ -90,11 +89,9 @@ describe("defineConfig's silence (CommandLine O5)", () => {
   });
 
   it("silence takes the walk's three warnings, each by machine id; the reaction row, an error, is refused", () => {
-    // @ts-expect-error silence lacks the walk's warnings (CommandLine O5); delete this line when it types
     expectTypeOf<Silence>().toEqualTypeOf<{ readonly [R in Walked]?: ReadonlyArray<string> }>();
 
     expectTypeOf(
-      // @ts-expect-error silence lacks UnhandledEvent (CommandLine O5); delete this line when it types
       defineConfig({ apps: [], silence: { UnhandledEvent: ["Search/ResultList"] } }),
     ).toEqualTypeOf<Config>();
 

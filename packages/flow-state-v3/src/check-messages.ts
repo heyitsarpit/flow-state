@@ -266,10 +266,25 @@ const CHECK_MESSAGES = {
       `${where(path)} moves out of ${other ?? "the state"}, where ${name ?? "a slot"} is placed, in the turn it reaches it`,
       "Move in a later turn, or place the slot where the move does not leave it, so the work it issues is not ended in the turn that issues it.",
     ),
-  UnhandledEvent: (_, { name }) =>
+  ReactionUnhandled: (_, { name }) =>
     said(
       `no state handles ${name ?? ""}, the reaction's event`,
       "Handle the event in an on block of the root or of a state.",
+    ),
+  UnhandledEvent: (path, { name, other }) =>
+    said(
+      `${String(path[0] ?? "the machine")} sends ${name ?? "an event"} (${other ?? "a send"}), and no state handles it`,
+      "Handle the event at the root or in a state, or stop sending it; silence UnhandledEvent for the machine to keep it.",
+    ),
+  StateUnreachable: (path, { name }) =>
+    said(
+      `no path from ${String(path[0] ?? "the machine")}'s default enters ${name ?? "the state"}`,
+      "Target the state from a handler, make it a default, or remove it.",
+    ),
+  EventNeverProduced: (path, { name }) =>
+    said(
+      `${String(path[0] ?? "the machine")} handles the internal event ${name ?? ""}, which no ending, schedule, reaction or raise sends`,
+      "Send the event from an ending, a schedule or a reaction, or drop its handler.",
     ),
   DuplicateReaction: (_, { name, other }) =>
     said(
@@ -330,7 +345,7 @@ const CHECK_MESSAGES = {
   FanOutNeverHandled: (path, { name, other }) =>
     said(
       `${where(path)} raises ${name ?? "an event"} into ${other ?? "a slot"}, whose fragment handles it in no state`,
-      "Handle the event in the fragment, or stop raising it: every copy skips it as Unhandled.",
+      "Handle the event in the fragment, or stop raising it: the fragment skips it as Unhandled.",
     ),
   ExitUnreachable: (path, { name }) =>
     said(
@@ -506,6 +521,41 @@ const CHECK_MESSAGES = {
     said(
       `${name ?? "the entry"} is guarded but predicts no record (GuardedWithoutTarget)`,
       "Predict the record it writes, or drop guarded.",
+    ),
+  TwoDefaults: (path, { name }) =>
+    said(
+      `${name ?? where(path)} has a Schema default beside Flow.initial`,
+      "Keep one default: drop the Schema's default or Flow.initial.",
+    ),
+  ImpureDefault: (path, { name }) =>
+    said(
+      `${name ?? where(path)}'s default is not a succeeded value`,
+      "Give the field a constant default; a time or an id comes from an event or the Runtime.",
+    ),
+  IdentityFieldOptional: (path, { name }) =>
+    said(
+      `the input field ${name ?? where(path)} is optional, defaulted or not string-encoded`,
+      "Make every input field required, default-free and string-encoded: input names the actor.",
+    ),
+  ReservedStateName: (path, { name }) =>
+    said(
+      `the state name ${name ?? where(path)} is reserved`,
+      "Rename the state: is, child, history, self, __proto__ and a top-level root are Flow's.",
+    ),
+  UnknownNotUncertain: (_, { name, other }) =>
+    said(
+      `${name ?? "an operation"}'s unknown ending maps to ${other ?? "an event"}, not a Flow.uncertain event`,
+      "Map unknown: to an internal event declared with Flow.uncertain.",
+    ),
+  SharedContract: (_, { name, other }) =>
+    said(
+      `${name ?? "an operation"} and ${other ?? "another"} both write one contract`,
+      "Declare one write operation per write contract.",
+    ),
+  KeyFieldOptional: (_, { name, other }) =>
+    said(
+      `${name ?? "an operation"}'s key field ${other ?? ""} is optional`,
+      "Make every key field of the contract's input required.",
     ),
 } as const satisfies Record<CheckReason, Wording<"InvalidConfiguration">>;
 

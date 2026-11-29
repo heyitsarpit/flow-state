@@ -198,6 +198,8 @@ export const threadMachineOf = (resetOn: (replyTo: string) => string) =>
     on: {
       // Opening a thread marks it read: a machine body has no entry actions, so the view sends Open.
       Open: { actions: [O.Chat.markRead.commit(byThread)] },
+      // The server's answer to marking read changes nothing the thread shows.
+      Read: {},
       Older: { actions: [O.Chat.history.more(byThread)] },
       Quote: { actions: [O.Chat.message.lookup(({ event }) => ({ id: event.messageId }))] },
       Edit: {

@@ -1,16 +1,9 @@
 import { Option } from "effect";
 import { invalid } from "../error.ts";
-import {
-  Abandon,
-  Action,
-  type Alternative,
-  type Compiled,
-  type Level,
-  Operation,
-  Target,
-} from "./compiled.ts";
+import { Abandon, Action, type Compiled, type Level, Operation } from "./compiled.ts";
 import { fanOutNeverHandled } from "./fan-out.ts";
 import { proveCompiledRules } from "./rules-check.ts";
+import { placedOf, reachOf, walkOf } from "./reach.ts";
 
 // An alternative's place as path segments: `on.Go[1]` reads `on`, `Go`, 1.
 const segmentsOf = (at: string) =>
@@ -18,58 +11,6 @@ const segmentsOf = (at: string) =>
     .split(/[.[\]]/u)
     .filter((part) => part !== "")
     .map((part) => (/^\d+$/u.test(part) ? Number(part) : part));
-
-// The states a target enters: the state, its ancestors and the default leaf below it; under a
-// history, every state below it, since the one it returns to is read at run time.
-const entered = (compiled: Compiled, target: Target) => {
-  const node = compiled.states.get(target.path);
-
-  if (node === undefined) return [];
-
-  const below = Target.$match(target, {
-    State: () => compiled.states.get(node.leaf)?.chain ?? [],
-    History: () => [...compiled.states.keys()].filter((path) => path.startsWith(`${node.path}.`)),
-  });
-
-  return [...node.chain, ...below];
-};
-
-// The host's fillings of the callbacks and exits of the slots placed at a node ("" for the root).
-const fillingsAt = (compiled: Compiled, at: string) =>
-  compiled.slots
-    .filter((slot) => slot.at === at)
-    .flatMap((slot) => [...slot.callbacks.values(), ...slot.exits.values()]);
-
-// Every alternative a subroutine can take: the root's and its slots' fillings, and each level and
-// filling of a state reachable from its default by the targets of alternatives it can take, guards
-// counted as passable.
-const reachableAlternatives = (compiled: Compiled) => {
-  const reached = new Set<string>();
-  const pending = [...entered(compiled, Target.State({ path: compiled.initial }))];
-  const taken: Array<Alternative> = [];
-
-  const take = (alternatives: Iterable<ReadonlyArray<Alternative>>) => {
-    for (const alternative of [...alternatives].flat()) {
-      taken.push(alternative);
-
-      if (Option.isSome(alternative.target))
-        pending.push(...entered(compiled, alternative.target.value));
-    }
-  };
-
-  take([...compiled.root.values(), ...fillingsAt(compiled, "")]);
-
-  for (let path = pending.pop(); path !== undefined; path = pending.pop()) {
-    const node = compiled.states.get(path);
-
-    if (node !== undefined && !reached.has(path)) {
-      reached.add(path);
-      take([...node.on.values(), ...fillingsAt(compiled, path)]);
-    }
-  }
-
-  return taken;
-};
 
 // A subroutine's exits that no alternative it can take takes.
 const unreachableExits = (compiled: Compiled) =>
@@ -79,7 +20,7 @@ const unreachableExits = (compiled: Compiled) =>
       if (facts.kind !== "subroutine") return [];
 
       const taken = new Set(
-        reachableAlternatives(compiled).flatMap((a) => Option.toArray(a.exit).map((e) => e.exit)),
+        reachOf(compiled).taken.flatMap((a) => Option.toArray(a.exit).map((e) => e.exit)),
       );
 
       return [...facts.exits.keys()]
@@ -232,6 +173,26 @@ const placedIn = (compiled: Compiled) => {
  * id. A handler of an operation's ending whose every alternative asks it again, one unguarded,
  * warns that it asks forever.
  */
+// The warnings of the one reachability and producer walk over a machine and each fragment it
+// places: an event sent that nothing hears, a state no path enters, an internal event handled that
+// nothing sends.
+const walkWarnings = (compiled: Compiled) =>
+  placedOf(compiled).flatMap(({ compiled: at, raised }) => {
+    const walk = walkOf(at, raised);
+
+    return [
+      ...walk.unhandled.map(({ event, by }) =>
+        invalid([at.id, "events", event], "UnhandledEvent", { name: event, other: by }),
+      ),
+      ...walk.unreached.map((path) =>
+        invalid([at.id, "states", path], "StateUnreachable", { name: path }),
+      ),
+      ...walk.unsourced.map((event) =>
+        invalid([at.id, "events", event], "EventNeverProduced", { name: event }),
+      ),
+    ];
+  });
+
 export const machineWarnings = (compiled: Compiled) => {
   const ruleProof = proveCompiledRules(compiled);
 
@@ -250,6 +211,7 @@ export const machineWarnings = (compiled: Compiled) => {
       ...ownedCancels(at, compiled.persist),
       ...asksForever(at),
     ]),
+    ...walkWarnings(compiled),
     ...ruleProof.errors,
     ...ruleProof.warnings,
   ];

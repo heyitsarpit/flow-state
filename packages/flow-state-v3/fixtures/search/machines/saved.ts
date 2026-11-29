@@ -52,6 +52,7 @@ export const SavedMachine = machine(Saved, ({ S, O }) => ({
       on: {
         Listed: { updateMemory: ({ event }) => ({ searches: event.searches }) },
         ListFailed: { updateMemory: () => ({ notice: "saved searches unavailable" }) },
+        SavedOk: { updateMemory: ({ event }) => ({ searches: event.searches }) },
         Save: {
           actions: [
             O.saveSearch.commit(({ memory, event }) => ({ shopper: memory.shopper, q: event.q })),

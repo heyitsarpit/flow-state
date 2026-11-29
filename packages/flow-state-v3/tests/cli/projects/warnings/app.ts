@@ -207,7 +207,7 @@ const Saving = trait(
       charge: charge.outcomes({ success: E.Saved, failure: {}, unknown: E.Unsure }),
     }),
   },
-  ({ O }) => ({ whenAbandoned: [O.charge.cancel] }),
+  ({ O }) => ({ on: { Saved: {}, Unsure: {} }, whenAbandoned: [O.charge.cancel] }),
 );
 
 const Keeping = trait(
@@ -218,7 +218,10 @@ const Keeping = trait(
       refund: refund.outcomes({ success: E.Kept, failure: {}, unknown: E.Unsure }),
     }),
   },
-  ({ O }) => ({ whenAbandoned: [O.refund.cancel({ onDispose: false })] }),
+  ({ O }) => ({
+    on: { Kept: {}, Unsure: {} },
+    whenAbandoned: [O.refund.cancel({ onDispose: false })],
+  }),
 );
 
 const Drawer = definition({

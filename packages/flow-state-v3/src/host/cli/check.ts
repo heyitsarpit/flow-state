@@ -3,7 +3,7 @@ import { Console, Data, Effect, Option, Path, Result } from "effect";
 import { compiledOption } from "../../compiled-of.ts";
 import { writeCanonical } from "../../core/codec.ts";
 import type { Compiled } from "../../core/compiled.ts";
-import { CHECKS, type CheckReason, type WarningReason } from "../../core/checks.ts";
+import { type CheckReason, severityOf, type WarningReason } from "../../core/checks.ts";
 import { appWarnings, machineWarnings } from "../../core/warnings.ts";
 import type { Machine } from "../../definition.ts";
 import { diagnosticOf, type Diagnostic, type Finding, invalid } from "../../error.ts";
@@ -11,7 +11,13 @@ import { escaped } from "../../render.ts";
 import type { App } from "../runtime.ts";
 import { isMade } from "../../made.ts";
 import { heldOf } from "../entries.ts";
-import { constructionFindings, eagerMachines, type LazyEntry, lazyEntriesOf } from "../setup.ts";
+import {
+  constructionFindings,
+  eagerMachines,
+  type LazyEntry,
+  lazyEntriesOf,
+  ownFindingsOf,
+} from "../setup.ts";
 import type { Silence } from "../testing/config.ts";
 import { redactedFindings, schemasOfApp } from "../redact-positions.ts";
 import { writeJsonOut } from "./envelope.ts";
@@ -37,15 +43,17 @@ export class ChecksFailed extends Data.TaggedError("ChecksFailed")<{
   readonly errors: number;
 }> {}
 
-const severityOf = (finding: Finding) =>
-  finding.code === "InvalidConfiguration" && finding.details.reason !== undefined
-    ? CHECKS[finding.details.reason].severity
-    : "error";
+const findingSeverity = (finding: Finding) =>
+  severityOf(
+    finding.code === "InvalidConfiguration" && finding.details.reason !== undefined
+      ? finding.details.reason
+      : finding.code,
+  );
 
 // A warning's reason: an error is never silenced, whatever a config lists.
 // RETURN_TYPE: a type guard states the type it narrows to.
 const isWarning = (reason: CheckReason): reason is WarningReason =>
-  CHECKS[reason].severity === "warning";
+  severityOf(reason) === "warning";
 
 // Whether the config silences a warning for the id its path starts with.
 const silenced = (finding: Finding, silence: Silence) => {
@@ -232,6 +240,7 @@ const appFindings = (
       })),
     ),
     ...lazyFindings(app, loaded).map((finding) => ({ finding, owner: app, id: app.id })),
+    ...ownFindingsOf(app).map((finding) => ({ finding, owner: app, id: app.id })),
     ...appWarnings(machines.flatMap((m) => Option.toArray(compiledOption(m)))).map((finding) => ({
       finding,
       owner: app,
@@ -369,7 +378,7 @@ export const check = Effect.fn("check")(function* (options: CheckOptions) {
     );
 
   const errorsOf = (found: ReadonlyArray<{ readonly finding: Finding }>) =>
-    found.filter(({ finding }) => severityOf(finding) === "error").length;
+    found.filter(({ finding }) => findingSeverity(finding) === "error").length;
 
   const totalApps = apps.length;
   const totalErrors = apps.reduce((sum, { found }) => sum + errorsOf(found), 0);
@@ -385,7 +394,7 @@ export const check = Effect.fn("check")(function* (options: CheckOptions) {
       const appWarningsCount = found.length - appErrors;
 
       const findings = found.map(({ finding, owner, id }) => {
-        const severity = severityOf(finding);
+        const severity = findingSeverity(finding);
         const loc = locationOf(owner, id, finding.path);
         const diagnostic = diagnosticOf(finding, Option.none());
 
@@ -456,7 +465,7 @@ export const check = Effect.fn("check")(function* (options: CheckOptions) {
       ...findingBlock(
         diagnosticOf(finding, Option.none()),
         reasonOf(finding),
-        severityOf(finding),
+        findingSeverity(finding),
         locationOf(owner, id, finding.path),
         reasonWidth,
         paint,

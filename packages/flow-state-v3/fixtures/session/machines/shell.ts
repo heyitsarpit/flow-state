@@ -58,7 +58,8 @@ export const Shell = definition({
 
 /**
  * Signed in, the shell places the profile and the teams; a refresh reads the profile again; a
- * rename shows at once as an optimistic team name; signing out clears the profile off the device.
+ * rename shows at once as an optimistic team name, and its answer lands through its writes, so a
+ * renamed answer needs nothing more; signing out clears the profile off the device.
  */
 export const ShellMachine = machine(Shell, ({ S, O }) => ({
   default: S.SIGNED_IN,
@@ -73,6 +74,7 @@ export const ShellMachine = machine(Shell, ({ S, O }) => ({
         Teamed: { updateMemory: ({ event }) => ({ teams: event.names }) },
         Unread: { updateMemory: () => ({ notice: "workspace unavailable" }) },
         Refresh: { actions: [O.profile.refetch] },
+        Renamed: {},
         Rename: {
           actions: [
             O.renameTeam.commit(

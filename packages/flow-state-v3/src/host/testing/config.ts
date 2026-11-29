@@ -43,7 +43,10 @@ const ConfigAppSchema = Schema.declare(
   (x: unknown): x is App => isMade("app")(x),
 ).annotate({ whole: true, about: "app" });
 
-const SilenceSchema = Schema.Record(SilenceableReason, Schema.Array(Schema.String));
+const SilenceSchema = Schema.Record(
+  SilenceableReason,
+  Schema.optionalKey(Schema.Array(Schema.String)),
+);
 
 const DefineConfigSchema = Schema.Struct({
   apps: Schema.Array(

@@ -4,7 +4,7 @@ import { readings } from "../operations/reads.ts";
 
 /**
  * A room's thermometer card, named by room: the temperature as last read, shown while the card is
- * on screen.
+ * on screen, and whether the last reading failed.
  */
 export const Thermometer = definition({
   id: "Home/Thermometer",
@@ -14,6 +14,7 @@ export const Thermometer = definition({
   memory: {
     room: Flow.input(Schema.String),
     celsius: Flow.initial(Schema.Number, 0),
+    unread: Flow.initial(Schema.Boolean, false),
   },
   operations: ({ E }) => ({
     readings: readings.outcomes({
@@ -30,7 +31,10 @@ export const Thermometer = definition({
  */
 export const ThermometerMachine = machine(Thermometer, ({ S, E, O }) => ({
   default: S.SHOWN,
-  on: { Read: { updateMemory: ({ event }) => ({ celsius: event.celsius }) } },
+  on: {
+    Read: { updateMemory: ({ event }) => ({ celsius: event.celsius, unread: false }) },
+    Unread: { updateMemory: () => ({ unread: true }) },
+  },
   states: {
     SHOWN: {
       activities: [O.readings.subscribe(({ memory }) => ({ room: memory.room }))],

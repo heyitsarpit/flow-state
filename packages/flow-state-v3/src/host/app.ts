@@ -7,7 +7,7 @@ import { isMade, made } from "../made.ts";
 import type { ActorRef, Machine } from "../definition.ts";
 import type { CheckedEntries } from "./context-refs.ts";
 import { heldOf } from "./entries.ts";
-import { type App, type AppEntry, isLazy, machineOf } from "./setup.ts";
+import { type App, type AppEntry, type AppInternals, isLazy, machineOf } from "./setup.ts";
 
 const MachineEntry = Schema.declare(
   // FLOW_STATE_ALLOW_UNKNOWN: a machine argument, recognised as made before it is trusted.
@@ -130,11 +130,14 @@ export const admitApp = (config: unknown) => {
   }
 
   const decoded = parsed.success.value;
+  const own = appFindings({ id: decoded.id, machines: checkedOf(decoded.machines) });
 
-  refuse(appFindings({ id: decoded.id, machines: checkedOf(decoded.machines) }));
-  refuse(heldOf({ id: decoded.id, machines: decoded.machines }).findings);
+  const findings =
+    own.length > 0 ? own : heldOf({ id: decoded.id, machines: decoded.machines }).findings;
 
-  return made("app", APPS, { id: decoded.id, machines: decoded.machines }, {});
+  return made("app", APPS, { id: decoded.id, machines: decoded.machines }, {
+    findings,
+  } satisfies AppInternals);
 };
 
 /**

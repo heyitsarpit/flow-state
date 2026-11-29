@@ -1,125 +1,142 @@
 import { Schema, Struct } from "effect";
 
 /**
- * When a check finds its fault: in a definition, a machine body, an app, a Runtime setup, a
- * running Runtime's call, or a Story.
- */
-export type Stage = "definition" | "machine" | "app" | "setup" | "runtime" | "story";
-
-/**
  * What a check's finding does: an error refuses the construction, a warning only reports.
  */
 export type Severity = "error" | "warning";
 
-type Check = { readonly severity: Severity; readonly stage: Stage };
+type Check = { readonly severity: Severity };
 
-const error = (stage: Stage) => ({ severity: "error", stage }) satisfies Check;
+const ERROR = { severity: "error" } as const satisfies Check;
 
-const warning = (stage: Stage) => ({ severity: "warning", stage }) satisfies Check;
+const WARNING = { severity: "warning" } as const satisfies Check;
 
 /**
- * Every configuration check Flow runs, by the reason its finding names: how severe it is and when
- * it runs. `InvalidConfiguration`'s closed reasons are its keys.
+ * Every check `flow check` reports, by the reason its finding names, and each code a definition
+ * raises outside `InvalidConfiguration`: how severe it is.
  */
 export const CHECKS = {
-  WrongKind: error("definition"),
-  MissingField: error("definition"),
-  UnknownField: error("definition"),
-  ForeignToken: error("machine"),
-  UnknownEvent: error("definition"),
-  UnknownState: error("machine"),
-  DuplicateName: error("definition"),
-  InvalidName: error("definition"),
-  EmptyCompound: error("definition"),
-  NoSource: error("definition"),
-  ReservedField: error("definition"),
-  ComputedStart: error("definition"),
-  NameCollision: error("definition"),
-  ControlNamedLikeEndpoint: error("definition"),
-  PropWithoutDefault: error("definition"),
-  PersistWithoutOutput: error("definition"),
-  KeyOutsideInput: error("definition"),
-  TwoProviders: error("definition"),
-  DelayOutOfRange: error("machine"),
-  ArmedAndDisarmed: error("machine"),
-  ArmOnKeyed: error("machine"),
-  ArmOnBesideRestart: error("machine"),
-  ScheduleUndeclared: error("machine"),
-  KeysMissing: error("machine"),
-  KeysUnexpected: error("machine"),
-  RestartOnUndeclared: error("machine"),
-  RestartOnMissing: error("machine"),
-  ReasonUndeclared: error("machine"),
-  ReasonMissing: error("machine"),
-  Unfilled: error("machine"),
-  LeavesPlacement: error("machine"),
-  UnhandledEvent: error("machine"),
-  DuplicateReaction: error("machine"),
-  LeafHasChildren: error("machine"),
-  DefaultNotChild: error("machine"),
-  MissingDefault: error("machine"),
-  RuleNameTwice: error("machine"),
-  RulesEmpty: error("machine"),
-  RulesWrongSubject: error("machine"),
-  TerminalLeft: error("machine"),
-  DuplicatePlacement: error("machine"),
-  VerbMismatch: error("machine"),
-  KeyRequired: error("machine"),
-  MachineTwice: error("app"),
-  DuplicateMachineId: error("app"),
-  DuplicateContractId: error("app"),
-  MissingEvents: error("app"),
-  BareFunction: error("app"),
-  MissingService: error("setup"),
-  PropsOnSharedActor: error("runtime"),
-  NameNeedsInput: error("runtime"),
-  WrongProvider: error("runtime"),
-  RulesDiffer: error("story"),
-  FanOutNeverHandled: warning("machine"),
-  ExitUnreachable: warning("machine"),
-  CancelOnOwnedLane: warning("machine"),
-  AsksForever: warning("machine"),
-  SavedNeverKept: warning("machine"),
-  RuleSubjectUnreachable: warning("machine"),
-  KeyOmitsInput: warning("definition"),
-  SharedTransaction: warning("app"),
-  RulesBypassed: warning("app"),
-  LazyHeldEagerly: warning("app"),
-  LoaderNotImport: warning("app"),
-  DuplicateEntityId: error("app"),
-  DuplicateDomainId: error("app"),
-  DuplicateDomainOperation: error("app"),
-  DuplicateByKeyLoader: error("app"),
-  UndeclaredEntity: error("definition"),
-  GoneWithoutKey: error("definition"),
-  InvalidVersionField: error("definition"),
-  DeleteVersionMissing: error("definition"),
-  VersionInFilter: error("definition"),
-  VersionInOrder: error("definition"),
-  VersionInPatch: error("definition"),
-  IncompleteOrderTail: error("definition"),
-  UncoveredReadInput: error("definition"),
-  UndeclaredPredictTarget: error("definition"),
-  InvalidWriteKeySelection: error("definition"),
-  CallSiteOptimisticOnDomain: error("machine"),
-  DomainWriteCancelConcurrency: error("definition"),
-  ListenRequiresEvery: error("definition"),
-  GuardedUnbound: error("definition"),
-  GuardedWithoutVersion: error("definition"),
-  GuardedWithoutTarget: error("definition"),
+  WrongKind: ERROR,
+  MissingField: ERROR,
+  UnknownField: ERROR,
+  ForeignToken: ERROR,
+  UnknownEvent: ERROR,
+  UnknownState: ERROR,
+  DuplicateName: ERROR,
+  InvalidName: ERROR,
+  EmptyCompound: ERROR,
+  NoSource: ERROR,
+  ReservedField: ERROR,
+  ComputedStart: ERROR,
+  NameCollision: ERROR,
+  ControlNamedLikeEndpoint: ERROR,
+  PropWithoutDefault: ERROR,
+  PersistWithoutOutput: ERROR,
+  KeyOutsideInput: ERROR,
+  TwoProviders: ERROR,
+  DelayOutOfRange: ERROR,
+  ArmedAndDisarmed: ERROR,
+  ArmOnKeyed: ERROR,
+  ArmOnBesideRestart: ERROR,
+  ScheduleUndeclared: ERROR,
+  KeysMissing: ERROR,
+  KeysUnexpected: ERROR,
+  RestartOnUndeclared: ERROR,
+  RestartOnMissing: ERROR,
+  ReasonUndeclared: ERROR,
+  ReasonMissing: ERROR,
+  Unfilled: ERROR,
+  LeavesPlacement: ERROR,
+  ReactionUnhandled: ERROR,
+  DuplicateReaction: ERROR,
+  LeafHasChildren: ERROR,
+  DefaultNotChild: ERROR,
+  MissingDefault: ERROR,
+  RuleNameTwice: ERROR,
+  RulesEmpty: ERROR,
+  RulesWrongSubject: ERROR,
+  TerminalLeft: ERROR,
+  DuplicatePlacement: ERROR,
+  VerbMismatch: ERROR,
+  KeyRequired: ERROR,
+  MachineTwice: ERROR,
+  DuplicateMachineId: ERROR,
+  DuplicateContractId: ERROR,
+  RulesDiffer: ERROR,
+  FanOutNeverHandled: WARNING,
+  UnhandledEvent: WARNING,
+  StateUnreachable: WARNING,
+  EventNeverProduced: WARNING,
+  ExitUnreachable: WARNING,
+  CancelOnOwnedLane: WARNING,
+  AsksForever: WARNING,
+  SavedNeverKept: WARNING,
+  RuleSubjectUnreachable: WARNING,
+  KeyOmitsInput: WARNING,
+  SharedTransaction: WARNING,
+  RulesBypassed: WARNING,
+  LazyHeldEagerly: WARNING,
+  LoaderNotImport: WARNING,
+  DuplicateEntityId: ERROR,
+  DuplicateDomainId: ERROR,
+  DuplicateDomainOperation: ERROR,
+  DuplicateByKeyLoader: ERROR,
+  UndeclaredEntity: ERROR,
+  GoneWithoutKey: ERROR,
+  InvalidVersionField: ERROR,
+  DeleteVersionMissing: ERROR,
+  VersionInFilter: ERROR,
+  VersionInOrder: ERROR,
+  VersionInPatch: ERROR,
+  IncompleteOrderTail: ERROR,
+  UncoveredReadInput: ERROR,
+  UndeclaredPredictTarget: ERROR,
+  InvalidWriteKeySelection: ERROR,
+  CallSiteOptimisticOnDomain: ERROR,
+  DomainWriteCancelConcurrency: ERROR,
+  ListenRequiresEvery: ERROR,
+  GuardedUnbound: ERROR,
+  GuardedWithoutVersion: ERROR,
+  GuardedWithoutTarget: ERROR,
+  TwoDefaults: ERROR,
+  ImpureDefault: ERROR,
+  IdentityFieldOptional: ERROR,
+  ReservedStateName: ERROR,
+  UnknownNotUncertain: ERROR,
+  SharedContract: ERROR,
+  KeyFieldOptional: ERROR,
 } as const satisfies Record<string, Check>;
 
 /**
  * A reason whose finding only reports: what a config may silence.
  */
 export type WarningReason = {
-  readonly [R in keyof typeof CHECKS]: (typeof CHECKS)[R]["severity"] extends "warning" ? R : never;
-}[keyof typeof CHECKS];
+  readonly [R in Reported]: (typeof CHECKS)[R]["severity"] extends "warning" ? R : never;
+}[Reported];
 
 /**
- * A check's reason: one key of {@link CHECKS}.
+ * How severe a reason's or a code's finding is: its row's, or an error for one with no row.
  */
-export const CheckReason = Schema.Literals(Struct.keys(CHECKS));
+export const severityOf = (key: string): Severity =>
+  Object.entries(CHECKS).find(([row]) => row === key)?.[1].severity ?? "error";
+
+// The reasons only a running Runtime raises, on a hand-made Compiled, a services Layer or an
+// actor call: `flow check` never reports them, so they have no row.
+const RUNTIME_ONLY = [
+  "MissingEvents",
+  "BareFunction",
+  "MissingService",
+  "PropsOnSharedActor",
+  "NameNeedsInput",
+  "WrongProvider",
+] as const;
+
+type Reported = keyof typeof CHECKS;
+
+/**
+ * A check's reason: a row of {@link CHECKS}, or a reason only a running Runtime raises.
+ */
+export const CheckReason = Schema.Literals([...Struct.keys(CHECKS), ...RUNTIME_ONLY]);
 
 /**
  * The decoded {@link CheckReason}.
@@ -139,7 +156,7 @@ const UNSILENCED = [
  */
 export type SilenceableWarningReason = Exclude<WarningReason, (typeof UNSILENCED)[number]>;
 
-const isSilenceableReason = (reason: CheckReason): reason is SilenceableWarningReason =>
+const isSilenceableReason = (reason: Reported): reason is SilenceableWarningReason =>
   CHECKS[reason].severity === "warning" && !UNSILENCED.some((r) => r === reason);
 
 /**

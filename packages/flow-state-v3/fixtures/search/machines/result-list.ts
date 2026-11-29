@@ -7,7 +7,7 @@ import { results } from "../operations/reads.ts";
  */
 export const ResultList = definition({
   id: "Search/ResultList",
-  states: ["LOADING", "SHOWN"],
+  states: ["LOADING", "SHOWN", "FAILED"],
   events: { Load: {} },
   internalEvents: { Shown: { rows: Schema.Array(Schema.String) }, Failed: {} },
   memory: {
@@ -25,16 +25,19 @@ export const ResultList = definition({
 });
 
 /**
- * A list reads the query's first page as soon as it is made.
+ * A list reads the query's first page as soon as it is made; a lookup that fails leaves it failed,
+ * and a Load asks again.
  */
 export const ResultListMachine = machine(ResultList, ({ S, E, O }) => ({
   default: S.LOADING,
   on: {
     Load: { actions: [O.results.lookup(({ memory }) => ({ q: memory.q, page: 0 }))] },
     Shown: { target: S.SHOWN, updateMemory: ({ event }) => ({ rows: event.rows }) },
+    Failed: S.FAILED,
   },
   states: {
     LOADING: { schedules: { mount: { schedule: 0, send: E.Load, armOn: [Flow.entry] } } },
     SHOWN: {},
+    FAILED: {},
   },
 }));

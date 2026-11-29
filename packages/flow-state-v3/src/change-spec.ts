@@ -182,7 +182,8 @@ export const reactionFindings = (
     if (!compile.sends.has(ending.value.token))
       return [invalid([...reaction.at, "event"], "ForeignToken")];
 
-    if (!handles(tag)) return [invalid([...reaction.at, "event"], "UnhandledEvent", { name: tag })];
+    if (!handles(tag))
+      return [invalid([...reaction.at, "event"], "ReactionUnhandled", { name: tag })];
 
     if (twice)
       return [invalid(reaction.at, "DuplicateReaction", { name: reaction.slot, other: tag })];
