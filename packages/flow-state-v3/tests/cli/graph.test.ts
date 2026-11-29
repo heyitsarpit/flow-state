@@ -53,201 +53,204 @@ const graphData = async (root: string, operand: ReadonlyArray<string> = []) => {
 
 const key = (machine: unknown, place: unknown) => `${String(machine)} ${String(place)}`;
 
-describe("one edge per alternative (CommandLine O1)", { timeout: GRAPH_TIMEOUT }, () => {
-  it("CommandLine O1: every alternative and filling of every fixture machine is exactly one edge under its machine and place; a handler's edge names its state and event", async () => {
-    const edges = edgesOf(await graphData(projectRoot));
-    const ids = new Set(fixtureMachines.map(({ compiled }) => compiled.id));
-    const ours = edges.filter((e) => ids.has(String(e["machine"])));
+describe(
+  "one edge per alternative (CommandLine O1)",
+  () => {
+    it("CommandLine O1: every alternative and filling of every fixture machine is exactly one edge under its machine and place; a handler's edge names its state and event", async () => {
+      const edges = edgesOf(await graphData(projectRoot));
+      const ids = new Set(fixtureMachines.map(({ compiled }) => compiled.id));
+      const ours = edges.filter((e) => ids.has(String(e["machine"])));
 
-    const handlers = fixtureMachines.flatMap(({ compiled }) =>
-      alternativesOf(compiled).map(({ event, from, alternative }) => ({
-        place: key(compiled.id, alternative.at),
-        line: `from ${from === "" ? "root" : from} on ${event}`,
-      })),
-    );
-
-    const fillings = fixtureMachines.flatMap(({ compiled }) =>
-      compiled.slots.flatMap((slot) =>
-        [...slot.exits.values(), ...slot.callbacks.values()]
-          .flat()
-          .map((alternative) => key(compiled.id, alternative.at)),
-      ),
-    );
-
-    const byPlace = new Map(ours.map((e) => [key(e["machine"], e["at"]), e]));
-
-    expect(handlers.length > 0 && fillings.length > 0).toBe(true);
-    expect(ours.map((e) => key(e["machine"], e["at"])).toSorted()).toEqual(
-      [...handlers.map((h) => h.place), ...fillings].toSorted(),
-    );
-    expect(
-      handlers.filter(({ place, line }) => {
-        const edge = byPlace.get(place);
-
-        return `from ${String(edge?.["from"])} on ${String(edge?.["event"])}` !== line;
-      }),
-    ).toEqual([]);
-  });
-
-  it("CommandLine O1: every alternative a fixture's Story took is an edge of the actor's machine or a fragment it places, and every emit it made is named on that edge", async () => {
-    const edges = edgesOf(await graphData(projectRoot));
-
-    // Two apps may hold different definitions under one id, so a place can name an edge in each.
-    const byPlace = new Map<string, Array<(typeof edges)[number]>>();
-
-    for (const e of edges) {
-      const at = key(e["machine"], e["at"]);
-
-      byPlace.set(at, [...(byPlace.get(at) ?? []), e]);
-    }
-
-    // A machine and every fragment it places, at any depth.
-    // RETURN_TYPE: a recursive walk states the ids it returns.
-    const placing = (compiled: Compiled): ReadonlyArray<string> => [
-      compiled.id,
-      ...compiled.slots.flatMap((s) => placing(s.fragment)),
-    ];
-
-    const placed = new Map(
-      fixtureMachines.map(({ compiled }) => [compiled.id, [...new Set(placing(compiled))]]),
-    );
-
-    const runs = await Promise.all(
-      manifests
-        .flatMap((m) => {
-          const stories = Object.values(m.stories);
-
-          return switchedOn("FLOW_EVERY_STORY_CLI") ? stories : stories.slice(0, 1);
-        })
-        .map((story) => story.run()),
-    );
-
-    const missing = runs.flatMap((run) =>
-      run.evidence.flatMap((e) =>
-        Evidence.$is("Turn")(e)
-          ? e.parts.flatMap((part) => {
-              const owners = placed.get(e.actor.machine) ?? [e.actor.machine];
-
-              const found = owners.flatMap((o) => byPlace.get(key(o, part.at)) ?? []);
-
-              if (found.length === 0) return [`${e.actor.machine} ${part.at}`];
-
-              return part.emits
-                .filter(
-                  (name) => !found.some((edge) => written(edge["emits"] ?? null).includes(name)),
-                )
-                .map((name) => `${e.actor.machine} ${part.at} emits ${name}`);
-            })
-          : [],
-      ),
-    );
-
-    expect(
-      runs.some((run) => run.evidence.some((e) => Evidence.$is("Turn")(e) && e.parts.length > 0)),
-    ).toBe(true);
-    expect([...new Set(missing)]).toEqual([]);
-  });
-
-  it("CommandLine O1: text puts each handler on a line under its machine and its state's section, naming its event, or its slot's port for a filling", async () => {
-    const [text, data] = await Promise.all([
-      cli(["graph", ...at(projectRoot)]),
-      graphData(projectRoot),
-    ]);
-
-    const lines = text.stdout.split("\n");
-    const ids = [...new Set(fixtureMachines.map(({ compiled }) => compiled.id))];
-    const edges = edgesOf(data).filter((e) => ids.includes(String(e["machine"])));
-
-    // A machine's own views (two apps may hold one id): each from its header line to the footer
-    // line that names it.
-    const blocksOf = (id: string) =>
-      lines.flatMap((line, start) => {
-        if (!line.startsWith(`${id} · `)) return [];
-
-        const end = lines.findIndex((l, i) => i > start && /^[✓!×] /u.test(l) && named(l, id));
-
-        return [lines.slice(start, end < 0 ? undefined : end)];
-      });
-
-    // The lines under a state's section: its own header (top-level or nested) to the next.
-    const underState = (block: ReadonlyArray<string>, from: string) => {
-      if (from === "root") return block;
-
-      const leaf = from.slice(from.lastIndexOf(".") + 1);
-
-      const start = block.findIndex((line) =>
-        new RegExp(`^(?:\\s*[│├╰─ ]*)${leaf}(?: · |$)`, "u").test(line),
+      const handlers = fixtureMachines.flatMap(({ compiled }) =>
+        alternativesOf(compiled).map(({ event, from, alternative }) => ({
+          place: key(compiled.id, alternative.at),
+          line: `from ${from === "" ? "root" : from} on ${event}`,
+        })),
       );
 
-      return start < 0 ? [] : block.slice(start);
-    };
-
-    const unmatched = edges.filter((e) => {
-      const event = String(e["event"]);
-      const port = event.includes(".") ? event.slice(event.indexOf(".") + 1) : event;
-
-      return !blocksOf(String(e["machine"])).some((block) =>
-        underState(block, String(e["from"])).some(
-          (line) => named(line, event) || named(line, port) || line.includes(`${event}[`),
+      const fillings = fixtureMachines.flatMap(({ compiled }) =>
+        compiled.slots.flatMap((slot) =>
+          [...slot.exits.values(), ...slot.callbacks.values()]
+            .flat()
+            .map((alternative) => key(compiled.id, alternative.at)),
         ),
       );
+
+      const byPlace = new Map(ours.map((e) => [key(e["machine"], e["at"]), e]));
+
+      expect(handlers.length > 0 && fillings.length > 0).toBe(true);
+      expect(ours.map((e) => key(e["machine"], e["at"])).toSorted()).toEqual(
+        [...handlers.map((h) => h.place), ...fillings].toSorted(),
+      );
+      expect(
+        handlers.filter(({ place, line }) => {
+          const edge = byPlace.get(place);
+
+          return `from ${String(edge?.["from"])} on ${String(edge?.["event"])}` !== line;
+        }),
+      ).toEqual([]);
     });
 
-    expect(text.code).toBe(0);
-    expect(edges.length > 0).toBe(true);
-    expect(unmatched.map((e) => key(e["machine"], e["at"]))).toEqual([]);
-  });
+    it("CommandLine O1: every alternative a fixture's Story took is an edge of the actor's machine or a fragment it places, and every emit it made is named on that edge", async () => {
+      const edges = edgesOf(await graphData(projectRoot));
 
-  it("CommandLine O1: every line of the text names a fact of a fixture machine (its id, a state, an event, a schedule, an operation or an edge's place): nothing else is printed", async () => {
-    const text = await cli(["graph", ...at(projectRoot)]);
+      // Two apps may hold different definitions under one id, so a place can name an edge in each.
+      const byPlace = new Map<string, Array<(typeof edges)[number]>>();
 
-    const facts = [
-      ...fixtureMachines.flatMap(({ compiled }) => factsOf(compiled)),
-      ...fixtureMachines.flatMap(({ compiled }) =>
-        [...compiled.operations.values()].map((op) => op.contract),
-      ),
-      ...manifests.map((m) => m.app.id),
-      // A nested state's section names it by its last name, under its parent (mockup 11).
-      ...fixtureMachines.flatMap(({ compiled }) =>
-        [...compiled.states.keys()].map((path) => path.slice(path.lastIndexOf(".") + 1)),
-      ),
-      // A filling's row names its slot's port: `exit Passed`, `callback onDraft`.
-      ...fixtureMachines.flatMap(({ compiled }) =>
-        compiled.slots.flatMap((slot) => [...slot.exits.keys(), ...slot.callbacks.keys()]),
-      ),
-    ];
+      for (const e of edges) {
+        const at = key(e["machine"], e["at"]);
 
-    // The fixed lines of the accepted layouts (mockups 11 and 12): section titles, the place-id
-    // note, the footer's divider, and the lines that say a section is empty.
-    const LAYOUT = [
-      /^(?:machines|operations|context|slots|schedules|placements|props|emits|fragments placed)$/u,
-      /^context reads \(slot <- provider/u,
-      /^operations \(contract, then who/u,
-      /^place ids are /u,
-      /^any state · root handlers$/u,
-      // A row's text wrapped under its column, the rail running beside it; a footer or sends
-      // line wrapped under its own start.
-      /^ {2}(?:│| ) {6,}\S/u,
-      /^ {2}[^ │╰├]/u,
-      /^ {8}(?:invariants?|turns?|terminals?) /u,
-      /^─+$/u,
-      /^(?:placements none · schedules none|rules none)$/u,
-    ];
+        byPlace.set(at, [...(byPlace.get(at) ?? []), e]);
+      }
 
-    expect(text.code).toBe(0);
-    expect(
-      text.stdout
-        .split("\n")
-        .filter((line) => line.trim() !== "")
-        .filter((line) => !LAYOUT.some((layout) => layout.test(line)))
-        .filter((line) => !facts.some((fact) => named(line, fact) || line.includes(`${fact}[`))),
-    ).toEqual([]);
-  });
-});
+      // A machine and every fragment it places, at any depth.
+      // RETURN_TYPE: a recursive walk states the ids it returns.
+      const placing = (compiled: Compiled): ReadonlyArray<string> => [
+        compiled.id,
+        ...compiled.slots.flatMap((s) => placing(s.fragment)),
+      ];
+
+      const placed = new Map(
+        fixtureMachines.map(({ compiled }) => [compiled.id, [...new Set(placing(compiled))]]),
+      );
+
+      const runs = await Promise.all(
+        manifests
+          .flatMap((m) => {
+            const stories = Object.values(m.stories);
+
+            return switchedOn("FLOW_EVERY_STORY_CLI") ? stories : stories.slice(0, 1);
+          })
+          .map((story) => story.run()),
+      );
+
+      const missing = runs.flatMap((run) =>
+        run.evidence.flatMap((e) =>
+          Evidence.$is("Turn")(e)
+            ? e.parts.flatMap((part) => {
+                const owners = placed.get(e.actor.machine) ?? [e.actor.machine];
+
+                const found = owners.flatMap((o) => byPlace.get(key(o, part.at)) ?? []);
+
+                if (found.length === 0) return [`${e.actor.machine} ${part.at}`];
+
+                return part.emits
+                  .filter(
+                    (name) => !found.some((edge) => written(edge["emits"] ?? null).includes(name)),
+                  )
+                  .map((name) => `${e.actor.machine} ${part.at} emits ${name}`);
+              })
+            : [],
+        ),
+      );
+
+      expect(
+        runs.some((run) => run.evidence.some((e) => Evidence.$is("Turn")(e) && e.parts.length > 0)),
+      ).toBe(true);
+      expect([...new Set(missing)]).toEqual([]);
+    });
+
+    it("CommandLine O1: text puts each handler on a line under its machine and its state's section, naming its event, or its slot's port for a filling", async () => {
+      const [text, data] = await Promise.all([
+        cli(["graph", ...at(projectRoot)]),
+        graphData(projectRoot),
+      ]);
+
+      const lines = text.stdout.split("\n");
+      const ids = [...new Set(fixtureMachines.map(({ compiled }) => compiled.id))];
+      const edges = edgesOf(data).filter((e) => ids.includes(String(e["machine"])));
+
+      // A machine's own views (two apps may hold one id): each from its header line to the footer
+      // line that names it.
+      const blocksOf = (id: string) =>
+        lines.flatMap((line, start) => {
+          if (!line.startsWith(`${id} · `)) return [];
+
+          const end = lines.findIndex((l, i) => i > start && /^[✓!×] /u.test(l) && named(l, id));
+
+          return [lines.slice(start, end < 0 ? undefined : end)];
+        });
+
+      // The lines under a state's section: its own header (top-level or nested) to the next.
+      const underState = (block: ReadonlyArray<string>, from: string) => {
+        if (from === "root") return block;
+
+        const leaf = from.slice(from.lastIndexOf(".") + 1);
+
+        const start = block.findIndex((line) =>
+          new RegExp(`^(?:\\s*[│├╰─ ]*)${leaf}(?: · |$)`, "u").test(line),
+        );
+
+        return start < 0 ? [] : block.slice(start);
+      };
+
+      const unmatched = edges.filter((e) => {
+        const event = String(e["event"]);
+        const port = event.includes(".") ? event.slice(event.indexOf(".") + 1) : event;
+
+        return !blocksOf(String(e["machine"])).some((block) =>
+          underState(block, String(e["from"])).some(
+            (line) => named(line, event) || named(line, port) || line.includes(`${event}[`),
+          ),
+        );
+      });
+
+      expect(text.code).toBe(0);
+      expect(edges.length > 0).toBe(true);
+      expect(unmatched.map((e) => key(e["machine"], e["at"]))).toEqual([]);
+    });
+
+    it("CommandLine O1: every line of the text names a fact of a fixture machine (its id, a state, an event, a schedule, an operation or an edge's place): nothing else is printed", async () => {
+      const text = await cli(["graph", ...at(projectRoot)]);
+
+      const facts = [
+        ...fixtureMachines.flatMap(({ compiled }) => factsOf(compiled)),
+        ...fixtureMachines.flatMap(({ compiled }) =>
+          [...compiled.operations.values()].map((op) => op.contract),
+        ),
+        ...manifests.map((m) => m.app.id),
+        // A nested state's section names it by its last name, under its parent (mockup 11).
+        ...fixtureMachines.flatMap(({ compiled }) =>
+          [...compiled.states.keys()].map((path) => path.slice(path.lastIndexOf(".") + 1)),
+        ),
+        // A filling's row names its slot's port: `exit Passed`, `callback onDraft`.
+        ...fixtureMachines.flatMap(({ compiled }) =>
+          compiled.slots.flatMap((slot) => [...slot.exits.keys(), ...slot.callbacks.keys()]),
+        ),
+      ];
+
+      // The fixed lines of the accepted layouts (mockups 11 and 12): section titles, the place-id
+      // note, the footer's divider, and the lines that say a section is empty.
+      const LAYOUT = [
+        /^(?:machines|operations|context|slots|schedules|placements|props|emits|fragments placed)$/u,
+        /^context reads \(slot <- provider/u,
+        /^operations \(contract, then who/u,
+        /^place ids are /u,
+        /^any state · root handlers$/u,
+        // A row's text wrapped under its column, the rail running beside it; a footer or sends
+        // line wrapped under its own start.
+        /^ {2}(?:│| ) {6,}\S/u,
+        /^ {2}[^ │╰├]/u,
+        /^ {8}(?:invariants?|turns?|terminals?) /u,
+        /^─+$/u,
+        /^(?:placements none · schedules none|rules none)$/u,
+      ];
+
+      expect(text.code).toBe(0);
+      expect(
+        text.stdout
+          .split("\n")
+          .filter((line) => line.trim() !== "")
+          .filter((line) => !LAYOUT.some((layout) => layout.test(line)))
+          .filter((line) => !facts.some((fact) => named(line, fact) || line.includes(`${fact}[`))),
+      ).toEqual([]);
+    });
+  },
+  GRAPH_TIMEOUT,
+);
 
 describe(
   "what decides an edge, by hand from the fixtures (CommandLine O1)",
-  { timeout: GRAPH_TIMEOUT },
   () => {
     const edge = async (machine: string, place: string) =>
       edgesOf(await graphData(projectRoot, [machine])).find((e) => e["at"] === place);
@@ -404,31 +407,35 @@ describe(
       ]);
     });
   },
+  GRAPH_TIMEOUT,
 );
 
-describe("an operand two apps share (CommandLine O1)", { timeout: GRAPH_TIMEOUT }, () => {
-  it("CommandLine O1: a machine id two apps hold, Checkout/Pay in cells and shop, is ambiguous: graph and explain fail InvalidUsage, exit 2, naming both apps", async () => {
-    const printed = await Promise.all([
-      cli(["graph", "Checkout/Pay", ...at(projectRoot)]),
-      cli(["explain", "Checkout/Pay", ...at(projectRoot)]),
-    ]);
+describe(
+  "an operand two apps share (CommandLine O1)",
+  () => {
+    it("CommandLine O1: a machine id two apps hold, Checkout/Pay in cells and shop, is ambiguous: graph and explain fail InvalidUsage, exit 2, naming both apps", async () => {
+      const printed = await Promise.all([
+        cli(["graph", "Checkout/Pay", ...at(projectRoot)]),
+        cli(["explain", "Checkout/Pay", ...at(projectRoot)]),
+      ]);
 
-    expect(
-      printed.map((p) => [
-        p.code,
-        p.stdout,
-        p.stderr.includes("cells") && p.stderr.includes("shop"),
-      ]),
-    ).toEqual([
-      [2, "", true],
-      [2, "", true],
-    ]);
-  });
-});
+      expect(
+        printed.map((p) => [
+          p.code,
+          p.stdout,
+          p.stderr.includes("cells") && p.stderr.includes("shop"),
+        ]),
+      ).toEqual([
+        [2, "", true],
+        [2, "", true],
+      ]);
+    });
+  },
+  GRAPH_TIMEOUT,
+);
 
 describe(
   "markers from the one walk (CommandLine O1; the walk check and explain share)",
-  { timeout: GRAPH_TIMEOUT },
   () => {
     it("CommandLine O1: an alternative behind an unguarded one at the same event is marked shadowed; one behind a guarded one is not", async () => {
       const edges = edgesOf(await graphData(walkRoot, ["Walk/Door"]));
@@ -472,128 +479,137 @@ describe(
       ]).toEqual([true, false]);
     });
   },
+  GRAPH_TIMEOUT,
 );
 
-describe("Mermaid (Inspection O6; CommandLine O1)", { timeout: GRAPH_TIMEOUT }, () => {
-  const mermaid = async (root: string, operand: ReadonlyArray<string> = []) =>
-    cli(["graph", ...operand, "--format", "mermaid", ...at(root)]);
+describe(
+  "Mermaid (Inspection O6; CommandLine O1)",
+  () => {
+    const mermaid = async (root: string, operand: ReadonlyArray<string> = []) =>
+      cli(["graph", ...operand, "--format", "mermaid", ...at(root)]);
 
-  it("Inspection O6: every diagram keeps to the grammar it declares: ids are plain and never a Mermaid keyword, labels quoted or plain", async () => {
-    const printed = await Promise.all([mermaid(projectRoot), mermaid(walkRoot)]);
-    const diagrams = printed.flatMap((p) => diagramsOf(p.stdout));
+    it("Inspection O6: every diagram keeps to the grammar it declares: ids are plain and never a Mermaid keyword, labels quoted or plain", async () => {
+      const printed = await Promise.all([mermaid(projectRoot), mermaid(walkRoot)]);
+      const diagrams = printed.flatMap((p) => diagramsOf(p.stdout));
 
-    expect(printed.map((p) => p.code)).toEqual([0, 0]);
-    expect(diagrams.length > 0).toBe(true);
-    expect(
-      diagrams.flatMap((d) => mermaidOf(d.body).broken.map((line) => `${d.heading}: ${line}`)),
-    ).toEqual([]);
-  });
-
-  it("Inspection O6: one state diagram per machine, under a heading naming it, declaring every state once by its path with an id no other state has, and every targeted alternative as an arrow from its state to its target labelled with its event", async () => {
-    const printed = await Promise.all([mermaid(projectRoot), mermaid(walkRoot)]);
-    const diagrams = printed.flatMap((p) => diagramsOf(p.stdout));
-
-    const wrong = [...fixtureMachines.map((f) => f.compiled), ...walkMachines].flatMap(
-      (compiled) => {
-        const diagram = diagrams.find(
-          (d) => d.heading.includes(compiled.id) && mermaidOf(d.body).kind === "state",
-        );
-
-        if (diagram === undefined) return [`${compiled.id}: no state diagram`];
-
-        const { nodes, arrows } = mermaidOf(diagram.body);
-        const idOf = (path: string) => nodes.find((n) => n.label === path)?.id;
-        const paths = [...compiled.states.keys()];
-
-        const arrowFor = ({
-          event,
-          from,
-          alternative,
-        }: ReturnType<typeof alternativesOf>[number]) =>
-          Option.match(alternative.target, {
-            onNone: () => true,
-            onSome: (target) =>
-              arrows.some(
-                (arrow) =>
-                  arrow.to === idOf(target.path) &&
-                  (from === "" || arrow.from === idOf(from)) &&
-                  named(arrow.label, event),
-              ),
-          });
-
-        return [
-          ...paths
-            .filter((path) => nodes.filter((n) => n.label === path).length !== 1)
-            .map((path) => `${compiled.id}: ${path} is not one node`),
-          ...[`${compiled.id}: two states share an id`].filter(
-            () => new Set(paths.map(idOf)).size !== paths.length,
-          ),
-          ...alternativesOf(compiled)
-            .filter((alternative) => !arrowFor(alternative))
-            .map(({ alternative }) => `${compiled.id}: no arrow for ${alternative.at}`),
-        ];
-      },
-    );
-
-    expect(wrong).toEqual([]);
-  });
-
-  it("Inspection O6 (id derivation): Walk/Collide's five states get five ids, though A_B and A.B read alike once a dot becomes an underscore, and A.B and C.B share their last name", async () => {
-    const diagram = diagramsOf((await mermaid(walkRoot, ["Walk/Collide"])).stdout).find((d) =>
-      d.heading.includes("Walk/Collide"),
-    );
-
-    const { nodes } = mermaidOf(diagram?.body ?? "");
-    const paths = ["A_B", "A", "A.B", "C", "C.B"];
-
-    expect(paths.map((path) => nodes.filter((n) => n.label === path).length)).toEqual([
-      1, 1, 1, 1, 1,
-    ]);
-    expect(new Set(paths.map((path) => nodes.find((n) => n.label === path)?.id)).size).toBe(5);
-  });
-
-  it("Inspection O6: each app's flowchart has an arrow joining every context reader and the machine that provides the slot, each node labelled with its machine id", async () => {
-    const diagrams = diagramsOf((await mermaid(projectRoot)).stdout).filter(
-      (d) => mermaidOf(d.body).kind === "flow",
-    );
-
-    const reads = fixtureMachines.flatMap(({ app, compiled }) =>
-      [...compiled.context.values()].map((slot) => ({
-        app,
-        reader: compiled.id,
-        provider: slot.provider,
-      })),
-    );
-
-    const missing = reads.filter(({ app, reader, provider }) => {
-      const { nodes, arrows } = mermaidOf(
-        diagrams.find((d) => d.heading.includes(app))?.body ?? "",
-      );
-
-      const from = nodes.find((n) => n.label === reader)?.id;
-      const to = nodes.find((n) => n.label === provider)?.id;
-
-      return (
-        from === undefined ||
-        to === undefined ||
-        !arrows.some((a) => (a.from === from && a.to === to) || (a.from === to && a.to === from))
-      );
+      expect(printed.map((p) => p.code)).toEqual([0, 0]);
+      expect(diagrams.length > 0).toBe(true);
+      expect(
+        diagrams.flatMap((d) => mermaidOf(d.body).broken.map((line) => `${d.heading}: ${line}`)),
+      ).toEqual([]);
     });
 
-    expect(reads.length > 0).toBe(true);
-    expect(missing).toEqual([]);
-  });
-});
+    it("Inspection O6: one state diagram per machine, under a heading naming it, declaring every state once by its path with an id no other state has, and every targeted alternative as an arrow from its state to its target labelled with its event", async () => {
+      const printed = await Promise.all([mermaid(projectRoot), mermaid(walkRoot)]);
+      const diagrams = printed.flatMap((p) => diagramsOf(p.stdout));
 
-describe("graph is deterministic (Inspection O6)", { timeout: GRAPH_TIMEOUT }, () => {
-  it("Inspection O6: two runs print the same bytes in text, JSON and Mermaid", async () => {
-    const twice = async (format: string) =>
-      Promise.all([0, 1].map(() => cli(["graph", "--format", format, ...at(projectRoot)])));
+      const wrong = [...fixtureMachines.map((f) => f.compiled), ...walkMachines].flatMap(
+        (compiled) => {
+          const diagram = diagrams.find(
+            (d) => d.heading.includes(compiled.id) && mermaidOf(d.body).kind === "state",
+          );
 
-    for (const format of ["text", "json", "mermaid"]) {
-      const [a, b] = await twice(format);
+          if (diagram === undefined) return [`${compiled.id}: no state diagram`];
 
-      expect([format, a?.code, a?.stdout === b?.stdout]).toEqual([format, 0, true]);
-    }
-  });
-});
+          const { nodes, arrows } = mermaidOf(diagram.body);
+          const idOf = (path: string) => nodes.find((n) => n.label === path)?.id;
+          const paths = [...compiled.states.keys()];
+
+          const arrowFor = ({
+            event,
+            from,
+            alternative,
+          }: ReturnType<typeof alternativesOf>[number]) =>
+            Option.match(alternative.target, {
+              onNone: () => true,
+              onSome: (target) =>
+                arrows.some(
+                  (arrow) =>
+                    arrow.to === idOf(target.path) &&
+                    (from === "" || arrow.from === idOf(from)) &&
+                    named(arrow.label, event),
+                ),
+            });
+
+          return [
+            ...paths
+              .filter((path) => nodes.filter((n) => n.label === path).length !== 1)
+              .map((path) => `${compiled.id}: ${path} is not one node`),
+            ...[`${compiled.id}: two states share an id`].filter(
+              () => new Set(paths.map(idOf)).size !== paths.length,
+            ),
+            ...alternativesOf(compiled)
+              .filter((alternative) => !arrowFor(alternative))
+              .map(({ alternative }) => `${compiled.id}: no arrow for ${alternative.at}`),
+          ];
+        },
+      );
+
+      expect(wrong).toEqual([]);
+    });
+
+    it("Inspection O6 (id derivation): Walk/Collide's five states get five ids, though A_B and A.B read alike once a dot becomes an underscore, and A.B and C.B share their last name", async () => {
+      const diagram = diagramsOf((await mermaid(walkRoot, ["Walk/Collide"])).stdout).find((d) =>
+        d.heading.includes("Walk/Collide"),
+      );
+
+      const { nodes } = mermaidOf(diagram?.body ?? "");
+      const paths = ["A_B", "A", "A.B", "C", "C.B"];
+
+      expect(paths.map((path) => nodes.filter((n) => n.label === path).length)).toEqual([
+        1, 1, 1, 1, 1,
+      ]);
+      expect(new Set(paths.map((path) => nodes.find((n) => n.label === path)?.id)).size).toBe(5);
+    });
+
+    it("Inspection O6: each app's flowchart has an arrow joining every context reader and the machine that provides the slot, each node labelled with its machine id", async () => {
+      const diagrams = diagramsOf((await mermaid(projectRoot)).stdout).filter(
+        (d) => mermaidOf(d.body).kind === "flow",
+      );
+
+      const reads = fixtureMachines.flatMap(({ app, compiled }) =>
+        [...compiled.context.values()].map((slot) => ({
+          app,
+          reader: compiled.id,
+          provider: slot.provider,
+        })),
+      );
+
+      const missing = reads.filter(({ app, reader, provider }) => {
+        const { nodes, arrows } = mermaidOf(
+          diagrams.find((d) => d.heading.includes(app))?.body ?? "",
+        );
+
+        const from = nodes.find((n) => n.label === reader)?.id;
+        const to = nodes.find((n) => n.label === provider)?.id;
+
+        return (
+          from === undefined ||
+          to === undefined ||
+          !arrows.some((a) => (a.from === from && a.to === to) || (a.from === to && a.to === from))
+        );
+      });
+
+      expect(reads.length > 0).toBe(true);
+      expect(missing).toEqual([]);
+    });
+  },
+  GRAPH_TIMEOUT,
+);
+
+describe(
+  "graph is deterministic (Inspection O6)",
+  () => {
+    it("Inspection O6: two runs print the same bytes in text, JSON and Mermaid", async () => {
+      const twice = async (format: string) =>
+        Promise.all([0, 1].map(() => cli(["graph", "--format", format, ...at(projectRoot)])));
+
+      for (const format of ["text", "json", "mermaid"]) {
+        const [a, b] = await twice(format);
+
+        expect([format, a?.code, a?.stdout === b?.stdout]).toEqual([format, 0, true]);
+      }
+    });
+  },
+  GRAPH_TIMEOUT,
+);
