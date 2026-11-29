@@ -1256,6 +1256,32 @@ tasks
             RuntimeDefaults.lazyLoadTimeout (10 s until a bench measures it), RuntimeSetup's third type parameter and a
             scope allowed without persistence. Hydration Q1 (LazyFeatures O4 wording) waits on the user. Why: small
             words fitting existing shapes. Reverse: rename at the close.
+        comment     2026-11-29T08:25:51Z
+            Requirements review (reviewing lead): ISSUES, 4 blocking; 54 reds fail for not built or an absent
+            code (FLOW_PENDING=1).
+            - B1 One request's segments: R1 and R6 never say where the token comes from, and dehydrate takes none, so a
+              layout and a page captured for one first load throw HydrationCrossRequest; ServerRendering O6 accepts them
+              together and O7 has each segment capture. Decide the token's source; add a red where two segments of one
+              request are accepted before ready.
+            - B2 Sensitive leaks: R4 omits a bookmark's position but keeps the row's `last` (R3), so a sensitive stream
+              output ships. Probe: holdsSensitive misses `sensitive` on a transform's encoded side
+              (code:packages/flow-state-v3/src/host/sensitive.ts#childrenOf skips `encoding`), and fieldsOf misses
+              Schema.Class fields (T171). Add reds for stream `last`, an encoded-side mark and Schema.Redacted.
+            - B3 Write the hydrate(label) reds now (ruled): a client read younger than the payload keeps the client's
+              (the core of the age rule), and an overdue schedule fires once; type-pin hydrate(label).
+            - B4 headerTitled is miswired: MiniCartTitled drops the quickAdd operation, which R5 puts in the digest, so
+              a correct build reports HydrationIncompatible. Keep quickAdd.
+            - Should fix: headerEqualAge compares two empty carts (use headerAfterAdd at one instant); running timers
+              lack a non-empty guard; R7's Why overclaims: a server clock ahead still under-ages by min(skew, transit),
+              within the Plan's bound, so add a skew host test (V4); entries of an unadopted lazy contract have no cell;
+              the T2 and T4 file names don't exist, and a send cycle past within has no red.
+            - Actors R1: consistent with T28. Persistence alone is still refused, typed and untyped; scope alone
+              promised no saving, so no loss reopens.
+            - Sidecars (2 Haiku): blind 18 findings, 5 accepted, 4 changed, 9 rejected. The faults on the client Story
+              and the younger-server premise are rejected because a source runs in the run's world and clock (R12);
+              vacuous type pins are rejected because typed stubs are the convention. Adversary 16: 4 accepted, 3
+              changed, 9 rejected; the clamps, keep-first staging, per-request ids, unscoped caching and entity rows are
+              the Plan's or T171's.
     T116
         title       Next.js host proofs
         status      draft
