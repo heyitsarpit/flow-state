@@ -31,6 +31,10 @@ import { cli } from "./run.ts";
 // alternatives) and from what Stories did (each turn part's place), never from graph's output.
 
 const projectRoot = fileURLToPath(new URL("../..", import.meta.url));
+
+// Each graph call reads every fixture app's Model and the project's type facts, about half a
+// second alone; a test makes up to six, so it gets more than one call's time under load.
+const GRAPH_TIMEOUT = 20_000;
 const walkRoot = fileURLToPath(new URL("./projects/walk", import.meta.url));
 const at = (root: string) => ["--project-root", root];
 
@@ -49,7 +53,7 @@ const graphData = async (root: string, operand: ReadonlyArray<string> = []) => {
 
 const key = (machine: unknown, place: unknown) => `${String(machine)} ${String(place)}`;
 
-describe("one edge per alternative (CommandLine O1)", () => {
+describe("one edge per alternative (CommandLine O1)", { timeout: GRAPH_TIMEOUT }, () => {
   it("CommandLine O1: every alternative and filling of every fixture machine is exactly one edge under its machine and place; a handler's edge names its state and event", async () => {
     const edges = edgesOf(await graphData(projectRoot));
     const ids = new Set(fixtureMachines.map(({ compiled }) => compiled.id));
@@ -241,160 +245,168 @@ describe("one edge per alternative (CommandLine O1)", () => {
   });
 });
 
-describe("what decides an edge, by hand from the fixtures (CommandLine O1)", () => {
-  const edge = async (machine: string, place: string) =>
-    edgesOf(await graphData(projectRoot, [machine])).find((e) => e["at"] === place);
+describe(
+  "what decides an edge, by hand from the fixtures (CommandLine O1)",
+  { timeout: GRAPH_TIMEOUT },
+  () => {
+    const edge = async (machine: string, place: string) =>
+      edgesOf(await graphData(projectRoot, [machine])).find((e) => e["at"] === place);
 
-  it("CommandLine O1: Search/ResultList: Load at the root runs the lookup and goes nowhere; Shown goes to SHOWN, Failed to FAILED; LOADING's mount schedule sends Load, armed on entry", async () => {
-    const data = await graphData(projectRoot, ["Search/ResultList"]);
+    it("CommandLine O1: Search/ResultList: Load at the root runs the lookup and goes nowhere; Shown goes to SHOWN, Failed to FAILED; LOADING's mount schedule sends Load, armed on entry", async () => {
+      const data = await graphData(projectRoot, ["Search/ResultList"]);
 
-    const edges = edgesOf(data).map((e) => [
-      e["event"],
-      e["at"],
-      e["target"] === null || e["target"] === undefined,
-      written(e["target"] ?? null).includes("SHOWN"),
-    ]);
+      const edges = edgesOf(data).map((e) => [
+        e["event"],
+        e["at"],
+        e["target"] === null || e["target"] === undefined,
+        written(e["target"] ?? null).includes("SHOWN"),
+      ]);
 
-    const mount = objectsWith(data, ["machine", "name", "send"]).find((s) => s["name"] === "mount");
+      const mount = objectsWith(data, ["machine", "name", "send"]).find(
+        (s) => s["name"] === "mount",
+      );
 
-    expect(edges).toEqual([
-      ["Load", "on.Load[0]", true, false],
-      ["Shown", "on.Shown[0]", false, true],
-      ["Failed", "on.Failed[0]", false, false],
-    ]);
-    expect([mount?.["onEntry"] === true, written(mount ?? {}).includes("LOADING")]).toEqual([
-      true,
-      true,
-    ]);
-    expect([mount?.["send"], written(mount ?? {}).includes("LOADING")]).toEqual(["Load", true]);
-  });
+      expect(edges).toEqual([
+        ["Load", "on.Load[0]", true, false],
+        ["Shown", "on.Shown[0]", false, true],
+        ["Failed", "on.Failed[0]", false, false],
+      ]);
+      expect([mount?.["onEntry"] === true, written(mount ?? {}).includes("LOADING")]).toEqual([
+        true,
+        true,
+      ]);
+      expect([mount?.["send"], written(mount ?? {}).includes("LOADING")]).toEqual(["Load", true]);
+    });
 
-  it("CommandLine O1: Checkout/Pay's PayRequested keeps its order: the first alternative is decided by the state token PAYING, the second goes to PAYING; both commit pay", async () => {
-    const edges = edgesOf(await graphData(projectRoot)).filter(
-      (e) => e["machine"] === "Checkout/Pay",
-    );
+    it("CommandLine O1: Checkout/Pay's PayRequested keeps its order: the first alternative is decided by the state token PAYING, the second goes to PAYING; both commit pay", async () => {
+      const edges = edgesOf(await graphData(projectRoot)).filter(
+        (e) => e["machine"] === "Checkout/Pay",
+      );
 
-    const first = edges.find((e) => e["at"] === "on.PayRequested[0]");
-    const second = edges.find((e) => e["at"] === "on.PayRequested[1]");
+      const first = edges.find((e) => e["at"] === "on.PayRequested[0]");
+      const second = edges.find((e) => e["at"] === "on.PayRequested[1]");
 
-    expect([first !== undefined, second !== undefined]).toEqual([true, true]);
-    expect([
-      written(first?.["guards"] ?? null).includes("PAYING"),
-      written(first ?? {}).includes("pay"),
-      written(second?.["target"] ?? null).includes("PAYING"),
-      written(second?.["guards"] ?? []),
-    ]).toEqual([true, true, true, "[]"]);
-  });
+      expect([first !== undefined, second !== undefined]).toEqual([true, true]);
+      expect([
+        written(first?.["guards"] ?? null).includes("PAYING"),
+        written(first ?? {}).includes("pay"),
+        written(second?.["target"] ?? null).includes("PAYING"),
+        written(second?.["guards"] ?? []),
+      ]).toEqual([true, true, true, "[]"]);
+    });
 
-  it("CommandLine O1: an idle guard names its operation: Git/Sync's SyncRepo in READY is decided by sync being idle, and its second alternative by nothing", async () => {
-    const first = await edge("Git/Sync", "states.READY.on.SyncRepo[0]");
-    const second = await edge("Git/Sync", "states.READY.on.SyncRepo[1]");
-    const guards = written(first?.["guards"] ?? null);
+    it("CommandLine O1: an idle guard names its operation: Git/Sync's SyncRepo in READY is decided by sync being idle, and its second alternative by nothing", async () => {
+      const first = await edge("Git/Sync", "states.READY.on.SyncRepo[0]");
+      const second = await edge("Git/Sync", "states.READY.on.SyncRepo[1]");
+      const guards = written(first?.["guards"] ?? null);
 
-    expect([
-      /idle/iu.test(guards),
-      guards.includes("sync"),
-      written(second?.["guards"] ?? null),
-    ]).toEqual([true, true, "[]"]);
-  });
+      expect([
+        /idle/iu.test(guards),
+        guards.includes("sync"),
+        written(second?.["guards"] ?? null),
+      ]).toEqual([true, true, "[]"]);
+    });
 
-  it("CommandLine O1: Music/Player's Resume from OFF goes to ON by history, not to ON's default", async () => {
-    const resume = await edge("Music/Player", "states.OFF.on.Resume[0]");
-    const target = written(resume?.["target"] ?? null);
+    it("CommandLine O1: Music/Player's Resume from OFF goes to ON by history, not to ON's default", async () => {
+      const resume = await edge("Music/Player", "states.OFF.on.Resume[0]");
+      const target = written(resume?.["target"] ?? null);
 
-    expect([
-      target.includes('"ON"'),
-      /"history"\s*:\s*true/u.test(target),
-      /"history"\s*:\s*false/u.test(target),
-    ]).toEqual([true, true, false]);
-  });
+      expect([
+        target.includes('"ON"'),
+        /"history"\s*:\s*true/u.test(target),
+        /"history"\s*:\s*false/u.test(target),
+      ]).toEqual([true, true, false]);
+    });
 
-  it("CommandLine O1: a send names its event, and its target, computed when the turn runs, is listed with what the source names, never left out: Music/Household's PlayGroup", async () => {
-    const playGroup = await edge("Music/Household", "on.PlayGroup[0]");
+    it("CommandLine O1: a send names its event, and its target, computed when the turn runs, is listed with what the source names, never left out: Music/Household's PlayGroup", async () => {
+      const playGroup = await edge("Music/Household", "on.PlayGroup[0]");
 
-    expect([
-      playGroup?.["event"],
-      playGroup?.["sends"],
-      named(written(playGroup?.["sent"] ?? null), "Next"),
-    ]).toEqual(["PlayGroup", 1, true]);
-  });
+      expect([
+        playGroup?.["event"],
+        playGroup?.["sends"],
+        named(written(playGroup?.["sent"] ?? null), "Next"),
+      ]).toEqual(["PlayGroup", 1, true]);
+    });
 
-  it("CommandLine O1: Home/Room's schedules list their pause reasons by name and the events that arm and disarm them; Home/Thermometer places readings while SHOWN", async () => {
-    const room = objectsWith(await graphData(projectRoot, ["Home/Room"]), [
-      "machine",
-      "name",
-      "send",
-    ]);
+    it("CommandLine O1: Home/Room's schedules list their pause reasons by name and the events that arm and disarm them; Home/Thermometer places readings while SHOWN", async () => {
+      const room = objectsWith(await graphData(projectRoot, ["Home/Room"]), [
+        "machine",
+        "name",
+        "send",
+      ]);
 
-    const poll = written(room.find((s) => s["name"] === "poll") ?? {});
-    const ping = written(room.find((s) => s["name"] === "ping") ?? {});
+      const poll = written(room.find((s) => s["name"] === "poll") ?? {});
+      const ping = written(room.find((s) => s["name"] === "ping") ?? {});
 
-    const events = (name: string, field: string) => {
-      const list = room.find((s) => s["name"] === name)?.[field];
+      const events = (name: string, field: string) => {
+        const list = room.find((s) => s["name"] === name)?.[field];
 
-      return Array.isArray(list) ? list.map(String) : [];
-    };
+        return Array.isArray(list) ? list.map(String) : [];
+      };
 
-    const placements = objectsWith(await graphData(projectRoot, ["Home/Thermometer"]), [
-      "machine",
-      "operation",
-    ]);
+      const placements = objectsWith(await graphData(projectRoot, ["Home/Thermometer"]), [
+        "machine",
+        "operation",
+      ]);
 
-    expect([poll.includes("Vacation"), poll.includes("Saving"), ping.includes("Away")]).toEqual([
-      true,
-      true,
-      true,
-    ]);
-    expect([
-      events("boost", "armOn"),
-      events("boost", "disarmOn"),
-      events("ping", "disarmOn"),
-      events("check", "disarmOn"),
-    ]).toEqual([["Boost"], ["CancelBoost"], ["Quiet"], ["WindowOpened"]]);
-    expect(placements.map((p) => [p["operation"], written(p).includes("SHOWN")])).toEqual([
-      ["readings", true],
-    ]);
-  });
+      expect([poll.includes("Vacation"), poll.includes("Saving"), ping.includes("Away")]).toEqual([
+        true,
+        true,
+        true,
+      ]);
+      expect([
+        events("boost", "armOn"),
+        events("boost", "disarmOn"),
+        events("ping", "disarmOn"),
+        events("check", "disarmOn"),
+      ]).toEqual([["Boost"], ["CancelBoost"], ["Quiet"], ["WindowOpened"]]);
+      expect(placements.map((p) => [p["operation"], written(p).includes("SHOWN")])).toEqual([
+        ["readings", true],
+      ]);
+    });
 
-  it("CommandLine O1: a raise into a placed fragment names each of its states, handled or skipped: Wizard/Quote's Licence into MAIN_DRIVER is handled in LICENCE, skipped in CLAIMS", async () => {
-    const quote = fixtureMachines.find(({ compiled }) => compiled.id === "Wizard/Quote")?.compiled;
+    it("CommandLine O1: a raise into a placed fragment names each of its states, handled or skipped: Wizard/Quote's Licence into MAIN_DRIVER is handled in LICENCE, skipped in CLAIMS", async () => {
+      const quote = fixtureMachines.find(
+        ({ compiled }) => compiled.id === "Wizard/Quote",
+      )?.compiled;
 
-    const place =
-      quote === undefined
-        ? undefined
-        : alternativesOf(quote).find(({ alternative }) =>
-            // oxlint-disable-next-line flow-state/no-event-name-filter -- a compiled raise holds its event by name; the test finds the source's one raise of Licence
-            alternative.raises.some((r) => r.slot === "MAIN_DRIVER" && r.event === "Licence"),
-          )?.alternative.at;
+      const place =
+        quote === undefined
+          ? undefined
+          : alternativesOf(quote).find(({ alternative }) =>
+              // oxlint-disable-next-line flow-state/no-event-name-filter -- a compiled raise holds its event by name; the test finds the source's one raise of Licence
+              alternative.raises.some((r) => r.slot === "MAIN_DRIVER" && r.event === "Licence"),
+            )?.alternative.at;
 
-    const raise = edgesOf(await graphData(projectRoot, ["Wizard/Quote"])).find(
-      (e) => e["at"] === place,
-    );
+      const raise = edgesOf(await graphData(projectRoot, ["Wizard/Quote"])).find(
+        (e) => e["at"] === place,
+      );
 
-    const copy = (state: string) =>
-      written(objectsWith(raise ?? {}, ["state"]).find((c) => c["state"] === state) ?? null);
+      const copy = (state: string) =>
+        written(objectsWith(raise ?? {}, ["state"]).find((c) => c["state"] === state) ?? null);
 
-    expect(place).toBeDefined();
-    expect([
-      /\bhandled\b/u.test(copy("LICENCE")) && !/\bskipped\b/u.test(copy("LICENCE")),
-      /\bskipped\b/u.test(copy("CLAIMS")) && !/\bhandled\b/u.test(copy("CLAIMS")),
-    ]).toEqual([true, true]);
-  });
+      expect(place).toBeDefined();
+      expect([
+        /\bhandled\b/u.test(copy("LICENCE")) && !/\bskipped\b/u.test(copy("LICENCE")),
+        /\bskipped\b/u.test(copy("CLAIMS")) && !/\bhandled\b/u.test(copy("CLAIMS")),
+      ]).toEqual([true, true]);
+    });
 
-  it("CommandLine O1: an operand selects one machine: graph Search/ResultList prints that machine's edges alone; an unknown machine fails InvalidUsage, exit 2", async () => {
-    const one = edgesOf(await graphData(projectRoot, ["Search/ResultList"]));
-    const unknown = await cli(["graph", "Nope/Nope", ...at(projectRoot)]);
+    it("CommandLine O1: an operand selects one machine: graph Search/ResultList prints that machine's edges alone; an unknown machine fails InvalidUsage, exit 2", async () => {
+      const one = edgesOf(await graphData(projectRoot, ["Search/ResultList"]));
+      const unknown = await cli(["graph", "Nope/Nope", ...at(projectRoot)]);
 
-    expect([...new Set(one.map((e) => e["machine"]))]).toEqual(["Search/ResultList"]);
-    expect([unknown.code, unknown.stdout, unknown.stderr.includes("Nope/Nope")]).toEqual([
-      2,
-      "",
-      true,
-    ]);
-  });
-});
+      expect([...new Set(one.map((e) => e["machine"]))]).toEqual(["Search/ResultList"]);
+      expect([unknown.code, unknown.stdout, unknown.stderr.includes("Nope/Nope")]).toEqual([
+        2,
+        "",
+        true,
+      ]);
+    });
+  },
+);
 
-describe("an operand two apps share (CommandLine O1)", () => {
+describe("an operand two apps share (CommandLine O1)", { timeout: GRAPH_TIMEOUT }, () => {
   it("CommandLine O1: a machine id two apps hold, Checkout/Pay in cells and shop, is ambiguous: graph and explain fail InvalidUsage, exit 2, naming both apps", async () => {
     const printed = await Promise.all([
       cli(["graph", "Checkout/Pay", ...at(projectRoot)]),
@@ -414,49 +426,55 @@ describe("an operand two apps share (CommandLine O1)", () => {
   });
 });
 
-describe("markers from the one walk (CommandLine O1; the walk check and explain share)", () => {
-  it("CommandLine O1: an alternative behind an unguarded one at the same event is marked shadowed; one behind a guarded one is not", async () => {
-    const edges = edgesOf(await graphData(walkRoot, ["Walk/Door"]));
-    const of = (place: string) => edges.find((e) => e["at"] === place);
+describe(
+  "markers from the one walk (CommandLine O1; the walk check and explain share)",
+  { timeout: GRAPH_TIMEOUT },
+  () => {
+    it("CommandLine O1: an alternative behind an unguarded one at the same event is marked shadowed; one behind a guarded one is not", async () => {
+      const edges = edgesOf(await graphData(walkRoot, ["Walk/Door"]));
+      const of = (place: string) => edges.find((e) => e["at"] === place);
 
-    expect(
-      [of("on.Open[1]"), of("on.Open[0]"), of("on.Close[1]")].map((e) => e !== undefined),
-    ).toEqual([true, true, true]);
-    expect([
-      marked(of("on.Open[1]") ?? {}, "shadowed"),
-      marked(of("on.Open[0]") ?? {}, "shadowed"),
-      marked(of("on.Close[1]") ?? {}, "shadowed"),
-    ]).toEqual([true, false, false]);
-  });
+      expect(
+        [of("on.Open[1]"), of("on.Open[0]"), of("on.Close[1]")].map((e) => e !== undefined),
+      ).toEqual([true, true, true]);
+      expect([
+        marked(of("on.Open[1]") ?? {}, "shadowed"),
+        marked(of("on.Open[0]") ?? {}, "shadowed"),
+        marked(of("on.Close[1]") ?? {}, "shadowed"),
+      ]).toEqual([true, false, false]);
+    });
 
-  it("CommandLine O1: a state no path enters is marked unreached; its sibling, the default, is not", async () => {
-    const states = objectsWith(await graphData(walkRoot, ["Walk/Toaster"]), ["machine", "path"]);
-    const of = (path: string) => states.find((s) => s["path"] === path) ?? {};
+    it("CommandLine O1: a state no path enters is marked unreached; its sibling, the default, is not", async () => {
+      const states = objectsWith(await graphData(walkRoot, ["Walk/Toaster"]), ["machine", "path"]);
+      const of = (path: string) => states.find((s) => s["path"] === path) ?? {};
 
-    expect(["TOASTING.DARK", "TOASTING.LIGHT"].filter((path) => of(path)["path"] !== path)).toEqual(
-      [],
-    );
+      expect(
+        ["TOASTING.DARK", "TOASTING.LIGHT"].filter((path) => of(path)["path"] !== path),
+      ).toEqual([]);
 
-    expect([
-      marked(of("TOASTING.DARK"), "unreached"),
-      marked(of("TOASTING.LIGHT"), "unreached"),
-    ]).toEqual([true, false]);
-  });
+      expect([
+        marked(of("TOASTING.DARK"), "unreached"),
+        marked(of("TOASTING.LIGHT"), "unreached"),
+      ]).toEqual([true, false]);
+    });
 
-  it("CommandLine O1: a handler of an internal event nothing sends is marked unsourced; one a schedule sends is not", async () => {
-    const edges = edgesOf(await graphData(walkRoot, ["Walk/Cart"]));
-    const of = (place: string) => edges.find((e) => e["at"] === place) ?? {};
+    it("CommandLine O1: a handler of an internal event nothing sends is marked unsourced; one a schedule sends is not", async () => {
+      const edges = edgesOf(await graphData(walkRoot, ["Walk/Cart"]));
+      const of = (place: string) => edges.find((e) => e["at"] === place) ?? {};
 
-    expect(["on.Loaded[0]", "on.Tick[0]"].filter((place) => of(place)["at"] !== place)).toEqual([]);
+      expect(["on.Loaded[0]", "on.Tick[0]"].filter((place) => of(place)["at"] !== place)).toEqual(
+        [],
+      );
 
-    expect([
-      marked(of("on.Loaded[0]"), "unsourced"),
-      marked(of("on.Tick[0]"), "unsourced"),
-    ]).toEqual([true, false]);
-  });
-});
+      expect([
+        marked(of("on.Loaded[0]"), "unsourced"),
+        marked(of("on.Tick[0]"), "unsourced"),
+      ]).toEqual([true, false]);
+    });
+  },
+);
 
-describe("Mermaid (Inspection O6; CommandLine O1)", () => {
+describe("Mermaid (Inspection O6; CommandLine O1)", { timeout: GRAPH_TIMEOUT }, () => {
   const mermaid = async (root: string, operand: ReadonlyArray<string> = []) =>
     cli(["graph", ...operand, "--format", "mermaid", ...at(root)]);
 
@@ -567,7 +585,7 @@ describe("Mermaid (Inspection O6; CommandLine O1)", () => {
   });
 });
 
-describe("graph is deterministic (Inspection O6)", () => {
+describe("graph is deterministic (Inspection O6)", { timeout: GRAPH_TIMEOUT }, () => {
   it("Inspection O6: two runs print the same bytes in text, JSON and Mermaid", async () => {
     const twice = async (format: string) =>
       Promise.all([0, 1].map(() => cli(["graph", "--format", format, ...at(projectRoot)])));

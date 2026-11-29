@@ -88,7 +88,7 @@ export const checkFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/cli/check.ts",
-        find: '    found.filter(({ finding }) => severityOf(finding) === "error").length;',
+        find: '    found.filter(({ finding }) => findingSeverity(finding) === "error").length;',
         replace: "    found.length;",
       },
     ],
@@ -126,7 +126,7 @@ export const checkFaults: ReadonlyArray<Fault> = [
     rule: "CommandLine O5",
     edits: [
       {
-        file: "src/core/warnings.ts",
+        file: "src/core/reach.ts",
         find: "  const pending = [...entered(compiled, Target.State({ path: compiled.initial }))];",
         replace: "  const pending = [...compiled.states.keys()];",
       },
@@ -276,7 +276,7 @@ export const checkFaults: ReadonlyArray<Fault> = [
     rule: "CommandLine O5",
     edits: [
       {
-        file: "src/core/warnings.ts",
+        file: "src/core/reach.ts",
         find: "      take([...node.on.values(), ...fillingsAt(compiled, path)]);",
         replace: "      take([...node.on.values()]);",
       },

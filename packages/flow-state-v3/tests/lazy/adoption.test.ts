@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { Effect, Option } from "effect";
+import { Effect, Layer, Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { inspect, type RuntimeCut } from "../../src/host/inspect.ts";
 import { CATALOG } from "../../src/host/internals.ts";
@@ -284,7 +284,7 @@ describe("construction (Host R20; LazyFeatures O1)", () => {
       construct();
     }).reasons;
 
-  it("Host R20: a lazy entry whose id is an eager entry's, or another lazy entry's, refuses the app DuplicateMachineId, with no load", () => {
+  it("Host R20; Types R11: a lazy entry whose id is an eager entry's, or another lazy entry's, refuses the app's Runtime start DuplicateMachineId, with no load", () => {
     const { loads, counted } = loaders();
 
     const lazyPlan = {
@@ -292,11 +292,19 @@ describe("construction (Host R20; LazyFeatures O1)", () => {
       load: counted("plan", () => import("./machines.ts").then((m) => m.PlanMachine)),
     };
 
+    // app() returns a value with its own findings; a Runtime start raises them.
+    const started = (config: unknown) => () => {
+      const made = app(loose(config));
+
+      // oxlint-disable-next-line lint-bomb/no-effect-runner-in-domain -- a test boots its Runtime once, at its edge
+      Effect.runSync(runtimeSetup({ app: made, services: Layer.empty }).construct().ready());
+    };
+
     expect(
-      reasonsOf(() => app(loose({ id: "a", machines: { plan: PlanMachine, lazy: lazyPlan } }))),
+      reasonsOf(started({ id: "a", machines: { plan: PlanMachine, lazy: lazyPlan } })),
     ).toEqual(["DuplicateMachineId"]);
     expect(
-      reasonsOf(() => app(loose({ id: "b", machines: { one: lazyPlan, two: { ...lazyPlan } } }))),
+      reasonsOf(started({ id: "b", machines: { one: lazyPlan, two: { ...lazyPlan } } })),
     ).toEqual(["DuplicateMachineId"]);
     expect(loads).toEqual([]);
   });

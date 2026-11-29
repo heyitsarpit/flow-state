@@ -150,10 +150,18 @@ const factsOf = (written: Written) => {
   return { denyCodes, sends };
 };
 
-// Each machine a source file exports, with where it is written.
+// A call of `machine`, with or without type arguments: the only place a body is written.
+const MACHINE_CALL = /\bmachine\s*[<(]/u;
+
+// Each machine a source file exports, with where it is written. A file that never calls
+// `machine` writes no body a fact is read from, so it is neither loaded nor parsed.
 const machinesIn = Effect.fn("machinesIn")(function* (file: string) {
   const fs = yield* FileSystem.FileSystem;
-  const text = yield* Effect.option(fs.readFileString(file));
+  const read = yield* Effect.option(fs.readFileString(file));
+  const text = Option.filter(read, (source) => MACHINE_CALL.test(source));
+
+  if (Option.isNone(text)) return [];
+
   const namespace = yield* Effect.option(load(file, file));
 
   return Option.match(Option.all({ text, namespace }), {
