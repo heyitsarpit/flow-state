@@ -804,6 +804,36 @@ tasks
               - Reviewer focus: run.ts frames/settlementOf/runStepDraining and the run queue; clock.ts stampedAt
                 (restamps TestClock's private sleeps); story-commands.ts publishArtifact; memory: schedule-sequences
                 peaks ~3.8 GB with frames (2.5 GB without).
+        comment     2026-11-29T05:41:34Z
+            Close review (reviewing lead, 2 Haiku sidecars), e1ec62dd2: ISSUES. nub run check passes and tests/stories
+            plus tests/cli pass (282); outside imports clean.
+              - B1: trace <artifact> prints through its own renderer (story-commands.ts:298-315): bare tags, Task
+                plumbing rows, step headers with no data. That is not mockup 04/07 and duplicates T169's step-grouped
+                renderer; reuse that renderer.
+              - B2: NoConnection and UnplacedStream are typed but never raised; a stream word with no connection is
+                dropped silently (stream-fake.ts:369-380). Claim C30 is broken.
+              - B3: R24's frame reads the store records and unsettled writes at the step end (run.ts:2329,2341), not at
+                the publication.
+              - B4: memory at 3.8 of 4 GB leaves no margin. Make frames lighter and measure: lengths without copying the
+                log and batches (run.ts:1787-1788), and no live runtime or catalog per frame. Don't make frames sparse;
+                R19 and StoryPlayer need every publication.
+              - B5: 64 idle turns is a guess. An async generator of 32 or more items parks; the ending then lands in the
+                next step or is dropped after the last (run.ts:1884); generated runs drop every Promise ending. The
+                drain has no shared cap and can hang (clock.ts:84, run.ts:2962). Need: Q3's shared Settle cap, and a
+                park reported at finish, never dropped. An exact drain needs a macrotask boundary, which R5 forbids: the
+                user's call.
+              - Moves accepted: setContext (a Runtime seam, public API: user), StoryFrame to T108, checkReplays to T171,
+                trace - and next's key as Q1 cuts. The displaced Cancelling case moves too: today it ends interrupted
+                (unknown, not lost), a host defect for an Operations Task.
+              - User rulings: quietWithin 2 minutes contradicts Testing.plan:298 (60 s); narrowing DuplicateFixture
+                contradicts Testing.plan:196.
+              - Not blocking: next ignores commit deadlines (NoDeadline); moveBy and suspendFor set now before they can
+                fault (I30); describe's JSON leaves out the subject and servers; a dangling symlink or stale .flow-tmp
+                fails only after the run; frame lazyEntries read the live catalog; stampedAt's shape guard is silent;
+                trace --at's cut has no held-by or tabs-and-store sections (mockup 10); @task.V3.T31 named
+                in tests/pending/cli/noise-budget.test.ts.
+              - Rejected: the TransportError branch (only lost-kind errors reach it), cause as the first Turn (R19
+                allows it), a run-queue deadlock (an inner run only queues; vitest workers lose nothing).
 
     T31
         title       CLI outputs designed for people
