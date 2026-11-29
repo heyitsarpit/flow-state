@@ -1103,6 +1103,27 @@ tasks
             pass; (3) move the views and the payload definitions into `fixtures/session/` and convert the three O8
             views; (4) record T9's measurements; (5) run `origin.browser.test.ts` in Chrome. Close gate: `rg
             '@ts-expect-error .* limit:' packages/flow-state-v3/tests/types/presentation.test-d.ts` is empty.
+        comment     2026-11-29T16:50:38Z
+            Fix-round re-review (reviewing lead, no sidecars): ISSUES, one blocker: the Base UI overrides install a
+            second React. The reds' fixes landed, and 35/35 fail under FLOW_PENDING=1: 34 on NotBuilt, the private-field
+            red on `definition` refusing `Flow.private`.
+
+            - Blocker: `@base-ui/react>react` and `@base-ui/utils>react` make a nested copy
+              (`node_modules/@base-ui/react/node_modules/react`, its own real path, likewise `@types/react`). Rendering
+              Base UI's Menu with the workspace's react-dom throws 'Invalid hook call', so every React red on the mail
+              screen would fail for that reason once built. Fix: drop the two `>react` overrides so the peer resolves to
+              the hoisted React, keep one react/react-dom version in `nub.lock`, check one real path.
+            - Landed and sound: V16 on `document.body` with the callback run (matches R13's amended text), V10 observing
+              while mounted, V13's live Connection sets, the four payload reds, autoplay's ControlFound per step,
+              aria-disabled, O8 case 1, R9's `InvalidConfiguration`. Plans match the delegated A answers with the losing
+              text gone; StoryFrame is in the acceptance.
+            - Private event fields are @plan.Presentation.Q4 [decided: user 2026-11-27] and R5, not new scope. Once
+              built the red tests redaction (export carries event payloads), but a build that drops every payload also
+              passes: add a public sibling field asserted present.
+            - Limit pins: @convention.public-types' form and close-gate `rg` name the Task, and the convention is
+              user-decided, so its two-line fix (`<Spec> Rn limit:`, the gate's `rg` by Spec rule) goes to the user; no
+              test uses the old form. Cleanup: the null-ending pin's two self-comparisons (`signIn.outcomes`,
+              `ended(Ok)`) assert nothing.
 
     T114
         title       Run verdict: what fails a run
