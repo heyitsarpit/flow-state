@@ -384,9 +384,9 @@ export const MESSAGES: { readonly [C in Code]: Wording<C> } = {
       `${name ?? "an operation"} and ${first ?? "another"} both write ${contract ?? "one contract"}`,
       "Declare one write operation per write contract.",
     ),
-  InvalidKey: (_, { name }) =>
+  InvalidKey: (_, { name, other }) =>
     said(
-      `the key given to ${name ?? "a read"} has no valid form`,
+      `the key given to ${name ?? "a read"} has no valid form${other === undefined ? "" : ` at its field ${other}`}`,
       "Give every key field a value its Schema encodes: a finite number, a string with no lone surrogate.",
     ),
   KeyFieldOptional: (_, { name, other }) =>

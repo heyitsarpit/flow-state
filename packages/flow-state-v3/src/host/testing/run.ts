@@ -3389,53 +3389,6 @@ export const runFrom = <Names extends string>(
 };
 
 /**
- * Runs a subject over a step array without verdict rejection; used internally by Story sweeps and
- * generators before invoking {@link verdictOf}.
- */
-// RETURN_TYPE: the exported StoryRun contract keeps the checkpoints' names.
-export const runUnjudgedOver = <Names extends string>(
-  subject: Subject,
-  id: string,
-  steps: ReadonlyArray<Step>,
-  seed: Option.Option<number> = Option.none(),
-  digestKey: Uint8Array = processKey,
-): StoryRun<Names> => {
-  let next = 0;
-
-  return runFrom<Names>(subject, id, () => steps[next++] ?? "done", {
-    seed,
-    lenient: false,
-    images: false,
-    frames: true,
-    digestKey,
-  }).run;
-};
-
-/**
- * Runs a subject over a step array and evaluates its verdict; rejects with `StoryFailed` on any
- * broken rule, `neverBroke`, or `unfinished` limit.
- */
-// RETURN_TYPE: the exported StoryRun contract keeps the checkpoints' names.
-export const runOver = <Names extends string>(
-  subject: Subject,
-  id: string,
-  steps: ReadonlyArray<Step>,
-  seed: Option.Option<number> = Option.none(),
-  sw: RuleSwitch = { expectBroken: [], off: subject.off.ids, allOff: subject.off.all },
-  digestKey: Uint8Array = processKey,
-): StoryRun<Names> => {
-  const ran = runUnjudgedOver<Names>(subject, id, steps, seed, digestKey);
-  const verdict = judgeAndRecord(ran, subject.runRules, sw, sw.allOff || subject.off.all);
-
-  if (!passedVerdict(verdict)) {
-    // oxlint-disable-next-line lint-bomb/no-throw-in-core -- run() rejects StoryFailed synchronously when verdict does not pass
-    throw new StoryFailed({ verdict, run: ran });
-  }
-
-  return ran;
-};
-
-/**
  * Runs a reload from a saved world, then the steps after it, each draining as `run()`'s do,
  * evaluating its verdict (inheriting `off` and `runRules`, dropping `expectBroken` per Host/Rules
  * spec).

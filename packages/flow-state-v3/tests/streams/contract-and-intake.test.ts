@@ -375,6 +375,61 @@ describe("Streams R2, R5, R6, T6: outcomes(), fills validation, Placement Defect
     expect(findingsOf(goodCountDef)).toEqual([]);
   });
 
+  it("Operations O4, CommandLine O5: two stream operations filling one field are SharedFills; filling two fields is not", async () => {
+    const v3 = await import("../../src/index.ts");
+
+    const feed = v3.stream({
+      id: "Outcomes/SharedFills",
+      input: { room: Schema.String },
+      output: Item,
+      key: ["room"],
+      services: [],
+      delivers: "every",
+      position: "seq",
+      subscribe: () => Stream.empty,
+    });
+
+    const outcomes = (E: Record<string, unknown>, fills: string) =>
+      feed.outcomes(
+        loose({
+          fills,
+          value: E["Got"],
+          missed: { Unproven: E["Gap"], Lost: E["Gap"], Reset: E["Gap"] },
+          failure: {
+            Closed: E["Err"],
+            Silent: E["Err"],
+            Flapping: E["Err"],
+            Defect: E["Err"],
+            Interrupted: E["Err"],
+          },
+        }),
+      );
+
+    const twoFeeds = (id: string, fills: readonly [string, string]) =>
+      definition({
+        id,
+        states: ["READY"],
+        events: {},
+        internalEvents: { Got: {}, Gap: {}, Err: {} },
+        memory: {
+          seen: Flow.initial(Schema.Number, 0),
+          heard: Flow.initial(Schema.Number, 0),
+        },
+        operations: loose(({ E }: { readonly E: Record<string, unknown> }) => ({
+          first: outcomes(E, fills[0]),
+          second: outcomes(E, fills[1]),
+        })),
+      });
+
+    const reasons = (fills: readonly [string, string], id: string) =>
+      findingsOf(twoFeeds(id, fills)).map((f) => [f.details.reason, f.path.join(".")]);
+
+    expect(reasons(["seen", "seen"], "Outcomes/OneField")).toEqual([
+      ["SharedFills", "Outcomes/OneField.operations.second.fills"],
+    ]);
+    expect(reasons(["seen", "heard"], "Outcomes/TwoFields")).toEqual([]);
+  });
+
   it("Streams R5, T6: a throwing select, or a malformed .each list, shows UserClosure via its Placement", async () => {
     const v3 = await import("../../src/index.ts");
 

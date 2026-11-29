@@ -65,7 +65,10 @@ type Warned =
   | "AsksForever"
   | "SavedNeverKept"
   | "SharedTransaction"
-  | "KeyOmitsInput";
+  | "KeyOmitsInput"
+  | "UnresolvedHold"
+  | "UnusedOperation"
+  | "UnusedEmit";
 
 type Walked = Warned | "UnhandledEvent" | "StateUnreachable" | "EventNeverProduced";
 

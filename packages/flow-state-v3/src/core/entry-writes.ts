@@ -15,6 +15,20 @@ import type { Tx } from "./tx.ts";
 import type { Channel } from "./vocabulary.ts";
 import type { ActorId, AttemptId, Head } from "./world.ts";
 
+// Where a batch's first change with a key of no valid form points: its read and the key field.
+type KeyAt = { readonly contract: string; readonly field: string };
+
+// Why a success batch applies nothing: an InvalidUpdate, or an InvalidKey at its change's key.
+type Refusal = Option.Option<KeyAt>;
+
+const firstInvalidKey = (writes: ReadonlyArray<ReadWrite>) => {
+  for (const w of writes)
+    if (Result.isFailure(w.keyText))
+      return Option.some<KeyAt>({ contract: w.contract, field: w.keyText.failure });
+
+  return Option.none<KeyAt>();
+};
+
 /**
  * What commits do to read entries: a commit's optimistic changes, applied at its start and moved by
  * its Attempt's ending, and a write's success writes. Each change of an entry's data goes through
@@ -60,7 +74,7 @@ export const makeEntryWrites = (
 
   // The entry a change names, when its key is valid and the entry exists.
   const entryOf = (w: ReadWrite) =>
-    Option.flatMap(w.keyText, (text) => {
+    Option.flatMap(Result.getSuccess(w.keyText), (text) => {
       const key = entryKeyOf(w.contract, text);
 
       return Option.map(Option.fromUndefinedOr(tx.world().entries.get(key)), (entry) => ({
@@ -72,7 +86,7 @@ export const makeEntryWrites = (
   // Ensures an entry exists for a replacing `set()` change on an uncached key.
   const ensuredEntryOf = (w: ReadWrite, actor: ActorId) =>
     Option.orElse(entryOf(w), () =>
-      Option.flatMap(w.replaces ? w.keyText : Option.none<string>(), (text) =>
+      Option.flatMap(w.replaces ? Result.getSuccess(w.keyText) : Option.none<string>(), (text) =>
         Option.map(readFor(w.contract, actor), (read) => ({
           key: entryKeyOf(w.contract, text),
           entry: {
@@ -102,8 +116,10 @@ export const makeEntryWrites = (
     attempt: AttemptId,
     writes: ReadonlyArray<ReadWrite>,
   ) => {
-    if (writes.some((w) => Option.isNone(w.keyText))) {
-      tx.act(Act.InvalidKey({ actor, store: Option.none(), operation }));
+    const invalid = firstInvalidKey(writes);
+
+    if (Option.isSome(invalid)) {
+      tx.act(Act.InvalidKey({ actor, store: Option.none(), operation, ...invalid.value }));
 
       return;
     }
@@ -188,7 +204,7 @@ export const makeEntryWrites = (
       const current = named.get(
         entryKeyOf(
           w.contract,
-          Option.getOrElse(w.keyText, () => ""),
+          Result.getOrElse(w.keyText, () => ""),
         ),
       );
 
@@ -231,17 +247,18 @@ export const makeEntryWrites = (
     Option.map(
       Operation.$is("Write")(operation) ? operation.writes : Option.none(),
       // RETURN_TYPE: both refusal codes and the batch in one Result, whichever branch returns.
-      (slot): Result.Result<ReadonlyArray<ReadWrite>, "InvalidUpdate" | "InvalidKey"> => {
+      (slot): Result.Result<ReadonlyArray<ReadWrite>, Refusal> => {
         const writes = Result.getOrElse(
           Result.try(() => slot.run({ value, input: head.input })),
           () => undefined,
         );
 
-        if (!isReadWrites(writes)) return Result.fail("InvalidUpdate");
+        if (!isReadWrites(writes)) return Result.fail(Option.none());
 
-        return writes.some((w) => Option.isNone(w.keyText))
-          ? Result.fail("InvalidKey")
-          : Result.succeed(writes);
+        return Option.match(firstInvalidKey(writes), {
+          onNone: () => Result.succeed(writes),
+          onSome: (at) => Result.fail(Option.some(at)),
+        });
       },
     );
 
@@ -255,12 +272,13 @@ export const makeEntryWrites = (
    */
   // FLOW_STATE_ALLOW_UNKNOWN: a success's value is the contract's own, typed at `writes`.
   const succeeded = (actor: ActorId, operation: Operation, head: Head, value: unknown) => {
-    const refuse = (code: "InvalidUpdate" | "InvalidKey") =>
+    const refuse = (refusal: Refusal) =>
       tx.act(
-        (code === "InvalidKey" ? Act.InvalidKey : Act.InvalidUpdate)({
-          actor,
-          store: Option.none(),
-          operation: operation.name,
+        Option.match(refusal, {
+          onNone: () =>
+            Act.InvalidUpdate({ actor, store: Option.none(), operation: operation.name }),
+          onSome: (at) =>
+            Act.InvalidKey({ actor, store: Option.none(), operation: operation.name, ...at }),
         }),
       );
 
@@ -274,7 +292,7 @@ export const makeEntryWrites = (
           }));
 
           if (!judgedAll.every(({ at, cue }) => accepted(at.entry, cue)))
-            return refuse("InvalidUpdate");
+            return refuse(Option.none());
 
           for (const { at, cue } of judgedAll) {
             if (!tx.world().entries.has(at.key)) {

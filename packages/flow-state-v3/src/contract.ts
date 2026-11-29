@@ -1,6 +1,6 @@
 import { Context, Duration, type Effect, Option, Predicate, Result, Schema } from "effect";
 import { DurationObject, FieldSchema, intakeWithCause, isPlainCallback } from "./core/intake.ts";
-import { codecsOf } from "./contract-codecs.ts";
+import { codecsOf, invalidKey } from "./contract-codecs.ts";
 import { entityReaderOf } from "./core/entity-snapshot.ts";
 import { attemptSchemaOf } from "./contract-attempt.ts";
 import type { Concurrency, ReadWrite, SavedCodec, Values } from "./core/compiled.ts";
@@ -473,14 +473,9 @@ export const resource = door<
       gcTime: safe.gcTime,
       lookup: entry(`${safe.id}.lookup`, safe.lookup),
       get: entry(`${safe.id}.get`, (snapshot: Values, input: Values) =>
-        Option.match(codecs.textOfKey(input), {
-          onNone: () =>
-            raise(
-              flowError([
-                { code: "InvalidKey", path: [safe.id, "get"], details: { name: safe.id } },
-              ]),
-            ),
-          onSome: (text) =>
+        Result.match(codecs.keyResultOf(input), {
+          onFailure: (field) => raise(invalidKey(safe.id, field)),
+          onSuccess: (text) =>
             Option.getOrUndefined(
               Option.flatMap(entityReaderOf(snapshot), (reader) => reader.entry(safe.id, text)),
             ),
@@ -490,14 +485,14 @@ export const resource = door<
       set: entry(`${safe.id}.set`, (key: Values, value: unknown) => ({
         contract: safe.id,
         key,
-        keyText: codecs.textOfKey(key),
+        keyText: codecs.keyResultOf(key),
         update: () => value,
         replaces: true,
       })),
       update: entry(`${safe.id}.update`, (key: Values, update: (current: Values) => Values) => ({
         contract: safe.id,
         key,
-        keyText: codecs.textOfKey(key),
+        keyText: codecs.keyResultOf(key),
         update: slot<ReadWrite["update"]>(`${safe.id}.update`, update).run,
         replaces: false,
       })),

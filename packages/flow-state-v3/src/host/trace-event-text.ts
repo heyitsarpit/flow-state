@@ -120,7 +120,7 @@ const formatEventWith = ({ all }: TextFormatContext) =>
       refetchDropped: (e) => `dropped refetch of ${e.op} at ${actorDisplayName(e.actor, all)}`,
       invalidUpdate: (e) => `invalid update of ${e.op} at ${actorDisplayName(e.actor, all)}`,
       invalidKey: (e) =>
-        `success writes of ${e.op} name a key with no form at ${actorDisplayName(e.actor, all)}`,
+        `writes of ${e.op} name a key of ${e.contract} with no form at its field ${e.field}, at ${actorDisplayName(e.actor, all)}`,
       sendTargetAbsent: (e) => {
         const from = e.sender === null ? "" : ` from ${actorDisplayName(e.sender, all)}`;
 

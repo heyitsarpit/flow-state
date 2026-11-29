@@ -201,13 +201,14 @@ export type Level = ReadonlyMap<string, ReadonlyArray<Alternative>>;
 
 /**
  * One change of a read's entry, as `resource.set` or `resource.update` names it: the read's
- * contract, its key's canonical text (none when the key has no valid form), the update of its
- * current value, and whether it replaces the data (`set`), so it needs no current value to apply.
+ * contract, its key's canonical text (or, when the key has no valid form, the first key field that
+ * has none), the update of its current value, and whether it replaces the data (`set`), so it
+ * needs no current value to apply.
  */
 export type ReadWrite = {
   readonly contract: string;
   readonly key: Values;
-  readonly keyText: Option.Option<string>;
+  readonly keyText: Result.Result<string, string>;
   // FLOW_STATE_ALLOW_UNKNOWN: an update takes and returns the read's own value, typed at `write`.
   readonly update: (current: unknown) => unknown;
   readonly replaces: boolean;
@@ -224,7 +225,7 @@ export const isReadWrites = (value: Values[string]): value is ReadonlyArray<Read
       Predicate.hasProperty(w, "contract") &&
       Predicate.hasProperty(w, "key") &&
       Predicate.hasProperty(w, "keyText") &&
-      Option.isOption(w.keyText) &&
+      Result.isResult(w.keyText) &&
       Predicate.hasProperty(w, "update") &&
       Predicate.isFunction(w.update),
   );

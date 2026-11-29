@@ -32,6 +32,33 @@ export const WALK_WORDINGS = {
 } as const satisfies Record<string, Wording<"InvalidConfiguration">>;
 
 /**
+ * How a declaration nothing uses reads: a fills field two streams share, a held lane nothing
+ * releases, an operation nothing asks and an emit nothing emits.
+ */
+export const UNUSED_WORDINGS = {
+  SharedFills: (path, { name, other }) =>
+    told(
+      `${name ?? placeOf(path)} fills ${other ?? "a memory field"}, which another stream operation of this machine fills too, so neither knows whose items the field holds`,
+      "Give each stream operation its own fills field, or set fills: false on all but one.",
+    ),
+  UnresolvedHold: (path, { name }) =>
+    told(
+      `${name ?? placeOf(path)} can end unknown and hold its lane, but no action retries or cancels it, so a held lane is never released`,
+      "Retry or cancel the write in a handler of its unknown ending, or list a cancel in whenAbandoned.",
+    ),
+  UnusedOperation: (path, { name }) =>
+    told(
+      `${name ?? placeOf(path)} is declared but no action asks it and no state places it, so it never runs`,
+      "Commit, look up or place the operation, or remove it.",
+    ),
+  UnusedEmit: (path, { name }) =>
+    told(
+      `${name ?? placeOf(path)} is a declared emit no transition emits, so its listeners never hear it`,
+      "Emit it from a transition, or remove it from emits.",
+    ),
+} as const satisfies Record<string, Wording<"InvalidConfiguration">>;
+
+/**
  * How the stand-alone codes a definition raises read as rows of the check table.
  */
 export const CODE_ROW_WORDINGS = {

@@ -166,6 +166,120 @@ const placedIn = (compiled: Compiled) => {
   return all;
 };
 
+// Every alternative a machine can take: its root's and states' handlers, and its fillings of the
+// callbacks and exits of the slots it places.
+const alternativesOf = (compiled: Compiled) =>
+  [
+    ...compiled.root.values(),
+    ...[...compiled.states.values()].flatMap((node) => [...node.on.values()]),
+    ...compiled.slots.flatMap((slot) => [...slot.callbacks.values(), ...slot.exits.values()]),
+  ].flat();
+
+// The operation an action names, if it names one.
+const operationOf = Action.$match({
+  Commit: (a) => Option.some(a.operation),
+  Retry: (a) => Option.some(a.operation),
+  Cancel: (a) => Option.some(a.operation),
+  Lookup: (a) => Option.some(a.operation),
+  Refetch: (a) => Option.some(a.operation),
+  Bookmark: (a) => Option.some(a.operation),
+  Invalidate: (a) => Option.some(a.operation),
+  Clear: (a) => Option.some(a.operation),
+  Send: () => Option.none<string>(),
+});
+
+// The write a retry or a cancel lets go of, if the action is one.
+const releasedBy = Action.$match({
+  Commit: () => Option.none<string>(),
+  Retry: (a) => Option.some(a.operation),
+  Cancel: (a) => Option.some(a.operation),
+  Lookup: () => Option.none<string>(),
+  Refetch: () => Option.none<string>(),
+  Bookmark: () => Option.none<string>(),
+  Invalidate: () => Option.none<string>(),
+  Clear: () => Option.none<string>(),
+  Send: () => Option.none<string>(),
+});
+
+// The operations a machine's own declarations name: in an action, a placement or a listed cancel.
+const namedOperations = (compiled: Compiled) =>
+  new Set([
+    ...alternativesOf(compiled).flatMap((a) =>
+      a.actions.flatMap((x) => Option.toArray(operationOf(x))),
+    ),
+    ...[
+      ...compiled.rootPlacements,
+      ...[...compiled.states.values()].flatMap((node) => node.placements),
+    ].map((p) => p.operation),
+    ...Option.match(compiled.fragment, {
+      onNone: () => [],
+      onSome: (facts) =>
+        facts.abandoned.flatMap((a) => (Abandon.$is("Cancel")(a) ? [a.operation] : [])),
+    }),
+  ]);
+
+// A machine's own operation, not a domain's: its fragments' are listed by qualified names.
+const ownUndomained = (compiled: Compiled) =>
+  [...compiled.operations.values()].filter(
+    (operation) => !operation.name.includes(".") && Option.isNone(operation.domain),
+  );
+
+// An operation no action, placement or listed cancel names: it never runs.
+const unusedOperations = (compiled: Compiled) => {
+  const named = namedOperations(compiled);
+
+  return ownUndomained(compiled)
+    .filter((operation) => !named.has(operation.name))
+    .map((operation) =>
+      invalid([compiled.id, "operations", operation.name], "UnusedOperation", {
+        name: operation.name,
+      }),
+    );
+};
+
+// A write whose unknown ending holds its lane (every concurrency but cancel) that no action
+// retries or cancels and no listed cancel releases: a held lane is never let go.
+const unresolvedHolds = (compiled: Compiled) => {
+  const alternatives = alternativesOf(compiled);
+
+  const releases = (name: string) =>
+    alternatives.some((a) => a.actions.some((x) => Option.contains(releasedBy(x), name))) ||
+    Option.exists(compiled.fragment, (facts) =>
+      facts.abandoned.some((a) => Abandon.$is("Cancel")(a) && a.operation === name),
+    );
+
+  const commits = (name: string) =>
+    alternatives.some((a) =>
+      a.actions.some((x) => Action.$is("Commit")(x) && x.operation === name),
+    );
+
+  return ownUndomained(compiled).flatMap((operation) =>
+    Operation.$is("Write")(operation) &&
+    operation.concurrency !== "cancel" &&
+    commits(operation.name) &&
+    !releases(operation.name)
+      ? [
+          invalid([compiled.id, "operations", operation.name], "UnresolvedHold", {
+            name: operation.name,
+          }),
+        ]
+      : [],
+  );
+};
+
+// An emit a machine declares that no transition of it or of a fragment it places emits.
+const unusedEmits = (compiled: Compiled) => {
+  const emitted = new Set(
+    placedIn(compiled).flatMap((at) =>
+      alternativesOf(at).flatMap((a) => a.emits.map((e) => e.name)),
+    ),
+  );
+
+  return [...compiled.emits.keys()]
+    .filter((name) => !emitted.has(name))
+    .map((name) => invalid([compiled.id, "emits", name], "UnusedEmit", { name }));
+};
+
 /**
  * Every warning a built machine's Compiled gives, read from its declarations alone: a fan-out
  * raise no copy handles, a subroutine exit no reachable state takes, a saved actor's listed cancel
@@ -200,7 +314,10 @@ export const machineWarnings = (compiled: Compiled) => {
     // A machine's operations hold its fragments' too, by their qualified names.
     ...savedNeverKept(compiled),
     ...keyOmitsInput(compiled),
+    ...unusedEmits(compiled),
     ...placedIn(compiled).flatMap((at) => [
+      ...unusedOperations(at),
+      ...unresolvedHolds(at),
       ...fanOutNeverHandled(at).map(({ machine, at: where, slot, event }) =>
         invalid([machine, ...segmentsOf(where)], "FanOutNeverHandled", {
           name: event,

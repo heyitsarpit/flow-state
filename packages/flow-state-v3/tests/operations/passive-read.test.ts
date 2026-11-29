@@ -33,7 +33,7 @@ describe("a passive read (Operations R19, I31)", () => {
     expect(shown === undefined ? "none" : remoteHead.get(shown, { repo: "docs" })).toBeUndefined();
   });
 
-  it("Operations R19: an input whose key has no valid form throws one FlowError", async () => {
+  it("Operations R19: an input whose key has no valid form throws one FlowError, InvalidKey at that key field", async () => {
     const run = await headShown.run();
     const shown = run.checkpoints.shown.read(pushesClient);
 
@@ -42,6 +42,10 @@ describe("a passive read (Operations R19, I31)", () => {
       catch: (e) => e,
     });
 
-    expect(Result.isFailure(read) && read.failure instanceof FlowError).toBe(true);
+    expect(
+      Result.isFailure(read) && read.failure instanceof FlowError
+        ? read.failure.diagnostics.map((d) => [d.code, d.path])
+        : [],
+    ).toEqual([["InvalidKey", ["Git/remote-head", "get", "key", "repo"]]]);
   });
 });

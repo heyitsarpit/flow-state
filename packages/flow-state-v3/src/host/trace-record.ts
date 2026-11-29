@@ -240,8 +240,8 @@ const evidenceText = (evidence: Evidence) =>
       `dropped refetch of ${operation} at ${actorKey(actor)}`,
     InvalidUpdate: ({ actor, store, operation }) =>
       `invalid success update of ${operation} at ${Option.getOrElse(store, () => actorKey(actor))}`,
-    InvalidKey: ({ actor, store, operation }) =>
-      `success writes of ${operation} name a key with no valid form at ${Option.getOrElse(store, () => actorKey(actor))}`,
+    InvalidKey: ({ actor, store, operation, contract, field }) =>
+      `writes of ${operation} name a key of ${contract} with no valid form at its field ${field}, at ${Option.getOrElse(store, () => actorKey(actor))}`,
     SendTargetAbsent: ({ actor, event, reason, sender }) =>
       `send ${event} to ${actorKey(actor)}${Option.match(sender, { onNone: () => "", onSome: (from) => ` from ${actorKey(from)}` })} dropped: SendTargetAbsent ${reason}`,
     Denied: ({ actor, event, reasons }) =>

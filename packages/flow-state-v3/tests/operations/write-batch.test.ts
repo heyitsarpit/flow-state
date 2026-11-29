@@ -16,6 +16,7 @@ import {
   resource,
   runtimeSetup,
 } from "../../src/index.ts";
+import { Evidence } from "../../src/host/internals.ts";
 import { Story } from "../../src/host/testing/index.ts";
 import { loose } from "../../src/test/loose.ts";
 import { endings } from "../checkout.ts";
@@ -202,6 +203,10 @@ const setup = runtimeSetup({
 const tags = (run: { readonly evidence: ReadonlyArray<{ readonly _tag: string }> }) =>
   run.evidence.map((e) => e._tag);
 
+// Where each InvalidKey points: the read whose change named the key, and its key field.
+const keyPaths = (run: { readonly evidence: ReadonlyArray<Evidence> }) =>
+  run.evidence.flatMap((e) => (Evidence.$is("InvalidKey")(e) ? [[e.contract, e.field]] : []));
+
 describe("a write batch applies all or nothing (Operations R18, I30)", () => {
   it("Operations R18: a batch with one key of no form is InvalidKey, writes neither change, and the save still succeeds", async () => {
     const run = await Story.app(setup, {
@@ -222,7 +227,7 @@ describe("a write batch applies all or nothing (Operations R18, I30)", () => {
 
     expect(endings(run.evidence, "save").map((e) => e.channel)).toEqual(["success"]);
     expect(Option.map(row, (r) => r.data)).toEqual(Option.some({ searches: [] }));
-    expect(tags(run)).toContain("InvalidKey");
+    expect(keyPaths(run)).toEqual([["checks/pinned", "page"]]);
     expect(tags(run)).not.toContain("InvalidUpdate");
   });
 
@@ -332,6 +337,6 @@ describe("a write batch applies all or nothing (Operations R18, I30)", () => {
     expect(Option.map(row, (r) => [r.data, r.predicted])).toEqual(
       Option.some([{ searches: [] }, false]),
     );
-    expect(tags(run)).toContain("InvalidKey");
+    expect(keyPaths(run)).toEqual([["checks/pinned", "page"]]);
   });
 });

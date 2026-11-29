@@ -128,6 +128,8 @@ export type Act = Data.TaggedEnum<{
     actor: ActorId;
     store: Option.Option<string>;
     operation: string;
+    contract: string;
+    field: string;
   };
   Reported: Reported;
   // What the entity store reports: each maps to its evidence of the same name.
@@ -305,7 +307,7 @@ export const evidenceOf = (act: Act): ReadonlyArray<Evidence> =>
     InvalidUpdate: ({ actor, store, operation }) => [
       Evidence.InvalidUpdate({ actor, store, operation }),
     ],
-    InvalidKey: ({ actor, store, operation }) => [Evidence.InvalidKey({ actor, store, operation })],
+    InvalidKey: (invalid) => [Evidence.InvalidKey(invalid)],
     Silent: ({ operation, attempt }) => [
       Evidence.Lane({ kind: "StorageSilent", operation, attempt: Option.some(attempt) }),
     ],

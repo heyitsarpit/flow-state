@@ -105,6 +105,10 @@ export const CHECKS = {
   UnknownNotUncertain: ERROR,
   SharedContract: ERROR,
   KeyFieldOptional: ERROR,
+  SharedFills: ERROR,
+  UnresolvedHold: WARNING,
+  UnusedOperation: WARNING,
+  UnusedEmit: WARNING,
 } as const satisfies Record<string, Check>;
 
 /**

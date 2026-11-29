@@ -1,7 +1,7 @@
 import type { Code, DetailsOf, OwnDetails } from "./core/catalog.ts";
 import type { CheckReason, Subject } from "./core/checks.ts";
 import { SUBJECT_HELP } from "./check-subjects.ts";
-import { CODE_ROW_WORDINGS, WALK_WORDINGS } from "./walk-messages.ts";
+import { CODE_ROW_WORDINGS, UNUSED_WORDINGS, WALK_WORDINGS } from "./walk-messages.ts";
 
 /**
  * What a diagnostic says: what was found, and what to do about it.
@@ -268,6 +268,7 @@ const CHECK_MESSAGES = {
       "Move in a later turn, or place the slot where the move does not leave it, so the work it issues is not ended in the turn that issues it.",
     ),
   ...WALK_WORDINGS,
+  ...UNUSED_WORDINGS,
   DuplicateReaction: (_, { name, other }) =>
     said(
       `two reactions of slot ${name ?? ""} send ${other ?? "one event"}`,

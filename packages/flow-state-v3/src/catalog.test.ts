@@ -3,6 +3,8 @@ import { Arbitrary, Effect, Option, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import * as Errors from "./error.ts";
 import { Diagnostic } from "./error.ts";
+import type { Evidence, SendDrop } from "./core/evidence.ts";
+import type { StreamFlag } from "./core/stream-world.ts";
 import { render } from "./render.ts";
 
 // The one catalog and the one message table (Operations R13, I18; Diagnostics O1, O2): every code
@@ -73,6 +75,7 @@ const PLAN_CODES = [
   "InvalidKey",
   "UserClosure",
   "SelectedNoKey",
+  "ObligationCarried",
   // Inspection's (Inspection R16, Inspection O2 to O6).
   "CodecMalformed",
   "CodecSchemaMismatch",
@@ -90,14 +93,126 @@ const PLAN_CODES = [
   "InvalidArtifactOperand",
 ] as const;
 
+// The words Diagnostics O2 lists that are a catalog code's closed reasons: check reasons of
+// InvalidConfiguration, and InvalidArtifactOperand's UnknownSelector.
+const PLAN_REASONS = [
+  "DelayOutOfRange",
+  "AsksForever",
+  "DuplicatePlacement",
+  "VerbMismatch",
+  "KeyRequired",
+  "KeyOmitsInput",
+  "UnresolvedHold",
+  "UnusedOperation",
+  "ListenRequiresEvery",
+  "SharedFills",
+  "GoneWithoutKey",
+  "GuardedUnbound",
+  "GuardedWithoutVersion",
+  "GuardedWithoutTarget",
+  "UnknownSelector",
+] as const;
+
+// The words Diagnostics O2 lists that are evidence, not diagnostics: evidence tags, a dropped
+// send's reasons and a stream session's flags. Checked against their own unions when typed.
+const PLAN_EVIDENCE = [
+  "SendTargetAbsent",
+  "NoRecord",
+  "NotAdopted",
+  "InvalidUpdate",
+  "EndedWithWork",
+  "TurnStorm",
+  "SlowWork",
+  "HoldForgotten",
+  "HiddenOrder",
+  "Stale",
+  "RecordHeld",
+  "RepairOverdue",
+  "GuardContradicted",
+  "DeliveryDenied",
+  "ValuesWhileDown",
+  "RegistrationChurn",
+  "ProofWithoutPosition",
+  "PingsWithoutLive",
+  "IdleWithoutPing",
+  "FillsUntouched",
+] as const satisfies ReadonlyArray<Evidence["_tag"] | SendDrop | StreamFlag>;
+
+// The words Diagnostics O2 lists that a Story run rejects with, and their reasons: Story errors,
+// not catalog codes; the testing route's own type tests pin them.
+const PLAN_STORY = [
+  "StoryInvalidCommand",
+  "ActorAbsent",
+  "AlreadyEntered",
+  "NotEntered",
+  "TabOpen",
+  "TabClosed",
+  "NothingHeld",
+  "NoDeadline",
+  "NoConnection",
+  "SubjectAbsent",
+  "AmbiguousRead",
+  "StoryFakeError",
+  "NoRoute",
+  "InvalidInput",
+  "Crashed",
+  "UnplacedStream",
+  "InvalidRefusal",
+  "InvalidDuration",
+  "DuplicateFixture",
+  "UnusedWireRule",
+  "PropertyTestFailed",
+] as const;
+
+// Words Diagnostics O2 lists for features not built yet: server rendering's and the entity
+// store's declaration checks. Each moves to its home list when its feature adds it.
+const PLAN_UNBUILT = [
+  "ServerOnlyImport",
+  "DehydratePersistentSetup",
+  "DehydrateUnsettled",
+  "ConcurrentCapture",
+  "DehydrateCommitInFlight",
+  "HydrateOutsideProvider",
+  "HydrationCrossRequest",
+  "HydrationScopeMismatch",
+  "HydrationIncompatible",
+  "HydrationMalformed",
+  "HydrationRejected",
+  "HiddenFilter",
+  "UndeclaredEffect",
+  "InputDecodeFailed",
+  "ReservedReason",
+] as const;
+
+// Words Diagnostics O2 lists that are put to the user to prune or defer: some built under another
+// name (a property's throw is RuleThrew, a parked fiber PromisePending, an unmapped feed ending
+// MissingField), Interruption a class rather than a code, the rest unbuilt checks.
+const PLAN_FOR_THE_USER = [
+  "Interruption",
+  "HostTimeWait",
+  "PropertyDefect",
+  "FeedUnhandled",
+  "DuplicateListen",
+  "FillsNotPerKey",
+  "UnboundedBridge",
+  "PredictionNotRetained",
+  "InputFieldForm",
+  "ScheduleLeadsToWrite",
+] as const;
+
+// Every closed reason of every catalog code.
+const catalogReasons = () =>
+  new Set(
+    Errors.Code.literals.flatMap((code) => {
+      const reasons: ReadonlyArray<string> = Errors.CATALOG[code].reasons;
+
+      return reasons;
+    }),
+  );
+
 // Report codes no Plan names, put to the user: allowed until the answer, then
 // either joined to PLAN_CODES or removed from the runtime.
-const AWAITING = [
-  "RecordNotPersisted",
-  "ObligationCarried",
-  "InstanceReset",
-  "EntityDiscarded",
-] as const;
+const AWAITING = ["RecordNotPersisted", "InstanceReset", "EntityDiscarded"] as const;
 
 // A Diagnostic through JSON and back, as another process reads it.
 const json = Schema.fromJsonString(Diagnostic);
@@ -146,6 +261,31 @@ describe("one catalog (Operations R13, I18; Diagnostics R7)", () => {
     const codes: ReadonlyArray<string> = Errors.Code.literals;
 
     expect(codes.toSorted()).toEqual(known.toSorted());
+  });
+
+  it("Diagnostics O2: every word the Plan's closed list names as a reason is one of a catalog code's reasons", () => {
+    const reasons = catalogReasons();
+
+    expect(PLAN_REASONS.filter((word) => !reasons.has(word))).toEqual([]);
+  });
+
+  it("Diagnostics O2: the Plan's closed list is homed whole, each word once: a code, a reason, evidence, a Story error, unbuilt, or put to the user", () => {
+    const homed = [
+      ...PLAN_CODES,
+      ...PLAN_REASONS,
+      ...PLAN_EVIDENCE,
+      ...PLAN_STORY,
+      ...PLAN_UNBUILT,
+      ...PLAN_FOR_THE_USER,
+    ];
+
+    expect(homed.filter((word, i) => homed.indexOf(word) !== i)).toEqual([]);
+  });
+
+  it("Diagnostics O2: no word left unbuilt or put to the user is a catalog code or reason, so a word that lands moves to its home", () => {
+    const built = new Set<string>([...Errors.Code.literals, ...catalogReasons()]);
+
+    expect([...PLAN_UNBUILT, ...PLAN_FOR_THE_USER].filter((word) => built.has(word))).toEqual([]);
   });
 
   it("Diagnostics O1: a code outside the catalog is refused on decode", () => {

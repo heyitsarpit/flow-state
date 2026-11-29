@@ -184,6 +184,7 @@ export const operationFindings = (
   memory?: MemoryConfig,
 ): Array<Finding> => {
   const writes = new Map<string, string>();
+  const filled = new Map<string, string>();
 
   return Object.entries(operations).flatMap(([name, bound]) => {
     const at = ["operations", name];
@@ -194,6 +195,16 @@ export const operationFindings = (
       ...streamFillsFindings(name, bound, Option.fromUndefinedOr(memory)),
       ...endingFindings(name, bound, internal, causes),
     );
+
+    if (bound.kind === "stream" && Option.isSome(bound.fills)) {
+      const first = filled.get(bound.fills.value);
+
+      if (first !== undefined)
+        found.push(
+          invalid(["operations", name, "fills"], "SharedFills", { name, other: bound.fills.value }),
+        );
+      else filled.set(bound.fills.value, name);
+    }
 
     if (bound.kind === "write") {
       found.push(...unknownFindings(name, bound.unknown, internal, at));

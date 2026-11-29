@@ -196,11 +196,14 @@ export type Evidence = Data.TaggedEnum<{
     store: Option.Option<string>;
     operation: string;
   };
-  // A success write batch with a change whose key has no valid form: nothing applied.
+  // A write batch with a change whose key has no valid form: nothing applied. `contract` and
+  // `field` name the first such change's read and the key field with no valid form.
   InvalidKey: {
     actor: Who;
     store: Option.Option<string>;
     operation: string;
+    contract: string;
+    field: string;
   };
   SendTargetAbsent: { actor: Who; event: string; reason: SendDrop; sender: Option.Option<Who> };
   Denied: { actor: Who; event: string; reasons: ReadonlyArray<string> };
