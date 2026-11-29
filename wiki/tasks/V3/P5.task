@@ -897,6 +897,15 @@ tasks
                 - Left as ruled: end-drain cost and the 64-quiet-hop rule go to the user as an R5 question.
                 - Reviewer focus: forkReloads now awaits each own step's drain (sweep time unchanged in the full suite,
                   96.8 s); the restamp relies on onPublished firing after publication.write (runtime.ts publishing).
+        comment     2026-11-29T06:52:23Z
+            Close re-review 2 (reviewing lead, no sidecar), 434412f07: PASS. check passes; tests/stories plus tests/cli
+            pass (296).
+              - Forks now step through drainedSteps with its end drain (story.ts:1085, run.ts:3458), with a red. Frame
+                version and revisions are re-read at the publication's bump (run.ts:1797-1815), with a red.
+                PromisePending is its own rule (verdict.ts:438), pinned, and off CleanupLeft no longer hides it.
+              - Other paths that step without draining: runFrom, used by generated runs (generate.ts:1035) and the sweep
+                helpers (tests/rules/lifecycle.ts, skips.ts). R5 states both, and propertyTest reports a waiting read as
+                Inconclusive. runOver and runUnjudgedOver (run.ts:3396-3432) have no callers: delete them as dead code.
 
     T31
         title       CLI outputs designed for people
