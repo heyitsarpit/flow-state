@@ -2,11 +2,23 @@ import { Effect, Formatter, Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { attachInspector, trace } from "../../src/host/inspect.ts";
 import { render } from "../../src/host/trace.ts";
-import { StoryFailed, traceView } from "../../src/host/testing/index.ts";
+import {
+  propertyTest,
+  PropertyTestFailed,
+  samplesOf,
+  Story,
+  StoryFailed,
+  traceView,
+} from "../../src/host/testing/index.ts";
+import { runRules } from "../../fixtures/rules.ts";
 import {
   BACKUP,
   GLUED_HOLDER,
+  GluedCheck,
+  gluedCheck,
+  gluedCheckSetup,
   gluedRefused,
+  holderReadBack,
   HINT,
   hintChanged,
   holderRuleThrew,
@@ -123,5 +135,46 @@ describe("free text: a secret glued to letters, and a Story failure's message (I
 
     expect(failed?.message.includes("rule read holder")).toBe(true);
     expect(rawIn(failed?.message ?? GLUED_HOLDER, [GLUED_HOLDER])).toEqual([]);
+  });
+});
+
+const gluedSamples = samplesOf({
+  id: "glued-samples",
+  story: Story.app(gluedCheckSetup, { id: "glued-samples/samples", fixtures: [], runRules }),
+  names: { setup: "gluedCheckSetup", fixtures: [] },
+  actors: { gluedCheck },
+  servers: {},
+  failures: [],
+  landedFailures: [],
+  values: {},
+  controls: [],
+  steps: (story) => story.send(gluedCheck, GluedCheck.E.Verify({ holder: GLUED_HOLDER })),
+});
+
+describe("a thrown Story error prints no raw field (Inspection R10)", () => {
+  it("Inspection R10: StoryFailed as a test runner prints it (toJSON, its verdict) carries the holder only as a digest", async () => {
+    const failed = await holderRuleThrew.run().then(
+      () => undefined,
+      (error: StoryFailed) => error,
+    );
+
+    expect(failed === undefined).toBe(false);
+    expect(rawIn(textOf(failed), [GLUED_HOLDER])).toEqual([]);
+  });
+
+  it("Inspection R10: PropertyTestFailed's message and printed result carry the holder only as a digest", async () => {
+    const failed = await propertyTest(gluedSamples, {
+      profile: "usual",
+      properties: [holderReadBack],
+      seeds: [1],
+    }).then(
+      () => undefined,
+      (error: unknown) => (error instanceof PropertyTestFailed ? error : undefined),
+    );
+
+    expect(failed === undefined).toBe(false);
+    expect(failed?.message.includes("rule read holder hmac:")).toBe(true);
+    expect(rawIn(failed?.message ?? GLUED_HOLDER, [GLUED_HOLDER])).toEqual([]);
+    expect(rawIn(textOf(failed), [GLUED_HOLDER])).toEqual([]);
   });
 });

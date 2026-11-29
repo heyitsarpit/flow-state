@@ -10,6 +10,7 @@ import {
   propsAt,
   type Schemas,
 } from "./redact-positions.ts";
+import type { Evidence } from "../core/evidence.ts";
 import { type Step, StepData } from "./testing/steps.ts";
 import {
   attachPrivateFields,
@@ -23,8 +24,14 @@ import {
 // sensitive.
 type Redaction = { readonly key: Uint8Array; readonly schemas: () => Schemas };
 
-// A Trace's redactor and its events with every Schema position digested, made once.
-type Prepared = { readonly redactor: Redactor; readonly events: ReadonlyArray<TraceEvent> };
+// A Trace's redactor, its events with every Schema position digested, and what a record beside
+// the run is read with, made once.
+type Prepared = {
+  readonly redactor: Redactor;
+  readonly events: ReadonlyArray<TraceEvent>;
+  readonly schemas: Schemas;
+  readonly keep: ReadonlySet<string>;
+};
 
 const redactions = new WeakMap<Trace, Redaction>();
 const prepared = new WeakMap<Trace, Prepared>();
@@ -137,39 +144,30 @@ const stepAt = (
   });
 };
 
-// One trace event with every value its record carries digested at its Schema's sensitive parts.
-// RETURN_TYPE: the TraceEvent contract every printer reads.
+// One trace record with every value it carries digested at its Schema's sensitive parts.
+// RETURN_TYPE: the TraceRecord contract every printer reads.
 const recordAt = (
   redactor: Redactor,
   schemas: Schemas,
   keep: ReadonlySet<string>,
-  event: TraceEvent,
-): TraceEvent =>
-  TraceRecord.$match(event.record, {
-    Step: (record) => ({
-      ...event,
-      record: TraceRecord.Step({ ...record, step: stepAt(redactor, schemas, keep, record.step) }),
-    }),
-    Request: (record) => {
-      redactor.learnAll(record.input, keep);
+  record: TraceRecord,
+): TraceRecord =>
+  TraceRecord.$match(record, {
+    Step: (r) => TraceRecord.Step({ ...r, step: stepAt(redactor, schemas, keep, r.step) }),
+    Request: (r) => {
+      redactor.learnAll(r.input, keep);
 
-      return {
-        ...event,
-        record: TraceRecord.Request({
-          ...record,
-          input: Object.fromEntries(
-            Object.entries(record.input).map(([field, value]) => [field, redactor.digest(value)]),
-          ),
-        }),
-      };
+      return TraceRecord.Request({
+        ...r,
+        input: Object.fromEntries(
+          Object.entries(r.input).map(([field, value]) => [field, redactor.digest(value)]),
+        ),
+      });
     },
-    Write: () => event,
-    Runtime: (record) => ({
-      ...event,
-      record: TraceRecord.Runtime({ evidence: evidenceAt(redactor, schemas, record.evidence) }),
-    }),
-    Task: () => event,
-    Report: () => event,
+    Write: () => record,
+    Runtime: (r) => TraceRecord.Runtime({ evidence: evidenceAt(redactor, schemas, r.evidence) }),
+    Task: () => record,
+    Report: () => record,
   });
 
 // The run's own names, never redacted: its tabs, and its machines' ids, states, events and
@@ -194,8 +192,13 @@ const preparedOf = (trace: Trace) => {
   const redactor = makeRedactor(redaction?.key ?? processKey);
   const schemas = redaction?.schemas() ?? NO_SCHEMAS;
   const keep = namesOf(trace, schemas);
-  const events = trace.events.map((event) => recordAt(redactor, schemas, keep, event));
-  const made = { redactor, events };
+
+  const events = trace.events.map((event) => ({
+    ...event,
+    record: recordAt(redactor, schemas, keep, event.record),
+  }));
+
+  const made = { redactor, events, schemas, keep };
 
   prepared.set(trace, made);
 
@@ -235,8 +238,25 @@ export const redactedOf = (trace: Trace): Trace => {
 
   attachPrivateFields(copy, privateFieldsOf(trace));
   redacted.set(trace, copy);
-  prepared.set(copy, { redactor, events: copy.events });
+  prepared.set(copy, { ...preparedOf(trace), events: copy.events });
   copies.add(copy);
 
   return copy;
+};
+
+/**
+ * How records that leave the process beside a run are redacted by that run's own redaction: a
+ * trace record, an evidence record and a Story step digested at their Schema positions, and
+ * `value` for the rest, once every part is read. A thrown Story error's printed fields use it.
+ */
+export const besideRun = (trace: Trace) => {
+  const { redactor, schemas, keep } = preparedOf(trace);
+
+  return {
+    record: (record: TraceRecord) => recordAt(redactor, schemas, keep, record),
+    evidence: (evidence: Evidence) => evidenceAt(redactor, schemas, evidence),
+    step: (step: Step) => stepAt(redactor, schemas, keep, step),
+    text: redactor.text,
+    value: redactor.value,
+  };
 };

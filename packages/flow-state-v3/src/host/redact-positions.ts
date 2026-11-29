@@ -3,8 +3,11 @@ import type { Compiled, Values } from "../core/compiled.ts";
 import { Evidence } from "../core/evidence.ts";
 import { decodeName } from "../core/identity.ts";
 import { parseOwner } from "../core/record-key.ts";
+import { compiledOption } from "../compiled-of.ts";
+import type { App } from "./runtime.ts";
+import { eagerMachines } from "./setup.ts";
 import type { ActorId } from "../core/world.ts";
-import { type Redactor, visit } from "./redact.ts";
+import { makeRedactor, processKey, type Redactor, visit } from "./redact.ts";
 
 /**
  * The machines a redactor reads Schemas from: each by its id.
@@ -236,3 +239,36 @@ export const cutAt = (redactor: Redactor, schemas: Schemas, cut: unknown) =>
   Predicate.hasProperty(cut, "actors") && Array.isArray(cut.actors)
     ? { ...cut, actors: cut.actors.map((row) => rowAt(redactor, schemas, row)) }
     : cut;
+
+/**
+ * The machines of an app whose Schemas say which actor names carry a sensitive input: its eager
+ * ones, each by its id.
+ */
+// RETURN_TYPE: the Schemas map every position reads, keyed by machine id.
+export const schemasOfApp = (app: App): Schemas =>
+  new Map(
+    eagerMachines(app).flatMap((m) =>
+      Option.toArray(Option.map(compiledOption(m), (c) => [c.id, c] as const)),
+    ),
+  );
+
+/**
+ * Findings as they leave the process with no run beside them (`flow check`, `inspect(app)`): every
+ * text they hold
+ * that names an actor is read by its machine's identity, the sensitive input it is made from
+ * learned, and each finding copied with that input a digest wherever it is written.
+ */
+export const redactedFindings = <F>(schemas: Schemas, findings: ReadonlyArray<F>) => {
+  const redactor = makeRedactor(processKey);
+  const texts = new Set<string>();
+
+  visit(findings, (part) => {
+    if (Predicate.isString(part)) texts.add(part);
+  });
+
+  for (const text of texts)
+    for (const compiled of schemas.values())
+      learnActor(redactor, schemas, { machine: compiled.id, name: text });
+
+  return findings.map((finding) => redactor.value(finding));
+};

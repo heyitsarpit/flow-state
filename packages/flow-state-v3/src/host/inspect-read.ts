@@ -13,8 +13,9 @@ import {
 import { encodeCanonical } from "../core/codec.ts";
 import type { ActorId } from "../core/world.ts";
 import type { ActorRef, Machine } from "../definition.ts";
-import { flowError, raise } from "../error.ts";
+import { type Finding, flowError, raise } from "../error.ts";
 import { sha256 } from "./platform/hmac.ts";
+import { redactedFindings, schemasOfApp } from "./redact-positions.ts";
 import { Hex } from "effect/encoding";
 import type { Model } from "./inspect-model.ts";
 import {
@@ -47,17 +48,17 @@ type Entry = {
 type ContextWiring = Readonly<Record<string, ActorRef>>;
 
 // FLOW_STATE_ALLOW_UNKNOWN: what a loader's import rejected with, read only for its message.
-const loadFailed = (id: string, cause: unknown) =>
-  flowError([
-    {
-      code: "EntryLoadFailed",
-      path: ["machines", id],
-      details: {
-        name: id,
-        other: cause instanceof Error ? cause.message : "its import rejected",
-      },
-    },
-  ]);
+const loadFailed = (app: App, id: string, cause: unknown) => {
+  const finding: Finding = {
+    code: "EntryLoadFailed",
+    path: ["machines", id],
+    details: { name: id, other: cause instanceof Error ? cause.message : "its import rejected" },
+  };
+
+  const [shown = finding] = redactedFindings(schemasOfApp(app), [finding]);
+
+  return flowError([shown]);
+};
 
 // Each entry's machine: an eager one's own, a lazy one's loaded once and checked against its id.
 const listedOf = (app: App) => Object.entries(app.machines).toSorted(byText(([name]) => name));
@@ -67,7 +68,7 @@ const entriesOf = async (app: App) => {
   const entries: Array<Entry> = [];
 
   for (const [name, entry] of listed) {
-    const machine = isLazy(entry) ? await loaded(entry.id, entry.load) : machineOf(entry);
+    const machine = isLazy(entry) ? await loaded(app, entry.id, entry.load) : machineOf(entry);
 
     entries.push({
       name,
@@ -81,9 +82,9 @@ const entriesOf = async (app: App) => {
   return entries;
 };
 
-const loaded = async (id: string, load: () => Promise<Machine>) => {
+const loaded = async (app: App, id: string, load: () => Promise<Machine>) => {
   // FLOW_STATE_ALLOW_UNKNOWN: what a loader's import rejected with, read only for its message.
-  const machine = await load().catch((cause: unknown) => raise(loadFailed(id, cause)));
+  const machine = await load().catch((cause: unknown) => raise(loadFailed(app, id, cause)));
 
   if (compiledOf(machine).id !== id)
     raise(

@@ -1,5 +1,5 @@
 import { Effect, Option, Schema } from "effect";
-import { Story, type Rule } from "../../src/host/testing/index.ts";
+import { Step, Story, type Rule } from "../../src/host/testing/index.ts";
 import { runRules } from "../rules.ts";
 import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../src/index.ts";
 
@@ -258,3 +258,17 @@ export const holderRuleThrew = Story.app(gluedCheckSetup, {
   .ensure(gluedCheck)
   .send(gluedCheck, GluedCheck.E.Verify({ holder: GLUED_HOLDER }))
   .checkpoint("asked");
+
+/**
+ * A careless property: it throws an Error quoting the cardholder when the run sent a check for her.
+ */
+export const holderReadBack: Rule<"Shop holder read"> = {
+  rule: "Shop holder read",
+  broken: (run) => {
+    for (const step of run.steps)
+      if (Step.$is("send")(step) && "holder" in step.event && step.event.holder === GLUED_HOLDER)
+        throw new Error(`rule read holder ${GLUED_HOLDER}`);
+
+    return [];
+  },
+};

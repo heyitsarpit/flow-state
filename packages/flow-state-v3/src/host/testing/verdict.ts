@@ -11,7 +11,7 @@ import { flowError, invalid, raise } from "../../error.ts";
 import { compiledRulesEqual } from "../../rules.ts";
 import { actorIdOf, type ActorRef, type App } from "../runtime.ts";
 import { TraceRecord } from "../trace.ts";
-import { redactorOf } from "../trace-redact.ts";
+import { besideRun, redactorOf } from "../trace-redact.ts";
 import {
   attachRunRuleSummary,
   collectDeclaredCoverage,
@@ -765,7 +765,7 @@ export const judgeAndRecord: typeof recordJudgedVerdict = recordJudgedVerdict;
 /**
  * A Story run whose {@link Verdict} did not pass cleanly (`broken`, `neverBroke`, or `unfinished`):
  * rejects `story.run()` carrying both the computed `verdict` and the recorded `run` with its trace.
- * Its `message` leaves the process, so every secret the run learned is a digest in it.
+ * Its `message` and `toJSON` leave the process, so every secret the run learned is a digest in them.
  */
 export class StoryFailed extends Data.TaggedError("StoryFailed")<{
   readonly verdict: Verdict;
@@ -787,5 +787,25 @@ export class StoryFailed extends Data.TaggedError("StoryFailed")<{
     }
 
     return redactorOf(this.run.trace).text(parts.join("; ") || "Story verdict failed");
+  }
+
+  /**
+   * The error as a test runner or logger prints it: its message and its verdict, each record
+   * digested by the run's own redaction; the raw run stays in process.
+   */
+  override toJSON() {
+    const beside = besideRun(this.run.trace);
+
+    const broken = this.verdict.broken.map((b) => ({
+      ...b,
+      evidence: b.evidence.map(beside.record),
+    }));
+
+    return {
+      _tag: this._tag,
+      message: this.message,
+      verdict: beside.value({ ...this.verdict, broken }),
+      storyId: this.run.trace.storyId,
+    };
   }
 }

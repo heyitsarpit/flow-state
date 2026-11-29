@@ -13,6 +13,7 @@ import { isMade } from "../../made.ts";
 import { heldOf } from "../entries.ts";
 import { constructionFindings, eagerMachines, type LazyEntry, lazyEntriesOf } from "../setup.ts";
 import type { Silence } from "../testing/config.ts";
+import { redactedFindings, schemasOfApp } from "../redact-positions.ts";
 import { writeJsonOut } from "./envelope.ts";
 import { configAt, unknownApp } from "./discover.ts";
 import { type Location, locator } from "./locate.ts";
@@ -330,12 +331,21 @@ export const check = Effect.fn("check")(function* (options: CheckOptions) {
   const apps = yield* Effect.forEach(
     selectedApps,
     ({ app }) =>
-      Effect.map(loadedOf(app), (loaded) => ({
-        app,
-        found: appFindings(app, loaded, ruledById).filter(
+      Effect.map(loadedOf(app), (loaded) => {
+        const found = appFindings(app, loaded, ruledById).filter(
           ({ finding }) => !silenced(finding, config.silence),
-        ),
-      })),
+        );
+
+        const shown = redactedFindings(
+          schemasOfApp(app),
+          found.map(({ finding }) => finding),
+        );
+
+        return {
+          app,
+          found: found.map((f, i) => ({ ...f, finding: shown[i] ?? f.finding })),
+        };
+      }),
     { concurrency: 1 },
   );
 

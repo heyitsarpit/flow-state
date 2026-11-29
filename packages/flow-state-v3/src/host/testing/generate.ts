@@ -1,4 +1,6 @@
 import { processKey } from "../redact.ts";
+import { besideRun } from "../trace-redact.ts";
+import type { Trace } from "../trace-record.ts";
 import type { AnyDefinition } from "../../definition.ts";
 // @effect-diagnostics unstableApiUsage:off -- generation and shrinking are Effect's Arbitrary, which Effect marks unstable; chosen over a generator of our own.
 import {
@@ -1283,6 +1285,16 @@ class PropertyTestFailedError extends Data.TaggedError("PropertyTestFailed")<{
   readonly result: PropertyResult;
 }> {}
 
+// The run each failure was shrunk to, so a thrown failure is redacted by that run's own redaction.
+const runOfFailure = new WeakMap<Failure, Trace>();
+
+// A failure, remembered with the last run its search judged.
+const withRun = (failure: Failure, trace: Option.Option<Trace>) => {
+  Option.map(trace, (t) => runOfFailure.set(failure, t));
+
+  return failure;
+};
+
 type RuleOf<R extends string> = [string] extends [R] ? string : R;
 
 /**
@@ -1302,9 +1314,46 @@ export class PropertyTestFailed<
   override get message() {
     const first = this.result.failures[0];
 
-    return first === undefined
-      ? `propertyTest failed (${this.result.completedRuns} run(s))`
-      : `${first.rule}: ${first.breaches[0] ?? "failed"}`;
+    const raw =
+      first === undefined
+        ? `propertyTest failed (${this.result.completedRuns} run(s))`
+        : `${first.rule}: ${first.breaches[0] ?? "failed"}`;
+
+    return Option.match(this.beside(), { onNone: () => raw, onSome: (b) => b.text(raw) });
+  }
+
+  // The failing run's redaction, when its evidence names one.
+  private beside() {
+    return Option.map(
+      Option.flatMap(Option.fromUndefinedOr(this.result.failures[0]), (first) =>
+        Option.fromUndefinedOr(runOfFailure.get(first)),
+      ),
+      besideRun,
+    );
+  }
+
+  /**
+   * The error as a test runner or logger prints it: its message and its result, every evidence
+   * record and Story step digested by the failing run's own redaction; the raw result stays in
+   * process.
+   */
+  override toJSON() {
+    const shown = Option.map(this.beside(), (b) => {
+      const evidence = this.result.evidence.map(b.evidence);
+
+      const failures = this.result.failures.map((f) => ({ ...f, steps: f.steps.map(b.step) }));
+
+      return b.value({ ...this.result, evidence, failures });
+    });
+
+    return {
+      _tag: this._tag,
+      message: this.message,
+      result: Option.getOrElse(shown, () => ({
+        seed: this.result.seed,
+        completedRuns: this.result.completedRuns,
+      })),
+    };
   }
 }
 
@@ -1320,6 +1369,7 @@ const search = (at: Drawn, check: Check, target: Option.Option<string>, shrinks:
   let lastEvidence: ReadonlyArray<EvidenceIn<AnyDefinition>> = [];
   let lastVerdict: Option.Option<Verdict> = Option.none();
   let lastSteps: ReadonlyArray<Step> = [];
+  let lastTrace = Option.none<Trace>();
 
   const property = (draws: ReadonlyArray<Draw>) => {
     const evaluated = judged(at, draws, check.properties);
@@ -1327,6 +1377,7 @@ const search = (at: Drawn, check: Check, target: Option.Option<string>, shrinks:
     if (Option.isSome(evaluated.generated)) {
       lastEvidence = evaluated.generated.value.run.evidence;
       lastSteps = evaluated.generated.value.steps;
+      lastTrace = Option.some(evaluated.generated.value.run.trace);
     }
 
     lastVerdict = Option.some(evaluated.verdict);
@@ -1351,7 +1402,7 @@ const search = (at: Drawn, check: Check, target: Option.Option<string>, shrinks:
     }),
   );
 
-  return { result, rule, lastEvidence, lastVerdict, lastSteps };
+  return { result, rule, lastEvidence, lastVerdict, lastSteps, lastTrace };
 };
 
 // A mix drops fixtures by subset while there are at most 64: a mix of up to six fixtures.
@@ -1437,20 +1488,25 @@ const shrinkFailure = (
 
   const [only] = parts;
 
+  const failure: Failure = {
+    seed,
+    rule: target,
+    breaches: breachesForFailure(last.verdict, target),
+    drawn: draws.length,
+    shrinks: shrunk.result.shrinks,
+    fixtures: parts.map((p) => p.id),
+    steps,
+    story:
+      parts.length === 1 && only !== undefined
+        ? print(only, id, steps)
+        : printMix(parts, mixOf(parts), id, steps),
+  };
+
   return {
-    failure: {
-      seed,
-      rule: target,
-      breaches: breachesForFailure(last.verdict, target),
-      drawn: draws.length,
-      shrinks: shrunk.result.shrinks,
-      fixtures: parts.map((p) => p.id),
-      steps,
-      story:
-        parts.length === 1 && only !== undefined
-          ? print(only, id, steps)
-          : printMix(parts, mixOf(parts), id, steps),
-    },
+    failure: withRun(
+      failure,
+      Option.map(last.generated, (g) => g.run.trace),
+    ),
     evidence,
   };
 };
@@ -1478,19 +1534,24 @@ const evaluateFalsifiedSeed = (
     const id = idOf(first);
 
     return {
-      failure: Option.some<Failure>({
-        seed,
-        rule: target,
-        breaches: breachesForFailure(verdict, target),
-        drawn: initialInput.length,
-        shrinks: 0,
-        fixtures: all.map((p) => p.id),
-        steps: found.lastSteps,
-        story:
-          all.length === 1 && only !== undefined
-            ? print(only, id, found.lastSteps)
-            : printMix(all, mixOf(all), id, found.lastSteps),
-      }),
+      failure: Option.some(
+        withRun(
+          {
+            seed,
+            rule: target,
+            breaches: breachesForFailure(verdict, target),
+            drawn: initialInput.length,
+            shrinks: 0,
+            fixtures: all.map((p) => p.id),
+            steps: found.lastSteps,
+            story:
+              all.length === 1 && only !== undefined
+                ? print(only, id, found.lastSteps)
+                : printMix(all, mixOf(all), id, found.lastSteps),
+          },
+          found.lastTrace,
+        ),
+      ),
       evidence: found.lastEvidence,
     };
   }
@@ -1515,8 +1576,11 @@ const evaluateSeed = (
   const found = search(first, check, Option.none(), 0);
 
   const judgedNothing = (result: Exclude<typeof found.result, { readonly _tag: "Passed" }>) => ({
-    failure: Option.some<Failure>(
-      inconclusive(seed, all, Arbitrary.formatCheckFailure(result) ?? result._tag),
+    failure: Option.some(
+      withRun(
+        inconclusive(seed, all, Arbitrary.formatCheckFailure(result) ?? result._tag),
+        found.lastTrace,
+      ),
     ),
     evidence: found.lastEvidence,
   });
