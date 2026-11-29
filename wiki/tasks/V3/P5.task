@@ -1250,6 +1250,12 @@ tasks
               leaks), 2 changed, 4 rejected (clock-behind understatement is the Plan's accepted bound; authentication is
               the host's; payload-in-HTML is R4's whole point; sensitive.ts unchecked, routed). Fixture parity and seam
               locator: used as the homes and seams above.
+        comment     2026-11-29T08:14:06Z
+            [decided: agent orchestrator 2026-11-29] A Story hydrates a payload later than it was captured with
+            hydrate(label) on a payload the run already holds; accepted with the flow-state/server route,
+            RuntimeDefaults.lazyLoadTimeout (10 s until a bench measures it), RuntimeSetup's third type parameter and a
+            scope allowed without persistence. Hydration Q1 (LazyFeatures O4 wording) waits on the user. Why: small
+            words fitting existing shapes. Reverse: rename at the close.
     T116
         title       Next.js host proofs
         status      draft

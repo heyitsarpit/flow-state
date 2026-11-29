@@ -732,3 +732,7 @@ note 2026-11-29T07:31:56Z
 note 2026-11-29T07:31:57Z
     @task.V3.T174 done: close PASS (2a609282f), UnresolvedHold made an error and 11 fixtures fixed (fd0c13b65); page
     written. Next: @task.V3.T115 (hydrate, requirements lead).
+
+note 2026-11-29T08:14:07Z
+    @task.V3.T115 requirements committed (0271dab90): new @spec.Hydration, H4 merge decided, 54 reds; orchestrator ruled
+    the late-hydrate Story form and small words; Hydration Q1 (LazyFeatures O4 wording) waits on the user. Review next.
