@@ -67,6 +67,7 @@ describe("the minimal React binding route (Package O1; React O1)", () => {
     expect(Object.keys(ReactBinding).toSorted()).toEqual([
       "FlowProvider",
       "Hydrate",
+      "handle",
       "useActor",
       "useActorByRef",
       "useNow",

@@ -1,11 +1,11 @@
 import { Menu } from "@base-ui/react/menu";
-import { mainInbox } from "../../fixtures/session/app.ts";
-import { mailSearch, rowMenu } from "../../fixtures/session/mail-app.ts";
-import { MailSearch } from "../../fixtures/session/machines/mail-search.ts";
-import { RowMenu } from "../../fixtures/session/machines/row-menu.ts";
-import { useActorByRef, useView } from "../../src/react/index.ts";
+import { useEffect } from "react";
+import { mainInbox } from "./app.ts";
+import { mailSearch, rowMenu } from "./mail-app.ts";
+import { MailSearch } from "./machines/mail-search.ts";
+import { RowMenu } from "./machines/row-menu.ts";
+import { handle, useActorByRef, useView } from "../../src/react/index.ts";
 import { queryOf } from "./mail-dom.ts";
-import { handle } from "../../src/react/index.ts";
 
 // The session fixture's mail screen as an app writes it with the React bridge (Presentation O4): a
 // search form of plain elements and a Base UI menu per inbox row, which owns its own listeners.
@@ -153,5 +153,45 @@ export function MailView({
           ))}
       </ul>
     </main>
+  );
+}
+
+/**
+ * A library that reports the row menu closing from an effect, as a focus-out callback does.
+ */
+export function OpenEcho({ tracked }: { readonly tracked: Tracked }) {
+  const menu = useActorByRef(rowMenu, {});
+  const open = useView(menu, (s) => s.state === "OPEN");
+
+  const report = handle.callback(
+    menu,
+    (now: boolean) => {
+      tracked.builds.push("echo");
+
+      return now ? null : RowMenu.E.Close({ itemId: "m-7", reason: "focus-out" });
+    },
+    { sends: [RowMenu.E.Close], name: "onOpenChange" },
+  );
+
+  useEffect(() => report(open), [open]);
+
+  return null;
+}
+
+/**
+ * A row-menu button whose library-style callback, called untyped, produces an event outside its
+ * `sends`.
+ */
+export function UnlistedButton() {
+  const menu = useActorByRef(rowMenu, {});
+
+  // Typed to allow Archive, as an untyped caller's list would be, while it lists Close alone.
+  const sends: ReadonlyArray<typeof RowMenu.E.Close | typeof RowMenu.E.Archive> = [RowMenu.E.Close];
+  const unlisted = handle.callback(menu, () => RowMenu.E.Archive(), { sends });
+
+  return (
+    <button type="button" onClick={() => unlisted()}>
+      Unlisted
+    </button>
   );
 }

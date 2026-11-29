@@ -10,7 +10,7 @@ import { MailSearchMachine } from "../../fixtures/session/machines/mail-search.t
 import { RowMenuMachine } from "../../fixtures/session/machines/row-menu.ts";
 import { app, runtimeSetup } from "../../src/index.ts";
 import { loose } from "../../src/test/loose.ts";
-import { MailView, shipped } from "../presentation/mail-view.tsx";
+import { MailView, shipped } from "../../fixtures/session/mail-view.tsx";
 import { FlowProvider } from "../../src/react/index.ts";
 import { surfaceOf } from "../../src/index.ts";
 import { type Fired, observe } from "../../src/host/testing/index.ts";

@@ -15,15 +15,11 @@ import { app, runtimeSetup } from "../../src/index.ts";
 import { loose } from "../../src/test/loose.ts";
 import { pauseMs, renderInDom } from "../react/dom.ts";
 import { frameWhere, mailTree, playMail, tracked } from "./harness.tsx";
-import { UnlistedButton } from "./fixture-views.tsx";
+import { UnlistedButton } from "../../fixtures/session/mail-view.tsx";
+import { menuTour } from "../../fixtures/session/presentations/mail.ts";
 import { handle } from "../../src/react/index.ts";
 import { type Origin, surfaceOf } from "../../src/index.ts";
-import {
-  definePresentation,
-  type Fired,
-  frameSurface,
-  observe,
-} from "../../src/host/testing/index.ts";
+import { type Fired, frameSurface, observe } from "../../src/host/testing/index.ts";
 
 // Sends through the bridge on a live Runtime: one per change, the user's handler first, origin
 // recorded (Presentation R1-R5; V7, V8, V9's untrusted half, V15).
@@ -60,7 +56,8 @@ const liveMail = async () => {
     confirms,
     menu,
     search: () => Option.getOrThrow(runtime.ensureActor(mailSearch).getSnapshot()),
-    actor: <R extends typeof rowMenu | typeof mailSearch>(ref: R) => surface.ensure(ref).actor,
+    menuActor: () => surface.ensure(rowMenu).actor,
+    searchActor: () => surface.ensure(mailSearch).actor,
     press: async (el: Element | null) => {
       if (el === null) throw new Error("no element to press");
       await act(async () => {
@@ -192,8 +189,8 @@ describe("Presentation sends", () => {
     const live = await liveMail();
 
     try {
-      const menu = live.actor(rowMenu);
-      const search = live.actor(mailSearch);
+      const menu = live.menuActor();
+      const search = live.searchActor();
       handle.callback(menu, () => RowMenu.E.Open({ itemId: "m-7" }), { sends: [RowMenu.E.Open] })();
 
       const unlisted = handle.callback(
@@ -220,11 +217,7 @@ describe("Presentation sends", () => {
       await live.dispose();
     }
 
-    const played = await playMail(
-      definePresentation(mailArchive, { scenes: [{ at: "menuOpen" }] }),
-      "react",
-      { view: createElement(UnlistedButton) },
-    );
+    const played = await playMail(menuTour, "react", { view: createElement(UnlistedButton) });
 
     try {
       await played.playing.seek({ scene: "menuOpen" });

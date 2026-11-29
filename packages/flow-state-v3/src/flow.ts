@@ -34,25 +34,13 @@ export type Initial<S extends Plain = Plain> = Branded<"initial"> & {
 export type Input<S extends Plain = Plain> = Branded<"input"> & { readonly schema: S };
 
 /**
- * A memory field seen only by its owner (`Flow.private`): kept in records and Stories, omitted from
- * outside snapshots.
+ * A field seen only by its owner (`Flow.private`): a memory field is kept in records and Stories
+ * and omitted from outside snapshots; an event field is digested in exported evidence.
  */
-export type Private<F extends Initial | OptionalField = Initial | OptionalField> =
+export type Private<F extends Initial | OptionalField | Plain = Initial | OptionalField> =
   Branded<"private"> & {
     readonly field: F;
   };
-
-/**
- * What `Flow.private` returns: a memory field's marker, or an event field's own Schema marked
- * sensitive, which exported evidence redacts.
- */
-export type PrivateOf<F> = F extends Initial | OptionalField ? Private<F> : F;
-
-// A memory field `Flow.private` takes: an initial marker or an optional key's Schema.
-// RETURN_TYPE: a type guard states the type it narrows to.
-const isMemoryField = (field: Initial | OptionalField | Plain): field is Initial | OptionalField =>
-  Result.isSuccess(madeOf("initial")(field, [])) ||
-  (Predicate.hasProperty(field, "~type.optionality") && field["~type.optionality"] === "optional");
 
 /**
  * One memory field: its Schema with the one source it starts from.
@@ -434,18 +422,9 @@ export const Flow = {
   ),
   private: builder(
     "Flow.private",
-    // RETURN_TYPE: a memory field's marker keeps its field's type; an event field stays its Schema.
-    <F extends Initial | OptionalField | Plain>(field: F): PrivateOf<F> => {
-      if (isMemoryField(field)) {
-        // SAFETY: a memory field's marker is the Private of that field.
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the conditional result type is restored per branch
-        return marker("private", { field }) as PrivateOf<F>;
-      }
-
-      // SAFETY: an event field's Schema, annotated, keeps its own type.
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the conditional result type is restored per branch
-      return field.annotate({ sensitive: true }) as PrivateOf<F>;
-    },
+    // RETURN_TYPE: the marker keeps its field's type.
+    <F extends Initial | OptionalField | Plain>(field: F): Private<F> =>
+      marker("private", { field }),
   ),
   uncertain: builder(
     "Flow.uncertain",

@@ -1,4 +1,5 @@
 import { Option, Predicate } from "effect";
+import { door, entry } from "../entry.ts";
 import type * as React from "react";
 import type { Actor } from "../host/actor-handle.ts";
 import {
@@ -111,21 +112,22 @@ const spreadOf = (
   return { ...user, ...handlers, ref };
 };
 
-// RETURN_TYPE: the Spread contract React receives.
-const reactHandle = <A extends Actor>(
-  // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the Plan's word: a null actor returns the user's props
+/* oxlint-disable lint-bomb/no-nullish-function-contracts -- the Plan's word: a null actor returns the user's props, which are optional */
+// RETURN_TYPE: the Spread contract React receives; with no actor, the user's props as given.
+function reactHandle<A extends Actor>(
   actor: A | null,
   rows: Rows<EventOfActor<A>>,
-  // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the Plan's word: the user's props are optional
   userProps?: UserProps,
-): Spread => {
+): Spread;
+// RETURN_TYPE: the implementation's result, the user's props when nothing is declared.
+function reactHandle<A extends Actor>(
+  actor: A | null,
+  rows: Rows<EventOfActor<A>>,
+  userProps?: UserProps,
+): Spread | UserProps {
   const user: UserProps = userProps ?? {};
 
-  if (actor === null) {
-    // SAFETY: with no actor nothing is declared, so the user's props pass through unchanged.
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the Plan's word: handle(null, …) returns userProps as given
-    return user as Spread;
-  }
+  if (actor === null) return user;
 
   // FLOW_STATE_ALLOW_UNKNOWN: rows by prop, each read by rowPlan.
   const given: Readonly<Record<string, unknown>> = rows;
@@ -140,7 +142,40 @@ const reactHandle = <A extends Actor>(
   }));
 
   return spreadOf(coreFor(actor), actor, declared, user);
-};
+}
+
+// RETURN_TYPE: the Spread contract React receives; with no actor, the user's props as given.
+function declare<A extends Actor>(
+  actor: A | null,
+  event: EventOfActor<A>,
+  userProps?: UserProps,
+): Spread;
+// RETURN_TYPE: the implementation's result, the user's props when nothing is declared.
+function declare<A extends Actor>(
+  actor: A | null,
+  event: EventOfActor<A>,
+  userProps?: UserProps,
+): Spread | UserProps {
+  const user: UserProps = userProps ?? {};
+
+  if (actor === null) return user;
+
+  const declared: ReadonlyArray<Declared> = [
+    {
+      name: "declare",
+      plan: {
+        sends: Option.some(Sends.Fixed({ event })),
+        build: () => Option.none(),
+        also: Option.none(),
+      },
+      user: Option.none(),
+      listen: false,
+    },
+  ];
+
+  return spreadOf(coreFor(actor), actor, declared, user);
+}
+/* oxlint-enable lint-bomb/no-nullish-function-contracts */
 
 /**
  * Maps a component's own props to sends: each row's prop handler runs the user's handler from
@@ -169,74 +204,48 @@ const reactHandle = <A extends Actor>(
  * <input value={query} {...handle(search, { onChange: Search.E.QueryChanged.from((e) => ({ query: e.currentTarget.value })) })} />
  * ```
  */
-export const handle = Object.assign(reactHandle, {
+export const handle = Object.assign(door<typeof reactHandle>("handle", reactHandle), {
   /**
    * Declares an element as the control of one of the actor's events, sending nothing: for an
    * element a library listens on itself, such as a menu trigger.
    */
   // RETURN_TYPE: the Spread contract React receives.
-  declare: <A extends Actor>(
-    // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the Plan's word: a null actor returns the user's props
-    actor: A | null,
-    event: EventOfActor<A>,
-    // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the Plan's word: the user's props are optional
-    userProps?: UserProps,
-  ): Spread => {
-    const user: UserProps = userProps ?? {};
-
-    if (actor === null) {
-      // SAFETY: with no actor nothing is declared, so the user's props pass through unchanged.
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the Plan's word: handle(null, …) returns userProps as given
-      return user as Spread;
-    }
-
-    const declared: ReadonlyArray<Declared> = [
-      {
-        name: "declare",
-        plan: {
-          sends: Option.some(Sends.Fixed({ event })),
-          build: () => Option.none(),
-          also: Option.none(),
-        },
-        user: Option.none(),
-        listen: false,
-      },
-    ];
-
-    return spreadOf(coreFor(actor), actor, declared, user);
-  },
+  declare: door<typeof declare>("handle.declare", declare),
   /**
    * A library callback that reports a send: `build` maps the library's arguments to one of the
    * events `sends` lists, or null to send nothing; the result has the callback's own signature.
    * An event outside `sends` is not sent.
    */
   // RETURN_TYPE: the callback keeps the library's own signature.
-  callback: <
-    A extends Actor,
-    Args extends ReadonlyArray<unknown>,
-    const Sends extends ReadonlyArray<(...payload: never) => EventOfActor<A>>,
-  >(
-    // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the Plan's word: a null actor sends nothing
-    actor: A | null,
-    // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the Plan's word: null sends nothing
-    build: (...args: Args) => ReturnType<Sends[number]> | null,
-    // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's word: the name defaults to "callback"
-    options: { readonly sends: Sends; readonly name?: string },
-  ): ((...args: Args) => void) => {
-    if (actor === null) return () => undefined;
+  callback: entry(
+    "handle.callback",
+    <
+      A extends Actor,
+      Args extends ReadonlyArray<unknown>,
+      const Sends extends ReadonlyArray<(...payload: never) => EventOfActor<A>>,
+    >(
+      // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the Plan's word: a null actor sends nothing
+      actor: A | null,
+      // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the Plan's word: null sends nothing
+      build: (...args: Args) => ReturnType<Sends[number]> | null,
+      // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's word: the name defaults to "callback"
+      options: { readonly sends: Sends; readonly name?: string },
+    ) => {
+      if (actor === null) return () => undefined;
 
-    return makeCallback(actor, "react", build, {
-      sends: options.sends,
-      name: Option.fromUndefinedOr(options.name),
-    });
-  },
+      return makeCallback(actor, "react", build, {
+        sends: options.sends,
+        name: Option.fromUndefinedOr(options.name),
+      });
+    },
+  ),
   /**
    * Called from the user's handler or `also`: the row sends nothing for this gesture.
    */
-  skip: (e: React.SyntheticEvent | Event) => skip(e),
+  skip: entry("handle.skip", (e: React.SyntheticEvent | Event) => skip(e)),
   /**
    * Whether the gesture happens inside a player, where sends are inert: skip analytics and
    * navigation there.
    */
-  presenting: (e: React.SyntheticEvent | Event) => presenting(e),
+  presenting: entry("handle.presenting", (e: React.SyntheticEvent | Event) => presenting(e)),
 });

@@ -25,6 +25,7 @@ import type {
   ActionToken as ActionTokenOf,
   ContextSlot as ContextSlotOf,
   ErasedConfig,
+  EventFieldMap,
   EventFields,
   GuardToken as GuardTokenOf,
   HistoryToken as HistoryTokenOf,
@@ -87,11 +88,14 @@ const Ending = Schema.Union([EventToken, madeSchema(isMapping, "mapping")]).anno
   about: "ending",
 });
 
+// RETURN_TYPE: a type guard narrowing to an event field; a private one's field is checked later.
+const isEventField = (x: Value): x is EventFieldMap[string] => isOptionalField(x) || isPrivateOf(x);
+
 const Payload: Schema.Codec<Fields> = Schema.Record(Schema.String, Schema.declare(isOptionalField));
 
 const Events: Schema.Codec<Readonly<Record<string, EventFields>>> = Schema.Record(
   Schema.String,
-  Schema.Union([UncertainEvent, Payload]),
+  Schema.Union([UncertainEvent, Schema.Record(Schema.String, Schema.declare(isEventField))]),
 ).annotate({ about: "events" });
 
 const isPlacedBrand = (value: Value): value is Branded<"placed"> => isMade("placed")(value);

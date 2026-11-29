@@ -1,6 +1,7 @@
 import { createElement, type ReactNode, useEffect, useMemo } from "react";
 import type { AnyDefinition } from "../../definition.ts";
 import { FlowProvider } from "../../react/index.ts";
+import { door } from "../../entry.ts";
 import { stageOf } from "./frame-surface.ts";
 import type { Frame } from "./run.ts";
 import type { Tab } from "./steps.ts";
@@ -17,6 +18,18 @@ export type StoryFrameProps<Ds extends AnyDefinition = AnyDefinition> = {
   readonly children?: ReactNode;
 };
 
+// RETURN_TYPE: React component contract preserves ReactNode.
+function FrameOf<Ds extends AnyDefinition>(props: StoryFrameProps<Ds>): ReactNode {
+  const stage = useMemo(
+    () => stageOf(props.frame, { presenting: false, firing: () => true }),
+    [props.frame],
+  );
+
+  useEffect(() => stage.release, [stage]);
+
+  return createElement(FlowProvider, { surface: stage.surface }, props.children);
+}
+
 /**
  * Renders an app's real components from one frame of a run, starting nothing.
  *
@@ -30,14 +43,4 @@ export type StoryFrameProps<Ds extends AnyDefinition = AnyDefinition> = {
  * snapshot there; an ensuring hook for one it lacks returns the pre-attach snapshot and is a gap;
  * a lookup the frame lacks returns null; `useNow` reads the frame's time; a click sends nothing.
  */
-// RETURN_TYPE: React component contract preserves ReactNode.
-export function StoryFrame<Ds extends AnyDefinition>(props: StoryFrameProps<Ds>): ReactNode {
-  const stage = useMemo(
-    () => stageOf(props.frame, { presenting: false, firing: () => true }),
-    [props.frame],
-  );
-
-  useEffect(() => stage.release, [stage]);
-
-  return createElement(FlowProvider, { surface: stage.surface }, props.children);
-}
+export const StoryFrame = door<typeof FrameOf>("StoryFrame", FrameOf);

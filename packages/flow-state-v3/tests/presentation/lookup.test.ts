@@ -2,29 +2,18 @@
 /* oxlint-disable flow-state/no-host-apis -- the player renders into a happy-dom document */
 import { describe, expect, it } from "vite-plus/test";
 import {
-  mailArchive,
-  mailArchiveClosed,
-  mailEmptySearch,
-  mailEscapeCloses,
-} from "../../fixtures/session/stories/mail.ts";
+  closedArchiveTour,
+  emptySearchTour,
+  escapeTour,
+  inboxTour,
+} from "../../fixtures/session/presentations/mail.ts";
 import { pauseMs } from "../react/dom.ts";
 import { createElement, Fragment } from "react";
-import { OpenEcho } from "./fixture-views.tsx";
 import { playMail, tracked } from "./harness.tsx";
-import { MailView, shipped } from "./mail-view.tsx";
-import {
-  type Connection,
-  definePresentation,
-  type PlaybackReport,
-  type Presentation,
-} from "../../src/host/testing/index.ts";
+import { MailView, OpenEcho, shipped } from "../../fixtures/session/mail-view.tsx";
+import type { Connection, PlaybackReport, Presentation } from "../../src/host/testing/index.ts";
 
 // Finding the next step's control and judging it (Presentation R11, R12; V3-V6, V13, V16).
-
-const archiveTour = () =>
-  definePresentation(mailArchive, {
-    scenes: [{ at: "inbox" }, { at: "results" }, { at: "menuOpen" }, { at: "archived" }],
-  });
 
 const reportOf = (reports: ReadonlyArray<PlaybackReport>, tag: string) => {
   const found = reports.findLast((r) => r.expected._tag === tag);
@@ -37,7 +26,7 @@ const reportOf = (reports: ReadonlyArray<PlaybackReport>, tag: string) => {
 describe("Presentation lookup", () => {
   for (const renderer of ["react", "dom"] as const) {
     it(`V3, Presentation R11 (${renderer}): at results, Open{m-7} finds Ada's trigger only (wrong ending: Bob's trigger highlighted)`, async () => {
-      const played = await playMail(archiveTour(), renderer);
+      const played = await playMail(inboxTour, renderer);
 
       try {
         await played.playing.seek({ scene: "results" });
@@ -52,10 +41,7 @@ describe("Presentation lookup", () => {
     });
 
     it(`V4, Presentation R11 (${renderer}): Archive with every menu closed is a gap naming the event and checkpoint (wrong ending: the hidden Archive button highlighted)`, async () => {
-      const played = await playMail(
-        definePresentation(mailArchiveClosed, { scenes: [{ at: "inbox" }] }),
-        renderer,
-      );
+      const played = await playMail(closedArchiveTour, renderer);
 
       try {
         await played.playing.seek({ scene: "inbox" });
@@ -71,7 +57,7 @@ describe("Presentation lookup", () => {
   }
 
   it("V5, Presentation R12: a disabled or aria-disabled submit the machine allows, and an enabled one it denies, are all mismatches, the second with EmptyQuery (wrong ending: a silent pass)", async () => {
-    const disabled = await playMail(archiveTour(), "react", {
+    const disabled = await playMail(inboxTour, "react", {
       planted: { ...shipped, disableSubmit: true },
     });
 
@@ -85,7 +71,7 @@ describe("Presentation lookup", () => {
       disabled.stop();
     }
 
-    const ariaDisabled = await playMail(archiveTour(), "react", {
+    const ariaDisabled = await playMail(inboxTour, "react", {
       planted: { ...shipped, ariaDisabledSubmit: true },
     });
 
@@ -98,10 +84,7 @@ describe("Presentation lookup", () => {
       ariaDisabled.stop();
     }
 
-    const enabled = await playMail(
-      definePresentation(mailEmptySearch, { scenes: [{ at: "inbox" }] }),
-      "react",
-    );
+    const enabled = await playMail(emptySearchTour, "react");
 
     try {
       await enabled.playing.seek({ scene: "inbox" });
@@ -115,7 +98,7 @@ describe("Presentation lookup", () => {
   });
 
   it("V6, Presentation R11: a trigger declared for the wrong row matches by tag only: PayloadDiffers and ControlAmbiguous, and autoplay pauses (wrong ending: advancing silently)", async () => {
-    const played = await playMail(archiveTour(), "react", {
+    const played = await playMail(inboxTour, "react", {
       planted: { ...shipped, declareFor: (id) => (id === "m-7" ? "m-8" : id) },
       mode: "autoplay",
     });
@@ -146,9 +129,9 @@ describe("Presentation lookup", () => {
       readonly tour: () => Presentation<string>;
       readonly at: ReadonlyArray<string>;
     }> = [
-      { tour: archiveTour, at: ["inbox", "results", "menuOpen", "archived"] },
+      { tour: () => inboxTour, at: ["inbox", "results", "menuOpen", "archived"] },
       {
-        tour: () => definePresentation(mailArchiveClosed, { scenes: [{ at: "inbox" }] }),
+        tour: () => closedArchiveTour,
         at: ["inbox"],
       },
     ];
@@ -199,10 +182,7 @@ describe("Presentation lookup", () => {
   });
 
   it("Presentation R11: a step only a library callback sends shows as SentByCallback, not a gap (wrong ending: a gap for Escape)", async () => {
-    const played = await playMail(
-      definePresentation(mailEscapeCloses, { scenes: [{ at: "open" }, { at: "closed" }] }),
-      "react",
-    );
+    const played = await playMail(escapeTour, "react");
 
     try {
       await played.playing.seek({ scene: "open" });
@@ -219,7 +199,7 @@ describe("Presentation lookup", () => {
 
     // Base UI calls nothing when a controlled `open` closes it, so a library that reports the
     // change from an effect stands in for its focus-out callback.
-    const played = await playMail(archiveTour(), "react", {
+    const played = await playMail(inboxTour, "react", {
       view: createElement(
         Fragment,
         null,

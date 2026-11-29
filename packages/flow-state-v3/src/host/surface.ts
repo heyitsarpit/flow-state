@@ -7,6 +7,7 @@ import { compiledOf } from "../compiled-of.ts";
 import { type Actor, bridgeOf, isHandle, type LocalActor, linkOf } from "./actor-handle.ts";
 import type { Driver } from "./driver.ts";
 import type { ActorRef } from "./refs.ts";
+import type { Runtime } from "./runtime.ts";
 import { afterTurn } from "./platform/later.ts";
 
 /**
@@ -72,15 +73,10 @@ export type Fired = {
  * sends are inert.
  */
 export type Surface = {
-  readonly ensure: <R extends ActorRef>(
-    ref: R,
-  ) => { readonly actor: ActorOfRef<R>; readonly release: () => void };
+  readonly ensure: <D extends AnyDefinition>(
+    ref: ActorRef<D>,
+  ) => { readonly actor: Actor<D>; readonly release: () => void };
 };
-
-/**
- * The handle a ref's actor reads through: one per definition when the ref is a union of refs.
- */
-export type ActorOfRef<R> = R extends ActorRef<infer D> ? Actor<D> : never;
 
 /**
  * What a frame Surface gives the React hooks: actors reading the shown frame, the frame's time,
@@ -105,8 +101,7 @@ export type SurfaceCore = {
   readonly presenting: boolean;
   readonly surface: Surface;
   readonly frame: Option.Option<FrameView>;
-  // FLOW_STATE_ALLOW_UNKNOWN: the Runtime a live Surface serves, of any app.
-  readonly runtime: () => Option.Option<unknown>;
+  readonly runtime: () => Option.Option<Runtime>;
   // Whether a Fired record may be told now: a player's gesture window (S7) closes it while a frame
   // is applied.
   readonly firing: () => boolean;
@@ -167,9 +162,8 @@ const liveRuntimes = new WeakMap<Driver, LiveRuntime>();
  * provider.
  */
 export type LiveRuntime = {
-  // FLOW_STATE_ALLOW_UNKNOWN: the Runtime of any app, handed back to a provider as given.
-  readonly runtime: unknown;
-  readonly ensureActor: (ref: ActorRef) => Actor;
+  readonly runtime: Runtime;
+  readonly ensureActor: <D extends AnyDefinition>(ref: ActorRef<D>) => Actor<D>;
 };
 
 /**
@@ -184,10 +178,8 @@ export const liveCoreOf = (driver: Driver) => {
     liveRuntimes.get(driver) ?? defect("a live Surface whose Runtime surfaceOf never named");
 
   const surface: Surface = {
-    ensure: <R extends ActorRef>(ref: R) => ({
-      // SAFETY: the Runtime's ensureActor returns the handle of the ref's own definition.
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the erased ensureActor keeps the ref's definition
-      actor: runtimeOf().ensureActor(ref) as ActorOfRef<R>,
+    ensure: (ref) => ({
+      actor: runtimeOf().ensureActor(ref),
       release: () => undefined,
     }),
   };

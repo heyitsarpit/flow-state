@@ -169,10 +169,7 @@ export function FlowProvider<R = never, A extends App = App>(
     onNone: () =>
       Option.match(core.runtime(), {
         onNone: () => missingProvider("FlowProvider"),
-        onSome: (runtime) =>
-          // SAFETY: a live Surface's Runtime is the one surfaceOf was given.
-          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the Surface erases its Runtime's app
-          createElement(RuntimeProvider, { runtime: runtime as Runtime, children: props.children }),
+        onSome: (runtime) => createElement(RuntimeProvider, { runtime, children: props.children }),
       }),
   });
 }

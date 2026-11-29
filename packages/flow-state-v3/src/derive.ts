@@ -23,7 +23,16 @@ import type {
   StateToken,
 } from "./tokens.ts";
 
-type FieldsOf<X> = X extends Uncertain<infer F> ? F : X extends Fields ? X : never;
+type FieldsOf<X> =
+  X extends Uncertain<infer F>
+    ? F
+    : X extends Readonly<Record<string, Plain | Private<Plain>>>
+      ? {
+          readonly [K in keyof X]: X[K] extends Private<infer S extends Plain> ? S : X[K];
+        } extends infer U extends Fields
+        ? U
+        : never
+      : never;
 
 /**
  * The payload an event declares: the decoded record of its fields.

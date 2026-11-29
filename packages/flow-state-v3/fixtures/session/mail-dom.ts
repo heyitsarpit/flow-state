@@ -1,10 +1,10 @@
 /* oxlint-disable flow-state/no-host-apis -- the raw DOM form of the screen is DOM code by definition */
 import { Option } from "effect";
-import { mainInbox } from "../../fixtures/session/app.ts";
-import { mailSearch, rowMenu } from "../../fixtures/session/mail-app.ts";
-import { MailSearch } from "../../fixtures/session/machines/mail-search.ts";
-import { RowMenu } from "../../fixtures/session/machines/row-menu.ts";
-import { connect, handle, type Surface } from "../../src/index.ts";
+import { mainInbox } from "./app.ts";
+import { mailSearch, rowMenu } from "./mail-app.ts";
+import { MailSearch } from "./machines/mail-search.ts";
+import { RowMenu } from "./machines/row-menu.ts";
+import { connect, handle, type Runtime, type Surface, surfaceOf } from "../../src/index.ts";
 
 // The same mail screen with raw DOM and the root route's bridge (Presentation O5): no library, so
 // the row menu's toggle and Escape are the screen's own code, reported through `handle.callback`.
@@ -151,3 +151,9 @@ export const mountMail = (root: HTMLElement, surface: Surface) => {
     root.replaceChildren();
   };
 };
+
+/**
+ * The raw DOM mail screen as its page boots it: mounted under the live Runtime's Surface.
+ */
+export const startMail = (root: HTMLElement, runtime: Runtime) =>
+  mountMail(root, surfaceOf(runtime));

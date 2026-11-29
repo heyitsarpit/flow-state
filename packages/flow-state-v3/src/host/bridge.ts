@@ -1,6 +1,5 @@
 import { Option, Predicate } from "effect";
 import { defect } from "../core/defect.ts";
-import type { Values } from "../core/compiled.ts";
 import { flowError, raise } from "../error.ts";
 import { endingOf } from "../events.ts";
 import type { Actor } from "./actor-handle.ts";
@@ -54,6 +53,11 @@ export const presenting = (e: Gesture) => keysOf(e).some((key) => presentingEven
 
 const isSkipped = (e: Gesture) => keysOf(e).some((key) => skipped.has(key));
 
+// FLOW_STATE_ALLOW_UNKNOWN: a row or a callback's result, read for its tag.
+// RETURN_TYPE: a type guard states the type it narrows to.
+const isTagged = (value: unknown): value is Tagged =>
+  Predicate.hasProperty(value, "_tag") && Predicate.isString(value._tag);
+
 // FLOW_STATE_ALLOW_UNKNOWN: a value an untyped caller may pass as an event.
 const isEvent = (value: unknown): value is Event =>
   Predicate.hasProperty(value, "isTrusted") &&
@@ -68,31 +72,26 @@ const nativeOf = (e: Gesture) => {
   return isEvent(native) ? Option.some(native) : Option.none();
 };
 
-const POINTERS = new Set(["mouse", "touch", "pen"]);
-
 // RETURN_TYPE: the input kinds Origin names, not every string.
 const inputOf = (e: Option.Option<Event>): Origin["input"] =>
   Option.match(e, {
     onNone: () => "programmatic",
-    onSome: (event) => {
-      if (!event.isTrusted) return "programmatic";
-
-      const pointer = Predicate.hasProperty(event, "pointerType") ? event.pointerType : "";
-
-      if (Predicate.isString(pointer) && POINTERS.has(pointer)) {
-        // SAFETY: the set holds only the pointer kinds Origin names.
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- checked against POINTERS above
-        return pointer as "mouse" | "touch" | "pen";
-      }
-
-      if (event.type.startsWith("key") || event.type === "input") return "keyboard";
-
-      if (event.type === "click" && Predicate.hasProperty(event, "detail") && event.detail === 0)
-        return "virtual";
-
-      return Predicate.hasProperty(event, "clientX") ? "mouse" : "virtual";
-    },
+    onSome: (event) => (event.isTrusted ? trustedInputOf(event) : "programmatic"),
   });
+
+// RETURN_TYPE: the input kinds Origin names, not every string.
+const trustedInputOf = (event: Event): Origin["input"] => {
+  const pointer = Predicate.hasProperty(event, "pointerType") ? event.pointerType : "";
+
+  if (pointer === "mouse" || pointer === "touch" || pointer === "pen") return pointer;
+
+  if (event.type.startsWith("key") || event.type === "input") return "keyboard";
+
+  if (event.type === "click" && Predicate.hasProperty(event, "detail") && event.detail === 0)
+    return "virtual";
+
+  return Predicate.hasProperty(event, "clientX") ? "mouse" : "virtual";
+};
 
 // RETURN_TYPE: the Origin contract observers read.
 const originOf = (
@@ -234,13 +233,11 @@ const sendPlan = (value: RowValue): Pick<RowPlan, "sends" | "build"> =>
       });
     },
     onNone: () => {
-      if (Predicate.hasProperty(value, "_tag") && Predicate.isString(value._tag)) {
-        // SAFETY: a value with a string _tag is a fixed event the row's types checked.
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the row's type is the actor's event union
-        const event = value as Tagged;
-
-        return { sends: Option.some(Sends.Fixed({ event })), build: () => Option.some(event) };
-      }
+      if (isTagged(value))
+        return {
+          sends: Option.some(Sends.Fixed({ event: value })),
+          build: () => Option.some(value),
+        };
 
       return defect("a handle row that is no event, mapping or { send, also }");
     },
@@ -382,12 +379,7 @@ export const makeCallback = <Args extends CallbackArgs>(
   return (...args: Args) => {
     const built = build(...args);
 
-    const event =
-      Predicate.hasProperty(built, "_tag") && Predicate.isString(built._tag)
-        ? // SAFETY: a value with a string _tag is an event the callback's types checked.
-          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the build's type is the listed events
-          Option.some(built as Tagged & Values)
-        : Option.none();
+    const event = Option.liftPredicate(built, isTagged);
 
     const origin = () => callbackOrigin(args, name, source);
 

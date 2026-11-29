@@ -1,7 +1,14 @@
 import type { Runtime } from "./runtime.ts";
 import { internalsOf } from "./runtime.ts";
-import type { App } from "./setup.ts";
+import { door } from "../entry.ts";
 import { nameLiveRuntime, type Surface } from "./surface.ts";
+
+// RETURN_TYPE: a Surface, its core kept private.
+const liveSurface = <R>(runtime: Runtime<R>): Surface =>
+  nameLiveRuntime(internalsOf(runtime).driver, {
+    runtime,
+    ensureActor: (ref) => runtime.ensureActor(ref),
+  }).surface;
 
 /**
  * A live Runtime's Surface: its actors are the Runtime's own and their sends run.
@@ -16,9 +23,4 @@ import { nameLiveRuntime, type Surface } from "./surface.ts";
  * One Surface per Runtime: two calls return the same one. It registers declarations only while an
  * observer is attached.
  */
-// RETURN_TYPE: a Surface, its core kept private.
-export const surfaceOf = <R, A extends App>(runtime: Runtime<R, A>): Surface =>
-  nameLiveRuntime(internalsOf(runtime).driver, {
-    runtime,
-    ensureActor: (ref) => runtime.ensureActor(ref),
-  }).surface;
+export const surfaceOf = door<typeof liveSurface>("surfaceOf", liveSurface);

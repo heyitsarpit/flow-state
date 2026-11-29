@@ -3,9 +3,14 @@
 import { act, createElement } from "react";
 import { describe, expect, it } from "vite-plus/test";
 import { RowMenu } from "../../fixtures/session/machines/row-menu.ts";
-import { mailArchive, mailArchiveClosed } from "../../fixtures/session/stories/mail.ts";
-import { headerPresented } from "../../fixtures/session/stories/presented.ts";
-import { OrgRename } from "./fixture-views.tsx";
+import { mailArchive } from "../../fixtures/session/stories/mail.ts";
+import {
+  closedArchiveQuickTour,
+  inboxQuickTour,
+  inboxTour,
+} from "../../fixtures/session/presentations/mail.ts";
+import { headerTour } from "../../fixtures/session/presentations/header.ts";
+import { OrgRename } from "../../fixtures/session/header-view.tsx";
 import { refusal } from "../refusals.ts";
 import { loose } from "../../src/test/loose.ts";
 import { pauseMs, renderInDom, waitUntil } from "../react/dom.ts";
@@ -13,13 +18,6 @@ import { controlsOf, playerTree, playMail, tracked, typeInto } from "./harness.t
 import { definePresentation, type PlaybackReport } from "../../src/host/testing/index.ts";
 
 // Playback over recorded frames (Presentation R9, R10, R13, R14; Testing O9, V9; V11, V12).
-
-const scenes = [
-  { at: "inbox" as const },
-  { at: "results" as const },
-  { at: "menuOpen" as const },
-  { at: "archived" as const },
-];
 
 describe("Presentation playback", () => {
   it("Testing V9: playing, stepping and scrubbing record the Story once and add no evidence (wrong ending: a second run, or evidence growing during playback)", async () => {
@@ -34,7 +32,7 @@ describe("Presentation playback", () => {
       },
     });
 
-    const played = await playMail(definePresentation(counted, { scenes }), "react");
+    const played = await playMail({ ...inboxTour, story: counted }, "react");
 
     try {
       for (const at of ["archived", "inbox", "menuOpen", "results", "archived"]) {
@@ -55,7 +53,7 @@ describe("Presentation playback", () => {
     const run = await mailArchive.run();
     const evidence = run.evidence.length;
     const trace = run.trace.events.length;
-    const played = await playMail(loose({ run, scenes, pacing: {} }), "dom");
+    const played = await playMail(loose({ run, scenes: inboxTour.scenes, pacing: {} }), "dom");
 
     try {
       await played.playing.seek({ frame: run.frames.length - 1 });
@@ -74,7 +72,7 @@ describe("Presentation playback", () => {
   });
 
   it("V11, Presentation R13: autoplay runs no builder; interactive pressing Bob's trigger at results builds Open{m-8}, sends nothing and reports PressedOther (wrong ending: a send during playback, or advancing on the wrong row)", async () => {
-    const auto = await playMail(definePresentation(mailArchive, { scenes }), "react", {
+    const auto = await playMail(inboxTour, "react", {
       mode: "autoplay",
     });
 
@@ -94,7 +92,7 @@ describe("Presentation playback", () => {
       auto.stop();
     }
 
-    const viewer = await playMail(definePresentation(mailArchive, { scenes }), "react");
+    const viewer = await playMail(inboxTour, "react");
 
     try {
       await viewer.playing.seek({ scene: "results" });
@@ -114,7 +112,7 @@ describe("Presentation playback", () => {
   });
 
   it("V12, Presentation R13: typing into the search box from the first frame matches by tag, advances to the Story's frame and shows the Story's text (wrong ending: the viewer's text in the frame)", async () => {
-    const played = await playMail(definePresentation(mailArchive, { scenes }), "react");
+    const played = await playMail(inboxTour, "react");
 
     try {
       await played.playing.seek({ scene: "inbox" });
@@ -129,11 +127,7 @@ describe("Presentation playback", () => {
   });
 
   it("Presentation R13: a backward move remounts the screen, clearing state outside frames; a forward move keeps it (wrong ending: a draft surviving a move back)", async () => {
-    const played = await playMail(
-      definePresentation(headerPresented, { scenes: [{ at: "header" }, { at: "named" }] }),
-      "react",
-      { view: createElement(OrgRename) },
-    );
+    const played = await playMail(headerTour, "react", { view: createElement(OrgRename) });
 
     try {
       await played.playing.seek({ scene: "header" });
@@ -149,9 +143,7 @@ describe("Presentation playback", () => {
   });
 
   it("Presentation R14: autoplay holds each frame at least minDwell, and waits maxWait for a control before reporting a gap (wrong ending: frames flashing by, or a gap reported at once)", async () => {
-    const pacing = { speed: 1, minDwell: "150 millis", maxWait: "300 millis" } as const;
-
-    const auto = await playMail(definePresentation(mailArchive, { scenes, pacing }), "dom", {
+    const auto = await playMail(inboxQuickTour, "dom", {
       mode: "autoplay",
     });
 
@@ -177,11 +169,7 @@ describe("Presentation playback", () => {
       auto.stop();
     }
 
-    const gap = await playMail(
-      definePresentation(mailArchiveClosed, { scenes: [{ at: "inbox" }], pacing }),
-      "dom",
-      { mode: "autoplay" },
-    );
+    const gap = await playMail(closedArchiveQuickTour, "dom", { mode: "autoplay" });
 
     try {
       await pauseMs(100);
@@ -194,7 +182,7 @@ describe("Presentation playback", () => {
   });
 
   it("Presentation R10: play's stop removes the overlay and releases the frame Surface (wrong ending: an overlay left on the page)", async () => {
-    const played = await playMail(definePresentation(mailArchive, { scenes }), "dom");
+    const played = await playMail(inboxTour, "dom");
     await played.playing.seek({ scene: "results" });
     expect(document.querySelector("[data-flow-player]")).not.toBeNull();
     played.playing.stop();
@@ -207,9 +195,7 @@ describe("Presentation playback", () => {
     const seen = tracked();
     const reports: Array<PlaybackReport> = [];
 
-    const view = await renderInDom(
-      playerTree(definePresentation(mailArchive, { scenes }), seen, reports),
-    );
+    const view = await renderInDom(playerTree(inboxTour, seen, reports));
 
     try {
       const controls = await controlsOf(view.container, reports, () => undefined);

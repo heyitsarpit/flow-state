@@ -1,5 +1,5 @@
 import { Option } from "effect";
-import type { Samples, Story } from "../src/host/testing/index.ts";
+import type { Presentation, Samples, Story } from "../src/host/testing/index.ts";
 import type { ActorRef, App, RuntimeSetup } from "../src/index.ts";
 
 /**
@@ -131,6 +131,8 @@ export type Manifest = {
   readonly setup: RuntimeSetup<unknown>;
   readonly app: App;
   readonly stories: Readonly<Record<string, Story<string>>>;
+  // The app's presentations of its Stories, by export name.
+  readonly presentations: Readonly<Record<string, Presentation<string>>>;
   readonly samples: ReadonlyArray<Samples>;
   readonly stressSamples: ReadonlyArray<Samples>;
   readonly long: Option.Option<Story<string>>;
@@ -147,5 +149,11 @@ export type Manifest = {
 /**
  * Declares a fixture's manifest.
  */
-// RETURN_TYPE: the manifest as written, checked against the Manifest contract.
-export const manifest = (m: Manifest): Manifest => m;
+// An app with no presentation lists none.
+export const manifest = (
+  m: Omit<Manifest, "presentations"> & Partial<Pick<Manifest, "presentations">>,
+) => {
+  const made: Manifest = { presentations: {}, ...m };
+
+  return made;
+};

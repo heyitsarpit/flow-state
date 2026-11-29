@@ -11,15 +11,13 @@ import { mainCart } from "../../fixtures/shop/app.ts";
 import { checkoutSteps } from "../../fixtures/shop/stories/usual.ts";
 import type { Frame, StoryRun } from "../../src/host/testing/index.ts";
 import { renderInDom } from "../react/dom.ts";
-import { MaybeBadge, OrgRename, PresentedStepper, QuantityBox } from "./fixture-views.tsx";
+import { PresentedStepper } from "../../fixtures/number-input/presented-stepper.tsx";
+import { MaybeBadge, OrgRename } from "../../fixtures/session/header-view.tsx";
+import { headerTour } from "../../fixtures/session/presentations/header.ts";
+import { QuantityBox } from "../../fixtures/shop/quantity-box.tsx";
 import { frameWhere, playMail, typeInto, underSurface } from "./harness.tsx";
 import { Cart } from "../../fixtures/shop/machines/cart.ts";
-import {
-  definePresentation,
-  type Fired,
-  frameSurface,
-  observe,
-} from "../../src/host/testing/index.ts";
+import { type Fired, frameSurface, observe } from "../../src/host/testing/index.ts";
 
 // The fixture views' sends under the bridge (Presentation O8 cases 1-6; R1-R3, R6, R11).
 
@@ -57,11 +55,7 @@ describe("Presentation over the fixture views", () => {
       await dom.unmount();
     }
 
-    const played = await playMail(
-      definePresentation(headerPresented, { scenes: [{ at: "header" }] }),
-      "react",
-      { view: createElement(OrgRename) },
-    );
+    const played = await playMail(headerTour, "react", { view: createElement(OrgRename) });
 
     try {
       await played.playing.seek({ scene: "header" });
@@ -143,11 +137,9 @@ describe("Presentation over the fixture views", () => {
   });
 
   it("O8 case 6, Presentation R11: a ping whose badge is hidden is a gap with cause NotRendered (wrong ending: a silent player, or a highlight)", async () => {
-    const played = await playMail(
-      definePresentation(headerPresented, { scenes: [{ at: "named" }] }),
-      "react",
-      { view: createElement(MaybeBadge, { show: false }) },
-    );
+    const played = await playMail(headerTour, "react", {
+      view: createElement(MaybeBadge, { show: false }),
+    });
 
     try {
       await played.playing.seek({ scene: "named" });
@@ -158,11 +150,9 @@ describe("Presentation over the fixture views", () => {
       played.stop();
     }
 
-    const shown = await playMail(
-      definePresentation(headerPresented, { scenes: [{ at: "named" }] }),
-      "react",
-      { view: createElement(MaybeBadge, { show: true }) },
-    );
+    const shown = await playMail(headerTour, "react", {
+      view: createElement(MaybeBadge, { show: true }),
+    });
 
     try {
       await shown.playing.seek({ scene: "named" });

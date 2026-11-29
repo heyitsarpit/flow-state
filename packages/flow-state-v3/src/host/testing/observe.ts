@@ -1,3 +1,4 @@
+import { entry } from "../../entry.ts";
 import { coreOf, observeCore, type Surface } from "../surface.ts";
 
 /**
@@ -13,4 +14,4 @@ import { coreOf, observeCore, type Surface } from "../surface.ts";
  * A live Surface registers only the refs that attach after the first `observe`: attach it before
  * the UI mounts. A frame Surface always registers.
  */
-export const observe = (surface: Surface) => observeCore(coreOf(surface));
+export const observe = entry("observe", (surface: Surface) => observeCore(coreOf(surface)));

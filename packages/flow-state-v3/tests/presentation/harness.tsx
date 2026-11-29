@@ -5,8 +5,13 @@ import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import type { Frame, StoryRun } from "../../src/host/testing/index.ts";
 import { installDom, renderInDom, waitUntil } from "../react/dom.ts";
-import { MailView, type Planted, shipped, type Tracked } from "./mail-view.tsx";
-import { mountMail } from "./mail-dom.ts";
+import {
+  MailView,
+  type Planted,
+  shipped,
+  type Tracked,
+} from "../../fixtures/session/mail-view.tsx";
+import { mountMail } from "../../fixtures/session/mail-dom.ts";
 import { FlowProvider } from "../../src/react/index.ts";
 import type { Surface } from "../../src/index.ts";
 import {

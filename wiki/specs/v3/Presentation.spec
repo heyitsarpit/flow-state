@@ -54,14 +54,21 @@ requirements
                 word serves endings, context changes and UI rows. Reverse: a separate UI builder word.
                 A mapping that may return `null` carries a mark; ending and context-change slots refuse it
                 (@proposal.presentation-routes Q3). The `{ send, also }` form infers the builder's event like the
-                short form; today it does not, a build bug its limit pin tracks.
+                short form: a fixed row is typed as having no `send` or `also`, so a `{ send }` row is read as the
+                kept form while the actor's events are still being inferred. A built row checks its tag against
+                the actor's events and its fields against their payloads, not each tag's own payload.
 
     R3  Library callbacks and declared triggers
         source  @plan.Presentation.O4; @plan.Presentation.O6.
         must    `handle.declare(actor, event, userProps?)` returns `{ ref }` merged with `userProps` and sends
                 nothing. `handle.callback(actor, build, { sends, name? })` returns a function with the callback's
                 own signature, inferred from the library prop it is passed to; `sends` lists constructors of the
-                actor's own events and registers one Connection with no element (`target: null`). A `build`
+                actor's own events and registers one Connection with no element (`target: null`), keyed by its
+                actor, name and listed events: the same callback made again in a later render, or in a sibling
+                row, updates that one entry, which leaves when the Surface is released. **Keyed by declaration**
+                [decided: agent builder 2026-11-29] Why: a callback has no element or ref, so nothing marks one
+                instance across renders; registering each creation grows the registry every render. Reverse: a
+                hook form that owns the callback's lifetime. A `build`
                 returning `null` sends nothing; Flow never calls a library's `cancel()`. An event outside `sends`
                 is a type error, and from an untyped caller it is not sent: observers get its Fired record and a
                 player reports `UnlistedCallbackEvent`. **Unlisted is not sent** [decided: agent
@@ -80,17 +87,18 @@ requirements
     R5  Origin, payloads and private event fields
         source  @plan.Presentation.O5; @plan.Presentation.Q4.
         must    A send through R1, R3 or R4 carries `Origin` (`via`, `source`, `name`, `reason?`, `input`,
-                `trusted`) when a trace or an observer is on: `pointerType` for pointer events, `keyboard` for
-                key events, `virtual` for a click with `detail === 0`, `programmatic` for an untrusted event or
-                no event. It is a host note joined to the send by its trace position and never enters the
-                turn's input: `Actor.send(event)` keeps its signature and replay stays exact. Headless Story
-                steps carry none. Origin holds ids and kinds only. A definition marks an event field private as
-                it marks memory (`Flow.private`), and `trace-sanitize` redacts it from exported evidence; a payload
-                holding a DOM node is refused at the send with a `FlowError` and never delivered. The private-field
-                red uses a test-local definition, since `Flow.private` takes no event field until built; the
-                build moves it into the session fixture. Connections and Fired records never enter evidence. 
-                Trusted input is claimed in
-                Chrome only; Safari is the user's attended run.
+                `trusted`) when an observer is on: `pointerType` for pointer events, `keyboard` for key events,
+                `virtual` for a click with `detail === 0`, `programmatic` for an untrusted event or no event. It
+                rides on the Fired record observers hear and never enters the turn's input: `Actor.send(event)`
+                keeps its signature and replay stays exact. **No trace note** [decided: agent builder 2026-11-29]
+                Why: a trace holds the Runtime's evidence and the run's own records; a host note kind touches
+                export, revive and text with no reader yet. Reverse: an Origin trace record keyed by sequence.
+                Headless Story steps carry none. Origin holds ids and kinds only. A definition marks an event
+                field private as it marks memory (`Flow.private(schema)`), which marks the field's Schema
+                sensitive, so exported evidence digests it. A built row whose fields hold a DOM node is refused
+                with `InvalidEvent` (`PayloadRefused`) before its constructor copies them, and nothing is sent.
+                Connections and Fired records never enter evidence. Trusted input is claimed in Chrome only (the
+                browser provider's `press` page command); Safari is the user's attended run.
 
     R6  The registry exists only while observed
         source  @plan.Presentation.O4; @plan.Presentation.O7.
@@ -98,7 +106,8 @@ requirements
                 UI mounts; refs that already ran are not replayed); a frame Surface always registers. One held
                 ref per element and prop, released a microtask after React detaches it unless it reattaches
                 first, so Strict Mode's double mount and re-renders leave one entry and emit no release and
-                register pair. The registry is keyed by element and prop; a re-render updates the entry's event in
+                register pair. An observer stays attached for the Surface's life. The registry is keyed by element and 
+                prop; a re-render updates the entry's event in
                 place (compared by `sameValue`); a released element leaves. A row with only `also` registers
                 nothing. Liveness is checked at lookup (R11), never at registration.
 
@@ -135,7 +144,10 @@ requirements
                 named Play, Pause, Previous frame, Next frame, Previous scene, Next scene and Restart; speed is
                 `pacing.speed`. The overlay is `[data-flow-player]` inside `root`, and its `data-frame`,
                 `data-step`, `data-scene` and `data-mode` say where playback stands; each step's report reaches
-                `onReport`. **Controls on the overlay** [decided: agent orchestrator 2026-11-29] Why: the user
+                `onReport`. The overlay is `aria-busy` while a frame settles and its control is looked up.
+                Playback opens at the first scene's frame; a scene whose checkpoint comes before the run's first
+                publication shows that checkpoint's recorded cut as its frame. **Controls on the overlay** 
+                [decided: agent orchestrator 2026-11-29] Why: the user
                 accepted `play` returning `{ stop }`; a viewer and a test press the same controls. Reverse: a
                 controls object returned by `play`. `stop` removes the overlay, cancels a ghost press, unmounts
                 the UI and releases the frame Surface. `<StoryPlayer presentation | run onReport?>` wraps `play`
@@ -150,7 +162,9 @@ requirements
                 tag; else a fixed event of the same tag, noted `PayloadDiffers`. Several matches are all
                 highlighted, reported `ControlAmbiguous`, and autoplay pauses there. An element is scrolled into
                 view and spotlit; a callback-only step is a chip, `SentByCallback`; nothing is a `Gap` with a
-                cause. Reports carry the step's position, so they join trace steps, and the denial `reasons`
+                cause (`NotRendered`, `Hidden`, `Detached`, `Inert`, `ZeroBox`, a box judged only where the page
+                has layout) once `maxWait` passed, in every mode. Reports carry the step's position, so they join
+                trace steps, and the denial `reasons`
                 [decided: agent requirements-lead 2026-11-29] Why: V5 asks for the reason and the Plan's report
                 had no field for it. Reverse: reasons read from the trace by step. React and raw DOM give the
                 same codes and expected events; causes and control names may differ.
@@ -159,7 +173,7 @@ requirements
         source  @plan.Presentation.O1; @plan.Presentation.O7.
         must    The step's recorded outcome (allowed, or denied with reasons) is compared with the element's
                 `disabled`, `aria-disabled` and `inert`: `Allowed` or `Denied`, and `Mismatch` when they
-                disagree, both ways.
+                disagree, both ways. A form's submit is judged by its submitter, its first submit button.
 
     R13  Autoplay and interactive playback
         source  @plan.Presentation.O7; @plan.Presentation.Q10.
@@ -168,14 +182,17 @@ requirements
                 the Story's own next frame, so the frame shows the Story's payload; a mismatch is
                 `PressedOther` and nothing moves. A Fired record counts only after a viewer gesture: library
                 callbacks while a frame is applied are ignored: the user's build runs, as the library calls it, and
-                its record is dropped. A backward move remounts the UI; a forward move
+                its record is dropped. The window is closed from the apply, the mount included, until the frame
+                settles. Base UI calls no `onOpenChange` when a controlled `open` closes its menu, so the rule is
+                shown with a callback a library makes from an effect. A backward move remounts the UI; a forward move
                 keeps state outside frames. A press during autoplay is handled as interactive.
 
     R14  Pacing
         source  @plan.Presentation.O7; @plan.Testing.O9.
         must    `pacing.minDwell` is the least time a frame stays shown in autoplay; `pacing.maxWait` bounds the
                 wait for a live Connection after a frame or route change before a `Gap` is reported; `speed`
-                scales both. Time is the host's Effect `Clock`.
+                scales both; unless given, `minDwell` is 120 millis and `maxWait` 500 millis. Time is the host's
+                Effect `Clock`.
 
 open
     Q1  Settled by @proposal.presentation-routes (accepted): route lists, no element type parameter, marked `null` 
@@ -211,7 +228,8 @@ model
         re-render, new row event:   Attached stays; S1's entry event replaced when not `sameValue`.
 
     PositionTable = S6 and S7; each line is an event, then the mode change and the work.
-        mount:                      to `paused` at frame 0 after S10 is recorded; S7 Applying, then Viewer.
+        mount:                      to `paused`, or the mode given, at the first scene's frame once S10 is
+            recorded; S7 Applying through the mount, Viewer once it settles.
         resume, or play:            to `autoplay`; ghost press after S8's minDwell, then next.
         next or seek forward:       mode kept; apply the frame (S7 Applying, then Viewer); look up (R11).
         previous or seek back:      mode kept; unmount and remount, apply the frame; look up.

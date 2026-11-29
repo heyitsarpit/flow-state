@@ -4,6 +4,7 @@ import { Effect } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { rowMenu } from "../../fixtures/session/mail-app.ts";
 import { mailArchive } from "../../fixtures/session/stories/mail.ts";
+import { menuTour } from "../../fixtures/session/presentations/mail.ts";
 import { app, runtimeSetup } from "../../src/index.ts";
 import { InboxMachine } from "../../fixtures/session/machines/inbox.ts";
 import { MailSearchMachine } from "../../fixtures/session/machines/mail-search.ts";
@@ -12,17 +13,14 @@ import { renderInDom } from "../react/dom.ts";
 import { mailTree, playMail, strictMailTree, surfaceWhere, tracked } from "./harness.tsx";
 import { handle } from "../../src/react/index.ts";
 import { surfaceOf } from "../../src/index.ts";
-import { definePresentation, observe } from "../../src/host/testing/index.ts";
+import { observe } from "../../src/host/testing/index.ts";
 
 // The Connection registry (Presentation R6, S1; V1, V2, V10).
 
 describe("Presentation registry", () => {
   for (const renderer of ["react", "dom"] as const) {
     it(`V1, Presentation R6 (${renderer}): each declaration registers once at mount, an archived row's leaves on the next frame, and all leave at stop (wrong ending: a Connection still listed after its row is archived)`, async () => {
-      const played = await playMail(
-        definePresentation(mailArchive, { scenes: [{ at: "menuOpen" }, { at: "archived" }] }),
-        renderer,
-      );
+      const played = await playMail(menuTour, renderer);
 
       try {
         await played.playing.seek({ scene: "menuOpen" });

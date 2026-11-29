@@ -1,6 +1,6 @@
 import type { Schema } from "effect";
 import type { Values } from "./core/compiled.ts";
-import type { Bound, Fields, ValidFills } from "./contract.ts";
+import type { Bound, ValidFills } from "./contract.ts";
 import type { DefinitionFillsCheck } from "./contract-stream-types.ts";
 import type { FlatOperations, OperationsEntry } from "./domain-types.ts";
 import { door } from "./entry.ts";
@@ -17,11 +17,16 @@ import type {
   PayloadOf,
 } from "./derive.ts";
 import type { Branded, Container } from "./made.ts";
-import type { Field, Uncertain } from "./flow.ts";
+import type { Field, Plain, Private, Uncertain } from "./flow.ts";
 import type { Placed, RaiseFamilies, SlotCheck, SlotsOf } from "./fragment-types.ts";
 import type { MachineRulesResult, MachineRuleTokens, RulesBuild, RuleToken } from "./rules.ts";
 
-export type EventFields = Fields | Uncertain;
+/**
+ * An event's fields: each a Schema, or a Schema marked `Flow.private`.
+ */
+export type EventFieldMap = Readonly<Record<string, Plain | Private<Plain>>>;
+
+export type EventFields = EventFieldMap | Uncertain;
 
 /**
  * A definition's memory fields, each with its one source.

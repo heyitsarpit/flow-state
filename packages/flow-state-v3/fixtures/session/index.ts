@@ -2,6 +2,8 @@ import { actorRef } from "../../src/index.ts";
 import { hydrationStories } from "./stories/hydration.ts";
 import { mailStories } from "./stories/mail.ts";
 import { headerPresented } from "./stories/presented.ts";
+import { headerPresentations } from "./presentations/header.ts";
+import { mailPresentations } from "./presentations/mail.ts";
 import { tabStories } from "./stories/tabs.ts";
 import {
   billingBesideRestored,
@@ -71,6 +73,7 @@ export const session = manifest({
   name: "session",
   setup: workspaceGrownSetup,
   app: workspaceGrown,
+  presentations: { ...mailPresentations, ...headerPresentations },
   stories: {
     workspaceHide,
     ...tabStories,

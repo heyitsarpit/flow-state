@@ -5,15 +5,33 @@ import type { Values } from "./core/compiled.ts";
 import { isUncertain } from "./config.ts";
 import type { Fields } from "./contract.ts";
 import type { AnyDefinition, EventFields } from "./definition.ts";
+import type { Plain, Private } from "./flow.ts";
 import { flowError, flowErrorOf, raise } from "./error.ts";
 import { builder, entry } from "./entry.ts";
 import { type Container, internalsOf, made, madeCallable, madeOf } from "./made.ts";
 
+// RETURN_TYPE: a type guard states the type it narrows to.
+const isPrivateField = (field: Plain | Private<Plain>): field is Private<Plain> =>
+  Result.isSuccess(madeOf("private")(field, []));
+
 /**
- * An event's field Schemas, through its `Flow.uncertain` marker.
+ * An event's field Schemas, through its `Flow.uncertain` marker; a `Flow.private` field is its
+ * Schema marked sensitive, so exported evidence digests it.
  */
-export const fieldsOf = (x: EventFields) =>
-  isUncertain(x) ? internalsOf<{ readonly fields: Fields }>("uncertain", x).fields : x;
+// RETURN_TYPE: the Fields every reader of an event's payload builds on.
+export const fieldsOf = (x: EventFields): Fields =>
+  isUncertain(x)
+    ? internalsOf<{ readonly fields: Fields }>("uncertain", x).fields
+    : Object.fromEntries(
+        Object.entries(x).map(([name, field]) => [
+          name,
+          isPrivateField(field)
+            ? internalsOf<{ readonly field: Plain }>("private", field).field.annotate({
+                sensitive: true,
+              })
+            : field,
+        ]),
+      );
 
 /**
  * A record's codec over a runtime record of field Schemas, as Compiled holds it: a definition's

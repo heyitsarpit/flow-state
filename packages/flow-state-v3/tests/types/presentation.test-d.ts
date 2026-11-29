@@ -13,7 +13,7 @@ import type { StoryRun } from "../../src/host/testing/index.ts";
 import * as Root from "../../src/index.ts";
 import { type Actor, definition, Flow } from "../../src/index.ts";
 import * as ReactRoute from "../../src/react/index.ts";
-import { queryOf } from "../presentation/mail-dom.ts";
+import { queryOf } from "../../fixtures/session/mail-dom.ts";
 import { connect, type Origin, type Surface } from "../../src/index.ts";
 import { handle } from "../../src/react/index.ts";
 import { definePresentation, observe, play } from "../../src/host/testing/index.ts";

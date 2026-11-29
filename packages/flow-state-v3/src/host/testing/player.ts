@@ -2,7 +2,7 @@ import { Clock, Data, Duration, Effect, Fiber, Option } from "effect";
 import { createElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { defect } from "../../core/defect.ts";
 import { sameValue } from "../../core/same.ts";
-import { entry } from "../../entry.ts";
+import { door, entry } from "../../entry.ts";
 import { flowError, invalid, raise } from "../../error.ts";
 import type { Machine } from "../../definition.ts";
 import { FlowProvider } from "../../react/index.ts";
@@ -427,26 +427,7 @@ const start = (recording: Recording, options: Started) => {
   };
 };
 
-/**
- * Plays a presentation, or a recorded run, over the user's UI mounted under a frame Surface; returns
- * its stop.
- *
- * **When to use**
- *
- * To show a Story's run on the app's own screens: a demo, a walkthrough, a review of a run.
- *
- * **Details**
- *
- * The Story runs once, before the first frame, unless a run is given; playing, stepping and
- * scrubbing run no Flow work and never run it again. `mount(surface, el)` mounts the UI once under
- * the frame Surface in `el` and returns its unmount; a backward move mounts it again. The overlay
- * `[data-flow-player]` inside `root` holds the controls, named Play, Pause, Previous frame, Next
- * frame, Previous scene, Next scene and Restart; its `data-frame`, `data-step`, `data-scene` and
- * `data-mode` say where playback stands, and it is `aria-busy` while a frame settles. Each step's
- * report reaches `onReport`. A viewer's press runs the user's handlers and builder, sends nothing,
- * and moves to the Story's next frame when it matches the step.
- */
-export const play = <Names extends string>(
+const playOver = <Names extends string>(
   presentation: Presentation<Names> | RecordedRun<Names>,
   options: {
     readonly root: HTMLElement;
@@ -492,20 +473,28 @@ export const play = <Names extends string>(
 };
 
 /**
- * The React player: `play` around the user's own screen, with the same overlay and controls.
+ * Plays a presentation, or a recorded run, over the user's UI mounted under a frame Surface; returns
+ * its stop.
  *
  * **When to use**
  *
- * In a React app's demo or docs page: give it a presentation, or a recorded run, and the screen to
- * show as its children.
+ * To show a Story's run on the app's own screens: a demo, a walkthrough, a review of a run.
  *
  * **Details**
  *
- * The children render under a frame Surface, so their handlers see `handle.presenting(e)` and
- * their sends are inert; no Runtime runs behind it.
+ * The Story runs once, before the first frame, unless a run is given; playing, stepping and
+ * scrubbing run no Flow work and never run it again. `mount(surface, el)` mounts the UI once under
+ * the frame Surface in `el` and returns its unmount; a backward move mounts it again. The overlay
+ * `[data-flow-player]` inside `root` holds the controls, named Play, Pause, Previous frame, Next
+ * frame, Previous scene, Next scene and Restart; its `data-frame`, `data-step`, `data-scene` and
+ * `data-mode` say where playback stands, and it is `aria-busy` while a frame settles. Each step's
+ * report reaches `onReport`. A viewer's press runs the user's handlers and builder, sends nothing,
+ * and moves to the Story's next frame when it matches the step.
  */
+export const play = door<typeof playOver>("play", playOver);
+
 // RETURN_TYPE: React component contract preserves ReactNode.
-export function StoryPlayer<Names extends string>(
+function Player<Names extends string>(
   props: ({ readonly presentation: Presentation<Names> } | { readonly run: StoryRun<Names> }) & {
     // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- React's children are optional
     readonly children?: ReactNode;
@@ -554,3 +543,18 @@ export function StoryPlayer<Names extends string>(
     }),
   );
 }
+
+/**
+ * The React player: `play` around the user's own screen, with the same overlay and controls.
+ *
+ * **When to use**
+ *
+ * In a React app's demo or docs page: give it a presentation, or a recorded run, and the screen to
+ * show as its children.
+ *
+ * **Details**
+ *
+ * The children render under a frame Surface, so their handlers see `handle.presenting(e)` and
+ * their sends are inert; no Runtime runs behind it.
+ */
+export const StoryPlayer = door<typeof Player>("StoryPlayer", Player);

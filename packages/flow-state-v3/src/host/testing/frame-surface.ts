@@ -1,4 +1,5 @@
 import { Option } from "effect";
+import { entry } from "../../entry.ts";
 import type { Values } from "../../core/compiled.ts";
 import { inputOfName, LOCAL_PREFIX } from "../../core/identity.ts";
 import { actorKey, type ActorId } from "../../core/world.ts";
@@ -6,9 +7,8 @@ import { compiledOf } from "../../compiled-of.ts";
 import type { AnyDefinition, Machine } from "../../definition.ts";
 import type { Actor, LocalActor } from "../actor-handle.ts";
 import { actorIdOf, type ActorRef } from "../refs.ts";
-import { initialSnapshot, outsideOf, type Snapshot } from "../snapshot.ts";
+import { initialSnapshot, outsideOf, project, type Snapshot } from "../snapshot.ts";
 import {
-  type ActorOfRef,
   type FrameView,
   registerCore,
   registerFrameActor,
@@ -79,9 +79,7 @@ export const stageOf = (
     const actor: LocalActor<D> = {
       machine,
       send: () => republish(),
-      // SAFETY: the frame holds an actor of this machine under its identity.
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the frame's snapshots are erased and restored at the handle
-      getSnapshot: () => read() as Option.Option<Snapshot<D, "outside">>,
+      getSnapshot: () => project<D>(read()),
       subscribe,
       onEmit: () => () => undefined,
       setProps: () => undefined,
@@ -140,13 +138,7 @@ export const stageOf = (
   };
 
   const surface: Surface = {
-    ensure: <R extends ActorRef>(ref: R) => {
-      // SAFETY: shared returns the handle of the ref's own definition, which ActorOfRef names.
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the generic Surface erases the ref's definition
-      const actor = shared(ref) as ActorOfRef<R>;
-
-      return { actor, release: () => undefined };
-    },
+    ensure: (ref) => ({ actor: shared(ref), release: () => undefined }),
   };
 
   const core: SurfaceCore = {
@@ -192,12 +184,15 @@ export const stageOf = (
  * returns to the frame's value. It always registers declarations.
  */
 // RETURN_TYPE: a Surface, its stage kept private.
-export const frameSurface = (
-  frame: Frame,
-  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties, lint-bomb/no-nullish-function-contracts -- the Plan's word: the frame's own tab unless given
-  options?: { readonly tab?: Tab },
-): Surface => {
-  void options;
+export const frameSurface = entry(
+  "frameSurface",
+  (
+    frame: Frame,
+    // oxlint-disable-next-line lint-bomb/no-optional-domain-properties, lint-bomb/no-nullish-function-contracts -- the Plan's word: the frame's own tab unless given
+    options?: { readonly tab?: Tab },
+  ) => {
+    void options;
 
-  return stageOf(frame, { presenting: false, firing: () => true }).surface;
-};
+    return stageOf(frame, { presenting: false, firing: () => true }).surface;
+  },
+);
