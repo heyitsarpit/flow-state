@@ -1283,6 +1283,12 @@ tasks
               billing has no read and a server cannot commit, so no server plan differs from the default; adding a read
               would make every billing holder fetch over HTTP across the suite. A build that shows defaults still fails
               (mutant: no transferred view). The unused billing layer is gone. Reverse: give billing a plan read.
+        comment     2026-11-29T13:12:12Z
+            Flake fixed at 21383891d: the Host R1 avatar fan-out test (publication.test.ts) waits until the driver is
+            idle, no write is out and every avatar shows a snapshot, then on both listeners' tells, each bounded by 10 s
+            on the Effect clock, not by poll counts. It passed 10 of 10 under the full suite's load and still fails the
+            planted publish-ignores-owed-mail fault. Gates: check 0/0, full suite alone 28,625 passed, 0 failed, Chrome
+            68 of 68; status stays review.
     T106
         title       Rules with `.rules(build)`: invariants, turns and terminals, judged by Story tooling, with coverage
         status      done
