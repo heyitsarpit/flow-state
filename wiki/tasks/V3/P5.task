@@ -1362,6 +1362,13 @@ tasks
                 items pre-existing).
               - Reviewer focus: lazy pieces are guarded by the server's omission only; hydrated actors activate with
                 no use.
+        comment     2026-11-29T09:51:42Z
+            [decided: agent orchestrator 2026-11-29] (user: decide what is correct and predictable for the end user) A
+            server Runtime sends no writes: a persisted machine's commit during a server render ends NotSent {
+            NoPersistence }, an ending the machine hears and its outcome mapping handles, never a silent drop and never
+            an automatic re-send on the client. Why: server render is read-only and the ending stays explicit, so app
+            code decides whether to commit again after hydrate. Reverse: transfer the commit as not yet sent and send it
+            after ready.
     T116
         title       Next.js host proofs
         status      draft
