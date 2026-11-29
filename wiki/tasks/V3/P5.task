@@ -1156,6 +1156,100 @@ tasks
         comment     2026-11-28T14:36:53Z
             [decided: user 2026-11-28] "by defer this time i mean schedule it after these easy medium tasks": hydration
             runs after the medium and easy slices, then @task.V3.T116. Why: the user's order. Reverse: run T115 first.
+        comment     2026-11-29T08:13:24Z
+            Requirements: design calls and claims map. Home: @spec.Hydration (new); every call below is tagged there
+            with Why and Reverse.
+            - H4 (merge): one owner module, `core/hydrate-merge.ts`, one total table (R7, MergeTable). Trace A, the
+              router replays a cached payload after the client refetched: younger-by-age wins, the fresher read stays.
+              Trace B ("hydrated beats persisted"): the older server copy replaces it. Ages travel, not instants (a
+              server clock ahead can't win); a pending write or lookup is never replaced; only a `Live` saved record
+              beats a hydrated copy; applied payload ids make a replay no step (R9).
+            - O4 vs O1: the holding call adopts, a load only warms and checks (R11). Trace A: the attach adopts at once
+              with the code its ref carries, and sends made after it land. Trace B (wait for the load): sends between
+              the attach and the load drop `NotAdopted`, and the attach needs the loading lifecycle O1 forbids. The
+              Plan's "whichever comes later" and "the next attach retries the load" are put to the user (Hydration
+              Q1, proposed).
+            - Smaller calls: isolation checked before app checks (R6); one app digest (R5); a hydrated actor's context
+              compared as at a restore `Start`, which settles Records (g) (R10); leading-hydrate placement (R12);
+              sensitive omission covers keys, `seen` and names (R4); ConcurrentCapture can't happen here (R2); a scope
+              may stand without persistence (@spec.Actors.R1, R1). Claims: C1 private Runtime, prepare once (R1):
+              capture.test. C2 persistence refused, typed and untyped: capture + types. C3 bad `within`: capture. C4 a
+              throwing or async prepare: capture. C5 a cleanup failure kept and no payload: in R1, no red (no fixture
+              service fails its release; the builder adds one). C6 bounded settle, DehydrateUnsettled: merge. Chained
+              reads: no red (gap). C7 ConcurrentCapture: catalogued, unreachable (R2). C8 shared actors and providers
+              transfer, local actors don't: hydratedHeader. Local actor: no red (no fixture `create`s one; gap). C9 a
+              paused `left` unchanged: activation. C10 the digest leaves out props and emits: gate (titled,
+              incompatible). C11 no optimistic value or queued event transfers: merge. C12 commit in flight: merge,
+              lazy. C13 an unencodable value omitted and listed: no red (no fixture value lacks a canonical form; gap).
+              C14 `sensitive: true` (audit row 20): capture (wallet). C15 one codec, equal bytes: capture. C16 silent
+              baselines (Runtime O5): activation, lazy `orgsSeen` 0. C17 the 10 codes and classes: codes. C18 isolation
+              (O6): gate. C19 merge rows for actors, entries, drafts, predictions, stream rows and lazy pieces: merge,
+              lazy, activation. C20, C21 type snippets: tests/types/hydration.test-d.ts. C22 `<Hydrate payload>` with no
+              cast: moved to @task.V3.T116, which owns the component. C23 catalog rows: shop, session, home; search and
+              kanban codes carried by shop. T48 claims: 39 lazy (hydratedBilling). 40 lazy (forged id). 41 already moved
+              to T116. 42 lazy (one load, ready doesn't wait, a load adopts nothing); "a later boundary starts loads" is
+              in R11 with no red (gap). 43 lazy (rejected load). 44 lazy (send drops, the holding command adopts);
+              "Stories never call load" is an absence the build gates with `rg`. Inspection Q12 cut members: R14,
+              activation. Entity rows (version merge, contested field, pages, `hasMore`, staleness,
+              stale-with-cause-hydrate): R13 text, built by @task.V3.T171, no reds.
+        comment     2026-11-29T08:13:26Z
+            State inventory and the merge table owner's transitions (@spec.Hydration `model`). Owned: S1 applied payload
+            ids (merge module); S2 accepted token, S3 staged payloads (host gate); S4 staged lazy pieces (merge module);
+            S5 load attempts (host loader); S6 Story payloads (run). Read, not owned: incarnations, records and fates
+            (Records S2-S5), entries with pending writes and lookups (Operations), lazy states (Host S20). Rows are
+            inputs; a cell is the next state.
+            - hydrate before ready: S3 += gated payload, S2 := token; a second token throws.
+            - `Boot`: store admit, then S3 admitted by the table, then install, wake, activate, drain, ready, loads (S5
+              Loading). S3 := empty, S1 += ids.
+            - `Hydrate` after ready: S1 has id: no step. Otherwise table, install, activate, S1 += id, loads.
+            - `Adopt` (holding call): S4 pieces of the closure merged by the table (saved `Live` wins), S4 -= closure.
+            - load settles: resolved: S5 Idle, no step (another object: EntryMismatch report). Rejected or timed out: S5
+              Failed, EntryLoadFailed, S4 kept.
+            - ready fails or disposal before ready: S3 dropped, S2 cleared. Reload or close: all dropped with the
+              Runtime. Requirements (54 reds in tests/pending/hydration, `FLOW_PENDING=1`, each failing with "dehydrate
+              is not built", "Story.dehydrate is not built" or the code absent):
+            - codes.test (10): each code's catalogue class.
+            - capture.test (8): R1, R3 and R4 over the session's org header and the shop's wallet.
+            - merge.test (12): R2, R3, R7, R8 and R9 over the shop header and checkout.
+            - gate.test (5): R5 and R6 over the session shell and the shop header.
+            - lazy.test (11): R3, R7, R10 and R11 over billing, Stories plus host tests through `applyHydration`.
+            - activation.test (5): R3, R10 and R14 over the home hall and kitchen readings.
+            - story-words.test (3): R12. Type pins (two-sided, none under `@ts-expect-error` as a positive), in
+              tests/types/hydration.test-d.ts: `dehydrate` infers `Hydration<A>`; persistence refused; `within`
+              required; Hydration opaque; Story `hydrate` and `dehydrate`; `RuntimeDefaults.lazyLoadTimeout`. The R14
+              cut members are pinned when the build types them (the runtime red covers them). Fixtures, extended:
+              `fixtures/{shop,session,home}/pending/hydration.ts` and `servers.ts`; catalog rows written back.
+        comment     2026-11-29T08:13:28Z
+            Requirements hand-over to review and build (HEAD 0271dab90). Gates: `nub run check` passes with 0 errors and
+            0 warnings; type tests pass; the full suite passes at 0 failures once the routes test learned `./server`; 54
+            reds fail under `FLOW_PENDING=1` for "not built" or an absent code.
+            - Start here. `src/host/server.ts#dehydrate`, `src/host/hydrate.ts#applyHydration` (the `<Hydrate>` commit
+              of @task.V3.T116 calls it), and Story's `dehydrate` and `hydrate` (`src/host/testing/story.ts`, now
+              refusing bodies). Add step tags to every StepData table: run.ts (three), generate.ts, samples.ts. The new
+              core module is `core/hydrate-merge.ts`, which owns S1 and S4. The gate, S3 and S5 sit in the host.
+            - Seams. The `Boot` step (`host/runtime.ts` ready, `core/step.ts:190`) and `Adopt` (`core/step.ts:224`).
+              `Input` gains `Hydrate`. Restored entries come through `core/entry-store.ts:122` with `asked: none`; a
+              hydrated entry instead gets `asked = at` (R7). Bookmarks live in `core/stream-world.ts:55`, the cut stream
+              row at `host/inspect-cut.ts:364`, `stampOf` in `core/stamp.ts`, sensitive tests in `host/sensitive.ts`.
+            - Promotion. `tests/pending/hydration/*` move to `tests/hydration/`. The pending fixtures move into each
+              app's `stories/` and manifest. The Stories load inside each test only because the module throws today;
+              once built, import them normally.
+            - Owed reds the build writes first (gaps in the claims map): a cleanup failure kept (C5), chained reads
+              (C6), a local actor not transferred (C8), an unencodable value listed (C13), HydrationRejected, a later
+              payload starting loads (42), the `rg` gate for "Stories never call load" (44), and an overdue schedule
+              firing once and a client read younger than the payload. The last two need a payload hydrated later than it
+              was captured, which a Story source can't give; decide the form (for example `hydrate(label)` of a payload
+              this run already holds).
+            - Traps. `home/hydrated-readings` sets world words before its source runs, so fix the Story, not the
+              expectation. The R14 cut members need their type pin once they type. `sensitive.ts` may miss transformed
+              or class nodes (a sidecar finding, unchecked). Run `vp lint` on pending files; JSON.stringify, `vi.fn` and
+              timers are banned in tests.
+            - For the user: Hydration Q1, the LazyFeatures O4 wording. Sidecars (4 Haiku): blind spec check, 17
+              findings: 12 accepted (R4-R11), 3 changed into gaps above, 2 rejected (a stated limit; Persistence O5 not
+              read). Adversary, 19: 13 accepted (ages, pending guard, ids, isolation order, lazy loads, key and `seen`
+              leaks), 2 changed, 4 rejected (clock-behind understatement is the Plan's accepted bound; authentication is
+              the host's; payload-in-HTML is R4's whole point; sensitive.ts unchecked, routed). Fixture parity and seam
+              locator: used as the homes and seams above.
     T116
         title       Next.js host proofs
         status      draft
