@@ -1091,23 +1091,28 @@ note 2026-11-29T02:00:00Z
     with lanes reports `UnboundLane`; R23: a copy under a dropped copy reports `FieldDropped`; no ending is lost.
     Why: T173 close review (@task.V3.T173).
 
-note 2026-11-29T12:00:00Z
+note 2026-11-29T02:10:00Z
     @spec.Inspection R1-R16 new (inspect, cut, sinks, digests, Trace artifact, render, projections, flags, bundle
     guard, codes). Why: no Spec covered @plan.Inspection; sidecar gaps folded in. Open: Q1, Q4, Q6 (@task.V3.T49).
 
-note 2026-11-29T14:00:00Z
+note 2026-11-29T02:20:00Z
     @spec.Inspection: Q1 inspectWith, Q4 project digestKey with NoDigestKey, Q6 import throws (orchestrator rulings);
     R2 gains what `flow graph` prints; R10 names every print path. Why: T49 requirements review (@task.V3.T49).
 
-note 2026-11-29T15:00:00Z
+note 2026-11-29T02:30:00Z
     @spec.Inspection R10: Error messages and pretty Causes are digested on every printed path; red
     `shop/holder-refused`. Why: T49 re-review; Diagnostics R9 covers Causes only (@task.V3.T49).
 
-note 2026-11-29T20:00:00Z
+note 2026-11-29T02:40:00Z
     @spec.Inspection Q12-Q18 from building T49: the cut's left-out members and the two moved-out flags [proposed];
     the Trace fingerprint, delivery after publication, request inputs as run secrets, the Error-message check and
     the raw internal hook decided. Why: building showed each (@task.V3.T49).
 
-note 2026-11-29T23:00:00Z
+note 2026-11-29T02:50:00Z
     @spec.Inspection R10 states the redaction mechanism (Schema positions, one owner, platform HMAC); Q16 rejected and
     both flags built; Q12 decided, @task.V3.T115 owning the stream rows' members. Why: the close review (@task.V3.T49).
+
+note 2026-11-29T02:56:49Z
+    Five @spec.Inspection notes were hand-stamped in the future (12:00-23:00Z); restamped 02:10-02:50Z. @spec.Inspection
+    R2's field list gains @task.V3.T154's Model additions (guard subjects, raise copies, walk markers, triggers, prop
+    reactions, initial state).
