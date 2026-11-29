@@ -43,7 +43,7 @@ describe("Presentation payloads", () => {
       loose({
         id: "Payloads/Lock",
         states: ["LOCKED", "OPEN"],
-        events: { Unlock: { passcode: Flow.private(loose(Schema.String)) } },
+        events: { Unlock: { passcode: Flow.private(loose(Schema.String)), door: Schema.String } },
       }),
     );
 
@@ -56,7 +56,9 @@ describe("Presentation payloads", () => {
     );
 
     const lock = ref(LockMachine, "main");
-    const unlock: (payload: { readonly passcode: string }) => never = loose(Lock.E["Unlock"]);
+    const unlock: (payload: { readonly passcode: string; readonly door: string }) => never = loose(
+      Lock.E["Unlock"],
+    );
 
     const run = await Story.app(
       runtimeSetup({ app: app({ id: "payloads", machines: { lock: LockMachine } }) }),
@@ -67,13 +69,14 @@ describe("Presentation payloads", () => {
       },
     )
       .ensure(lock)
-      .send(lock, unlock({ passcode: "hunter2" }))
+      .send(lock, unlock({ passcode: "hunter2", door: "front-door" }))
       .checkpoint("open")
       .run();
 
     const text = new TextDecoder().decode(trace.export(run.trace));
 
     expect(text).toContain("Unlock");
+    expect(text).toContain("front-door");
     expect(text).not.toContain("hunter2");
   });
 

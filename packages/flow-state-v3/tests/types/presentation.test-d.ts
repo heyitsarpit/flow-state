@@ -165,9 +165,7 @@ describe("Presentation types", () => {
   });
 
   it("Presentation R2: an ending refuses a mapping that may return null; it takes one that may not", () => {
-    const ended = (D: { readonly id: string }) => D.id;
-
-    const Ok = definition({
+    definition({
       id: "Types/Ok",
       states: ["A"],
       events: {},
@@ -182,8 +180,6 @@ describe("Presentation types", () => {
       }),
     });
 
-    expectTypeOf(signIn.outcomes).toEqualTypeOf<typeof signIn.outcomes>();
-    expectTypeOf(ended(Ok)).toEqualTypeOf<string>();
     definition({
       id: "Types/Null",
       states: ["A"],
@@ -191,7 +187,7 @@ describe("Presentation types", () => {
       internalEvents: { Done: { user: Schema.String }, Unsure: Flow.uncertain({}) },
       operations: ({ E }) => ({
         signIn: signIn.outcomes({
-          /* oxlint-disable flow-state/paired-refusals -- the same ending's exact positive is Ok's above */
+          /* oxlint-disable flow-state/paired-refusals -- the same ending's exact positive is Types/Ok's above */
           // @ts-expect-error Presentation R2: an ending slot refuses a mapping that may return null
           success: E.Done.from((p) => (p.user === "" ? null : { user: p.user })),
           /* oxlint-enable flow-state/paired-refusals */

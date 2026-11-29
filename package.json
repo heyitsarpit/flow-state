@@ -55,6 +55,8 @@
     "happy-dom": "21.0.3",
     "knip": "6.42.1",
     "oxlint": "1.94.0",
+    "react": "19.2.7",
+    "react-dom": "19.2.7",
     "tsrs": "7.1.0-beta.tsrs2",
     "typescript": "7.0.2",
     "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8000",
@@ -64,9 +66,7 @@
     "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8000",
     "vitest": "5.1.0",
     "@base-ui/react>@types/react": "19.2.17",
-    "@base-ui/react>react": "19.2.7",
-    "@base-ui/utils>@types/react": "19.2.17",
-    "@base-ui/utils>react": "19.2.7"
+    "@base-ui/utils>@types/react": "19.2.17"
   },
   "devEngines": {
     "packageManager": {
