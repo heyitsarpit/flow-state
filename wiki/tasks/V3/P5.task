@@ -779,6 +779,13 @@ tasks
               `render(model, "mermaid")` on the fixture apps and fails on a `PeleError`, closing the render check owed
               by @task.V3.T154 and @spec.Inspection's mermaid golden (Inspection V7). Why: an automated render instead
               of an attended check. Reverse: an attended check.
+            - [decided: user 2026-11-29] "T31 we can do that, but you will need to run these outputs and figure out what
+              is good and what needs a better design": T31 opens with an output review. Run every `flow` command (check,
+              story list/run, trace with each flag, graph, explain, help and errors) on several fixture apps; write a
+              findings page in wiki/plans/flow/references/cli-formats/ marking each output good or needing redesign,
+              with proposed mockups for the latter; inputs include the trace noise, the Inspection Q15 over-redaction
+              and the NoDigestKey warning recorded on @task.V3.T175. The user accepts the proposed mockups before T31
+              builds them. Why: the user's pass, done by T31. Reverse: build 07-10 as accepted.
         comment     2026-11-26T11:30:00Z
             Builds on @task.V3.T169's shared JSON envelope, sanitizer and step-grouped text layouts for `check`, `story`
             and `trace` (@proposal.cli-output-and-code-mode, accepted 2026-11-26); this Task tunes visual polish, mocks
@@ -1663,9 +1670,9 @@ tasks
               moved out with a recorded reason.
 
     T175
-        title       CLI outputs: the user's own redesign pass
-        status      draft
-        priority    medium
+        title           CLI outputs: the user's own redesign pass
+        status          tombstone
+        priority        medium
         description
             The user goes over every `flow` CLI output on real fixtures and redesigns them once more, then the agreed
             outputs are built.
@@ -1687,3 +1694,5 @@ tasks
 
             **Read first:** `wiki/plans/flow/references/cli-formats/`, @plan.CommandLine, @plan.Inspection O5,
             @spec.Inspection (R10, Q15), @task.V3.T31.
+        deletion_reason
+            Folded into T31 by the user 2026-11-29 - T31 opens with the output review and redesign pass
