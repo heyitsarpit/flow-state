@@ -238,6 +238,21 @@ Stripe's 3-D Secure flow (<https://docs.stripe.com/payments/3d-secure>, not chec
     - [x] Another build's memory is `HydrationIncompatible` (the search row's code, carried here); a build that
       only added a prop and an emit applies. built: `shop/header-incompatible`, `shop/header-titled`.
     - [x] The wallet named by a sensitive member number is omitted whole. built: `capture.test.ts`.
+  - **The Hydrate boundary (@task.V3.T116; red at requirements, `tests/pending/hydrate/`):** the store header's
+    views (`fixtures/shop/pending/header-view.tsx`: `StoreHeader`, `CartButton`, `LaterCart`, `CartPeek`,
+    `PricesAsOf`) over `shop/server-closed-header`'s payload. No source.
+    - [ ] The header hydrates closed with no mismatch though the client's cart is open and full, then shows it open
+      (Hydration R16). red: "the header hydrates as closed".
+    - [ ] A lookup no payload carries, and the prices' time, match on both sides. red: "a lookup no ancestor
+      payload carries", "the header's prices show the capture time".
+    - [ ] A cart button in the header's commit shows the server's closed cart (R15); a discarded render applies
+      nothing; outside a provider, `HydrateOutsideProvider`. red: "a cart button in the same commit", "a render
+      React discards", "a Hydrate outside any FlowProvider".
+    - [ ] The cart shown ten seconds later is still closed: after ready, before ready, in Strict Mode; unmounted
+      with no consumer it ends (R17). red: the four in `hold.test.ts` on the header.
+    - [ ] The cut lists the payload, the cart inserted and held, then not held (R18). red: "the header's payload
+      lists the mini cart".
+    - [ ] A server-rendered page with an add in flight (step 18, below): owed at the fix round.
   - **Guard port (@task.V3.T128, routed from @task.V3.T109; red at requirements,
     `tests/pending/shop/courier.test.ts`):** `AddressForm` asks `allowed` (`Flow.optional(Flow.guard({ text }))`)
     before taking a typed line; `CheckoutFlow` fills it with its courier's 35-character limit. No source.
@@ -1034,6 +1049,19 @@ A workspace shell. Today's four machines stay; billing and reads are added. Sour
     - [x] A layout and a page of one request apply together before ready. built: `session/two-segments-before-ready`.
     - [x] Loads after ready, a failed load and a forged lazy id (host tests with `applyHydration`). built:
       `lazy.test.ts`.
+    - [x] The guest's session, taken over by the first show, is still shown ten seconds later with the server's org
+      name (Hydration R12, R17). built: `session/guest-kept` (a guard, green at requirements).
+  - **The Hydrate boundary (@task.V3.T116; red at requirements, `tests/pending/hydrate/`):** the workspace page's
+    views (`fixtures/session/pending/workspace-page.tsx`: `WorkspaceShell`, `OrgName`, `GuestBanner`) and
+    `PlanBadge`. No source.
+    - [ ] The shell renders on a server with no window: the layout's and the page's segments, each from its own
+      payload (the no-host boot below). red: "the workspace shell renders where there is no window".
+    - [ ] The billing page's boundary, committed after ready, loads billing once and adopts nothing; the server
+      render of the badge reads the payload's billing without adopting (R11, R16). red: "the billing page's
+      boundary", "the server-rendered plan badge".
+    - [ ] The guest's banner keeps its session, wired as its ref says, after the boundary unmounts (R17). red: "the
+      guest's banner".
+    - [ ] Billing staged until a holding call is listed in the cut (R18). red: "billing's piece".
   - **Lazy billing (@task.V3.T48; `tests/lazy/billing.test.ts`, `check.test.ts`):** `Workspace/Billing` (new, lazy,
     persisted, ⇠ `org`), T `updatePlan` over `BillingApi` (production `adapters/billing.ts`, fake
     `server/billing.ts`); the lazy app is `fixtures/session/stories/billing.ts`.
@@ -1145,8 +1173,8 @@ A workspace shell. Today's four machines stay; billing and reads are added. Sour
     - [x] A signed-out boot restores nothing signed-in. Copies [App.test.tsx:725][kp-app] "identity-scoped: a signed-out
       settle hydrates NO authed snapshot (anon owns none)". built: `session/new-account-runtime` ("next").
     - [ ] A boot with no host page degrades without throwing. Copies [boot.test.ts:24][kp-flags] "returns undefined when
-      there is no window (outage fallback / flag off) — no throw". left: @task.V3.T116, needs the first server
-      render (moved with it from @task.V3.T30).
+      there is no window (outage fallback / flag off) — no throw". red: "the workspace shell renders where there is
+      no window" (@task.V3.T116).
     - [x] A context update never counts toward the loop guard, so it never waits (Pending D13 (merged; text at accf8012d)). built:
       `session/avatar-wall`.
 
@@ -1420,7 +1448,7 @@ Product search with a results pager. Source: ui-sdk's async loads; kamp.us's sea
     and `KeyOmitsInput` cases on R `results`).
   - **step 5:** `props`, `onProps` (`Pager`); `emits`, `onEmit` (`Pager`'s `PageChanged`).
   - **step 18:** `useActor` (React) (`Pager` in a view: `ResultsPager`, `fixtures/search/pager-view.tsx`,
-    @task.V3.T30); server rendering, hydration (`SearchPage`);
+    @task.V3.T30); server rendering, hydration (`SearchPage`, owed by @task.V3.T116 at its fix round);
     `DehydrateCommitInFlight`, `DehydrateUnsettled`, `Hydration*` (a saved shape that doesn't match
     (`HydrationIncompatible`); carried by shop's header, @task.V3.T115).
 - **Scenarios:**
@@ -1679,7 +1707,8 @@ kamp.us's optimistic lists, ui-sdk's menu, combobox and toast tests.
     id, load }`, adoption, dormant records (`CardDetail`); `EntryMismatch`, a failed load, a send to an unadopted entry
     (`CardDetail` adopted with the wrong id).
   - **step 18:** `useActor` (React) (the board's views: `CardMenuButton`, `fixtures/kanban/card-menu-view.tsx`,
-    and `ChecklistBar`, `board-view.tsx`, @task.V3.T30); server rendering, hydration (a hydrated board);
+    and `ChecklistBar`, `board-view.tsx`, @task.V3.T30); server rendering, hydration (a hydrated board, owed by
+    @task.V3.T116 at its fix round);
     `DehydrateCommitInFlight`, `DehydrateUnsettled`, `Hydration*` (a render with a move unsettled
     (`DehydrateUnsettled`); carried by shop's header, @task.V3.T115).
 - **Scenarios:**

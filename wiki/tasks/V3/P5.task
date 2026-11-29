@@ -1185,6 +1185,104 @@ tasks
             [decided: agent orchestrator 2026-11-28] Runs after T30 and T115 without entity hydration; its
             entity-hydration proof is built with @task.V3.T171. Why: T115's entity rows moved to T171. Reverse: T116
             waits for T171.
+        comment     2026-11-29T13:49:37Z
+            State inventory (whole slice): four states, one owner each, all reusing T115's merge owner; the hold's two
+            writers today (the Story's incarnation diff and none for `<Hydrate>`) become one, the blocking design point.
+
+            - Hold on a hydrated actor: today the Story keeps `page.hydrated` from a before/after diff of incarnations
+              (code:packages/flow-state-v3/src/host/testing/run.ts#holdInserted); `applyHydration` holds nothing. After:
+              the merge records each actor a payload inserted (S1 changed,
+              code:packages/flow-state-v3/src/core/hydrate-merge.ts), and a `hydrate` use in the World's `uses` (S7,
+              owner `core/incarnations.ts`, the owner of grace). Writers: a mount's hold step (a `<Hydrate>` commit; a
+              Story hydrate, a mount that never unmounts), the first consumer's claim, an unmount's release, an end.
+              Table: @spec.Hydration HoldTable (R17).
+            - Overlay: none today; hooks pass the live getter as React's server snapshot
+              (code:packages/flow-state-v3/src/react/index.ts#useView). After: S8, the decoded payload per boundary
+              render, owned by the binding, read as the server snapshot and while its payload is unapplied (R16).
+              Writer: render only.
+            - First render matching: not state; a property of S8 (I9). `useNow` reads `driver.now()` in render today:
+              R16 makes its first view the payload's `capturedAt`.
+            - Provenance: derived from S1, S4 and the uses (R18); no new owner.
+
+            Reused, not rebuilt: the gate and `applyHydration` (code:packages/flow-state-v3/src/host/hydration-gate.ts),
+            `stagedSnapshot` for lazy pieces in the overlay
+            (code:packages/flow-state-v3/src/host/snapshot.ts#stagedSnapshot), the boot queue for a commit before ready
+            (@spec.Host.R18). The `Hydration` type moved beside `Envelope` (`hydration-envelope.ts`; `flow-state/server`
+            re-exports it) so the react route imports it without reaching
+            inspection (`tests/package/inspect-route.test.ts`).
+        comment     2026-11-29T13:49:38Z
+            Claims map, one to one with the acceptance: 17 reds in `tests/pending/hydrate/` (happy-dom, renderToString
+            then hydrateRoot, errors React recovered from or logged), each failing on its own rule over an inert
+            typed `Hydrate`.
+
+            1. Request render and hydrate on a Next.js host, React 18 and 19, streaming and navigation (O7): red, no
+               host exists (`nub run test:next` is no script). Design in @proposal.next-host-proofs; React 18 waits on
+               its Q1 (App Router needs React 19). Safari is the user's run; Chrome and Node only are claimed.
+            2. Moved from T30 and T49: the overlay (R16, 6 reds in `overlay.test.ts`), `<Hydrate>` (R15, 4 in
+               `boundary.test.ts`), first server render matching (O4: "the header hydrates as closed", the lookup,
+               `useNow`, the no-window shell), claim 41 (holds since T30 after commit, `tests/react/lazy.test.ts`;
+               before commit, red: "the server-rendered plan badge"), provenance in `inspect(runtime)` (R18, 2 in
+               `provenance.test.ts`, type pin).
+            3. Each proof on the real host with a planted fault caught there: red with item 1; plants `hold-dropped`,
+               `apply-late` (@proposal.next-host-proofs).
+            4. Correctness: Spec rules @spec.Hydration R15-R19, I8-I11, T10-T13; fixture apps shop and session (pending
+               views); Stories of the wrong ending: the six reds so titled, plus Story `session/guest-kept`; each new
+               rule has one (R15 same-commit child, R16 open cart, R17 later button, R18 claimed still held, R19 the
+               plants). Types below.
+            5. `<Hydrate>` holds each hydrated actor until its first attach (O5): `hold.test.ts`, 5 reds (later button
+               after and before ready, Strict Mode, unmount with no consumer, the guest's claim).
+            6. The first `ensure`'s use and ref overrides survive the hold's release: Story `session/guest-kept` in
+               `gate.test.ts`, green (a guard), mutation-checked: an ensure that skips its attach when held fails it,
+               while `guest-held` still passes. For `<Hydrate>`: red "the guest's banner keeps its session". Stream key
+               and position through the gate on a real payload: `client-sensitive.test.ts`, 2 guards (the nursery's real
+               payload to a build marking its room; an alarm row stating its sequence, refused only where marked), each
+               failing with `sensitiveRows` disabled.
+
+            Types: `Hydrate<A>(props: HydrateProps<A>): ReactNode`, `HydrateProps<A> = { payload: Hydration<A>;
+            children?: ReactNode }`; snippet `<Hydrate payload={await dehydrate(headerServerSetup, prepare, { within: "2
+            seconds" })}>` with no cast, pinned two-sided in `tests/types/react.test-d.ts`. Limit pins (`T116 builds`)
+            in `tests/types/inspection.test-d.ts`: the cut's `hydration` member and the `hydrate` use. Owed at the fix
+            round: shop's add-in-flight page, search's `SearchPage`, kanban's hydrated board (catalog step 18).
+        comment     2026-11-29T13:49:39Z
+            Sidecar findings (4 Haiku, high), each checked against the code or rerun:
+
+            - Blind Spec (19): accepted 11: no Spec rule for the overlay, apply phase, hold, unmount or provenance (now
+              R15-R18); passive attach needs a layout-effect apply (R15); `Use` has no hold kind (S7); nothing records
+              what a payload inserted (S1 changed); Strict Mode remount re-holds (R17); the server snapshot is the live
+              getter (react/index.ts:267, :383); `useNow` reads the clock in render (R16); `HydrateOutsideProvider` has
+              no throw site (red). Changed 2: the two hold writers become one owner, not two rules; the React.plan
+              pre-attach read yields to the overlay in server render and hydration only. Rejected 6: info lines and an
+              unchecked item.
+            - Adversary (14): accepted 5: no use holds a hydrated actor (incarnations.ts activate); a passive apply
+              loses to a child's ensure (R15 red); the Story's hold can hold a saved winner (fixed by R17's source; no
+              fixture reaches an owed identity whose saved record wins, a gap); the gate-path stream tests (guards
+              added). Changed 1: overrides on a live actor go through `ensureIn`'s conflict check, so the guard pins
+              wiring through the ref. Rejected 8: an older payload for an ended actor installs (the client holds nothing
+              to lose); post-ready unscoped tokens, keep-first staging and a disposed Runtime's silent drop are R6, R11
+              and R8 as decided; a render-time pool candidate is T111's inert construction; a bookmark of an operation
+              the client lacks is dropped by admission.
+            - Fixture parity (20): accepted 6: no overlay, nested or streamed boundary, wrong-ending hold or React hold;
+              owed cells shop add-in-flight, session no-host boot (now red), search and kanban (owed). Rejected the rest
+              as already recorded.
+            - Prior art (20): accepted: none of Query, Router or Jotai checks Next hydration on a real host; Query uses
+              `hydrateRoot` with a console spy (copied in the happy-dom harness); Router uses build-and-start plus DOM
+              checks; production React logs #418; `next` 15.5.29 and 16.4.6 peers checked (`npm view`). Changed: Next's
+              App Router needs React 19 (its upgrade guide), so 16.x does not serve React 18 there (Q1).
+        comment     2026-11-29T13:49:39Z
+            Requirements hand-over to the orchestrator (HEAD at this comment's commit): stop before build; one question.
+
+            - Decide first: @proposal.next-host-proofs Q1, the React 18 host (recommend A: Next 15.5.29 Pages Router;
+              the App Router needs React 19). The acceptance's words change with any answer.
+            - Gates: `nub run check` 0 errors 0 warnings; `nub run test` alone at HEAD 0 failures; `FLOW_PENDING=1 vp
+              test run packages/flow-state-v3/tests/pending/hydrate` 17 of 17 red, each on its own rule; `vp lint` on
+              the pending files clean; `wk check` valid.
+            - Read first: @spec.Hydration R15-R19 and HoldTable; the claims map and inventory above;
+              `tests/pending/hydrate/dom.ts` (the hydration harness).
+            - Build order: the hold owner (S1 inserted set, `hydrate` use, claim) and move the Story's `holdInserted`
+              onto it; then `Hydrate` (layout-effect apply, overlay through server snapshots, `useNow`); then the cut;
+              then the hosts.
+            - Risk: the Story hold's guards (`shop/closed-header-*`, `session/guest-held`, `guest-kept`) must stay green
+              when `holdInserted` moves; `Use` gains `hydrate`, which the cut and `verdictOf` read.
 
     T125
         title       Entity store: confirmed records

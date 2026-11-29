@@ -4,18 +4,23 @@ basis         Pre-coding analysis, to follow as best-guess guidance and revisabl
               each change and its reason is recorded in wiki/specs/specs.log. Written from @plan.ServerRendering,
               @plan.LazyFeatures.O4 and @plan.Testing.O7 for @task.V3.T115; it closes the Records companion's hole H4.
 location      packages/flow-state-v3/src/core, packages/flow-state-v3/src/host
-provides      dehydrate, Hydration, the merge table, Source.Hydrate, the Story words dehydrate and hydrate
+provides      dehydrate, Hydration, the merge table, Source.Hydrate, the Story words dehydrate and hydrate, Hydrate,
+              the hydrate overlay, the hydrate hold, hydration provenance
 derives_from  [
               @plan.ServerRendering.O1,
               @plan.ServerRendering.O2,
               @plan.ServerRendering.O3,
+              @plan.ServerRendering.O4,
               @plan.ServerRendering.O5,
               @plan.ServerRendering.O6,
+              @plan.ServerRendering.O7,
               @plan.LazyFeatures.O4,
               @plan.Testing.O7,
               @plan.Inspection.O2,
               @plan.Runtime.O5,
-              @task.V3.T115
+              @plan.Inspection.O1,
+              @task.V3.T115,
+              @task.V3.T116
               ]
 
 requirements
@@ -238,8 +243,8 @@ requirements
                 hydrate is a boundary that stays mounted: it holds each actor it inserted, a navigation's
                 included, until the Story's first `ensure` of it takes the hold over with its ref's wiring; the
                 hold binds as the hydrated actor does, a payload that waits with a booting open holds once
-                the boot is over, and disposing the actor ends the hold. `<Hydrate>`'s own hold is
-                @task.V3.T116's.
+                the boot is over, and disposing the actor ends the hold. The hold is R17's: a Story's
+                hydrate is a mount that never unmounts.
                 **A Story's hydrate holds** [decided: agent orchestrator 2026-11-29] Why: @plan.ServerRendering.O5
                 requires a hold; a hydrated actor left free ends in its grace and loses the server's state.
                 Reverse: hold nothing until the first ensure. A source cycle, a missing label or a source that
@@ -265,6 +270,88 @@ requirements
                 (the position held, or none), `filled`, `owesMissed` (a missed notice is owed) and `reconnects`
                 (the attempt count since the last `Live`). Its values follow @spec.Inspection.R10 on every way out.
 
+    R15  The Hydrate boundary applies at its commit, before its children attach
+        source  @plan.ServerRendering.O4; @plan.ServerRendering.O7; @spec.Host.R18.
+        must    `<Hydrate payload>{children}</Hydrate>` from `flow-state/react` throws `HydrateOutsideProvider` (a
+                Defect) in render outside a `FlowProvider`, renders its children and never suspends. Its render
+                decodes the payload once per payload object and changes no store, starts no work and writes no
+                evidence, so a render React discards applies nothing. Its commit, in a layout effect, calls
+                `applyHydration` (R6 to R9: staged before ready, one `Hydrate` step after) and takes R17's hold;
+                every layout effect of a commit runs before any passive effect, so a child's attach in the same
+                commit meets the applied payload. A boundary committed after ready starts the loads of its own
+                lazy entries (R11). A payload the gate refuses shows its overlay in the first render, then the
+                client's own loading (R6).
+                **Apply in a layout effect** [decided: agent requirements-lead 2026-11-29] Why: React runs every
+                layout effect of a commit before any passive one, and attaches are passive, so no attach queue per
+                boundary is needed. Reverse: children beneath a boundary queue their attach until it applies.
+                Case: the store header and its cart button in one commit after ready: the button shows the
+                server's closed cart; the wrong ending is a fresh open cart the button's ensure made first, which
+                then beat the payload's copy as "a live client incarnation wins".
+
+    R16  The overlay: the first render reads props and ancestor payloads only
+        source  @plan.ServerRendering.O4; @plan.React.O2; @plan.LazyFeatures.O4.
+        must    A hook beneath one or more boundaries reads its actor from the nearest ancestor payload carrying
+                it: always as React's server snapshot (a server render and the browser's hydration), and as its
+                client snapshot while that payload's id is not among the Runtime's applied ids (S1); otherwise the
+                live publication. With no ancestor payload carrying the actor, on the server and during hydration
+                a lookup (`useActorByRef(ref)`) returns null and an ensuring hook shows @plan.React.O2's pre-attach
+                view from props and input, never a live or restored copy. A lazy piece is decoded with the hook's
+                ref machine as a staged piece is (`stagedSnapshot`): no adoption, no `load`. `useNow` shows the
+                nearest ancestor payload's `capturedAt` in a server render and in hydration, and the Runtime clock
+                with none. One render reads one view: selectors, context and passive reads use the same overlay.
+                The overlay never writes the Runtime, and a server render reads no Runtime data.
+                **The server snapshot is the overlay** [decided: agent requirements-lead 2026-11-29] Why: React
+                reads `getServerSnapshot` exactly on the server and while hydrating, then renders again when
+                `getSnapshot` differs, which is O4's "a subsequent render, never a hydration mismatch". Reverse: a
+                hydrating flag kept by the binding.
+                **useNow's first view is the capture** [decided: agent requirements-lead 2026-11-29] Why: O4 says
+                elapsed time cannot change the first view, and a server render and the browser read different
+                clocks. Reverse: `useNow` shows the Runtime clock and the host suppresses the mismatch.
+                Case: the browser's cart is open and full when the closed header hydrates: the first render shows
+                it closed and React recovers from nothing, then the open cart renders; the wrong ending is a
+                mismatch (a text or an attribute), or the open cart in the hydrating render.
+
+    R17  Hydrate holds what its payload inserted until a first consumer
+        source  @plan.ServerRendering.O5; @plan.Runtime.O3.
+        must    The merge records, per applied payload, each actor it inserted with its incarnation, as unclaimed
+                (S1). A mount (a `<Hydrate>` commit; a Story's hydrate, which never unmounts) takes one `hydrate`
+                use on each unclaimed live actor of its payload, once the boot is over. The first consumer use of
+                that actor (a component's ensure, a Story `ensure`) claims it in one step: the actor gains the
+                consumer's use with its ref's wiring and loses every `hydrate` use, and leaves the unclaimed set.
+                An unmount releases the uses its mount took that remain; an end, a disposal or a forget of the
+                actor drops it from the unclaimed set with its holds. A Strict Mode remount takes the hold again.
+                An actor a live incarnation or a saved record kept was not inserted, so nothing holds it; a staged
+                lazy piece runs no actor until its holding call, which is its consumer, so nothing holds it.
+                **One hold owner** [decided: agent requirements-lead 2026-11-29] Why: the merge already knows what
+                it inserted; the Story's diff of incarnations held a saved winner and missed a hydrate queued in a
+                held window, and a second set in the binding would be a second owner. Reverse: each host keeps
+                its own inserted set.
+                Case: the store header commits and its cart button mounts ten seconds later: the cart is closed;
+                the wrong endings are an open cart after the free grace (no hold), a cart kept after the boundary
+                unmounted with no consumer (a leaked hold), and a session ended after its banner took the hold
+                over and the boundary unmounted (the consumer's use lost).
+
+    R18  Hydration provenance in the cut
+        source  @plan.Inspection.O1; @spec.Inspection.R5.
+        must    `inspect(runtime).hydration` is `{ payloads, staged }`: per applied payload in apply order `{ id,
+                capturedAt, inserted, held }` (the actors it inserted, and those a `hydrate` use still holds), and
+                per staged lazy piece `{ key, capturedAt }`. It is derived from S1, S4 and the uses, stores nothing
+                of its own, and follows @spec.Inspection.R10 on every way out.
+                **Provenance derived** [decided: agent requirements-lead 2026-11-29] Why: the facts exist for the
+                merge and the hold; a per-actor field would store them twice. Reverse: an actor row's `from`.
+                Case: the header committed with no button: the payload lists the mini cart inserted and held; once
+                the button shows it, held is empty; the wrong ending is no payload listed, or a claimed actor still
+                listed held.
+
+    R19  Real hosts run the proofs
+        source  @plan.ServerRendering.O7; @plan.ServerRendering.V10; @plan.Package.O1.
+        must    A production build of a minimal Next.js App Router app in `packages/flow-state-v3/hosts/`, over
+                the packed package, runs in Chrome: a layout and two Suspense-streamed segments, each with its own
+                payload; a client navigation to a page with its own payload; a router-cache replay (back); a draft
+                reload. Each page reports no mismatch: the server's first element is still in the document after
+                hydration and no hydration error was logged. A fault planted in the packed hydrate path makes the
+                run fail. React 18 runs on the host @proposal.next-host-proofs settles. Safari is an attended run.
+
 open
     Q1  The Plan's sentences on lazy loads [decided: user 2026-11-29, merged into @plan.LazyFeatures.O4] R11 reads 
         @plan.LazyFeatures.O4's adoption as the holding call's, since an attach holds the code; the Plan now says so.
@@ -284,6 +371,15 @@ model
         S5  Load attempts: per staged entry, `Idle | Loading | Failed(cause)`. Owner the host's loader. Writer the
             loader. Reader the `EntryLoadFailed` report. Not saved; dies with the Runtime.
         S6  Story payloads: per label, a payload. Owner the Story run. Writer `dehydrate`. Reader `hydrate`.
+        S7  Hydrate uses: `hydrate` entries in the World's `uses`, one per mount holding an actor. Owner the use table
+            (`core/incarnations.ts`), the one owner of liveness and grace. Writers the hold step a mount offers, the
+            claim, the unmount's release, an end. Readers the grace (`graces`), inspection.
+        S8  Overlay, per boundary render: the decoded payload, cached by payload object. Owner the React binding.
+            Writer render; never in the World, never saved.
+        S9  A mount's taken holds: the actors one mount's hold step took. Owner that mount's effect. Writer the
+            hold step's answer; read by its cleanup. Not shared.
+        S1 (changed): per applied payload id, its `capturedAt` and the actors it inserted that no consumer has
+        claimed, each with its incarnation.
         Facts the table reads and does not own: the World's incarnations, records and fates (@spec.Records S2-S5),
         entries and their pending writes and lookups (@spec.Operations), lazy entry states (@spec.Host S20).
 
@@ -302,6 +398,14 @@ model
         prediction:   never in a payload; the client's stay applied.
         work:         impossible: a payload has no work kind (type).
         entity field: R13 (@task.V3.T171).
+
+    HoldTable = S1's unclaimed set and S7 for one inserted actor, which R15 and R17 write; each line is a word,
+        then from state to state and the work.
+        merge inserts it:          absent to Unclaimed with no hydrate use.
+        a mount's hold step:       Unclaimed with n uses to n + 1, once the boot is over; the mount notes it (S9).
+        first consumer use:        Unclaimed to Claimed: the consumer's use with its wiring, no hydrate use.
+        a mount unmounts:          Unclaimed with n > 0 uses to n - 1, its grace starting at 0; Claimed, nothing.
+        end, disposal or forget:   dropped from S1 with its hydrate uses.
 
     Order = One step each; the driver serializes them. Before ready: gate, stage (S3). `Boot`: admit store, admit
         staged, merge, install, wake, activate, drain the queue, then ready's waiters, then loads (S5). After ready:
@@ -326,21 +430,35 @@ invariants
 
     I7  No `load` result adopts; only a holding call does. [@R11]
 
+    I8  A render, a discarded one included, changes no World fact, store key or evidence. [@R15, @R16]
+
+    I9  In a server render and in hydration, a hook's result is a function of its props and ancestor payloads. [@R16]
+
+    I10  An actor has a `hydrate` use only while it is unclaimed in S1 and a mount of its payload holds it; a claimed
+        actor has none. [@R17]
+
+    I11  The cut's `hydration` equals what S1, S4 and the uses determine. [@R18]
+
 coverage
-    @R1    enforced_by [@I3]    proven_by [@T1]
-    @R2    enforced_by [@I1]    proven_by [@T2]
-    @R3    enforced_by [@I1]    proven_by [@T1, @T3]
-    @R4    enforced_by [@I2]    proven_by [@T4]
-    @R5    enforced_by [@I3]    proven_by [@T5]
-    @R6    enforced_by [@I3]    proven_by [@T5]
-    @R7    enforced_by [@I4]    proven_by [@T6]
-    @R8    enforced_by [@I4]    proven_by [@T6]
-    @R9    enforced_by [@I5]    proven_by [@T6]
-    @R10   enforced_by [@I6]    proven_by [@T7]
-    @R11   enforced_by [@I7]    proven_by [@T8]
-    @R12   enforced_by [@I3]    proven_by [@T9]
-    @R13   enforced_by [@I4]    proven_by [@T6]
-    @R14   enforced_by [@I2]    proven_by [@T7]
+    @R1    enforced_by [@I3]     proven_by [@T1]
+    @R2    enforced_by [@I1]     proven_by [@T2]
+    @R3    enforced_by [@I1]     proven_by [@T1, @T3]
+    @R4    enforced_by [@I2]     proven_by [@T4]
+    @R5    enforced_by [@I3]     proven_by [@T5]
+    @R6    enforced_by [@I3]     proven_by [@T5]
+    @R7    enforced_by [@I4]     proven_by [@T6]
+    @R8    enforced_by [@I4]     proven_by [@T6]
+    @R9    enforced_by [@I5]     proven_by [@T6]
+    @R10   enforced_by [@I6]     proven_by [@T7]
+    @R11   enforced_by [@I7]     proven_by [@T8]
+    @R12   enforced_by [@I3]     proven_by [@T9]
+    @R13   enforced_by [@I4]     proven_by [@T6]
+    @R14   enforced_by [@I2]     proven_by [@T7]
+    @R15   enforced_by [@I8]     proven_by [@T10]
+    @R16   enforced_by [@I9]     proven_by [@T11]
+    @R17   enforced_by [@I10]    proven_by [@T12]
+    @R18   enforced_by [@I11]    proven_by [@T12]
+    @R19   enforced_by [@I9]     proven_by [@T13]
 
 tests
     T1  Capture (`tests/hydration/capture.test.ts`): the product page payload, equal bytes, persistence refused, bad 
@@ -357,3 +475,11 @@ tests
     T7  Activation and cut (`activation.test.ts`): schedules, context, the readings row. [@R10, @R14]
     T8  Lazy (`lazy.test.ts`): billing staged, adopted by its holding call, loads bounded and failing. [@R11]
     T9  Story words (`story-words.test.ts`, `tests/types/hydration.test-d.ts`). [@R12]
+    T10  Boundary (`tests/pending/hydrate/boundary.test.ts`): outside a provider, a child in the same commit, a
+            discarded render, a later boundary's loads. [@R15]
+    T11  Overlay (`overlay.test.ts`): hydration over an open client cart, a lookup no payload carries, `useNow`, a
+            lazy piece, a render Runtime's own data. [@R16]
+    T12  Hold and provenance (`hold.test.ts`, `provenance.test.ts`; Story `session/guest-kept`): later consumer,
+            before ready, Strict Mode, unmount, claim. [@R17, @R18]
+    T13  Real hosts (`hosts/`, `nub run test:next`): streaming, navigation, replay, draft reload, the planted fault.
+            [@R19]
