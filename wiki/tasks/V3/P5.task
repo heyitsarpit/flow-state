@@ -1319,6 +1319,29 @@ tasks
             kind if Defects carry one (minor). Rejected: 7 (`hold.test.ts:97` and the guest red assert `uses`); 9
             (`Hydrate` cannot tie a payload to its provider's app statically, and missing and non-payload props are both
             rejected); 10 (React reports a mismatch inside the hydrate `act`, and the React 18 gap is Q1's).
+        comment     2026-11-29T14:11:44Z
+            Requirements fix round hand-over (after d93b3a80d): the five blocking items are fixed; 23 reds, each failing
+            on its own rule under `FLOW_PENDING=1`; still stopped before build.
+
+            - Fix 1: R16's `useNow` shows the nearest payload's `capturedAt`, or `0` (the epoch) with no payload, in a
+              server render and in hydration, then the Runtime clock; traces in its tag. Reds: no boundary (server clock
+              5 minutes on, client 1 minute on, `0` on both sides, then 60000) and under a boundary, both checked
+              after hydration.
+            - Fix 2: `winners.test.ts`: a reload with an add on the wire (Story; the woken saved cart unheld, the
+              checkout held by a `hydrate` use, so the Story's `holdInserted` as a second owner fails it: today
+              `story`), a saved cart under `<Hydrate>` (`layerMemory`), the page with an add in flight (live winner, no
+              use gained). Guard `shop/header-live-wins` uses `[story]`, failing with `holdInserted`'s `before` check
+              removed. S1 keeps claimed actors until they end (R17, R18).
+            - Fix 3: the lookup and prices reds check after hydration; the no-window shell asserts "Acme Server", `free`
+              and `NoPersistence`; provenance decodes the member and compares `id` with `payloadIdOf(payload)` (now one
+              helper the gate uses too) and `capturedAt`, staged rows scoped; an ended cart leaves inserted and held.
+            - Fix 4: nested boundaries ("Acme Layout" outer, "Acme Page" inner: nearest first, inner applies first). The
+              Task id is gone from `tests/types/inspection.test-d.ts`; the public-types convention's `<Task> builds`
+              wording conflicts with AGENTS.md's no-temporary-names rule, so the pins name the Spec rule.
+            - Host: @proposal.next-host-proofs Q1 A and B (three hosts in R19); Q2 holds the acceptance's new words for
+              the user. React peer widened to `^18.3.1 || ^19.0.0`.
+            - Gates: `nub run check` 0 and 0; `nub run test` alone 28633 passed, 0 failed; pending lint clean; `wk
+              check` valid. Due at close: search's `SearchPage`, kanban's board.
 
     T125
         title       Entity store: confirmed records

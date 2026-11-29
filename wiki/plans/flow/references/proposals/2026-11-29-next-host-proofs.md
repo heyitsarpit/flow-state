@@ -1,17 +1,21 @@
 ---
 proposal next-host-proofs
 status proposed 2026-11-29
-description Asks which host proves React 18, since Next's App Router needs React 19; records how the Next proofs run.
+description Proves React 18 on Next's Pages Router and a plain streaming host, since the App Router needs 19; asks the user to accept the acceptance's new words.
 ---
 # Next.js host proofs (proposed)
 
 **Bottom line:** @task.V3.T116's acceptance asks for request render and hydrate on a Next.js host "on React 18 and
 19, with streaming and navigation". Next.js 15 and 16 run the App Router on React 19 only (the version 15 upgrade
 guide: "The minimum versions of `react` and `react-dom` is now 19"; their peer range admits 18 for the Pages Router).
-So React 18 cannot run on the host @plan.ServerRendering.O7 names. Q1 asks which React 18 host replaces it. The
-rest of this file records how the proofs run, decided for the requirements of @task.V3.T116.
+So React 18 cannot run on the host @plan.ServerRendering.O7 names. Q1 is settled for the build as A and B; Q2 asks
+the user to accept the acceptance's new words. The rest records how the proofs run.
 
-## Q1. The React 18 host [open: 2026-11-29; recommend A]
+## Q1. The React 18 host [decided: agent orchestrator 2026-11-29]
+
+A and B. Why: A keeps a real Next.js host on React 18 (request render, hydrate, navigation), and only B's plain
+`renderToPipeableStream` host proves streaming on 18; the review checked that Next 14.2.35's App Router runs a vendored
+18.3 canary, so it proves nothing for a React 18.3.1 user. Reverse: A alone, streaming claimed on 19 only.
 
 ```text
 // Today (acceptance): "on a Next.js host, on React 18 and 19, with streaming and navigation"
@@ -25,23 +29,33 @@ rest of this file records how the proofs run, decided for the requirements of @t
   other host) for streaming and selective hydration on 18. One more folder and install.
 - **C:** React 19 only; the acceptance and @plan.Package.V2 drop React 18 hosts.
 
-Why A: it keeps a real Next.js host on both majors, and Pages Router apps are where React 18 still lives. B adds a
-host whose only new claim is streaming on 18. The acceptance item changes its words either way, so this needs the
-user.
+## Q2. The acceptance's words [proposed: agent orchestrator 2026-11-29]
+
+```text
+// Before (@task.V3.T116): Request render and hydrate run without a mismatch on a Next.js host, on React 18 and 19,
+//   with streaming and navigation (@plan.ServerRendering.O7).
+// After:  Request render and hydrate run without a mismatch on Next.js hosts: React 19 on the App Router with
+//   streaming and navigation, React 18 on the Pages Router with navigation; streaming on React 18 is proven on a
+//   plain React host; Next's App Router needs 19 (@plan.ServerRendering.O7).
+```
+
+The user accepts or changes these words; until then the Task keeps its own and the build proves the "after".
 
 ## How the proofs run
 
-- **Two host folders, outside the install** [decided: agent requirements-lead 2026-11-29]
-  `packages/flow-state-v3/hosts/next/` (React 19) and `hosts/next-pages/` (React 18, by Q1), each a minimal app with
-  its own `package.json` of exact pins and its own lockfile, not a workspace member. Why: one `node_modules` holds
+- **Three host folders, outside the install** [decided: agent requirements-lead 2026-11-29]
+  `packages/flow-state-v3/hosts/next/` (React 19), `hosts/next-pages/` (React 18) and `hosts/react-stream/` (plain
+  React 18 streaming, by Q1), each a minimal app with its own `package.json` of exact pins and its own lockfile, not
+  a workspace member. Why: one `node_modules` holds
   one React, so a root dev dependency cannot serve both majors, and `next` with its compiler binaries would join
   every install while the default suite never needs it. Reverse: `next` as a root dev dependency, React 19 only.
 - **Pins** [decided: agent requirements-lead 2026-11-29] `next` 16.4.6 with `react` and `react-dom` 19.2.7 (the
-  repo's React); `next` 15.5.29 with 18.3.1. Each is at least two weeks old. Why: the latest of each line that
+  repo's React); `next` 15.5.29 with 18.3.1; the plain host `react` and `react-dom` 18.3.1, its browser bundle built
+  by the repo's `vite`. Each is at least two weeks old. Why: the latest of each line that
   admits its React. Reverse: one Next line for both.
 - **One runner, over the packed package** [decided: agent requirements-lead 2026-11-29] `nub run test:next` runs
   `tools/next/run.ts`: packs the library, installs the tarball into each host (frozen; the network only on a first
-  run), runs `next build` and `next start` on a free port, then the Chrome trials through `tools/browser/provider.ts`
+  run), builds and starts each host on a free port (`next build` and `next start`; the plain host's node server), then the Chrome trials through `tools/browser/provider.ts`
   (DevTools protocol, nothing downloaded), capped at 10 minutes, ending only the processes it started, as
   `tools/browser/run.ts` does. Why: a consumer's view (@plan.Package.V2), and the provider already drives a page in
   its own tab. Reverse: Playwright's `webServer`, as TanStack Router's e2e does.
@@ -58,9 +72,9 @@ user.
   happy-dom reds (`tests/pending/hydrate/`, under a second each); `test:next` runs at the Task's close and each phase
   close, beside `test:browser`, with its result in the Task's comments. Why: an install and two production builds
   take minutes and need the network once. Reverse: `verify` runs `test:next`.
-- **The React peer** [decided: agent requirements-lead 2026-11-29] The build widens `react` to `^18.3.1 || ^19.0.0`,
-  as @plan.Package.O1 already says (majors 18 and 19); @task.V3.T152's packed checks keep it. Why: the React 18 host
-  cannot install the package otherwise. Reverse: React 19 only (Q1 C).
+- **The React peer** [decided: agent requirements-lead 2026-11-29] `react` is `^18.3.1 || ^19.0.0` (widened in the
+  requirements fix round), as @plan.Package.O1 already says (majors 18 and 19). Why: the React 18 hosts cannot install
+  the package otherwise. Reverse: React 19 only (Q1 C).
 
 ## Considered and dropped
 
@@ -71,4 +85,4 @@ user.
 ## Risks
 
 - A first run needs the network for two installs; a run without it fails at install, never passes.
-- The Pages Router host proves no streamed segment on React 18 (Q1 B covers it).
+- The happy-dom reds run on React 19 only; React 18 is proven on the hosts alone.

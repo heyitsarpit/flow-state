@@ -297,16 +297,22 @@ requirements
                 a lookup (`useActorByRef(ref)`) returns null and an ensuring hook shows @plan.React.O2's pre-attach
                 view from props and input, never a live or restored copy. A lazy piece is decoded with the hook's
                 ref machine as a staged piece is (`stagedSnapshot`): no adoption, no `load`. `useNow` shows the
-                nearest ancestor payload's `capturedAt` in a server render and in hydration, and the Runtime clock
-                with none. One render reads one view: selectors, context and passive reads use the same overlay.
+                nearest ancestor payload's `capturedAt` in a server render and in hydration, `0` (the epoch) there
+                with no ancestor payload, and the Runtime clock in every later render: a view that needs the real
+                time in its first paint sits under a boundary. One render reads one view: selectors, context and 
+                passive reads use the same overlay.
                 The overlay never writes the Runtime, and a server render reads no Runtime data.
                 **The server snapshot is the overlay** [decided: agent requirements-lead 2026-11-29] Why: React
                 reads `getServerSnapshot` exactly on the server and while hydrating, then renders again when
                 `getSnapshot` differs, which is O4's "a subsequent render, never a hydration mismatch". Reverse: a
                 hydrating flag kept by the binding.
-                **useNow's first view is the capture** [decided: agent requirements-lead 2026-11-29] Why: O4 says
-                elapsed time cannot change the first view, and a server render and the browser read different
-                clocks. Reverse: `useNow` shows the Runtime clock and the host suppresses the mismatch.
+                **useNow's first view is the capture, or the epoch** [decided: agent requirements-lead 2026-11-29]
+                Why: O4 says elapsed time cannot change the first view, and a server and a browser read different
+                clocks. Traces with no payload: the Runtime clock prints the server's 12:00:00 and hydrates as the
+                browser's 12:00:03, a text mismatch; a `number | undefined` first view types every caller for a
+                case only server renders meet; a throw fails a whole server render for a clock. The epoch on both
+                sides matches and keeps `number`; the next render shows the time. Reverse: the Runtime clock, with
+                the host suppressing the mismatch.
                 Case: the browser's cart is open and full when the closed header hydrates: the first render shows
                 it closed and React recovers from nothing, then the open cart renders; the wrong ending is a
                 mismatch (a text or an attribute), or the open cart in the hydrating render.
@@ -314,12 +320,13 @@ requirements
     R17  Hydrate holds what its payload inserted until a first consumer
         source  @plan.ServerRendering.O5; @plan.Runtime.O3.
         must    The merge records, per applied payload, each actor it inserted with its incarnation, as unclaimed
-                (S1). A mount (a `<Hydrate>` commit; a Story's hydrate, which never unmounts) takes one `hydrate`
+                (S1); a live incarnation or a saved record that won is never recorded. A mount (a `<Hydrate>` commit; a 
+                Story's hydrate, which never unmounts) takes one `hydrate`
                 use on each unclaimed live actor of its payload, once the boot is over. The first consumer use of
                 that actor (a component's ensure, a Story `ensure`) claims it in one step: the actor gains the
-                consumer's use with its ref's wiring and loses every `hydrate` use, and leaves the unclaimed set.
-                An unmount releases the uses its mount took that remain; an end, a disposal or a forget of the
-                actor drops it from the unclaimed set with its holds. A Strict Mode remount takes the hold again.
+                consumer's use with its ref's wiring and loses every `hydrate` use, and is marked claimed. An unmount
+                releases the uses its mount took that remain; an end, a disposal or a forget of the actor drops it
+                from S1 with its holds. A Strict Mode remount takes the hold again.
                 An actor a live incarnation or a saved record kept was not inserted, so nothing holds it; a staged
                 lazy piece runs no actor until its holding call, which is its consumer, so nothing holds it.
                 **One hold owner** [decided: agent requirements-lead 2026-11-29] Why: the merge already knows what
@@ -328,29 +335,35 @@ requirements
                 its own inserted set.
                 Case: the store header commits and its cart button mounts ten seconds later: the cart is closed;
                 the wrong endings are an open cart after the free grace (no hold), a cart kept after the boundary
-                unmounted with no consumer (a leaked hold), and a session ended after its banner took the hold
-                over and the boundary unmounted (the consumer's use lost).
+                unmounted with no consumer (a leaked hold), a session ended after its banner took the hold over and
+                the boundary unmounted (the consumer's use lost), and a hold on a cart its saved record or its live
+                incarnation kept (the page rendered with an add in flight; a reload with an add on the wire).
 
     R18  Hydration provenance in the cut
         source  @plan.Inspection.O1; @spec.Inspection.R5.
         must    `inspect(runtime).hydration` is `{ payloads, staged }`: per applied payload in apply order `{ id,
-                capturedAt, inserted, held }` (the actors it inserted, and those a `hydrate` use still holds), and
+                capturedAt, inserted, held }` (the actors it inserted that still live, claimed or not, and those a
+                `hydrate` use still holds), and
                 per staged lazy piece `{ key, capturedAt }`. It is derived from S1, S4 and the uses, stores nothing
                 of its own, and follows @spec.Inspection.R10 on every way out.
                 **Provenance derived** [decided: agent requirements-lead 2026-11-29] Why: the facts exist for the
                 merge and the hold; a per-actor field would store them twice. Reverse: an actor row's `from`.
                 Case: the header committed with no button: the payload lists the mini cart inserted and held; once
-                the button shows it, held is empty; the wrong ending is no payload listed, or a claimed actor still
-                listed held.
+                the button shows it, held is empty; once the cart ends, inserted is empty too; the wrong ending is
+                no payload listed, a claimed actor still listed held, or an ended one still listed.
 
     R19  Real hosts run the proofs
         source  @plan.ServerRendering.O7; @plan.ServerRendering.V10; @plan.Package.O1.
-        must    A production build of a minimal Next.js App Router app in `packages/flow-state-v3/hosts/`, over
-                the packed package, runs in Chrome: a layout and two Suspense-streamed segments, each with its own
-                payload; a client navigation to a page with its own payload; a router-cache replay (back); a draft
-                reload. Each page reports no mismatch: the server's first element is still in the document after
-                hydration and no hydration error was logged. A fault planted in the packed hydrate path makes the
-                run fail. React 18 runs on the host @proposal.next-host-proofs settles. Safari is an attended run.
+        must    Three minimal hosts in `packages/flow-state-v3/hosts/`, each over the packed package, run in Chrome
+                under `nub run test:next`: Next 16.4.6's App Router on React 19 (a layout and two Suspense-streamed
+                segments, each with its own payload; a client navigation to a page with its own payload; a
+                router-cache replay (back); a draft reload); Next 15.5.29's Pages Router on React 18.3.1 (request
+                render in `getServerSideProps`, hydrate, `next/link` navigation, a draft reload); and a plain React
+                18.3.1 host streaming with `renderToPipeableStream` and hydrating with `hydrateRoot` (two
+                Suspense segments, each with its own payload, resolving out of order). Each page reports no
+                mismatch: the server's first element is still in the document after hydration and no hydration
+                error was logged. A fault planted in the packed hydrate path fails every host. Safari is an
+                attended run.
 
 open
     Q1  The Plan's sentences on lazy loads [decided: user 2026-11-29, merged into @plan.LazyFeatures.O4] R11 reads 
@@ -358,8 +371,10 @@ open
 
 model
     StateInventory = Each state has one owner and one writer.
-        S1  Applied payload ids, per Runtime. Owner the merge table module (`core/hydrate-merge.ts`). Writer the
-            `Hydrate` and `Boot` steps. Reader the gate (R9). Not saved.
+        S1  Applied payloads, per Runtime: per id, its `capturedAt` and each actor it inserted that still lives,
+            with its incarnation, `Unclaimed | Claimed`. Owner the merge table module (`core/hydrate-merge.ts`).
+            Writers the `Hydrate`, `Boot` and `Adopt` steps (insert), the claim, an end. Readers the gate (R9), the
+            hold step (R17), inspection (R18). Not saved.
         S2  Accepted token: none or the one token a never-readied Runtime accepted. Owner the host's gate. Writer
             the gate. Reader the gate (R6). Not saved; ignored once ready.
         S3  Staged payloads: decoded, gated payloads waiting for the `Boot` step. Owner the host's gate. Writer
@@ -378,8 +393,6 @@ model
             Writer render; never in the World, never saved.
         S9  A mount's taken holds: the actors one mount's hold step took. Owner that mount's effect. Writer the
             hold step's answer; read by its cleanup. Not shared.
-        S1 (changed): per applied payload id, its `capturedAt` and the actors it inserted that no consumer has
-        claimed, each with its incarnation.
         Facts the table reads and does not own: the World's incarnations, records and fates (@spec.Records S2-S5),
         entries and their pending writes and lookups (@spec.Operations), lazy entry states (@spec.Host S20).
 
@@ -399,12 +412,13 @@ model
         work:         impossible: a payload has no work kind (type).
         entity field: R13 (@task.V3.T171).
 
-    HoldTable = S1's unclaimed set and S7 for one inserted actor, which R15 and R17 write; each line is a word,
+    HoldTable = S1's claim mark and S7 for one inserted actor, which R15 and R17 write; each line is a word,
         then from state to state and the work.
-        merge inserts it:          absent to Unclaimed with no hydrate use.
+        merge inserts it:          absent to Unclaimed with no hydrate use; a winner that was kept is never here.
         a mount's hold step:       Unclaimed with n uses to n + 1, once the boot is over; the mount notes it (S9).
         first consumer use:        Unclaimed to Claimed: the consumer's use with its wiring, no hydrate use.
         a mount unmounts:          Unclaimed with n > 0 uses to n - 1, its grace starting at 0; Claimed, nothing.
+        a mount remounts:          as a mount's hold step; Claimed, nothing.
         end, disposal or forget:   dropped from S1 with its hydrate uses.
 
     Order = One step each; the driver serializes them. Before ready: gate, stage (S3). `Boot`: admit store, admit

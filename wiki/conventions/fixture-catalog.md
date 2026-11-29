@@ -252,7 +252,16 @@ Stripe's 3-D Secure flow (<https://docs.stripe.com/payments/3d-secure>, not chec
       with no consumer it ends (R17). red: the four in `hold.test.ts` on the header.
     - [ ] The cut lists the payload, the cart inserted and held, then not held (R18). red: "the header's payload
       lists the mini cart".
-    - [ ] A server-rendered page with an add in flight (step 18, below): owed at the fix round.
+    - [ ] A server-rendered page with an add in flight (step 18): the client's open cart with its own add on the
+      wire wins, gains no use and is not inserted; the server's add is reported, never sent (R17). red: "the
+      client's open cart, kept by its own add on the wire".
+    - [ ] A cart a second page loads from its saved record is not held; a reload with an add on the wire wakes the
+      saved cart unheld while the payload's checkout is held by a hydrate use (R17). red: "under Hydrate, the mini
+      cart a second page loads", "the cart woken from its saved record".
+    - [ ] No boundary above the prices: the epoch on both sides, then the client's time (R16). red: "with no
+      boundary, prices show the epoch". Nested boundaries read the nearest payload (R16). red: "the layout's org
+      name and the page's own".
+    - [x] The live mini cart that won a navigation is not held (R17). built: `shop/header-live-wins` (a guard).
   - **Guard port (@task.V3.T128, routed from @task.V3.T109; red at requirements,
     `tests/pending/shop/courier.test.ts`):** `AddressForm` asks `allowed` (`Flow.optional(Flow.guard({ text }))`)
     before taking a typed line; `CheckoutFlow` fills it with its courier's 35-character limit. No source.
@@ -1054,8 +1063,8 @@ A workspace shell. Today's four machines stay; billing and reads are added. Sour
   - **The Hydrate boundary (@task.V3.T116; red at requirements, `tests/pending/hydrate/`):** the workspace page's
     views (`fixtures/session/pending/workspace-page.tsx`: `WorkspaceShell`, `OrgName`, `GuestBanner`) and
     `PlanBadge`. No source.
-    - [ ] The shell renders on a server with no window: the layout's and the page's segments, each from its own
-      payload (the no-host boot below). red: "the workspace shell renders where there is no window".
+    - [ ] The shell renders on a server with no window: the layout's org name and the page's plan and notice,
+      each from its own payload (the no-host boot below). red: "the workspace shell renders where there is no window".
     - [ ] The billing page's boundary, committed after ready, loads billing once and adopts nothing; the server
       render of the badge reads the payload's billing without adopting (R11, R16). red: "the billing page's
       boundary", "the server-rendered plan badge".
