@@ -1398,6 +1398,10 @@ tasks
               before coding it.
             - Gates: `nub run check` 0 and 0; `nub run test` alone 28633 passed, 0 failed; pending lint clean; `wk
               check` valid.
+        comment     2026-11-29T14:19:52Z
+            Requirements PASS (orchestrator): the re-review at 6121f10d3 passed all but useNow; the useNow ruling landed
+            at fb0e0118f and f9835c5c3 as the reviewer recommended, with a red that fails a 0 or clock build. Build
+            starts. Q2's acceptance wording waits on the user.
 
     T125
         title       Entity store: confirmed records
