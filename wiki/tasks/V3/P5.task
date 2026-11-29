@@ -1377,6 +1377,11 @@ tasks
             guard against the second owner, not a harness defect); 2c (line 63 in the same Story needs a hold); "Today's
             limit" (it names a type limit, not a temporary record). React 18 runs only on the hosts, as the
             proposal states.
+        comment     2026-11-29T14:14:56Z
+            [decided: agent orchestrator 2026-11-29] useNow(every) returns number | null: null during server render and
+            hydration with no <Hydrate> payload above, the payload's capture time under one, the Runtime clock after.
+            Why: a silent 0 ships '56 years ago' in server HTML and flips time checks; null is visible in the type, like
+            useActorByRef with no payload (R16). Reverse: number with the epoch.
 
     T125
         title       Entity store: confirmed records
