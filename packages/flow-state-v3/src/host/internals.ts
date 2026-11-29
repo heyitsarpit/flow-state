@@ -122,3 +122,13 @@ export const setupHolds = <R, A extends App>(setup: RuntimeSetup<R, A>, ref: Act
   peekSetupEntry(setup)
     .internals.driver.world()
     .incarnations.has(actorKey(actorIdOf(ref)));
+
+/**
+ * Whether a Runtime's driver is idle: no input waits and no mail is owed, so its last
+ * publication shows every turn made so far.
+ */
+export const driverIdle = (runtime: Runtime) => {
+  const { driver } = internalsOf(runtime);
+
+  return !driver.pending() && driver.world().mail.size === 0;
+};

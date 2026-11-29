@@ -1,9 +1,10 @@
-import { Effect, Layer, Option } from "effect";
+import { Deferred, Effect, Layer, Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { mainSession, wallAvatar, wallBadge, workspaceGrown } from "../../fixtures/session/app.ts";
 import { Badge } from "../../fixtures/session/machines/badge.ts";
 import { Session } from "../../fixtures/session/machines/session.ts";
 import { IdentityFake, WorkspaceFake } from "../../fixtures/session/server/layer.ts";
+import * as Internals from "../../src/host/internals.ts";
 import { Fake } from "../../src/host/testing/index.ts";
 import { runtimeSetup } from "../../src/index.ts";
 
@@ -36,7 +37,17 @@ const ready = async (persisted = false) => {
 };
 
 // Lets the driver's tasks run: a send is served in a later task.
-const settle = () => Effect.runPromise(Effect.sleep("1 millis"));
+const settleTask = Effect.sleep("1 millis");
+const settle = () => Effect.runPromise(settleTask);
+
+// Resolves once `done` holds, checked after each host task; fails after 10 seconds on the
+// Effect clock, however many tasks ran.
+const until = (done: () => boolean) =>
+  Effect.runPromise(
+    Effect.repeat(Effect.andThen(settleTask, Effect.sync(done)), { until: (held) => held }).pipe(
+      Effect.timeout("10 seconds"),
+    ),
+  );
 
 describe("getSnapshot reads the memo (Host R2, I2)", () => {
   it("Host I2: two reads with no publication between return the same object", async () => {
@@ -93,30 +104,32 @@ describe("snapshot listeners (Host R2, I3)", () => {
     const session = runtime.ensureActor(mainSession);
 
     // Every avatar started and its restore published before the listeners are added: the wait
-    // ends when a host task publishes nothing new (getSnapshot keeps its object, Host I2).
+    // ends when the driver is idle, no write is out and every avatar shows a snapshot, checked
+    // each host task and bounded by time, never by a count of tasks.
     const read = () => avatars.map((a) => a.getSnapshot());
-    let before = read();
 
-    for (let n = 0; n < 1000; n += 1) {
-      await settle();
-      const now = read();
-      const still = now.every((s, i) => s === before[i]) && now.every(Option.isSome);
-      before = now;
+    await until(
+      () =>
+        Internals.driverIdle(runtime) &&
+        runtime.unsettledWrites().length === 0 &&
+        read().every(Option.isSome),
+    );
 
-      if (still) break;
-    }
-
-    expect(before.every(Option.isSome)).toBe(true);
+    const before = read();
     const seen: Array<number> = [];
+    const told = Effect.runSync(Deferred.make<void>());
 
     // The first avatar and the last: a publication with mail owed would tell the first early.
     for (const avatar of [avatars[0], avatars[149]])
-      avatar?.subscribe(
-        () => void seen.push(avatars.filter((a, n) => a.getSnapshot() === before[n]).length),
-      );
+      avatar?.subscribe(() => {
+        seen.push(avatars.filter((a, n) => a.getSnapshot() === before[n]).length);
+
+        if (seen.length >= 2) Effect.runSync(Deferred.succeed(told, undefined));
+      });
     session.send(Session.E.SignIn({ user: "ada" }));
 
-    for (let n = 0; n < 20 && seen.length < 2; n += 1) await settle();
+    // Both listeners' tells are the event waited on, bounded by time.
+    await Effect.runPromise(Effect.timeout(Deferred.await(told), "10 seconds"));
 
     expect(seen).toEqual([0, 0]);
   });
