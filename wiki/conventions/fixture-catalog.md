@@ -258,6 +258,11 @@ Stripe's 3-D Secure flow (<https://docs.stripe.com/payments/3d-secure>, not chec
     - [x] A reload with an add on the wire wakes the saved cart unheld while the payload's checkout is held by a
       hydrate use (R17). built: "the cart woken from its saved record". The mini cart saves nothing, so the saved
       winner under `Hydrate` is session's org (below).
+    - [x] The header remounted with its payload after the cart ended shows the server's closed cart (R9 replay).
+      built: "the header remounted with its payload". A younger saved org wins on replay. built: "a younger saved
+      record still wins on replay".
+    - [x] Applied after the cart button subscribed, the payload gives way to the client's open cart (R16). built:
+      "applied after the cart button subscribed".
     - [x] No boundary above the prices: a placeholder on both sides, then the client's time (R16). built: "with no
       boundary, prices show their placeholder". Nested boundaries read the nearest payload (R16). built: "the
       layout's org name and the page's own".

@@ -181,15 +181,22 @@ requirements
                 persistence, and the payload then wins every actor row. After ready a payload is one driver step,
                 `Hydrate`, beside `Boot` and `Adopt`.
 
-    R9  Reapplying a payload changes nothing
+    R9  Reapplying a payload inserts again only what ended
         source  @plan.ServerRendering.O5.
-        must    A Runtime keeps the id of each payload it applied (the SHA-256 of its canonical text); a payload
-                whose id it holds is no step: no evidence, no activation, no fire, even after the actors it
-                inserted ended. A different payload goes through the table, which itself keeps a client's younger
-                or equal data.
-                **Applied ids kept** [decided: agent requirements 2026-11-29] Why: a router-cache replay after the
-                inserted actor ended would insert it again and fire its overdue schedule a second time. Reverse:
-                rely on the table alone.
+        must    A Runtime keeps the id of each payload it applied (the SHA-256 of its canonical text). A payload
+                whose id it holds inserts again, through the table, each actor it recorded (S1) that runs no
+                incarnation now, its recorded incarnation having ended; a younger saved record still wins, as
+                at a first apply. It reports nothing again, lands no entry and fires no event beyond what any
+                restore's activation does (R10); with nothing to insert it is no step: no evidence, no
+                activation. Forget leaves no fact to read (an end by grace, disposal or forget writes the same
+                `ended` row), so a replay inserts a forgotten actor again. A different payload goes through
+                the table, which itself keeps a client's younger or equal data.
+                **Applied ids kept** [decided: agent orchestrator 2026-11-29] Why: a back navigation must show
+                the server's data, as TanStack Query's `hydrate` re-inserts a collected query. Reverse: a
+                replay is no step.
+                Case: the header unmounts with no consumer, its cart ends in its grace, and the page comes back
+                with the same payload: the cart is the server's closed one; the wrong endings are the machine's
+                default open cart, and the server's copy over an org the client renamed and saved.
 
     R10  Activation replays nothing
         source  @plan.ServerRendering.O5; @plan.Runtime.O5.
@@ -314,7 +321,9 @@ requirements
                 passive reads use the same overlay.
                 The overlay never writes the Runtime, and a server render reads no Runtime data.
                 A hook whose client view is an overlay re-reads once that payload applies, though its actor
-                did not change then.
+                did not change then. React 19 runs the boundary's layout effect before any hook subscribes, so
+                its apply is never late there; React 18 can subscribe first, and the red holds admission to
+                force that order.
                 **The server snapshot is the overlay** [decided: agent requirements-lead 2026-11-29] Why: React
                 reads `getServerSnapshot` exactly on the server and while hydrating, then renders again when
                 `getSnapshot` differs, which is O4's "a subsequent render, never a hydration mismatch". Reverse: a
@@ -466,7 +475,7 @@ invariants
     I4  After a merge, each identity has one position and each entry one value; a live client actor's position and an 
         entry with a pending write or lookup are unchanged. [@R7]
 
-    I5  Applying one payload twice equals applying it once. [@R9]
+    I5  Applying one payload twice equals applying it once while every actor it inserted still runs. [@R9]
 
     I6  Activation raises no event other than one context change per differing slot and one fire per overdue schedule. 
         [@R10]
@@ -523,7 +532,8 @@ tests
             skew, search's page and kanban's board. [@R15]
     T11  Overlay (`overlay.test.ts`): hydration over an open client cart, a lookup no payload carries, `useNow`, a
             lazy piece, a render Runtime's own data. [@R16]
-    T12  Hold and provenance (`hold.test.ts`, `provenance.test.ts`, `winners.test.ts`; Story `session/guest-kept`):
-            later consumer, before ready, Strict Mode, unmount, claim, saved and live winners. [@R17, @R18]
+    T12  Hold, replay and provenance (`hold.test.ts`, `replay.test.ts`, `provenance.test.ts`, `winners.test.ts`;
+            Story `session/guest-kept`): later consumer, before ready, Strict Mode, unmount, claim, saved and
+            live winners, a replay after the end. [@R9, @R17, @R18]
     T13  Real hosts (`hosts/`, `nub run test:next`): streaming, navigation, replay, draft reload, the planted fault.
             [@R19]

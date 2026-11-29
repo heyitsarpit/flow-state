@@ -1474,6 +1474,23 @@ tasks
             reds now test only the overlay; (1c) the `useNow` passive switch still happens after hydration, as R16 asks;
             the caches (R15 and React's stable snapshot require them); the comments in `Hydrate` (React's layout-effect
             order is an outside constraint).
+        comment     2026-11-29T15:32:38Z
+            Fix round hand-over (code HEAD 4a1582f59): both blocking items and the minor one are fixed; status
+            stays review.
+
+            - Replay (R9, the orchestrator's ruling tagged there): `hydrate-merge.ts#replay` inserts again each recorded
+              actor with no incarnation now, through the position rows, so a saved record still wins; no reports, no
+              entries; with nothing to insert the gate makes no step (`hydration-gate.ts#replayOf`). Forget leaves no
+              fact (every end writes the same `ended` row), so a replay inserts a forgotten actor again; recorded in R9.
+              Reds in `replay.test.ts`: the header remounted after its cart ended shows CLOSED; a renamed, saved org
+              keeps its name on replay.
+            - Re-read (R16): red "applied after the cart button subscribed" in `overlay.test.ts` holds admission
+              (`internals.ts#holdAdmission`) to force the late apply React 19 never makes; why recorded beside the rule.
+            - Minor: `version-skew.test.ts`'s client keeps its own saved org, "Acme Client", in both cases.
+            - Each new red mutation-checked: replay as no step, a replay ignoring saved records, `onApplied` stubbed.
+            - Gates at 4a1582f59: `nub run check` 0 and 0; `nub run test` alone 28664 passed, 0 failed; `test:next`
+              passes all three hosts (the App Router host now checks badges after back); plants fail 11 (`hold-dropped`)
+              and 10 (`apply-late`) checks across all three; `wk check` valid. Page updated with the replay line.
 
     T125
         title       Entity store: confirmed records

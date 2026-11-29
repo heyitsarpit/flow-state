@@ -18,7 +18,8 @@ shows it.
   or `null` with no payload above, so render a placeholder then.
 - **Held until shown:** each actor the payload inserted is held from the boundary's commit until the first
   component (or Story `ensure`) uses it, or the boundary unmounts. Saved drafts and live client actors win and are
-  never held.
+  never held. A page that comes back with the same payload (a back navigation) shows the server's copy again for
+  each actor that ended meanwhile, unless the client saved its own.
 - **Version skew:** a payload another build wrote shows what this build can decode, then the client's own data;
   one it cannot decode throws nothing.
 - **Inspection:** `inspect(runtime).hydration` lists each payload, the actors it inserted and those still held,

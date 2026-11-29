@@ -1197,3 +1197,7 @@ note 2026-11-29T15:00:37Z
     Hydration (T116 build): R15 version skew carries nothing undecodable; R17 claims by any consumer use but context, S1
     reads an ended incarnation as dropped; S9 is the payload id; R16 hooks re-read on apply; R19 React 18 hosts capture
     a first load once.
+
+note 2026-11-29T15:26:53Z
+    Hydration R9 (T116 fix round): a replayed payload id inserts again each recorded actor with no incarnation now; a
+    saved record still wins; forget leaves no fact, so a replay re-inserts it.
