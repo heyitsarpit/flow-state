@@ -26,7 +26,7 @@ import {
   Fake,
   Story,
   StoryFailed,
-  StoryScriptFault,
+  StoryInvalidCommand,
   traceView,
   turnsOf,
 } from "../../src/host/testing/index.ts";
@@ -181,7 +181,7 @@ describe("trace capture & partial rejection context", () => {
     expect(writeEvent).toMatchObject({ kind: "write", status: "refused", reason: "quota" });
   });
 
-  it("carries step, now and partial trace on StoryFailed, StoryScriptFault and FlowError rejections", async () => {
+  it("carries step, now and partial trace on StoryFailed, the named Story errors and FlowError rejections", async () => {
     const ping = transaction({
       id: "Test/ping",
       input: { id: Schema.String },
@@ -273,9 +273,10 @@ describe("trace capture & partial rejection context", () => {
       scriptFaultErr = fault;
     }
 
-    expect(scriptFaultErr instanceof StoryScriptFault).toBe(true);
+    // A release with nothing held is a named Story error (Stories R25), placed as a script fault is.
+    expect(scriptFaultErr instanceof StoryInvalidCommand).toBe(true);
 
-    if (scriptFaultErr instanceof StoryScriptFault) {
+    if (scriptFaultErr instanceof StoryInvalidCommand) {
       expect(Option.getOrElse(scriptFaultErr.step, () => -1)).toBe(2);
       expect(Option.getOrElse(scriptFaultErr.now, () => -1)).toBe(150);
       expect(Option.isSome(scriptFaultErr.trace)).toBe(true);

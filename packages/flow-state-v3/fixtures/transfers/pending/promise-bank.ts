@@ -1,5 +1,5 @@
 // @effect-diagnostics unstableApiUsage:off -- the transport under the SDK is Effect's HttpClient, as Fake.http gives it
-import { Effect, Layer, Schema } from "effect";
+import { type Context, Effect, Layer, Schema } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 import { Fake } from "../../../src/host/testing/index.ts";
 import { Bank } from "../server/bank.ts";
@@ -34,13 +34,15 @@ const bankSdk = (send: FetchLike) => ({
   },
 });
 
-// A fetch over an HttpClient: what an app's adapter gives an SDK in place of the browser's.
+// A fetch over an HttpClient: what an app's adapter gives an SDK in place of the browser's. It runs
+// each request with the services the adapter was built with, so the request runs where the app
+// runs (in a Story, on the tab's own scheduler) and the SDK still gets a Promise.
 // RETURN_TYPE: the SDK's own fetch contract, which the request's Effect is run to.
 const fetchOver =
-  (client: HttpClient.HttpClient): FetchLike =>
+  (client: HttpClient.HttpClient, services: Context.Context<never>): FetchLike =>
   (path, { body, key }) =>
     // oxlint-disable-next-line lint-bomb/no-effect-runner-in-domain -- the SDK awaits a Promise, so its fetch runs the request to one
-    Effect.runPromise(
+    Effect.runPromiseWith(services)(
       HttpClientRequest.post(path).pipe(
         HttpClientRequest.setHeader("Idempotency-Key", key),
         HttpClientRequest.bodyText(body, "application/json"),
@@ -61,9 +63,15 @@ const fetchOver =
  */
 export const PromiseBank = Layer.effect(
   BankApi,
-  Effect.map(HttpClient.HttpClient, (http) => {
+  Effect.gen(function* () {
+    const http = yield* HttpClient.HttpClient;
+    const services = yield* Effect.context<never>();
+
     const sdk = bankSdk(
-      fetchOver(HttpClient.mapRequest(http, HttpClientRequest.prependUrl("https://bank.example"))),
+      fetchOver(
+        HttpClient.mapRequest(http, HttpClientRequest.prependUrl("https://bank.example")),
+        services,
+      ),
     );
 
     return BankApi.of({

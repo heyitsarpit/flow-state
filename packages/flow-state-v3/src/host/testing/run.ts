@@ -115,6 +115,7 @@ import { EdgePhase, type Waiting } from "../edge-table.ts";
 import {
   ambiguousRead,
   type DeadlineMatch,
+  duplicateFixture,
   DEFAULT_TAB,
   fakeFault,
   invalidCommand,
@@ -346,6 +347,14 @@ type Moment = {
   readonly batches: ReadonlyArray<Batch>;
   readonly stored: ReadonlyMap<string, string>;
 };
+
+// How many microtask turns in a row must find nothing to run before a step ends: a Promise chain
+// an adapter awaits (an SDK's fetch, its body, its decode) takes one turn per hop.
+const IDLE_TURNS = 64;
+
+// One turn of the microtask queue: every microtask queued before it runs first.
+// oxlint-disable-next-line lint-bomb/no-unwrapped-promise-in-effect-core -- R5's drain yields to the microtask queue, never to a macrotask
+const microtaskTurn = () => Promise.resolve();
 
 // A runaway guard on the turns of one instant: the most an ordinary Story runs at once is 4,200
 // (4,200 cancels on one lane); Stories R-tests drive exactly 10,000 to prove the limit.
@@ -1490,6 +1499,13 @@ export const startRun = <Names extends string>(
   from: Option.Option<{ readonly saved: Saved; readonly reload: Reload }>,
 ) => {
   if (id === "") scriptFault("a Story's id is empty");
+
+  // A fixture given twice provides its services twice, found before either is built. A Layer
+  // names no service until it is built, so two different Layers of one service are R7's type
+  // error only.
+  subject.fixtures.forEach((fixture, at) => {
+    if (subject.fixtures.indexOf(fixture) !== at) duplicateFixture(`fixture ${String(at)}`);
+  });
 
   const compiledStory = storyCompiled(subject);
   const saved = Option.match(from, { onNone: () => before, onSome: (fork) => fork.saved });
@@ -2843,6 +2859,11 @@ export const startRun = <Names extends string>(
       },
     });
 
+    return n;
+  };
+
+  // A step's end: every live open idle and no handler fault, its cut noted and its drift checked.
+  const close = (n: number, next: Step) => {
     settled(n);
     imaged(n);
 
@@ -2863,24 +2884,55 @@ export const startRun = <Names extends string>(
     }
   };
 
-  const runStep = (next: Step) => {
-    if (Option.isSome(unfinished)) return;
+  // Runs part of a step: a limit reached leaves the run unfinished; any other fault rethrows with
+  // where the run stood.
+  const guarded = <A>(part: () => A): Option.Option<A> => {
+    if (Option.isSome(unfinished)) return Option.none();
 
     const ran = Result.try({
-      try: () => withTraceContext(() => step(next)),
+      try: () => withTraceContext(part),
       catch: (fault) => fault,
     });
 
-    if (Result.isFailure(ran)) {
-      if (ran.failure instanceof LimitReached) {
-        unfinished = Option.some(ran.failure.reason);
+    if (Result.isSuccess(ran)) return Option.some(ran.success);
 
-        return;
-      }
+    if (ran.failure instanceof LimitReached) {
+      unfinished = Option.some(ran.failure.reason);
 
-      // oxlint-disable-next-line lint-bomb/no-throw-in-core -- rethrows contextualized StoryScriptFault or FlowError synchronously
-      throw ran.failure;
+      return Option.none();
     }
+
+    // oxlint-disable-next-line lint-bomb/no-throw-in-core -- rethrows contextualized StoryScriptFault or FlowError synchronously
+    throw ran.failure;
+  };
+
+  const runStep = (next: Step) =>
+    void Option.map(guarded(() => step(next)), (n) => guarded(() => close(n, next)));
+
+  // Settles every live, unfrozen open once more; whether anything ran or was recorded.
+  const settleAll = () => {
+    const before = noted.length;
+    let ran = false;
+
+    for (const page of livePages()) if (page.life !== "Frozen") ran = page.opened.settle() || ran;
+
+    return ran || noted.length !== before;
+  };
+
+  // A step that drains microtasks too (R5): after its input settles, the run gives the microtask
+  // queue its turn and settles again, until IDLE_TURNS turns in a row find nothing to run; a
+  // fiber a Promise resumes ends inside the step that made the Promise. No macrotask is awaited.
+  const runStepDraining = async (next: Step) => {
+    const n = guarded(() => step(next));
+
+    if (Option.isNone(n)) return;
+
+    for (let idle = 0; idle < IDLE_TURNS && Option.isNone(unfinished); ) {
+      await microtaskTurn();
+      idle = Option.exists(guarded(settleAll), (moved) => moved) ? 0 : idle + 1;
+    }
+
+    guarded(() => close(n.value, next));
   };
 
   // RETURN_TYPE: the exported Saved contract a fork starts from.
@@ -3112,6 +3164,7 @@ export const startRun = <Names extends string>(
 
   return {
     step: runStep,
+    stepDraining: runStepDraining,
     stopped: () => Option.isSome(unfinished),
     view,
     save: () => withTraceContext(save),
@@ -3297,19 +3350,55 @@ export const runFaultDetails = (fault: RunFault): RunFaultDetails => {
  * the Runtime refuses fails it with that FlowError; anything else thrown fails it as
  * StoryScriptFault.
  */
-export const attempt = <A>(part: () => A) =>
-  Effect.try({
-    try: part,
-    catch: (fault) =>
-      fault instanceof StoryFailed || isStoryFault(fault) || fault instanceof FlowError
-        ? fault
-        : new StoryScriptFault({
-            problem: `the run threw: ${String(fault)}`,
-            step: Option.none(),
-            now: Option.none(),
-            trace: Option.none(),
-          }),
-  });
+export const attempt = <A>(part: () => A) => Effect.try({ try: part, catch: runFaultOf });
+
+// A run's fault as it rejects: a verdict, a Story error or a refusal as thrown; anything else as
+// StoryScriptFault.
+// FLOW_STATE_ALLOW_UNKNOWN: whatever a run threw.
+const runFaultOf = (fault: unknown): RunFault =>
+  fault instanceof StoryFailed || isStoryFault(fault) || fault instanceof FlowError
+    ? fault
+    : new StoryScriptFault({
+        problem: `the run threw: ${String(fault)}`,
+        step: Option.none(),
+        now: Option.none(),
+        trace: Option.none(),
+      });
+
+/**
+ * Runs a subject over a step array, each step draining microtasks (R5), and judges the verdict:
+ * rejects with `StoryFailed` on a broken rule, or with the run's fault.
+ */
+export const runDrainingOver = async <Names extends string>(
+  subject: Subject,
+  id: string,
+  steps: ReadonlyArray<Step>,
+  seed: Option.Option<number>,
+  sw: RuleSwitch,
+  digestKey: Uint8Array,
+): Promise<StoryRun<Names>> => {
+  const started = startRun<Names>(
+    subject,
+    id,
+    { seed, lenient: false, images: false, frames: true, digestKey },
+    Option.none(),
+  );
+
+  for (const next of steps) {
+    if (started.stopped()) break;
+    await started.stepDraining(next);
+  }
+
+  const ran = started.finish().run;
+  const verdict = judgeAndRecord(ran, subject.runRules, sw, sw.allOff || subject.off.all);
+
+  if (!passedVerdict(verdict)) {
+    // oxlint-disable-next-line lint-bomb/no-throw-in-core -- run() rejects StoryFailed when the verdict does not pass
+    throw new StoryFailed({ verdict, run: ran });
+  }
+
+  return ran;
+};
 
 /**
  * Runs a subject over a step array as an Effect: judges rules and fails with `StoryFailed` when
@@ -3324,7 +3413,11 @@ export const runEffect = Effect.fn("runEffect")(function* <Names extends string>
 ) {
   const digestKey = yield* StoryDigestKey;
 
-  return yield* attempt(() => runOver<Names>(subject, id, steps, seed, sw, digestKey));
+  // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: each step drains microtasks, so a run is a Promise
+  return yield* Effect.tryPromise({
+    try: () => runDrainingOver<Names>(subject, id, steps, seed, sw, digestKey),
+    catch: runFaultOf,
+  });
 });
 
 /**
@@ -3345,4 +3438,7 @@ export const run = <Names extends string>(
   steps: ReadonlyArray<Step>,
   seed: Option.Option<number> = Option.none(),
   sw: RuleSwitch = { expectBroken: [], off: subject.off.ids, allOff: subject.off.all },
-) => Effect.runPromise(runEffect<Names>(subject, id, steps, seed, sw));
+) =>
+  runDrainingOver<Names>(subject, id, steps, seed, sw, processKey).catch((fault: unknown) =>
+    Promise.reject(runFaultOf(fault)),
+  );
