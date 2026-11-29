@@ -4,7 +4,7 @@ import { admitAt } from "./core/intake.ts";
 import type { Values } from "./core/compiled.ts";
 import { isUncertain } from "./config.ts";
 import type { Fields } from "./contract.ts";
-import type { AnyDefinition, EventFields } from "./definition.ts";
+import type { AnyDefinition, EventFieldMap, EventFields } from "./definition.ts";
 import type { Plain, Private } from "./flow.ts";
 import { flowError, flowErrorOf, raise } from "./error.ts";
 import { builder, entry } from "./entry.ts";
@@ -14,24 +14,44 @@ import { type Container, internalsOf, made, madeCallable, madeOf } from "./made.
 const isPrivateField = (field: Plain | Private<Plain>): field is Private<Plain> =>
   Result.isSuccess(madeOf("private")(field, []));
 
+// RETURN_TYPE: a type guard states the type it narrows to.
+const allSchemas = (x: EventFieldMap): x is Fields => !Object.values(x).some(isPrivateField);
+
+// Each private-marked field map's Schemas, made once, so a map keeps one identity.
+const unwrapped = new WeakMap<EventFieldMap, Fields>();
+
+const unwrap = (x: EventFieldMap) => {
+  const known = unwrapped.get(x);
+
+  if (known !== undefined) return known;
+
+  const made: Fields = Object.fromEntries(
+    Object.entries(x).map(([name, field]) => [
+      name,
+      isPrivateField(field)
+        ? internalsOf<{ readonly field: Plain }>("private", field).field.annotate({
+            sensitive: true,
+          })
+        : field,
+    ]),
+  );
+
+  unwrapped.set(x, made);
+
+  return made;
+};
+
 /**
  * An event's field Schemas, through its `Flow.uncertain` marker; a `Flow.private` field is its
- * Schema marked sensitive, so exported evidence digests it.
+ * Schema marked sensitive, so exported evidence digests it. A map with no private field is
+ * returned as given.
  */
 // RETURN_TYPE: the Fields every reader of an event's payload builds on.
-export const fieldsOf = (x: EventFields): Fields =>
-  isUncertain(x)
-    ? internalsOf<{ readonly fields: Fields }>("uncertain", x).fields
-    : Object.fromEntries(
-        Object.entries(x).map(([name, field]) => [
-          name,
-          isPrivateField(field)
-            ? internalsOf<{ readonly field: Plain }>("private", field).field.annotate({
-                sensitive: true,
-              })
-            : field,
-        ]),
-      );
+export const fieldsOf = (x: EventFields): Fields => {
+  if (isUncertain(x)) return internalsOf<{ readonly fields: Fields }>("uncertain", x).fields;
+
+  return allSchemas(x) ? x : unwrap(x);
+};
 
 /**
  * A record's codec over a runtime record of field Schemas, as Compiled holds it: a definition's
