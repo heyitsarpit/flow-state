@@ -733,3 +733,8 @@ note 2026-11-29T04:02:35Z
 note 2026-11-29T05:32:26Z
     @task.V3.T29 built (4d2677602): 48/53 reds, full suite 0 failures; 5 pending items proposed as moves; frames push
     one suite to 3.8 GB of 4 GB. Close review started.
+
+note 2026-11-29T05:42:19Z
+    @task.V3.T29 close review ISSUES (d2a8a9d9e): artifact renderer, stream errors, R24 timing, frame memory, drain cap.
+    Fresh builder started; displaced-cancel answer routed to @task.V3.T37; setContext seam and R5 macrotask wait for the
+    user.

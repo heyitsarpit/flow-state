@@ -83,6 +83,9 @@ tasks
             - **User's read:** each disposition.
         acceptance
             Every finding has a disposition; `nub run verify` passes.
+            - From @task.V3.T29's close review: a displaced `Cancelling` call whose port already answered still ends
+              interrupted (an honest unknown, not a lost ending); deliver its answer instead (@spec.Operations T8). It
+              holds, or is moved out with a recorded reason.
     T38
         title       Quota and disk durability on a real phone
         status      draft
