@@ -14,7 +14,8 @@ import {
   type StreamWord,
   type WorldWord,
 } from "../testing/steps.ts";
-import { type Trace, stepText } from "../trace-record.ts";
+import { type Trace, TraceRecord, stepText } from "../trace-record.ts";
+import { markImported } from "../trace-redact.ts";
 import { type EventJson, eventsJson, tagOf } from "../trace-artifact.ts";
 import type { JsonValue } from "../trace-sanitize.ts";
 import { counted, footer, type Paint, railList, sectionHeader } from "../text-layout.ts";
@@ -293,50 +294,46 @@ const selectionText = (query: ArtifactQuery) => {
   return { what: `entity ${query.entity} key`, name: query.key };
 };
 
-// One event of an artifact as a line: a step by its index and data form, a Runtime record by its
-// evidence and actor, any other record by its kind.
-const eventLine = (event: EventJson) => {
-  const tag = tagOf(event.record, "_tag");
-
-  if (tag === "Step") {
-    const step = memberOf(event.record, "step");
-    const actor = memberOf(step, "actor");
-    const who = Option.getOrElse(textOf(memberOf(actor, "name")), () => "");
-    const machine = Option.getOrElse(textOf(memberOf(actor, "machine")), () => "");
-
-    return `step ${event.step}  ${tagOf(event.record, "step", "_tag")}${who === "" ? "" : ` ${escaped(machine)}[${escaped(who)}]`}`;
-  }
-
-  if (tag === "Runtime") {
-    const evidence = memberOf(event.record, "evidence");
-    const actor = memberOf(evidence, "actor");
-    const who = Option.getOrElse(textOf(memberOf(actor, "name")), () => "");
-
-    return `  ${tagOf(event.record, "evidence", "_tag")}${who === "" ? "" : ` ${escaped(who)}`}`;
-  }
-
-  return `  ${tag}`;
-};
-
 /**
- * The part of an artifact's Trace a query selects, as text lines over its events, named by its
- * selection and completeness; an unknown selector in complete evidence fails
- * InvalidArtifactOperand UnknownSelector.
+ * The part of an artifact's Trace a query selects, as a Trace of its own for the step-grouped
+ * printer: the selected records with the steps they fall in, named by its selection and
+ * completeness; an unknown selector in complete evidence fails InvalidArtifactOperand
+ * UnknownSelector.
  */
 export const selectedTrace = (operand: string, run: Trace, query: ArtifactQuery) => {
-  const events = eventsJson(run).filter((event) => selects(query, event));
+  const chosen = eventsJson(run).filter((event) => selects(query, event));
   const { what, name } = selectionText(query);
+  const selection = `${what}${name === "" ? "" : ` ${name}`}`;
+
+  if (query.kind === "all")
+    return Effect.succeed({
+      trace: run,
+      selection,
+      completeness:
+        run.outcome === "completed" ? "complete evidence" : "evidence up to its failure",
+    });
+
+  const sequences = new Set(chosen.map((event) => event.sequence));
+  const steps = new Set(chosen.map((event) => event.step));
+
+  const trace = markImported({
+    ...run,
+    events: run.events.filter(
+      (event) =>
+        sequences.has(event.sequence) ||
+        (TraceRecord.$is("Step")(event.record) && steps.has(event.step)),
+    ),
+  });
 
   // A failed run's trace ends at its failure: a selector it lacks may lie past it.
-  if (query.kind !== "all" && events.length === 0 && run.outcome !== "completed")
+  if (chosen.length === 0 && run.outcome !== "completed")
     return Effect.succeed({
-      events,
-      lines: [],
-      selection: `${what} ${name}`,
+      trace,
+      selection,
       completeness: "insufficient evidence: the trace ends at its run's failure",
     });
 
-  if (query.kind !== "all" && events.length === 0)
+  if (chosen.length === 0)
     return Effect.fail(
       flowError([
         {
@@ -348,9 +345,8 @@ export const selectedTrace = (operand: string, run: Trace, query: ArtifactQuery)
     );
 
   return Effect.succeed({
-    events,
-    lines: events.map(eventLine),
-    selection: `${what}${name === "" ? "" : ` ${name}`}`,
+    trace,
+    selection,
     completeness: run.outcome === "completed" ? "complete evidence" : "evidence up to its failure",
   });
 };

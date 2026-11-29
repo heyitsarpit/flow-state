@@ -125,6 +125,24 @@ describe("trace over an exported artifact (Stories R30; CommandLine O4)", () => 
     expect(lineWith(traced.stdout, ["ensure"])).toBeDefined();
   });
 
+  it("CommandLine O4: trace <artifact> prints through the run's step-grouped layout: step headers with their data, rows on the rail, no plumbing", async () => {
+    const path = await exported();
+    const traced = await cli(["trace", path]);
+    const live = await cli(["trace", "home/card-usual", ...at]);
+    const headers = (text: string) => text.split("\n").filter((line) => line.startsWith("step "));
+    const rows = (text: string) => text.match(/^\s+[│╰]─?\s+#\d+\s+\w+/gmu) ?? [];
+
+    expect(traced.code).toBe(0);
+    expect(headers(traced.stdout).map((line) => line.split(" · ")[0])).toEqual(
+      headers(live.stdout).map((line) => line.split(" · ")[0]),
+    );
+    expect(lineWith(traced.stdout, ["step 3", "advance 60000ms"])).toBeDefined();
+    expect(rows(traced.stdout).map((row) => row.replace(/\s+/gu, " "))).toEqual(
+      rows(live.stdout).map((row) => row.replace(/\s+/gu, " ")),
+    );
+    expect(/^\s+Task$/mu.test(traced.stdout)).toBe(false);
+  });
+
   it("CommandLine O4: --attempt selects one Attempt; an unknown one in complete evidence fails InvalidArtifactOperand UnknownSelector", async () => {
     const path = await exported();
     const unknown = await cli(["trace", path, "--attempt", "att-nope"]);

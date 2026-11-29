@@ -8,6 +8,13 @@ import { BankFake } from "../../fixtures/transfers/server/layer.ts";
 import { PromiseBank } from "../../fixtures/transfers/stories/promise-bank.ts";
 import { NoPortBank, noPortBankHttp } from "../../fixtures/transfers/stories/no-port-bank.ts";
 import { Toast } from "../../fixtures/kanban/machines/toast.ts";
+import {
+  fakeLiveReadings,
+  homeLiveReadingsSetup,
+  homeStreamFixtures,
+  kitchenReadingsRoom,
+  RoomWithReadings,
+} from "../../fixtures/home/streams/live-readings.ts";
 import { runRules } from "../../fixtures/rules.ts";
 import { Fake, Story } from "../../src/host/testing/index.ts";
 import { Evidence, StepData, TraceRecord } from "../../src/host/internals.ts";
@@ -73,6 +80,22 @@ describe("StoryInvalidCommand (Stories R25)", () => {
     );
   });
 
+  it("Stories R25: a stream word whose session's connections all ended is NoConnection (wrong ending: the word is dropped and the run passes)", async () => {
+    const story = Story.app(homeLiveReadingsSetup, {
+      id: "errors/no-connection",
+      fixtures: homeStreamFixtures,
+      runRules,
+    })
+      .ensure(kitchenReadingsRoom)
+      .send(kitchenReadingsRoom, RoomWithReadings.E.Connected())
+      .send(kitchenReadingsRoom, RoomWithReadings.E.Disconnected())
+      .world(
+        fakeLiveReadings.emit({ room: "kitchen" }, { room: "kitchen", sensor: "t-1", celsius: 21 }),
+      );
+
+    expect(await endingOf(story.run())).toBe("StoryInvalidCommand NoConnection at 0");
+  });
+
   it("Stories I30: a rejected step leaves the time it found: NothingHeld after ten seconds is at 10000", async () => {
     expect(
       await endingOf(
@@ -111,6 +134,18 @@ describe("StoryFakeError and DuplicateFixture (Stories R25)", () => {
       .send(account, send("t1"));
 
     expect(await endingOf(story.run())).toBe("StoryFakeError NoRoute at 0");
+  });
+
+  it("Stories R25: a stream word for a session no placement opened is StoryFakeError UnplacedStream (wrong ending: the word is dropped and the run passes)", async () => {
+    const story = Story.app(homeLiveReadingsSetup, {
+      id: "errors/unplaced-stream",
+      fixtures: homeStreamFixtures,
+      runRules,
+    })
+      .ensure(kitchenReadingsRoom)
+      .world(fakeLiveReadings.ping({ room: "kitchen" }));
+
+    expect(await endingOf(story.run())).toBe("StoryFakeError UnplacedStream at 0");
   });
 
   it("Stories R25: two fixtures of one service, past the type check, are DuplicateFixture before either builds", async () => {

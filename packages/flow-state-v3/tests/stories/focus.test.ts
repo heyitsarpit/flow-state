@@ -74,6 +74,22 @@ describe("a checkpoint at a settlement (Stories R24, I29)", () => {
     ).toBe(true);
   });
 
+  it("Stories R24: the frame reads the store's records as they stood at the settlement: the save's work record still held and the notice not yet saved, both gone or changed at the step's end (wrong ending: the frame shows the step-end store)", async () => {
+    const run = await played(conflictedAt());
+
+    const keys = (name: "conflicted" | "step end") => [
+      ...run.checkpoints[name].records.stored.keys(),
+    ];
+
+    const actorRecord = (name: "conflicted" | "step end") =>
+      [...run.checkpoints[name].records.stored].find(([key]) => key.startsWith("actor/"))?.[1];
+
+    expect(keys("conflicted").some((key) => key.startsWith("work/"))).toBe(true);
+    expect(keys("step end").some((key) => key.startsWith("work/"))).toBe(false);
+    expect(actorRecord("conflicted")).toContain('"notice":""');
+    expect(actorRecord("step end")).toContain('"notice":"changed elsewhere at 2"');
+  });
+
   it("Stories R24, R25: two saves settled in one step are AmbiguousRead; a step with none is SubjectAbsent", async () => {
     expect((await endingOf(savedTwiceAt().run())).startsWith("AmbiguousRead")).toBe(true);
     expect((await endingOf(nothingSavedAt().run())).startsWith("SubjectAbsent")).toBe(true);

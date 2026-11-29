@@ -21,7 +21,7 @@ import { flowError, invalid, raise } from "../../error.ts";
 import { entry } from "../../entry.ts";
 import type { StreamTestHooks } from "../streams.ts";
 import type { FakeWorld } from "./fake.ts";
-import { StreamWord } from "./steps.ts";
+import { fakeFault, invalidCommand, StreamWord } from "./steps.ts";
 
 // FLOW_STATE_ALLOW_UNKNOWN: erased stream item/signal/error payload attached to immutable StreamWord.
 type StreamWordPayload =
@@ -252,6 +252,8 @@ type ActiveFakeStream = {
 export const makeStreamFakeWorld = (makeLost: () => unknown) => {
   const registered = new Map<string, ReadonlyArray<string>>();
   const activeCalls = new Map<string, Set<ActiveFakeStream>>();
+  // Every session a placement has opened, live or not.
+  const opened = new Set<string>();
   const armedHoldAbort = new Set<string>();
   const releasingGates = new Map<string, Array<Deferred.Deferred<void>>>();
   // FLOW_STATE_ALLOW_UNKNOWN: pending catchUp deferred waiters resolved by Fake.stream.catchUpPage.
@@ -299,6 +301,7 @@ export const makeStreamFakeWorld = (makeLost: () => unknown) => {
           const set = activeCalls.get(sKey) ?? new Set<ActiveFakeStream>();
           set.add(entry);
           activeCalls.set(sKey, set);
+          opened.add(sKey);
 
           yield* Effect.addFinalizer(() =>
             Effect.gen(function* () {
@@ -366,37 +369,47 @@ export const makeStreamFakeWorld = (makeLost: () => unknown) => {
     },
   };
 
+  // The open connections a word that pushes to a session acts on: none is a broken Story, a
+  // session no placement opened UnplacedStream and one whose connections all ended NoConnection.
+  const connectionsOf = (word: StreamWord, sKey: string) => {
+    const active = activeCalls.get(sKey);
+
+    if (active !== undefined && active.size > 0) return active;
+
+    const named = `${word.streamId} ${word.keyText}`;
+
+    return opened.has(sKey)
+      ? invalidCommand("NoConnection", `stream ${named} has no open connection`)
+      : fakeFault("UnplacedStream", `no placement opened stream ${named}`);
+  };
+
   const applyWord = (word: StreamWord) => {
     const sKey = sessionKey(word.streamId, word.keyText);
     const payload = wordPayloads.get(word);
 
     StreamWord.$match(word, {
       streamEmit: () => {
-        const active = activeCalls.get(sKey);
+        const active = connectionsOf(word, sKey);
 
-        if (active === undefined || payload === undefined || payload.kind !== "emit") return;
+        if (payload === undefined || payload.kind !== "emit") return;
 
         for (const call of active)
           for (const item of payload.items) Queue.offerUnsafe(call.queue, item);
       },
       streamLive: () => {
-        const active = activeCalls.get(sKey);
+        const active = connectionsOf(word, sKey);
 
-        if (active === undefined || payload === undefined || payload.kind !== "live") return;
+        if (payload === undefined || payload.kind !== "live") return;
 
         for (const call of active) Queue.offerUnsafe(call.queue, payload.signal);
       },
       streamPing: () => {
-        const active = activeCalls.get(sKey);
-
-        if (active === undefined) return;
+        const active = connectionsOf(word, sKey);
 
         for (const call of active) Queue.offerUnsafe(call.queue, PureFeed.ping);
       },
       streamDown: () => {
-        const active = activeCalls.get(sKey);
-
-        if (active === undefined) return;
+        const active = connectionsOf(word, sKey);
 
         const reason =
           payload !== undefined && payload.kind === "down" ? payload.reason : Option.none();
@@ -409,9 +422,9 @@ export const makeStreamFakeWorld = (makeLost: () => unknown) => {
         for (const call of active) Queue.offerUnsafe(call.queue, sig);
       },
       streamFail: () => {
-        const active = activeCalls.get(sKey);
+        const active = connectionsOf(word, sKey);
 
-        if (active === undefined || payload === undefined || payload.kind !== "fail") return;
+        if (payload === undefined || payload.kind !== "fail") return;
 
         activeCalls.delete(sKey);
 

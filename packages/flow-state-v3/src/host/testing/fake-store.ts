@@ -346,6 +346,8 @@ export const makeStore = (
     }),
     data: records.records,
     batches: () => batches.map((b) => b.batch),
+    // How many batches the store holds, read without copying them.
+    batchCount: () => batches.length,
     clears: () => [...clears],
     loads: () => [...loads],
     at,

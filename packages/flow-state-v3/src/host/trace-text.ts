@@ -31,6 +31,10 @@ import {
 export type TraceTextOptions = TraceViewOptions & {
   // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- omitted text limit defaults to 200 lines
   readonly limit?: number;
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- an exported artifact's query: absent for a run's own trace
+  readonly selection?: string;
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- an exported artifact's evidence: absent for a run's own trace
+  readonly completeness?: string;
 };
 
 type AnyEvent = TraceViewEvent<AnyDefinition, boolean, boolean>;
@@ -234,6 +238,10 @@ const headerOf = (view: View, options: TraceTextOptions, paint: Paint) => {
 
   const parts = present([
     tabText,
+    options.selection === undefined || options.selection === "timeline"
+      ? ""
+      : `selection: ${escaped(options.selection)}`,
+    options.completeness ?? "",
     filters === "" ? "" : `filter: ${filters}`,
     flags === "" ? "" : `flags: ${flags}`,
   ]);

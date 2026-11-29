@@ -3,6 +3,7 @@ import { decodeCanonical, writeCanonical } from "../core/codec.ts";
 import type { DetailsOf } from "../core/catalog.ts";
 import { flowError, raise } from "../error.ts";
 import { markImported, redactedOf } from "./trace-redact.ts";
+import { revivedEvents } from "./trace-revive.ts";
 import type { Trace } from "./trace-record.ts";
 import { type JsonValue, toJsonValue } from "./trace-sanitize.ts";
 
@@ -59,9 +60,8 @@ export const tagOf = (record: EventJson["record"], ...path: ReadonlyArray<string
   return Predicate.isString(at) ? at : "";
 };
 
-// The events of each Trace `trace.import` returned, as the bytes wrote them: an imported Trace
-// keeps no typed events, so a printer shows it empty and only the export and the projections
-// read these.
+// The events of each Trace `trace.import` returned, as the bytes wrote them: the export and the
+// projections read these; its typed events, revived from them, are for the printers.
 const importedEvents = new WeakMap<Trace, ReadonlyArray<EventJson>>();
 
 // Each event as JSON: an imported Trace's as they were written; a run's redacted, then plain.
@@ -235,7 +235,7 @@ export const importTrace = (bytes: Uint8Array) => {
     appId: document.appId,
     appFingerprint: document.appFingerprint,
     seed: Option.fromNullishOr(document.seed),
-    events: [],
+    events: revivedEvents(document.events),
     outcome: document.outcome,
     end: Option.fromNullishOr(document.end),
     failure: Option.fromNullishOr(document.failure),

@@ -70,7 +70,7 @@ import {
 import { Store } from "../store.ts";
 import { StreamHooks, type StreamTestHooks } from "../streams.ts";
 import { inspect, type RuntimeCut } from "../inspect.ts";
-import { cutOf, cutPointOf } from "../inspect-cut.ts";
+import { cutAt } from "../inspect-cut.ts";
 import { processKey } from "../redact.ts";
 import { traceFingerprintOf } from "../inspect-read.ts";
 import { attachRedaction } from "../trace-redact.ts";
@@ -578,17 +578,25 @@ export type Saved = {
   readonly reports: ReadonlyArray<Cause.Cause<unknown>>;
 };
 
-// A frame as the run keeps it: the frame, the operations whose settlements its publication
-// applied, and the world beside it at that commit (each server's truth, and how far the call log
-// and the store's batches stood), which a checkpoint at a settlement reads.
+// A frame as the run keeps it: the frame and its World, the operations whose settlements its
+// publication applied and, when it applied any, the world beside it at that commit, which only a
+// checkpoint at a settlement reads.
 type Recorded = {
   readonly frame: Frame;
-  readonly settled: ReadonlyArray<{ readonly machine: string; readonly operation: string }>;
   readonly world: World;
+  readonly settled: ReadonlyArray<{ readonly machine: string; readonly operation: string }>;
+  readonly beside: Option.Option<Beside>;
+};
+
+// The world beside a settlement's frame: each server's truth, how far the call log and the store's
+// batches stood, the store's records and the writes still unsettled.
+type Beside = {
   // FLOW_STATE_ALLOW_UNKNOWN: each server's truth, of its own Schema.
   readonly truths: ReadonlyMap<AnyServer, unknown>;
   readonly calls: number;
   readonly batches: number;
+  readonly stored: ReadonlyMap<string, string>;
+  readonly unsettled: Cut["unsettled"];
 };
 
 /**
@@ -1743,19 +1751,67 @@ export const startRun = <Names extends string>(
 
   const tabOf = (page: Page) => ({ name: page.tab.name, open: page.open });
 
-  // A frame of one open's publication, with the world beside it at that commit.
+  // Each actor revision an open's publications moved, in order: a frame keeps how far it stood, so
+  // a revision is read back from the changes before it, never copied per frame.
+  const revisionLogOf = (opened: Opened) => {
+    const { publication } = internalsOf(opened.built.runtime).driver;
+    const changes = new Array<readonly [string, number]>();
+    const current = new Map<string, number>();
+
+    // How far the log stands after the actors this World holds were read.
+    const mark = (world: World) => {
+      for (const live of world.incarnations.values()) {
+        const key = actorKey(live.actor);
+        const revision = publication.revisionOf(key);
+
+        if (current.get(key) !== revision) {
+          current.set(key, revision);
+          changes.push([key, revision]);
+        }
+      }
+
+      return changes.length;
+    };
+
+    const at = (upTo: number) => (key: string) => {
+      for (let n = upTo - 1; n >= 0; n--) {
+        const change = changes[n];
+
+        if (change !== undefined && change[0] === key) return change[1];
+      }
+
+      return 0;
+    };
+
+    return { mark, at };
+  };
+
+  // A frame of one open's publication, with the world beside it at that commit when its
+  // publication applied a settlement. It keeps its commit's point, never the Runtime.
   // RETURN_TYPE: the Recorded contract the frame log keeps.
   const recordFrame = (
     opened: Opened,
+    revisions: ReturnType<typeof revisionLogOf>,
     tab: TabOpen,
     cause: number,
     settled: Recorded["settled"],
   ): Recorded => {
-    const { driver, runtime } = opened.built;
+    const { runtime } = opened.built;
+    const { driver, evidence, entries } = internalsOf(runtime);
     const world = driver.world();
     const machines = driver.machines;
-    const point = cutPointOf(runtime);
-    let inspection = Option.none<RuntimeCut>();
+    const upTo = revisions.mark(world);
+
+    const point = {
+      world,
+      now: driver.now(),
+      version: driver.publication.version(),
+      revisionOf: revisions.at(upTo),
+      sequence: evidence.sequence(),
+      machines,
+      lazyEntries: entries.view(),
+      secondTab: evidence.secondTab(),
+    };
 
     // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts, lint-bomb/prefer-inferred-return-types -- as a cut's read: undefined for an absent actor; an overload states its own result
     function read<R extends ActorRef>(ref: R): SnapshotOf<R> | undefined;
@@ -1768,24 +1824,26 @@ export const startRun = <Names extends string>(
       frame: {
         step: stepAt,
         tab,
-        now: opened.now(),
+        now: point.now,
         cause,
-        // Read when asked, at the commit the frame names: its World, clock and revisions.
+        // Read when asked, from the commit's point alone.
         get inspection() {
-          return Option.getOrElse(inspection, () => {
-            const cut = cutOf(runtime, Option.some(point));
-            inspection = Option.some(cut);
-
-            return cut;
-          });
+          return cutAt(point);
         },
         read,
       },
-      settled,
       world,
-      truths: fakes.truths(),
-      calls: fakes.log().length,
-      batches: store.batches().length,
+      settled,
+      beside:
+        settled.length === 0
+          ? Option.none()
+          : Option.some({
+              truths: fakes.truths(),
+              calls: fakes.logged(),
+              batches: store.batchCount(),
+              stored: store.data(),
+              unsettled: runtime.unsettledWrites(),
+            }),
     };
   };
 
@@ -1861,6 +1919,8 @@ export const startRun = <Names extends string>(
       settled: new Array<{ readonly machine: string; readonly operation: string }>(),
     };
 
+    const revisions = revisionLogOf(opened);
+
     // The frame of the turns since the last one, when any ran.
     const framed = () => {
       if (!options.frames || Option.isNone(unpublished.cause)) return;
@@ -1874,7 +1934,7 @@ export const startRun = <Names extends string>(
         alive(opening) &&
         !dyingTabs.has(`${opening.name}:${opening.open}`)
       )
-        frames.push(recordFrame(opened, opening, cause, settled));
+        frames.push(recordFrame(opened, revisions, opening, cause, settled));
     };
 
     // A publication whose turns showed no snapshot change still commits one frame.
@@ -2319,14 +2379,14 @@ export const startRun = <Names extends string>(
     stored: store.data(),
   });
 
-  // A frame's state, with the fake world and store as they stood at its commit: its published
-  // actors are those its World holds, and its unsettled writes are the step end's.
+  // A settlement frame's state, with the fake world, the store and the unsettled writes as they
+  // stood at its commit: its published actors are those its World holds.
   // RETURN_TYPE: the Moment contract a cut reads.
-  const momentAt = (page: Page, recorded: Recorded): Moment => ({
+  const momentAt = (page: Page, recorded: Recorded, beside: Beside): Moment => ({
     world: recorded.world,
     now: recorded.frame.now,
     inspection: recorded.frame.inspection,
-    unsettled: page.opened.built.runtime.unsettledWrites(),
+    unsettled: beside.unsettled,
     shown: [...recorded.world.incarnations.values()].flatMap((live) =>
       Option.toArray(
         Option.map(
@@ -2335,10 +2395,10 @@ export const startRun = <Names extends string>(
         ),
       ),
     ),
-    truths: recorded.truths,
-    log: fakes.log().slice(0, recorded.calls),
-    batches: store.batches().slice(0, recorded.batches),
-    stored: store.data(),
+    truths: beside.truths,
+    log: fakes.log().slice(0, beside.calls),
+    batches: store.batches().slice(0, beside.batches),
+    stored: beside.stored,
   });
 
   // RETURN_TYPE: the exported Cut contract with its overloaded read.
@@ -2634,9 +2694,11 @@ export const startRun = <Names extends string>(
 
     const found = frames.flatMap((r) =>
       r.frame.step === step && sameOpen(r.frame.tab, tab)
-        ? r.settled
-            .filter((s) => s.machine === op.machine && s.operation === op.operation)
-            .map(() => r)
+        ? Option.toArray(r.beside).flatMap((beside) =>
+            r.settled
+              .filter((s) => s.machine === op.machine && s.operation === op.operation)
+              .map(() => ({ recorded: r, beside })),
+          )
         : [],
     );
 
@@ -2647,7 +2709,7 @@ export const startRun = <Names extends string>(
 
     if (more.length > 0)
       ambiguousRead(
-        `${String(found.length)} settlements of ${op.operation} in step ${String(step)}, at sequences ${found.map((r) => r.frame.cause).join(", ")}`,
+        `${String(found.length)} settlements of ${op.operation} in step ${String(step)}, at sequences ${found.map((r) => r.recorded.frame.cause).join(", ")}`,
       );
 
     return first;
@@ -2737,8 +2799,12 @@ export const startRun = <Names extends string>(
 
         if (settled === undefined) return void checkpoints.set(name, focused(page, cut(page)));
 
-        const recorded = settlementOf(page, n - 1, settled);
-        checkpoints.set(name, focused(page, cut(page, momentAt(page, recorded)), recorded.world));
+        const { recorded, beside } = settlementOf(page, n - 1, settled);
+
+        checkpoints.set(
+          name,
+          focused(page, cut(page, momentAt(page, recorded, beside)), recorded.world),
+        );
       },
       emits: ({ actor, emits }) => {
         own(actor);

@@ -66,6 +66,19 @@ describe("frames (Stories R19, I24)", () => {
     expect(inStep.map((f) => f.cause)).toEqual(endings);
   });
 
+  it("Stories R19: a frame's inspection reads its own commit: each actor's snapshot is the one the frame reads, never the run's last (wrong ending: every frame shows the live Runtime)", async () => {
+    const run = await played(suspendedExpiry());
+
+    const key = (f: (typeof run.frames)[number]) =>
+      f.inspection.actors.find((a) => a.snapshot === f.read(toaster))?.snapshot.memory;
+
+    const shown = run.frames.filter((f) => (f.read(toaster)?.memory.toasts.length ?? 0) > 0);
+
+    expect(shown.length).toBeGreaterThan(0);
+    expect(shown.every((f) => f.inspection.now === f.now)).toBe(true);
+    expect(shown.map(key)).toEqual(shown.map((f) => f.read(toaster)?.memory));
+  });
+
   it("Stories I24: every frame's cause is a trace sequence, causes never decrease, and a step that publishes nothing adds no frame", async () => {
     const run = await played(imageShared);
     const sequences = new Set(run.trace.events.map((e) => e.sequence));

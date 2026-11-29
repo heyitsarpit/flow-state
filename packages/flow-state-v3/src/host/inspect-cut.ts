@@ -7,9 +7,10 @@ import type { Timers, TimerView } from "../timer-types.ts";
 import { laneKeyText } from "../core/lane-moves.ts";
 import type { Delivery } from "../core/ledger.ts";
 import { type Life, lifecycleOf } from "../core/life.ts";
-import { isInFlight } from "../core/tx.ts";
+import { isInFlight, type Machines } from "../core/tx.ts";
 import type { Channel } from "../core/vocabulary.ts";
 import {
+  type ActorId,
   type ActorKey,
   actorKey,
   type AttemptId,
@@ -22,8 +23,8 @@ import type { BoundKeyedBy } from "../contract.ts";
 import type { AnyDefinition } from "../definition.ts";
 import type { Parts } from "../derive.ts";
 import type { Diagnostic } from "../error.ts";
-import type { Driver } from "./driver.ts";
 import { internalsOf, type Runtime, type Snapshot, snapshotOf } from "./runtime.ts";
+import { snapshotIn } from "./snapshot.ts";
 
 /**
  * A write lane head's phase, as the cut's `phase` names it.
@@ -179,17 +180,17 @@ type KeyedByIn<Ds extends AnyDefinition> = Parts<Ds>["Tree"] extends
     : never
   : unknown;
 
-const contractOf = (driver: Driver, machine: string, operation: string) =>
-  Option.match(operationOf(driver.machines, machine, operation), {
+const contractOf = (machines: Machines, machine: string, operation: string) =>
+  Option.match(operationOf(machines, machine, operation), {
     onNone: () => operation,
     onSome: (op) => op.contract,
   });
 
 // What the server keys a lane's head by, as its write's contract declares it.
-const keyedByOf = (driver: Driver, lane: Lane) =>
+const keyedByOf = (machines: Machines, lane: Lane) =>
   Option.match(
     Option.filter(
-      operationOf(driver.machines, lane.actor.machine, lane.operation),
+      operationOf(machines, lane.actor.machine, lane.operation),
       Operation.$is("Write"),
     ),
     {
@@ -220,132 +221,93 @@ const scheduleRows = (snapshot: Snapshot) =>
       : [rowOf(name, timers, Option.none())],
   );
 
-const workOf = (driver: Driver) => {
-  const world = driver.world();
-
-  return [
-    ...[...world.lanes.values()].map((lane) => ({
-      kind: "write" as const,
-      operation: lane.operation,
-      waitsFor: isInFlight(lane) ? ("reply" as const) : ("release" as const),
+const workOf = (world: World) => [
+  ...[...world.lanes.values()].map((lane) => ({
+    kind: "write" as const,
+    operation: lane.operation,
+    waitsFor: isInFlight(lane) ? ("reply" as const) : ("release" as const),
+  })),
+  ...[...world.entries.values()]
+    .filter((entry) => Request.$is("Running")(entry.request))
+    .map((entry) => ({
+      kind: "read" as const,
+      operation: entry.read.operation,
+      waitsFor: "answer" as const,
     })),
-    ...[...world.entries.values()]
-      .filter((entry) => Request.$is("Running")(entry.request))
-      .map((entry) => ({
-        kind: "read" as const,
-        operation: entry.read.operation,
-        waitsFor: "answer" as const,
-      })),
-    ...[...world.streams.values()].map((session) => ({
-      kind: "stream" as const,
-      operation: session.operation,
-      waitsFor: "values" as const,
-    })),
-    ...[...world.releasing.values()].map((released) => ({
-      kind: "release" as const,
-      operation: released.operation,
-      waitsFor: "end" as const,
-    })),
-  ];
-};
+  ...[...world.streams.values()].map((session) => ({
+    kind: "stream" as const,
+    operation: session.operation,
+    waitsFor: "values" as const,
+  })),
+  ...[...world.releasing.values()].map((released) => ({
+    kind: "release" as const,
+    operation: released.operation,
+    waitsFor: "end" as const,
+  })),
+];
 
 /**
  * One commit of a Runtime, kept to be read later: its World, its clock and publication version,
- * each actor's revision and the evidence sequence then.
+ * each actor's revision, the evidence sequence, the lazy entries and whether a second tab held the
+ * scope then, with the machines that read them. It holds no Runtime.
  */
 export type CutPoint = {
   readonly world: World;
   readonly now: number;
   readonly version: number;
-  readonly revisions: ReadonlyMap<string, number>;
+  readonly revisionOf: (key: string) => number;
   readonly sequence: number;
+  readonly machines: Machines;
+  readonly lazyEntries: RuntimeCut["lazyEntries"];
+  readonly secondTab: boolean;
 };
 
-/**
- * The commit a Runtime stands at now, kept so its cut can be read later.
- */
-export const cutPointOf = (runtime: Runtime) => {
-  const { driver, evidence } = internalsOf(runtime);
-  const world = driver.world();
-
-  return {
-    world,
-    now: driver.now(),
-    version: driver.publication.version(),
-    revisions: new Map(
-      [...world.incarnations.values()].map((live) => {
-        const key = actorKey(live.actor);
-
-        return [key, driver.publication.revisionOf(key)] as const;
-      }),
-    ),
-    sequence: evidence.sequence(),
-  };
+// What a cut reads: a commit's world and counters, and each actor's published snapshot.
+type CutSource = {
+  readonly world: World;
+  readonly now: number;
+  readonly version: number;
+  readonly revisionOf: (key: string) => number;
+  readonly sequence: number;
+  readonly machines: Machines;
+  readonly snapshot: (actor: ActorId) => Option.Option<Snapshot>;
+  readonly lazyEntries: RuntimeCut["lazyEntries"];
+  readonly secondTab: boolean;
 };
 
-/**
- * Reads a Runtime's committed state as its {@link RuntimeCut}: plain data, raw values; at a kept
- * {@link CutPoint} when given, reading its World, clock, version, revisions and sequence.
- */
-// RETURN_TYPE: the exported RuntimeCut contract.
-export const cutOf = (
-  runtime: Runtime,
-  at: Option.Option<CutPoint> = Option.none(),
-): RuntimeCut => {
-  const internals = internalsOf(runtime);
-  const { entries } = internals;
-  const live = internals.driver;
-
-  const driver: Driver = Option.match(at, {
-    onNone: () => live,
-    onSome: (point) => ({
-      ...live,
-      machines: live.machines,
-      world: () => point.world,
-      now: () => point.now,
-      publication: {
-        ...live.publication,
-        version: () => point.version,
-        revisionOf: (key: string) => point.revisions.get(key) ?? 0,
-      },
-    }),
+const actorOf = (alarm: Alarm) =>
+  Alarm.$match(alarm, {
+    Schedule: ({ actor }) => Option.some(actorKey(actor)),
+    Grace: ({ actor }) => Option.some(actorKey(actor)),
+    Silent: () => Option.none<ActorKey>(),
+    Bound: () => Option.none<ActorKey>(),
+    Release: () => Option.none<ActorKey>(),
+    Collect: () => Option.none<ActorKey>(),
+    CollectEntity: () => Option.none<ActorKey>(),
+    ProviderGrace: () => Option.none<ActorKey>(),
+    StreamIdle: ({ actor }) => Option.map(actor, actorKey),
+    StreamReconnect: ({ actor }) => Option.map(actor, actorKey),
   });
 
-  const world = driver.world();
-  const now = driver.now();
-
-  const actorOf = (alarm: Alarm) =>
-    Alarm.$match(alarm, {
-      Schedule: ({ actor }) => Option.some(actorKey(actor)),
-      Grace: ({ actor }) => Option.some(actorKey(actor)),
-      Silent: () => Option.none<ActorKey>(),
-      Bound: () => Option.none<ActorKey>(),
-      Release: () => Option.none<ActorKey>(),
-      Collect: () => Option.none<ActorKey>(),
-      CollectEntity: () => Option.none<ActorKey>(),
-      ProviderGrace: () => Option.none<ActorKey>(),
-      StreamIdle: ({ actor }) => Option.map(actor, actorKey),
-      StreamReconnect: ({ actor }) => Option.map(actor, actorKey),
-    });
+// RETURN_TYPE: the exported RuntimeCut contract.
+const cutFrom = (source: CutSource): RuntimeCut => {
+  const { world, now, machines } = source;
 
   return {
-    sequence: Option.match(at, {
-      onNone: () => internals.evidence.sequence(),
-      onSome: (point) => point.sequence,
-    }),
+    sequence: source.sequence,
     now,
-    version: driver.publication.version(),
-    work: workOf(driver),
+    version: source.version,
+    work: workOf(world),
     actors: [...world.incarnations.values()].flatMap((live) =>
       Option.toArray(
-        Option.map(snapshotOf(driver, live.actor), (snapshot) => {
+        Option.map(source.snapshot(live.actor), (snapshot) => {
           const key = actorKey(live.actor);
 
           return {
             actor: key,
             snapshot,
             props: live.props,
-            revision: driver.publication.revisionOf(key),
+            revision: source.revisionOf(key),
             mailbox: world.mail.get(key)?.length ?? 0,
             schedules: scheduleRows(snapshot),
             placements: [...(world.placements.get(live.id)?.keys() ?? [])],
@@ -362,11 +324,11 @@ export const cutOf = (
     lanes: [...world.lanes.values()].map((lane) => ({
       actor: actorKey(lane.actor),
       operation: lane.operation,
-      contract: contractOf(driver, lane.actor.machine, lane.operation),
+      contract: contractOf(machines, lane.actor.machine, lane.operation),
       state: isInFlight(lane) ? "InFlight" : "Held",
-      key: laneKeyText(driver.machines, lane),
+      key: laneKeyText(machines, lane),
       attempt: lane.head.id,
-      keyedBy: keyedByOf(driver, lane),
+      keyedBy: keyedByOf(machines, lane),
       phase: lane.head.phase._tag,
       retryCount: lane.head.retryCount,
     })),
@@ -408,10 +370,36 @@ export const cutOf = (
       flags: [...session.flags],
     })),
     domains: domainsOf(world.entityStore),
-    persistence: persistenceOf(world.persistence, internals.evidence.secondTab()),
-    lazyEntries: entries.view(),
+    persistence: persistenceOf(world.persistence, source.secondTab),
+    lazyEntries: source.lazyEntries,
     lifecycle: lifecycleOf(world.life),
   };
+};
+
+/**
+ * Reads a kept {@link CutPoint} as its {@link RuntimeCut}: each actor's snapshot as its World
+ * published it, read from the point alone.
+ */
+export const cutAt = (point: CutPoint) =>
+  cutFrom({ ...point, snapshot: (actor) => snapshotIn(point.world, point.machines, actor) });
+
+/**
+ * Reads a Runtime's committed state now as its {@link RuntimeCut}: plain data, raw values.
+ */
+export const cutOf = (runtime: Runtime) => {
+  const { driver, evidence, entries } = internalsOf(runtime);
+
+  return cutFrom({
+    world: driver.world(),
+    now: driver.now(),
+    version: driver.publication.version(),
+    revisionOf: driver.publication.revisionOf,
+    sequence: evidence.sequence(),
+    machines: driver.machines,
+    snapshot: (actor) => snapshotOf(driver, actor),
+    lazyEntries: entries.view(),
+    secondTab: evidence.secondTab(),
+  });
 };
 
 const persistenceOf = (saved: boolean, secondTab: boolean) => {
@@ -420,7 +408,7 @@ const persistenceOf = (saved: boolean, secondTab: boolean) => {
   return secondTab ? ("SecondTabNoPersistence" as const) : ("NoPersistence" as const);
 };
 
-const domainsOf = (store: ReturnType<Driver["world"]>["entityStore"]) => {
+const domainsOf = (store: World["entityStore"]) => {
   const byEntity = new Map<string, { records: number; queued: number }>();
 
   const row = (key: string) => {

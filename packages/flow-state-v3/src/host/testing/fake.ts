@@ -765,6 +765,8 @@ export const makeWorld = (
     truthOf,
     calls: (server: AnyServer, endpoint: string) => counts.get(slot(server, endpoint)) ?? 0,
     log: () => [...log],
+    // How many calls the log holds, read without copying it.
+    logged: () => log.length,
     truths: () => new Map(truths),
     faults: () => [...faults],
     unused: () => [

@@ -7,7 +7,7 @@ import { escaped } from "../../render.ts";
 import { type RunFault, runFaultDetails } from "../testing/run.ts";
 import { StoryFailed } from "../testing/verdict.ts";
 import { recentTraceLines, traceDocument } from "../trace-text.ts";
-import { counted, footer as footerOf, type Paint } from "../text-layout.ts";
+import type { Paint } from "../text-layout.ts";
 import type { JsonValue } from "../trace-sanitize.ts";
 import { type StepRange, traceViewOfTrace, type TraceViewOptions } from "../trace-view.ts";
 
@@ -409,24 +409,24 @@ const trace = Command.make(
           selectedTrace(storyId, run, query),
         );
 
+        const viewOptions = buildTraceOptions(parsedStep, actor, issues, all, full);
+        const scope = { selection: selected.selection, completeness: selected.completeness };
+
         if (format === "json")
           return yield* writeJsonOut("trace", "completed", {
-            selection: escaped(selected.selection),
-            completeness: selected.completeness,
-            events: selected.events,
+            ...scope,
+            ...traceViewOfTrace(selected.trace, {}, viewOptions),
           });
 
-        const paint = yield* currentPaint;
+        const textOptions = { ...buildTextOptions(viewOptions, validLimit), ...scope };
 
-        return yield* Console.log(
-          [
-            `${paint.bold(`trace ${escaped(storyId)}`)} · ${escaped(selected.selection)} · ${selected.completeness}`,
-            "",
-            ...selected.lines,
-            "",
-            ...footerOf("ok", `${counted(selected.events.length, "event")} selected`, paint),
-          ].join("\n"),
+        const { body, footer: end } = traceDocument(
+          traceViewOfTrace(selected.trace, {}, textOptions),
+          textOptions,
+          yield* currentPaint,
         );
+
+        return yield* Console.log([...body, "", ...end].join("\n"));
       }
 
       const story = yield* find(projectRoot, storyId);
