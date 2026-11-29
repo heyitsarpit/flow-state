@@ -363,7 +363,7 @@ describe("text and JSON describe one result; every line is one a user needs (Com
 
   it("CommandLine O3: an app with no finding prints no line of its own in check's text", async () => {
     const checked = await cli(["check", ...at(projectRoot)]);
-    const clean = ["cells", "wizard"];
+    const clean = ["cells", "lanes", "wizard", "number-input"];
 
     expect(checked.code).toBe(0);
     expect(

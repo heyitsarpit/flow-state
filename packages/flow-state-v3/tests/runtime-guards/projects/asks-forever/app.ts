@@ -38,7 +38,10 @@ const Releases = definition({
 
 const ReleasesMachine = machine(Releases, ({ S, O }) => ({
   default: S.READY,
-  on: { Release: { actions: [O.release.commit(({ event }) => event)] } },
+  on: {
+    Release: { actions: [O.release.commit(({ event }) => event)] },
+    Unsure: { actions: [O.release.cancel] },
+  },
 }));
 
 class Refused extends Schema.TaggedError<Refused>()("Refused", { id: Schema.String }) {}
@@ -58,17 +61,22 @@ const Twice = definition({
   id: "AsksForever/Twice",
   states: ["READY"],
   events: {},
-  internalEvents: { Done: {}, Unsure: Flow.uncertain({}), Failed: { id: Schema.String } },
+  internalEvents: {
+    Done: {},
+    SaveUnsure: Flow.uncertain({}),
+    CopyUnsure: Flow.uncertain({}),
+    Failed: { id: Schema.String },
+  },
   operations: ({ E }) => ({
     save: write("AsksForever/save").outcomes({
       success: E.Done,
       failure: { Refused: E.Failed.from((e) => ({ id: e.id })) },
-      unknown: E.Unsure,
+      unknown: E.SaveUnsure,
     }),
     copy: write("AsksForever/copy").outcomes({
       success: E.Done,
       failure: { Refused: E.Failed.from((e) => ({ id: e.id })) },
-      unknown: E.Unsure,
+      unknown: E.CopyUnsure,
     }),
   }),
 });
@@ -77,7 +85,8 @@ const TwiceMachine = machine(Twice, ({ S, O }) => ({
   default: S.READY,
   on: {
     Done: {},
-    Unsure: {},
+    SaveUnsure: { actions: [O.save.cancel] },
+    CopyUnsure: { actions: [O.copy.cancel] },
     Failed: { actions: [O.save.commit(({ event }) => event), O.copy.commit(({ event }) => event)] },
   },
 }));

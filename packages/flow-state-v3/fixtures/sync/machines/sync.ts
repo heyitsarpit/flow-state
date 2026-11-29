@@ -62,7 +62,7 @@ export const SyncMachine = machine(Sync, ({ S, E, O }) => ({
   default: S.READY,
   on: {
     Synced: { updateMemory: () => ({ strikes: 0 }) },
-    Unsure: {},
+    Unsure: { actions: [O.sync.cancel] },
     NotSent: {},
     Peek: { actions: [O.remote.lookup(byRepo)] },
     Remote: { updateMemory: ({ event }) => ({ head: event.head }) },

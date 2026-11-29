@@ -366,8 +366,9 @@ export const ToasterMachine = machine(Toaster, ({ S, E, O, emits }) => ({
             event.card,
             Archive.cases.Unsure.make({ title: titleOf(memory, event.card) }),
           ),
+        actions: [O.archiveCard.cancel],
       },
-      {},
+      { actions: [O.archiveCard.cancel] },
     ],
     Undo: {
       guard: [
@@ -426,8 +427,9 @@ export const ToasterMachine = machine(Toaster, ({ S, E, O, emits }) => ({
             reason: "unsure",
           })),
         ],
+        actions: [O.restoreCard.cancel],
       },
-      {},
+      { actions: [O.restoreCard.cancel] },
     ],
     Dismiss: [
       {

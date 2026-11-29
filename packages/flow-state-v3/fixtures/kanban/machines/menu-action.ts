@@ -34,7 +34,10 @@ export const MenuAction = subroutine(
       Go: { actions: [O.archiveCard.commit(({ memory }) => ({ card: memory.card }))] },
       Archived: exits.Done,
       Refused: exits.Failed.from(({ event }) => ({ reason: event.reason })),
-      Unsure: exits.Failed.from(() => ({ reason: "unsure" })),
+      Unsure: {
+        target: exits.Failed.from(() => ({ reason: "unsure" })),
+        actions: [O.archiveCard.cancel],
+      },
     },
   }),
 );

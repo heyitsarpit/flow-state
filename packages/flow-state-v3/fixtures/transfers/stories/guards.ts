@@ -152,7 +152,10 @@ export const PatientTransfersMachine = machine(PatientTransfers, ({ S, O }) => (
   on: {
     Done: { updateMemory: ({ event }) => ({ notice: `sent ${event.receipt}`, tries: 0 }) },
     NotSent: { updateMemory: ({ event }) => ({ notice: `not sent ${event.why}` }) },
-    Unsure: { updateMemory: () => ({ notice: "check your statement" }) },
+    Unsure: {
+      updateMemory: () => ({ notice: "check your statement" }),
+      actions: [O.transfer.cancel],
+    },
     Send: { actions: [O.transfer.commit(({ event }) => event)] },
     Declined: [
       {
@@ -207,7 +210,10 @@ export const EagerTransfersMachine = machine(EagerTransfers, ({ S, O }) => ({
   on: {
     Done: { updateMemory: ({ event }) => ({ notice: `sent ${event.receipt}` }) },
     NotSent: { updateMemory: ({ event }) => ({ notice: `not sent ${event.why}` }) },
-    Unsure: { updateMemory: () => ({ notice: "check your statement" }) },
+    Unsure: {
+      updateMemory: () => ({ notice: "check your statement" }),
+      actions: [O.transfer.cancel],
+    },
     Send: { actions: [O.transfer.commit(({ event }) => event)] },
     Declined: [
       {

@@ -363,7 +363,10 @@ export const threadMachineOf = (resetOn: (replyTo: string) => string) =>
           },
           Answered: { updateMemory: ({ event }) => ({ answer: event.answer }) },
           AskRefused: { updateMemory: ({ event }) => ({ notice: `assistant ${event.why}` }) },
-          AskUnsure: { updateMemory: () => ({ notice: "the assistant may have answered" }) },
+          AskUnsure: {
+            updateMemory: () => ({ notice: "the assistant may have answered" }),
+            actions: [O.ask.cancel],
+          },
         },
       },
     },

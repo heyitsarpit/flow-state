@@ -58,6 +58,7 @@ export const BillingMachine = machine(Billing, ({ S, E, O, C }) => ({
     Unsure: {
       target: S.SHOWN,
       updateMemory: ({ memory }) => ({ notice: "check your plan", unsure: memory.unsure + 1 }),
+      actions: [O.updatePlan.cancel],
     },
     OrgSeen: { updateMemory: ({ memory }) => ({ orgsSeen: memory.orgsSeen + 1 }) },
   },

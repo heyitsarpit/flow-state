@@ -61,7 +61,7 @@ export const Card = trait(
         {},
       ],
       Commented: { updateMemory: ({ memory }) => ({ comments: memory.comments + 1 }) },
-      CommentUnsure: {},
+      CommentUnsure: { actions: [O.addComment.cancel] },
       CheckAll: [
         {
           guard: [({ event, memory }) => event.card === memory.id || deny("OtherCard")],

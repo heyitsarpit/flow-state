@@ -74,7 +74,7 @@ export const TillMachine = machine(Till, ({ S, O }) => ({
     Charge: { actions: [O.charge.commit(({ event }) => ({ cents: event.cents }))] },
     Refund: { actions: [O.refund.commit(({ event }) => ({ cents: event.cents }))] },
     Charged: {},
-    Unsure: {},
+    Unsure: { actions: [O.charge.cancel, O.refund.cancel] },
   },
 }));
 
@@ -95,7 +95,7 @@ export const KioskMachine = machine(Kiosk, ({ S, O }) => ({
     Charge: { actions: [O.charge.commit(({ event }) => ({ cents: event.cents }))] },
     Refund: { actions: [O.refund.commit(({ event }) => ({ cents: event.cents }))] },
     Charged: {},
-    Unsure: {},
+    Unsure: { actions: [O.charge.cancel, O.refund.cancel] },
   },
 }));
 

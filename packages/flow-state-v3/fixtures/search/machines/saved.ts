@@ -60,7 +60,10 @@ export const SavedMachine = machine(Saved, ({ S, O }) => ({
         },
         SaveUnsure: {
           updateMemory: () => ({ notice: "checking your saved searches" }),
-          actions: [O.saved.invalidate(({ memory }) => ({ shopper: memory.shopper }))],
+          actions: [
+            O.saved.invalidate(({ memory }) => ({ shopper: memory.shopper })),
+            O.saveSearch.cancel,
+          ],
         },
         SaveRefused: { updateMemory: ({ event }) => ({ notice: `save ${event.why}` }) },
       },

@@ -54,6 +54,6 @@ export const PagedMachine = machine(Paged, ({ S, O }) => ({
     Synced: {},
     Limited: {},
     NotSent: {},
-    Unsure: {},
+    Unsure: { actions: [O.sync.cancel] },
   },
 }));

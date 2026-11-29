@@ -116,6 +116,6 @@ export const OrderFormMachine = machine(OrderForm, ({ S, E, O }) => ({
       ],
     },
     Saved: {},
-    Unsure: {},
+    Unsure: { actions: [O.saveOrder.cancel] },
   },
 }));

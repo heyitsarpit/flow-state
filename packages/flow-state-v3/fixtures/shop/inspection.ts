@@ -184,6 +184,7 @@ export const HolderCheckMachine = machine(HolderCheck, ({ S, O }) => ({
       updateMemory: ({ memory }) => ({ asked: memory.asked + 1 }),
       actions: [O.verify.commit(({ event }) => ({ holder: event.holder }))],
     },
+    Unsure: { actions: [O.verify.cancel] },
   },
 }));
 

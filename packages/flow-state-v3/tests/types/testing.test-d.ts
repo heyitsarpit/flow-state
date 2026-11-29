@@ -66,7 +66,6 @@ type Warned =
   | "SavedNeverKept"
   | "SharedTransaction"
   | "KeyOmitsInput"
-  | "UnresolvedHold"
   | "UnusedOperation"
   | "UnusedEmit";
 

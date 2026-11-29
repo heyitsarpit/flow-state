@@ -90,7 +90,10 @@ export const ShellMachine = machine(Shell, ({ S, O }) => ({
             ),
           ],
         },
-        RenameUnsure: { updateMemory: () => ({ notice: "rename may not have saved" }) },
+        RenameUnsure: {
+          updateMemory: () => ({ notice: "rename may not have saved" }),
+          actions: [O.renameTeam.cancel],
+        },
         SignOut: {
           target: S.SIGNED_OUT,
           updateMemory: () => ({ name: "", teams: {} }),

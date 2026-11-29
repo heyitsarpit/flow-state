@@ -746,7 +746,7 @@ describe("CLI --format json, traceView parity, filters, story run and check", ()
       },
     });
 
-    expect(checkWarnings.stdout).toContain("! 1 app checked · 0 errors, 10 warnings");
+    expect(checkWarnings.stdout).toContain("! 1 app checked · 0 errors, 6 warnings");
     expect(manifests.some((m) => m.app.id === "cells")).toBe(true);
   });
 });

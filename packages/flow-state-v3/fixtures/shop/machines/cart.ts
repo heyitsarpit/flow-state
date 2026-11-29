@@ -172,7 +172,10 @@ export const CartMachine = machine(Cart, ({ S, E, O }) => ({
     QuantityNotSent: {
       updateMemory: ({ event }) => ({ wanted: {}, notice: `not changed: ${event.why}` }),
     },
-    QuantityUnsure: { updateMemory: () => ({ wanted: {}, notice: "check your cart" }) },
+    QuantityUnsure: {
+      updateMemory: () => ({ wanted: {}, notice: "check your cart" }),
+      actions: [O.set.cancel],
+    },
   },
 }));
 

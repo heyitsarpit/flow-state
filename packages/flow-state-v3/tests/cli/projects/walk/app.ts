@@ -32,7 +32,7 @@ export const NoteMachine = machine(Note, ({ S, O }) => ({
   default: S.EDITING,
   on: {
     Save: { actions: [O.save.commit(({ event }) => ({ text: event.text }))] },
-    SaveUnsure: {},
+    SaveUnsure: { actions: [O.save.cancel] },
   },
 }));
 
