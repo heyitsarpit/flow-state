@@ -46,7 +46,8 @@ const machineIds = manifests.flatMap((m) => {
 });
 
 // A loop over every command runs some sixty CLI calls in one test, graph's reading the project's
-// type facts among them, so it gets more than one call's time.
+// type facts among them, and a loop over every fixture Story runs each to its end drain, so each
+// gets more than one call's time.
 const LOOP_TIMEOUT = 20_000;
 
 // Every command a fixture app is inspected or run with, as `flow` takes it.
@@ -181,41 +182,45 @@ describe("values leave the process redacted (Inspection O5; CommandLine O3)", ()
         .map((leaf) => `${id}: ${endpoint} ${leaf}`);
     });
 
-  it("Inspection O5: a request's input never prints raw where the request prints, in trace text or JSON, on any fixture Story", async () => {
-    const raw: Array<string> = [];
-    let checked = 0;
+  it(
+    "Inspection O5: a request's input never prints raw where the request prints, in trace text or JSON, on any fixture Story",
+    async () => {
+      const raw: Array<string> = [];
+      let checked = 0;
 
-    for (const story of stories) {
-      const run = await story.run();
+      for (const story of stories) {
+        const run = await story.run();
 
-      const requests = run.trace.events.flatMap(({ record }) =>
-        TraceRecord.$is("Request")(record)
-          ? [{ endpoint: `${record.server}.${record.endpoint}`, leaves: leavesOf(record.input) }]
-          : [],
-      );
+        const requests = run.trace.events.flatMap(({ record }) =>
+          TraceRecord.$is("Request")(record)
+            ? [{ endpoint: `${record.server}.${record.endpoint}`, leaves: leavesOf(record.input) }]
+            : [],
+        );
 
-      const [text, data] = await Promise.all([
-        cli(["trace", story.id, ...at(projectRoot)]),
-        json(["trace", story.id, ...at(projectRoot)]),
-      ]);
+        const [text, data] = await Promise.all([
+          cli(["trace", story.id, ...at(projectRoot)]),
+          json(["trace", story.id, ...at(projectRoot)]),
+        ]);
 
-      const printed = Option.match(data.out, {
-        onNone: () => [],
-        // A request's input, not its tab or server: a tab named `main` is the Story's own word.
-        onSome: (d) =>
-          objectsWith(d.data, ["endpoint"]).map((request) => written(request["input"] ?? null)),
-      });
+        const printed = Option.match(data.out, {
+          onNone: () => [],
+          // A request's input, not its tab or server: a tab named `main` is the Story's own word.
+          onSome: (d) =>
+            objectsWith(d.data, ["endpoint"]).map((request) => written(request["input"] ?? null)),
+        });
 
-      checked += requests.flatMap((r) => r.leaves).length;
-      raw.push(...leaked(story.id, requests, text.stdout, printed));
+        checked += requests.flatMap((r) => r.leaves).length;
+        raw.push(...leaked(story.id, requests, text.stdout, printed));
 
-      if (requests.length > 0 && printed.length === 0)
-        raw.push(`${story.id}: no request in the JSON`);
-    }
+        if (requests.length > 0 && printed.length === 0)
+          raw.push(`${story.id}: no request in the JSON`);
+      }
 
-    expect(checked > 0).toBe(true);
-    expect(raw).toEqual([]);
-  });
+      expect(checked > 0).toBe(true);
+      expect(raw).toEqual([]);
+    },
+    LOOP_TIMEOUT,
+  );
 
   it("Inspection O5: a session's refresh token never prints, in trace or story run, text or JSON", async () => {
     const printed = await Promise.all([
