@@ -1,9 +1,9 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "jsx": "react-jsx",
     "noEmit": true,
-    "types": ["react"]
+    "allowImportingTsExtensions": true,
+    "types": ["node", "react"]
   },
-  "include": ["src/**/*.md", "src/**/*.mdx", "src/**/*.ts", "src/**/*.tsx", "vocs.config.ts", "code-themes.ts"]
+  "include": ["scripts/**/*.ts", "prove/**/*.ts"]
 }

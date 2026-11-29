@@ -6,7 +6,7 @@ mutations, workflows, React views, persistence, and inspection.
 ## Useful structure
 
 - `packages/flow-state/` — library, public routes, runtime, adapters, tests, and proofs.
-- `apps/docs/` — documentation source and generated reference artifacts.
+- `apps/docs/` — the docs: example pages, a generated API reference and error catalog, and the gates that run them.
 - `codebases/` — reference code bases for development.
 
 Development uses Node 22.18+, `nub@0.7.5`, TypeScript 7.0.2, Vite Plus, and
@@ -24,7 +24,7 @@ nub run check:toolchain     # verify pinned Node, TypeScript, Effect, and langua
 nub run check:fix           # apply format and lint fixes
 nub run test                # run the test suite
 nub run build               # build packages
-nub run docs:dev            # work on the docs site
+nub run docs:build          # render the docs; fails on a stale generated file
 nub run verify              # full closeout gate
 ```
 

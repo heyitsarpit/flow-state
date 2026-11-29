@@ -7,13 +7,14 @@
     "jsx": "react-jsx",
     "types": ["node", "react"],
     "noUnusedLocals": false,
+    "allowImportingTsExtensions": true,
     "paths": {
-      "flow-state": ["../../../packages/flow-state-v3/dist/index.d.mts"],
-      "flow-state/react": ["../../../packages/flow-state-v3/dist/react/index.d.mts"],
-      "flow-state/testing": ["../../../packages/flow-state-v3/dist/host/testing/index.d.mts"],
-      "flow-state/inspect": ["../../../packages/flow-state-v3/dist/host/inspect.d.mts"],
-      "flow-state/persistence": ["../../../packages/flow-state-v3/dist/host/persistence.d.mts"],
-      "flow-state/server": ["../../../packages/flow-state-v3/dist/host/server.d.mts"]
+      "flow-state": ["../../../packages/flow-state-v3/src/index.ts"],
+      "flow-state/react": ["../../../packages/flow-state-v3/src/react/index.ts"],
+      "flow-state/testing": ["../../../packages/flow-state-v3/src/host/testing/index.ts"],
+      "flow-state/inspect": ["../../../packages/flow-state-v3/src/host/inspect.ts"],
+      "flow-state/persistence": ["../../../packages/flow-state-v3/src/host/persistence.ts"],
+      "flow-state/server": ["../../../packages/flow-state-v3/src/host/server.ts"]
     }
   },
   "include": ["**/*.ts", "**/*.tsx"]
