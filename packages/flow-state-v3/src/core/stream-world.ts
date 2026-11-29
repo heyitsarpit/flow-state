@@ -204,7 +204,15 @@ export type StreamSession = {
   readonly flags: ReadonlyArray<StreamFlag>;
   // Whether the open connection has pinged since it connected, for `IdleWithoutPing`.
   readonly pinged: boolean;
+  // What its live deliveries did to its operation's `fills` field, for `FillsUntouched`.
+  readonly fills: FillsSeen;
 };
+
+/**
+ * What a session's live deliveries did to its operation's `fills` field: none delivered yet,
+ * delivered and never changed it, or changed it at least once.
+ */
+export type FillsSeen = "Unheard" | "Untouched" | "Touched";
 
 /**
  * A stream session's diagnostic flag: a fact about its feed, set once and kept for its life.

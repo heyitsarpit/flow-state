@@ -262,6 +262,7 @@ export const makeStreamSessions = (tx: Tx, bookmarks: StreamBookmarks, releases:
         failure: Option.none(),
         flags: [],
         pinged: false,
+        fills: "Unheard",
         latestValue: Option.none(),
         currentValue: Option.none(),
       },

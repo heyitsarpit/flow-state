@@ -1,3 +1,4 @@
+import { makeEndingFlags } from "./stream-flags.ts";
 import { Data, Option } from "effect";
 import type { Values } from "./compiled.ts";
 import type { StreamBookmarks, StreamOp, StreamTurnDeliver } from "./stream-bookmarks.ts";
@@ -46,6 +47,7 @@ export const makeStreamMoves = (
   const { opOfTarget, scopeMemoryOf, writeBookmark } = bookmarks;
   const { clearSessionAlarms, releasePhaseCalls, openFresh } = sessions;
   const held = { moves: Option.none<Array<StreamMove>>() };
+  const ending = makeEndingFlags(tx);
 
   const unplaceNow = (id: StreamSessionId, unfill: boolean) => {
     const session = tx.world().streams.get(id);
@@ -68,6 +70,7 @@ export const makeStreamMoves = (
 
     clearSessionAlarms(session);
     releasePhaseCalls(session);
+    ending(session.id);
     tx.dropStream(session.id);
 
     const placedAgain = tx.world().streamHolders.get(session.keyTextKey)?.values().next().value;

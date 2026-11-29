@@ -2,6 +2,7 @@ import { Option, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { Evidence } from "../../src/host/internals.ts";
 import type { StoryRun } from "../../src/host/testing/index.ts";
+import { hubFirmwareReload } from "../../fixtures/home/stories/hub.ts";
 import { instanceRecheckedStory } from "../../fixtures/home/stories/schedules.ts";
 import { idleNeverReturns, idleUsual } from "../../fixtures/sign-in/stories/idle.ts";
 
@@ -40,6 +41,14 @@ describe("schedule evidence names each timer change (Inspection R7)", () => {
     expect(records.map((record) => record.action).indexOf("fire")).toBeGreaterThan(
       records.map((record) => record.action).indexOf("resume"),
     );
+  });
+
+  it("Inspection R7: the room's Quiet disarms the lock's ping, with a disarm record after its arm", async () => {
+    const run = await hubFirmwareReload.run();
+    const actions = actionsOf(run, "ping");
+
+    expect(actions).toContain("disarm");
+    expect(actions.indexOf("disarm")).toBeGreaterThan(actions.indexOf("arm"));
   });
 
   it("Inspection R7: a fragment's schedule records carry its instance address", async () => {

@@ -161,12 +161,25 @@ requirements
         must    In-process reads (`getSnapshot`, `read(ref)`, checkpoints, `inspect(runtime)`) carry raw values.
                 Every way out redacts: inspector records (callback and buffer), the `Snapshot` record, exported
                 traces, every trace print (`render(trace, "text" | "raw" | "json")`, `traceView`, the CLI's text and
-                json with checkpoints), FlowError summaries and details, Story failure and verdict summaries, and
-                `render(model)`, `trace.summary` and `trace.compare`. A value under a Schema annotated `sensitive: 
-                true` or a
+                json with checkpoints), FlowError summaries and details, Story failure and verdict summaries
+                (`StoryFailed.message` included), and `render(model)`, `trace.summary` and `trace.compare`. A value
+                under a Schema annotated `sensitive: true` (on the node or on a check after it) or a
                 `Schema.Redacted` node, at any depth of an event, input, memory, props, context, key, output,
-                error, stream value or entity field, leaves as `"hmac:"` plus 64 lowercase hex characters of
-                HMAC-SHA-256 over its canonical bytes. The key is 32 random bytes per Runtime, never exported or
+                error, stream value or entity field, and whatever its type (string, number, Option, Map, Set,
+                class, record key), leaves as `"hmac:"` plus 64 lowercase hex characters of
+                HMAC-SHA-256 over its canonical bytes. Mechanism [decided: agent builder 2026-11-29]: one owner,
+                `redact.ts`, digests each record by Schema position where its way out builds it; `redact-positions.ts`
+                names each record's positions (a published memory; an event's, emit's or props' payload; a minted or
+                schedule key; a cut row's memory, context and props; the input an actor's name decodes to). Each
+                value it digests is learned, and text is rewritten only where it is free (an Error message, a
+                pretty Cause, a verdict summary, a name or key quoting a secret): a sensitive string wherever it
+                appears, glued to other letters too; a number where no digit touches it; a request's input or a
+                fake's truth as a whole word (Q15). A one-character secret is never looked for in text, and a tag
+                is never rewritten. A FlowError's details reach a way out only through its message, which is free
+                text. HMAC and SHA-256 are the platform's (`node:crypto`), checked against RFC 4231. Why: learning
+                strings and rewriting text left numbers, containers, record keys, props and glued secrets raw; a
+                Schema position digests every type. Reverse: asynchronous digests through WebCrypto, if a browser
+                must print traces. The key is 32 random bytes per Runtime, never exported or
                 persisted. A Story run's key is the project's `digestKey` from `flow.config.ts`, which the config
                 reads from the environment and never commits; with none, a key drawn once per process, and the
                 CLI warns `NoDigestKey` once that digests will not repeat across runs. A key derived from the
@@ -244,7 +257,8 @@ requirements
                 entered waiting). `ProofWithoutPosition`: a live proof on a positioned `"every"` stream named no
                 position. `PingsWithoutLive`: a ping arrived on a connection that never went live. `IdleWithoutPing`:
                 a `Silent` end of a connection with no ping since it connected. `FillsUntouched`: a session whose
-                operation declares `fills` delivered values while live and none changed the fills field.
+                operation declares `fills` delivered values while live and none changed the fills field, set when
+                the session ends (Q16).
                 Case: chat's messages: `down`, then an `emit` before `live`: the row lists `ValuesWhileDown` and the
                 message is handled as the session's rules say; the wrong ending is a flag that drops the message.
 
@@ -325,11 +339,12 @@ open
         Story's inputs raw, so the printed Story replays. Why: it is the developer's own test data written back to
         their repository; a digest would not replay. Reverse: print sensitive inputs as a named placeholder.
 
-    Q12  What this build's cut leaves out [proposed] Lanes carry no binding or releasing mark; stream rows carry no
-        losses, bookmark, filled or counters; `domains` lists each entity's record and queue counts, not answers with
-        frontier, stale causes, predictions or uncertain records; `work` names writes, reads, streams and released
-        calls. Why: the members the reds and mockups read are built; the rest wait on the entity domains
-        (@task.V3.T171) and the stream rows' owner. Reopen if: a reader needs one of them.
+    Q12  What this build's cut leaves out [decided: agent orchestrator 2026-11-29] Lanes carry no binding or
+        releasing mark; stream rows carry no losses, bookmark, filled or counters; `domains` lists each entity's
+        record and queue counts, not answers with frontier, stale causes, predictions or uncertain records; `work`
+        names writes, reads, streams and released calls. The stream rows' members are @task.V3.T115's, which builds
+        the stream rows of the merge table; the domain members are @task.V3.T171's. Why: mockups 07-13 print none of
+        them. Reverse: a reader needs one before its owner lands.
 
     Q13  A Trace's fingerprint reads no source and loads nothing [decided: agent builder 2026-11-29] It is the
         fingerprint of the Model of the eager machines, each lazy entry by its id, deny codes left out; it equals
@@ -342,15 +357,17 @@ open
         deliver through an Owner's task.
 
     Q15  A request's input and a fake's truth are the run's secrets [decided: agent builder 2026-11-29] Each string
-        they hold, and each sensitive value, is replaced by its digest as a whole word wherever the run's prints quote
-        it, except the run's own names (its tabs, machine ids, states, events and operations); a one-character secret
+        they hold is replaced by its digest as a whole word wherever the run's prints quote it (a sensitive value
+        is replaced glued too, R10), except the run's own names (its tabs, machine ids, states, events and operations); a one-character secret
         is never looked for inside text. Why: R10 asks that no request input leave the process raw, anywhere.
         Reverse: digest only the request record's own input.
 
-    Q16  `ValuesWhileDown` and `FillsUntouched` moved out [proposed] A value a released connection still yields
-        never reaches the Runtime, which interrupts the call before its next pull; the reply's session has ended by
-        the run's end, so no cut lists it. Their reds wait behind `FLOW_MOVED_OUT`. Reopen if: the stream driver
-        reports values a released call yields, or an ended session's flags are kept.
+    Q16  `ValuesWhileDown` and `FillsUntouched` are built [decided: agent builder 2026-11-29] Values after a
+        `Down` stay in its batch, so the core discards them and flags `ValuesWhileDown`; the host no longer cuts the
+        batch at `Down`, where the call's interruption dropped them unseen. `FillsUntouched` is set when a session ends
+        with live deliveries none of which changed its operation's `fills` field, and its one `StreamFlagged` record
+        is the place to read it, since no cut lists an ended session. Why: the close review showed the core's rule
+        unreachable and the flag readable from its record. Reverse: flag at the first untouched delivery.
 
     Q17  The Error-message check reads the digested holder [decided: agent builder 2026-11-29] No path prints the
         commit's Error message (none did when the red was written), so `shop/holder-refused` checks that the holder

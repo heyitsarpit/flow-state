@@ -1107,3 +1107,7 @@ note 2026-11-29T20:00:00Z
     @spec.Inspection Q12-Q18 from building T49: the cut's left-out members and the two moved-out flags [proposed];
     the Trace fingerprint, delivery after publication, request inputs as run secrets, the Error-message check and
     the raw internal hook decided. Why: building showed each (@task.V3.T49).
+
+note 2026-11-29T23:00:00Z
+    @spec.Inspection R10 states the redaction mechanism (Schema positions, one owner, platform HMAC); Q16 rejected and
+    both flags built; Q12 decided, @task.V3.T115 owning the stream rows' members. Why: the close review (@task.V3.T49).

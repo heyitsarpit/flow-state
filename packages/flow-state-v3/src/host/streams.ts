@@ -103,6 +103,8 @@ const pushEveryData = (
 /**
  * Segments one `Stream.toPull` chunk into bounded `Input.StreamBatch` slices, coalescing
  * contiguous data items for `"latest"` streams and honoring `FeedSignal` boundaries for `"every"`.
+ * Values after a `Down` stay in its slice, so the core discards them and flags `ValuesWhileDown`
+ * instead of the call's interruption dropping them unseen.
  */
 // RETURN_TYPE: explicit readonly array array matches bounded StreamBatch partition contract.
 export const splitPullChunk = (
@@ -145,11 +147,6 @@ export const splitPullChunk = (
     }
 
     currentSlice.push(toSignalBatchItem(item));
-
-    if (FeedSignalTag.$is("Down")(item)) {
-      slices.push(currentSlice);
-      currentSlice = [];
-    }
   }
 
   flushData();

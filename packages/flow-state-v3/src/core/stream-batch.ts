@@ -1,4 +1,4 @@
-import { makeStreamFlags } from "./stream-flags.ts";
+import { makeFillsWatch, makeStreamFlags } from "./stream-flags.ts";
 import { Option } from "effect";
 import { Releasing } from "./entry-view.ts";
 import { Act } from "./evidence-of.ts";
@@ -59,6 +59,7 @@ export const makeStreamBatches = (
   const { deliverEveryChunk, deliverLatestChunk } = delivery;
   const { applySignal } = signals;
   const flag = makeStreamFlags(tx);
+  const watchFills = makeFillsWatch(tx, bookmarks.scopeMemoryOf);
 
   const discardBatchTail = (
     sessionOpt: Option.Option<StreamSession>,
@@ -172,9 +173,11 @@ export const makeStreamBatches = (
 
     if (Option.isNone(updated)) return "Continue" as const;
 
-    return op.delivers === "latest"
-      ? deliverLatestChunk(updated.value, op, val, deliverTurn)
-      : deliverEveryChunk(updated.value, op, val, deliverTurn);
+    return watchFills(updated.value, op, () =>
+      op.delivers === "latest"
+        ? deliverLatestChunk(updated.value, op, val, deliverTurn)
+        : deliverEveryChunk(updated.value, op, val, deliverTurn),
+    );
   };
 
   // A ping marks its connection as pinged, and flags one that never went live.
