@@ -999,6 +999,44 @@ tasks
         comment     2026-11-29T11:21:21Z
             `browserPlatform` is exported from the internals tests read [decided: agent requirements-lead 2026-11-29].
             Why: a test builds a Runtime on a TestClock for `useNow`. Reverse: a test tooling helper.
+        comment     2026-11-29T11:34:41Z
+            Requirements review: ISSUES, five blocking items for the fix round. All 26 reds replayed under
+            FLOW_PENDING=1, each failing (sign-in Strict Mode first on useNow, as logged). Both bugs are real:
+            `createSharedLookup` and `createSharedBridge` call `ownRef`, which refuses an unadopted lazy machine
+            (code:packages/flow-state-v3/src/host/wiring.ts#makeAdmission; `heldRef` already handles lazy); the lookup
+            reads `world().incarnations` only, while `snapshotIn` also reads records and ended identities (Host R15).
+
+            Blocking:
+            - B1 No red tells render-time work from commit-time: props queued in render pass the child-effect red
+              (`props.test.ts` Nudge), and an ensuring hook adopting in render passes `lazy.test.ts` (claim 25). Add a
+              discarded render (suspended sibling) for each: no `PropsChanged`, billing Inactive until the commit.
+            - B2 Vacuous checks: `lazy.test.ts:137` compares two machines, not "no billing actor"; `lazy.test.ts` O4's
+              server plan is the Schema default `free`, so an initial-snapshot read passes (change the plan before
+              dehydrate); `props.test.ts:61` `data-qty` is the picker's own state, not the stepper's `value` prop.
+            - B3 Owed reds are blocking: number-input S6 × {form first, stepper first} during a hold, and chat's Strict
+              Mode session. S6 is also the missing red for the ended-local trap.
+            - B4 Folding the local bridge's two attach sources into one tagged phase is right; add an Ended variant
+              written by the actor's publication, not found inside reads, and fold `createSharedBridge` the same way
+              (`liveHandle` beside `bridgeAttach`'s enum, never cleared on release).
+            - B5 S1's table has two compare rules: before attach a render replaces the slot and drops a `setProps`,
+              after attach a `setProps` holds until the rendered props change. Use one base in both phases.
+
+            Should-fix: check the commit inside `onPage` (`props.test.ts` shrink, `emits.test.ts` Read the page again);
+            a throwing handler must not stop the next (Changes R19); R15/I24 ended and quarantined lookups; one plain
+            (non-.each) fragment emit; tables for S2, S5, S6; tag the rule `emits.test.ts:178` fixes (an emit before the
+            hook's first commit is never heard); state the inline-selector rule and the cache's memory bound; cite Host
+            R18, not "Host.md question 9" (`props.test.ts:33`).
+
+            Decisions: 1, 2 (every prop has a default: `PropWithoutDefault`), 3, 5, 6, 7, 8 accepted. 4 goes to the
+            user: `InvalidProps` breaks its siblings `InputRefused` and `InputUnencodable`; recommend keeping
+            `PropsRefused` and correcting @plan.Pending D45 and @spec.Changes.
+
+            Sidecars (2 Haiku, high): blind: R2/I2/I3/I6 rejected (held by `tests/react/react-binding.test.ts`), I14
+            rejected (core tests), R19, fragment and R15 gaps accepted, the suspended-check conflict changed to a tag.
+            Adversary: lazy vacuity, `data-qty`, onPage commit accepted; FIFO and adoption-in-render changed to B1;
+            one-sided `toExtend` pins rejected (lines from T111, untouched here); unscoped `@ts-expect-error` and the
+            `Parameters` pin rejected (house style; payloads pinned); server subscription rejected (render-time
+            registration is the wrong build it catches).
     T106
         title       Rules with `.rules(build)`: invariants, turns and terminals, judged by Story tooling, with coverage
         status      done
