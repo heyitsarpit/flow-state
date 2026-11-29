@@ -722,3 +722,7 @@ note 2026-11-29T03:43:42Z
 note 2026-11-29T03:44:15Z
     @task.V3.T175 created, deferred by the user: the user's own pass over every CLI output, with the trace noise, Q15
     over-redaction and NoDigestKey findings recorded as inputs.
+
+note 2026-11-29T03:52:00Z
+    @task.V3.T29 requirements review ISSUES (ff10956b8): Promise adapters in the step, R24 frame capture, suspended
+    advance order, two weak checks. Fix round sent to the requirements lead.
