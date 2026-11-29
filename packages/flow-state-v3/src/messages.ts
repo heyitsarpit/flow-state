@@ -175,7 +175,7 @@ const INPUTS = {
       `the input of ${name ?? where(path)} has no encoded form, so it cannot name an actor`,
       "Name the actor by values JSON can hold: no non-finite number, lone surrogate or cycle.",
     ),
-  PropsRefused: (path, { name, other }) =>
+  InvalidProps: (path, { name, other }) =>
     said(
       `${other ?? "a call"} gives ${name ?? where(path)} a value its Schema refuses, or no such prop`,
       SUBJECT_HELP.prop,

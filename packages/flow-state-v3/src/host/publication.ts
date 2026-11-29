@@ -4,10 +4,20 @@ import type { EvidenceOf } from "../core/evidence.ts";
 import { actorLifecycleOf, type Life } from "../core/life.ts";
 import { sameValue } from "../core/same.ts";
 import type { Machines } from "../core/tx.ts";
-import { type ActorId, actorKey, type World } from "../core/world.ts";
+import type { Compiled } from "../core/compiled.ts";
+import { decodeName } from "../core/identity.ts";
+import { parseKey, RecordKey } from "../core/record-key.ts";
+import { type ActorId, actorKey, type Staged, type World } from "../core/world.ts";
 import { flowErrorOf } from "../error.ts";
 import type { Emits } from "./emits.ts";
-import { outsideOf, type Snapshot, snapshotIn, withLifecycle } from "./snapshot.ts";
+import {
+  outsideOf,
+  type Snapshot,
+  snapshotIn,
+  stagedPosition,
+  stagedSnapshot,
+  withLifecycle,
+} from "./snapshot.ts";
 
 /**
  * What the turns since the last publication left for the next one: the actors they touched, or
@@ -48,7 +58,36 @@ const NONE: Option.Option<Snapshot> = Option.none();
 
 type Listeners = { readonly actor: ActorId; readonly told: Set<() => void> };
 
-type Presence = { wasLive: boolean; readonly told: Set<() => void> };
+// A watcher of one identity's presence by some test of the published world: told once per change.
+type Watcher = {
+  held: boolean;
+  readonly holds: (world: Option.Option<World>) => boolean;
+  readonly listener: () => void;
+};
+
+// A transferred view of an identity whose lazy machine is not adopted: the staged piece it was
+// decoded from, kept while the published world stages that same piece.
+type Transferred = { readonly piece: Staged; readonly outside: Option.Option<Snapshot> };
+
+// The identity of each record the boot kept unread whose name its machine reads: a quarantined
+// identity reads as one; a name that does not decode names no identity.
+const keptActors = (world: World, machines: Machines) =>
+  world.kept.size === 0
+    ? []
+    : [...world.kept.keys()].flatMap((text) =>
+        Option.toArray(
+          Option.filter(
+            Option.map(Option.filter(parseKey(text), RecordKey.$is("Actor")), ({ owner }) => ({
+              machine: owner.machine,
+              name: owner.name,
+            })),
+            (actor) =>
+              Option.exists(Option.fromUndefinedOr(machines.get(actor.machine)), (compiled) =>
+                Result.isSuccess(decodeName(compiled, actor.name)),
+              ),
+          ),
+        ),
+      );
 
 // RETURN_TYPE: the snapshot an actor is shown with, its fields as the previous one's where equal.
 const sameStore = (a: Snapshot, b: Snapshot) =>
@@ -89,7 +128,10 @@ export const makePublication = (options: {
   const { emits } = options;
   const memo = new Map<string, Shown>();
   const listeners = new Map<string, Listeners>();
-  const presence = new Map<string, Presence>();
+  // Each identity's presence watchers, by its key: a publication tests only the keys it compared.
+  const watchers = new Map<string, Set<Watcher>>();
+  const transferred = new Map<string, Transferred>();
+  let published = Option.none<World>();
   let version = 0;
   // How many publications changed each identity's snapshot.
   const revisions = new Map<string, number>();
@@ -102,6 +144,11 @@ export const makePublication = (options: {
       Option.map(Option.fromUndefinedOr(listeners.get(key)), (l) => l.actor),
       Option.map(Option.fromUndefinedOr(world.incarnations.get(key)), (i) => i.actor),
       Option.map(Option.fromUndefinedOr(world.records.get(key)), (r) => r.actor),
+      world.kept.size === 0
+        ? Option.none<ActorId>()
+        : Option.fromUndefinedOr(
+            keptActors(world, options.machines()).find((actor) => actorKey(actor) === key),
+          ),
     ]);
 
   const candidates = (world: World, pending: Unpublished) =>
@@ -111,6 +158,7 @@ export const makePublication = (options: {
           ...listeners.keys(),
           ...world.incarnations.keys(),
           ...world.records.keys(),
+          ...keptActors(world, options.machines()).map(actorKey),
           ...pending.touched,
         ])
       : pending.touched;
@@ -185,22 +233,86 @@ export const makePublication = (options: {
     }
   };
 
-  const notifyPresence = (world: Option.Option<World>) => {
-    for (const [key, entry] of Array.from(presence)) {
-      const nowLive = Option.exists(world, (w) => w.incarnations.has(key));
+  const tellWatchers = (world: Option.Option<World>, held: Iterable<Set<Watcher>>) => {
+    for (const set of Array.from(held))
+      for (const watcher of Array.from(set)) {
+        const now = watcher.holds(world);
 
-      if (nowLive !== entry.wasLive) {
-        entry.wasLive = nowLive;
-
-        for (const listener of Array.from(entry.told)) Result.try(listener);
+        if (now !== watcher.held) {
+          watcher.held = now;
+          Result.try(watcher.listener);
+        }
       }
-    }
   };
+
+  // A publication tells the watchers of the keys it compared, or every watcher when the staged
+  // pieces changed, since staging touches no identity.
+  const notifyPresence = (world: World, keys: ReadonlySet<string>, staged: boolean) =>
+    tellWatchers(
+      Option.some(world),
+      staged
+        ? watchers.values()
+        : [...keys].flatMap((key) => Option.toArray(Option.fromUndefinedOr(watchers.get(key)))),
+    );
+
+  const watch = (
+    actor: ActorId,
+    holds: (world: Option.Option<World>) => boolean,
+    listener: () => void,
+  ) => {
+    if (PublicationLife.$is("Final")(life)) return () => undefined;
+
+    const key = actorKey(actor);
+    const watcher: Watcher = { held: holds(published), holds, listener };
+    const set = watchers.get(key) ?? new Set<Watcher>();
+
+    set.add(watcher);
+    watchers.set(key, set);
+
+    return () => {
+      set.delete(watcher);
+
+      if (set.size === 0 && watchers.get(key) === set) watchers.delete(key);
+    };
+  };
+
+  // Whether the published world shows an identity: a memo entry, or a staged piece of a lazy
+  // machine not adopted, which only a reader holding that machine can decode.
+  const shows = (world: Option.Option<World>, actor: ActorId) =>
+    memo.has(actorKey(actor)) ||
+    Option.exists(world, (w) => Option.exists(stagedPosition(w, actor), () => true));
+
+  // The outside view of an identity's staged piece, decoded with the reader's machine, the same
+  // object while the published world stages the same piece.
+  const transferredView = (actor: ActorId, compiled: Compiled) =>
+    Option.match(
+      Option.flatMap(published, (w) => stagedPosition(w, actor)),
+      {
+        onNone: () => NONE,
+        onSome: (piece) => {
+          const key = actorKey(actor);
+          const kept = transferred.get(key);
+
+          if (kept !== undefined && kept.piece === piece) return kept.outside;
+
+          const outside = Option.flatMap(published, (w) =>
+            Option.map(stagedSnapshot(w, options.machines(), compiled, actor, piece), (inside) =>
+              outsideOf(compiled, inside),
+            ),
+          );
+
+          transferred.set(key, { piece, outside });
+
+          return outside;
+        },
+      },
+    );
 
   const end = () => {
     life = PublicationLife.Final();
     listeners.clear();
-    presence.clear();
+    watchers.clear();
+    transferred.clear();
     emits.clear();
   };
 
@@ -212,8 +324,12 @@ export const makePublication = (options: {
     publish: (world: World, pending: Readonly<Unpublished>, deliver: boolean) => {
       if (PublicationLife.$is("Final")(life)) return;
 
-      write(compare(world, candidates(world, pending)));
-      notifyPresence(Option.some(world));
+      const staged = !Option.exists(published, (was) => was.staged === world.staged);
+      const keys = candidates(world, pending);
+
+      published = Option.some(world);
+      write(compare(world, keys));
+      notifyPresence(world, keys, staged);
 
       if (deliver) emits.deliver(pending.emitted, pending.finished);
     },
@@ -247,7 +363,7 @@ export const makePublication = (options: {
             }),
         }),
       );
-      notifyPresence(Option.none());
+      tellWatchers(Option.none(), watchers.values());
       end();
     },
     /**
@@ -255,6 +371,17 @@ export const makePublication = (options: {
      * publication showed.
      */
     read: (actor: ActorId) => memo.get(actorKey(actor))?.outside ?? NONE,
+    /**
+     * The actor's snapshot as a handle of `compiled`'s machine shows it: its last published one,
+     * or, before its lazy machine is adopted, the transferred view the published world stages for
+     * it, decoded with that machine; none when the publication shows neither.
+     */
+    view: (actor: ActorId, compiled: Compiled) =>
+      memo.get(actorKey(actor))?.outside ?? transferredView(actor, compiled),
+    /**
+     * Whether the last publication shows an identity: a published snapshot or a transferred view.
+     */
+    shows: (actor: ActorId) => shows(published, actor),
     /**
      * The actor's last published snapshot with its private fields, as the tooling reads it.
      */
@@ -280,25 +407,21 @@ export const makePublication = (options: {
       };
     },
     /**
-     * Watches whether an identity currently has a live incarnation in the World, notifying once per
-     * presence transition at quiescent slice publication and once at the final publication.
+     * Watches whether an identity has a live incarnation in the published world: told once per
+     * change at a publication, and once at the final publication, after which none is live.
      */
-    watchLive: (actor: ActorId, listener: () => void, liveNow: boolean) => {
-      if (PublicationLife.$is("Final")(life)) return () => undefined;
-
-      const key = actorKey(actor);
-      const held = presence.get(key) ?? { wasLive: liveNow, told: new Set<() => void>() };
-      held.wasLive = liveNow;
-      presence.set(key, held);
-      const own = () => listener();
-      held.told.add(own);
-
-      return () => {
-        held.told.delete(own);
-
-        if (held.told.size === 0 && presence.get(key) === held) presence.delete(key);
-      };
-    },
+    watchLive: (actor: ActorId, listener: () => void) =>
+      watch(
+        actor,
+        (world) => Option.exists(world, (w) => w.incarnations.has(actorKey(actor))),
+        listener,
+      ),
+    /**
+     * Watches whether the publication shows an identity (Host R15): told once per change at a
+     * publication, and once at the final publication, after which none is shown.
+     */
+    watchShown: (actor: ActorId, listener: () => void) =>
+      watch(actor, (world) => Option.isSome(world) && shows(world, actor), listener),
     version: () => version,
     revisionOf: (key: string) => revisions.get(key) ?? 0,
     /**

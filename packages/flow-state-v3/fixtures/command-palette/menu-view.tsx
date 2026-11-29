@@ -1,6 +1,6 @@
-import { useActor, useOnEmit, useView } from "../../../src/react/index.ts";
-import type { Entries } from "../commands.ts";
-import { highlightIn, Menu, MenuMachine } from "../machines/menu.ts";
+import { useActor, useOnEmit, useView } from "../../src/react/index.ts";
+import type { Entries } from "./commands.ts";
+import { highlightIn, Menu, MenuMachine } from "./machines/menu.ts";
 
 /**
  * The command menu an editor opens beside itself: the editor's commands and whether the menu shows

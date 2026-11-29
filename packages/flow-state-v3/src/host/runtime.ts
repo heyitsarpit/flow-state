@@ -113,7 +113,7 @@ type Internals = {
   readonly admission: {
     readonly ensure: (actor: ActorId, overrides: Wiring) => Wiring;
     readonly ensureRef: (ref: ActorRef, use: Option.Option<Use>) => ActorId;
-    readonly ownRef: (ref: ActorRef) => ActorId;
+    readonly namedRef: (ref: ActorRef) => ActorId;
     readonly ownsMachine: (machine: Machine) => boolean;
     readonly createLocal: <D extends AnyDefinition>(
       machine: Machine<D>,
@@ -153,7 +153,9 @@ export const configOf = <R, A extends App>(setup: RuntimeSetup<R, A>) =>
  * `ready()` runs the one bootstrap: it reads storage before any actor starts. `ensureActor`
  * returns the one shared actor of a ref, creating it from the ref's input or restoring it.
  * `createActor` creates a new local actor from its input: it never persists, no ref names it, and
- * it lives until disposed. `dispose()` keeps the scope's saved data; `dispose({ forget: true })`
+ * it lives until disposed. `disposeActor` takes a ref, a handle, or a `useActor` handle, whose
+ * local it ends (nothing before its component attached); the view then reads the disposed snapshot
+ * with its last props. `dispose()` keeps the scope's saved data; `dispose({ forget: true })`
  * deletes every record of the scope and succeeds only once the deletion landed, failing
  * `StorageFailure` when the store refused it. Disposal ends the core's work, interrupts every
  * call and waits for it, then runs a wanted forget, then releases the services, the Store among
@@ -473,7 +475,7 @@ export const buildRuntime = <R = never, A extends App = App>(
     ) => handles.createLocal(machine, options, use),
     ensure: resolved.ensure,
     ensureRef: resolved.ensureRef,
-    ownRef: resolved.ownRef,
+    namedRef: resolved.namedRef,
     ownsMachine: resolved.ownsMachine,
     dispose: resolved.dispose,
     holdNamed: resolved.holdNamed,
@@ -497,9 +499,13 @@ export const buildRuntime = <R = never, A extends App = App>(
     disposeActor: entry(
       "disposeActor",
       <D extends AnyDefinition>(target: Actor<D> | ActorRef<D>) => {
-        const actor = resolved.identityOf(target);
-        resolved.dispose(actor);
-        driver.offer(Input.DisposeActor({ actor }), `disposeActor ${actor.name}`);
+        Option.match(resolved.identityOf(target), {
+          onNone: () => undefined,
+          onSome: (actor) => {
+            resolved.dispose(actor);
+            driver.offer(Input.DisposeActor({ actor }), `disposeActor ${actor.name}`);
+          },
+        });
       },
     ),
     // The core's disposal ends first (calls settling within its bound are parked), then the

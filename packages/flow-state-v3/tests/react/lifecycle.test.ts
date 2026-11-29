@@ -2,15 +2,15 @@ import { Effect, Layer } from "effect";
 import * as React from "react";
 import { act, useEffect } from "react";
 import { describe, expect, it } from "vite-plus/test";
-import { OrderLines } from "../../../fixtures/number-input/pending/line-stepper.tsx";
-import { OrderForm } from "../../../fixtures/number-input/machines/order-form.ts";
-import { Stepper, StepperMachine } from "../../../fixtures/number-input/machines/stepper.ts";
-import { basket, orderApp } from "../../../fixtures/number-input/order-app.ts";
-import { OrdersApi } from "../../../fixtures/number-input/services.ts";
-import { Evidence } from "../../../src/host/internals.ts";
-import { type LocalActor, runtimeSetup } from "../../../src/index.ts";
-import { useActor, useActorByRef, useView } from "../../../src/react/index.ts";
-import { pauseMs, renderInDom } from "../../react/dom.ts";
+import { OrderLines } from "../../fixtures/number-input/line-stepper.tsx";
+import { OrderForm } from "../../fixtures/number-input/machines/order-form.ts";
+import { Stepper, StepperMachine } from "../../fixtures/number-input/machines/stepper.ts";
+import { basket, orderApp } from "../../fixtures/number-input/order-app.ts";
+import { OrdersApi } from "../../fixtures/number-input/services.ts";
+import { Evidence } from "../../src/host/internals.ts";
+import { type LocalActor, runtimeSetup } from "../../src/index.ts";
+import { useActor, useActorByRef, useView } from "../../src/react/index.ts";
+import { pauseMs, renderInDom } from "./dom.ts";
 import { fire, the } from "./events.ts";
 import { Caught, codeOf, provided, recorded } from "./harness.ts";
 
@@ -61,9 +61,16 @@ describe("S6 during a hold (React O3; fixtures.md S6)", () => {
         await pauseMs(600);
       });
 
+      // A relayed Quantity would be refused by the fresh form (it has no line) or dropped on the
+      // disposed one: neither is heard after the disposal.
       const toForm = log.all
         .slice(disposedAt)
-        .filter((e) => "event" in e && e.event === "Quantity")
+        .filter(
+          (e) =>
+            Evidence.$is("Denied")(e) ||
+            Evidence.$is("SendTargetAbsent")(e) ||
+            Evidence.$is("Unhandled")(e),
+        )
         .map((e) => e._tag);
 
       expect(lines()).toBe("");
@@ -104,7 +111,12 @@ describe("S6 during a hold (React O3; fixtures.md S6)", () => {
     const view = await renderInDom(
       provided(
         runtime,
-        React.createElement(React.Fragment, null, React.createElement(FormLife), React.createElement(Held)),
+        React.createElement(
+          React.Fragment,
+          null,
+          React.createElement(FormLife),
+          React.createElement(Held),
+        ),
       ),
     );
 

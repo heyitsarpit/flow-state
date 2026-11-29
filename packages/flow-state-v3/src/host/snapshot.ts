@@ -13,6 +13,7 @@ import { operationsOf } from "../core/schedule-plan.ts";
 import { Operation, publicMemory } from "../core/compiled.ts";
 import type { Compiled, Values } from "../core/compiled.ts";
 import { inputOfName } from "../core/identity.ts";
+import { admitHydrated } from "../core/admit.ts";
 import { positionKey } from "../core/persist.ts";
 import { shownMemory, shownOf, shownState } from "../core/shown.ts";
 import { create } from "../core/tree.ts";
@@ -31,6 +32,7 @@ import {
   type Lane,
   type LaneId,
   sourceText,
+  Staged,
   type World,
 } from "../core/world.ts";
 import { fateText, notPersisted, type Unread, unreadCode } from "../core/fate.ts";
@@ -342,6 +344,40 @@ export const snapshotIn = (world: World, machines: Machines, actor: ActorId) => 
 
   return made;
 };
+
+/**
+ * The hydrated piece a world stages for an identity's position while its lazy machine waits for
+ * adoption, if any.
+ */
+export const stagedPosition = (world: World, actor: ActorId) =>
+  Option.filter(
+    Option.fromUndefinedOr(world.staged.get(positionKey(actor))),
+    Staged.$is("Position"),
+  );
+
+/**
+ * The snapshot a staged position shows before its lazy machine is adopted, decoded with that
+ * machine as a hydrated record is admitted; none when the piece does not admit.
+ */
+export const stagedSnapshot = (
+  world: World,
+  machines: Machines,
+  compiled: Compiled,
+  actor: ActorId,
+  piece: Staged,
+) =>
+  Option.flatMap(
+    Option.fromUndefinedOr(
+      admitHydrated(new Map([[compiled.id, compiled]]), new Map([[positionKey(actor), piece.text]]))
+        .records[0],
+    ),
+    (record) =>
+      snapshotAt(
+        { ...world, records: new Map([[actorKey(actor), record]]) },
+        new Map([...machines, [compiled.id, compiled]]),
+        actor,
+      ),
+  );
 
 const snapshotAt = (world: World, machines: Machines, actor: ActorId) => {
   const key = actorKey(actor);

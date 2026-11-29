@@ -1,6 +1,6 @@
 import { useRef } from "react";
-import { useActor, useOnEmit, useView } from "../../../src/react/index.ts";
-import { CardMenu, CardMenuMachine } from "../machines/card-menu.ts";
+import { useActor, useOnEmit, useView } from "../../src/react/index.ts";
+import { CardMenu, CardMenuMachine } from "./machines/card-menu.ts";
 
 /**
  * One card's "⋯" button and its menu: the card's priority and whether the board is read-only are

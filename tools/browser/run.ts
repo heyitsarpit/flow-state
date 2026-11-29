@@ -19,7 +19,7 @@ import { setTimeout as wait } from "node:timers/promises";
 
 // The tests the browser files hold, and the hide cases among them a hidden start may skip; a run
 // that ran fewer than it requires fails (tools/browser/vitest.config.ts).
-const TOTAL = 58;
+const TOTAL = 68;
 const DISPLAY_BOUND_CASES = 3;
 const CAP_MS = 10 * 60 * 1000;
 const GRACE_MS = 15 * 1000;

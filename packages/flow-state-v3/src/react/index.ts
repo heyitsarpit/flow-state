@@ -1,6 +1,6 @@
 "use client";
 
-import { type Duration, Option, type Types } from "effect";
+import { Duration, Option, type Types } from "effect";
 import {
   createContext,
   createElement,
@@ -10,12 +10,13 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
 import type { Values } from "../core/compiled.ts";
-import { defect } from "../core/defect.ts";
+import { flowError, invalid, raise } from "../error.ts";
 import type { AnyDefinition } from "../definition.ts";
 import type { Parts } from "../derive.ts";
 import type { EmitHandlersOf } from "../emit-types.ts";
@@ -41,16 +42,20 @@ import {
   setupKey,
   watchExternalBoot,
 } from "../host/owners/react-pool.ts";
-import { createLocalBridge, localInputKey } from "../host/react-local.ts";
+import { createLocalBridge, localInputKey, renderedProps } from "../host/react-local.ts";
 import {
   assertOwnActor,
+  commitEmits,
   createSharedBridge,
   createSharedLookup,
   emptyFallbackSnapshot,
   entryLifecycle,
+  namedEmits,
   missingProvider,
+  selectOnce,
   slicesEqual,
   throwReadyFailure,
+  ticksOn,
 } from "../host/react.ts";
 
 type EmptyOptions = Record<string, never>;
@@ -228,7 +233,7 @@ export function useActorByRef<D extends AnyDefinition>(
 ): Actor<D> | null {
   const entry = useProviderEntry("useActorByRef");
   const ensureMode = options !== undefined;
-  const target = ref === null ? null : entry.internals.admission.ownRef(ref);
+  const target = ref === null ? null : entry.internals.admission.namedRef(ref);
 
   const ensured = useMemo(
     () => (ref !== null && ensureMode ? createSharedBridge(entry, ref) : null),
@@ -289,17 +294,26 @@ export function useActor<D extends AnyDefinition>(
 ): LocalActor<D>;
 export function useActor<D extends AnyDefinition>(
   machine: Machine<D>,
-  options?: { readonly input?: Values },
+  options?: { readonly input?: Values; readonly props?: PropsPatchOf<D> },
 ) {
   const entry = useProviderEntry("useActor");
   const inputValue: Values = options?.input ?? {};
   const key = localInputKey(entry, machine, inputValue);
+  const given = options?.props;
+
+  const props =
+    given === undefined ? Option.none<Values>() : Option.some(renderedProps(machine, given));
 
   const bridge = useMemo(
-    () => createLocalBridge(entry, machine, inputValue, key),
-    // Recreate local handle only when provider, machine identity, or canonical input changes.
+    () => createLocalBridge(entry, machine, inputValue, key, props),
+    // Recreate local handle only when provider, machine identity, or canonical input changes; the
+    // props of a later render reach it from its layout effect.
     [entry, machine, key],
   );
+
+  useLayoutEffect(() => {
+    Option.match(props, { onNone: () => undefined, onSome: bridge.rendered });
+  });
 
   const raise = useRaiseInRender();
 
@@ -347,7 +361,7 @@ export function useView<D extends AnyDefinition, U>(
       return cached.value.value;
 
     const snapshot = Option.getOrElse(snapOption, () => emptyFallbackSnapshot(entry, actor));
-    const next = select(snapshot);
+    const next = selectOnce(snapshot, select);
 
     if (Option.isSome(cached) && slicesEqual(next, cached.value.value)) {
       cacheRef.current = Option.some({
@@ -386,10 +400,36 @@ export function useView<D extends AnyDefinition, U>(
  */
 // RETURN_TYPE: a hook that only listens returns nothing.
 export function useOnEmit<D extends AnyDefinition>(
-  _actor: Actor<D>,
-  _handlers: EmitHandlersOf<D>,
+  actor: Actor<D>,
+  handlers: EmitHandlersOf<D>,
 ): void {
-  useProviderEntry("useOnEmit");
+  const entry = useProviderEntry("useOnEmit");
+  assertOwnActor(entry, actor);
+  const seen = entry.internals.driver.publication.version();
+  const named = namedEmits(handlers);
+  const latest = useRef(handlers);
+
+  const listening = useRef(Option.none<ReturnType<typeof commitEmits<D>>>());
+  const [, ask] = useReducer((n: number) => n + 1, 0);
+
+  useLayoutEffect(() => {
+    const heard = commitEmits(entry, actor, latest.current, ask);
+    listening.current = Option.some(heard);
+
+    return () => {
+      heard.stop();
+      listening.current = Option.none();
+    };
+    // The emits the handlers name, not their identity: a new record of the same emits keeps listening.
+  }, [entry, actor, named]);
+
+  useLayoutEffect(() => {
+    latest.current = handlers;
+    Option.match(listening.current, {
+      onNone: () => undefined,
+      onSome: (heard) => heard.flush(seen, handlers),
+    });
+  });
 }
 
 /**
@@ -399,10 +439,37 @@ export function useOnEmit<D extends AnyDefinition>(
  *
  * Wherever a view shows time (a countdown to a schedule's `dueAt`, "sent a minute ago"): read it
  * here rather than from `Date.now`, so Stories and frames control it.
+ *
+ * **Details**
+ *
+ * A render reads the clock once and schedules nothing; from the commit a tick on the Runtime
+ * Clock re-renders every `every`, until unmount or the Runtime's disposal. A server render reads
+ * the clock once.
  */
-// RETURN_TYPE: the Runtime Clock's epoch milliseconds.
-export function useNow(_every: Duration.Input): number {
-  useProviderEntry("useNow");
+// The milliseconds of `every`, refused when it is no positive finite duration.
+const everyOf = (every: Duration.Input) =>
+  Option.getOrElse(
+    Option.filter(
+      Option.map(Duration.fromInput(every), Duration.toMillis),
+      (ms) => Number.isFinite(ms) && ms > 0,
+    ),
+    () =>
+      raise(
+        flowError([invalid(["useNow"], "WrongKind", { about: "configuration", name: "every" })]),
+      ),
+  );
 
-  return defect("useNow is not built");
+// RETURN_TYPE: the Runtime Clock's epoch milliseconds.
+export function useNow(every: Duration.Input): number {
+  const entry = useProviderEntry("useNow");
+  const { driver } = entry.internals;
+  const period = everyOf(every);
+  const [now, setNow] = useState(() => driver.now());
+
+  useEffect(
+    () => ticksOn(entry, Duration.millis(period), () => setNow(driver.now())),
+    [entry, driver, period],
+  );
+
+  return now;
 }

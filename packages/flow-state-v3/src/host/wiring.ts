@@ -5,7 +5,7 @@ import { dependentsOf, Input } from "../core/step.ts";
 import { type ActorId, actorKey, sameActor, type Use, type Wiring } from "../core/world.ts";
 import type { Machine } from "../definition.ts";
 import { type Finding, flowError, foreignActorRef, raise } from "../error.ts";
-import { type Actor, isHandle, linkOf } from "./actor-handle.ts";
+import { type Actor, bridgeOf, isHandle, linkOf } from "./actor-handle.ts";
 import type { Driver } from "./driver.ts";
 import type { EntryTable } from "./entries.ts";
 import { actorIdOf, type ActorRef, refInternalsOf } from "./refs.ts";
@@ -197,23 +197,32 @@ export const makeAdmission = (
     return lazy && !ownsMachine(machine) ? actorIdOf(ref) : ownRef(ref);
   };
 
-  const identityOf = (target: Actor | ActorRef) => {
-    if (!isHandle(target)) return heldRef(target, () => undefined);
+  const otherRuntime = (path: ReadonlyArray<string>) =>
+    raise(flowError([{ code: "ForeignActorRef", path, details: { reason: "OtherRuntime" } }]));
 
-    const link = linkOf(target);
+  // The identity a word names: a ref's, a handle's, or the actor a React bridge handle attached;
+  // none for a bridge whose component has not attached yet.
+  const identityOf = (target: Actor | ActorRef) =>
+    Option.match(bridgeOf(target), {
+      onSome: (bridge) =>
+        bridge.runtime === driver
+          ? bridge.identity()
+          : otherRuntime([compiledOf(target.machine).id]),
+      onNone: () => {
+        if (!isHandle(target)) return Option.some(heldRef(target, () => undefined));
 
-    if (link.runtime === driver) return link.actor;
+        const link = linkOf(target);
 
-    return raise(
-      flowError([
-        {
-          code: "ForeignActorRef",
-          path: [link.actor.machine, link.actor.name],
-          details: { reason: "OtherRuntime" },
-        },
-      ]),
-    );
-  };
+        return link.runtime === driver
+          ? Option.some(link.actor)
+          : otherRuntime([link.actor.machine, link.actor.name]);
+      },
+    });
+
+  // The identity a hook names without holding it: a lazy entry's ref is named before its
+  // adoption, which only a holding call makes.
+  const namedRef = (ref: ActorRef) =>
+    entries.isLazy(compiledOf(refInternalsOf(ref).machine).id) ? actorIdOf(ref) : ownRef(ref);
 
   // The graph an ensure binds, refused when a live identity of it is bound otherwise.
   const ensureIn = (graphOf: typeof wiringOf, actor: ActorId, overrides: Wiring) => {
@@ -291,6 +300,7 @@ export const makeAdmission = (
 
   return {
     ownRef,
+    namedRef,
     identityOf,
     ownsMachine,
     ensure,

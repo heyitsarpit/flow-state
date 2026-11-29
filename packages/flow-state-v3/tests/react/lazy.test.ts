@@ -2,21 +2,21 @@ import { Deferred, Effect, Layer, Option, Result } from "effect";
 import * as React from "react";
 import { act, Suspense } from "react";
 import { describe, expect, it } from "vite-plus/test";
-import { BillingLive } from "../../../fixtures/session/adapters/billing.ts";
-import { IdentityLive } from "../../../fixtures/session/adapters/identity.ts";
-import { acme } from "../../../fixtures/session/app.ts";
-import { BillingPage, PlanBadge } from "../../../fixtures/session/pending/billing-view.tsx";
-import { acmeBilling, Billing } from "../../../fixtures/session/machines/billing.ts";
-import { OrgMachine } from "../../../fixtures/session/machines/org.ts";
-import { SessionMachine } from "../../../fixtures/session/machines/session.ts";
-import { BillingApi } from "../../../fixtures/session/services.ts";
-import { workspaceBilling } from "../../../fixtures/session/stories/billing.ts";
-import { inspect } from "../../../src/host/inspect.ts";
-import { applyHydration } from "../../../src/host/internals.ts";
-import { dehydrate } from "../../../src/host/server.ts";
-import { actorRef, app, machine, runtimeSetup } from "../../../src/index.ts";
-import { renderInDom } from "../../react/dom.ts";
-import { entriesOf } from "../../lazy/entries.ts";
+import { BillingLive } from "../../fixtures/session/adapters/billing.ts";
+import { IdentityLive } from "../../fixtures/session/adapters/identity.ts";
+import { acme } from "../../fixtures/session/app.ts";
+import { BillingPage, PlanBadge } from "../../fixtures/session/billing-view.tsx";
+import { acmeBilling, Billing } from "../../fixtures/session/machines/billing.ts";
+import { OrgMachine } from "../../fixtures/session/machines/org.ts";
+import { SessionMachine } from "../../fixtures/session/machines/session.ts";
+import { BillingApi } from "../../fixtures/session/services.ts";
+import { workspaceBilling } from "../../fixtures/session/stories/billing.ts";
+import { inspect } from "../../src/host/inspect.ts";
+import { applyHydration } from "../../src/host/internals.ts";
+import { dehydrate } from "../../src/host/server.ts";
+import { actorRef, app, machine, runtimeSetup } from "../../src/index.ts";
+import { renderInDom } from "./dom.ts";
+import { entriesOf } from "../lazy/entries.ts";
 import { Caught, codeOf, provided } from "./harness.ts";
 
 // Hooks and lazy features (LazyFeatures O1, O2, O4; React O2, O5; Host R20, R15): the session
@@ -37,7 +37,7 @@ const counted = () => {
           load: () => {
             loads.count += 1;
 
-            return import("../../../fixtures/session/machines/billing.ts").then(
+            return import("../../fixtures/session/machines/billing.ts").then(
               (m) => m.BillingMachine,
             );
           },
@@ -202,9 +202,9 @@ describe("hooks never load and only a holding hook adopts (LazyFeatures O1, O2; 
           Result.try(() => runtime.ensureActor(actorRef(BillingCopy, { org: "acme" }))),
         ),
       ).toBe(true);
-      expect(
-        Result.try({ try: () => runtime.ensureActor(acmeBilling), catch: codeOf }),
-      ).toEqual(Result.fail({ code: "EntryMismatch", reasons: [""] }));
+      expect(Result.try({ try: () => runtime.ensureActor(acmeBilling), catch: codeOf })).toEqual(
+        Result.fail({ code: "EntryMismatch", reasons: [""] }),
+      );
     } finally {
       await view.unmount();
     }
@@ -212,10 +212,11 @@ describe("hooks never load and only a holding hook adopts (LazyFeatures O1, O2; 
 });
 
 describe("before adoption a hook reads the server's view (LazyFeatures O4; Host R15)", () => {
-  it("LazyFeatures O4: after hydration the plan badge shows the server's billing while billing stays Inactive; opening it later reads the same plan", async () => {
+  it("LazyFeatures O4: after hydration the plan badge shows the server's billing while billing stays Inactive; opening it later reads the same billing", async () => {
     const { runtime } = counted();
 
-    // The server moved acme to the team plan, so the badge cannot pass by reading the default.
+    // A server has no persistence, so its plan change is never sent and billing's notice says so:
+    // the badge cannot pass by reading billing's defaults (plan free, no notice).
     const payload = await dehydrate(
       teamPlanServer,
       (server) => {
@@ -229,18 +230,19 @@ describe("before adoption a hook reads the server's view (LazyFeatures O4; Host 
     const view = await renderInDom(provided(runtime, React.createElement(PlanBadge)));
 
     try {
-      const shown = view.container.querySelector("[data-plan]")?.getAttribute("data-plan");
+      const badge = view.container.querySelector("[data-plan]");
+      const shown = [badge?.getAttribute("data-plan"), badge?.getAttribute("data-notice")];
 
-      expect(shown).toBe("team");
+      expect(shown).toEqual(["free", "NoPersistence"]);
       expect(billingState(runtime)).toBe("Inactive");
       const opened = runtime.ensureActor(acmeBilling).getSnapshot();
 
       expect(
         Option.getOrElse(
-          Option.map(opened, (s) => s.memory.plan),
-          () => "none",
+          Option.map(opened, (s) => [s.memory.plan, s.memory.notice]),
+          () => [],
         ),
-      ).toBe(shown);
+      ).toEqual(shown);
     } finally {
       await view.unmount();
     }

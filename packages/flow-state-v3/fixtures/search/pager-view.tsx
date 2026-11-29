@@ -1,5 +1,5 @@
-import { useActor, useOnEmit, useView } from "../../../src/react/index.ts";
-import { Pager, PagerMachine, pagesOf } from "../machines/pager.ts";
+import { useActor, useOnEmit, useView } from "../../src/react/index.ts";
+import { Pager, PagerMachine, pagesOf } from "./machines/pager.ts";
 
 /**
  * A results list's pager: how many results the read found and how many a page holds are props

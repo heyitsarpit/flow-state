@@ -1,14 +1,14 @@
 import { Effect, Layer, Result } from "effect";
 import * as React from "react";
 import { describe, expect, it } from "vite-plus/test";
-import { PagerMachine } from "../../../fixtures/search/machines/pager.ts";
-import { globex } from "../../../fixtures/session/app.ts";
-import { Org, OrgMachine } from "../../../fixtures/session/machines/org.ts";
-import { CATALOG, Store } from "../../../src/host/internals.ts";
-import { Fake } from "../../../src/host/testing/index.ts";
-import { type Actor, app, runtimeSetup } from "../../../src/index.ts";
-import { useActorByRef, useView } from "../../../src/react/index.ts";
-import { renderInDom } from "../../react/dom.ts";
+import { PagerMachine } from "../../fixtures/search/machines/pager.ts";
+import { globex } from "../../fixtures/session/app.ts";
+import { Org, OrgMachine } from "../../fixtures/session/machines/org.ts";
+import { CATALOG, Store } from "../../src/host/internals.ts";
+import { Fake } from "../../src/host/testing/index.ts";
+import { type Actor, app, runtimeSetup } from "../../src/index.ts";
+import { useActorByRef, useView } from "../../src/react/index.ts";
+import { renderInDom } from "./dom.ts";
 import { the } from "./events.ts";
 import { codeOf, provided } from "./harness.ts";
 

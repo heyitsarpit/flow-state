@@ -2,30 +2,27 @@ import { Deferred, Effect, Layer, Option } from "effect";
 import * as React from "react";
 import { act, startTransition, Suspense, useEffect } from "react";
 import { describe, expect, it } from "vite-plus/test";
-import { CommandMenu } from "../../../fixtures/command-palette/pending/menu-view.tsx";
-import { MenuMachine } from "../../../fixtures/command-palette/machines/menu.ts";
-import { menuCommands } from "../../../fixtures/command-palette/stories/told.ts";
-import { CardMenuButton } from "../../../fixtures/kanban/pending/card-menu-view.tsx";
-import {
-  OrderLines,
-  QuantityPicker,
-} from "../../../fixtures/number-input/pending/line-stepper.tsx";
-import { OrderForm } from "../../../fixtures/number-input/machines/order-form.ts";
-import { Stepper, StepperMachine } from "../../../fixtures/number-input/machines/stepper.ts";
-import { basket, orderApp } from "../../../fixtures/number-input/order-app.ts";
-import { OrdersApi } from "../../../fixtures/number-input/services.ts";
-import { ResultsPager } from "../../../fixtures/search/pending/pager-view.tsx";
-import { PagerMachine } from "../../../fixtures/search/machines/pager.ts";
-import { Evidence } from "../../../src/host/internals.ts";
+import { CommandMenu } from "../../fixtures/command-palette/menu-view.tsx";
+import { MenuMachine } from "../../fixtures/command-palette/machines/menu.ts";
+import { menuCommands } from "../../fixtures/command-palette/stories/told.ts";
+import { CardMenuButton } from "../../fixtures/kanban/card-menu-view.tsx";
+import { OrderLines, QuantityPicker } from "../../fixtures/number-input/line-stepper.tsx";
+import { OrderForm } from "../../fixtures/number-input/machines/order-form.ts";
+import { Stepper, StepperMachine } from "../../fixtures/number-input/machines/stepper.ts";
+import { basket, orderApp } from "../../fixtures/number-input/order-app.ts";
+import { OrdersApi } from "../../fixtures/number-input/services.ts";
+import { ResultsPager } from "../../fixtures/search/pager-view.tsx";
+import { PagerMachine } from "../../fixtures/search/machines/pager.ts";
+import { Evidence } from "../../src/host/internals.ts";
 import {
   type App,
   app,
   type LocalActor,
   type RuntimeSetup,
   runtimeSetup,
-} from "../../../src/index.ts";
-import { useActor } from "../../../src/react/index.ts";
-import { renderInDom } from "../../react/dom.ts";
+} from "../../src/index.ts";
+import { useActor } from "../../src/react/index.ts";
+import { renderInDom } from "./dom.ts";
 import { attributeNow, click, tap, the, withText } from "./events.ts";
 import { Caught, codeOf, provided, recorded } from "./harness.ts";
 import { cardMenuRuntime } from "./kanban.ts";

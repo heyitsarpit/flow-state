@@ -747,7 +747,8 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
       );
       expect(mounted.container.querySelector('[data-stock="apples"]')?.textContent).toBe("5");
 
-      // Non-held form-first unmount past freeGrace: basket ends and OrderSteppers lookup shows absent.
+      // Non-held form-first unmount past freeGrace: basket ends, and the OrderSteppers lookup still
+      // shows it from its saved record (Host R15: an identity with a record never reads as none).
       await mounted.rerender(
         React.createElement(
           React.StrictMode,
@@ -758,7 +759,10 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
       await act(async () => {
         await sleep(GRACE_WAIT_MS);
       });
-      expect(mounted.container.querySelector('[data-steppers="absent"]')).not.toBeNull();
+      expect(mounted.container.querySelector('[data-steppers="mounted"]')).not.toBeNull();
+      expect(mounted.container.querySelector('[data-product="apples"] output')?.textContent).toBe(
+        expectedQty,
+      );
     } finally {
       await mounted.unmount();
     }

@@ -13,7 +13,7 @@ import type { EventOf, Parts } from "../derive.ts";
 import type { EmitHandlersOf } from "../emit-types.ts";
 import { entry } from "../entry.ts";
 import type { Driver } from "./driver.ts";
-import type { Emits } from "./emits.ts";
+import type { EmitHandlers, Emits } from "./emits.ts";
 import { actorIdOf, type ActorRef, refOf } from "./refs.ts";
 import { project, type Snapshot } from "./snapshot.ts";
 
@@ -79,7 +79,7 @@ export const checkedProps = (compiled: Compiled, given: Values, what: string) =>
         {
           code: "SchemaValidation",
           path: [compiled.id, "props"],
-          details: { reason: "PropsRefused", name: "props", other: what },
+          details: { reason: "InvalidProps", name: "props", other: what },
         },
       ]),
     );
@@ -99,7 +99,7 @@ export const checkedProps = (compiled: Compiled, given: Values, what: string) =>
       ({
         code: "SchemaValidation",
         path: [compiled.id, "props", name],
-        details: { reason: "PropsRefused", name, other: what },
+        details: { reason: "InvalidProps", name, other: what },
       }) satisfies Finding,
   );
 
@@ -111,6 +111,48 @@ export const checkedProps = (compiled: Compiled, given: Values, what: string) =>
 // The Runtime and identity each handle belongs to, kept beside it rather than on it, so no
 // caller reaches the driver through a handle.
 const handles = new WeakMap<WeakKey, { readonly runtime: Driver; readonly actor: ActorId }>();
+
+// The Runtime each React bridge handle belongs to and the identity it names now: none before
+// its first attach.
+const bridged = new WeakMap<
+  WeakKey,
+  { readonly runtime: Driver; readonly identity: () => Option.Option<ActorId> }
+>();
+
+/**
+ * Records how a React bridge handle names its actor, so a Runtime word given the handle reaches
+ * the actor its component attached.
+ */
+export const registerBridge = (
+  handle: Actor,
+  runtime: Driver,
+  identity: () => Option.Option<ActorId>,
+) => {
+  bridged.set(handle, { runtime, identity });
+};
+
+/**
+ * The Runtime a React bridge handle belongs to and the identity it names now, or none when the
+ * handle is no bridge's.
+ */
+export const bridgeOf = (target: Actor | ActorRef) => Option.fromUndefinedOr(bridged.get(target));
+
+// How each handle a Runtime or a React bridge made adds an `onEmit` record with its types erased.
+const listening = new WeakMap<WeakKey, (handlers: EmitHandlers) => () => void>();
+
+/**
+ * Records how a handle adds an `onEmit` record with its types erased, for the binding's own
+ * listeners, which copy a record's emits.
+ */
+export const registerListen = (handle: Actor, listen: (handlers: EmitHandlers) => () => void) => {
+  listening.set(handle, listen);
+};
+
+/**
+ * Adds an `onEmit` record to a handle with its types erased; returns its stop.
+ */
+export const listenErased = (handle: Actor, handlers: EmitHandlers) =>
+  (listening.get(handle) ?? defect("a handle with no emit listeners"))(handlers);
 
 /**
  * Whether a target is a handle a Runtime made, rather than a ref.
@@ -133,6 +175,7 @@ export const makeHandles = (driver: Driver, emits: Emits, hold: (machine: Machin
 
   const register = <H extends Actor>(handle: H, actor: ActorId) => {
     handles.set(handle, { runtime: driver, actor });
+    registerListen(handle, (handlers) => emits.listen(actor, handlers));
 
     return handle;
   };
@@ -162,7 +205,7 @@ export const makeHandles = (driver: Driver, emits: Emits, hold: (machine: Machin
       driver.send(actor, tag, payload);
     }),
     getSnapshot: entry(`getSnapshot of ${actor.name}`, () =>
-      project<D>(driver.publication.read(actor)),
+      project<D>(driver.publication.view(actor, compiledOf(machine))),
     ),
     subscribe: entry(`subscribe to ${actor.name}`, (listener: () => void) =>
       driver.publication.subscribe(actor, listener),
@@ -254,7 +297,7 @@ export const makeHandles = (driver: Driver, emits: Emits, hold: (machine: Machin
           {
             code: "SchemaValidation",
             path: [compiled.id, "props"],
-            details: { reason: "PropsRefused", name: "props", other: what },
+            details: { reason: "InvalidProps", name: "props", other: what },
           },
         ]),
       );

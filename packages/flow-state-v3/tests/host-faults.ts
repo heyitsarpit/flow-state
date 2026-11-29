@@ -62,7 +62,7 @@ export const hostFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/actor-handle.ts",
-        find: "project<D>(driver.publication.read(actor))",
+        find: "project<D>(driver.publication.view(actor, compiledOf(machine)))",
         replace: "project<D>(snapshotIn(driver.world(), driver.machines, actor))",
       },
       {
@@ -80,9 +80,9 @@ export const hostFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/publication.ts",
-        find: "      );\n      notifyPresence(Option.none());\n      end();",
+        find: "      );\n      tellWatchers(Option.none(), watchers.values());\n      end();",
         replace:
-          "      );\n      notifyPresence(Option.none());\n      for (const key of memo.keys()) tell(key);\n      end();",
+          "      );\n      tellWatchers(Option.none(), watchers.values());\n      for (const key of memo.keys()) tell(key);\n      end();",
       },
     ],
   },

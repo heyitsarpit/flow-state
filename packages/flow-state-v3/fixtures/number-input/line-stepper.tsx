@@ -1,11 +1,11 @@
 import { Option } from "effect";
 import { useCallback, useState } from "react";
-import type { Actor } from "../../../src/index.ts";
-import { useActor, useActorByRef, useOnEmit, useView } from "../../../src/react/index.ts";
-import { OrderForm } from "../machines/order-form.ts";
-import { Stepper, StepperMachine } from "../machines/stepper.ts";
-import { atBound } from "../machines/stepping.ts";
-import { basket } from "../order-app.ts";
+import type { Actor } from "../../src/index.ts";
+import { useActor, useActorByRef, useOnEmit, useView } from "../../src/react/index.ts";
+import { OrderForm } from "./machines/order-form.ts";
+import { Stepper, StepperMachine } from "./machines/stepper.ts";
+import { atBound } from "./machines/stepping.ts";
+import { basket } from "./order-app.ts";
 
 /**
  * A quantity picker whose quantity is the component's own React state: the stepper gets it and

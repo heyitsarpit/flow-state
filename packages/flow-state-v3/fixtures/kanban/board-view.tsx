@@ -1,6 +1,6 @@
-import { useActorByRef, useOnEmit, useView } from "../../../src/react/index.ts";
-import { Board } from "../machines/board.ts";
-import { roadmap } from "../told-app.ts";
+import { useActorByRef, useOnEmit, useView } from "../../src/react/index.ts";
+import { Board } from "./machines/board.ts";
+import { roadmap } from "./told-app.ts";
 
 /**
  * The roadmap board's checklist bar: "check all" for each card the page lists, and a line for each

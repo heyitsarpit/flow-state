@@ -1,12 +1,12 @@
 import { Effect, Layer } from "effect";
-import { CardsApi } from "../../../fixtures/kanban/domain/cards-services.ts";
-import { Board } from "../../../fixtures/kanban/machines/board.ts";
-import { Workspace } from "../../../fixtures/kanban/machines/workspace.ts";
-import { CardMenuMachine } from "../../../fixtures/kanban/machines/card-menu.ts";
-import { BoardsApi, WorkspaceApi } from "../../../fixtures/kanban/services.ts";
-import { BoardSocket } from "../../../fixtures/kanban/streams/board-socket.ts";
-import { kanbanTold, roadmap, workspace } from "../../../fixtures/kanban/told-app.ts";
-import { app, runtimeSetup } from "../../../src/index.ts";
+import { CardsApi } from "../../fixtures/kanban/domain/cards-services.ts";
+import { Board } from "../../fixtures/kanban/machines/board.ts";
+import { Workspace } from "../../fixtures/kanban/machines/workspace.ts";
+import { CardMenuMachine } from "../../fixtures/kanban/machines/card-menu.ts";
+import { BoardsApi, WorkspaceApi } from "../../fixtures/kanban/services.ts";
+import { BoardSocket } from "../../fixtures/kanban/streams/board-socket.ts";
+import { kanbanTold, roadmap, workspace } from "../../fixtures/kanban/told-app.ts";
+import { app, runtimeSetup } from "../../src/index.ts";
 
 // A test double of the boards server: no turn here calls it.
 const services = Layer.mergeAll(

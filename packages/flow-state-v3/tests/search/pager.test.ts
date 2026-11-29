@@ -79,7 +79,7 @@ describe("the pager (Changes R8, R20, I16; Machines O7)", () => {
     await sweptClean(Object.values((await stories()).pagerStories));
   });
 
-  it("Changes Props (E7): a total below zero or a page size of zero is refused SchemaValidation (PropsRefused) at setProps and at create, and the pager keeps its props", async () => {
+  it("Changes Props (E7): a total below zero or a page size of zero is refused SchemaValidation (InvalidProps) at setProps and at create, and the pager keeps its props", async () => {
     const { PagerMachine } = await import("../../fixtures/search/machines/pager.ts");
     const { searchPaged } = await import("../../fixtures/search/paged-app.ts");
     const { SearchLive } = await import("../../fixtures/search/adapters/search.ts");

@@ -115,7 +115,7 @@ export type StorageFailureReason = typeof StorageFailureReason.Type;
 export const CATALOG = {
   SchemaValidation: withReasons(
     "Failure",
-    ["InputRefused", "InputUnencodable", "PropsRefused"],
+    ["InputRefused", "InputUnencodable", "InvalidProps"],
     named,
   ),
   InvalidConfiguration: {

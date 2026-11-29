@@ -407,8 +407,8 @@ export const actorFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/wiring.ts",
-        find: "    if (link.runtime === driver) return link.actor;",
-        replace: "    return link.actor;",
+        find: "        return link.runtime === driver\n          ? Option.some(link.actor)\n          : otherRuntime([link.actor.machine, link.actor.name]);",
+        replace: "        return Option.some(link.actor);",
       },
     ],
   },

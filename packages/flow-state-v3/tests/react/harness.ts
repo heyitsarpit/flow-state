@@ -6,10 +6,10 @@ import {
   buildRuntime,
   type Evidence,
   onEvidence,
-} from "../../../src/host/internals.ts";
-import type { App, Runtime } from "../../../src/index.ts";
-import { FlowError } from "../../../src/index.ts";
-import { FlowProvider } from "../../../src/react/index.ts";
+} from "../../src/host/internals.ts";
+import type { App, Runtime } from "../../src/index.ts";
+import { FlowError } from "../../src/index.ts";
+import { FlowProvider } from "../../src/react/index.ts";
 
 type CaughtProps = {
   // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- React passes children as the element's third argument
@@ -80,6 +80,7 @@ export const recorded = <R, A extends App>(runtime: Runtime<R, A>) => {
 /**
  * A Runtime of `app` on the browser platform with a TestClock as its Clock, readied, and the
  * clock's controls: the clock starts at epoch 0, so a view that read `Date.now` shows otherwise.
+ * `adjust` resolves once every sleep it woke has run.
  */
 export const onTestClock = <R, A extends App>(app: A, services: Layer.Layer<R>) => {
   // oxlint-disable-next-line lint-bomb/no-unmanaged-effect-scope -- the clock lives as long as the test's Runtime; close() closes it
@@ -102,7 +103,7 @@ export const onTestClock = <R, A extends App>(app: A, services: Layer.Layer<R>) 
     runtime,
     adjust: (by: Parameters<typeof TestClock.adjust>[0]) =>
       // oxlint-disable-next-line lint-bomb/no-effect-runner-in-domain -- the test moves its clock at its own boundary
-      Effect.runSyncWith(clock)(TestClock.adjust(by)),
+      Effect.runPromiseWith(clock)(TestClock.adjust(by)),
     close: () =>
       // oxlint-disable-next-line lint-bomb/no-effect-runner-in-domain -- the test ends its Runtime and clock at its own boundary
       Effect.runSync(Effect.andThen(runtime.dispose(), Scope.close(scope, Exit.void))),

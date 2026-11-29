@@ -1,5 +1,5 @@
-import { useActorByRef, useOnEmit } from "../../../src/react/index.ts";
-import { elif } from "../told-app.ts";
+import { useActorByRef, useOnEmit } from "../../src/react/index.ts";
+import { elif } from "./told-app.ts";
 
 /**
  * The banner above a signed-in page: Elif's session asks her to sign in again from its `REAUTH`

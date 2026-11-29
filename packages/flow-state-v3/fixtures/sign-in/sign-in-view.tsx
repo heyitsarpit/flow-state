@@ -1,6 +1,6 @@
 import { useRef } from "react";
-import { useActor, useNow, useOnEmit, useView } from "../../../src/react/index.ts";
-import { SignIn, SignInMachine } from "../machines/sign-in.ts";
+import { useActor, useNow, useOnEmit, useView } from "../../src/react/index.ts";
+import { SignIn, SignInMachine } from "./machines/sign-in.ts";
 
 /**
  * "Resend code in Ns", counted down to the resend cooldown's end on the Runtime Clock.

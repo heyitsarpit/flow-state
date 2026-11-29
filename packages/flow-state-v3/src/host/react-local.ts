@@ -3,16 +3,27 @@ import { compiledOf } from "../compiled-of.ts";
 import type { Values } from "../core/compiled.ts";
 import { inputFieldsOf } from "../core/identity.ts";
 import { actorLifecycleOf, Verdict } from "../core/life.ts";
+import { sameValue } from "../core/same.ts";
 import { Input } from "../core/step.ts";
 import { type ActorId, actorKey } from "../core/world.ts";
 import type { AnyDefinition, Machine } from "../definition.ts";
 import type { EventOf, Parts } from "../derive.ts";
 import type { EmitHandlersOf } from "../emit-types.ts";
 import { foreignActorRef } from "../error.ts";
-import { checkedProps, linkOf, type LocalActor, type PropsPatchOf } from "./actor-handle.ts";
+import {
+  checkedProps,
+  linkOf,
+  listenErased,
+  type LocalActor,
+  type PropsPatchOf,
+  registerBridge,
+  registerListen,
+} from "./actor-handle.ts";
+import type { EmitHandlers } from "./emits.ts";
 import { BootWord } from "./boot-queue.ts";
 import { isEntryOpen, type ProviderEntry } from "./owners/react-pool.ts";
 import {
+  AttachPhase,
   bridgeAttach,
   bridgeOwners,
   flushEmits,
@@ -42,46 +53,67 @@ export const localInputKey = <D extends AnyDefinition>(
 };
 
 /**
- * Builds a pre-attach local actor handle buffering `setProps`, `send`, and `onEmit`, minting
- * only on commit and re-attaching an existing live incarnation across React StrictMode.
+ * The props a render passes as the whole value its machine reads: each declared prop, a left-out
+ * one as `undefined`, which returns it to its default. A prop its Schema refuses throws
+ * `SchemaValidation` (`InvalidProps`) in that render.
+ */
+export const renderedProps = <D extends AnyDefinition>(
+  machine: Machine<D>,
+  given: PropsPatchOf<D>,
+) => {
+  const compiled = compiledOf(machine);
+  const checked = checkedProps(compiled, given, `useActor ${compiled.id}`);
+
+  return Object.fromEntries([...compiled.props.checks.keys()].map((name) => [name, checked[name]]));
+};
+
+const definedProps = (props: Values) =>
+  Object.fromEntries(Object.entries(props).filter(([, value]) => value !== undefined));
+
+type Live<D extends AnyDefinition> = { readonly actor: ActorId; readonly handle: LocalActor<D> };
+
+/**
+ * Builds a local actor's React handle (S1, S2): one attach phase, and one props owner whose base is
+ * the last props a committed render passed. Before attach the props are one replaceable patch its
+ * attach carries as creation's (Host R18); after attach a changed render queues one props update
+ * with the whole value. A remount re-attaches the actor an earlier mount minted while it lives, as
+ * React Strict Mode remounts.
  */
 export const createLocalBridge = <D extends AnyDefinition>(
   entry: ProviderEntry,
   machine: Machine<D>,
   input: Parts<D>["Input"],
   key: string,
+  initial: Option.Option<Values>,
 ) => {
   const compiled = compiledOf(machine);
   const { admission, driver } = entry.internals;
-  let pendingProps: Values = {};
   const pendingSends: Array<{ readonly tag: string; readonly payload: Values }> = [];
-  const pendingEmits: Array<QueuedEmit<D>> = [];
+  const pendingEmits: Array<QueuedEmit> = [];
   const listeners = new Set<() => void>();
-
-  let attached: Option.Option<{ readonly handle: LocalActor<D>; readonly actor: ActorId }> =
-    Option.none();
-
-  let liveUnsub: Option.Option<() => void> = Option.none();
-
-  const definedProps = (props: Values) =>
-    Object.fromEntries(Object.entries(props).filter(([, value]) => value !== undefined));
+  const props = { rendered: initial, slot: Option.getOrElse(initial, () => ({})) };
 
   let preSnapCache = {
     lifecycle: actorLifecycleOf(driver.world().life),
-    props: pendingProps,
+    slot: props.slot,
     snap: Option.some(
-      initialSnapshot(compiled, input, pendingProps, actorLifecycleOf(driver.world().life)),
+      initialSnapshot(
+        compiled,
+        input,
+        definedProps(props.slot),
+        actorLifecycleOf(driver.world().life),
+      ),
     ),
   };
 
   const preSnapshot = () => {
     const lifecycle = actorLifecycleOf(driver.world().life);
 
-    if (preSnapCache.lifecycle !== lifecycle || preSnapCache.props !== pendingProps)
+    if (preSnapCache.lifecycle !== lifecycle || preSnapCache.slot !== props.slot)
       preSnapCache = {
         lifecycle,
-        props: pendingProps,
-        snap: Option.some(initialSnapshot(compiled, input, definedProps(pendingProps), lifecycle)),
+        slot: props.slot,
+        snap: Option.some(initialSnapshot(compiled, input, definedProps(props.slot), lifecycle)),
       };
 
     return preSnapCache.snap;
@@ -91,37 +123,42 @@ export const createLocalBridge = <D extends AnyDefinition>(
     for (const listener of Array.from(listeners)) listener();
   };
 
-  const clearLiveSub = () => {
-    Option.match(liveUnsub, { onNone: () => undefined, onSome: (stop) => stop() });
-    liveUnsub = Option.none();
-  };
-
-  const liveAttached = () =>
-    Option.filter(attached, ({ actor }) => {
-      if (driver.world().incarnations.has(actorKey(actor)) || !isEntryOpen(entry)) return true;
-
-      attached = Option.none();
-      clearLiveSub();
-
-      return false;
-    });
-
-  const ensureLiveSub = (live: LocalActor<D>) => {
-    if (Option.isNone(liveUnsub) && listeners.size > 0)
-      liveUnsub = Option.some(live.subscribe(notifyAll));
-  };
-
   const placeholderActor: ActorId = { machine: compiled.id, name: "" };
 
   const sendNow = (checked: { readonly tag: string; readonly payload: Values }) =>
-    Option.match(liveAttached(), {
-      onNone: () => {
+    AttachPhase.$match(attachment.phase(), {
+      Unattached: () => {
         if (isEntryOpen(entry)) pendingSends.push(checked);
         else driver.send(placeholderActor, checked.tag, checked.payload);
       },
-      onSome: ({ actor }) => {
-        driver.send(actor, checked.tag, checked.payload);
+      Queued: () => {
+        if (isEntryOpen(entry)) pendingSends.push(checked);
+        else driver.send(placeholderActor, checked.tag, checked.payload);
       },
+      Attached: ({ live }) => driver.send(live.actor, checked.tag, checked.payload),
+      Ended: ({ live }) => driver.send(live.actor, checked.tag, checked.payload),
+    });
+
+  // A props patch before attach: merged into the slot, unless the Runtime refuses props anyway.
+  const slotPatch = (checked: Values) => {
+    const nextProps = Input.Props({ actor: placeholderActor, patch: checked });
+    const verdict = driver.verdict(nextProps);
+
+    if (Verdict.$is("Reject")(verdict) && verdict.code === "RuntimeDisposed")
+      driver.offer(nextProps, `setProps of ${compiled.id}`);
+    else {
+      props.slot = { ...props.slot, ...checked };
+      notifyAll();
+    }
+  };
+
+  // An `onEmit` record, its types erased: queued before attach, the live actor's after.
+  const listen = (handlers: EmitHandlers) =>
+    AttachPhase.$match(attachment.phase(), {
+      Unattached: () => queueEmit(pendingEmits, handlers),
+      Queued: () => queueEmit(pendingEmits, handlers),
+      Attached: ({ live }) => listenErased(live.handle, handlers),
+      Ended: ({ live }) => listenErased(live.handle, handlers),
     });
 
   const handle: LocalActor<D> = {
@@ -130,9 +167,11 @@ export const createLocalBridge = <D extends AnyDefinition>(
       const checked = sendForEvent(compiled, event);
 
       const queued = () =>
-        Option.match(attached, {
-          onNone: () => undefined,
-          onSome: ({ actor }) => driver.send(actor, checked.tag, checked.payload),
+        AttachPhase.$match(attachment.phase(), {
+          Unattached: () => undefined,
+          Queued: () => undefined,
+          Attached: ({ live }) => driver.send(live.actor, checked.tag, checked.payload),
+          Ended: ({ live }) => driver.send(live.actor, checked.tag, checked.payload),
         });
 
       attachment.reserve();
@@ -143,105 +182,103 @@ export const createLocalBridge = <D extends AnyDefinition>(
     setProps: (patch: PropsPatchOf<D>) => {
       const checked = checkedProps(compiled, patch, `setProps of ${compiled.id}`);
 
-      Option.match(liveAttached(), {
-        onNone: () => {
-          const nextProps = Input.Props({ actor: placeholderActor, patch: checked });
-          const verdict = driver.verdict(nextProps);
-
-          if (Verdict.$is("Reject")(verdict) && verdict.code === "RuntimeDisposed")
-            driver.offer(nextProps, `setProps of ${compiled.id}`);
-          else {
-            pendingProps = { ...pendingProps, ...checked };
-            notifyAll();
-          }
-        },
-        onSome: ({ handle: live }) => {
-          live.setProps(patch);
-          pendingProps = { ...pendingProps, ...checked };
-        },
+      AttachPhase.$match(attachment.phase(), {
+        Unattached: () => slotPatch(checked),
+        Queued: () => slotPatch(checked),
+        Attached: ({ live }) => live.handle.setProps(patch),
+        Ended: ({ live }) => live.handle.setProps(patch),
       });
     },
     getSnapshot: () =>
-      Option.match(liveAttached(), {
-        onNone: () => project<D>(preSnapshot()),
-        onSome: ({ handle: live }) => live.getSnapshot(),
+      AttachPhase.$match(attachment.phase(), {
+        Unattached: () => project<D>(preSnapshot()),
+        Queued: () => project<D>(preSnapshot()),
+        Attached: ({ live }) => live.handle.getSnapshot(),
+        Ended: ({ last }) => project<D>(last),
       }),
     subscribe: (listener: () => void) => {
       listeners.add(listener);
-      Option.match(liveAttached(), {
-        onNone: () => undefined,
-        onSome: ({ handle: live }) => ensureLiveSub(live),
-      });
 
-      return () => {
-        listeners.delete(listener);
-
-        if (listeners.size === 0) clearLiveSub();
-      };
+      return () => void listeners.delete(listener);
     },
-    onEmit: (handlers: EmitHandlersOf<D>) =>
-      Option.match(liveAttached(), {
-        onNone: () => queueEmit(pendingEmits, handlers),
-        onSome: ({ handle: live }) => live.onEmit(handlers),
-      }),
+    onEmit: (handlers: EmitHandlersOf<D>) => listen(handlers),
   };
 
-  bridgeOwners.set(handle, entry);
-
-  const runAttach = (held: () => void) => {
-    const previous = liveAttached();
-
-    const live = Option.match(previous, {
-      onNone: () => {
-        clearLiveSub();
-
-        const created = admission.createLocal(
-          machine,
-          { input, props: definedProps(pendingProps) },
-          "component",
-        );
-
-        const actor = linkOf(created).actor;
-        attached = Option.some({ handle: created, actor });
-
-        return created;
-      },
-      onSome: ({ handle: existing, actor }) => {
-        driver.input(
-          Input.Ensure({
-            actor,
-            use: Option.some("component"),
-            start: "wake",
-            wiring: Option.none(),
-          }),
-        );
-
-        return existing;
-      },
-    });
-
-    held();
-    ensureLiveSub(live);
-    flushEmits(pendingEmits, (handlers) => live.onEmit(handlers));
-
-    const boundActor = linkOf(live).actor;
-
-    for (const sent of pendingSends.splice(0)) driver.send(boundActor, sent.tag, sent.payload);
-    notifyAll();
-  };
-
-  const attachment = bridgeAttach(
+  const attachment = bridgeAttach<Live<D>>(
     entry,
     "useActor",
     handle,
     (queue, owner) => queue.withdrawAll(owner),
-    (held) => runAttach(held),
-    () =>
-      Option.match(liveAttached(), {
-        onNone: () => undefined,
-        onSome: ({ actor }) => driver.input(Input.Release({ actor, use: "component" })),
-      }),
+    {
+      attach: (previous) =>
+        Option.match(
+          Option.filter(previous, (live) => driver.world().incarnations.has(actorKey(live.actor))),
+          {
+            onNone: () => {
+              const created = admission.createLocal(
+                machine,
+                { input, props: definedProps(props.slot) },
+                "component",
+              );
+
+              return { actor: linkOf(created).actor, handle: created };
+            },
+            onSome: (live) => {
+              driver.input(
+                Input.Ensure({
+                  actor: live.actor,
+                  use: Option.some("component"),
+                  start: "wake",
+                  wiring: Option.none(),
+                }),
+              );
+
+              return live;
+            },
+          },
+        ),
+      flush: (live) => {
+        flushEmits(pendingEmits, (handlers) => listenErased(live.handle, handlers));
+
+        for (const sent of pendingSends.splice(0)) driver.send(live.actor, sent.tag, sent.payload);
+      },
+      release: (live) => driver.input(Input.Release({ actor: live.actor, use: "component" })),
+      changed: notifyAll,
+      renews: false,
+    },
   );
 
-  return { key, handle, attach: attachment.mount };
+  bridgeOwners.set(handle, entry);
+  registerListen(handle, listen);
+  registerBridge(handle, driver, () =>
+    AttachPhase.$match(attachment.phase(), {
+      Unattached: () => Option.none(),
+      Queued: () => Option.none(),
+      Attached: ({ live }) => Option.some(live.actor),
+      Ended: ({ live }) => Option.some(live.actor),
+    }),
+  );
+
+  // The props a committed render passed (S1): equal to the base, nothing; changed, the base moves
+  // and the slot takes them before attach, or one props update carries them whole after.
+  const rendered = (next: Values) => {
+    if (Option.exists(props.rendered, (base) => sameValue(base, next))) return;
+
+    props.rendered = Option.some(next);
+
+    AttachPhase.$match(attachment.phase(), {
+      Unattached: () => {
+        props.slot = next;
+        notifyAll();
+      },
+      Queued: () => {
+        props.slot = next;
+        notifyAll();
+      },
+      Attached: ({ live }) => live.handle.setProps(next),
+      Ended: ({ live }) => live.handle.setProps(next),
+    });
+  };
+
+  return { key, handle, attach: attachment.mount, rendered };
 };

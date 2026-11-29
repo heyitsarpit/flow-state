@@ -1,6 +1,6 @@
-import type { Actor } from "../../../src/index.ts";
-import { useActorByRef, useView } from "../../../src/react/index.ts";
-import { acmeBilling, Billing } from "../machines/billing.ts";
+import type { Actor } from "../../src/index.ts";
+import { useActorByRef, useView } from "../../src/react/index.ts";
+import { acmeBilling, Billing } from "./machines/billing.ts";
 
 /**
  * The header's plan badge: it looks billing up without opening it, so the feature's code stays
@@ -13,8 +13,8 @@ import { acmeBilling, Billing } from "../machines/billing.ts";
  *
  * **Details**
  *
- * Before billing is opened the badge shows the plan the page already holds for it, such as the
- * server's; with nothing held it shows no plan.
+ * Before billing is opened the badge shows the plan and notice the page already holds for it, such
+ * as the server's; with nothing held it shows no plan.
  */
 export function PlanBadge() {
   const billing = useActorByRef(acmeBilling);
@@ -24,8 +24,13 @@ export function PlanBadge() {
 
 function PlanOf({ billing }: { readonly billing: Actor<typeof Billing> }) {
   const plan = useView(billing, (s) => s.memory.plan);
+  const notice = useView(billing, (s) => s.memory.notice);
 
-  return <span data-plan={plan}>{plan}</span>;
+  return (
+    <span data-plan={plan} data-notice={notice}>
+      {plan}
+    </span>
+  );
 }
 
 /**
