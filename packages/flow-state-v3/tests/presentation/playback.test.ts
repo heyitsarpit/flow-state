@@ -1,15 +1,16 @@
+// @vitest-environment happy-dom -- Base UI reads the DOM globals when it loads
 /* oxlint-disable flow-state/no-host-apis, flow-state/no-timers, flow-state/no-clock, lint-bomb/no-nullish-function-contracts, lint-bomb/no-tag-literal-comparison -- happy-dom gestures and the player's real pacing, timed by the wall clock; reports are the Plan's plain tagged data */
 import { act, createElement } from "react";
 import { describe, expect, it } from "vite-plus/test";
-import { RowMenu } from "../../../fixtures/session/machines/row-menu.ts";
-import { mailArchive, mailArchiveClosed } from "../../../fixtures/session/stories/mail.ts";
-import { headerPresented } from "../../../fixtures/session/stories/presented.ts";
+import { RowMenu } from "../../fixtures/session/machines/row-menu.ts";
+import { mailArchive, mailArchiveClosed } from "../../fixtures/session/stories/mail.ts";
+import { headerPresented } from "../../fixtures/session/stories/presented.ts";
 import { OrgRename } from "./fixture-views.tsx";
-import { refusal } from "../../refusals.ts";
-import { loose } from "../../../src/test/loose.ts";
-import { pauseMs, renderInDom, waitUntil } from "../../react/dom.ts";
+import { refusal } from "../refusals.ts";
+import { loose } from "../../src/test/loose.ts";
+import { pauseMs, renderInDom, waitUntil } from "../react/dom.ts";
 import { controlsOf, playerTree, playMail, tracked, typeInto } from "./harness.tsx";
-import { definePresentation, type PlaybackReport } from "./testing.ts";
+import { definePresentation, type PlaybackReport } from "../../src/host/testing/index.ts";
 
 // Playback over recorded frames (Presentation R9, R10, R13, R14; Testing O9, V9; V11, V12).
 

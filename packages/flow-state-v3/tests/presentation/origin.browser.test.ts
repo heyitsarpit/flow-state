@@ -4,16 +4,16 @@ import { Effect } from "effect";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vite-plus/test";
-import { mainInbox } from "../../../fixtures/session/app.ts";
-import { Inbox, InboxMachine } from "../../../fixtures/session/machines/inbox.ts";
-import { MailSearchMachine } from "../../../fixtures/session/machines/mail-search.ts";
-import { RowMenuMachine } from "../../../fixtures/session/machines/row-menu.ts";
-import { app, runtimeSetup } from "../../../src/index.ts";
-import { loose } from "../../../src/test/loose.ts";
+import { mainInbox } from "../../fixtures/session/app.ts";
+import { Inbox, InboxMachine } from "../../fixtures/session/machines/inbox.ts";
+import { MailSearchMachine } from "../../fixtures/session/machines/mail-search.ts";
+import { RowMenuMachine } from "../../fixtures/session/machines/row-menu.ts";
+import { app, runtimeSetup } from "../../src/index.ts";
+import { loose } from "../../src/test/loose.ts";
 import { MailView, shipped } from "./mail-view.tsx";
-import { FlowProvider } from "./react.ts";
-import { surfaceOf } from "./root.ts";
-import { type Fired, observe } from "./testing.ts";
+import { FlowProvider } from "../../src/react/index.ts";
+import { surfaceOf } from "../../src/index.ts";
+import { type Fired, observe } from "../../src/host/testing/index.ts";
 
 // Origin from real gestures in Chrome (Presentation R5; V9's trusted half). Run alone with
 // FLOW_BROWSER_INCLUDE naming this file; the build adds the trusted `press` page command.

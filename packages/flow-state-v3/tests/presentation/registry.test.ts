@@ -1,16 +1,18 @@
+// @vitest-environment happy-dom -- Base UI reads the DOM globals when it loads
 /* oxlint-disable flow-state/no-host-apis, lint-bomb/no-tag-literal-comparison, lint-bomb/no-hand-tagged-literal -- happy-dom renders the screen; Connection records are the Plan's plain tagged data */
 import { Effect } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { rowMenu } from "../../../fixtures/session/mail-app.ts";
-import { mailArchive } from "../../../fixtures/session/stories/mail.ts";
-import { app, runtimeSetup } from "../../../src/index.ts";
-import { MailSearchMachine } from "../../../fixtures/session/machines/mail-search.ts";
-import { RowMenu, RowMenuMachine } from "../../../fixtures/session/machines/row-menu.ts";
-import { renderInDom } from "../../react/dom.ts";
+import { rowMenu } from "../../fixtures/session/mail-app.ts";
+import { mailArchive } from "../../fixtures/session/stories/mail.ts";
+import { app, runtimeSetup } from "../../src/index.ts";
+import { InboxMachine } from "../../fixtures/session/machines/inbox.ts";
+import { MailSearchMachine } from "../../fixtures/session/machines/mail-search.ts";
+import { RowMenu, RowMenuMachine } from "../../fixtures/session/machines/row-menu.ts";
+import { renderInDom } from "../react/dom.ts";
 import { mailTree, playMail, strictMailTree, surfaceWhere, tracked } from "./harness.tsx";
-import { handle } from "./react.ts";
-import { surfaceOf } from "./root.ts";
-import { definePresentation, observe } from "./testing.ts";
+import { handle } from "../../src/react/index.ts";
+import { surfaceOf } from "../../src/index.ts";
+import { definePresentation, observe } from "../../src/host/testing/index.ts";
 
 // The Connection registry (Presentation R6, S1; V1, V2, V10).
 
@@ -29,9 +31,7 @@ describe("Presentation registry", () => {
           { _tag: "Fixed", event: RowMenu.E.Open({ itemId: "m-7" }) },
           { _tag: "Fixed", event: RowMenu.E.Open({ itemId: "m-8" }) },
         ]);
-        expect(played.connections().filter((c) => c.target === null)).toHaveLength(
-          renderer === "react" ? 2 : 1,
-        );
+        expect(played.connections().filter((c) => c.target === null)).toHaveLength(1);
         await played.playing.seek({ scene: "archived" });
         expect(declared().map((c) => c.sends)).toEqual([
           { _tag: "Fixed", event: RowMenu.E.Open({ itemId: "m-8" }) },
@@ -44,9 +44,12 @@ describe("Presentation registry", () => {
     });
   }
 
-  it("V2, Presentation S1: StrictMode's double mount and 100 re-renders leave one entry per element and prop, with no release while reattached (wrong ending: duplicates, or a release-and-register pair per render)", async () => {
+  it("V2, Presentation S1: StrictMode's double mount and 100 re-renders leave one entry per element and prop and one per callback, with no release while reattached (wrong ending: duplicates, or a release-and-register pair per render)", async () => {
     const run = await mailArchive.run();
-    const surface = surfaceWhere(run, (f) => f.read(rowMenu)?.state === "CLOSED");
+    const surface = surfaceWhere(
+      run,
+      (f) => f.read(rowMenu)?.state === "CLOSED" && f.read(rowMenu)?.memory.archived.length === 0,
+    );
     const observed = observe(surface);
     const records: Array<string> = [];
     const stop = observed.subscribe((r) => records.push("origin" in r ? "fired" : r.name));
@@ -67,7 +70,7 @@ describe("Presentation registry", () => {
 
     try {
       for (let n = 1; n <= 100; n++) await view.rerender(tree(n));
-      expect(settled).toBe(6);
+      expect(settled).toBe(5);
       expect(observed.connections()).toHaveLength(settled);
       expect(records).toHaveLength(heard);
       expect(distinct()).toBe(targeted().length);
@@ -81,7 +84,7 @@ describe("Presentation registry", () => {
     const runtime = runtimeSetup({
       app: app({
         id: "workspace",
-        machines: { mailSearch: MailSearchMachine, rowMenu: RowMenuMachine },
+        machines: { inbox: InboxMachine, mailSearch: MailSearchMachine, rowMenu: RowMenuMachine },
       }),
     }).construct();
 

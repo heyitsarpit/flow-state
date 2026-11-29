@@ -1,19 +1,20 @@
+// @vitest-environment happy-dom -- Base UI reads the DOM globals when it loads
 /* oxlint-disable flow-state/no-host-apis, lint-bomb/no-tag-literal-comparison, lint-bomb/no-hand-tagged-literal -- happy-dom renders the views; Connection records are the Plan's plain tagged data */
 import type * as React from "react";
 import { act, createElement } from "react";
 import { describe, expect, it } from "vite-plus/test";
-import { basket } from "../../../fixtures/number-input/order-app.ts";
-import { orderUsual } from "../../../fixtures/number-input/stories/orders.ts";
-import { acme } from "../../../fixtures/session/app.ts";
-import { headerPresented } from "../../../fixtures/session/stories/presented.ts";
-import { mainCart } from "../../../fixtures/shop/app.ts";
-import { checkoutSteps } from "../../../fixtures/shop/stories/usual.ts";
-import type { Frame, StoryRun } from "../../../src/host/testing/index.ts";
-import { renderInDom } from "../../react/dom.ts";
+import { basket } from "../../fixtures/number-input/order-app.ts";
+import { orderUsual } from "../../fixtures/number-input/stories/orders.ts";
+import { acme } from "../../fixtures/session/app.ts";
+import { headerPresented } from "../../fixtures/session/stories/presented.ts";
+import { mainCart } from "../../fixtures/shop/app.ts";
+import { checkoutSteps } from "../../fixtures/shop/stories/usual.ts";
+import type { Frame, StoryRun } from "../../src/host/testing/index.ts";
+import { renderInDom } from "../react/dom.ts";
 import { MaybeBadge, OrgRename, PresentedStepper, QuantityBox } from "./fixture-views.tsx";
 import { frameWhere, playMail, typeInto, underSurface } from "./harness.tsx";
-import { Cart } from "../../../fixtures/shop/machines/cart.ts";
-import { definePresentation, type Fired, frameSurface, observe } from "./testing.ts";
+import { Cart } from "../../fixtures/shop/machines/cart.ts";
+import { definePresentation, type Fired, frameSurface, observe } from "../../src/host/testing/index.ts";
 
 // The fixture views' sends under the bridge (Presentation O8 cases 1-6; R1-R3, R6, R11).
 

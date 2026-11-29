@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom -- Base UI reads the DOM globals when it loads
 /* oxlint-disable flow-state/no-host-apis -- the player renders into a happy-dom document */
 import { describe, expect, it } from "vite-plus/test";
 import {
@@ -5,8 +6,8 @@ import {
   mailArchiveClosed,
   mailEmptySearch,
   mailEscapeCloses,
-} from "../../../fixtures/session/stories/mail.ts";
-import { pauseMs } from "../../react/dom.ts";
+} from "../../fixtures/session/stories/mail.ts";
+import { pauseMs } from "../react/dom.ts";
 import { playMail } from "./harness.tsx";
 import { shipped } from "./mail-view.tsx";
 import {
@@ -14,7 +15,7 @@ import {
   definePresentation,
   type PlaybackReport,
   type Presentation,
-} from "./testing.ts";
+} from "../../src/host/testing/index.ts";
 
 // Finding the next step's control and judging it (Presentation R11, R12; V3-V6, V13, V16).
 
@@ -74,6 +75,7 @@ describe("Presentation lookup", () => {
 
     try {
       await disabled.playing.seek({ scene: "inbox" });
+      await disabled.playing.next();
       const report = reportOf(disabled.playing.reports(), "Submitted");
       expect(report.codes).toEqual(expect.arrayContaining(["ControlFound", "Allowed", "Mismatch"]));
       expect(report.codes).not.toContain("Denied");
@@ -87,6 +89,7 @@ describe("Presentation lookup", () => {
 
     try {
       await ariaDisabled.playing.seek({ scene: "inbox" });
+      await ariaDisabled.playing.next();
       const report = reportOf(ariaDisabled.playing.reports(), "Submitted");
       expect(report.codes).toEqual(expect.arrayContaining(["Allowed", "Mismatch"]));
     } finally {
@@ -129,7 +132,7 @@ describe("Presentation lookup", () => {
     }
   });
 
-  it("V13, Presentation R11: React and raw DOM give the same codes and expected events, and the same live (actor, sends) Connections, at every checkpoint, a gap included; causes, control names and callback counts differ by design (wrong ending: the two renderers disagreeing)", async () => {
+  it("V13, Presentation R11: React and raw DOM give the same codes and expected events, and the same live (actor, sends) Connections, at every checkpoint, a gap included; causes and control names differ by design (wrong ending: the two renderers disagreeing)", async () => {
     const judged = (r: PlaybackReport) => ({
       step: r.step,
       checkpoint: r.checkpoint,
@@ -180,7 +183,8 @@ describe("Presentation lookup", () => {
         }
       }
 
-      expect(reports[0]?.length).toBeGreaterThanOrEqual(at.length);
+      // Each checkpoint but the last has a next step to look up.
+      expect(reports[0]?.length).toBeGreaterThanOrEqual(at.length - 1);
       expect(reports[1]).toEqual(reports[0]);
 
       for (const [i] of at.entries()) {

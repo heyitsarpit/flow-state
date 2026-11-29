@@ -163,3 +163,21 @@ export type {
   TraceViewTurnPart,
   ViewableRun,
 } from "../trace-view.ts";
+
+export { frameSurface } from "./frame-surface.ts";
+
+export { observe } from "./observe.ts";
+
+export { definePresentation, play, StoryPlayer } from "./player.ts";
+
+export type {
+  GapCause,
+  Pacing,
+  PlaybackCode,
+  PlaybackReport,
+  Presentation,
+  RecordedRun,
+  Scene,
+} from "./player.ts";
+
+export type { Connection, Fired, Observed, Sends } from "../surface.ts";

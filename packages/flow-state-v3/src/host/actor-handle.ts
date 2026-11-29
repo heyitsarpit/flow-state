@@ -116,19 +116,24 @@ const handles = new WeakMap<WeakKey, { readonly runtime: Driver; readonly actor:
 // its first attach.
 const bridged = new WeakMap<
   WeakKey,
-  { readonly runtime: Driver; readonly identity: () => Option.Option<ActorId> }
+  {
+    readonly runtime: Driver;
+    readonly identity: () => Option.Option<ActorId>;
+    readonly named: Option.Option<ActorId>;
+  }
 >();
 
 /**
  * Records how a React bridge handle names its actor, so a Runtime word given the handle reaches
- * the actor its component attached.
+ * the actor its component attached; `named` is a shared bridge's identity, known before attach.
  */
 export const registerBridge = (
   handle: Actor,
   runtime: Driver,
   identity: () => Option.Option<ActorId>,
+  named: Option.Option<ActorId>,
 ) => {
-  bridged.set(handle, { runtime, identity });
+  bridged.set(handle, { runtime, identity, named });
 };
 
 /**

@@ -1,11 +1,11 @@
 import { Menu } from "@base-ui/react/menu";
-import { mainInbox } from "../../../fixtures/session/app.ts";
-import { mailSearch, rowMenu } from "../../../fixtures/session/mail-app.ts";
-import { MailSearch } from "../../../fixtures/session/machines/mail-search.ts";
-import { RowMenu } from "../../../fixtures/session/machines/row-menu.ts";
-import { useActorByRef, useView } from "../../../src/react/index.ts";
+import { mainInbox } from "../../fixtures/session/app.ts";
+import { mailSearch, rowMenu } from "../../fixtures/session/mail-app.ts";
+import { MailSearch } from "../../fixtures/session/machines/mail-search.ts";
+import { RowMenu } from "../../fixtures/session/machines/row-menu.ts";
+import { useActorByRef, useView } from "../../src/react/index.ts";
 import { queryOf } from "./mail-dom.ts";
-import { handle } from "./react.ts";
+import { handle } from "../../src/react/index.ts";
 
 // The session fixture's mail screen as an app writes it with the React bridge (Presentation O4): a
 // search form of plain elements and a Base UI menu per inbox row, which owns its own listeners.

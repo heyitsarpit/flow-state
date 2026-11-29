@@ -8,22 +8,17 @@ import { Badge } from "../../fixtures/session/machines/badge.ts";
 import { mailArchive } from "../../fixtures/session/stories/mail.ts";
 import { signIn } from "../../fixtures/session/operations/writes.ts";
 import { threeDSecureAlone } from "../../fixtures/shop/stories/fragments.ts";
-import * as TestingRoute from "../../src/host/testing/index.ts";
+import * as Testing from "../../src/host/testing/index.ts";
 import type { StoryRun } from "../../src/host/testing/index.ts";
-import * as RootRoute from "../../src/index.ts";
+import * as Root from "../../src/index.ts";
 import { type Actor, definition, Flow } from "../../src/index.ts";
 import * as ReactRoute from "../../src/react/index.ts";
-import { queryOf } from "../pending/presentation/mail-dom.ts";
-import * as Root from "../pending/presentation/root.ts";
-import { connect, type Origin, type Surface } from "../pending/presentation/root.ts";
-import * as ProposedReact from "../pending/presentation/react.ts";
-import { handle } from "../pending/presentation/react.ts";
-import * as Testing from "../pending/presentation/testing.ts";
-import { definePresentation, observe, play } from "../pending/presentation/testing.ts";
+import { queryOf } from "../presentation/mail-dom.ts";
+import { connect, type Origin, type Surface } from "../../src/index.ts";
+import { handle } from "../../src/react/index.ts";
+import { definePresentation, observe, play } from "../../src/host/testing/index.ts";
 
-// Presentation's public words, pinned two-sided against the proposed signatures in
-// tests/pending/presentation (Presentation R1-R14; PT7). The limit pins flip when the build lands;
-// the build then points these imports at the routes and deletes tests/pending/presentation.
+// Presentation's public words, pinned two-sided on the routes (Presentation R1-R14; PT7).
 
 declare const search: Actor<typeof MailSearch>;
 declare const menu: Actor<typeof RowMenu>;
@@ -33,7 +28,7 @@ declare const input: HTMLInputElement;
 declare const root: HTMLElement;
 declare const run: StoryRun<"a">;
 
-type Spread = ProposedReact.Spread<HTMLElement>;
+type Spread = ReactRoute.Spread;
 
 describe("Presentation types", () => {
   it("Presentation R2: `.from` builds the event from the prop's own event, with no annotation", () => {
@@ -42,7 +37,6 @@ describe("Presentation types", () => {
         onChange: MailSearch.E.QueryChanged.from((e) => ({ query: e.currentTarget.value })),
       }),
     ).toEqualTypeOf<Spread>();
-    // @ts-expect-error Presentation R2 limit: a `.from` map that returns null to send nothing not built yet; delete when it types
     handle(search, { onChange: MailSearch.E.QueryChanged.from(() => null) });
     // @ts-expect-error Presentation R2: a `.from` returning fields that are not the event's
     handle(search, { onChange: MailSearch.E.QueryChanged.from(() => ({ q: "x" })) });
@@ -62,7 +56,6 @@ describe("Presentation types", () => {
         onSubmit: MailSearch.E.Submitted.from((e) => ({ query: queryOf(e.currentTarget) })),
       }),
     ).toEqualTypeOf<Spread>();
-    // @ts-expect-error Presentation R1 limit: the `{ send, also }` form's inferred event not built yet; delete when it types
     handle(search, { onChange: { send: QueryChanged.from((e) => typed(e.currentTarget.value)) } });
     // @ts-expect-error Presentation R1: a fixed event of another actor's definition
     handle(search, { onClick: RowMenu.E.Archive() });
@@ -158,7 +151,7 @@ describe("Presentation types", () => {
   });
 
   it("Presentation R8, R10: FlowProvider takes a surface; StoryPlayer takes a presentation or a run", () => {
-    expectTypeOf(ProposedReact.FlowProvider).toBeCallableWith({ surface, children: null });
+    expectTypeOf(ReactRoute.FlowProvider).toBeCallableWith({ surface, children: null });
     expectTypeOf(Testing.StoryPlayer({ run })).toEqualTypeOf<React.ReactNode>();
     // @ts-expect-error Testing O9: StoryPlayer takes no event callbacks
     void Testing.StoryPlayer({ run, onSend: () => undefined });
@@ -208,29 +201,18 @@ describe("Presentation types", () => {
     ).toEqualTypeOf<{
       readonly p: string;
     }>();
-    // @ts-expect-error Presentation R5 limit: private event fields not built yet; delete when it types
     void definition({ id: "T/P", states: ["A"], events: { E: { p: P(S) } } });
   });
 
-  it("the routes export the words (limit pins; Package O1 amended by the user's yes)", () => {
+  it("Package O1: the routes export the words", () => {
     expectTypeOf(connect.all).toEqualTypeOf<
       (...disconnects: ReadonlyArray<() => void>) => () => void
     >();
-    /* oxlint-disable import/namespace -- the routes export these names once the build lands */
-    // @ts-expect-error Presentation R1 limit: handle on flow-state/react not built yet; delete when it types
-    expectTypeOf(ReactRoute.handle).toEqualTypeOf<typeof handle>();
-    // @ts-expect-error Presentation R4 limit: handle on flow-state not built yet; delete when it types
-    expectTypeOf(RootRoute.handle).toEqualTypeOf<typeof Root.handle>();
-    // @ts-expect-error Presentation R4 limit: connect on flow-state not built yet; delete when it types
-    expectTypeOf(RootRoute.connect).toEqualTypeOf<typeof connect>();
-    // @ts-expect-error Presentation R6 limit: observe on flow-state/testing not built yet; delete when it types
-    expectTypeOf(TestingRoute.observe).toEqualTypeOf<typeof observe>();
-    // @ts-expect-error Testing O9 limit: definePresentation not built yet; delete when it types
-    expectTypeOf(TestingRoute.definePresentation).toEqualTypeOf<typeof definePresentation>();
-    // @ts-expect-error Presentation R10 limit: play not built yet; delete when it types
-    expectTypeOf(TestingRoute.play).toEqualTypeOf<typeof play>();
-    // @ts-expect-error Testing O9 limit: StoryPlayer not built yet; delete when it types
-    expectTypeOf(TestingRoute.StoryPlayer).toEqualTypeOf<typeof Testing.StoryPlayer>();
-    /* oxlint-enable import/namespace */
+    expectTypeOf(ReactRoute.handle.skip).toBeFunction();
+    expectTypeOf(Root.handle.declare).toBeFunction();
+    expectTypeOf(Root.surfaceOf).returns.toEqualTypeOf<Surface>();
+    expectTypeOf(Testing.frameSurface).returns.toEqualTypeOf<Surface>();
+    expectTypeOf(Testing.observe).returns.toEqualTypeOf<Testing.Observed>();
+    expectTypeOf(Testing.StoryFrame).toBeFunction();
   });
 });

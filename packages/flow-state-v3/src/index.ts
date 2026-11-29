@@ -155,3 +155,13 @@ export type {
   TimersOf,
   Unsettled,
 } from "./host/runtime.ts";
+
+export { connect, handle } from "./host/dom-bridge.ts";
+
+export type { Connectable, DomArg, DomRows, DomUser } from "./host/dom-bridge.ts";
+
+export type { Built, Kept, Row } from "./host/handle-rows.ts";
+
+export { surfaceOf } from "./host/surface-of.ts";
+
+export type { Origin, Surface } from "./host/surface.ts";

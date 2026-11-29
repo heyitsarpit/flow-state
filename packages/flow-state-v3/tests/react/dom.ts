@@ -57,17 +57,62 @@ const setGlobal = <T>(
   });
 };
 
+// The window's DOM classes and functions a component or a test reaches as globals.
+const DOM_GLOBALS = [
+  "Element",
+  "HTMLElement",
+  "HTMLInputElement",
+  "HTMLFormElement",
+  "HTMLButtonElement",
+  "SVGElement",
+  "Node",
+  "Text",
+  "DocumentFragment",
+  "ShadowRoot",
+  "Event",
+  "UIEvent",
+  "MouseEvent",
+  "PointerEvent",
+  "KeyboardEvent",
+  "FocusEvent",
+  "InputEvent",
+  "SubmitEvent",
+  "CustomEvent",
+  "MutationObserver",
+  "ResizeObserver",
+  "getComputedStyle",
+  "requestAnimationFrame",
+  "cancelAnimationFrame",
+] as const;
+
+/**
+ * Makes `win` the global window, its document and its DOM classes; returns the undo.
+ */
+export const installDom = (win: Window) => {
+  const names = ["window", "document", "navigator", "IS_REACT_ACT_ENVIRONMENT", ...DOM_GLOBALS];
+  const before = names.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const);
+  const own: Record<string, unknown> = { window: win, document: win.document, navigator: win.navigator, IS_REACT_ACT_ENVIRONMENT: true };
+
+  for (const name of DOM_GLOBALS) {
+    const value: unknown = Reflect.get(win, name);
+
+    if (value !== undefined) own[name] = typeof value === "function" && /^[a-z]/u.test(name) ? value.bind(win) : value;
+  }
+
+  for (const [name, value] of Object.entries(own))
+    Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
+
+  return () => {
+    for (const [name, desc] of before) {
+      if (desc === undefined) Reflect.deleteProperty(globalThis, name);
+      else Object.defineProperty(globalThis, name, desc);
+    }
+  };
+};
+
 export const renderInDom = async (element: React.ReactElement) => {
   const win = new Window({ url: "https://flow.example/" });
-  const prevWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
-  const prevDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
-  const prevNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
-  const prevActEnv = Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT");
-
-  setGlobal("window", win);
-  setGlobal("document", win.document);
-  setGlobal("navigator", win.navigator);
-  setGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const restore = installDom(win);
 
   const container = document.createElement("div");
   document.body.appendChild(container);
@@ -90,16 +135,7 @@ export const renderInDom = async (element: React.ReactElement) => {
         root?.unmount();
       });
 
-      for (const [name, desc] of [
-        ["window", prevWindow],
-        ["document", prevDocument],
-        ["navigator", prevNavigator],
-        ["IS_REACT_ACT_ENVIRONMENT", prevActEnv],
-      ] as const) {
-        if (desc === undefined) Reflect.deleteProperty(globalThis, name);
-        else Object.defineProperty(globalThis, name, desc);
-      }
-
+      restore();
       win.close();
     },
   };

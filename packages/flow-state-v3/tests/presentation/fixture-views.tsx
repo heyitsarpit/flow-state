@@ -1,19 +1,19 @@
 /* oxlint-disable lint-bomb/no-nullish-function-contracts, flow-state/no-hand-typed-callback -- a `.from` map returning null, and the `{ send }` form's event, type only once built (presentation.test-d.ts pins both) */
 import type * as React from "react";
 import { useState } from "react";
-import { basket } from "../../../fixtures/number-input/order-app.ts";
-import { OrderForm } from "../../../fixtures/number-input/machines/order-form.ts";
-import { Stepper, StepperMachine } from "../../../fixtures/number-input/machines/stepper.ts";
-import { acme, badge } from "../../../fixtures/session/app.ts";
-import { Badge } from "../../../fixtures/session/machines/badge.ts";
-import { Org } from "../../../fixtures/session/machines/org.ts";
-import { mainCart } from "../../../fixtures/shop/app.ts";
-import { Cart } from "../../../fixtures/shop/machines/cart.ts";
-import { rowMenu } from "../../../fixtures/session/mail-app.ts";
-import { RowMenu } from "../../../fixtures/session/machines/row-menu.ts";
-import { useActor, useActorByRef } from "../../../src/react/index.ts";
-import { loose } from "../../../src/test/loose.ts";
-import { handle } from "./react.ts";
+import { basket } from "../../fixtures/number-input/order-app.ts";
+import { OrderForm } from "../../fixtures/number-input/machines/order-form.ts";
+import { Stepper, StepperMachine } from "../../fixtures/number-input/machines/stepper.ts";
+import { acme, badge } from "../../fixtures/session/app.ts";
+import { Badge } from "../../fixtures/session/machines/badge.ts";
+import { Org } from "../../fixtures/session/machines/org.ts";
+import { mainCart } from "../../fixtures/shop/app.ts";
+import { Cart } from "../../fixtures/shop/machines/cart.ts";
+import { rowMenu } from "../../fixtures/session/mail-app.ts";
+import { RowMenu } from "../../fixtures/session/machines/row-menu.ts";
+import { useActor, useActorByRef } from "../../src/react/index.ts";
+import { loose } from "../../src/test/loose.ts";
+import { handle } from "../../src/react/index.ts";
 
 // A map that may return null to send nothing, which `.from` types only once the build lands
 // (presentation.test-d.ts pins it); until then it passes through untyped.

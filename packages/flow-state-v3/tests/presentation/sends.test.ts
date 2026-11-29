@@ -1,23 +1,24 @@
+// @vitest-environment happy-dom -- Base UI reads the DOM globals when it loads
 /* oxlint-disable flow-state/no-host-apis, flow-state/no-event-name-filter, lint-bomb/no-hand-tagged-literal, lint-bomb/no-nullish-function-contracts -- happy-dom gestures; Fired records are the Plan's plain data, not evidence; a ref takes React's null */
 import { Effect, Option } from "effect";
 import { Window } from "happy-dom";
 import { act, createElement } from "react";
 import { describe, expect, it } from "vite-plus/test";
-import { mailSearch, rowMenu } from "../../../fixtures/session/mail-app.ts";
-import { MailSearch, MailSearchMachine } from "../../../fixtures/session/machines/mail-search.ts";
-import { RowMenu, RowMenuMachine } from "../../../fixtures/session/machines/row-menu.ts";
-import { mailArchive } from "../../../fixtures/session/stories/mail.ts";
-import { InboxMachine } from "../../../fixtures/session/machines/inbox.ts";
-import { mainInbox } from "../../../fixtures/session/app.ts";
-import { Inbox } from "../../../fixtures/session/machines/inbox.ts";
-import { app, runtimeSetup } from "../../../src/index.ts";
-import { loose } from "../../../src/test/loose.ts";
-import { renderInDom } from "../../react/dom.ts";
+import { mailSearch, rowMenu } from "../../fixtures/session/mail-app.ts";
+import { MailSearch, MailSearchMachine } from "../../fixtures/session/machines/mail-search.ts";
+import { RowMenu, RowMenuMachine } from "../../fixtures/session/machines/row-menu.ts";
+import { mailArchive } from "../../fixtures/session/stories/mail.ts";
+import { InboxMachine } from "../../fixtures/session/machines/inbox.ts";
+import { mainInbox } from "../../fixtures/session/app.ts";
+import { Inbox } from "../../fixtures/session/machines/inbox.ts";
+import { app, runtimeSetup } from "../../src/index.ts";
+import { loose } from "../../src/test/loose.ts";
+import { pauseMs, renderInDom } from "../react/dom.ts";
 import { frameWhere, mailTree, playMail, tracked } from "./harness.tsx";
 import { UnlistedButton } from "./fixture-views.tsx";
-import { handle } from "./react.ts";
-import { type Origin, surfaceOf } from "./root.ts";
-import { definePresentation, type Fired, frameSurface, observe } from "./testing.ts";
+import { handle } from "../../src/react/index.ts";
+import { type Origin, surfaceOf } from "../../src/index.ts";
+import { definePresentation, type Fired, frameSurface, observe } from "../../src/host/testing/index.ts";
 
 // Sends through the bridge on a live Runtime: one per change, the user's handler first, origin
 // recorded (Presentation R1-R5; V7, V8, V9's untrusted half, V15).
@@ -58,9 +59,14 @@ const liveMail = async () => {
     press: async (el: Element | null) => {
       if (el === null) throw new Error("no element to press");
       await act(async () => {
+        // A mouse press as a browser fires it: Base UI opens a menu on mousedown.
         el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse" }));
+        el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, detail: 1 }));
         el.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "mouse" }));
+        el.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, detail: 1 }));
         el.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+        // The Runtime publishes the send's turn on its own task; the screen renders it then.
+        await pauseMs(20);
       });
     },
     // oxlint-disable-next-line lint-bomb/no-effect-runner-in-domain -- the test disposes its Runtime at its own boundary

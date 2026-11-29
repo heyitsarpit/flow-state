@@ -54,6 +54,7 @@ import {
   watchExternalBoot,
 } from "../host/owners/react-pool.ts";
 import { createLocalBridge, localInputKey, renderedProps } from "../host/react-local.ts";
+import { coreOf, type FrameView, type Surface } from "../host/surface.ts";
 import {
   assertOwnActor,
   createSharedBridge,
@@ -84,20 +85,30 @@ const useRaiseInRender = () => {
 };
 
 /**
- * Props of {@link FlowProvider}: either a managed {@link RuntimeSetup} or an externally constructed
- * {@link Runtime}, never both and never neither.
+ * Props of {@link FlowProvider}: a managed {@link RuntimeSetup}, an externally constructed
+ * {@link Runtime}, or a {@link Surface}: exactly one.
  */
 export type FlowProviderProps<R = never, A extends App = App> =
   | {
       readonly setup: RuntimeSetup<R, A>;
       readonly runtime?: never;
+      readonly surface?: never;
       readonly children?: ReactNode;
     }
   | {
       readonly runtime: Runtime<R, A>;
       readonly setup?: never;
+      readonly surface?: never;
+      readonly children?: ReactNode;
+    }
+  | {
+      readonly surface: Surface;
+      readonly setup?: never;
+      readonly runtime?: never;
       readonly children?: ReactNode;
     };
+
+type RuntimeProps<R, A extends App> = Exclude<FlowProviderProps<R, A>, { readonly surface: Surface }>;
 
 type InputOption<D extends AnyDefinition> = [keyof Parts<D>["Input"]] extends [never]
   ? { readonly input?: Parts<D>["Input"] }
@@ -130,11 +141,14 @@ const useProviderEntry = (hook: string) => {
 
 const OverlayContext = createContext<Overlays>([]);
 
+// The frame a frame Surface shows, which the hooks read instead of a Runtime.
+const FrameContext = createContext<FrameView | null>(null);
+
 // Whether the Runtime applied the payload of `id`.
 const appliedIn = (entry: ProviderEntry) => (id: string) =>
   entry.internals.driver.world().hydrated.has(id);
 
-const entryForProps = <R, A extends App>(props: FlowProviderProps<R, A>) =>
+const entryForProps = <R, A extends App>(props: RuntimeProps<R, A>) =>
   props.runtime !== undefined ? entryForRuntime(props.runtime) : peekSetupEntry(props.setup);
 
 const sameActiveEntry = (committed: ProviderEntry, candidate: ProviderEntry) => {
@@ -151,7 +165,8 @@ const sameActiveEntry = (committed: ProviderEntry, candidate: ProviderEntry) => 
  * **When to use**
  *
  * Wrap the React subtree that calls {@link useActorByRef}, {@link useActor}, or {@link useView}.
- * Pass `setup` when React owns the Runtime's lifetime or `runtime` when the caller owns it.
+ * Pass `setup` when React owns the Runtime's lifetime or `runtime` when the caller owns it; pass a
+ * `surface` to render from a recorded frame (`frameSurface`) or a live Runtime's Surface.
  *
  * **Details**
  *
@@ -164,6 +179,25 @@ const sameActiveEntry = (committed: ProviderEntry, candidate: ProviderEntry) => 
 export function FlowProvider<R = never, A extends App = App>(
   props: FlowProviderProps<R, A>,
 ): ReactNode {
+  if (props.surface === undefined) return createElement(RuntimeProvider<R, A>, props);
+
+  const core = coreOf(props.surface);
+
+  return Option.match(core.frame, {
+    onSome: (frame) => createElement(FrameContext.Provider, { value: frame }, props.children),
+    onNone: () =>
+      Option.match(core.runtime(), {
+        onNone: () => missingProvider("FlowProvider"),
+        onSome: (runtime) =>
+          // SAFETY: a live Surface's Runtime is the one surfaceOf was given.
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the Surface erases its Runtime's app
+          createElement(RuntimeProvider, { runtime: runtime as Runtime, children: props.children }),
+      }),
+  });
+}
+
+// RETURN_TYPE: React component contract preserves ReactNode across failure and normal renders.
+function RuntimeProvider<R, A extends App>(props: RuntimeProps<R, A>): ReactNode {
   const [committed, setCommitted] = useState<Option.Option<ProviderEntry>>(Option.none());
   const [, setTick] = useState(0);
 
@@ -249,6 +283,11 @@ export function useActorByRef<D extends AnyDefinition>(
   ref: ActorRef<D> | null,
   options?: EmptyOptions,
 ): Actor<D> | null {
+  const frame = useContext(FrameContext);
+
+  // A provider's kind never changes under a mounted component, so each branch keeps its hooks.
+  if (frame !== null) return useFrameActorByRef(frame, ref, options !== undefined);
+
   const entry = useProviderEntry("useActorByRef");
   const overlays = useContext(OverlayContext);
   const ensureMode = options !== undefined;
@@ -348,6 +387,10 @@ export function useActor<D extends AnyDefinition>(
   machine: Machine<D>,
   options?: { readonly input?: Values; readonly props?: PropsPatchOf<D> },
 ) {
+  const frame = useContext(FrameContext);
+
+  if (frame !== null) return useFrameLocal(frame, machine, options?.input ?? {});
+
   const entry = useProviderEntry("useActor");
   const inputValue: Values = options?.input ?? {};
   const key = localInputKey(entry, machine, inputValue);
@@ -383,6 +426,10 @@ export function useView<D extends AnyDefinition, U>(
   actor: Actor<D>,
   select: (snapshot: Snapshot<D, "outside">) => U,
 ) {
+  const frame = useContext(FrameContext);
+
+  if (frame !== null) return useFrameView(actor, select);
+
   const entry = useProviderEntry("useView");
   assertOwnActor(entry, actor);
   const overlays = useContext(OverlayContext);
@@ -505,6 +552,9 @@ export function useOnEmit<D extends AnyDefinition>(
   actor: Actor<D>,
   handlers: EmitHandlersOf<D>,
 ): void {
+  // A frame emits nothing: a recorded run's emits were heard when it ran.
+  if (useContext(FrameContext) !== null) return;
+
   const entry = useProviderEntry("useOnEmit");
   assertOwnActor(entry, actor);
   const seen = entry.internals.driver.publication.version();
@@ -557,6 +607,10 @@ const everyOf = (every: Duration.Input) =>
 /* oxlint-disable lint-bomb/no-nullish-function-contracts -- React public binding API: none in a server render and hydration with no payload above, as a lookup returns null */
 // RETURN_TYPE: the Runtime Clock's epoch milliseconds, or none before the first view knows the time.
 export function useNow(every: Duration.Input): number | null {
+  const frame = useContext(FrameContext);
+
+  if (frame !== null) return useSyncExternalStore(frame.subscribe, frame.now, frame.now);
+
   const entry = useProviderEntry("useNow");
   const { driver } = entry.internals;
   const period = everyOf(every);
@@ -607,6 +661,9 @@ export type HydrateProps<A extends App = App> = {
  */
 // RETURN_TYPE: React component contract preserves ReactNode.
 export function Hydrate<A extends App>(props: HydrateProps<A>): ReactNode {
+  // A frame shows its recorded snapshots: a payload has nothing to add.
+  if (useContext(FrameContext) !== null) return props.children;
+
   const entry = useContext(ProviderContext) ?? outsideProvider();
   const outer = useContext(OverlayContext);
   const overlay = overlayOf(props.payload);
@@ -633,3 +690,61 @@ export function Hydrate<A extends App>(props: HydrateProps<A>): ReactNode {
 // RETURN_TYPE: never; a boundary outside a provider is a defect of the page's tree.
 const outsideProvider = (): never =>
   raise(flowError([{ code: "HydrateOutsideProvider", path: ["Hydrate"], details: {} }]));
+
+// An actor of the shown frame: the shared handle when ensuring, else the handle while the frame
+// holds the identity.
+// oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- as useActorByRef: null for a null ref or an identity the frame lacks
+const useFrameActorByRef = <D extends AnyDefinition>(
+  frame: FrameView,
+  // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- as useActorByRef: a null ref looks up nothing
+  ref: ActorRef<D> | null,
+  ensure: boolean,
+) => {
+  const read = () =>
+    ref === null ? null : ensure ? frame.shared(ref) : Option.getOrNull(frame.lookup(ref));
+
+  return useSyncExternalStore(frame.subscribe, read, read);
+};
+
+// A local actor under a frame: a gap of the frame, showing its pre-attach snapshot.
+const useFrameLocal = <D extends AnyDefinition>(
+  frame: FrameView,
+  machine: Machine<D>,
+  input: Values,
+) => useMemo(() => frame.local(machine, input), [frame, machine]);
+
+// A slice of a frame handle's snapshot, the same value until the frame or the slice changes.
+const useFrameView = <D extends AnyDefinition, U>(
+  actor: Actor<D>,
+  select: (snapshot: Snapshot<D, "outside">) => U,
+) => {
+  type Kept = { readonly snap: Snapshot<D, "outside">; readonly value: U };
+
+  const kept = useRef(Option.none<Kept>());
+
+  const read = () => {
+    const snap = Option.getOrElse(actor.getSnapshot(), () =>
+      raise(flowError([invalid(["useView"], "WrongKind", { about: "configuration" })])),
+    );
+
+    if (Option.isSome(kept.current) && kept.current.value.snap === snap)
+      return kept.current.value.value;
+
+    const next = selectOnce(snap, select);
+
+    const value =
+      Option.isSome(kept.current) && slicesEqual(next, kept.current.value.value)
+        ? kept.current.value.value
+        : next;
+
+    kept.current = Option.some({ snap, value });
+
+    return value;
+  };
+
+  return useSyncExternalStore(actor.subscribe, read, read);
+};
+
+export { handle } from "./handle.ts";
+
+export type { Rows, Spread, UserProps } from "./handle.ts";

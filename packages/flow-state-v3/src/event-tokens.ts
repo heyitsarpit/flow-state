@@ -34,10 +34,15 @@ export type EventToken<
      * - Type only, as a Schema's `Type` is: it holds no value at run time.
      */
     readonly Type: P;
-    readonly from: <V, R extends P, C = unknown>(
-      map: (value: V, context: C) => R & { readonly [K in Exclude<keyof R, keyof P>]: never },
-    ) => MappedEvent<Name, V, P, Id, C, VF> & UncertainMark<IsUncertain>;
+    readonly from: <V, R extends P | null, C = unknown>(
+      map: (value: V, context: C) => R & NoExtraFields<R, P>,
+    ) => MappedEvent<Name, V, null extends R ? P | null : P, Id, C, VF> & UncertainMark<IsUncertain>;
   };
+
+// A mapping returns the event's fields and no others; null, to send nothing, is kept apart.
+type NoExtraFields<R, P> = R extends null
+  ? unknown
+  : { readonly [K in Exclude<keyof R, keyof P>]: never };
 
 // A payload with no fields takes none: `{}` alone skips TypeScript's excess-key check.
 type NoFieldsOr<P> = [keyof P] extends [never] ? Readonly<Record<string, never>> : P;
@@ -50,6 +55,8 @@ type UncertainMark<IsUncertain extends boolean> = IsUncertain extends true
 /**
  * An event token's mapping (`E.X.from(f)`): an ending's target, or a send's event, whose payload
  * `f` computes from a value of type `V` and the ending's context `C` (its call's input and key).
+ * A mapping that may return null (`P` includes null) sends nothing then; only a UI row takes it,
+ * since an ending or a context change must deliver an event.
  */
 export type MappedEvent<
   Name extends string,

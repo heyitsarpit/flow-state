@@ -1,15 +1,16 @@
+// @vitest-environment happy-dom -- Base UI reads the DOM globals when it loads
 /* oxlint-disable flow-state/no-host-apis -- happy-dom builds the elements and events a gesture carries */
 import { Effect, Option, Schema } from "effect";
 import { Window } from "happy-dom";
 import { describe, expect, it } from "vite-plus/test";
-import { mailSearch, rowMenu } from "../../../fixtures/session/mail-app.ts";
-import { MailSearch, MailSearchMachine } from "../../../fixtures/session/machines/mail-search.ts";
-import { RowMenu } from "../../../fixtures/session/machines/row-menu.ts";
-import { mailArchive } from "../../../fixtures/session/stories/mail.ts";
-import { runRules } from "../../../fixtures/rules.ts";
-import { type Evidence, onEvidence } from "../../../src/host/internals.ts";
-import { trace } from "../../../src/host/inspect.ts";
-import { Story } from "../../../src/host/testing/index.ts";
+import { mailSearch, rowMenu } from "../../fixtures/session/mail-app.ts";
+import { MailSearch, MailSearchMachine } from "../../fixtures/session/machines/mail-search.ts";
+import { RowMenu } from "../../fixtures/session/machines/row-menu.ts";
+import { mailArchive } from "../../fixtures/session/stories/mail.ts";
+import { runRules } from "../../fixtures/rules.ts";
+import { type Evidence, onEvidence } from "../../src/host/internals.ts";
+import { trace } from "../../src/host/inspect.ts";
+import { Story } from "../../src/host/testing/index.ts";
 import {
   app,
   definition,
@@ -18,12 +19,12 @@ import {
   machine,
   runtimeSetup,
   actorRef as ref,
-} from "../../../src/index.ts";
-import { loose } from "../../../src/test/loose.ts";
+} from "../../src/index.ts";
+import { loose } from "../../src/test/loose.ts";
 import { frameWhere } from "./harness.tsx";
-import { handle } from "./react.ts";
-import { surfaceOf } from "./root.ts";
-import { type Fired, frameSurface, observe } from "./testing.ts";
+import { handle } from "../../src/react/index.ts";
+import { surfaceOf } from "../../src/index.ts";
+import { type Fired, frameSurface, observe } from "../../src/host/testing/index.ts";
 
 // What a payload may hold and what a send leaves behind (Presentation R1, R5; I6, I7; V9's wrong
 // ending).

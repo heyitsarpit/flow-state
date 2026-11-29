@@ -3,14 +3,13 @@ import { Window } from "happy-dom";
 import type * as React from "react";
 import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import type { Frame, StoryRun } from "../../../src/host/testing/index.ts";
-import { renderInDom, waitUntil } from "../../react/dom.ts";
+import type { Frame, StoryRun } from "../../src/host/testing/index.ts";
+import { installDom, renderInDom, waitUntil } from "../react/dom.ts";
 import { MailView, type Planted, shipped, type Tracked } from "./mail-view.tsx";
 import { mountMail } from "./mail-dom.ts";
-import { FlowProvider } from "./react.ts";
-import type { Surface } from "./root.ts";
+import { FlowProvider } from "../../src/react/index.ts";
+import type { Surface } from "../../src/index.ts";
 import {
-  type CONTROLS,
   type Fired,
   type Observed,
   frameSurface,
@@ -19,7 +18,7 @@ import {
   play,
   type Presentation,
   StoryPlayer,
-} from "./testing.ts";
+} from "../../src/host/testing/index.ts";
 
 // What the presentation reds share: a recorded run's frames, and the mail screen mounted under a
 // Surface in React or raw DOM.
@@ -75,8 +74,7 @@ export const mountReact = async (
  */
 export const mountRaw = (surface: Surface) => {
   const win = new Window({ url: "https://flow.example/" });
-  const previous = { window: globalThis.window, document: globalThis.document };
-  Object.assign(globalThis, { window: win, document: win.document });
+  const restore = installDom(win);
   const observed = observe(surface);
   const root = document.createElement("div");
   document.body.append(root);
@@ -87,7 +85,7 @@ export const mountRaw = (surface: Surface) => {
     observed,
     unmount: () => {
       unmount();
-      Object.assign(globalThis, previous);
+      restore();
       win.close();
     },
   };
@@ -114,12 +112,7 @@ export const playMail = async <Names extends string>(
   } = {},
 ) => {
   const win = new Window({ url: "https://flow.example/" });
-  const previous = { window: globalThis.window, document: globalThis.document };
-  Object.assign(globalThis, {
-    window: win,
-    document: win.document,
-    IS_REACT_ACT_ENVIRONMENT: true,
-  });
+  const restore = installDom(win);
   const root = document.createElement("div");
   document.body.append(root);
   const seen = tracked();
@@ -167,7 +160,7 @@ export const playMail = async <Names extends string>(
     connections: () => observers.at(-1)?.connections() ?? [],
     stop: () => {
       playing.stop();
-      Object.assign(globalThis, previous);
+      restore();
       win.close();
     },
   };
@@ -236,6 +229,19 @@ export const typeInto = async (input: HTMLInputElement | null, text: string) => 
 };
 
 /**
+ * The overlay's controls, by their accessible names (Testing O9).
+ */
+export const CONTROLS = [
+  "Play",
+  "Pause",
+  "Previous frame",
+  "Next frame",
+  "Previous scene",
+  "Next scene",
+  "Restart",
+] as const;
+
+/**
  * Where the overlay says a played presentation stands.
  */
 export type Position = {
@@ -264,6 +270,11 @@ export const controlsOf = async (
     return found;
   };
 
+  // The overlay is aria-busy while a frame settles and its control is looked up.
+  const settled = () => waitUntil(() => overlay().getAttribute("aria-busy") !== "true", 3000);
+
+  await settled();
+
   const position = () => {
     const { frame, step, scene, mode } = overlay().dataset;
 
@@ -284,6 +295,7 @@ export const controlsOf = async (
     await act(async () => {
       button.click();
     });
+    await settled();
   };
 
   const seek = async (to: { readonly frame: number } | { readonly scene: string }) => {

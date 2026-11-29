@@ -1,0 +1,389 @@
+import { Option, Predicate } from "effect";
+import { defect } from "../core/defect.ts";
+import type { Values } from "../core/compiled.ts";
+import { flowError, raise } from "../error.ts";
+import { endingOf } from "../events.ts";
+import type { Actor } from "./actor-handle.ts";
+import {
+  actorOfHandle,
+  type Connection,
+  connectionAt,
+  coreOfActor,
+  declareCallback,
+  fire,
+  heard,
+  type Origin,
+  Sends,
+  type SurfaceCore,
+} from "./surface.ts";
+
+type Tagged = { readonly _tag: string };
+
+// FLOW_STATE_ALLOW_UNKNOWN: a gesture's event, React's or the DOM's, read only for its marks.
+type Gesture = unknown;
+
+// FLOW_STATE_ALLOW_UNKNOWN: a row as an untyped caller wrote it.
+type RowValue = unknown;
+
+// FLOW_STATE_ALLOW_UNKNOWN: a library callback's arguments, read only for an event and a reason.
+type CallbackArgs = ReadonlyArray<unknown>;
+
+const skipped = new WeakSet<object>();
+const presentingEvents = new WeakSet<object>();
+
+// The event and its native event, each a key a skip or a presenting mark is kept under.
+const keysOf = (e: Gesture) => {
+  if (!Predicate.isObject(e)) return [];
+
+  const native = Predicate.hasProperty(e, "nativeEvent") ? e.nativeEvent : undefined;
+
+  return Predicate.isObject(native) ? [e, native] : [e];
+};
+
+/**
+ * Marks a gesture so its `handle` row sends nothing: called from the user's handler or `also`.
+ */
+export const skip = (e: Gesture) => {
+  for (const key of keysOf(e)) skipped.add(key);
+};
+
+/**
+ * Whether a gesture happens inside a player, where the frame shown is recorded and sends are inert.
+ */
+export const presenting = (e: Gesture) => keysOf(e).some((key) => presentingEvents.has(key));
+
+const isSkipped = (e: Gesture) => keysOf(e).some((key) => skipped.has(key));
+
+// FLOW_STATE_ALLOW_UNKNOWN: a value an untyped caller may pass as an event.
+const isEvent = (value: unknown): value is Event =>
+  Predicate.hasProperty(value, "isTrusted") &&
+  Predicate.isBoolean(value.isTrusted) &&
+  Predicate.hasProperty(value, "type") &&
+  Predicate.isString(value.type);
+
+// FLOW_STATE_ALLOW_UNKNOWN: a gesture's native event, when it has one.
+const nativeOf = (e: Gesture) => {
+  const native = Predicate.hasProperty(e, "nativeEvent") ? e.nativeEvent : e;
+
+  return isEvent(native) ? Option.some(native) : Option.none();
+};
+
+const POINTERS = new Set(["mouse", "touch", "pen"]);
+
+const inputOf = (e: Option.Option<Event>): Origin["input"] =>
+  Option.match(e, {
+    onNone: () => "programmatic",
+    onSome: (event) => {
+      if (!event.isTrusted) return "programmatic";
+
+      const pointer = Predicate.hasProperty(event, "pointerType") ? event.pointerType : "";
+
+      if (Predicate.isString(pointer) && POINTERS.has(pointer)) {
+        // SAFETY: the set holds only the pointer kinds Origin names.
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- checked against POINTERS above
+        return pointer as "mouse" | "touch" | "pen";
+      }
+
+      if (event.type.startsWith("key") || event.type === "input") return "keyboard";
+
+      if (event.type === "click" && Predicate.hasProperty(event, "detail") && event.detail === 0)
+        return "virtual";
+
+      return Predicate.hasProperty(event, "clientX") ? "mouse" : "virtual";
+    },
+  });
+
+const originOf = (
+  via: Origin["via"],
+  source: Origin["source"],
+  name: string,
+  e: Option.Option<Event>,
+  reason: Option.Option<string>,
+): Origin => {
+  const base = {
+    via,
+    source,
+    name,
+    input: inputOf(e),
+    trusted: Option.exists(e, (event) => event.isTrusted),
+  };
+
+  return Option.match(reason, { onNone: () => base, onSome: (r) => ({ ...base, reason: r }) });
+};
+
+// FLOW_STATE_ALLOW_UNKNOWN: a payload value, walked for DOM nodes.
+const isNode = (value: unknown) =>
+  Predicate.hasProperty(value, "nodeType") &&
+  Predicate.isNumber(value.nodeType) &&
+  Predicate.hasProperty(value, "ownerDocument");
+
+// The first field of a payload that holds a DOM node, at any depth.
+// FLOW_STATE_ALLOW_UNKNOWN: a payload value, walked for DOM nodes.
+const nodeIn = (value: unknown, seen: Set<object>): boolean => {
+  if (isNode(value)) return true;
+
+  if (!Predicate.isObject(value) || seen.has(value)) return false;
+  seen.add(value);
+
+  return Object.values(value).some((v) => nodeIn(v, seen));
+};
+
+const refuseNodes = (event: Tagged) => {
+  const field = Object.entries(event).find(([, v]) => nodeIn(v, new Set()));
+
+  if (field === undefined) return;
+
+  raise(
+    flowError([
+      {
+        code: "InvalidEvent",
+        path: ["E", event._tag, field[0]],
+        details: { reason: "PayloadRefused", name: event._tag },
+      },
+    ]),
+  );
+};
+
+/**
+ * Sends a gesture's event through its Surface: refuses a DOM node in the payload, tells observers
+ * of the Fired record, then sends unless the builder returned null.
+ */
+const deliver = (
+  core: SurfaceCore,
+  actor: Actor,
+  connection: Option.Option<Connection>,
+  event: Option.Option<Tagged>,
+  origin: () => Origin,
+) => {
+  Option.map(event, refuseNodes);
+
+  if (heard(core))
+    fire(core, {
+      actor: actorOfHandle(actor),
+      connection: Option.getOrNull(connection),
+      event: Option.getOrNull(event),
+      origin: origin(),
+    });
+
+  Option.map(event, (e) => core.send(actor, e));
+};
+
+/**
+ * How one row of `handle` sends: what its Connection declares (none for `also` alone), how it
+ * builds its event from the gesture, and the user's `also`.
+ */
+export type RowPlan = {
+  readonly sends: Option.Option<Sends>;
+  readonly build: (e: Gesture) => Option.Option<Tagged>;
+  readonly also: Option.Option<(e: Gesture) => void>;
+};
+
+// FLOW_STATE_ALLOW_UNKNOWN: a function a caller passed, called with the gesture.
+const callable = (value: unknown) =>
+  Predicate.isFunction(value)
+    ? Option.some((e: Gesture) => {
+        value(e);
+      })
+    : Option.none();
+
+const sendPlan = (value: RowValue): Pick<RowPlan, "sends" | "build"> =>
+  Option.match(endingOf(value), {
+    onSome: (made) => {
+      const token = made.token;
+
+      if (!Predicate.isFunction(token)) return defect("an event mapping without its token");
+
+      return Option.match(made.from, {
+        onNone: () => {
+          const event: Tagged = token();
+
+          return { sends: Option.some(Sends.Fixed({ event })), build: () => Option.some(event) };
+        },
+        onSome: (map) => ({
+          sends: Option.some(Sends.Built({ tag: made.event })),
+          build: (e: Gesture) => {
+            // FLOW_STATE_ALLOW_UNKNOWN: a mapping may return null to send nothing.
+            const fields: unknown = map(e, undefined);
+
+            if (fields === null) return Option.none();
+
+            const event: Tagged = token(fields);
+
+            return Option.some(event);
+          },
+        }),
+      });
+    },
+    onNone: () => {
+      if (Predicate.hasProperty(value, "_tag") && Predicate.isString(value._tag)) {
+        // SAFETY: a value with a string _tag is a fixed event the row's types checked.
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the row's type is the actor's event union
+        const event = value as Tagged;
+
+        return { sends: Option.some(Sends.Fixed({ event })), build: () => Option.some(event) };
+      }
+
+      return defect("a handle row that is no event, mapping or { send, also }");
+    },
+  });
+
+/**
+ * Reads one row: a fixed event, a built one (`.from`), or `{ send?, also? }`.
+ */
+export const rowPlan = (value: RowValue): RowPlan => {
+  const kept =
+    Predicate.isObject(value) &&
+    !Predicate.hasProperty(value, "_tag") &&
+    Option.isNone(endingOf(value)) &&
+    (Predicate.hasProperty(value, "send") || Predicate.hasProperty(value, "also"));
+
+  if (!kept) return { ...sendPlan(value), also: Option.none() };
+
+  const also = Predicate.hasProperty(value, "also") ? callable(value.also) : Option.none();
+
+  return Predicate.hasProperty(value, "send") && value.send !== undefined
+    ? { ...sendPlan(value.send), also }
+    : { sends: Option.none(), build: () => Option.none(), also };
+};
+
+/**
+ * The Surface behind an actor handle `handle` was given.
+ */
+export const coreFor = (actor: Actor) =>
+  Option.getOrElse(coreOfActor(actor), () =>
+    defect("handle was given an actor no Runtime or frame made"),
+  );
+
+/**
+ * One prop's or DOM event's declaration: its name, the row's plan and the user's own handler.
+ */
+export type Declared = {
+  readonly name: string;
+  readonly plan: RowPlan;
+  readonly user: Option.Option<(e: Gesture) => void>;
+  // Whether the element's gesture runs it: false for a declaration that only names a control.
+  readonly listen: boolean;
+};
+
+/**
+ * Runs one gesture through a declared row: the user's handler, then `also`, then, unless one of
+ * them skipped it, the builder and the send. A builder that throws is rethrown, nothing sent.
+ */
+export const runGesture = (
+  core: SurfaceCore,
+  actor: Actor,
+  source: Origin["source"],
+  declared: Declared,
+  // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- a gesture's currentTarget may be null
+  el: Element | null,
+  e: Gesture,
+) => {
+  if (core.presenting) for (const key of keysOf(e)) presentingEvents.add(key);
+
+  Option.map(declared.user, (user) => user(e));
+  Option.map(declared.plan.also, (also) => also(e));
+
+  if (isSkipped(e) || Option.isNone(declared.plan.sends)) return;
+
+  const event = declared.plan.build(e);
+
+  deliver(core, actor, connectionAt(core, el, declared.name), event, () =>
+    originOf("prop", source, declared.name, nativeOf(e), Option.none()),
+  );
+};
+
+/**
+ * The Connections a set of declared rows registers on one element: rows with something to send.
+ */
+export const connectionsOf = (
+  actor: Actor,
+  source: Origin["source"],
+  el: Element,
+  declared: ReadonlyArray<Declared>,
+) =>
+  declared.flatMap((d) =>
+    Option.match(d.plan.sends, {
+      onNone: () => [],
+      onSome: (sends): ReadonlyArray<Connection> => [
+        { actor: actorOfHandle(actor), source, name: d.name, target: el, sends },
+      ],
+    }),
+  );
+
+// FLOW_STATE_ALLOW_UNKNOWN: an event constructor, read for its tag.
+const tagOfToken = (token: unknown) =>
+  Predicate.hasProperty(token, "tag") && Predicate.isString(token.tag)
+    ? token.tag
+    : defect("a sends entry that is no event constructor");
+
+// The first argument that is an event, or a library's details with an event and a reason.
+const callbackOrigin = (args: CallbackArgs, name: string, source: Origin["source"]) => {
+  const details = args.find(
+    (a) => isEvent(a) || (Predicate.hasProperty(a, "event") && Predicate.hasProperty(a, "reason")),
+  );
+
+  const event = isEvent(details)
+    ? Option.some(details)
+    : Predicate.hasProperty(details, "event") && isEvent(details.event)
+      ? Option.some(details.event)
+      : Option.none();
+
+  const reason =
+    Predicate.hasProperty(details, "reason") && Predicate.isString(details.reason)
+      ? Option.some(details.reason)
+      : Option.none();
+
+  return originOf("callback", source, name, event, reason);
+};
+
+/**
+ * A library callback: its Connection is declared now, keyed by actor, name and listed events; each
+ * call builds an event, sends it when listed, and tells observers of an unlisted one without
+ * sending it.
+ */
+export const makeCallback = (
+  actor: Actor,
+  source: Origin["source"],
+  // FLOW_STATE_ALLOW_UNKNOWN: the callback's arguments, typed where it is written.
+  build: (...args: CallbackArgs) => unknown,
+  options: { readonly sends: ReadonlyArray<unknown>; readonly name: Option.Option<string> },
+) => {
+  const core = coreFor(actor);
+  const name = Option.getOrElse(options.name, () => "callback");
+  const tags = options.sends.map(tagOfToken);
+
+  const connection = declareCallback(core, {
+    actor: actorOfHandle(actor),
+    source,
+    name,
+    target: null,
+    sends: Sends.Callback({ tags }),
+  });
+
+  return (...args: CallbackArgs) => {
+    const built = build(...args);
+
+    const event =
+      Predicate.hasProperty(built, "_tag") && Predicate.isString(built._tag)
+        ? // SAFETY: a value with a string _tag is an event the callback's types checked.
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the build's type is the listed events
+          Option.some(built as Tagged & Values)
+        : Option.none();
+
+    const origin = () => callbackOrigin(args, name, source);
+
+    if (Option.exists(event, (e) => !tags.includes(e._tag))) {
+      if (heard(core))
+        fire(core, {
+          actor: actorOfHandle(actor),
+          connection: Option.getOrNull(connection),
+          event: Option.getOrNull(event),
+          origin: origin(),
+        });
+
+      return;
+    }
+
+    deliver(core, actor, connection, event, origin);
+  };
+};

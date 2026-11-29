@@ -293,6 +293,7 @@ export const createLocalBridge = <D extends AnyDefinition>(
       Attached: ({ live }) => Option.some(live.actor),
       Ended: ({ live }) => Option.some(live.actor),
     }),
+    Option.none(),
   );
 
   // The props a committed render passed: equal to the base, nothing; changed, the base moves

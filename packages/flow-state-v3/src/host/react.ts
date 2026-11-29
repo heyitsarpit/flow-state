@@ -260,6 +260,7 @@ export const createSharedBridge = <D extends AnyDefinition>(
       Attached: ({ live }) => Option.some(live.actor),
       Ended: ({ live }) => Option.some(live.actor),
     }),
+    Option.some(actor),
   );
 
   return { handle, attach: attachment.mount };

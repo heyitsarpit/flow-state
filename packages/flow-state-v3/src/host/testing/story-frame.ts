@@ -1,16 +1,20 @@
-import { defect } from "../../core/defect.ts";
-import { door } from "../../entry.ts";
+import { createElement, type ReactNode, useEffect, useMemo } from "react";
 import type { AnyDefinition } from "../../definition.ts";
+import { FlowProvider } from "../../react/index.ts";
+import { stageOf } from "./frame-surface.ts";
 import type { Frame } from "./run.ts";
 import type { Tab } from "./steps.ts";
 
 /**
- * What `StoryFrame` renders: one frame of a run, and the tab whose cut it shows.
+ * What `StoryFrame` renders: one frame of a run, the tab whose cut it shows, and the app's own
+ * components.
  */
 export type StoryFrameProps<Ds extends AnyDefinition = AnyDefinition> = {
   readonly frame: Frame<Ds>;
   // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: the default tab unless given
   readonly tab?: Tab;
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- React's children are optional
+  readonly children?: ReactNode;
 };
 
 /**
@@ -22,12 +26,18 @@ export type StoryFrameProps<Ds extends AnyDefinition = AnyDefinition> = {
  *
  * **Details**
  *
- * Actors the frame holds read their snapshot there; an ensuring hook for one it lacks returns the
- * pre-attach snapshot and is reported as a gap; `useNow` reads the frame's time; a click sends
- * nothing. It supplies the Flow context, so the app renders below no FlowProvider.
+ * It is `FlowProvider` over a frame Surface (`frameSurface`): actors the frame holds read their
+ * snapshot there; an ensuring hook for one it lacks returns the pre-attach snapshot and is a gap;
+ * a lookup the frame lacks returns null; `useNow` reads the frame's time; a click sends nothing.
  */
-// RETURN_TYPE: never until it renders; the build gives it React's node type.
-export const StoryFrame = door<<Ds extends AnyDefinition>(props: StoryFrameProps<Ds>) => never>(
-  "StoryFrame",
-  (props: StoryFrameProps) => defect(`StoryFrame of step ${String(props.frame.step)} is not built`),
-);
+// RETURN_TYPE: React component contract preserves ReactNode.
+export function StoryFrame<Ds extends AnyDefinition>(props: StoryFrameProps<Ds>): ReactNode {
+  const stage = useMemo(
+    () => stageOf(props.frame, { presenting: false, firing: () => true }),
+    [props.frame],
+  );
+
+  useEffect(() => stage.release, [stage]);
+
+  return createElement(FlowProvider, { surface: stage.surface }, props.children);
+}

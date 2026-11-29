@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
-import { showThenWait } from "../../../fixtures/kanban/stories/story-words.ts";
+import { showThenWait } from "../../fixtures/kanban/stories/story-words.ts";
 import * as React from "react";
-import { toaster } from "../../../fixtures/kanban/ui-app.ts";
-import { StoryFrame } from "../../../src/host/testing/index.ts";
-import { useActorByRef, useView } from "../../../src/react/index.ts";
-import { loose } from "../../../src/test/loose.ts";
-import { renderInDom } from "../../react/dom.ts";
-import { played } from "../../rules/played.ts";
+import { toaster } from "../../fixtures/kanban/ui-app.ts";
+import { StoryFrame } from "../../src/host/testing/index.ts";
+import { useActorByRef, useView } from "../../src/react/index.ts";
+import { loose } from "../../src/test/loose.ts";
+import { renderInDom } from "../react/dom.ts";
+import { played } from "../rules/played.ts";
 
 // The testing route's built declarations and StoryFrame (Stories R15, R27; Package O1).
 
