@@ -15,7 +15,8 @@ render, and can read a lazy machine's server view before the machine's code is a
   order, never from a discarded render. An emit before the hook's first commit is never heard. A server render
   delivers no emit.
 - **Selectors:** a selector that throws is cached beside the snapshot it read, and retried only on a relevant change.
-- **`useNow(every)`** gives a ticking clock.
+- **`useNow(every)`** gives a ticking clock, `number | null`: none in a server render and while hydrating with no
+  server payload above it, so render a placeholder then (changed by T116).
 - **Lazy machines:** render and lookups never adopt. Before adoption, a hook holding the ref reads the server's
   transferred view.
 - **Lookups:** an identity that only has a saved record, or has ended, is found (Host R15).

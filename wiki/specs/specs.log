@@ -1188,3 +1188,7 @@ note 2026-11-29T13:48:52Z
     @spec.Hydration requirements (T116): R15 Hydrate applies in a layout effect; R16 the overlay is React's server
     snapshot, useNow shows capturedAt; R17 one hold owner (merge's inserted set, hydrate use, claim by first consumer);
     R18 provenance derived in the cut; R19 Next hosts.
+
+note 2026-11-29T14:16:34Z
+    @spec.Hydration fix round 2 (T116): R16 useNow returns number | null, null in a server render and hydration with no
+    payload above, the capture time under one, the Runtime clock after (the orchestrator's ruling).

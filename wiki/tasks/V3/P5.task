@@ -1382,6 +1382,22 @@ tasks
             hydration with no <Hydrate> payload above, the payload's capture time under one, the Runtime clock after.
             Why: a silent 0 ships '56 years ago' in server HTML and flips time checks; null is visible in the type, like
             useActorByRef with no payload (R16). Reverse: number with the epoch.
+        comment     2026-11-29T14:19:37Z
+            Fix round 2 hand-over (after d8b7b6de4): `useNow(every)` returns `number | null`; 23 reds, each on its
+            own rule.
+
+            - R16 states the ruling with traces (clock: mismatch; epoch: "56 years ago" and `now >= trialEndsAt`
+              flipped; throw: a failed server render; `null`: matches, placeholder, typed). The type lands now; pins
+              two-sided in `tests/types/react.test-d.ts`. `ResendCountdown` and `PricesAsOf` render a placeholder on
+              `null`. The no-payload red wants `data-as-of="none"` on both sides then 60000, so a build returning `0` or
+              a clock fails; a pure client render keeps T30's guard ("the resend countdown starts at 30"). T30's page
+              line updated.
+            - Owed to the build: each hook's server snapshot stays one object across calls for one render's inputs
+              (React warns, and loops, on a new one; the harness's console spy catches the warning). R15 must say what
+              an overlay renders when its payload will not decode (version skew): the build writes the rule and its red
+              before coding it.
+            - Gates: `nub run check` 0 and 0; `nub run test` alone 28633 passed, 0 failed; pending lint clean; `wk
+              check` valid.
 
     T125
         title       Entity store: confirmed records

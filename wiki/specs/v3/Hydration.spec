@@ -296,23 +296,25 @@ requirements
                 live publication. With no ancestor payload carrying the actor, on the server and during hydration
                 a lookup (`useActorByRef(ref)`) returns null and an ensuring hook shows @plan.React.O2's pre-attach
                 view from props and input, never a live or restored copy. A lazy piece is decoded with the hook's
-                ref machine as a staged piece is (`stagedSnapshot`): no adoption, no `load`. `useNow` shows the
-                nearest ancestor payload's `capturedAt` in a server render and in hydration, `0` (the epoch) there
-                with no ancestor payload, and the Runtime clock in every later render: a view that needs the real
-                time in its first paint sits under a boundary. One render reads one view: selectors, context and 
+                ref machine as a staged piece is (`stagedSnapshot`): no adoption, no `load`. `useNow` returns
+                `number | null`: in a server render and in hydration, the nearest ancestor payload's `capturedAt`,
+                or `null` with no payload above, which the view renders as a placeholder; after hydration, and in a
+                client render with no server render before it, the Runtime clock at once. One render reads one view: 
+                selectors, context and 
                 passive reads use the same overlay.
                 The overlay never writes the Runtime, and a server render reads no Runtime data.
                 **The server snapshot is the overlay** [decided: agent requirements-lead 2026-11-29] Why: React
                 reads `getServerSnapshot` exactly on the server and while hydrating, then renders again when
                 `getSnapshot` differs, which is O4's "a subsequent render, never a hydration mismatch". Reverse: a
                 hydrating flag kept by the binding.
-                **useNow's first view is the capture, or the epoch** [decided: agent requirements-lead 2026-11-29]
-                Why: O4 says elapsed time cannot change the first view, and a server and a browser read different
-                clocks. Traces with no payload: the Runtime clock prints the server's 12:00:00 and hydrates as the
-                browser's 12:00:03, a text mismatch; a `number | undefined` first view types every caller for a
-                case only server renders meet; a throw fails a whole server render for a clock. The epoch on both
-                sides matches and keeps `number`; the next render shows the time. Reverse: the Runtime clock, with
-                the host suppressing the mismatch.
+                **useNow's first view** is the orchestrator's ruling on @task.V3.T116. Traces with no payload: the
+                Runtime clock prints the server's 12:00:00 and hydrates as the browser's 12:00:03, a text mismatch;
+                the epoch matches but prints "56 years ago" in the server's HTML and makes `now >= trialEndsAt`
+                false; a throw fails a whole server render for a clock; `null` matches, prints the view's
+                placeholder, and the type makes every caller handle it, as a lookup with no payload returns null.
+                Case, with no payload: the prices print their placeholder on the server and while hydrating, then
+                the client's time; the wrong endings are `0`, the server's clock or the browser's clock in the
+                first view.
                 Case: the browser's cart is open and full when the closed header hydrates: the first render shows
                 it closed and React recovers from nothing, then the open cart renders; the wrong ending is a
                 mismatch (a text or an attribute), or the open cart in the hydrating render.
