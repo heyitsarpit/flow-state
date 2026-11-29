@@ -1259,6 +1259,19 @@ tasks
             or tie a callback to an element's ref; or keep the frame-wide drop with the false gap documented. The
             publication test's failed run was `seen` = [60, 60], not a timeout: an ordering failure under load that
             passes alone and on rerun.
+        comment     2026-11-29T19:43:20Z
+            Callback lifetime fixed; ordering bug not settled (code HEAD 3c72e4431). `handle.useCallback`
+            [decided: user 2026-11-30] holds a callback's Connection from mount to unmount through frame drops; the
+            frame provider also gives its context a new value per frame. Both lifetime reds (memo'd Row, and PropRow,
+            which reads no other Flow hook) and the stale-callback red pass; PropRow seen failing with
+            `handle.callback`. `nub run check` 0/0; Spec, Presentation Plan, Package O1 and the page list it.
+            - Publication tearing (Host R1, 150 avatars): reproduces at HEAD only under `nub run test` (vitest with its
+              typecheck pass): `expected [ 107, +0 ] to deeply equal [ +0, +0 ]` today, `[ 60, 60 ]` before. It did not
+              reproduce at HEAD in 328 looped runs under 6 busy processes, nor in `vp test run` full runs (11 or 7
+              workers). The `vp test run` full runs at 1576de65f didn't reproduce it either, but `nub run test` at
+              1576de65f was not run within the 15-minute bound, so whether T108 caused it is open. Next: `nub run test`
+              at 1576de65f, two or three runs.
+            - Gate: that full suite run had 1 failure, this test; all else passes.
 
     T114
         title       Run verdict: what fails a run

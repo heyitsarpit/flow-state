@@ -15,7 +15,8 @@ viewer can click through it, with no Runtime behind the player.
   `{ send?, also? }`. Your own handler runs first, then `also`; `handle.skip(e)` stops the send, and
   `handle.presenting(e)` is true inside a player. `handle.declare` names a control a library listens on, and
   `handle.callback(actor, build, { sends })` wraps a library callback such as Base UI's `onOpenChange`. The raw DOM
-  form on `flow-state` takes DOM event names and `connect(el, declared)`.
+  form on `flow-state` takes DOM event names and `connect(el, declared)`. In a component a presentation shows that
+  may skip renders, `handle.useCallback` holds the callback for the component's lifetime.
 - **Surfaces:** `surfaceOf(runtime)` (root) and `frameSurface(frame)` (`flow-state/testing`); `FlowProvider` takes
   `surface`, and `<StoryFrame frame>` renders your components from one frame of a run, starting nothing.
 - **Players:** `definePresentation(story, { scenes, pacing })` names scenes by the Story's checkpoints (a wrong name is a
