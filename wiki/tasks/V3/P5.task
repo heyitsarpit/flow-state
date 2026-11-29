@@ -1147,7 +1147,7 @@ tasks
               adopts it. Each holds, or is moved out with a recorded reason.
     T116
         title       Next.js host proofs
-        status      draft
+        status      in_progress
         priority    medium
         blocked_by  [@T30, @T115]
         satisfies   [@plan.ServerRendering.O4, @plan.ServerRendering.O7]
