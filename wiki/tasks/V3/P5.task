@@ -725,6 +725,13 @@ tasks
               with proposed mockups for the latter; inputs include the trace noise, the Inspection Q15 over-redaction
               and the NoDigestKey warning recorded on @task.V3.T175. The user accepts the proposed mockups before T31
               builds them. Why: the user's pass, done by T31. Reverse: build 07-10 as accepted.
+            - Interview round (the user, 2026-11-29): after the output review, every CLI output kind is read by Haiku
+              agents given only the text output (no source, docs or JSON). The lead writes a rubric and example
+              questions (which actor failed, what caused step N, user bug or Flow bug, what to look at next), with
+              answers checked against the run's JSON, then writes further questions in a loop to stress the readers and
+              find which information is actually used and which is noise. Outputs shrink to what the readers need: each
+              removal or redesign is re-interviewed and keeps its answers. The rubric, question sets and results are
+              kept with this Task's records, so a later output change is re-interviewed with the same sets.
         comment     2026-11-28T20:40:23Z
             [decided: user 2026-11-29] "trace and graph should have all the features that current cli has after T170":
             the redesigned trace and graph views keep every flag, mode and piece of information the CLI shows after T170

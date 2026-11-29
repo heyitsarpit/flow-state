@@ -72,3 +72,7 @@ tasks
         acceptance
             - The user's pick and approved criteria are recorded in an Epic note; one Task per app exists.
             - The Dispatch Desk decision is recorded in the Epic note.
+        comment     2026-11-29T18:29:12Z
+            [deferred: user 2026-11-29] No separate example apps now: the docs' examples are simpler versions of the
+            fixtures (@task.V3.T34), and a capability demo comes later from the user's own plans. Reopen if: the user
+            brings the demo apps.

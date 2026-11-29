@@ -95,3 +95,6 @@ tasks
             - **User's read:** each section's ruling.
         acceptance
             Every section ruled against the criteria; the fresh-agent test passes.
+            - Examples (the user, 2026-11-29): the docs' examples are simpler versions of the fixture apps, written with
+              the docs so a reader can copy and paste them as they are; no separate example apps. Each example compiles
+              and runs as shown.
