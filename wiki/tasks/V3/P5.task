@@ -1369,6 +1369,32 @@ tasks
             an automatic re-send on the client. Why: server render is read-only and the ending stays explicit, so app
             code decides whether to commit again after hydrate. Reverse: transfer the commit as not yet sent and send it
             after ready.
+        comment     2026-11-29T10:03:37Z
+            Close review (reviewing lead, code 4cf09fc0c): ISSUES, 1 blocking. Gates: check 0/0, hydration 63/63, type
+            pins 8/8; the packed server route has no static react import, and dehydrate ran in a consumer without React,
+            one token per call.
+            - Blocking: a hydrated actor is lost before its first consumer. The build made R12's "hydrate holds no
+              actor" with no decided tag; the requirements' R12 had the Story's hold pass to its first ensure. Probe: a
+              server-closed mini cart hydrated, advance 10 s, ensure: CLOSED becomes SHOWN, since freeGrace (100 ms)
+              ended it. ServerRendering O5's hold has no owner, and T116's acceptance doesn't name it. Build the Story
+              hold (until the first ensure, navigation hydrates included) and route <Hydrate>'s hold into T116.
+            - Item 4 matches the ruling: billing's commit declines NoPersistence
+              (code:packages/flow-state-v3/src/core/lanes.ts), its NotSent mapping sets notice "NoPersistence", which
+              transfers, and nothing is re-sent. The mini cart, which declares no persistence, still sends from a
+              server, as R3 and O3 need; the ruling's "sends no writes" reads broader than that.
+            - Merge owner: every row is in core/hydrate-merge.ts; records exclude kept keys; the age rule, schedule move
+              and gate order match the Spec; the core stays pure; no outside imports or temporary names. The fixture and
+              test edits keep each claim (draft field, shown read, output Schema, billing per the ruling).
+            - Should fix: holdsSensitiveParts skips context-slot and stream-output Schemas, so seen (R4) and last aren't
+              refused on the client, and staged lazy pieces aren't checked at Adopt; tag the untagged lazy-guard
+              sentence. An async prepare's promise is left unhandled, so a rejection can crash Node. Applied ids and the
+              app digest are 32-bit hashes. Settle polls every 1 ms.
+            - Owed items: skew.test passes both ways. The send-cycle and chained-reads reasons are sound (one step
+              drains a send cycle; within bounds the rest), with a fixture owed.
+            - Sidecars (2 Haiku): blind 13: 3 accepted, 3 changed, 7 rejected (entry-cell conflict misread; canonical
+              bytes hold; capture uses Effect's Clock). Adversary 10: 2 accepted, 2 changed, 6 rejected (React's cache
+              keeps the request across awaits; Owner.fork replaces the stale bound; keep-first staging and the unbounded
+              ready are the Spec's).
     T116
         title       Next.js host proofs
         status      draft
