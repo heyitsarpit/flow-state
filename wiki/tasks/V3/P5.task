@@ -1272,6 +1272,20 @@ tasks
               1576de65f was not run within the 15-minute bound, so whether T108 caused it is open. Next: `nub run test`
               at 1576de65f, two or three runs.
             - Gate: that full suite run had 1 failure, this test; all else passes.
+        comment     2026-11-29T19:45:23Z
+            Callback-lifetime re-review (reviewing lead, no sidecars): ISSUES, one small fix: the MemoRow red does not
+            tell the hook from `handle.callback`. `tests/presentation` passes, 43 of 43. Switched back to
+            `handle.callback`, PropRow fails, but MemoRow still passes, because it reads `useActorByRef` and the
+            per-frame context renders it again. As written, no red guards the context fix. Fix: MemoRow uses
+            `handle.callback` (the context fix's red) and PropRow keeps `handle.useCallback` (the hook's red).
+
+            - Sound by the code: a changed `sends` changes the key, and React runs the old release and the new hold in
+              one layout phase, so there are never two entries and no lookup runs between them; a changed `build` only
+              updates `latest`. Strict Mode holds, releases and holds again, leaving one entry with a count of 1.
+              Neither has a red; a two-line count check under `StrictMode` would pin both (not blocking).
+            - Hold: the pins are two-sided (`presentation.test-d.ts:99`, `:110`); the doc is in Effect's shape; the hook
+              is on the React `handle` only (Package O1 amended); the `handle.callback` Gotcha points
+              to `handle.useCallback`.
 
     T114
         title       Run verdict: what fails a run
