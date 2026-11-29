@@ -46,6 +46,13 @@ export const escapeTour = definePresentation(mailEscapeCloses, {
 });
 
 /**
+ * Bob's menu from the inbox: it opens, and Escape closes it.
+ */
+export const escapeFromInboxTour = definePresentation(mailEscapeCloses, {
+  scenes: [{ at: "inbox" }, { at: "open" }, { at: "closed" }],
+});
+
+/**
  * An archive no control on the screen could have sent: the player shows the gap.
  */
 export const closedArchiveTour = definePresentation(mailArchiveClosed, {
@@ -69,6 +76,7 @@ export const mailPresentations = {
   menuTour,
   emptySearchTour,
   escapeTour,
+  escapeFromInboxTour,
   closedArchiveTour,
   closedArchiveQuickTour,
 };

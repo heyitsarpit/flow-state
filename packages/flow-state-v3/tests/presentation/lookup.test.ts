@@ -4,13 +4,14 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   closedArchiveTour,
   emptySearchTour,
+  escapeFromInboxTour,
   escapeTour,
   inboxTour,
 } from "../../fixtures/session/presentations/mail.ts";
 import { pauseMs } from "../react/dom.ts";
 import { createElement, Fragment } from "react";
 import { playMail, tracked } from "./harness.tsx";
-import { MailView, OpenEcho, shipped } from "../../fixtures/session/mail-view.tsx";
+import { IdleToolbar, MailView, OpenEcho, shipped } from "../../fixtures/session/mail-view.tsx";
 import type { Connection, PlaybackReport, Presentation } from "../../src/host/testing/index.ts";
 
 // Finding the next step's control and judging it (Presentation R11, R12; V3-V6, V13, V16).
@@ -192,6 +193,21 @@ describe("Presentation lookup", () => {
       const report = reportOf(played.playing.reports(), "Close");
       expect(report.codes).toContain("SentByCallback");
       expect(report.codes).not.toContain("Gap");
+    } finally {
+      played.stop();
+    }
+  });
+
+  it("Presentation R11, S1: a callback whose component left at the frame change is no control: Close is a gap, not SentByCallback (wrong ending: a stale callback hiding the gap)", async () => {
+    const played = await playMail(escapeFromInboxTour, "react", {
+      view: createElement(IdleToolbar),
+    });
+
+    try {
+      await played.playing.seek({ scene: "open" });
+      const report = reportOf(played.playing.reports(), "Close");
+      expect(report.codes).toContain("Gap");
+      expect(report.codes).not.toContain("SentByCallback");
     } finally {
       played.stop();
     }

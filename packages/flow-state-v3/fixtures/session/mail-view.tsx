@@ -195,3 +195,31 @@ export function UnlistedButton() {
     </button>
   );
 }
+
+// The toolbar's dismiss button: its library reports a dismissal, which can close a menu.
+function DismissButton() {
+  const menu = useActorByRef(rowMenu, {});
+
+  const dismissed = handle.callback(
+    menu,
+    (itemId: string) => RowMenu.E.Close({ itemId, reason: "toolbar" }),
+    { sends: [RowMenu.E.Close], name: "onDismiss" },
+  );
+
+  return (
+    <button type="button" onClick={() => dismissed("")}>
+      Dismiss
+    </button>
+  );
+}
+
+/**
+ * A toolbar shown only while every row menu is closed: its dismiss button is gone while one is
+ * open.
+ */
+export function IdleToolbar() {
+  const menu = useActorByRef(rowMenu, {});
+  const idle = useView(menu, (s) => s.state === "CLOSED");
+
+  return idle ? <DismissButton /> : null;
+}

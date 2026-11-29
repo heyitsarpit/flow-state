@@ -362,6 +362,16 @@ export const heard = (core: SurfaceCore) => {
 };
 
 /**
+ * Drops every library callback's Connection: a frame Surface does this as it applies a frame, and
+ * the callbacks the new render makes register again, so a callback whose component left is gone.
+ */
+export const dropCallbacks = (core: SurfaceCore) => {
+  const { registry } = stateOf(core);
+
+  for (const key of [...registry.keys()]) if (typeof key === "string") registry.delete(key);
+};
+
+/**
  * Ends a Surface's registry: every entry leaves and nothing registers or fires again.
  */
 export const releaseCore = (core: SurfaceCore) => {

@@ -9,6 +9,7 @@ import type { Actor, LocalActor } from "../actor-handle.ts";
 import { actorIdOf, type ActorRef } from "../refs.ts";
 import { initialSnapshot, outsideOf, project, type Snapshot } from "../snapshot.ts";
 import {
+  dropCallbacks,
   type FrameView,
   registerCore,
   registerFrameActor,
@@ -157,6 +158,7 @@ export const stageOf = (
     core,
     show: (next) => {
       shown = next;
+      dropCallbacks(core);
       republish();
     },
     shown: () => shown,
