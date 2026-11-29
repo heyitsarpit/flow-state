@@ -1,26 +1,5 @@
 log V3
 
-note 2026-11-26T10:57:20Z
-    Amendment (2026-11-26, user): feature slices use 2 sidecars (blind spec-checker + adversary) and defer the per-slice
-    coverage sidecar; @task.V3.T168 added in P9 for fast faults/sweeps; P5 stale faults/stress bullets stripped and P5
-    start checklist noted.
-
-note 2026-11-26T11:31:29Z
-    Accepted @proposal.cli-output-and-code-mode (Q1-Q5 A, 2026-11-26, user): created @task.V3.T169 at the front of P5
-    for flat code-mode --format json, step-grouped text and traceView; @task.V3.T29 and @task.V3.T31 build on it;
-    @task.V3.T154 stays deferred.
-
-note 2026-11-26T11:57:56Z
-    Amendment (2026-11-26, user): bumped @epic.V3 skill pin from workflow@0f65845 to workflow@f575693.
-
-note 2026-11-26T12:09:33Z
-    Run resumed at 609ef9ac2 on @task.V3.T111 (requirements checkpoint ef7ee4309); 0 live agents. Started caffeinate,
-    hourly cron, and T111 requirements lead (pro).
-
-note 2026-11-26T13:10:49Z
-    T111 requirements committed at 1cb87e7a6 (51 pending tests, 53 type pins, 3 views); starting requirements review
-    (pro + 2 flash sidecars).
-
 note 2026-11-26T13:25:59Z
     T111 requirements review (1cb87e7a6): ISSUES (9 blockers, 4 nits). Delegated ruling: ./react & 4-export minimal
     surface match @plan.React/@plan.Package/T30 split; StoryRun.reports added as small test-API field (user's read).
@@ -722,3 +701,11 @@ note 2026-11-29T10:46:31Z
 note 2026-11-29T10:46:43Z
     T115 closed: dehydrate, hydrate and the one merge table; page T115-server-data. Its review's write-lane bug went
     to T27 with a repro; two reds and <Hydrate>'s hold went to T116. Next: T30's requirements.
+
+note 2026-11-29T13:13:47Z
+    Evicted 5 notes older than 2026-11-26 (naive eviction, the user, 2026-11-26); commit
+    39297ebef holds them.
+
+note 2026-11-29T13:13:48Z
+    T30 closed: React props, useOnEmit, selector failures, useNow, lazy reads; page T30-react-bindings. Chrome 68/68;
+    Safari, the InvalidProps name and the React Story tier wait on the user. Next: T116.
