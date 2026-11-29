@@ -738,3 +738,7 @@ note 2026-11-29T05:42:19Z
     @task.V3.T29 close review ISSUES (d2a8a9d9e): artifact renderer, stream errors, R24 timing, frame memory, drain cap.
     Fresh builder started; displaced-cancel answer routed to @task.V3.T37; setContext seam and R5 macrotask wait for the
     user.
+
+note 2026-11-29T06:33:39Z
+    @task.V3.T29 close fix round (3f6c9c271): 5 blockers fixed, full suite 0 failures, frames' memory 3.0 -> 1.67 GB
+    heap; back to review.

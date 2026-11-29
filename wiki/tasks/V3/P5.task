@@ -834,6 +834,33 @@ tasks
                 in tests/pending/cli/noise-budget.test.ts.
               - Rejected: the TransportError branch (only lost-kind errors reach it), cause as the first Turn (R19
                 allows it), a run-queue deadlock (an inner run only queues; vitest workers lose nothing).
+        comment     2026-11-29T06:33:38Z
+            Fix round -> Close Reviewer: 5 blockers fixed at 3f6c9c271. Gates: check 0/0; full test alone 28400 passed,
+            0 failed (type tests in it); docs:build ok; wk check valid.
+                - Memory, schedule-sequences (heap at end / max RSS): 3.0 GB / 3.83 GB before, 1.67 GB / 2.89 GB now (no
+                  frames: 1.59 GB / 2.80 GB). Frames keep a runtime-free point and a shared revision log; per-frame
+                  revision maps were 1.2 GB.
+                - B1 trace <artifact>: import revives typed records (trace-revive.ts); one step-grouped renderer; red
+                  story-commands 'step-grouped layout'. B2: stream words raise NoConnection or UnplacedStream; 2 reds
+                  in errors-fakes.
+                - B3 R24: store records and unsettled writes kept at the settlement's publication; red focus 'store's
+                  records'. Found and fixed: frame.inspection read the live publication; red frames-time 'own commit'.
+                - B5 R5: step tasks+hops share the 100,000 settle cap (red: Promise loop hung, now unfinished Settle);
+                  end drain reports a late Promise as CleanupLeft (red: chunked SDK, 100-item async generator); carry
+                  holds before and after; generated runs count a waiting read as pending.
+                - Rulings: quietWithin 60 s restored, no test fails. DuplicateFixture: Plan scope restored in the Spec;
+                  replayed loose([BankFake, PromiseBank]) passes (Layers name no Tags before build): held pending in
+                  tests/pending/stories/duplicate-fixture.test.ts, open question for the user.
+                - Also: trace --at adds held by, lazy entries, tabs and store, digests store keys; --trace-output
+                  refuses a dangling link or stale .flow-tmp before the run; describe JSON names subject and servers;
+                  noise-budget comment names no Task.
+                - Sidecars (2 Haiku): drain/frames 11 (2 accepted: end drain reports tasks too, cheaper; 1 noted; 8
+                  rejected as holding); renderer 10 (4 accepted: nanos, Report.parent, issue attempt, store-key leak; 6
+                  rejected or by Spec).
+                - Reviewer focus: run.ts drained/drainedAtEnd (end drain = 100k cheap hops per Story run); whether a
+                  frame's revision/version lags one publication (Published evidence vs publication.write order,
+                  unverified); sync fork/explore paths (story.ts forkAt, runForked) still never drain; quietWithin 60 s
+                  makes 61-120 s late answers Inconclusive.
 
     T31
         title       CLI outputs designed for people
