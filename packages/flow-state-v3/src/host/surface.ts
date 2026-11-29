@@ -1,4 +1,4 @@
-import { Data, Option } from "effect";
+import { Data, Option, Predicate } from "effect";
 import type { Values } from "../core/compiled.ts";
 import type { ActorId } from "../core/world.ts";
 import type { AnyDefinition, Machine } from "../definition.ts";
@@ -368,7 +368,7 @@ export const heard = (core: SurfaceCore) => {
 export const dropCallbacks = (core: SurfaceCore) => {
   const { registry } = stateOf(core);
 
-  for (const key of [...registry.keys()]) if (typeof key === "string") registry.delete(key);
+  for (const key of registry.keys()) if (Predicate.isString(key)) registry.delete(key);
 };
 
 /**
