@@ -1139,6 +1139,35 @@ tasks
 
             Start here and seams are as in the first hand-over, plus `src/host/runtime.ts` `disposeActor` (`identityOf`
             treats a bridge handle as a ref).
+        comment     2026-11-29T11:56:21Z
+            Fix-round re-review: PASS; B1 to B5 are fixed, and six should-fixes go in as reds before the build turns
+            anything green. Replayed: 34 reds fail under FLOW_PENDING=1, and `tests/react/typing-line.test.ts` passes.
+            The S6 stepper-first red holds past the 400 ms repeat delay, so its hold is real.
+
+            - B1: the transition and suspended reds fail a build that queues props or adopts in render. B2: the
+              hydration (`team`) and `data-value` checks now tell right from wrong; the EntryMismatch count does not
+              (one key either way), see below. B3: S6 form first and stepper first are written. B4: one phase per
+              bridge, Ended written by publication, `liveHandle` cleared on release. B5: one `rendered` base in
+              both phases.
+            - The typing-line guard catches the likely regression, a released and reopened stream under Strict Mode
+              (opened twice, closed once). It misses a view that never updates.
+            - `disposeActor` taking a `useActor` handle is accepted: the type already admits `Actor<D>`, so refusing at
+              runtime would contradict it, and a remount makes a fresh local. Its doc should say so.
+            - All 9 should-fixes landed except "throws in that render" (`props.test.ts:341`, minor). The three new rules
+              are accepted.
+
+            Owed reds (should-fix): the EntryMismatch red checks that the live billing is the copy's machine
+            (`lazy.test.ts:198`); the typing line reads `data-typing` as `ada`; an inline failing selector re-runs once
+            after a reset (a new rule with no red); an abandoned transition, overtaken by an urgent stock, queues only
+            the urgent value (`props.test.ts:186`); form first checks that nothing reaches the form after disposal
+            (`lifecycle.test.ts:33`); stepper first renders a live form or drops "while its form lives" from its
+            title (`lifecycle.test.ts:69`).
+
+            Sidecars (2 Haiku, high; blind on the rules alone): EntryMismatch key, `data-typing`, inline-selector gap,
+            abandoned transition, form-first stray and stepper-first title accepted. Picker `data-value` rejected (a
+            build that drops `value` shows none). Form first "other keeps working" rejected (the ensure re-makes an
+            empty form, as the catalog row says). Two listeners on one emit rejected (Chose and Focus share one hook, so
+            a guard per hook would fail it).
     T106
         title       Rules with `.rules(build)`: invariants, turns and terminals, judged by Story tooling, with coverage
         status      done
