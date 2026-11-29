@@ -1335,6 +1335,10 @@ tasks
             - For the build: `react` is an optional peer, so `flow-state/server` reaches React's request cache without a
               hard import. Hosts with no request cache are told to capture once per request, and a `request` option on
               `dehydrate` stays the fallback.
+        comment     2026-11-29T08:44:06Z
+            Requirements PASS (orchestrator, 2026-11-29): the re-review's last blocker at 6e89a4a96 (stream-last reds
+            emitting before any session) is fixed at 1f6bc9620; servers run as their own Stories with the emit after
+            Connected. Build starts.
     T116
         title       Next.js host proofs
         status      draft
