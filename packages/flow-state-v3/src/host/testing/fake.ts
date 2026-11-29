@@ -37,7 +37,12 @@ import {
   type Cleanup,
   type ControlWord,
   DEFAULT_TAB,
+  type FakeErrorReason,
+  fakeFault,
+  invalidCommand,
+  invalidDuration,
   scriptFault,
+  subjectAbsent,
   type Tab,
   type TabOpen,
   WorldWord,
@@ -62,6 +67,20 @@ export class FakeRefused extends Schema.TaggedError<FakeRefused>()("FakeRefused"
  * `close()` gives a server that stands behind no port. A transport binding such as `Fake.http` maps it.
  */
 export class FakeClosed extends Schema.TaggedError<FakeClosed>()("FakeClosed", {}) {}
+
+// FLOW_STATE_ALLOW_UNKNOWN: a handler's failure, of its endpoint's own Schema.
+const isConnectionError = (error: unknown) =>
+  error instanceof FakeLost || error instanceof FakeRefused || error instanceof FakeClosed;
+
+// What a refused or closed call fails with: Fake.Refused or Fake.Closed for a server behind no
+// port, whose lost answer is Fake.Lost; a port's own lost error otherwise.
+const connectionLost = (server: AnyServer, how: "refused" | "closed") => {
+  const lost = server.lost();
+
+  if (!(lost instanceof FakeLost)) return lost;
+
+  return how === "refused" ? new FakeRefused() : new FakeClosed();
+};
 
 /**
  * A fake call's cleanup failed as the call was interrupted: the typed error of `cleanup("fails")`.
@@ -256,8 +275,8 @@ export class FakeWorld extends Context.Service<
   FakeWorld,
   {
     readonly serve: (server: AnyServer) => Readonly<Record<string, Erased>>;
-    // A fault of the Story's world, such as a request no route serves: it ends the step.
-    readonly fault: (problem: string) => void;
+    // A broken fake, such as a request no route serves: it ends the step with StoryFakeError.
+    readonly fault: (reason: FakeErrorReason, problem: string) => void;
     readonly registerStream: (contractId: string, keyFields: ReadonlyArray<string>) => void;
   }
 >()("flow-state/testing/FakeWorld") {}
@@ -359,6 +378,11 @@ type Answered = {
 };
 
 /**
+ * A broken fake a step found: why, and what broke.
+ */
+export type FakeFault = { readonly reason: FakeErrorReason; readonly problem: string };
+
+/**
  * The fake servers between two steps, as `save` copies them: each server's truth, every call, each
  * endpoint's call count, the wire words still waiting, the cleanups armed for the next held calls,
  * the held calls, the handler faults, the answers whose waiter is gone, each idempotency key's
@@ -372,7 +396,7 @@ export type ServersSaved = {
   readonly pending: ReadonlyMap<string, ReadonlyArray<Pending>>;
   readonly cleanups: ReadonlyMap<string, ReadonlyArray<Armed>>;
   readonly held: ReadonlyArray<Held>;
-  readonly faults: ReadonlyArray<string>;
+  readonly faults: ReadonlyArray<FakeFault>;
   // FLOW_STATE_ALLOW_UNKNOWN: held answers whose waiter was interrupted, of their endpoints' own types.
   readonly gone: ReadonlySet<Deferred.Deferred<unknown, unknown>>;
   readonly answers: ReadonlyArray<Answered>;
@@ -465,11 +489,23 @@ export const makeWorld = (
         Result.try(() => it.handle(truthOf(server), input)),
         {
           onFailure: () => {
-            faults.push(`${server.name}.${endpoint}'s handler threw`);
+            faults.push({
+              reason: "Crashed",
+              problem: `${server.name}.${endpoint}'s handler threw`,
+            });
 
             return Option.none();
           },
           onSuccess: (out) => {
+            if (Option.exists(Exit.findErrorOption(out.exit), isConnectionError)) {
+              faults.push({
+                reason: "InvalidRefusal",
+                problem: `${server.name}.${endpoint}'s handler answered a connection error`,
+              });
+
+              return Option.none();
+            }
+
             truths.set(server, out.truth);
 
             if (Option.isSome(key)) answers.push({ ...key.value, exit: out.exit });
@@ -538,8 +574,11 @@ export const makeWorld = (
     if (Duration.isZero(after)) return answered(call.server, call.endpoint, call.input);
     mark(call.index, "late");
 
-    // oxlint-disable-next-line no-restricted-properties -- a late answer waits on the calling open's TestClock, which only the Story's advance moves
-    return Effect.sleep(after).pipe(
+    // The answer's wait is armed after the calling slice's own deadlines, so at one due time the
+    // commit's deadline, armed when the commit started, comes first (Stories R21).
+    return Effect.yieldNow.pipe(
+      // oxlint-disable-next-line no-restricted-properties -- a late answer waits on the calling open's TestClock, which only the Story's advance moves
+      Effect.andThen(Effect.sleep(after)),
       Effect.andThen(
         Effect.suspend(() => {
           if (!alive(call.tab)) return Effect.never;
@@ -573,13 +612,13 @@ export const makeWorld = (
     refuse: (call) => {
       mark(call.index, "refused at request");
 
-      return Effect.fail(call.server.lost());
+      return Effect.fail(connectionLost(call.server, "refused"));
     },
     close: (call) => {
       handled(call.server, call.endpoint, call.input);
       mark(call.index, "closed at response");
 
-      return Effect.fail(call.server.lost());
+      return Effect.fail(connectionLost(call.server, "closed"));
     },
     hold: (call, at) => {
       mark(call.index, at === "request" ? "held at request" : "held at response");
@@ -623,7 +662,10 @@ export const makeWorld = (
 
   const release = (server: AnyServer, endpoint: string, lost: boolean) => {
     const at = held.findIndex((h) => h.server === server && h.endpoint === endpoint);
-    const entry = held[at] ?? scriptFault(`nothing held at ${server.name}.${endpoint}`);
+
+    const entry =
+      held[at] ?? invalidCommand("NothingHeld", `nothing held at ${server.name}.${endpoint}`);
+
     held.splice(at, 1);
     const exit = Option.isSome(entry.exit) ? entry.exit : handled(server, endpoint, input(entry));
 
@@ -637,12 +679,12 @@ export const makeWorld = (
 
   const control = (server: AnyServer, name: string, value: Values) =>
     Option.match(Option.fromUndefinedOr(server.controls[name]), {
-      onNone: () => scriptFault(`${server.name} has no control ${name}`),
+      onNone: () => subjectAbsent(`${server.name} has no control ${name}`),
       onSome: (it) =>
         Result.match(
           Result.try(() => it.apply(truthOf(server), value)),
           {
-            onFailure: () => scriptFault(`${server.name}.${name} threw`),
+            onFailure: () => fakeFault("Crashed", `${server.name}.${name} threw`),
             onSuccess: (truth) => void truths.set(server, truth),
           },
         ),
@@ -677,7 +719,7 @@ export const makeWorld = (
               call(tab, server, endpoint),
             ]),
           ),
-        fault: (problem) => void faults.push(problem),
+        fault: (reason, problem) => void faults.push({ reason, problem }),
         registerStream: () => undefined,
       }),
     word: (word: WorldWord) =>
@@ -701,7 +743,7 @@ export const makeWorld = (
             ),
             {
               onNone: () =>
-                scriptFault(
+                invalidDuration(
                   `InvalidDuration: late on ${server.name}.${endpoint} takes a duration of 0 or more`,
                 ),
               onSome: (d) => waits(server, endpoint, { word: "late", after: d, step: step() }, 1),
@@ -892,6 +934,7 @@ const fakeHttp = <
           {
             onNone: () => {
               world.fault(
+                "NoRoute",
                 `NoRoute: ${server["~server"].name} has no route for ${request.method} ${url.pathname}`,
               );
 
@@ -911,6 +954,7 @@ const fakeHttp = <
               // The server reads only a request its endpoint's fields accept, as its handler would.
               if (!Schema.is(plain(Schema.Struct(endpoint.request)))(given)) {
                 world.fault(
+                  "InvalidInput",
                   `BadRequest: ${any.name}.${name} cannot read ${Formatter.formatJson(given)}`,
                 );
 
@@ -920,7 +964,7 @@ const fakeHttp = <
               return Effect.matchEffect(call(given), {
                 onSuccess: (value) => answerOf(request, endpoint.success, value, 200),
                 onFailure: (error) =>
-                  Schema.is(endpoint.failure)(error)
+                  !isConnectionError(error) && Schema.is(endpoint.failure)(error)
                     ? answerOf(request, endpoint.failure, error, route.failure)
                     : Effect.fail(
                         new HttpClientError.HttpClientError({

@@ -113,14 +113,25 @@ import { digestOf, imageOf, isImageKey } from "./image.ts";
 import { summaryText } from "./summary.ts";
 import { EdgePhase, type Waiting } from "../edge-table.ts";
 import {
+  ambiguousRead,
+  type DeadlineMatch,
   DEFAULT_TAB,
+  fakeFault,
+  invalidCommand,
+  invalidDuration,
+  isStoryFault,
   isStreamWord,
+  placed,
   scriptFault,
+  type InvalidCommandReason,
+  type SettledOperation,
   type Step,
   StepData,
   type StepOf,
+  type StoryFault,
   StoryScriptFault,
   type StreamWord,
+  subjectAbsent,
   type Tab,
   type TabOpen,
   WorldWord,
@@ -321,6 +332,21 @@ export type Subject = {
 
 type Target = ActorRef | EndpointHandle | { readonly "~server": AnyServer };
 
+// What a cut reads: a page's world and its publication, the fake world and the store, as they stood
+// at one instant.
+type Moment = {
+  readonly world: World;
+  readonly now: number;
+  readonly inspection: RuntimeCut;
+  readonly unsettled: Cut["unsettled"];
+  readonly shown: ReadonlyArray<readonly [ActorId, Snapshot]>;
+  // FLOW_STATE_ALLOW_UNKNOWN: each server's truth, of its own Schema.
+  readonly truths: ReadonlyMap<AnyServer, unknown>;
+  readonly log: ReturnType<ReturnType<typeof makeWorld>["log"]>;
+  readonly batches: ReadonlyArray<Batch>;
+  readonly stored: ReadonlyMap<string, string>;
+};
+
 // A runaway guard on the turns of one instant: the most an ordinary Story runs at once is 4,200
 // (4,200 cancels on one lane); Stories R-tests drive exactly 10,000 to prove the limit.
 const TURN_LIMIT = 10_000;
@@ -434,6 +460,7 @@ const openPage = (
   return {
     built,
     perform: clock.perform,
+    resumeAt: clock.resumeAt,
     settle: clock.settle,
     mark: clock.mark,
     settleSince: clock.settleSince,
@@ -488,6 +515,9 @@ export type Options = {
   readonly seed: Option.Option<number>;
   readonly lenient: boolean;
   readonly images: boolean;
+  // Whether the run records a frame per publication: Stories and their forks do; generated runs
+  // and sweeps, which never read one, do not.
+  readonly frames: boolean;
   // The key the run digests sensitive values with: the project's, else the process's.
   readonly digestKey: Uint8Array;
 };
@@ -533,8 +563,25 @@ export type Saved = {
   readonly locks: Locks;
   readonly disposals: ReadonlyArray<Option.Option<Exit.Exit<void, FlowError>>>;
   readonly images: ReadonlyArray<Image>;
+  readonly frames: ReadonlyArray<Recorded>;
   // FLOW_STATE_ALLOW_UNKNOWN: host report Causes carry whatever failed in a dying tab's cleanup.
   readonly reports: ReadonlyArray<Cause.Cause<unknown>>;
+};
+
+// A frame as the run keeps it: the frame, the operations whose settlements its publication
+// applied, and the world beside it at that commit (each server's truth, and how far the call log,
+// the store's batches and its records stood), which a checkpoint at a settlement reads.
+type Recorded = {
+  readonly frame: Frame;
+  readonly settled: ReadonlyArray<{ readonly machine: string; readonly operation: string }>;
+  readonly world: World;
+  readonly shown: ReadonlyArray<readonly [ActorId, Snapshot]>;
+  readonly unsettled: Cut["unsettled"];
+  // FLOW_STATE_ALLOW_UNKNOWN: each server's truth, of its own Schema.
+  readonly truths: ReadonlyMap<AnyServer, unknown>;
+  readonly calls: number;
+  readonly batches: number;
+  readonly stored: ReadonlyMap<string, string>;
 };
 
 /**
@@ -561,8 +608,23 @@ const before: Saved = {
   locks: { absent: false, holder: Option.none() },
   disposals: [],
   images: [],
+  frames: [],
   reports: [],
 };
+
+// A schedule's declared name, from its placement slot (`states.READY.schedules.expire.schedule`).
+const scheduleNameOf = (slot: string) => {
+  const path = slot.split(".");
+
+  return path[path.lastIndexOf("schedules") + 1] ?? slot;
+};
+
+// The records whose commit a frame names: a Turn, or a settlement's ending.
+const FRAMED: ReadonlySet<Evidence["_tag"]> = new Set(["Turn", "Ended"]);
+
+// Whether an address field it leaves out, or one it names, matches.
+const unlessNone = <A>(field: Option.Option<A>, matches: (value: A) => boolean) =>
+  Option.isNone(field) || Option.exists(field, matches);
 
 const sameOpen = (a: TabOpen, b: TabOpen) => a.name === b.name && a.open === b.open;
 
@@ -578,7 +640,7 @@ type PageWord =
   | "inTab"
   | "lose";
 
-type Row = { readonly to: TabLife } | { readonly fault: string };
+type Row = { readonly to: TabLife } | { readonly fault: InvalidCommandReason };
 
 // The tab table: what each page word does to a tab in each life, or the script fault it is. The
 // one statement of a tab's life; every step reads it before it acts.
@@ -1447,6 +1509,7 @@ export const startRun = <Names extends string>(
   const disposalSteps: Array<number> = [];
   const disposalOpened: Array<Opened> = [];
   const images = [...saved.images];
+  const frames = [...saved.frames];
   const drifts: Array<DriftIssue> = [];
   let unfinished = Option.none<"Turns" | "Settle">();
   let closingAfterFinish = false;
@@ -1596,14 +1659,11 @@ export const startRun = <Names extends string>(
       Result.try({
         try: part,
         catch: (fault) => {
-          if (fault instanceof StoryScriptFault && Option.isNone(fault.trace))
-            return new StoryScriptFault({
-              problem: fault.problem,
-              step: Option.some(stepAt),
-              now: Option.some(clockNow),
-              trace: Option.some(
-                buildTrace({ end: Option.none(), failure: Option.some(fault.problem) }),
-              ),
+          if (isStoryFault(fault))
+            return placed(fault, {
+              step: stepAt,
+              now: clockNow,
+              trace: () => buildTrace({ end: Option.none(), failure: Option.some(fault.problem) }),
             });
 
           if (fault instanceof FlowError) {
@@ -1670,6 +1730,43 @@ export const startRun = <Names extends string>(
 
   const tabOf = (page: Page) => ({ name: page.tab.name, open: page.open });
 
+  // A frame of one open's publication, with the world beside it at that commit.
+  // RETURN_TYPE: the Recorded contract the frame log keeps.
+  const recordFrame = (
+    opened: Opened,
+    tab: TabOpen,
+    cause: number,
+    settled: Recorded["settled"],
+  ): Recorded => {
+    const { driver, runtime } = opened.built;
+    const world = driver.world();
+    const machines = driver.machines;
+
+    return {
+      frame: {
+        step: stepAt,
+        tab,
+        now: opened.now(),
+        cause,
+        inspection: inspect(runtime),
+        read: <R extends ActorRef>(ref: R) =>
+          // SAFETY: a ref's snapshot is of its own definition, as a cut's read gives it.
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the world keeps snapshots erased; the frame's read restores the ref's type
+          Option.getOrUndefined(snapshotIn(world, machines, actorOf(ref))) as
+            | SnapshotOf<R>
+            | undefined,
+      },
+      settled,
+      world,
+      shown: driver.publication.shown(),
+      unsettled: runtime.unsettledWrites(),
+      truths: fakes.truths(),
+      calls: fakes.log().length,
+      batches: store.batches().length,
+      stored: store.data(),
+    };
+  };
+
   const boot = (
     tab: Tab,
     open: number,
@@ -1735,6 +1832,28 @@ export const startRun = <Names extends string>(
       Option.some(streamFakes.hooks),
     );
 
+    // The first Turn or ending since this open's last publication, and the operations settled
+    // since then: the next publication's frame names them.
+    const unpublished = {
+      cause: Option.none<number>(),
+      settled: new Array<{ readonly machine: string; readonly operation: string }>(),
+    };
+
+    // The frame of the turns since the last one, when any ran.
+    const framed = () => {
+      if (!options.frames || Option.isNone(unpublished.cause)) return;
+
+      const cause = unpublished.cause.value;
+      unpublished.cause = Option.none();
+      const settled = unpublished.settled.splice(0);
+
+      if (!closingAfterFinish && alive(opening))
+        frames.push(recordFrame(opened, opening, cause, settled));
+    };
+
+    // A publication whose turns showed no snapshot change still commits one frame.
+    internalsOf(opened.built.runtime).evidence.onPublished(framed);
+
     internalsOf(opened.built.runtime).attach((e) => {
       if (closingAfterFinish) return;
 
@@ -1749,6 +1868,16 @@ export const startRun = <Names extends string>(
         tab: opening,
         record: TraceRecord.Runtime({ evidence: e }),
       });
+
+      if (FRAMED.has(e._tag) && Option.isNone(unpublished.cause))
+        unpublished.cause = Option.some(noted.length);
+
+      if (Evidence.$is("Ended")(e))
+        unpublished.settled.push({ machine: e.actor.machine, operation: e.operation });
+
+      // A turn's Published record comes before the slice's work starts, so the frame holds the
+      // calls and the store as the turns left them, before anything later in the step.
+      if (Evidence.$is("Published")(e)) framed();
 
       if (!Evidence.$is("Turn")(e)) return;
 
@@ -1847,7 +1976,7 @@ export const startRun = <Names extends string>(
         const page = pageAt("lose", tab);
 
         if (!Option.exists(locks.holder, (h) => sameOpen(h, tabOf(page))))
-          scriptFault(`NotHolder: tab ${tab.name} holds no lock to lose`);
+          invalidCommand("NotHolder", `NotHolder: tab ${tab.name} holds no lock to lose`);
         locks.holder = Option.none();
       },
       locksAbsent: () => {
@@ -1911,7 +2040,7 @@ export const startRun = <Names extends string>(
       Option.fromUndefinedOr(
         storyMachinesOf(subject.config.app).find((m) => compiledOf(m).id === machine),
       ),
-      () => scriptFault(`create of ${machine}, which the app does not run`),
+      () => subjectAbsent(`create of ${machine}, which the app does not run`),
     );
 
   // A local actor made in an open, from its input and props: the open's first is `~1`, its next
@@ -1932,7 +2061,7 @@ export const startRun = <Names extends string>(
     const known = named.get(tab.name);
 
     if (known !== undefined && known !== tab)
-      scriptFault(`DuplicateTab: two tabs are named ${tab.name}`);
+      invalidCommand("DuplicateTab", `DuplicateTab: two tabs are named ${tab.name}`);
     named.set(tab.name, tab);
 
     return Option.fromUndefinedOr(pages.get(tab.name));
@@ -1946,14 +2075,16 @@ export const startRun = <Names extends string>(
     const row =
       TABS[word][Option.match(page, { onNone: () => "Unopened" as const, onSome: (p) => p.life })];
 
-    if ("fault" in row) scriptFault(`${row.fault}: ${word} on tab ${tab.name}`);
+    if ("fault" in row) invalidCommand(row.fault, `${row.fault}: ${word} on tab ${tab.name}`);
 
     return page;
   };
 
   // The open tab a page word acts on.
   const pageAt = (word: PageWord, tab: Tab) =>
-    Option.getOrElse(rowAt(word, tab), () => scriptFault(`TabNotOpen: ${word} on tab ${tab.name}`));
+    Option.getOrElse(rowAt(word, tab), () =>
+      invalidCommand("TabNotOpen", `TabNotOpen: ${word} on tab ${tab.name}`),
+    );
 
   // The life the tab table gives a word on a tab.
   const lifeAfter = (word: PageWord, page: Page) => {
@@ -2036,9 +2167,10 @@ export const startRun = <Names extends string>(
     for (const page of livePages())
       if (page.life !== "Frozen" && !page.opened.idle())
         scriptFault(`step ${n} left open ${page.open} of tab ${page.tab.name} busy`);
-    const faults = fakes.faults();
+    const [fault, ...more] = fakes.faults();
 
-    if (faults.length > 0) scriptFault(faults.join("; "));
+    if (fault !== undefined)
+      fakeFault(fault.reason, [fault, ...more].map((f) => f.problem).join("; "));
   };
 
   const main = () => pages.get(DEFAULT_TAB.name) ?? scriptFault("the default tab never opened");
@@ -2146,16 +2278,38 @@ export const startRun = <Names extends string>(
       [...pages.values()].map((p) => [p.tab.name, { life: p.life, open: p.open }]),
     );
 
-  // RETURN_TYPE: the exported Cut contract with its overloaded read.
-  const cut = (page: Page): Cut => {
-    const world = Option.isSome(unfinished)
-      ? page.opened.built.driver.world()
-      : page.checks.atCut();
+  // The page's state now: its world at the step cut, with the fake world and store beside it.
+  // RETURN_TYPE: the Moment contract a cut reads.
+  const momentNow = (page: Page): Moment => ({
+    world: Option.isSome(unfinished) ? page.opened.built.driver.world() : page.checks.atCut(),
+    now: page.opened.now(),
+    inspection: inspect(page.opened.built.runtime),
+    unsettled: page.opened.built.runtime.unsettledWrites(),
+    shown: page.opened.built.driver.publication.shown(),
+    truths: fakes.truths(),
+    log: fakes.log(),
+    batches: store.batches(),
+    stored: store.data(),
+  });
 
+  // A frame's state, with the fake world and store as they stood at its commit.
+  // RETURN_TYPE: the Moment contract a cut reads.
+  const momentAt = (recorded: Recorded): Moment => ({
+    world: recorded.world,
+    now: recorded.frame.now,
+    inspection: recorded.frame.inspection,
+    unsettled: recorded.unsettled,
+    shown: recorded.shown,
+    truths: recorded.truths,
+    log: fakes.log().slice(0, recorded.calls),
+    batches: store.batches().slice(0, recorded.batches),
+    stored: recorded.stored,
+  });
+
+  // RETURN_TYPE: the exported Cut contract with its overloaded read.
+  const cut = (page: Page, moment: Moment = momentNow(page)): Cut => {
+    const { world, truths, log, shown } = moment;
     const machines = page.opened.built.driver.machines;
-    const truths = fakes.truths();
-    const log = fakes.log();
-    const shown = page.opened.built.driver.publication.shown();
 
     // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts, lint-bomb/prefer-inferred-return-types -- the Plan's read: undefined for an absent actor; an overload states its own result
     function read<D extends AnyDefinition>(ref: ActorRef<D>): Snapshot<D> | undefined;
@@ -2184,12 +2338,12 @@ export const startRun = <Names extends string>(
     }
 
     return {
-      now: page.opened.now(),
-      inspection: inspect(page.opened.built.runtime),
-      unsettled: page.opened.built.runtime.unsettledWrites(),
+      now: moment.now,
+      inspection: moment.inspection,
+      unsettled: moment.unsettled,
       records: {
-        stored: store.data(),
-        batches: store.batches(),
+        stored: moment.stored,
+        batches: moment.batches,
         loads: store.loads(),
         foreign: store.foreign(),
         images: [...images],
@@ -2197,7 +2351,7 @@ export const startRun = <Names extends string>(
       },
       calls: log.map((l) => ({ ...l.entry, server: l.server.name, endpoint: l.endpoint })),
       tabs: lives(),
-      edge: edgeCut(world, page.opened.built.driver.edge(), store.batches()),
+      edge: edgeCut(world, page.opened.built.driver.edge(), moment.batches),
       published: new Map(shown.map(([actor, snapshot]) => [actorKey(actor), snapshot] as const)),
       snapshotOf: (key) =>
         Option.getOrUndefined(
@@ -2220,26 +2374,23 @@ export const startRun = <Names extends string>(
   };
 
   // A machine Story's checkpoint also shows its subject's snapshot.
-  const focused = (page: Page, at: Cut) =>
+  const focused = (page: Page, at: Cut, world: World = page.opened.built.driver.world()) =>
     Option.match(subject.focus, {
       onNone: () => at,
       onSome: ({ actor, slot }) =>
-        Option.match(
-          snapshotIn(page.opened.built.driver.world(), page.opened.built.driver.machines, actor),
-          {
-            onNone: () => at,
-            onSome: (shown) =>
-              Option.match(slot, {
-                onNone: () => shareSnapshotBacking(shown, { ...at, ...shown }),
-                onSome: (name) => ({ ...at, memory: shown.memory[name] }),
-              }),
-          },
-        ),
+        Option.match(snapshotIn(world, page.opened.built.driver.machines, actor), {
+          onNone: () => at,
+          onSome: (shown) =>
+            Option.match(slot, {
+              onNone: () => shareSnapshotBacking(shown, { ...at, ...shown }),
+              onSome: (name) => ({ ...at, memory: shown.memory[name] }),
+            }),
+        }),
     });
 
   const live = (page: Page, what: string) => {
     if (DISPOSED[page.opened.built.driver.world().life._tag])
-      scriptFault(`${what} after disposeRuntime`);
+      invalidCommand("RuntimeDisposed", `${what} after disposeRuntime`);
   };
 
   // RETURN_TYPE: the exported View contract a source reads.
@@ -2318,6 +2469,148 @@ export const startRun = <Names extends string>(
       }
   };
 
+  // A setContext word, as a provider update: built below.
+  const setContextOf = (_n: number, _actor: ActorId, _context: Values) =>
+    scriptFault("setContext is not built");
+
+  // A time word's duration in milliseconds: finite and nonnegative, else InvalidDuration before
+  // time moves.
+  const millisOf = (input: Duration.Input) =>
+    Option.getOrElse(
+      Option.filter(
+        Option.map(
+          Option.filter(Option.some(input), (i) => !Predicate.isNumber(i) || i >= 0),
+          (i) => Option.map(Duration.fromInput(i), Duration.toMillis),
+        ).pipe(Option.flatten),
+        (ms) => Number.isFinite(ms) && ms >= 0,
+      ),
+      () =>
+        invalidDuration(
+          `advance by ${Formatter.format(input)}: not a finite duration of 0 or more`,
+        ),
+    );
+
+  // Moves the world's time by ms: every running deadline due on the way fires at its instant.
+  const moveBy = (ms: number) => {
+    now += ms;
+    moveClocks();
+    clockNow = now;
+  };
+
+  // The default tab in the background for ms: nothing of its open fires in the window, and at its
+  // end every sleep due in it wakes at that instant, in due order; other tabs move as by moveBy.
+  const suspendFor = (ms: number) => {
+    now += ms;
+
+    for (const page of livePages())
+      if (page.life !== "Frozen" && page.tab === DEFAULT_TAB) {
+        if (!Option.exists(page.opened.resumeAt(now), Exit.isSuccess))
+          scriptFault("advance did not end");
+      }
+
+    moveClocks();
+    clockNow = now;
+  };
+
+  // The earliest running deadline an address matches: a schedule's due run, paused ones aside.
+  const nextDeadline = (match: DeadlineMatch) => {
+    const tab = Option.getOrElse(match.tab, () => DEFAULT_TAB);
+    const world = pageAt("inTab", tab).opened.built.driver.world();
+
+    const due = [...world.alarms.values()].flatMap(({ alarm, at }) =>
+      Alarm.$is("Schedule")(alarm) &&
+      unlessNone(match.actor, (a) => actorKey(a) === actorKey(alarm.actor)) &&
+      unlessNone(match.schedule, (name) => name === scheduleNameOf(alarm.schedule)) &&
+      unlessNone(match.timer, (name) => name === alarm.track.split("\u0000")[0])
+        ? [at]
+        : [],
+    );
+
+    return due.length === 0
+      ? invalidCommand("NoDeadline", "advance({ next }) found no running deadline")
+      : Math.min(...due);
+  };
+
+  // One input of a together arriving while admission is held: a send joins its actor's mailbox,
+  // a world word changes truth at once, an advance moves the world's time.
+  const arrive = (n: number, input: Step) => {
+    const notAnInput = () =>
+      scriptFault(`together holds sends, world words and advances, not ${input._tag}`);
+
+    StepData.$match(input, {
+      send: () => act(pageAt("inTab", DEFAULT_TAB), n, input),
+      world: ({ words }) => {
+        for (const word of words) apply(word);
+      },
+      advance: ({ duration }) => moveBy(millisOf(duration)),
+      ensure: notAnInput,
+      create: notAnInput,
+      props: notAnInput,
+      detach: notAnInput,
+      dispose: notAnInput,
+      disposeRuntime: notAnInput,
+      advanceTo: notAnInput,
+      advanceNext: notAnInput,
+      together: notAnInput,
+      setContext: notAnInput,
+      reload: notAnInput,
+      closeTab: notAnInput,
+      openTab: notAnInput,
+      inTab: notAnInput,
+      hide: notAnInput,
+      show: notAnInput,
+      freeze: notAnInput,
+      resume: notAnInput,
+      checkpoint: notAnInput,
+      emits: notAnInput,
+    });
+  };
+
+  // A together step: admission held in every live tab while the inputs arrive in list order, then
+  // given back so the queued inputs run in arrival order and the step settles once.
+  const together = (n: number, inputs: ReadonlyArray<Step>) => {
+    const held = livePages().filter((p) => p.life !== "Frozen");
+
+    for (const page of held) page.opened.built.driver.hold();
+
+    const arrived = Result.try({
+      try: () => {
+        for (const input of inputs) arrive(n, input);
+      },
+      catch: (fault) => fault,
+    });
+
+    for (const page of held) page.opened.built.driver.admit();
+
+    // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a fault of an input rethrows once admission is given back
+    if (Result.isFailure(arrived)) throw arrived.failure;
+  };
+
+  // The one frame of the step before whose publication applied a settlement of the operation.
+  const settlementOf = (page: Page, step: number, op: SettledOperation) => {
+    const tab = tabOf(page);
+
+    const found = frames.flatMap((r) =>
+      r.frame.step === step && sameOpen(r.frame.tab, tab)
+        ? r.settled
+            .filter((s) => s.machine === op.machine && s.operation === op.operation)
+            .map(() => r)
+        : [],
+    );
+
+    const [first, ...more] = found;
+
+    if (first === undefined)
+      return subjectAbsent(`no settlement of ${op.operation} in step ${String(step)}`);
+
+    if (more.length > 0)
+      ambiguousRead(
+        `${String(found.length)} settlements of ${op.operation} in step ${String(step)}, at sequences ${found.map((r) => r.frame.cause).join(", ")}`,
+      );
+
+    return first;
+  };
+
   // One actor word or read on a page: the words a scope may hold.
   const act = (page: Page, n: number, next: Step) => {
     const tab = page.opened;
@@ -2355,9 +2648,12 @@ export const startRun = <Names extends string>(
       detach: ({ actor }) => {
         live(page, "detach");
         own(actor);
-        const used = page.uses.get(actorKey(actor));
 
-        if (used === undefined || used.count <= 1) page.uses.delete(actorKey(actor));
+        const used =
+          page.uses.get(actorKey(actor)) ??
+          invalidCommand("ActorAbsent", `detach of ${actor.name}, which the Story holds no use of`);
+
+        if (used.count <= 1) page.uses.delete(actorKey(actor));
         else page.uses.set(actorKey(actor), { ...used, count: used.count - 1 });
 
         if (!queueOf(tab).withdrawLastAttach(actorKey(actor)))
@@ -2392,9 +2688,13 @@ export const startRun = <Names extends string>(
 
         page.uses.delete(actorKey(actor));
       },
-      checkpoint: ({ name }) => {
+      checkpoint: ({ name, settled }) => {
         if (checkpoints.has(name)) scriptFault(`checkpoint ${name} twice`);
-        checkpoints.set(name, focused(page, cut(page)));
+
+        if (settled === undefined) return void checkpoints.set(name, focused(page, cut(page)));
+
+        const recorded = settlementOf(page, n - 1, settled);
+        checkpoints.set(name, focused(page, cut(page, momentAt(recorded)), recorded.world));
       },
       emits: ({ actor, emits }) => {
         own(actor);
@@ -2427,6 +2727,10 @@ export const startRun = <Names extends string>(
       disposeRuntime: () => scriptFault("a scope holds no disposeRuntime"),
       world: () => scriptFault("a scope holds no world word"),
       advance: () => scriptFault("a scope moves no clock"),
+      advanceTo: () => scriptFault("a scope moves no clock"),
+      advanceNext: () => scriptFault("a scope moves no clock"),
+      together: () => scriptFault("a scope holds no together"),
+      setContext: () => scriptFault("a scope sets no context"),
       reload: () => scriptFault("a scope holds no page word"),
       closeTab: () => scriptFault("a scope holds no page word"),
       openTab: () => scriptFault("a scope opens no other tab"),
@@ -2474,11 +2778,17 @@ export const startRun = <Names extends string>(
       world: ({ words }) => {
         for (const word of words) apply(word);
       },
-      advance: ({ duration }) => {
-        now += Duration.toMillis(Duration.fromInputUnsafe(duration));
-        moveClocks();
-        clockNow = now;
-      },
+      advance: ({ duration, suspended }) =>
+        suspended === true ? suspendFor(millisOf(duration)) : moveBy(millisOf(duration)),
+      advanceTo: ({ to }) =>
+        moveBy(
+          Number.isFinite(to) && to >= now
+            ? to - now
+            : invalidDuration(`advance to ${String(to)}, before now (${String(now)})`),
+        ),
+      advanceNext: ({ next: match }) => moveBy(Math.max(0, nextDeadline(match) - now)),
+      together: ({ steps: inputs }) => together(n, inputs),
+      setContext: ({ actor, context }) => setContextOf(n, actor, context),
       reload: (reload) => {
         const page = pageAt("reload", reload.tab);
         die(page, reload);
@@ -2595,6 +2905,7 @@ export const startRun = <Names extends string>(
       locks: { absent: locks.absent, holder: locks.holder },
       disposals: [...disposals],
       images: [...images],
+      frames: [...frames],
       reports: [...reports],
     };
   };
@@ -2766,7 +3077,7 @@ export const startRun = <Names extends string>(
       evidence,
       checkpoints: checked,
       end: endCut,
-      frames: [],
+      frames: frames.map((r) => r.frame),
       tabs: lives(),
       trace: builtTrace,
       disposals: disposeExits,
@@ -2850,6 +3161,7 @@ export const runUnjudgedOver = <Names extends string>(
     seed,
     lenient: false,
     images: false,
+    frames: true,
     digestKey,
   }).run;
 };
@@ -2893,7 +3205,7 @@ export const runForked = (
   const started = startRun(
     subject,
     id,
-    { seed: Option.none(), lenient: false, images: false, digestKey: processKey },
+    { seed: Option.none(), lenient: false, images: false, frames: true, digestKey: processKey },
     Option.some({ saved, reload }),
   );
 
@@ -2923,7 +3235,7 @@ export const runForked = (
  * Why a run may fail: a broken verdict (`StoryFailed`), a script fault (`StoryScriptFault`), or an
  * ensure/dispose refused with `FlowError`.
  */
-export type RunFault = StoryFailed | StoryScriptFault | FlowError;
+export type RunFault = StoryFailed | StoryFault | FlowError;
 
 const flowFaultMeta = new WeakMap<
   FlowError,
@@ -2931,7 +3243,7 @@ const flowFaultMeta = new WeakMap<
 >();
 
 export type RunFaultDetails = {
-  readonly kind: "StoryFailed" | "StoryScriptFault" | "FlowError";
+  readonly kind: "StoryFailed" | StoryFault["_tag"] | "FlowError";
   readonly code: string;
   readonly summary: string;
   readonly step: Option.Option<number>;
@@ -2958,10 +3270,10 @@ export const runFaultDetails = (fault: RunFault): RunFaultDetails => {
     };
   }
 
-  if (fault instanceof StoryScriptFault)
+  if (isStoryFault(fault))
     return {
-      kind: "StoryScriptFault",
-      code: "StoryScriptFault",
+      kind: fault._tag,
+      code: "reason" in fault ? `${fault._tag} ${fault.reason}` : fault._tag,
       summary: fault.problem,
       step: fault.step,
       now: fault.now,
@@ -2989,9 +3301,7 @@ export const attempt = <A>(part: () => A) =>
   Effect.try({
     try: part,
     catch: (fault) =>
-      fault instanceof StoryFailed ||
-      fault instanceof StoryScriptFault ||
-      fault instanceof FlowError
+      fault instanceof StoryFailed || isStoryFault(fault) || fault instanceof FlowError
         ? fault
         : new StoryScriptFault({
             problem: `the run threw: ${String(fault)}`,

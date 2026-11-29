@@ -9,13 +9,12 @@ import { nestedConflictingTeam } from "../../fixtures/session/stories/values.ts"
 import { sessionFirst } from "../../fixtures/sign-in/stories/structure.ts";
 import { syncFirst } from "../../fixtures/sync/stories/structure.ts";
 import { customerFirst } from "../../fixtures/transfers/stories/structure.ts";
-import { Evidence, InternalsId } from "../../src/host/internals.ts";
+import { Evidence, InternalsId, isStoryFault } from "../../src/host/internals.ts";
 import {
   forkReloads,
   type RunFault,
   Step,
   type Scripted,
-  StoryScriptFault,
   type StoryRun,
 } from "../../src/host/testing/index.ts";
 import { brokenOf } from "./rules.ts";
@@ -88,7 +87,7 @@ export const contextStories: ReadonlyArray<{
 // Why a run could not run: a script fault a reload can cause skips it; anything else faults it.
 // FLOW_STATE_ALLOW_UNKNOWN: a rejected run's reason is untyped until it is matched.
 const whyNot = (fault: unknown) =>
-  fault instanceof StoryScriptFault && skippable(fault)
+  isStoryFault(fault) && skippable(fault)
     ? `skipped: ${fault.problem}`
     : `faulted: ${String(fault)}`;
 

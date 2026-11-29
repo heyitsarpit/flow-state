@@ -21,7 +21,7 @@ import {
   type RuntimeSetup,
 } from "../runtime.ts";
 import type { FakeWorld } from "./fake.ts";
-import { nameLazy } from "./named.ts";
+import { nameLazy, storyMachinesOf } from "./named.ts";
 import {
   attempt,
   type Reload,
@@ -36,12 +36,14 @@ import {
   type Subject,
 } from "./run.ts";
 import {
+  type DeadlineMatch,
   DEFAULT_TAB,
   type Inflight,
   isTab,
   type PageTransition,
   persistedOf,
   scriptFault,
+  type SettledOperation,
   Step,
   StepData,
   type StreamWord,
@@ -677,6 +679,59 @@ export const storyOf = <Ds extends AnyDefinition = AnyDefinition, RuleIds extend
     return foreignActorRef([id, compiledOf(ref.machine).id], compiledOf(ref.machine).id, "Story");
   };
 
+  // RETURN_TYPE: each input of a together returns the Together contract with its inputs so far.
+  const togetherOf = <T extends AnyDefinition>(inputs: ReadonlyArray<Step>): Together<T> => ({
+    steps: inputs,
+    send: entry("Story.together.send", <D extends T>(ref: ActorRef<D>, event: EventOf<D>) =>
+      togetherOf<T>([...inputs, StepData.send({ actor: own(ref), event })]),
+    ),
+    world: entry("Story.together.world", (...words: ReadonlyArray<WorldWord>) =>
+      togetherOf<T>([...inputs, StepData.world({ words })]),
+    ),
+    advance: entry("Story.together.advance", (duration: Duration.Input) =>
+      togetherOf<T>([...inputs, StepData.advance({ duration })]),
+    ),
+  });
+
+  // An advance({ next }) address as data, its actor named as the Story's own.
+  // RETURN_TYPE: the DeadlineMatch step data the run reads.
+  const matchOf = (address: DeadlineAddress): DeadlineMatch => {
+    if (address.key !== undefined) defect("advance({ next: { key } }) is not built");
+
+    return {
+      actor: Option.map(Option.fromUndefinedOr(address.actor), own),
+      schedule: Option.fromUndefinedOr(address.schedule),
+      timer: Option.fromUndefinedOr(address.timer),
+      tab: Option.fromUndefinedOr(address.tab),
+    };
+  };
+
+  // The operation an O.x handle names: its machine and name among the app's definitions.
+  // FLOW_STATE_ALLOW_UNKNOWN: an operation handle, found by identity among the definitions' own.
+  // RETURN_TYPE: the SettledOperation step data the run reads.
+  const settledOf = (handle: unknown): SettledOperation =>
+    Option.getOrElse(
+      Option.fromUndefinedOr(
+        storyMachinesOf(subject.config.app)
+          .flatMap((m) => {
+            const id = compiledOf(m).id;
+
+            return Object.entries(m.definition.O).flatMap(([name, h]) => {
+              if (h === handle) return [{ machine: id, operation: name }];
+
+              // A domain's entries sit one level down, each named `domain.entry`.
+              return Predicate.isObject(h)
+                ? Object.entries(h).flatMap(([inner, nested]) =>
+                    nested === handle ? [{ machine: id, operation: `${name}.${inner}` }] : [],
+                  )
+                : [];
+            });
+          })
+          .at(0),
+      ),
+      () => defect("checkpoint at a settlement of an operation the app does not declare"),
+    );
+
   // The actor words and reads, over any chain's `next`.
   const words = <Self>(next: (step: Step) => Self) => ({
     ensure: entry("Story.ensure", <D extends Ds>(ref: ActorRef<D>) =>
@@ -777,16 +832,27 @@ export const storyOf = <Ds extends AnyDefinition = AnyDefinition, RuleIds extend
         (
           given: Duration.Input | { readonly to: number } | { readonly next: DeadlineAddress },
           ...more: ReadonlyArray<{ readonly suspended: true }>
-        ) =>
-          more.length === 0 &&
-          !Predicate.hasProperty(given, "to") &&
-          !Predicate.hasProperty(given, "next")
-            ? next(StepData.advance({ duration: given }))
-            : defect(
-                "advance({ next }), advance({ to }) and advance(d, { suspended }) are not built",
-              ),
+        ) => {
+          if (Predicate.hasProperty(given, "to") && Predicate.isNumber(given.to))
+            return next(StepData.advanceTo({ to: given.to }));
+
+          if (Predicate.hasProperty(given, "next") && Predicate.isObject(given.next))
+            return next(StepData.advanceNext({ next: matchOf(given.next) }));
+
+          // SAFETY: the forms with `to` and `next` are taken above; what is left is a duration.
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the Advance overloads type the duration form
+          const duration = given as Duration.Input;
+
+          return next(
+            more[0]?.suspended === true
+              ? StepData.advance({ duration, suspended: true })
+              : StepData.advance({ duration }),
+          );
+        },
       ),
-      together: entry("Story.together", () => defect("together is not built")),
+      together: entry("Story.together", (build: (inputs: Together<Ds>) => Together<Ds>) =>
+        next(StepData.together({ steps: build(togetherOf<Ds>([])).steps })),
+      ),
       reload: entry("Story.reload", (given: Tab | ReloadOptions = {}, more: ReloadOptions = {}) => {
         const { tab, options } = page(given, more);
 
@@ -836,9 +902,16 @@ export const storyOf = <Ds extends AnyDefinition = AnyDefinition, RuleIds extend
         ),
       ),
       checkpoint: entry("Story.checkpoint", (name, options) =>
-        options === undefined
-          ? chain([...steps, StepData.checkpoint({ name })], activeSubject, activeSwitch)
-          : defect("checkpoint(name, { at: { settled } }) is not built"),
+        chain(
+          [
+            ...steps,
+            options === undefined
+              ? StepData.checkpoint({ name })
+              : StepData.checkpoint({ name, settled: settledOf(options.at.settled) }),
+          ],
+          activeSubject,
+          activeSwitch,
+        ),
       ),
       run: door<Story<Names, Ds, RuleIds>["run"]>("Story.run", (given: unknown) => {
         const chosen = readRunOptions(given);
@@ -972,7 +1045,7 @@ export const forkReloads = entry(
       startRun<Names>(
         subject,
         story.id,
-        { seed: Option.none(), lenient: false, images: false, digestKey: processKey },
+        { seed: Option.none(), lenient: false, images: false, frames: true, digestKey: processKey },
         Option.none(),
       ),
     );

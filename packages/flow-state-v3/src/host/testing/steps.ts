@@ -184,7 +184,19 @@ export type Step = Data.TaggedEnum<{
   dispose: { actor: ActorId; how: "dispose" | "forget" };
   disposeRuntime: { forget: boolean };
   world: { words: ReadonlyArray<WorldWord | StreamWord> };
-  advance: { duration: Duration.Input };
+  // `suspended`: the default tab is a page in the background for the duration; absent for a plain
+  // advance.
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a background window: absent unless the Story writes it
+  advance: { duration: Duration.Input; suspended?: true };
+  // To an epoch millisecond at or after now.
+  advanceTo: { to: number };
+  // To the earliest running deadline the address matches.
+  advanceNext: { next: DeadlineMatch };
+  // Inputs that arrive in order while admission is held, then run in that order: sends, world
+  // words and advances only.
+  together: { steps: ReadonlyArray<Step> };
+  // A machine Story's subject context, replaced as a provider update would.
+  setContext: { actor: ActorId; context: Values };
   // A tab's death, then its next open; `lostAcked` is written only when the Story names it.
   // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a dishonest death word: absent unless the Story writes it
   reload: { tab: Tab; reattach: boolean; inflight: Inflight; hide: boolean; lostAcked?: number };
@@ -197,7 +209,10 @@ export type Step = Data.TaggedEnum<{
   show: { tab: Tab; persisted: boolean };
   freeze: { tab: Tab };
   resume: { tab: Tab };
-  checkpoint: { name: string };
+  // `settled`: the operation whose settlement in the step before names the frame; absent for the
+  // step's own cut.
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a checkpoint at a settlement: absent for a plain checkpoint
+  checkpoint: { name: string; settled?: SettledOperation };
   // The exact emits of an actor since its previous emits step, in order; `""` the root's address.
   emits: {
     actor: ActorId;
@@ -208,6 +223,22 @@ export type Step = Data.TaggedEnum<{
     }>;
   };
 }>;
+
+/**
+ * What `advance({ next })` matches, as data: each field narrows the match, none matches every
+ * running deadline of the default tab.
+ */
+export type DeadlineMatch = {
+  readonly actor: Option.Option<ActorId>;
+  readonly schedule: Option.Option<string>;
+  readonly timer: Option.Option<string>;
+  readonly tab: Option.Option<Tab>;
+};
+
+/**
+ * A write operation a checkpoint names by its settlement: its machine and its name.
+ */
+export type SettledOperation = { readonly machine: string; readonly operation: string };
 
 type PropsPatch<D extends AnyDefinition> = {
   readonly [K in keyof Parts<D>["Props"]]?: Parts<D>["Props"][K];
@@ -267,6 +298,10 @@ type StepOfDef<D extends AnyDefinition> =
           | "disposeRuntime"
           | "world"
           | "advance"
+          | "advanceTo"
+          | "advanceNext"
+          | "together"
+          | "setContext"
           | "reload"
           | "closeTab"
           | "openTab"
@@ -536,6 +571,123 @@ export class DuplicateFixture extends Data.TaggedError("DuplicateFixture")<
     return this.problem;
   }
 }
+
+/**
+ * Every error a run's script or fakes reject it with: the script fault and R25's named errors.
+ */
+export type StoryFault =
+  | StoryScriptFault
+  | StoryInvalidCommand
+  | SubjectAbsent
+  | AmbiguousRead
+  | InvalidDuration
+  | StoryFakeError
+  | DuplicateFixture;
+
+/**
+ * Whether a thrown value is a fault of a run's script or fakes, never of its app.
+ */
+// FLOW_STATE_ALLOW_UNKNOWN: whatever a run threw.
+// RETURN_TYPE: a type guard narrows the thrown value.
+export const isStoryFault = (thrown: unknown): thrown is StoryFault =>
+  thrown instanceof StoryScriptFault ||
+  thrown instanceof StoryInvalidCommand ||
+  thrown instanceof SubjectAbsent ||
+  thrown instanceof AmbiguousRead ||
+  thrown instanceof InvalidDuration ||
+  thrown instanceof StoryFakeError ||
+  thrown instanceof DuplicateFixture;
+
+const nowhere = { step: Option.none(), now: Option.none(), trace: Option.none() };
+
+/**
+ * A fault placed where the run stood: its step, the world's time and the trace so far; one
+ * already placed keeps its place.
+ */
+// RETURN_TYPE: the same fault family, placed.
+export const placed = (
+  fault: StoryFault,
+  where: { readonly step: number; readonly now: number; readonly trace: () => Trace },
+): StoryFault => {
+  if (Option.isSome(fault.trace)) return fault;
+
+  const at = {
+    problem: fault.problem,
+    step: Option.some(where.step),
+    now: Option.some(where.now),
+    trace: Option.some(where.trace()),
+  };
+
+  if (fault instanceof StoryInvalidCommand)
+    return new StoryInvalidCommand({ ...at, reason: fault.reason });
+
+  if (fault instanceof StoryFakeError) return new StoryFakeError({ ...at, reason: fault.reason });
+
+  if (fault instanceof DuplicateFixture)
+    return new DuplicateFixture({ ...at, service: fault.service });
+
+  if (fault instanceof SubjectAbsent) return new SubjectAbsent(at);
+
+  if (fault instanceof AmbiguousRead) return new AmbiguousRead(at);
+
+  if (fault instanceof InvalidDuration) return new InvalidDuration(at);
+
+  return new StoryScriptFault(at);
+};
+
+/**
+ * Stops a run on a Story word that cannot act now (R25's StoryInvalidCommand).
+ */
+// RETURN_TYPE: never, so callers can invoke it inside any expression branch.
+export const invalidCommand = (reason: InvalidCommandReason, problem: string): never => {
+  // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a named Story error ends the run at once and rejects run()
+  throw new StoryInvalidCommand({ problem, reason, ...nowhere });
+};
+
+/**
+ * Stops a run on a broken fake (R25's StoryFakeError).
+ */
+// RETURN_TYPE: never, so callers can invoke it inside any expression branch.
+export const fakeFault = (reason: FakeErrorReason, problem: string): never => {
+  // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a named Story error ends the run at once and rejects run()
+  throw new StoryFakeError({ problem, reason, ...nowhere });
+};
+
+/**
+ * Stops a run on a step that names something the run does not have.
+ */
+// RETURN_TYPE: never, so callers can invoke it inside any expression branch.
+export const subjectAbsent = (problem: string): never => {
+  // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a named Story error ends the run at once and rejects run()
+  throw new SubjectAbsent({ problem, ...nowhere });
+};
+
+/**
+ * Stops a run on a read that names two things.
+ */
+// RETURN_TYPE: never, so callers can invoke it inside any expression branch.
+export const ambiguousRead = (problem: string): never => {
+  // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a named Story error ends the run at once and rejects run()
+  throw new AmbiguousRead({ problem, ...nowhere });
+};
+
+/**
+ * Stops a run on an invalid time.
+ */
+// RETURN_TYPE: never, so callers can invoke it inside any expression branch.
+export const invalidDuration = (problem: string): never => {
+  // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a named Story error ends the run at once and rejects run()
+  throw new InvalidDuration({ problem, ...nowhere });
+};
+
+/**
+ * Stops a run whose fixtures provide one service twice, before either is built.
+ */
+// RETURN_TYPE: never, so callers can invoke it inside any expression branch.
+export const duplicateFixture = (service: string): never => {
+  // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a named Story error ends the run at once and rejects run()
+  throw new DuplicateFixture({ problem: `two fixtures provide ${service}`, service, ...nowhere });
+};
 
 /**
  * Stops a run on a fault of its script.

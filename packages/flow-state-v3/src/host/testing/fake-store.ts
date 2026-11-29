@@ -4,7 +4,7 @@ import { BatchFacts, type Purpose } from "../host.ts";
 import { emptyScope, makeScope, type ScopeSaved } from "../platform/memory.ts";
 import { type Store, StorageFailure, type StoreWrite } from "../store.ts";
 import { mutated, type MutationKind } from "./mutations.ts";
-import { scriptFault, type StorageWord, type TabOpen } from "./steps.ts";
+import { invalidCommand, scriptFault, type StorageWord, type TabOpen } from "./steps.ts";
 
 /**
  * One write batch the run's store received.
@@ -202,7 +202,8 @@ export const makeStore = (
   };
 
   const oldestHeld = () =>
-    batches.find((b) => b.batch.status === "held") ?? scriptFault("nothing held at the store");
+    batches.find((b) => b.batch.status === "held") ??
+    invalidCommand("NothingHeld", "nothing held at the store");
 
   const setLoad = (index: number, status: Load["status"]) => {
     const at = loads[index];

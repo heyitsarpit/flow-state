@@ -328,7 +328,21 @@ const printStep = (samples: Samples, step: Step): string =>
     disposeRuntime: ({ forget }) =>
       forget ? ".disposeRuntime({ forget: true })" : ".disposeRuntime()",
     world: ({ words }) => `.world(${words.map((w) => printWord(samples, w)).join(", ")})`,
-    advance: ({ duration }) => `.advance(${durationText(duration)})`,
+    advance: ({ duration, suspended }) =>
+      `.advance(${durationText(duration)}${suspended === true ? ", { suspended: true }" : ""})`,
+    advanceTo: ({ to }) => `.advance({ to: ${to} })`,
+    advanceNext: ({ next }) =>
+      `.advance({ next: { ${[
+        Option.map(next.actor, (a) => `actor: ${actorName(samples, a)}`),
+        Option.map(next.schedule, (n) => `schedule: ${Formatter.formatJson(n)}`),
+        Option.map(next.timer, (t) => `timer: ${Formatter.formatJson(t)}`),
+        Option.map(next.tab, (t) => `tab: ${tabConstant(t)}`),
+      ]
+        .flatMap(Option.toArray)
+        .join(", ")} } })`,
+    together: ({ steps }) =>
+      `.together((inputs) => inputs${steps.map((s) => printStep(samples, s)).join("")})`,
+    setContext: ({ context }) => `.setContext(${literal(context)})`,
     reload: ({ tab, reattach, inflight, hide, lostAcked }) => {
       const args = pageArguments(tab, [
         reattach ? Option.none() : Option.some("reattach: false"),
@@ -349,7 +363,11 @@ const printStep = (samples: Samples, step: Step): string =>
       `.show(${pageArguments(tab, [persisted ? Option.some("persisted: true") : Option.none()])})`,
     freeze: ({ tab }) => `.freeze(${tabArgument(tab)})`,
     resume: ({ tab }) => `.resume(${tabArgument(tab)})`,
-    checkpoint: ({ name }) => `.checkpoint(${Formatter.formatJson(name)})`,
+    checkpoint: ({ name, settled }) => {
+      const at = settled === undefined ? "" : `, { at: { settled: ${settled.operation} } }`;
+
+      return `.checkpoint(${Formatter.formatJson(name)}${at})`;
+    },
     emits: ({ actor, emits }) =>
       actorCall(
         samples,

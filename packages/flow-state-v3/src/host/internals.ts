@@ -35,7 +35,7 @@ export { decodeName, inputFieldsOf } from "../core/identity.ts";
 
 export { machineOf } from "./runtime.ts";
 
-export { StepData, StreamWord, WorldWord, type Step } from "./testing/steps.ts";
+export { isStoryFault, StepData, StreamWord, WorldWord, type Step } from "./testing/steps.ts";
 
 export { PartCause } from "../core/walk-types.ts";
 

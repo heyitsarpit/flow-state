@@ -1,10 +1,34 @@
-import { Clock, Context, Duration, Effect, Layer, Option, Scheduler, Scope } from "effect";
+import {
+  Clock,
+  Context,
+  Duration,
+  Effect,
+  Layer,
+  Option,
+  Predicate,
+  Scheduler,
+  Scope,
+} from "effect";
 import { TestClock } from "effect/testing";
 import { Host } from "../host.ts";
 
 // A runaway guard on one settle's tasks: the most the suite and stress runs settle at once is
 // 3,001 (a 1,000-call burst); 100,000 still stops a loop that never quiets within a second.
 const TASK_LIMIT = 100_000;
+
+// Restamps each sleep due by `at` to `at`, keeping their order: TestClock keeps its sleeps sorted
+// latest first and wakes each at its own timestamp, while a page in the background wakes them all
+// at its resume.
+const stampedAt = (testClock: TestClock.TestClock, at: number) => {
+  if (!Predicate.hasProperty(testClock, "sleeps") || !Array.isArray(testClock.sleeps)) return;
+
+  // FLOW_STATE_ALLOW_UNKNOWN: TestClock's own sleep list, read by its shape.
+  const sleeps: ReadonlyArray<unknown> = testClock.sleeps;
+
+  for (const entry of sleeps)
+    if (Predicate.hasProperty(entry, "timestamp") && Predicate.isNumber(entry.timestamp))
+      if (entry.timestamp <= at) Reflect.set(entry, "timestamp", at);
+};
 
 /**
  * One open of a tab's time and event loop: its own task list, drained by `settle`, and its own
@@ -104,12 +128,26 @@ export const tabClock = (host: Host["Service"], now: number, tooLong: () => neve
 
   perform(TestClock.setTime(now));
 
+  // A page back from the background at `at`: every sleep due by then wakes at that instant, in
+  // the order it was due, then in the order it was armed.
+  const resumeAt = (at: number) =>
+    perform(
+      TestClock.testClockWith((testClock) =>
+        Effect.suspend(() => {
+          stampedAt(testClock, at);
+
+          return testClock.setTime(at);
+        }),
+      ),
+    );
+
   return {
     platform,
     settle,
     mark,
     settleSince,
     perform,
+    resumeAt,
     now: () => clock.currentTimeMillisUnsafe(),
   };
 };

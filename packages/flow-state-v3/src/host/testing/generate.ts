@@ -30,7 +30,7 @@ import {
   scriptFault,
   Step,
   StepData,
-  StoryScriptFault,
+  isStoryFault,
   type StreamWord,
   Tab,
   type StepOf,
@@ -996,6 +996,7 @@ export const runSource = (samples: Samples, id: string, source: Source, images =
   const drawn = runFrom(samples.story[SubjectId], id, source, {
     seed: Option.none(),
     lenient: true,
+    frames: false,
     digestKey: processKey,
     images,
   });
@@ -1232,7 +1233,7 @@ const judged = (at: Drawn, draws: ReadonlyArray<Draw>, properties: ReadonlyArray
       failureKey: passedVerdict(verdict) ? Option.none<string>() : primaryFailureKey(verdict),
     };
   } catch (fault) {
-    if (fault instanceof StoryScriptFault) {
+    if (isStoryFault(fault)) {
       // oxlint-disable-next-line lint-bomb/no-throw-in-core -- script faults abort propertyTest at once per spec
       throw fault;
     }

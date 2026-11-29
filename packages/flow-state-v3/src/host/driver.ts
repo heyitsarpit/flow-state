@@ -73,6 +73,8 @@ export const makeDriver = (options: {
   let touched = Option.none<{ actors: Set<string>; scopes: Map<string, Scopes> }>();
   const inbox: Array<Input> = [];
   let running = false;
+  // Admission held: inputs queue in arrival order and no step runs until it is given back.
+  let held = false;
 
   // The turns since the last publication: what the next slice that leaves no mail owed publishes.
   // Never saved.
@@ -92,7 +94,7 @@ export const makeDriver = (options: {
     store: options.store,
     capture: (tickets, again, now) => {
       // A hide cannot wait for a later task: the owed mail is served first, in this call.
-      if (now && !running)
+      if (now && !running && !held)
         while (world.mail.size > 0 && Verdict.$is("Run")(admit(world.life, Input.Serve())))
           input(Input.Serve());
 
@@ -446,7 +448,7 @@ export const makeDriver = (options: {
   const input = (next: Input) => {
     inbox.push(next);
 
-    if (!running) run();
+    if (!running && !held) run();
   };
 
   // A public call the Runtime's life rejects throws the error its verdict names and runs nothing.
@@ -506,6 +508,16 @@ export const makeDriver = (options: {
       return taken;
     },
     pending: () => inbox.length > 0,
+    // Holds admission: every input queues in arrival order and none runs until `admit`.
+    hold: () => {
+      held = true;
+    },
+    // Gives admission back and runs the inputs queued meanwhile, in arrival order.
+    admit: () => {
+      held = false;
+
+      if (!running && inbox.length > 0) run();
+    },
     stored: () => edge.settled(),
     // The edge's phase and captured keys, for the test tooling's cut.
     edge: () => edge.view(),

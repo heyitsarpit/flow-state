@@ -10,6 +10,7 @@ import { printValue } from "./print.ts";
 import type { Batch } from "./testing/fake-store.ts";
 import type { CallEntry, CallName } from "./testing/fake.ts";
 import {
+  type DeadlineMatch,
   isStreamWord,
   type Step,
   StepData,
@@ -181,7 +182,12 @@ export const stepText = (step: Step): string =>
     dispose: ({ actor, how }) => `${how} ${actorKey(actor)}`,
     disposeRuntime: ({ forget }) => (forget ? "disposeRuntime with forget" : "disposeRuntime"),
     world: ({ words }) => `world ${words.map(wordText).join(", ")}`,
-    advance: ({ duration }) => `advance ${Duration.toMillis(duration)} ms`,
+    advance: ({ duration, suspended }) =>
+      `advance ${Duration.toMillis(duration)} ms${suspended === true ? " suspended" : ""}`,
+    advanceTo: ({ to }) => `advance to ${to}`,
+    advanceNext: ({ next }) => `advance to the next deadline${matchText(next)}`,
+    together: ({ steps }) => `together [${steps.map(stepText).join("; ")}]`,
+    setContext: ({ actor, context }) => `setContext ${actorKey(actor)} ${json(context)}`,
     reload: ({ tab, reattach, inflight, hide, lostAcked }) =>
       `reload ${tab.name}${reattach ? "" : " without reattach"}${deathText(inflight, hide, lostAcked)}`,
     closeTab: ({ tab, inflight, hide, lostAcked }) =>
@@ -192,9 +198,23 @@ export const stepText = (step: Step): string =>
     show: ({ tab }) => `show ${tab.name}`,
     freeze: ({ tab }) => `freeze ${tab.name}`,
     resume: ({ tab }) => `resume ${tab.name}`,
-    checkpoint: ({ name }) => `checkpoint ${name}`,
+    checkpoint: ({ name, settled }) =>
+      `checkpoint ${name}${settled === undefined ? "" : ` at ${settled.machine}.${settled.operation} settled`}`,
     emits: ({ actor, emits }) => `emits ${actorKey(actor)} ${json(emits)}`,
   });
+
+/**
+ * An `advance({ next })` address as text: each field it names.
+ */
+export const matchText = (next: DeadlineMatch) =>
+  [
+    Option.map(next.actor, (a) => ` actor ${actorKey(a)}`),
+    Option.map(next.schedule, (s) => ` schedule ${s}`),
+    Option.map(next.timer, (t) => ` timer ${t}`),
+    Option.map(next.tab, (t) => ` tab ${t.name}`),
+  ]
+    .flatMap(Option.toArray)
+    .join("");
 
 const keyText = (key: Option.Option<Values>) =>
   Option.match(key, { onNone: () => "", onSome: (k) => ` key ${json(k)}` });

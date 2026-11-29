@@ -6,7 +6,7 @@ import { Transfers } from "../../fixtures/transfers/machines/transfers.ts";
 import { Bank } from "../../fixtures/transfers/server/bank.ts";
 import { BankFake } from "../../fixtures/transfers/server/layer.ts";
 import { bankStory } from "../../fixtures/transfers/stories/usual.ts";
-import { Fake, Story, StoryScriptFault, type StoryRun } from "../../src/host/testing/index.ts";
+import { Fake, Story, StoryFakeError, type StoryRun } from "../../src/host/testing/index.ts";
 import { runRules } from "../../fixtures/rules.ts";
 import { Evidence } from "../../src/host/internals.ts";
 
@@ -156,6 +156,10 @@ describe("Fake server", () => {
         (e: unknown) => e,
       );
 
-    expect(fault instanceof StoryScriptFault && fault.problem.includes("handler threw")).toBe(true);
+    expect(
+      fault instanceof StoryFakeError &&
+        fault.reason === "Crashed" &&
+        fault.problem.includes("handler threw"),
+    ).toBe(true);
   });
 });

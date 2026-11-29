@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { Effect, Layer, Option, Ref, Schema } from "effect";
+import { Effect, Layer, Option, Predicate, Ref, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { stories as payStories } from "../../fixtures/shop/stories/usual.ts";
 import { account, bank, bankSetup } from "../../fixtures/transfers/app.ts";
@@ -11,14 +11,7 @@ import {
   stories as transferStories,
   usual,
 } from "../../fixtures/transfers/stories/usual.ts";
-import {
-  type Cut,
-  Fake,
-  Story,
-  StoryFailed,
-  StoryScriptFault,
-  type StoryRun,
-} from "../../src/host/testing/index.ts";
+import { type Cut, Fake, Story, StoryFailed, type StoryRun } from "../../src/host/testing/index.ts";
 import {
   actorRef,
   app,
@@ -143,7 +136,7 @@ describe("Story", () => {
     expect(/testing|inspect/.test(entry)).toBe(false);
   });
 
-  it("rejects a fault of its script with StoryScriptFault, beside a control run that lands (Stories R4, I17)", async () => {
+  it("rejects a fault of its script with its named Story error, beside a control run that lands (Stories R4, R25, I17)", async () => {
     const lands = bankStory("story/faults")
       .ensure(account)
       .send(account, Transfers.E.Send({ transferId: "t1", cents: 500 }));
@@ -170,21 +163,36 @@ describe("Story", () => {
     const noBoot = Story.app(bankSetup, { id: "story/no-boot", fixtures: [failing], runRules });
 
     const faulty = [
-      ["nothing held at Bank.transfer", lands.world(Bank.transfer.release())],
-      ["nothing held at the store", lands.world(Fake.storage.release())],
-      ["Thrower.boom threw", lands.world(throwing.boom({}))],
       [
+        "StoryInvalidCommand",
+        "nothing held at Bank.transfer",
+        lands.world(Bank.transfer.release()),
+      ],
+      ["StoryInvalidCommand", "nothing held at the store", lands.world(Fake.storage.release())],
+      ["StoryFakeError", "Thrower.boom threw", lands.world(throwing.boom({}))],
+      [
+        "StoryInvalidCommand",
         "after disposeRuntime",
         lands.disposeRuntime().send(account, Transfers.E.Resend({ transferId: "t1" })),
       ],
-      ["did not boot", noBoot],
-      ["empty", Story.app(bankSetup, { id: "", fixtures: [BankFake], runRules })],
+      ["StoryScriptFault", "did not boot", noBoot],
+      [
+        "StoryScriptFault",
+        "empty",
+        Story.app(bankSetup, { id: "", fixtures: [BankFake], runRules }),
+      ],
     ] as const;
 
-    for (const [problem, story] of faulty) {
+    // Each fault rejects with its named Story error (Stories R25), a broken boot or an empty id
+    // with StoryScriptFault.
+    for (const [tag, problem, story] of faulty) {
       const fault = await faultOf(story.run());
 
-      expect(fault instanceof StoryScriptFault && fault.problem.includes(problem)).toBe(true);
+      expect(
+        Predicate.isTagged(fault, tag) &&
+          Predicate.hasProperty(fault, "problem") &&
+          String(fault.problem).includes(problem),
+      ).toBe(true);
     }
 
     const unusedControls = [

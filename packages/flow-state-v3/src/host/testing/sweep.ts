@@ -8,7 +8,7 @@ import { closing, generateSource, pendingOf, quieting, runSource } from "./gener
 import type { Source, StoryRun, View } from "./run.ts";
 import { print, type Samples } from "./samples.ts";
 import { endpointOf } from "./fake.ts";
-import { Step, StepData, StoryScriptFault, WorldWord } from "./steps.ts";
+import { isStoryFault, Step, StepData, WorldWord } from "./steps.ts";
 import { SubjectId } from "./story.ts";
 import {
   attachRunToolingMeta,
@@ -391,7 +391,7 @@ const tryCell = (
   } catch (fault) {
     // A drive that does not replay can fail its own script (a release with nothing held) before
     // the fault is given: that cell is unreached, not a fault of the sweep.
-    if (fault instanceof StoryScriptFault && CellRun.$is("Driving")(run))
+    if (isStoryFault(fault) && CellRun.$is("Driving")(run))
       return { steps: reach.prefix, run: Option.none(), fired: false, replayed: false, pending };
 
     // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a script fault after the fault is given is a defect of the sweep, never a finding about the app
@@ -704,7 +704,7 @@ const runSequence = (
   const ran = Result.try(() => runSource(samples, id, source, true));
 
   if (Result.isFailure(ran)) {
-    if (ran.failure instanceof StoryScriptFault) return Option.none();
+    if (isStoryFault(ran.failure)) return Option.none();
 
     // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a defect of the run is the sweep's, never a finding about the app
     throw ran.failure;

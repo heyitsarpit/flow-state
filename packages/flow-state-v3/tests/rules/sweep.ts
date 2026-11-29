@@ -8,13 +8,18 @@ import {
   type Reload,
   Step,
   StoryFailed,
-  StoryScriptFault,
   type Scripted,
   type StoryRun,
   type StreamWord,
   type TabLife,
 } from "../../src/host/testing/index.ts";
-import { machineOf, pageMove, StepData, WorldWord } from "../../src/host/internals.ts";
+import {
+  isStoryFault,
+  machineOf,
+  pageMove,
+  StepData,
+  WorldWord,
+} from "../../src/host/internals.ts";
 import {
   awaits,
   closes,
@@ -204,7 +209,7 @@ type Variant =
 
 // FLOW_STATE_ALLOW_UNKNOWN: a rejected run's reason is untyped until it is matched.
 const skippableProblemOf = (fault: unknown) => {
-  if (fault instanceof StoryScriptFault && skippable(fault)) return Option.some(fault.problem);
+  if (isStoryFault(fault) && skippable(fault)) return Option.some(fault.problem);
 
   if (
     fault instanceof StoryFailed &&

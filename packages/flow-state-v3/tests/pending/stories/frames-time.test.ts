@@ -37,12 +37,13 @@ import { endingOf } from "./rejection.ts";
 // Frames, together and the time words (Stories R19, R20, R21, I24 to I26; Testing O2, O4). Each
 // expected value is read from the rule, never from a run.
 
-// The sequence of each ending of `operation` in the trace, in order.
+// The sequence of each ending of `operation` in the trace, in order: a fragment's operation is
+// named by its address, so a trait's `putImage` ends as `parts.picture.putImage`.
 const endingSequences = (trace: Trace, operation: string) =>
   trace.events.flatMap((e) =>
     TraceRecord.$is("Runtime")(e.record) &&
     Evidence.$is("Ended")(e.record.evidence) &&
-    e.record.evidence.operation === operation
+    e.record.evidence.operation.split(".").at(-1) === operation
       ? [e.sequence]
       : [],
   );

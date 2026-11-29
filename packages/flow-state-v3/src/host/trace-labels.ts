@@ -3,7 +3,7 @@ import { Evidence } from "../core/evidence.ts";
 import { actorKey } from "../core/world.ts";
 import { escaped } from "../render.ts";
 import { isStreamWord, StepData, type Step, StreamWord, WorldWord } from "./testing/steps.ts";
-import { TraceRecord, type TraceEvent } from "./trace-record.ts";
+import { matchText, TraceRecord, type TraceEvent } from "./trace-record.ts";
 import {
   actorDisplayName,
   compactTextValue,
@@ -237,7 +237,14 @@ export const sanitizedStepLabel = (
     disposeRuntime: ({ forget }) => (forget ? "disposeRuntime with forget" : "disposeRuntime"),
     world: ({ words }) =>
       `world ${words.map((word) => sanitizeWorldWord(word, mapString, includeAll)).join(", ")}`,
-    advance: ({ duration }) => `advance ${Duration.toMillis(duration)}ms`,
+    advance: ({ duration, suspended }) =>
+      `advance ${Duration.toMillis(duration)}ms${suspended === true ? " suspended" : ""}`,
+    advanceTo: ({ to }) => `advance to ${to}ms`,
+    advanceNext: ({ next }) => `advance to the next deadline${matchText(next)}`,
+    together: ({ steps }) =>
+      `together [${steps.map((s) => sanitizedStepLabel(s, mapString, includeAll)).join("; ")}]`,
+    setContext: ({ actor, context }) =>
+      `setContext ${actorDisplayName(actorKey(actor), includeAll)} ${compactTextValue(toJsonRecord(context, mapString))}`,
     reload: ({ tab, reattach, inflight, hide, lostAcked }) =>
       `reload ${escaped(tab.name)}${reattach ? "" : " without reattach"}${deathSummary(inflight, hide, Option.fromUndefinedOr(lostAcked))}`,
     closeTab: ({ tab, inflight, hide, lostAcked }) =>
@@ -250,7 +257,8 @@ export const sanitizedStepLabel = (
     show: ({ tab }) => `show ${escaped(tab.name)}`,
     freeze: ({ tab }) => `freeze ${escaped(tab.name)}`,
     resume: ({ tab }) => `resume ${escaped(tab.name)}`,
-    checkpoint: ({ name }) => `checkpoint ${escaped(name)}`,
+    checkpoint: ({ name, settled }) =>
+      `checkpoint ${escaped(name)}${settled === undefined ? "" : ` at ${escaped(settled.operation)} settled`}`,
     emits: ({ actor, emits }) =>
       `emits ${actorDisplayName(actorKey(actor), includeAll)} ${compactTextValue(toJsonValue(emits, mapString))}`,
   });
@@ -270,6 +278,10 @@ export const eventActorHint = (step: Step) =>
     disposeRuntime: () => "",
     world: () => "",
     advance: () => "",
+    advanceTo: () => "",
+    advanceNext: () => "",
+    together: () => "",
+    setContext: ({ actor }) => escaped(actorKey(actor)),
     reload: () => "",
     closeTab: () => "",
     openTab: () => "",

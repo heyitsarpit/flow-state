@@ -13,7 +13,12 @@ import {
   transaction,
 } from "../../src/index.ts";
 import { Evidence } from "../../src/host/internals.ts";
-import { Story, StoryFailed, StoryScriptFault, verdictOf } from "../../src/host/testing/index.ts";
+import {
+  Story,
+  StoryFailed,
+  StoryInvalidCommand,
+  verdictOf,
+} from "../../src/host/testing/index.ts";
 import * as testing from "../../src/host/testing/index.ts";
 import { account, bankSetup } from "../../fixtures/transfers/app.ts";
 import { Bank } from "../../fixtures/transfers/server/bank.ts";
@@ -179,7 +184,7 @@ describe("Host R8, R9, I13, I15, I23: verdictOf, StoryFailed and StoryScriptFaul
     expect(Option.getOrUndefined(settleFailed?.verdict.unfinished ?? Option.none())).toBe("Settle");
   });
 
-  it("rejects script faults with StoryScriptFault before any verdict (Host R8, Stories R4)", async () => {
+  it("rejects script faults with their named Story error before any verdict (Host R8, Stories R4, R25)", async () => {
     const emptyHold = Story.app(bankSetup, {
       id: "verdict/script-fault",
       fixtures: [BankFake],
@@ -189,9 +194,9 @@ describe("Host R8, R9, I13, I15, I23: verdictOf, StoryFailed and StoryScriptFaul
       .world(Bank.transfer.release());
 
     const fault = await faultOf(emptyHold.run());
-    const scriptFault = fault instanceof StoryScriptFault ? fault : undefined;
+    const scriptFault = fault instanceof StoryInvalidCommand ? fault : undefined;
 
-    expect(scriptFault).toBeDefined();
+    expect(scriptFault?.reason).toBe("NothingHeld");
     expect(scriptFault?.problem).toContain("nothing held");
   });
 

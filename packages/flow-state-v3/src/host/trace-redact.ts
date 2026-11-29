@@ -124,6 +124,10 @@ const stepAt = (
       return step;
     },
     advance: () => step,
+    advanceTo: () => step,
+    advanceNext: () => step,
+    together: (s) => StepData.together({ steps: inner(s.steps) }),
+    setContext: () => step,
     reload: () => step,
     closeTab: () => step,
     openTab: (s) => StepData.openTab({ ...s, steps: inner(s.steps) }),

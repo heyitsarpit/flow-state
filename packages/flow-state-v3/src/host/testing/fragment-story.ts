@@ -10,11 +10,12 @@ import type { FragmentInternals } from "../../fragment.ts";
 import type { FragmentDecl } from "../../fragment-types.ts";
 import { erasedMachine } from "../../machine.ts";
 import { type Branded, type Container, internalsOf, isMade } from "../../made.ts";
+import { type PlacementInternals, placementsOf } from "../../placement.ts";
 import type { RuleIdsOfFragment } from "../../rules.ts";
 import { actorIdOf, actorRef, app, configOf, runtimeSetup } from "../runtime.ts";
 import { markSyntheticFragmentHost } from "./coverage.ts";
 import type { Cut, StoryRun } from "./run.ts";
-import { type Step, StepData } from "./steps.ts";
+import { type InvalidCommandReason, type Step, StepData, StoryInvalidCommand } from "./steps.ts";
 import { type NewName, type Story, storyOf, type StoryRulesOptions } from "./story.ts";
 import type { Rule } from "./verdict.ts";
 
@@ -27,6 +28,19 @@ const INSIDE = "INSIDE";
 const OUTSIDE = "OUTSIDE";
 
 const SLOT = "fragment";
+
+// The stand-in host's memory field holding a trait's reset value, and the value a trait entered
+// with no subject is placed under.
+const SUBJECT = "storySubject";
+
+const PLACED = "placed";
+
+// A trait placed so its reset value is the stand-in host's subject, as a host's `resetOn` is.
+const resettable = (placement: PlacementInternals) =>
+  Option.liftPredicate(placementsOf(placement).resetOn(Schema.Unknown), isPlacement);
+
+// RETURN_TYPE: a type guard states the made value it narrows to.
+const isPlacement = (value: Container): value is Branded<"placement"> => isMade("placement")(value);
 
 // A state token of the stand-in host, by name.
 const stateIn = (S: Values, name: string) =>
@@ -90,28 +104,37 @@ const hostOf = (fragment: Container) => {
 
   if (!isFragment(fragment)) return defect("a Story's subject must be a fragment");
 
+  const placed = subroutine ? Option.none() : resettable(placement);
+
   const Host = erasedDefinition({
     id: `Story/${compiled.id}`,
     states: [
       OUTSIDE,
       {
-        [INSIDE]: subroutine ? fragment : Flow.state({}, { traits: { [SLOT]: fragment } }),
+        [INSIDE]: subroutine
+          ? fragment
+          : Flow.state({}, { traits: { [SLOT]: Option.getOrElse(placed, () => fragment) } }),
       },
     ],
     events: {
-      Enter: Object.fromEntries(inputs.map((f) => [f.name, f.schema])),
+      Enter: {
+        ...Object.fromEntries(inputs.map((f) => [f.name, f.schema])),
+        [SUBJECT]: Schema.optionalKey(Schema.Unknown),
+      },
       Leave: {},
+      Reset: { [SUBJECT]: Schema.Unknown },
       Answer: { answers: Answers },
       ...placement.events,
     },
     memory: {
       ...Object.fromEntries(inputs.map((f) => [f.name, Schema.optionalKey(f.schema)])),
       [ANSWERS]: Flow.initial(Answers, {}),
+      [SUBJECT]: Flow.initial(Schema.Unknown, PLACED),
     },
   });
 
   const machine = erasedMachine(Host, ({ S, E }) => {
-    const filling = {
+    const plainFilling = {
       input: ({ memory }: { readonly memory: Values }) =>
         Object.fromEntries(inputs.map((f) => [f.name, memory[f.name]])),
       callbacks: Object.fromEntries(callbacks.map((name) => [name, {}])),
@@ -124,13 +147,30 @@ const hostOf = (fragment: Container) => {
       ),
     };
 
+    // A resettable trait's reset value is the stand-in host's subject, as a host's resetOn is.
+    const filling = Option.match(placed, {
+      onNone: () => plainFilling,
+      onSome: () => ({
+        ...plainFilling,
+        resetOn: ({ memory }: { readonly memory: Values }) => memory[SUBJECT],
+      }),
+    });
+
     const exitsOut = Object.fromEntries(exits.map((name) => [name, stateIn(S, OUTSIDE)]));
 
     const raised = Object.fromEntries(
       Object.keys(placement.events).map((tag) => [tag, { raise: [raiseIn(E, slot, tag)] }]),
     );
 
-    const inside = { on: { Leave: stateIn(S, OUTSIDE), ...raised } };
+    const inside = {
+      on: {
+        Leave: stateIn(S, OUTSIDE),
+        Reset: {
+          updateMemory: ({ event }: { readonly event: Values }) => ({ [SUBJECT]: event[SUBJECT] }),
+        },
+        ...raised,
+      },
+    };
 
     return {
       default: stateIn(S, OUTSIDE),
@@ -152,7 +192,10 @@ const hostOf = (fragment: Container) => {
           on: {
             Enter: {
               target: stateIn(S, INSIDE),
-              updateMemory: ({ event }: { readonly event: Values }) => event,
+              updateMemory: ({ event }: { readonly event: Values }) => ({
+                ...event,
+                [SUBJECT]: Object.hasOwn(event, SUBJECT) ? event[SUBJECT] : PLACED,
+              }),
             },
           },
         },
@@ -276,35 +319,94 @@ const eventOf = (E: Values, tag: string, payload: Values) => {
   return isEventToken(token) ? token(payload) : defect(`the stand-in host has no event ${tag}`);
 };
 
+// Where a fragment Story stands: before its enter, entered, or left; a word that cannot act there
+// refuses the run at its own step.
+type Phase = "Unentered" | "Entered" | "Left";
+
+type Refusal = {
+  readonly at: number;
+  readonly reason: InvalidCommandReason;
+  readonly problem: string;
+};
+
+type Chain = {
+  readonly empty: Story<never, AnyDefinition, string>;
+  readonly steps: ReadonlyArray<Step>;
+  readonly phase: Phase;
+  readonly refused: Option.Option<Refusal>;
+};
+
 // RETURN_TYPE: each word returns the erased fragment Story.
-const fragmentStoryOf = (
-  empty: Story<never, AnyDefinition, string>,
-  steps: ReadonlyArray<Step>,
-  ref: ReturnType<typeof hostOf>["ref"],
-): Erased => {
-  const next = (
-    ...words: ReadonlyArray<
-      (story: Story<never, AnyDefinition, string>) => Story<never, AnyDefinition, string>
-    >
-  ) => fragmentStoryOf(empty, [...steps, ...words.flatMap((word) => word(empty).steps)], ref);
+const fragmentStoryOf = (chain: Chain, ref: ReturnType<typeof hostOf>["ref"]): Erased => {
+  const { empty, steps, phase, refused } = chain;
+
+  type Word = (story: Story<never, AnyDefinition, string>) => Story<never, AnyDefinition, string>;
+
+  const stepsOf = (words: ReadonlyArray<Word>) => [
+    ...steps,
+    ...words.flatMap((word) => word(empty).steps),
+  ];
+
+  const next = (...words: ReadonlyArray<Word>) =>
+    fragmentStoryOf({ ...chain, steps: stepsOf(words) }, ref);
+
+  // A word that needs the fragment entered, or not yet entered; the first refusal is the run's.
+  // RETURN_TYPE: each word returns the erased fragment Story.
+  const inPhase = (
+    word: string,
+    needs: Phase,
+    after: Phase,
+    words: ReadonlyArray<Word>,
+  ): Erased => {
+    if (Option.isSome(refused)) return fragmentStoryOf(chain, ref);
+
+    if (phase === needs || (needs === "Unentered" && phase === "Left"))
+      return fragmentStoryOf({ ...chain, steps: stepsOf(words), phase: after }, ref);
+
+    const reason = needs === "Entered" ? "NotEntered" : "AlreadyEntered";
+
+    return fragmentStoryOf(
+      {
+        ...chain,
+        refused: Option.some({
+          at: steps.length,
+          reason,
+          problem: `${reason}: ${word} on a fragment ${phase === "Entered" ? "already entered" : "not entered"}`,
+        }),
+      },
+      ref,
+    );
+  };
 
   const E = ref.machine.definition.E;
 
   return {
     rules: entry("Story.fragment.rules", (options) =>
-      fragmentStoryOf(empty.rules(options), steps, ref),
+      fragmentStoryOf({ ...chain, empty: empty.rules(options) }, ref),
     ),
     enter: entry("Story.fragment.enter", (input, options) =>
-      options === undefined
-        ? next(
-            (s) => s.ensure(ref),
-            (s) => s.send(ref, eventOf(E, "Enter", input)),
-          )
-        : defect("enter(input, { subject }) is not built"),
+      inPhase("enter", "Unentered", "Entered", [
+        (s) => s.ensure(ref),
+        (s) =>
+          s.send(
+            ref,
+            eventOf(
+              E,
+              "Enter",
+              options === undefined ? input : { ...input, [SUBJECT]: options.subject },
+            ),
+          ),
+      ]),
     ),
-    reset: entry("Story.fragment.reset", () => defect("reset(subject) is not built")),
+    reset: entry("Story.fragment.reset", (subject) =>
+      inPhase("reset", "Entered", "Entered", [
+        (s) => s.send(ref, eventOf(E, "Reset", { [SUBJECT]: subject })),
+      ]),
+    ),
     send: entry("Story.fragment.send", (event) => next((s) => s.send(ref, event))),
-    leave: entry("Story.fragment.leave", () => next((s) => s.send(ref, eventOf(E, "Leave", {})))),
+    leave: entry("Story.fragment.leave", () =>
+      inPhase("leave", "Entered", "Left", [(s) => s.send(ref, eventOf(E, "Leave", {}))]),
+    ),
     guards: entry("Story.fragment.guards", (answers) =>
       next(
         (s) => s.ensure(ref),
@@ -313,9 +415,26 @@ const fragmentStoryOf = (
     ),
     advance: entry("Story.fragment.advance", (duration) => next((s) => s.advance(duration))),
     checkpoint: entry("Story.fragment.checkpoint", (name) =>
-      fragmentStoryOf(empty, [...steps, StepData.checkpoint({ name })], ref),
+      fragmentStoryOf({ ...chain, steps: [...steps, StepData.checkpoint({ name })] }, ref),
     ),
-    run: entry("Story.fragment.run", () => empty.run({ steps })),
+    run: entry("Story.fragment.run", () =>
+      Option.match(refused, {
+        onNone: () => empty.run({ steps }),
+        // The steps before the refused word run; the word then rejects at the time they reached.
+        onSome: ({ at, reason, problem }) =>
+          empty.run({ steps: steps.slice(0, at) }).then((ran) =>
+            Promise.reject(
+              new StoryInvalidCommand({
+                problem,
+                reason,
+                step: Option.some(at),
+                now: Option.some(ran.end.now),
+                trace: Option.some(ran.trace),
+              }),
+            ),
+          ),
+      }),
+    ),
   };
 };
 
@@ -354,18 +473,22 @@ export const fragmentStory = door<
     });
 
     return fragmentStoryOf(
-      storyOf<AnyDefinition, string>(
-        {
-          config: configOf(setup),
-          fixtures: [],
-          world: [],
-          runRules: options.runRules,
-          off: { ids: [], all: false },
-          focus: Option.some({ actor: actorIdOf(ref), slot: Option.some(slot) }),
-        },
-        options.id,
-      ),
-      [],
+      {
+        empty: storyOf<AnyDefinition, string>(
+          {
+            config: configOf(setup),
+            fixtures: [],
+            world: [],
+            runRules: options.runRules,
+            off: { ids: [], all: false },
+            focus: Option.some({ actor: actorIdOf(ref), slot: Option.some(slot) }),
+          },
+          options.id,
+        ),
+        steps: [],
+        phase: "Unentered",
+        refused: Option.none(),
+      },
       ref,
     );
   },

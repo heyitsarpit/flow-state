@@ -1,21 +1,28 @@
 import { Option, Result } from "effect";
-import { runFrom, StepData, SubjectId, type View, WorldWord } from "../../src/host/internals.ts";
 import {
-  type Scripted,
-  type Step,
-  type StoryRun,
-  StoryScriptFault,
-  type StreamWord,
-} from "../../src/host/testing/index.ts";
+  isStoryFault,
+  runFrom,
+  StepData,
+  SubjectId,
+  type View,
+  WorldWord,
+} from "../../src/host/internals.ts";
+import type { Scripted, Step, StoryRun, StreamWord } from "../../src/host/testing/index.ts";
 
 // Why a reload variant may skip, and what it recorded before it did: the words a Story's world
 // steps hold, the script faults a reload can cause, and the run up to the step that found nothing
 // held, which the sweep judges like any other.
 
-const SKIPPED = [/^nothing held at /u, / never used$/u, /^NotHolder: /u];
+const SKIPPED = [
+  /^nothing held at /u,
+  / never used$/u,
+  /^NotHolder: /u,
+  /^detach of .*, which the Story holds no use of$/u,
+];
 
 /**
- * Whether a failure summary is one a reload can cause: a word that finds nothing held, a hold
+ * Whether a failure summary is one a reload can cause: a word that finds nothing held (a detach
+ * of a use a reload without reattach dropped among them), a hold
  * no call uses, or a lost lock's word for a tab that no longer holds it, since a reload of a tab
  * whose lock was lost takes the lock again.
  */
@@ -27,7 +34,7 @@ export const skippableProblem = (problem: string) =>
  * no call uses, or a lost lock's word for a tab that no longer holds it, since a reload of a tab
  * whose lock was lost takes the lock again.
  */
-export const skippable = (fault: StoryScriptFault) => skippableProblem(fault.problem);
+export const skippable = (fault: { readonly problem: string }) => skippableProblem(fault.problem);
 
 /**
  * The slot a world word acts on: an endpoint by its server and name, or the store.
@@ -104,6 +111,9 @@ export const explained = (
         "word" in word ? word.word === (unused[1] ?? unused[3]) : WorldWord.$is("cleanup")(word),
       );
 
+    // A reload that attaches nothing again drops every use, so a later detach finds none.
+    if (/^detach of .*, which the Story holds no use of$/u.test(part)) return !reattach;
+
     return part.startsWith("NotHolder: ") && at > firstLost;
   });
 };
@@ -144,13 +154,14 @@ export const recordedBefore = (story: Scripted<string>, steps: ReadonlyArray<Ste
           seed: Option.none(),
           lenient: true,
           images: false,
+          frames: false,
           digestKey: new Uint8Array(32),
         }).run,
     ),
     {
       onSuccess: (run) => Option.some<StoryRun>(run),
       onFailure: (fault) => {
-        if (fault instanceof StoryScriptFault && skippable(fault)) return Option.none<StoryRun>();
+        if (isStoryFault(fault) && skippable(fault)) return Option.none<StoryRun>();
 
         // oxlint-disable-next-line lint-bomb/no-throw-in-core -- any other fault is the sweep's own defect
         throw fault;
