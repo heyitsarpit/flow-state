@@ -1437,6 +1437,43 @@ tasks
             - Reviewer focus: R16's `onApplied` subscription (`react-overlay.ts#onApplied`) has no happy-dom red; only
               the React 18 hosts' apply-late plant shows it. The remount-after-end case shows the client's default, not
               the server's copy. Q2's acceptance wording still waits on the user. Safari is the user's run.
+        comment     2026-11-29T15:21:40Z
+            Close review at 976be082a: ISSUES, two blocking: a remounted boundary whose actor ended shows the client's
+            default, and R16's re-read rule has no fast red. The rest passes.
+
+              - Blocking, remount after end: back navigation replays Next's cached payload with the same id, so R9 makes
+                it no step, `unclaimed` skips the ended incarnation, and the hook reads the live store, which holds
+                none. The page shows the machine's initial state beside server components that show the capture. Rule: a
+                reapplied id inserts again, through the table, each actor it recorded whose incarnation ended and that
+                has no live incarnation now. A younger saved record still wins. Reports are not re-sent. Activation
+                fires an overdue schedule once per incarnation (R10), as any restore does. A forgotten identity stays
+                forgotten, if forget leaves a fact to read. Prior art: TanStack Query's `hydrate` re-inserts a query
+                that was garbage-collected when the same dehydrated state replays. R9's "Applied ids kept" changes
+                with it.
+              - Blocking, R16 re-read: with `onApplied` stubbed to a no-op in a scratch worktree, `tests/hydration` and
+                `tests/react` stayed green (174 passed). Only the hosts' `apply-late` plant covers it. Add a happy-dom
+                red, such as an actor the apply leaves unchanged, whose view must leave the overlay after commit. If
+                React 19 masks the fault, record why beside the rule.
+              - Minor: the client half of `version-skew.test.ts` (lines 66 and 95) expects `data-org=""`, the machine's
+                default, so it passes a build that renders nothing. Give the client its own saved org name.
+              - Passes: one hold owner (`makeHolds`: the claim mark, plus `hydrate` uses through `addUse` and `release`;
+                Hold and Unhold both go through the boot queue; `page.hydrated` is gone). Rewritten reds: the saved
+                winner on session's org has no cheap wrong build, and the open-cart overlay reds no longer cover the
+                hold, which `hold.test.ts` owns. Rulings sound: skew carries nothing, `context` does not claim, S9 is
+                the payload id (the inserted set only shrinks), one capture per first load on React 18. Self-contained:
+                the hosts install the packed tarball with exact pins and registry-only lockfiles, and only
+                `tools/next/run.ts` sits outside the package. No temporary names.
+
+            Blind sidecar. Accepted: the remount trace (2). Changed: its fix, "the host refetches", which Flow cannot
+            ask of Next's router cache; the replay re-inserts through the table instead, so a younger fact still wins.
+            Rejected: (1) "implicit state machine": ended is derived from the incarnation, and the claim mark and uses
+            are separate facts; per-payload release balances, because the set only shrinks and both words share the boot
+            queue. (3) A scope throw in the layout effect is a Defect, not a hydration error. Time-zone formatting is
+            the app's. Adversary sidecar. Accepted: (1) the skew org check (minor); (3) self-containment; (4) temporary
+            names. Rejected: (2) "removing `onApplied` fails `overlay:61`" (my run disproved it); (1b) the open-cart
+            reds now test only the overlay; (1c) the `useNow` passive switch still happens after hydration, as R16 asks;
+            the caches (R15 and React's stable snapshot require them); the comments in `Hydrate` (React's layout-effect
+            order is an outside constraint).
 
     T125
         title       Entity store: confirmed records
