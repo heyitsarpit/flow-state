@@ -718,3 +718,7 @@ note 2026-11-29T03:35:26Z
 note 2026-11-29T03:43:42Z
     @task.V3.T29 requirements committed (50faad136): Stories R19-R30, 38 claims, 46 reds. Orchestrator kept one slice
     and accepted the moves and words; Pending D7 merge waits on the user. Requirements review next.
+
+note 2026-11-29T03:44:15Z
+    @task.V3.T175 created, deferred by the user: the user's own pass over every CLI output, with the trace noise, Q15
+    over-redaction and NoDigestKey findings recorded as inputs.

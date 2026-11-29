@@ -1661,3 +1661,29 @@ tasks
               the user. Each holds, or is moved out with a recorded reason.
             - From @task.V3.T172's close review: `InvalidKey` evidence names the offending key path. It holds, or is
               moved out with a recorded reason.
+
+    T175
+        title       CLI outputs: the user's own redesign pass
+        status      draft
+        priority    medium
+        description
+            The user goes over every `flow` CLI output on real fixtures and redesigns them once more, then the agreed
+            outputs are built.
+
+            **Deferred.** [deferred: user 2026-11-29] "record a future tasks where i will go over these myself and
+            redesign the outputs once more. stays deferred." Reopen if: the user picks it up.
+
+            **Inputs gathered so far (for the user's pass):**
+            - The accepted mockups and the noise budget in `wiki/plans/flow/references/cli-formats/` (00 to 13), which
+              @task.V3.T31 and @task.V3.T154 build to.
+            - Internal wiring still visible in today's trace (`nub run flow trace shop/pulse-reload-mid-add --step 5
+              --all`): raw actor keys (`Shop/Cart/{"owner":"main"}`), store record keys (`actor/...`, `work/...`), task
+              and call ids (`task work#8 capture#1`, `call/call-0000…-10`), evidence numbers and rule paths.
+            - Over-redaction from @task.V3.T49's Inspection Q15: plain fixture values (`lineId`, `cartId`, memory diffs)
+              and Attempt ids print as `hmac:` digests in terminal traces, inconsistently with the same values shown raw
+              nearby; @plan.Inspection O5 says inputs leave as digests "in artifacts". The orchestrator's proposal:
+              terminal output digests only Schema-sensitive fields, artifacts digest every value, ids never digested.
+            - `warning NoDigestKey` printed on every trace run, even when nothing sensitive was digested.
+
+            **Read first:** `wiki/plans/flow/references/cli-formats/`, @plan.CommandLine, @plan.Inspection O5,
+            @spec.Inspection (R10, Q15), @task.V3.T31.
