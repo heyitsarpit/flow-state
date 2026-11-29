@@ -806,6 +806,199 @@ tasks
             [decided: user 2026-11-27] No longer held by @proposal.react-instrumentation-bippy: it is superseded by
             @proposal.ui-bridge, which only @task.V3.T108 builds. Why: the accepted design needs no React
             instrumentation in the bindings or inspection. Reverse: a new proposal that puts UI work back into them.
+        comment     2026-11-29T11:20:51Z
+            State inventory (whole slice): six states, one owner each; the local bridge's attach phase is a
+            blocking finding.
+
+            - S1 a local handle's props. Today `pendingProps`, a merged object
+              (code:packages/flow-state-v3/src/host/react-local.ts#createLocalBridge); after: one props owner per
+              handle, a replaceable creation slot before attach and a queued `Input.Props` after. Writers: render props
+              (layout effect), `setProps`, attach.
+            - S2 pre-attach sends. `pendingSends` in both bridges, the boot queue before ready. Writers: send,
+              attach, unmount.
+            - S3 emits owed to a commit. None today: `emits.deliver` runs at the publication
+              (code:packages/flow-state-v3/src/host/publication.ts); after: a per-hook queue stamped with the
+              publication version. Writers: publish, commit, unmount, Runtime disposal.
+            - S4 a selector's failure. None today: `useView` caches values only
+              (code:packages/flow-state-v3/src/react/index.ts#useView); after: beside the snapshot object it read.
+              Writers: a read, a publication of that actor.
+            - S5 `useNow`'s time. New: a tick on the Runtime Clock. Writers: mount, tick, a new `every`,
+              unmount, disposal.
+            - S6 a read of a lazy ref. Today `ownRef` refuses an unadopted ref in render
+              (code:packages/flow-state-v3/src/host/wiring.ts#makeAdmission); after: a lookup and the pre-attach read go
+              to the memo. Writers: render, adoption at attach, hydration.
+
+            S1, props (two writers, one compare base):
+
+            | From             | Word                           | To / work                                                     |
+            | ---------------- | ------------------------------ | ------------------------------------------------------------- |
+            | Unattached(slot) | render with props p            | slot := p, shown before attach (Host.md Q9)                   |
+            | Unattached(slot) | `setProps(patch)`              | slot := slot merged with patch                                |
+            | Unattached(slot) | attach                         | `Create` carries slot; Attached(base := slot)                 |
+            | Attached(base)   | layout effect, p equal to base | nothing                                                       |
+            | Attached(base)   | layout effect, p differs       | one `Input.Props`, the whole p (left out: default); base := p |
+            | Attached(base)   | `setProps(patch)`              | one `Input.Props(patch)`; base unchanged                      |
+            | any              | a prop its Schema refuses      | throws `SchemaValidation` (`InvalidProps`), queues nothing    |
+
+            S3, emits (publish, commit and unmount write one queue):
+
+            | From            | Word                        | To / work                                       |
+            | --------------- | --------------------------- | ----------------------------------------------- |
+            | Off             | commit of its first render  | Listening(seen := its render's version)         |
+            | Listening(seen) | publication v with emits    | queue (emit, v); ask React for a render         |
+            | Listening(seen) | commit of a render of v'    | run queued with stamp ≤ v' in order; seen := v' |
+            | Listening       | a render React discards     | nothing                                         |
+            | Listening       | unmount or Runtime disposal | queue dropped; Off                              |
+            | server render   | any                         | never Listening                                 |
+
+            S4: (actor, snapshot object, selector) → value or error; the same pair returns the cached result, the same
+            error object unrun; a new snapshot object of that actor re-runs; another actor's publication changes
+            nothing. S5: mount schedules a tick every `every` on the Runtime Clock; a tick re-renders with the clock's
+            epoch ms; a new `every` reschedules; unmount or disposal stops it. S6: render, a lookup, `getSnapshot`
+            through a hook and `useView` read the memo (a record, a transferred view) and register nothing; an ensuring
+            hook adopts at attach with its ref's machine, no `load`; a failed adoption is thrown on the next render
+            (React O5).
+
+            Blocking finding: `createLocalBridge` keeps its attach phase in `attached: Option`, reconciled lazily inside
+            reads (`liveAttached` clears it on `getSnapshot` and `send`), beside `liveUnsub`, `pendingSends`,
+            `pendingProps`, `pendingEmits`, `preSnapCache` and `bridgeAttach`'s own `Attachment` enum
+            (code:packages/flow-state-v3/src/host/react-bridge.ts#bridgeAttach): two sources of truth for one phase. The
+            build folds them into one tagged phase that S1, S2 and S3 read.
+        comment     2026-11-29T11:20:52Z
+            Claims map, one to one with the acceptance: 26 reds in `tests/pending/react/` (happy-dom), type pins in
+            `tests/types/react.test-d.ts`; each red replayed and failing on its own rule except as noted.
+
+            1. The binding's Requirements in real Chrome and Safari (@plan.React V1-V5): owed. The build reruns the
+               happy-dom reds as `*.browser.test.ts` in Chrome; Safari is an attended run the user owes. Not passed.
+            2. `useActor(machine, { input, props })` (React O2; Changes R20, I16; Host.md Q9): `props.test.ts`, 10 reds:
+               render props before attach (picker), the editor's list in Strict Mode, one update per changed value, a
+               left-out prop back to its default, a child's effect after the props (wrong ending), the view-owned
+               priority, the pager moved on shrink, `InvalidProps` at render, one stepper in Strict Mode, the order
+               line's relay. A `props` option on `useActorByRef` is a type error: pinned, holds today.
+            3. `useOnEmit` after the commit, in order, never from a discarded render, instance names and keys (React O3;
+               Host R3, I4; Changes R19): `emits.test.ts`, 6 reds (Focus after the closed menu commits, Chose then Focus
+               by the latest handlers, an emit with no snapshot change, a copy's keys and nothing after unmount, a
+               suspended first render, Strict Mode once).
+            4. Server rendering delivers no emit: `server.test.ts`, 1 red (server render hears nothing; the mounted
+               bar hears).
+            5. Fixtures first: step 18 written back to @convention.fixture-catalog (sign-in, session, command-palette,
+               number-input, search, kanban). Owed at the fix round: chat's Strict Mode session and number-input's S6
+               left by @task.V3.T111. Moved: shop's and session's server-render items to @task.V3.T116 (first server
+               render); chat's `useActor` cell to @task.V3.T73 (no local machine before `Recipients`).
+            6. Types: below, pinned two-sided.
+            7. Correctness, Spec coverage: Host R2, I2, I3 (existing binding tests; Strict Mode reds), R3 and I4 (Read
+               the page again; Focus), R15 and I24 (`reads.test.ts`: a saved org looks up to its record, red), Changes
+               R19, R20, I5, I16 (order, props), I14 (no emit at reload: held by the core's tests). Stories of the wrong
+               ending: the five tests so titled; they are tests, not Stories, until @proposal.react-story-tier
+               is answered.
+            8. `useNow(every)` (audit row 21): `views.test.ts`, red (a countdown on a TestClock at epoch 0).
+            9. `InvalidProps` (audit-2 item 1): `reads.test.ts` and `props.test.ts`, red (today `PropsRefused`). The
+               selector cache (audit-2 item 6): `views.test.ts`, red (the selector runs 3 times today, not once).
+            10. Claims from @task.V3.T48: 25 and 13 (`lazy.test.ts`, red: render refuses the unadopted ref
+                ForeignActorRef), 23 (red: ForeignActorRef, not EntryMismatch), 41 (red: the badge's lookup throws
+                before hydration's view is read). The sign-in Strict Mode red fails first on `useNow`'s stub, since the
+                screen reads both.
+
+            Types: `UseActorOptions<D>` gains `props?: PropsPatchOf<D>` (`props?: never` for a machine with no props);
+            `useOnEmit<D>(actor: Actor<D>, handlers: EmitHandlersOf<D>): void`; `useNow(every: Duration.Input): number`.
+            Snippets with no annotation: `useActor(StepperMachine, { props: { value: qty, max: stock } })`,
+            `useOnEmit(stepper, { Change: ({ by }) => setQty((q) => q + by) })` (`by: number`; a copy's handler hears `{
+            key, keys }`), `const now = useNow("1 second")`. Landed typed: `useOnEmit` inert, `useNow` a defect.
+        comment     2026-11-29T11:20:54Z
+            Fixture proofs (@convention.fixtures), one line per feature:
+
+            - `props` option (React O2): fixtures number-input, command-palette, search, kanban (changed); views
+              `QuantityPicker`, `OrderLines`, `CommandMenu`, `ResultsPager`, `CardMenuButton`; usual: before attach, one
+              update; load: a burst of five page moves then a shrink; structure: Strict Mode, a child effect in the same
+              commit; edges: E1 a left-out prop, E7 a page size of 0; combos: emits (relay, priority), context-free
+              locals; sources: create-listbox.test.ts:249, pagination.test.ts:328; red today: props are dropped.
+            - `useOnEmit` (React O3): fixtures kanban, search, sign-in, number-input (changed); `CardMenuButton`,
+              `ChecklistBar`, `ResultsPager`, `SignInScreen`, `OrderLine`; usual: Focus after Escape; structure: an
+              `.each` copy's keys, a suspended render, Strict Mode, unmount, a server render; edges: an emit with no
+              snapshot change; source: the Plan's menu button; red today: nothing is heard.
+            - `useNow` (React O4): fixture sign-in (changed), `SignInScreen`'s countdown; edge: a clock at epoch 0; red
+              today: the hook is a defect.
+            - Selector failure cache (React O5): fixture search's pager under a label view; structure: a boundary reset,
+              another pager's move; red today: the selector runs three times.
+            - Hooks over lazy entries (LazyFeatures O1, O2, O4): fixture session (changed), `PlanBadge`, `BillingPage`;
+              edges: a second module copy (`EntryMismatch`), a hydrated view; red today: render refuses the ref.
+            - Record lookup (Host R15): fixture session's org, saved then not held; red today: null.
+
+            Not reached here: L2/L3 counts (no React load row has a bench figure yet) and samples (React words are not
+            step words); the mix and pair sweeps run machines only.
+        comment     2026-11-29T11:20:58Z
+            Sidecar findings (4 Haiku, high), each checked against the code or replayed:
+
+            - Blind Spec: props, `useOnEmit`, `useNow`, the selector cache, `InvalidProps`: accepted (reds). Pre-attach
+              props not FIFO with sends: rejected, Host.md Q9 (user) makes them creation's. Host R15 lookup returns null
+              for a record: accepted, replayed red. Pre-attach record read for `useActor`: rejected, a local actor is
+              never saved. The local input-change diagnostic (React O2): changed, outside the acceptance; a trap below.
+              Lazy refs refused in render: accepted, replayed (ForeignActorRef).
+            - Adversary: delivery at publication, coalesced turns, the stale handler, the inline props, the uncached
+              selector: accepted (S3, S4, reds). FIFO pre-attach: rejected (Q9). Inline selectors miss an identity-keyed
+              cache: changed, pinned with a module selector, the inline case left to the build. An ended local falling
+              back to its initial snapshot, and a mounted local never re-attaching after that: changed, not replayed (no
+              local fixture machine ends); traps below. The local bridge's split phase: accepted as the
+              blocking finding.
+            - Fixture parity: no views for five apps; T111-left items unowned; chat with no local machine: accepted
+              (views, catalog). Shop's titled mini cart as a props home: rejected, it is the release-skew build
+              T116 renders.
+            - Seam locator: emit delivery (`publication.ts` publish, `emits.ts` deliver, no version carried), the local
+              bridge's slots, `createSharedLookup`'s incarnation-only read, the Clock in the platform Context, no server
+              path, the `PropsRefused` sites: accepted as the seams below.
+        comment     2026-11-29T11:20:59Z
+            Hand-over: requirements committed red; T30 stays in progress for the requirements review.
+
+            Start here: `FLOW_PENDING=1 vp test run packages/flow-state-v3/tests/pending/react` (26 red),
+            `tests/types/react.test-d.ts`, the state inventory comment, and the step-18 rows
+            of @convention.fixture-catalog.
+
+            Seams: `src/react/index.ts` (`useActor` ignores `props`; `useOnEmit` inert; `useNow` a defect; `useView`'s
+            cache); `src/host/react-local.ts` `createLocalBridge` (S1, S2, the blocking finding);
+            `src/host/react-bridge.ts` `bridgeAttach`; `src/host/react.ts` `createSharedLookup` (reads
+            `world().incarnations` only: Host R15) and `ownRef` callers; `src/host/emits.ts` `deliver` and
+            `src/host/publication.ts` (no version on a delivery: S3); `src/host/wiring.ts` `ownRef` (refuses an
+            unadopted lazy ref); `src/core/catalog.ts` and `src/messages.ts` (`PropsRefused` → `InvalidProps`).
+
+            Traps: an ended local actor may flash its initial snapshot and never re-attach (`liveAttached`), not
+            replayed; the sign-in Strict Mode red fails first on `useNow`; the local input-change diagnostic (React O2)
+            has no red; props from a layout effect are only distinguishable from a passive one by a child's effect (the
+            wrong-ending red).
+
+            Questions: @proposal.react-story-tier (a render step in Stories; recommend B, @task.V3.T108). Owed at the
+            fix round: chat's Strict Mode session and number-input's S6; recommend T30 takes both. Safari: owed by
+            the user.
+        comment     2026-11-29T11:21:09Z
+            `useOnEmit` takes an exact handle, never null [decided: agent requirements-lead 2026-11-29]. Why:
+            `useView`'s shape; React O4 branches a nullable lookup first. Reverse: accept `Actor<D> | null`.
+        comment     2026-11-29T11:21:11Z
+            The `props` option is `PropsPatchOf<D>`, `never` for a machine with no props
+            [decided: agent requirements-lead 2026-11-29]. Why: one patch type with `setProps`; `undefined` and a
+            left-out prop both mean the default. Reverse: a whole-props type of its own.
+        comment     2026-11-29T11:21:13Z
+            A render prop its Schema refuses throws `SchemaValidation` (`InvalidProps`) in that render and queues
+            nothing [decided: agent requirements-lead 2026-11-29]. Why: `setProps` refuses the same way; the render is
+            where the value is given. Reverse: report it and keep the last good props.
+        comment     2026-11-29T11:21:14Z
+            The reason is named `InvalidProps`; the build renames `PropsRefused`
+            [decided: agent requirements-lead 2026-11-29]. Why: the user accepted @plan.Pending D45's wording, and
+            @spec.Changes says `InvalidProps`. Reverse: keep `PropsRefused` and correct the records.
+        comment     2026-11-29T11:21:16Z
+            The props compare base is the last value the hook queued, so a `setProps` between renders holds until the
+            rendered props change [decided: agent requirements-lead 2026-11-29]. Why: two writers of one state need one
+            base; comparing with the actor's props would undo a `setProps` on every render. Reverse: compare with the
+            actor's current props.
+        comment     2026-11-29T11:21:18Z
+            A selector's failure is cached beside the snapshot object it read, keyed by the selector, so a boundary
+            reset over unchanged data rethrows the same error unrun [decided: agent requirements-lead 2026-11-29]. Why:
+            React O5; a cache inside the hook dies with the boundary. Reverse: a cache per hook instance, where a reset
+            always re-runs.
+        comment     2026-11-29T11:21:20Z
+            Stubs: `useOnEmit` lands inert, `useNow` a defect [decided: agent requirements-lead 2026-11-29]. Why: a
+            throwing `useOnEmit` would fail every props red first, since each view uses both. Reverse: both defects.
+        comment     2026-11-29T11:21:21Z
+            `browserPlatform` is exported from the internals tests read [decided: agent requirements-lead 2026-11-29].
+            Why: a test builds a Runtime on a TestClock for `useNow`. Reverse: a test tooling helper.
     T106
         title       Rules with `.rules(build)`: invariants, turns and terminals, judged by Story tooling, with coverage
         status      done
