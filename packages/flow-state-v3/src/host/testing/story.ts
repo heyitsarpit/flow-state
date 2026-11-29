@@ -578,6 +578,8 @@ export interface Story<
     // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the Plan's public word: a payload source names no label
     label?: string,
   ): Story<Names, Ds, RuleIds>;
+  // Applies a payload this run already holds under the label, captured by a source run earlier.
+  hydrate(label: string): Story<Names, Ds, RuleIds>;
   readonly run: {
     (): Promise<StoryRun<Names, Ds>>;
     <N extends string>(options: { readonly steps: Steps<N> }): Promise<StoryRun<N, Ds>>;

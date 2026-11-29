@@ -47,6 +47,8 @@ export { CATALOG } from "../core/catalog.ts";
 
 export { applyHydration } from "./hydrate.ts";
 
+export { fieldsOf, holdsSensitive } from "./sensitive.ts";
+
 export { inspectWith, typeFactsOf } from "./inspect-facts.ts";
 
 export type { TypeFacts } from "./inspect-facts.ts";

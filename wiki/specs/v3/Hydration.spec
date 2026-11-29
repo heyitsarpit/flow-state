@@ -30,6 +30,14 @@ requirements
                 capture or cleanup rejects the call; cleanup still runs and a work failure and a cleanup failure
                 are both kept in the rejection. A capture whose cleanup failed returns no payload. The Runtime holds
                 a use on each shared actor from the call that installs it until capture or rejection.
+                The payload's request token is one per server request, with no user wiring: in a server
+                component render it is memoized by React's request cache, so every `dehydrate` of one request
+                (a layout and a page, streamed segments) shares it; where no request cache memoizes, each call
+                mints its own, so two calls are two requests and a client before ready refuses the second.
+                **One token per request** [decided: agent requirements 2026-11-29] Why: one per call made a
+                layout and a page of one request throw `HydrationCrossRequest` (O6, O7 accept them together);
+                one per setup let a module-level setup give every request one token, so a module-level render
+                Runtime took another request's payload (O6's guard). Reverse: a `request` option on `dehydrate`.
                 Case: the shop's product page prepared with `ensureActor(miniCart)` resolves a payload; the wrong
                 ending is a payload from a setup with `persistence`, or a Runtime left running after the reject.
 
@@ -55,7 +63,8 @@ requirements
                 the one canonical codec, so equal runs give equal bytes. `pieces` holds: each shared actor and
                 each provider its context needs, as its position (`PositionShape`, @spec.Records), its stream
                 bookmarks with each latest row's `last`, schedules with a running one's remaining delay and a paused
-                one's `left` unchanged, `restartOn` baselines; each resource entry an active placement reads (a
+                one's `left` unchanged, `restartOn` baselines (a row's `last` is left out when R4 says so); each 
+                resource entry an active placement reads (a
                 local actor's placement included) as its data and `age` at capture. Never: a local actor, props,
                 emits, a work record (lane, head, row; I19 of @spec.Records), an optimistic value, a prediction, a
                 queued event, an error, an issue, a placeholder, running work. A read missing or failed at capture
@@ -74,7 +83,9 @@ requirements
                 transferred parts (memory, a slot's `seen`, a schedule key, the input its name decodes to) is
                 sensitive, and every actor depending on an omitted actor through context, transitively; a resource
                 entry whose output or key Schema holds a sensitive node; a stream bookmark's position under a
-                sensitive Schema (the row stays, its position goes, and it owes one missed notice). Entity fields:
+                sensitive Schema (the row stays, its position goes, and it owes one missed notice); a latest row's
+                `last` whose output Schema holds a sensitive node (the row stays with no last value). The test sees
+                a mark on a transform's encoded side, a `Schema.Class` field and `Schema.Redacted`. Entity fields:
                 R13. The client refuses a payload carrying a value at a position its own Schemas mark sensitive
                 (`HydrationMalformed`), so a forged or older server's payload cannot place one in the client base.
                 **Sensitive omission** [decided: agent requirements 2026-11-29] Why: a key, a `seen` or a name
@@ -116,8 +127,9 @@ requirements
                 `Reset` or `Kept` does not beat a hydrated copy, and a `Kept` key's bytes stay (capture withholds
                 it). Resource entry: never replace one with an optimistic write pending or a lookup in flight;
                 otherwise the younger by client-clock `at` wins and equal age keeps the client's, a restored one
-                included. A hydrated entry's `at` is `clientNow - age - max(0, clientNow - capturedAt)`, so a
-                client clock behind the server never makes captured data younger, and it is fresh by that age
+                included. A hydrated entry's `at` is `clientNow - age - max(0, clientNow - capturedAt)`: data is
+                never younger than it was at capture, and a server clock ahead of the client under-ages it by at
+                most the transit time (the Plan's bound; a skew test is owed, V4). It is fresh by that age
                 (`asked` is its `at`): @spec.Operations.I24 holds for `Source.Boot` entries only. Stream rows ride
                 with their actor's position: a live actor keeps its rows; an installed one shows each latest row's
                 `last` with its session `Connecting`. Lazy pieces: R11. Predictions and optimistic values stay
@@ -126,7 +138,8 @@ requirements
                 payload older than a read the client saved would put the older data on screen; the Plan's "hydrated
                 wins over persisted" is the usual case of this rule. Reverse: hydrated always beats persisted.
                 **Ages, not instants** [decided: agent requirements 2026-11-29] Why: comparing a server `at` with a
-                client `at` lets a server clock ahead win over a fresher client read. Reverse: transfer instants.
+                client `at` lets a skewed server clock win over a fresher client read by the whole skew; ages bound
+                the error by the transit time. Reverse: transfer instants.
                 **Unread saves lose** [decided: agent requirements 2026-11-29] Why: an actor reset for an unreadable
                 record would open at its initial state though the server sent its position. Reverse: any saved key
                 beats the hydrated copy.
@@ -182,8 +195,8 @@ requirements
                 never calls `load`. Two payloads staging one key keep the first.
                 **The holding call adopts** [decided: agent requirements 2026-11-29] Why: a ref carries its code
                 (@plan.LazyFeatures.O1), so an attach waiting for a load would drop the user's sends meanwhile and
-                need the loading lifecycle O1 forbids. Reverse: adopt at the later of load and attach. The Plan's
-                "whichever comes later" and "the next attach retries the load" are put to the user.
+                need the loading lifecycle O1 forbids. Reverse: adopt at the later of load and attach. The user
+                accepted it into @plan.LazyFeatures.O4 (Q1).
 
     R12  Story words for server data
         source  @plan.Testing.O7.
@@ -193,8 +206,12 @@ requirements
                 Story with the label it dehydrates; a source runs in this run's world and clock, may not set world,
                 and its requests carry `via.tab: { name: "server", open }`. A hydrate that comes first in a tab's
                 open (the Story's first step, the first step of `openTab`'s build, or the step right after that
-                tab's `reload`) is leading: it applies before that open's bootstrap and restore (R8). Any other
-                hydrate is navigation. A Story's hydrate is a boundary that stays mounted: its hold on an inserted
+                tab's `reload`, and each hydrate right after a leading one) is leading: it applies before that
+                open's bootstrap and restore (R8). Any other hydrate is navigation. A source runs once per run, at
+                its first hydrate, as one request (one token), and the run keeps every payload it dehydrates;
+                `story.hydrate(label)` applies one the run already holds, as a prefetched or cached payload is,
+                aged from its capture. `run.payloads` holds every payload the run and its sources stored. A Story's 
+                hydrate is a boundary that stays mounted: its hold on an inserted
                 actor passes to the Story's first `ensure` of it. A source cycle, a missing label or a source that
                 sets world rejects before the run. Checkpoints show `hydration` evidence and staged lazy pieces.
                 **Leading placement** [decided: agent requirements 2026-11-29] Why: a reload is where a persisted
@@ -219,9 +236,8 @@ requirements
                 (the attempt count since the last `Live`). Its values follow @spec.Inspection.R10 on every way out.
 
 open
-    Q1  The Plan's sentences on lazy loads [proposed] R11 reads @plan.LazyFeatures.O4's "whichever comes later" as the
-        holding call, since an attach holds the code. The Plan's text, and "the next attach retries the load", would
-        change to "the next holding call adopts"; a Plan edit, the user's.
+    Q1  The Plan's sentences on lazy loads [decided: user 2026-11-29, merged into @plan.LazyFeatures.O4] R11 reads
+        @plan.LazyFeatures.O4's adoption as the holding call's, since an attach holds the code; the Plan now says so.
 
 model
     StateInventory = Each state has one owner and one writer.
@@ -231,8 +247,9 @@ model
             the gate. Reader the gate (R6). Not saved; ignored once ready.
         S3  Staged payloads: decoded, gated payloads waiting for the `Boot` step. Owner the host's gate. Writer
             a hydrate before ready; consumed by `Boot`; dropped when ready fails or disposal starts. Not saved.
-        S4  Staged lazy pieces: per record key of an entry not `Adopted`, the first hydrated position and its
-            payload's `capturedAt`. Owner the merge table module. Writers `Hydrate`, `Boot`; consumed by `Adopt`.
+        S4  Staged lazy pieces: per record key of an entry not `Adopted` (its positions, and the resource
+            entries of contracts only it declares), the first hydrated piece and its payload's `capturedAt`. Owner the 
+                merge table module. Writers `Hydrate`, `Boot`; consumed by `Adopt`.
             Readers `Adopt`, inspection, checkpoints. Not saved.
         S5  Load attempts: per staged entry, `Idle | Loading | Failed(cause)`. Owner the host's loader. Writer the
             loader. Reader the `EntryLoadFailed` report. Not saved; dies with the Runtime.
@@ -243,13 +260,15 @@ model
     MergeTable = Rows are kinds; columns are what the client holds for the piece's identity: a live incarnation
         or entry / a saved record or entry, not started / the identity is `Dormant` / none. The table is total.
         actor:        keep live / keep saved if `Live`, else install hydrated / stage (S4); at `Adopt`, saved `Live`
-                      wins / install, activate.
+            wins / install, activate.
         draft:        an actor row: a `Live` saved record keeps its memory, whatever it holds.
         stream row:   the actor's cell; installed rows show `last`, `Connecting`.
         entry:        keep if a write is pending or a lookup in flight; else younger `at` wins, equal keeps the
-                      client's / younger wins, a restored winner stays stale / n/a / install, fresh by age.
+            client's / younger wins, a restored winner stays stale / staged (S4) when only an entry not
+            `Adopted` declares its contract; at `Adopt` this row against the dormant entry / install,
+            fresh by age.
         lazy entry:   an entry not `Adopted` is always the `Dormant` column of its actors; `Adopted` entries use the
-                      first two columns as eager ones do.
+            first two columns as eager ones do.
         prediction:   never in a payload; the client's stay applied.
         work:         impossible: a payload has no work kind (type).
         entity field: R13 (@task.V3.T171).
@@ -260,48 +279,50 @@ model
         table. A load's settling offers no step.
 
 invariants
-    I1  No payload holds a work kind, a local actor, props, emits, a queued event, an optimistic value or a
-        prediction. [@R3]
+    I1  No payload holds a work kind, a local actor, props, emits, a queued event, an optimistic value or a prediction. 
+        [@R3]
 
     I2  No sensitive value, nor a digest of one, appears in a payload, and none enters the client base. [@R4]
 
-    I3  A payload whose gate fails changes no World fact, no store key and no evidence beyond its one diagnostic.
-        [@R6]
+    I3  A payload whose gate fails changes no World fact, no store key and no evidence beyond its one diagnostic. [@R6]
 
-    I4  After a merge, each identity has one position and each entry one value; a live client actor's position and
-        an entry with a pending write or lookup are unchanged. [@R7]
+    I4  After a merge, each identity has one position and each entry one value; a live client actor's position and an 
+        entry with a pending write or lookup are unchanged. [@R7]
 
     I5  Applying one payload twice equals applying it once. [@R9]
 
-    I6  Activation raises no event other than one context change per differing slot and one fire per overdue
-        schedule. [@R10]
+    I6  Activation raises no event other than one context change per differing slot and one fire per overdue schedule. 
+        [@R10]
 
     I7  No `load` result adopts; only a holding call does. [@R11]
 
 coverage
-    @R1    enforced_by [@I3]         proven_by [@T1]
-    @R2    enforced_by [@I1]         proven_by [@T2]
-    @R3    enforced_by [@I1]         proven_by [@T1, @T3]
-    @R4    enforced_by [@I2]         proven_by [@T4]
-    @R5    enforced_by [@I3]         proven_by [@T5]
-    @R6    enforced_by [@I3]         proven_by [@T5]
-    @R7    enforced_by [@I4]         proven_by [@T6]
-    @R8    enforced_by [@I4]         proven_by [@T6]
-    @R9    enforced_by [@I5]         proven_by [@T6]
-    @R10   enforced_by [@I6]         proven_by [@T7]
-    @R11   enforced_by [@I7]         proven_by [@T8]
-    @R12   enforced_by [@I3]         proven_by [@T9]
-    @R13   enforced_by [@I4]         proven_by [@T6]
-    @R14   enforced_by [@I2]         proven_by [@T7]
+    @R1    enforced_by [@I3]    proven_by [@T1]
+    @R2    enforced_by [@I1]    proven_by [@T2]
+    @R3    enforced_by [@I1]    proven_by [@T1, @T3]
+    @R4    enforced_by [@I2]    proven_by [@T4]
+    @R5    enforced_by [@I3]    proven_by [@T5]
+    @R6    enforced_by [@I3]    proven_by [@T5]
+    @R7    enforced_by [@I4]    proven_by [@T6]
+    @R8    enforced_by [@I4]    proven_by [@T6]
+    @R9    enforced_by [@I5]    proven_by [@T6]
+    @R10   enforced_by [@I6]    proven_by [@T7]
+    @R11   enforced_by [@I7]    proven_by [@T8]
+    @R12   enforced_by [@I3]    proven_by [@T9]
+    @R13   enforced_by [@I4]    proven_by [@T6]
+    @R14   enforced_by [@I2]    proven_by [@T7]
 
 tests
-    T1  Capture (`tests/hydration/capture.test.ts`): the product page payload, equal bytes, persistence refused,
-        bad `within`, a throwing and an async `prepare`, cleanup kept. [@R1, @R3]
-    T2  Settle (`settle.test.ts`): a held column read past `within`, a ticker that never quiets. [@R2]
+    T1  Capture (`tests/hydration/capture.test.ts`): the product page payload, equal bytes, persistence refused, bad 
+        `within`, a throwing and an async `prepare`, cleanup kept. [@R1, @R3]
+    T2  Settle (`merge.test.ts`): a read held past `within`. Owed: a send cycle past `within`, chained reads. [@R2]
     T3  Transfer (`capture.test.ts`): what a payload holds and never holds, the add in flight. [@R3]
-    T4  Sensitive (`sensitive.test.ts`): the wallet, the saved cards, a forged payload. [@R4]
-    T5  Gate (`gate.test.ts`): each code, its order, nothing applied. [@R5, @R6]
-    T6  Merge (`merge.test.ts`): one Story per cell over client work, each with its wrong ending. [@R7..@R9]
+    T4  Sensitive (`capture.test.ts`, `sensitive.test.ts`): the wallet, the Redacted card, the nursery's readings, an 
+        encoded-side mark, a class field. [@R4]
+    T5  Gate (`gate.test.ts`, `codes.test.ts`): each code, two segments of one request, nothing applied. Owed: a 
+        clock-skew host test (V4). [@R5, @R6]
+    T6  Merge (`merge.test.ts`): one Story per cell over client work, each with its wrong ending, a prefetched payload 
+        older than the client's read. [@R7..@R9]
     T7  Activation and cut (`activation.test.ts`): schedules, context, the readings row. [@R10, @R14]
     T8  Lazy (`lazy.test.ts`): billing staged, adopted by its holding call, loads bounded and failing. [@R11]
     T9  Story words (`story-words.test.ts`, `tests/types/hydration.test-d.ts`). [@R12]

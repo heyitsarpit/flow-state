@@ -104,3 +104,30 @@ export const hydratedReadings = Story.app(homeLiveReadingsSetup, {
   .hydrate(kitchenReadings, "readings")
   .ensure(kitchenReadingsRoom)
   .checkpoint("hydrated");
+
+/**
+ * The server renders the house, then, in the same request, the hall with a boost just started.
+ */
+export const houseThenHall = Story.app(homeServerSetup, {
+  id: "home/server-house-then-hall",
+  fixtures,
+  runRules,
+})
+  .ensure(house)
+  .dehydrate("house", { within: "2 seconds" })
+  .ensure(hall)
+  .send(hall, Room.E.Boost())
+  .dehydrate("hall", { within: "2 seconds" });
+
+/**
+ * The dashboard opens on the house; the hall's prefetched payload is applied 31 minutes after it
+ * was captured: the 30-minute boost is overdue and ends once, at activation, never again.
+ */
+export const overdueBoost = Story.app(homeSetup, { id: "home/overdue-boost", fixtures, runRules })
+  .hydrate(houseThenHall, "house")
+  .advance("31 minutes")
+  .hydrate("hall")
+  .ensure(hall)
+  .checkpoint("activated")
+  .advance("1 minute")
+  .checkpoint("after");

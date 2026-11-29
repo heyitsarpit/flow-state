@@ -1,3 +1,4 @@
+import type { Hydration } from "../server.ts";
 import type { Fields } from "../../contract-types.ts";
 import { recordView } from "../../core/entity-view.ts";
 import type { Entity, EntityKeyOf, EntityRecordView } from "../../entity-types.ts";
@@ -294,6 +295,8 @@ export type StoryRun<
   readonly disposals: ReadonlyArray<Exit.Exit<void, FlowError>>;
   // FLOW_STATE_ALLOW_UNKNOWN: host report Causes carry whatever failed in a dying tab's cleanup.
   readonly reports: ReadonlyArray<Cause.Cause<unknown>>;
+  // The payloads the run's dehydrate steps stored, by label.
+  readonly payloads: Readonly<Record<string, Hydration>>;
 };
 
 // How a trace ends: its end when the run reached it, and a failure's summary when it did not.
@@ -3315,6 +3318,7 @@ export const startRun = <Names extends string>(
       trace: builtTrace,
       disposals: disposeExits,
       reports,
+      payloads: {},
     };
 
     const leftIssues = collectCleanupLeft(builtTrace, tabOf(last));

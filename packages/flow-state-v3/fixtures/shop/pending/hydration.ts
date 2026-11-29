@@ -7,6 +7,7 @@ import { mainFlow, miniCart, miniCartSetup, storeSetup } from "../app.ts";
 import { CheckoutFlow } from "../machines/checkout-flow.ts";
 import { MiniCart } from "../machines/mini-cart.ts";
 import { cart } from "../operations/reads.ts";
+import { quickAdd } from "../operations/writes.ts";
 import { Carts } from "../server/carts.ts";
 import { Lines } from "../services.ts";
 import { CartFake, CartViewFake } from "../server/layer.ts";
@@ -94,11 +95,12 @@ export const headerYoungerServer = header("shop/header-younger-server")
   .checkpoint("navigated");
 
 /**
- * The client and the server read the cart at the same instant: equal age keeps the client's.
+ * The client read the empty cart at the instant the server read it with the shopper's line: equal
+ * age keeps the client's.
  */
 export const headerEqualAge = header("shop/header-equal-age")
   .ensure(miniCart)
-  .hydrate(emptyHeader, "header")
+  .hydrate(headerAfterAdd, "header")
   .checkpoint("navigated");
 
 /**
@@ -197,7 +199,13 @@ export const MiniCartNext = definition({
     Close: {},
     Open: {},
   },
-  internalEvents: { Read: { lines: Lines }, Unread: {} },
+  internalEvents: {
+    Read: { lines: Lines },
+    Unread: {},
+    Added: {},
+    AddFailed: {},
+    AddUnsure: Flow.uncertain({}),
+  },
   memory: {
     cartId: Flow.initial(Schema.String, "cart-1"),
     lines: Flow.initial(Lines, {}),
@@ -209,6 +217,11 @@ export const MiniCartNext = definition({
       value: E.Read.from((v) => ({ lines: v.lines })),
       failure: { NoResponse: E.Unread, Defect: E.Unread, Interrupted: E.Unread },
     }),
+    quickAdd: quickAdd.outcomes({
+      success: E.Added,
+      failure: { SoldOut: E.AddFailed },
+      unknown: E.AddUnsure,
+    }),
   }),
 });
 
@@ -217,6 +230,20 @@ export const MiniCartNext = definition({
  */
 export const MiniCartNextMachine = machine(MiniCartNext, ({ S, O }) => ({
   default: S.SHOWN,
+  on: {
+    Add: {
+      actions: [
+        O.quickAdd.commit(({ memory, event }) => ({
+          cartId: memory.cartId,
+          lineId: event.lineId,
+          variantId: event.variantId,
+        })),
+      ],
+    },
+    Added: { actions: [O.cart.invalidate(({ memory }) => ({ cartId: memory.cartId }))] },
+    AddFailed: { updateMemory: () => ({ notice: "sold out" }) },
+    AddUnsure: { updateMemory: () => ({ notice: "checking your cart" }) },
+  },
   states: {
     SHOWN: {
       activities: [O.cart.subscribe(({ memory }) => ({ cartId: memory.cartId }))],
@@ -283,6 +310,11 @@ export const MiniCartTitled = definition({
       value: E.Read.from((v) => ({ lines: v.lines })),
       failure: { NoResponse: E.Unread, Defect: E.Unread, Interrupted: E.Unread },
     }),
+    quickAdd: quickAdd.outcomes({
+      success: E.Added,
+      failure: { SoldOut: E.AddFailed },
+      unknown: E.AddUnsure,
+    }),
   }),
 });
 
@@ -291,6 +323,20 @@ export const MiniCartTitled = definition({
  */
 export const MiniCartTitledMachine = machine(MiniCartTitled, ({ S, O, emits }) => ({
   default: S.SHOWN,
+  on: {
+    Add: {
+      actions: [
+        O.quickAdd.commit(({ memory, event }) => ({
+          cartId: memory.cartId,
+          lineId: event.lineId,
+          variantId: event.variantId,
+        })),
+      ],
+    },
+    Added: { actions: [O.cart.invalidate(({ memory }) => ({ cartId: memory.cartId }))] },
+    AddFailed: { updateMemory: () => ({ notice: "sold out" }) },
+    AddUnsure: { updateMemory: () => ({ notice: "checking your cart" }) },
+  },
   states: {
     SHOWN: {
       activities: [O.cart.subscribe(({ memory }) => ({ cartId: memory.cartId }))],
@@ -324,3 +370,30 @@ export const headerTitled = Story.app(titledHeaderSetup, {
 })
   .hydrate(headerAfterAdd, "header")
   .checkpoint("applied");
+
+/**
+ * The server renders the header twice in one request: before and after the shopper's add.
+ */
+export const headerTwoMoments = Story.app(headerServerSetup, {
+  id: "shop/server-header-two-moments",
+  fixtures: [CartViewFake],
+  runRules,
+})
+  .ensure(miniCart)
+  .dehydrate("empty", { within: "2 seconds" })
+  .send(miniCart, MiniCart.E.Add({ lineId: "l1", variantId: "v-red" }))
+  .dehydrate("added", { within: "2 seconds" });
+
+/**
+ * The page opens on the empty header; a second later the shopper adds a line and the cart is read
+ * again; then a prefetched payload captured before that read is applied: the client's younger
+ * cart stays.
+ */
+export const headerOlderPayload = header("shop/header-older-payload")
+  .hydrate(headerTwoMoments, "empty")
+  .ensure(miniCart)
+  .advance("1 second")
+  .send(miniCart, MiniCart.E.Add({ lineId: "l2", variantId: "v-blue" }))
+  .checkpoint("added")
+  .hydrate("added")
+  .checkpoint("navigated");

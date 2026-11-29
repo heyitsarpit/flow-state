@@ -35,6 +35,7 @@ describe("activation replays nothing and keeps time (Hydration R3, R10; ServerRe
     const server = await hallOnVacation.run();
     const client = await hydratedHall.run();
 
+    expect(running(server.checkpoints.server.inspection).length).toBeGreaterThan(0);
     expect(running(client.checkpoints.hydrated.inspection)).toEqual(
       running(server.checkpoints.server.inspection),
     );
@@ -51,6 +52,18 @@ describe("activation replays nothing and keeps time (Hydration R3, R10; ServerRe
     expect(memoryOf(client.checkpoints.hydrated.inspection)).toEqual(
       memoryOf(server.checkpoints.server.inspection),
     );
+  });
+});
+
+describe("an overdue schedule fires once (Hydration R10, R12; ServerRendering O5)", () => {
+  it("Hydration R10, I6: the hall's boost, overdue when its payload is applied, ends once at activation and never again", async () => {
+    const run = await (await home()).overdueBoost.run();
+
+    const boostsOf = (cut: RuntimeCut) =>
+      cut.actors.find((a) => a.actor.includes("hall"))?.snapshot.memory.boosts;
+
+    expect(boostsOf(run.checkpoints.activated.inspection)).toBe(1);
+    expect(boostsOf(run.checkpoints.after.inspection)).toBe(1);
   });
 });
 

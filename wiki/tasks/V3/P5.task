@@ -1282,6 +1282,28 @@ tasks
               vacuous type pins are rejected because typed stubs are the convention. Adversary 16: 4 accepted, 3
               changed, 9 rejected; the clamps, keep-first staging, per-request ids, unscoped caching and entity rows are
               the Plan's or T171's.
+        comment     2026-11-29T08:35:27Z
+            Requirements fix round hand-over (after 4a138a735): all four blockers fixed. 61 reds now, every one failing
+            with "not built" or an absent code. `nub run check` passes at 0/0, and the suite passes with 28420 tests and
+            0 failures.
+            - B1, the token: one per server request, with no user wiring (R1). In a server component render React's
+              request cache memoizes it; elsewhere each call mints its own. Trace A: a layout and a page of one request
+              share the token, so both apply before ready. Trace B, one per call: they throw `HydrationCrossRequest`.
+              Trace C, one per setup: a module-level setup gives every request one token, and the O6 guard is lost. Red:
+              `session/two-segments-before-ready`. A source Story run is one request.
+            - B2, sensitive leaks: R4 now drops a sensitive row's `last`; red `home/hydrated-nursery` (new
+              `fixtures/home/pending/nursery.ts`). `sensitive.test.ts` adds reds for an encoded-side mark and a
+              `Schema.Class` field (`holdsSensitive` and `fieldsOf` now come from internals) and for a `Schema.Redacted`
+              card. `StoryRun.payloads` is typed (`{}` until built).
+            - B3, the late payload: `story.hydrate(label)` overload, R12; reds `shop/header-older-payload` (a client
+              read younger than the payload wins) and `home/overdue-boost` (the boost fires once); type pins for
+              the overload.
+            - B4: the titled and next mini carts keep `quickAdd`. Should-fixes done: the equal-age red has the server's
+              line, the running timer has a non-empty guard, R7's clock bound is softened, S4 and the entry cell cover
+              lazy-only entries, and the test file names are fixed. Still owed: the V4 skew host test, a send cycle past
+              `within`, chained reads.
+            - Q1 is merged by the user (header kept). Watch: the nursery and readings Stories set world words before
+              their source runs; fix the Story, not the expectation.
     T116
         title       Next.js host proofs
         status      draft

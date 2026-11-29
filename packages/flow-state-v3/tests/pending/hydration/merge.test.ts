@@ -56,7 +56,7 @@ describe("the client's work wins (Hydration R7; ServerRendering O5)", () => {
     expect(run.checkpoints.navigated.read(miniCart)?.state).toBe("CLOSED");
   });
 
-  it("Hydration R7: equal age keeps the client's empty cart", async () => {
+  it("Hydration R7: equal age keeps the client's empty cart over the server's cart with a line", async () => {
     const run = await (await shop()).headerEqualAge.run();
 
     expect(linesOf(run.checkpoints.navigated)).toEqual([]);
@@ -73,6 +73,15 @@ describe("the client's work wins (Hydration R7; ServerRendering O5)", () => {
     const run = await (await shop()).draftOverServer.run();
 
     expect(run.checkpoints.reloaded.read(mainFlow)?.memory.draft).toBe("12 Elm Street");
+  });
+});
+
+describe("a payload applied later than it was captured (Hydration R7, R12; ServerRendering O5)", () => {
+  it("Hydration R7: a prefetched payload older than the client's cart read keeps the client's cart and its new line", async () => {
+    const run = await (await shop()).headerOlderPayload.run();
+
+    expect(linesOf(run.checkpoints.added)).toContain("l2");
+    expect(linesOf(run.checkpoints.navigated)).toEqual(linesOf(run.checkpoints.added));
   });
 });
 

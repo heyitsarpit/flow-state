@@ -79,9 +79,12 @@ describe("the Story words take the Story's app's payload (Hydration R12; Testing
   it("Hydration R12: a payload of another app is a type error", () => {
     // @ts-expect-error Hydration R12: the shop's checkout payload is not the header's
     void headerStory.hydrate(checkoutPayload);
+    // @ts-expect-error Hydration R12: a held payload is named by its label, a string
+    void headerStory.hydrate(7);
     // @ts-expect-error Hydration R12: dehydrate takes its bound
     void headerStory.dehydrate("header");
 
+    expectTypeOf(headerStory.hydrate("header")).toEqualTypeOf<Story<"opened", typeof MiniCart>>();
     expectTypeOf(headerStory.hydrate(headerPayload, "header")).toEqualTypeOf<
       Story<"opened", typeof MiniCart>
     >();

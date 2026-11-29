@@ -118,3 +118,26 @@ export const billingChangeInFlight = shell("session/billing-change-in-flight")
   .hydrate(billingPage, "billing")
   .ensure(acmeBilling)
   .checkpoint("adopted");
+
+/**
+ * One request renders the org's layout and the billing page as two segments.
+ */
+export const layoutAndPage = Story.app(shellServerSetup, {
+  id: "session/server-layout-and-page",
+  fixtures,
+  runRules,
+})
+  .ensure(acme)
+  .dehydrate("layout", { within: "2 seconds" })
+  .ensure(acmeBilling)
+  .dehydrate("page", { within: "2 seconds" });
+
+/**
+ * A first load receives both segments of one request before it is ready: both apply.
+ */
+export const twoSegmentsBeforeReady = shell("session/two-segments-before-ready")
+  .hydrate(layoutAndPage, "layout")
+  .hydrate(layoutAndPage, "page")
+  .checkpoint("booted")
+  .ensure(acmeBilling)
+  .checkpoint("adopted");

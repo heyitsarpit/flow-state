@@ -22,6 +22,16 @@ describe("isolation throws before anything applies (Hydration R6; ServerRenderin
     );
   });
 
+  it("Hydration R1, R6: two segments of one request apply together before ready", async () => {
+    const run = await (await session()).twoSegmentsBeforeReady.run();
+
+    expect(names(run, "HydrationCrossRequest")).toBe(false);
+    expect(run.checkpoints.booted.read(acme)).toBeDefined();
+    expect(run.checkpoints.adopted.inspection.lazyEntries).toEqual([
+      { id: "Workspace/Billing", state: "Adopted" },
+    ]);
+  });
+
   it("Hydration R6: after ready, a navigation's payload of another request applies", async () => {
     const run = await (await session()).navigationAfterReady.run();
 
