@@ -75,6 +75,7 @@ const captured = (world: World, tickets: ReadonlyArray<Ticket> = [], again: Mark
   const out = step(machines, { ...world }, Input.Capture({ tickets, again }), {
     now: 0,
     seed: "0",
+    repairSlots: 4,
     admit: makeFreezer(),
     step: () => Option.none(),
   });
@@ -122,6 +123,7 @@ const stepOver = (
   const tx = makeTx(machines, world, {
     now: 0,
     seed: "0",
+    repairSlots: 4,
     admit: makeFreezer(),
     step: () => Option.none(),
   });
@@ -437,6 +439,7 @@ it("Actors R8, WriteAhead I11: a free actor whose actor record cannot encode doe
   const out = step(machines, graced, Input.Tick(), {
     now: 100,
     seed: "0",
+    repairSlots: 4,
     admit: makeFreezer(),
     step: () => Option.none(),
   });

@@ -1,5 +1,5 @@
 // @effect-diagnostics unstableApiUsage:off -- main needs effect/cli's environment, whose services Effect marks unstable; these are its test layers.
-import { access, glob, readFile, realpath } from "node:fs/promises";
+import { access, glob, link, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { inspect } from "node:util";
 import {
   Effect,
@@ -18,6 +18,17 @@ import { TestConsole } from "effect/testing";
 import { main } from "../../src/host/cli/main.ts";
 
 const unused = Effect.die("unused");
+
+// A write the harness's file system could not make, as the platform reports one.
+// FLOW_STATE_ALLOW_UNKNOWN: Node's promise API rejects with whatever it threw.
+const written = (method: string, cause: unknown) =>
+  PlatformError.systemError({
+    // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- foreign library PlatformError.systemError takes a SystemErrorKind object literal
+    _tag: "Unknown",
+    module: "FileSystem",
+    method,
+    cause,
+  });
 
 // Everything the CLI wrote, as a person would read it: a value that is no string is shown whole,
 // so a Cause written as an object fails every leak check.
@@ -38,6 +49,31 @@ export const cli = async (
 ) => {
   const environment = Layer.mergeAll(
     FileSystem.layerNoop({
+      // A Story's Trace artifact is written and read through the CLI's FileSystem.
+      readFile: (file) =>
+        // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: the harness reads an artifact with Node's promise API.
+        Effect.tryPromise({
+          try: async () => new Uint8Array(await readFile(file)),
+          catch: (cause) => written("readFile", cause),
+        }),
+      writeFile: (file, data, options) =>
+        // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: the harness writes with Node's promise API.
+        Effect.tryPromise({
+          try: () => writeFile(file, data, { flag: options?.flag ?? "w" }),
+          catch: (cause) => written("writeFile", cause),
+        }),
+      rename: (from, to) =>
+        // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: the harness renames with Node's promise API.
+        Effect.tryPromise({
+          try: () => rename(from, to),
+          catch: (cause) => written("rename", cause),
+        }),
+      link: (from, to) =>
+        // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: the harness links with Node's promise API.
+        Effect.tryPromise({ try: () => link(from, to), catch: (cause) => written("link", cause) }),
+      remove: (file) =>
+        // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: the harness removes with Node's promise API.
+        Effect.tryPromise({ try: () => rm(file), catch: (cause) => written("remove", cause) }),
       readFileString: (file) =>
         // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: the harness reads the project's files with Node's promise API.
         Effect.tryPromise({

@@ -114,6 +114,7 @@ const stepOver = (world: World) => {
   const tx = makeTx(new Map(), world, {
     now: 0,
     seed: "0",
+    repairSlots: 4,
     admit: makeFreezer(),
     step: () => Option.none(),
   });
@@ -417,6 +418,7 @@ describe("Flow's restored marker is not a reason (WriteLanes I15)", () => {
     const tx = makeTx(new Map([[actor.machine, compiledOf(PayMachine)]]), live(emptyWorld(true)), {
       now: 0,
       seed: "0",
+      repairSlots: 4,
       admit: makeFreezer(),
       step: () => Option.none(),
     });
@@ -469,6 +471,7 @@ describe("forget lets carried parts go (Actors R21; Records Carried)", () => {
     const out = step(payMachines, world, Input.Forget({ actor: shopper }), {
       now: 0,
       seed: "0",
+      repairSlots: 4,
       admit: makeFreezer(),
       step: () => Option.none(),
     });
@@ -514,6 +517,7 @@ describe("forget lets carried parts go (Actors R21; Records Carried)", () => {
     const out = step(payMachines, world, Input.Forget({ actor: shopper }), {
       now: 0,
       seed: "0",
+      repairSlots: 4,
       admit: makeFreezer(),
       step: () => Option.none(),
     });
@@ -530,6 +534,7 @@ describe("a storm counts each Attempt once (Operations R18, I33)", () => {
     const s = makeTx(payMachines, live(emptyWorld(true)), {
       now: 0,
       seed: "0",
+      repairSlots: 4,
       admit: makeFreezer(),
       step: () => Option.none(),
     });

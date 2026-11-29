@@ -42,6 +42,7 @@ describe("a firing is served once per step (Turn R17)", () => {
     const stepped = (now: number) => ({
       now,
       seed: "0",
+      repairSlots: 4,
       admit: makeFreezer(),
       step: ({ attempt }: { readonly attempt: number }) =>
         Option.some({ ms: 1000 * attempt, output: undefined }),

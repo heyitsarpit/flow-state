@@ -133,6 +133,10 @@ export type RuntimeConfig = {
   readonly services?: Layer.Layer<never, unknown, StoreScope>;
   readonly scope?: string;
   readonly persistence?: { readonly captureMs?: number };
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the setup's own option: RuntimeDefaults.repairSlots unless given
+  readonly repairSlots?: number;
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the setup's own option: off unless given
+  readonly checkReplays?: boolean;
 };
 
 /**
@@ -287,6 +291,8 @@ export const runtimeConfigOf = (
     readonly services?: Layer.Layer<unknown, unknown, unknown> | undefined;
     readonly scope?: string | undefined;
     readonly persistence?: { readonly captureMs?: number | undefined } | undefined;
+    readonly repairSlots?: number | undefined;
+    readonly checkReplays?: boolean | undefined;
   },
 ) => {
   const safeConfig: { -readonly [K in keyof RuntimeConfig]: RuntimeConfig[K] } = {
@@ -300,6 +306,10 @@ export const runtimeConfigOf = (
   }
 
   if (safe.scope !== undefined) safeConfig.scope = safe.scope;
+
+  if (safe.repairSlots !== undefined) safeConfig.repairSlots = safe.repairSlots;
+
+  if (safe.checkReplays !== undefined) safeConfig.checkReplays = safe.checkReplays;
 
   if (safe.persistence !== undefined)
     safeConfig.persistence =

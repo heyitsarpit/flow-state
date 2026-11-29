@@ -55,6 +55,7 @@ export const imageOf = (
   const { commands } = step(machines, world, Input.Capture({ tickets: [], again }), {
     now,
     seed: "",
+    repairSlots: 4,
     admit: asItIs,
     step: makeScheduleSteps(),
   });

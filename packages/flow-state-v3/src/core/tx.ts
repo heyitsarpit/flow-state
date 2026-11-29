@@ -81,6 +81,8 @@ export type Machines = ReadonlyMap<string, Compiled>;
 export type Env = {
   readonly now: number;
   readonly seed: string;
+  // How many entity repairs run at once.
+  readonly repairSlots: number;
   readonly admit: <A>(value: A) => A;
   readonly step: StepSchedule;
 };

@@ -54,7 +54,7 @@ describe("Operations R14, I25: readRowsOf retains all keys of a keyed read", () 
         start: "create",
         wiring: Option.none(),
       }),
-      { now: 0, seed: "0", admit: makeFreezer(), step: () => Option.none() },
+      { now: 0, seed: "0", repairSlots: 4, admit: makeFreezer(), step: () => Option.none() },
     ).world;
 
     const inc = started.incarnations.get(actorKey(actor));

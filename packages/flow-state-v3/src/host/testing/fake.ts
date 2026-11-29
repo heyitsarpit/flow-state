@@ -575,7 +575,7 @@ export const makeWorld = (
     mark(call.index, "late");
 
     // The answer's wait is armed after the calling slice's own deadlines, so at one due time the
-    // commit's deadline, armed when the commit started, comes first (Stories R21).
+    // commit's deadline, armed when the commit started, comes first.
     return Effect.yieldNow.pipe(
       // oxlint-disable-next-line no-restricted-properties -- a late answer waits on the calling open's TestClock, which only the Story's advance moves
       Effect.andThen(Effect.sleep(after)),

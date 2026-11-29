@@ -13,6 +13,7 @@ const actor = { machine: "m", name: "a" };
 const tx = makeTx(new Map(), emptyWorld(false), {
   now: 0,
   seed: "0",
+  repairSlots: 4,
   admit: makeFreezer(),
   step: () => Option.none(),
 });

@@ -73,6 +73,8 @@ export const SUBJECT_HELP = {
   servicesLayer: "Give services a Layer of the app's services.",
   scope: "Give the scope a string.",
   captureMs: "Give captureMs a finite number of milliseconds, 0 or more.",
+  repairSlots: "Give repairSlots a positive whole number.",
+  checkReplays: "Give checkReplays true or false.",
   scopeWithPersistence: "Give scope and persistence together, or neither.",
   appFields: "Write an app as { id, machines }.",
   contextSchema:

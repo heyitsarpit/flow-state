@@ -179,9 +179,17 @@ export const CATALOG = {
   },
   InvalidUsage: withReasons(
     "Failure",
-    ["UnknownStory", "UnknownMachine", "AmbiguousMachine", "Arguments"],
+    [
+      "UnknownStory",
+      "UnknownMachine",
+      "AmbiguousMachine",
+      "Arguments",
+      "UnknownCheckpoint",
+      "TraceOutput",
+    ],
     named,
   ),
+  InvalidArtifactOperand: withReasons("Failure", ["UnknownSelector"], named),
   ConfigLoadFailed: withReasons(
     "Failure",
     [

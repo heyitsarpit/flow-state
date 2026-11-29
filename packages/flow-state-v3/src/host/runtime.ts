@@ -300,6 +300,7 @@ export const buildRuntime = <R = never, A extends App = App>(
     persistence,
     store: () => Option.getOrElse(store, () => defect("a capture before the store was found")),
     captureMs: config.persistence?.captureMs ?? Duration.toMillis(RuntimeDefaults.captureInterval),
+    repairSlots: config.repairSlots ?? RuntimeDefaults.repairSlots,
     admit,
     publication: publishing(
       makePublication({ machines: () => driver.machines, emits, report: report.deliver }),

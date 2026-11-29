@@ -353,7 +353,7 @@ type Moment = {
 const IDLE_TURNS = 64;
 
 // One turn of the microtask queue: every microtask queued before it runs first.
-// oxlint-disable-next-line lint-bomb/no-unwrapped-promise-in-effect-core -- R5's drain yields to the microtask queue, never to a macrotask
+// oxlint-disable-next-line lint-bomb/no-unwrapped-promise-in-effect-core -- a step's drain yields to the microtask queue, never to a macrotask
 const microtaskTurn = () => Promise.resolve();
 
 // A runaway guard on the turns of one instant: the most an ordinary Story runs at once is 4,200
@@ -1501,11 +1501,10 @@ export const startRun = <Names extends string>(
   if (id === "") scriptFault("a Story's id is empty");
 
   // A fixture given twice provides its services twice, found before either is built. A Layer
-  // names no service until it is built, so two different Layers of one service are R7's type
-  // error only.
-  subject.fixtures.forEach((fixture, at) => {
+  // names no service until it is built, so two different Layers of one service are refused only
+  // by the fixtures' type.
+  for (const [at, fixture] of subject.fixtures.entries())
     if (subject.fixtures.indexOf(fixture) !== at) duplicateFixture(`fixture ${String(at)}`);
-  });
 
   const compiledStory = storyCompiled(subject);
   const saved = Option.match(from, { onNone: () => before, onSome: (fork) => fork.saved });
@@ -1863,7 +1862,11 @@ export const startRun = <Names extends string>(
       unpublished.cause = Option.none();
       const settled = unpublished.settled.splice(0);
 
-      if (!closingAfterFinish && alive(opening))
+      if (
+        !closingAfterFinish &&
+        alive(opening) &&
+        !dyingTabs.has(`${opening.name}:${opening.open}`)
+      )
         frames.push(recordFrame(opened, opening, cause, settled));
     };
 
@@ -1892,7 +1895,8 @@ export const startRun = <Names extends string>(
         unpublished.settled.push({ machine: e.actor.machine, operation: e.operation });
 
       // A turn's Published record comes before the slice's work starts, so the frame holds the
-      // calls and the store as the turns left them, before anything later in the step.
+      // calls and the store as the turns left them, before anything later in the step. A start
+      // or a page word that runs no turn names no cause, and commits no frame.
       if (Evidence.$is("Published")(e)) framed();
 
       if (!Evidence.$is("Turn")(e)) return;
@@ -2585,6 +2589,13 @@ export const startRun = <Names extends string>(
   // A together step: admission held in every live tab while the inputs arrive in list order, then
   // given back so the queued inputs run in arrival order and the step settles once.
   const together = (n: number, inputs: ReadonlyArray<Step>) => {
+    // An input that would fault alone rejects the step before any input arrives.
+    for (const input of inputs) {
+      if (StepData.$is("advance")(input)) millisOf(input.duration);
+
+      if (StepData.$is("send")(input)) live(pageAt("inTab", DEFAULT_TAB), "send");
+    }
+
     const held = livePages().filter((p) => p.life !== "Frozen");
 
     for (const page of held) page.opened.built.driver.hold();
@@ -2886,6 +2897,7 @@ export const startRun = <Names extends string>(
 
   // Runs part of a step: a limit reached leaves the run unfinished; any other fault rethrows with
   // where the run stood.
+  // RETURN_TYPE: none when the run is or becomes unfinished.
   const guarded = <A>(part: () => A): Option.Option<A> => {
     if (Option.isSome(unfinished)) return Option.none();
 
@@ -2907,7 +2919,10 @@ export const startRun = <Names extends string>(
   };
 
   const runStep = (next: Step) =>
-    void Option.map(guarded(() => step(next)), (n) => guarded(() => close(n, next)));
+    void Option.map(
+      guarded(() => step(next)),
+      (n) => guarded(() => close(n, next)),
+    );
 
   // Settles every live, unfrozen open once more; whether anything ran or was recorded.
   const settleAll = () => {
@@ -2919,7 +2934,7 @@ export const startRun = <Names extends string>(
     return ran || noted.length !== before;
   };
 
-  // A step that drains microtasks too (R5): after its input settles, the run gives the microtask
+  // A step that drains microtasks too: after its input settles, the run gives the microtask
   // queue its turn and settles again, until IDLE_TURNS turns in a row find nothing to run; a
   // fiber a Promise resumes ends inside the step that made the Promise. No macrotask is awaited.
   const runStepDraining = async (next: Step) => {
@@ -2927,7 +2942,7 @@ export const startRun = <Names extends string>(
 
     if (Option.isNone(n)) return;
 
-    for (let idle = 0; idle < IDLE_TURNS && Option.isNone(unfinished); ) {
+    for (let idle = 0; idle < IDLE_TURNS && Option.isNone(unfinished);) {
       await microtaskTurn();
       idle = Option.exists(guarded(settleAll), (moved) => moved) ? 0 : idle + 1;
     }
@@ -3355,6 +3370,7 @@ export const attempt = <A>(part: () => A) => Effect.try({ try: part, catch: runF
 // A run's fault as it rejects: a verdict, a Story error or a refusal as thrown; anything else as
 // StoryScriptFault.
 // FLOW_STATE_ALLOW_UNKNOWN: whatever a run threw.
+// RETURN_TYPE: the RunFault union a run rejects with.
 const runFaultOf = (fault: unknown): RunFault =>
   fault instanceof StoryFailed || isStoryFault(fault) || fault instanceof FlowError
     ? fault
@@ -3366,9 +3382,10 @@ const runFaultOf = (fault: unknown): RunFault =>
       });
 
 /**
- * Runs a subject over a step array, each step draining microtasks (R5), and judges the verdict:
+ * Runs a subject over a step array, each step draining microtasks, and judges the verdict:
  * rejects with `StoryFailed` on a broken rule, or with the run's fault.
  */
+// RETURN_TYPE: the exported StoryRun contract keeps the checkpoints' names.
 export const runDrainingOver = async <Names extends string>(
   subject: Subject,
   id: string,

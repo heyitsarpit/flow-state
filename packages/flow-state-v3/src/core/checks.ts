@@ -229,6 +229,8 @@ export const Subject = Schema.Literals([
   "servicesLayer",
   "scope",
   "captureMs",
+  "repairSlots",
+  "checkReplays",
   "scopeWithPersistence",
   "appFields",
   "contextSchema",

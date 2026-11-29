@@ -1,6 +1,6 @@
 import { Option, Result } from "effect";
 import type { Values } from "./compiled.ts";
-import { RuntimeDefaults } from "./defaults.ts";
+
 import type { EntityJudge } from "./entity-judge.ts";
 import type { DomainRead } from "./entity-meta.ts";
 import { evalWhere, fieldsRead } from "./entity-eval.ts";
@@ -179,7 +179,7 @@ export const makeEntityRepairs = (
       return;
     }
 
-    if (state().repairing.size >= RuntimeDefaults.repairSlots) {
+    if (state().repairing.size >= tx.env.repairSlots) {
       if (!state().repairWaiting.includes(key))
         set({ ...state(), repairWaiting: [...state().repairWaiting, key] });
 

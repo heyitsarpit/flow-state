@@ -42,7 +42,8 @@ describe("story list --coverage (Stories R30)", () => {
     expect(listed.code).toBe(0);
     expect(listed.stdout).toContain("not reached");
     expect(listed.stdout).not.toContain("checked");
-  });
+    // Coverage runs every Story of the app.
+  }, 120_000);
 });
 
 describe("story run --trace-output and --overwrite (Stories R30, I33)", () => {

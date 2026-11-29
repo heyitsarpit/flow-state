@@ -573,7 +573,7 @@ export class DuplicateFixture extends Data.TaggedError("DuplicateFixture")<
 }
 
 /**
- * Every error a run's script or fakes reject it with: the script fault and R25's named errors.
+ * Every error a run's script or fakes reject it with: the script fault and the named Story errors.
  */
 export type StoryFault =
   | StoryScriptFault
@@ -636,7 +636,7 @@ export const placed = (
 };
 
 /**
- * Stops a run on a Story word that cannot act now (R25's StoryInvalidCommand).
+ * Stops a run on a Story word that cannot act now, with StoryInvalidCommand.
  */
 // RETURN_TYPE: never, so callers can invoke it inside any expression branch.
 export const invalidCommand = (reason: InvalidCommandReason, problem: string): never => {
@@ -645,7 +645,7 @@ export const invalidCommand = (reason: InvalidCommandReason, problem: string): n
 };
 
 /**
- * Stops a run on a broken fake (R25's StoryFakeError).
+ * Stops a run on a broken fake, with StoryFakeError.
  */
 // RETURN_TYPE: never, so callers can invoke it inside any expression branch.
 export const fakeFault = (reason: FakeErrorReason, problem: string): never => {

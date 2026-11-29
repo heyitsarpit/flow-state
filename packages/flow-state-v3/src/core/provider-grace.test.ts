@@ -40,6 +40,7 @@ describe("Provider grace as a core alarm (React O1; Binding Condition 4)", () =>
       ({
         now,
         seed: "0".repeat(32),
+        repairSlots: 4,
         admit: <A>(v: A) => v,
         step: () => Option.none(),
       }) satisfies Env;

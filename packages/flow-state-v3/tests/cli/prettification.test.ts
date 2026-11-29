@@ -836,11 +836,15 @@ describe("text outputs in one layout (CommandLine O1)", () => {
 
     expect(root.stdout.startsWith("flow · 0.0.0\n  ╰─ flow <subcommand> [flags]\n")).toBe(true);
     expect(root.stdout).toContain("\nsubcommands\n  │ check          Check every app");
-    expect(root.stdout).toContain("\n  ╰─ trace         Run a Story once and print its trace\n");
+    expect(root.stdout).toContain(
+      "\n  ╰─ trace         Run a Story once, or read an exported Trace artifact, and print its trace\n",
+    );
     expect(root.stdout).toContain(
       "\nglobal flags\n  │ --help, -h               Show help information\n",
     );
-    expect(traced.stdout).toContain("flow trace · Run a Story once and print its trace\n");
+    expect(traced.stdout).toContain(
+      "flow trace · Run a Story once, or read an exported Trace artifact, and print its trace\n",
+    );
     expect(traced.stdout).toContain(
       '  │ --format <text|json>     Output format: text or json (default: "text")\n',
     );

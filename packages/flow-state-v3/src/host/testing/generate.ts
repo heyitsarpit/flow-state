@@ -2,13 +2,13 @@ import { processKey } from "../redact.ts";
 import { besideRun } from "../trace-redact.ts";
 import type { Trace } from "../trace-record.ts";
 import type { AnyDefinition } from "../../definition.ts";
-import { defect } from "../../core/defect.ts";
 // @effect-diagnostics unstableApiUsage:off -- generation and shrinking are Effect's Arbitrary, which Effect marks unstable; chosen over a generator of our own.
 import {
   Arbitrary,
   Data,
   Duration,
   Effect,
+  Formatter,
   Match,
   Option,
   Predicate,
@@ -27,6 +27,7 @@ import type { MachineStory } from "./machine-story.ts";
 import {
   type Cleanup,
   DEFAULT_TAB,
+  invalidDuration,
   scriptFault,
   Step,
   StepData,
@@ -410,7 +411,9 @@ const QUIET_LIMIT = 1540;
 // The latest an answer is drawn to come back: a late answer arrives 61 to 120 s after its call.
 const LATEST_ANSWER = "2 minutes";
 
-const QUIET = StepData.advance({ duration: LATEST_ANSWER });
+// The horizon a generated run quiets within unless propertyTest's `quietWithin` says: past the
+// latest answer a drawing gives.
+const QUIET_MS = Duration.toMillis(Duration.fromInputUnsafe(LATEST_ANSWER));
 
 /**
  * Quiets the world: releases every held call and write, then moves time past every deadline and
@@ -418,14 +421,19 @@ const QUIET = StepData.advance({ duration: LATEST_ANSWER });
  * shows what is still pending.
  */
 // RETURN_TYPE: the Source contract types the view each pull receives.
-export const quieting = (): Source => {
+export const quieting = (
+  quietMs: number = QUIET_MS,
+  // Whether a held call comes back within the horizon; one that does not stays held, pending.
+  backInTime: (held: View["held"][number]) => boolean = () => true,
+): Source => {
+  const QUIET = StepData.advance({ duration: Duration.millis(quietMs) });
   // The first advance counts as a quiet round unless something is held after it.
   let rounds = 1;
   let pulls = 0;
 
   return (view) => {
     pulls += 1;
-    const held = view.held[0];
+    const held = view.held.find(backInTime);
 
     if (pulls > QUIET_LIMIT) return "done";
 
@@ -541,7 +549,13 @@ export const pendingOf = (view: View) => [
  * store's next write from the drawing's tables, releases held answers when their delay passes,
  * gives each draw's steps (skipping a draw invalid where it falls), and then quiets the world.
  */
-const sourceOf = (pools: Pools, drawing: Drawing, draws: ReadonlyArray<Draw>, seed: number) => {
+const sourceOf = (
+  pools: Pools,
+  drawing: Drawing,
+  draws: ReadonlyArray<Draw>,
+  seed: number,
+  quietMs: number = QUIET_MS,
+) => {
   let pending: ReadonlyArray<string> = [];
 
   const queue: Array<Step> = [
@@ -557,7 +571,21 @@ const sourceOf = (pools: Pools, drawing: Drawing, draws: ReadonlyArray<Draw>, se
   const world = draws[0]?.[3] ?? 0;
   const armed = new Map<string, { readonly calls: number; readonly answer: Answer }>();
   const timers: Array<Timer> = [];
-  const quiet = quieting();
+  // When the quieting started: an answer drawn to come back after it plus the horizon stays held.
+  let quietFrom = Option.none<number>();
+
+  const quiet = quieting(quietMs, (held) =>
+    timers.every(
+      (t) =>
+        !Timer.$is("Due")(t) ||
+        t.due <= Option.getOrElse(quietFrom, () => now) + quietMs ||
+        !Option.exists(
+          t.answer,
+          ({ at }) => at.server === held.server && at.endpoint === held.endpoint,
+        ),
+    ),
+  );
+
   let writes: Option.Option<{ readonly count: number; readonly write: Write }> = Option.none();
   let landOnReload = false;
   // The other tabs this run opened, in order.
@@ -863,6 +891,8 @@ const sourceOf = (pools: Pools, drawing: Drawing, draws: ReadonlyArray<Draw>, se
   };
 
   const quietly: Source = (view) => {
+    if (Option.isNone(quietFrom)) quietFrom = Option.some(now);
+
     const step = quiet(view);
 
     if (step === "done") pending = pendingOf(view);
@@ -1044,6 +1074,8 @@ type Drawn = {
   readonly kept: ReadonlyArray<Samples>;
   readonly drawing: Drawing;
   readonly seed: number;
+  // The horizon it quiets within, in milliseconds.
+  readonly quiet: number;
 };
 
 const idOf = (at: Drawn) => `${mixOf(at.kept).id}/${at.drawing}-${at.seed}`;
@@ -1051,7 +1083,7 @@ const idOf = (at: Drawn) => `${mixOf(at.kept).id}/${at.drawing}-${at.seed}`;
 // RETURN_TYPE: the exported Generated contract.
 const drawnRun = (at: Drawn, draws: ReadonlyArray<Draw>): Generated => {
   const samples = mixOf(at.kept);
-  const drawn = sourceOf(poolsOf(at.all, at.kept), at.drawing, draws, at.seed);
+  const drawn = sourceOf(poolsOf(at.all, at.kept), at.drawing, draws, at.seed, at.quiet);
   const ran = runSource(samples, idOf(at), drawn.source);
 
   return {
@@ -1096,7 +1128,7 @@ export const generate = entry(
     // SAFETY: every step and record of a run drawn from samples of Ds names one of Ds's machines.
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the drawing runs erased; its steps are the samples' own
     return drawnRun(
-      { all, kept: all, drawing: options.drawing, seed: options.seed },
+      { all, kept: all, drawing: options.drawing, seed: options.seed, quiet: QUIET_MS },
       drawsFrom(options.drawing, options.seed),
     ) as Generated<Ds>;
   },
@@ -1364,6 +1396,7 @@ export class PropertyTestFailed<
 type Check = {
   readonly profile: Profile;
   readonly properties: ReadonlyArray<Rule>;
+  readonly quiet: number;
 };
 
 // Checks a seed's draws with Arbitrary: with no target, the run must pass its verdict, and the
@@ -1374,8 +1407,11 @@ const search = (at: Drawn, check: Check, target: Option.Option<string>, shrinks:
   let lastVerdict: Option.Option<Verdict> = Option.none();
   let lastSteps: ReadonlyArray<Step> = [];
   let lastTrace = Option.none<Trace>();
+  // Every run the search judged: the first, then each shrink candidate.
+  let judgedRuns = 0;
 
   const property = (draws: ReadonlyArray<Draw>) => {
+    judgedRuns += 1;
     const evaluated = judged(at, draws, check.properties);
 
     if (Option.isSome(evaluated.generated)) {
@@ -1406,7 +1442,15 @@ const search = (at: Drawn, check: Check, target: Option.Option<string>, shrinks:
     }),
   );
 
-  return { result, rule, lastEvidence, lastVerdict, lastSteps, lastTrace };
+  return {
+    result,
+    rule,
+    lastEvidence,
+    lastVerdict,
+    lastSteps,
+    lastTrace,
+    candidates: Math.max(0, judgedRuns - 1),
+  };
 };
 
 // A mix drops fixtures by subset while there are at most 64: a mix of up to six fixtures.
@@ -1498,8 +1542,8 @@ const shrinkFailure = (
     rule: target,
     breaches: breachesForFailure(last.verdict, target),
     drawn: draws.length,
-    shrinks: shrunk.result.shrinks,
-    shrinkBoundHit: false,
+    shrinks: shrunk.candidates,
+    shrinkBoundHit: shrunk.candidates >= MAX_SHRINKS,
     fixtures: parts.map((p) => p.id),
     steps,
     story:
@@ -1579,7 +1623,7 @@ const evaluateSeed = (
   seed: number,
   seenKeys: Set<string>,
 ) => {
-  const first: Drawn = { all, kept: all, drawing: profile, seed };
+  const first: Drawn = { all, kept: all, drawing: profile, seed, quiet: check.quiet };
   const found = search(first, check, Option.none(), 0);
 
   const judgedNothing = (result: Exclude<typeof found.result, { readonly _tag: "Passed" }>) => ({
@@ -1612,16 +1656,42 @@ type PropertyTestPublic = <const R extends string, Ds extends AnyDefinition>(
   } & NoOwnRule<R>,
 ) => Promise<PropertyResult<Ds, R>>;
 
+// propertyTest's quietWithin in milliseconds: finite and nonnegative, else InvalidDuration before
+// any run.
+const quietMsOf = (input: Duration.Input) =>
+  Option.getOrElse(
+    Option.filter(
+      Option.flatMap(
+        Option.liftPredicate(input, (i) => !Predicate.isNumber(i) || i >= 0),
+        (i) => Option.map(Duration.fromInput(i), Duration.toMillis),
+      ),
+      (ms) => Number.isFinite(ms) && ms >= 0,
+    ),
+    () =>
+      invalidDuration(`quietWithin ${Formatter.format(input)}: not a finite duration of 0 or more`),
+  );
+
 const runErasedPropertyTest = (
   fixtures: Samples | ReadonlyArray<Samples>,
   options: {
     readonly profile: Profile;
     readonly properties: ReadonlyArray<Rule>;
     readonly seeds: ReadonlyArray<number>;
+    // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: the drawing's latest answer unless given
+    readonly quietWithin?: Duration.Input;
   },
 ) => {
   const all = partsOf(fixtures);
-  const check: Check = { profile: options.profile, properties: options.properties };
+
+  const check: Check = {
+    profile: options.profile,
+    properties: options.properties,
+    quiet: Option.match(Option.fromUndefinedOr(options.quietWithin), {
+      onNone: () => QUIET_MS,
+      onSome: quietMsOf,
+    }),
+  };
+
   const reserved = check.properties.find((p) => RESERVED_RULE_NAMES.has(p.rule));
 
   if (reserved !== undefined) {
@@ -1693,21 +1763,20 @@ export const propertyTest: PropertyTestPublic = door(
       readonly quietWithin?: Duration.Input;
     },
   ) =>
-    options.quietWithin !== undefined
-      ? defect("propertyTest's quietWithin is not built")
-      : Result.match(
-          Result.try({
-            try: () => runErasedPropertyTest(fixtures, options),
-            catch: (thrown) => thrown,
-          }),
-          {
-            onSuccess: (report) => Promise.resolve(report),
-            onFailure: (fault) => {
-              if (fault instanceof PropertyTestFailed) return Promise.reject(fault);
+    Result.match(
+      Result.try({
+        try: () => runErasedPropertyTest(fixtures, options),
+        catch: (thrown) => thrown,
+      }),
+      {
+        onSuccess: (report) => Promise.resolve(report),
+        onFailure: (fault) => {
+          if (fault instanceof PropertyTestFailed || isStoryFault(fault))
+            return Promise.reject(fault);
 
-              // oxlint-disable-next-line lint-bomb/no-throw-in-core -- synchronous faults pass through so door wraps non-FlowErrors once
-              throw fault;
-            },
-          },
-        ),
+          // oxlint-disable-next-line lint-bomb/no-throw-in-core -- synchronous faults pass through so door wraps non-FlowErrors once
+          throw fault;
+        },
+      },
+    ),
 );

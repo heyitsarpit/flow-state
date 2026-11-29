@@ -32,7 +32,13 @@ import {
 // The mailbox, the drain and the one host wake, checked on the core's step: a mailbox no Story can
 // fill in one step is set by hand, as the drain would leave it after a yield.
 
-const env: Env = { now: 0, seed: "0", admit: makeFreezer(), step: () => Option.none() };
+const env: Env = {
+  now: 0,
+  seed: "0",
+  repairSlots: 4,
+  admit: makeFreezer(),
+  step: () => Option.none(),
+};
 
 const Lead = definition({
   id: "Parts/Lead",

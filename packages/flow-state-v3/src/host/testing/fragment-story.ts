@@ -323,10 +323,35 @@ const eventOf = (E: Values, tag: string, payload: Values) => {
 // refuses the run at its own step.
 type Phase = "Unentered" | "Entered" | "Left";
 
+// The words that move a fragment Story's phase.
+type PhaseWord = "enter" | "reset" | "leave";
+
+// Each phase word's row by the phase it finds: the phase it moves to, or why it cannot act.
+const PHASES: Record<
+  PhaseWord,
+  Record<Phase, { readonly to: Phase } | { readonly refuse: InvalidCommandReason }>
+> = {
+  enter: {
+    Unentered: { to: "Entered" },
+    Entered: { refuse: "AlreadyEntered" },
+    Left: { to: "Entered" },
+  },
+  reset: {
+    Unentered: { refuse: "NotEntered" },
+    Entered: { to: "Entered" },
+    Left: { refuse: "NotEntered" },
+  },
+  leave: {
+    Unentered: { refuse: "NotEntered" },
+    Entered: { to: "Left" },
+    Left: { refuse: "NotEntered" },
+  },
+};
+
 type Refusal = {
   readonly at: number;
+  readonly word: PhaseWord;
   readonly reason: InvalidCommandReason;
-  readonly problem: string;
 };
 
 type Chain = {
@@ -350,30 +375,17 @@ const fragmentStoryOf = (chain: Chain, ref: ReturnType<typeof hostOf>["ref"]): E
   const next = (...words: ReadonlyArray<Word>) =>
     fragmentStoryOf({ ...chain, steps: stepsOf(words) }, ref);
 
-  // A word that needs the fragment entered, or not yet entered; the first refusal is the run's.
+  // A phase word by its row; the first refusal is the run's, and the words after it add nothing.
   // RETURN_TYPE: each word returns the erased fragment Story.
-  const inPhase = (
-    word: string,
-    needs: Phase,
-    after: Phase,
-    words: ReadonlyArray<Word>,
-  ): Erased => {
+  const inPhase = (word: PhaseWord, words: ReadonlyArray<Word>): Erased => {
     if (Option.isSome(refused)) return fragmentStoryOf(chain, ref);
 
-    if (phase === needs || (needs === "Unentered" && phase === "Left"))
-      return fragmentStoryOf({ ...chain, steps: stepsOf(words), phase: after }, ref);
-
-    const reason = needs === "Entered" ? "NotEntered" : "AlreadyEntered";
+    const row = PHASES[word][phase];
 
     return fragmentStoryOf(
-      {
-        ...chain,
-        refused: Option.some({
-          at: steps.length,
-          reason,
-          problem: `${reason}: ${word} on a fragment ${phase === "Entered" ? "already entered" : "not entered"}`,
-        }),
-      },
+      "to" in row
+        ? { ...chain, steps: stepsOf(words), phase: row.to }
+        : { ...chain, refused: Option.some({ at: steps.length, word, reason: row.refuse }) },
       ref,
     );
   };
@@ -385,7 +397,7 @@ const fragmentStoryOf = (chain: Chain, ref: ReturnType<typeof hostOf>["ref"]): E
       fragmentStoryOf({ ...chain, empty: empty.rules(options) }, ref),
     ),
     enter: entry("Story.fragment.enter", (input, options) =>
-      inPhase("enter", "Unentered", "Entered", [
+      inPhase("enter", [
         (s) => s.ensure(ref),
         (s) =>
           s.send(
@@ -399,13 +411,11 @@ const fragmentStoryOf = (chain: Chain, ref: ReturnType<typeof hostOf>["ref"]): E
       ]),
     ),
     reset: entry("Story.fragment.reset", (subject) =>
-      inPhase("reset", "Entered", "Entered", [
-        (s) => s.send(ref, eventOf(E, "Reset", { [SUBJECT]: subject })),
-      ]),
+      inPhase("reset", [(s) => s.send(ref, eventOf(E, "Reset", { [SUBJECT]: subject }))]),
     ),
     send: entry("Story.fragment.send", (event) => next((s) => s.send(ref, event))),
     leave: entry("Story.fragment.leave", () =>
-      inPhase("leave", "Entered", "Left", [(s) => s.send(ref, eventOf(E, "Leave", {}))]),
+      inPhase("leave", [(s) => s.send(ref, eventOf(E, "Leave", {}))]),
     ),
     guards: entry("Story.fragment.guards", (answers) =>
       next(
@@ -421,11 +431,11 @@ const fragmentStoryOf = (chain: Chain, ref: ReturnType<typeof hostOf>["ref"]): E
       Option.match(refused, {
         onNone: () => empty.run({ steps }),
         // The steps before the refused word run; the word then rejects at the time they reached.
-        onSome: ({ at, reason, problem }) =>
+        onSome: ({ at, word, reason }) =>
           empty.run({ steps: steps.slice(0, at) }).then((ran) =>
             Promise.reject(
               new StoryInvalidCommand({
-                problem,
+                problem: `${reason}: ${word} on the fragment`,
                 reason,
                 step: Option.some(at),
                 now: Option.some(ran.end.now),

@@ -65,7 +65,7 @@ export const PromiseBank = Layer.effect(
   BankApi,
   Effect.gen(function* () {
     const http = yield* HttpClient.HttpClient;
-    const services = yield* Effect.context<never>();
+    const services = yield* Effect.context();
 
     const sdk = bankSdk(
       fetchOver(

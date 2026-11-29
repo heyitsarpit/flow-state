@@ -1,3 +1,4 @@
+import { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { Cancel } from "../../../fixtures/lanes/machines/clients.ts";
 import { cancelClient, lanesSetup } from "../../../fixtures/lanes/app.ts";
@@ -70,12 +71,17 @@ describe("a displaced Cancelling call that answers definitely (Operations R16, I
 
 describe("propertyTest's shrink bound (Testing O6)", () => {
   it("Testing O6: a property whose failure never converges stops at exactly 1,000 candidates and says the bound was hit", async () => {
-    // Fails on about one run in seven, by a digest of the run's own steps, so each shrink tries
-    // several candidates before a smaller failure and the search runs past the bound.
+    // Fails on the first run, then on about one candidate in seven, by the length of each run's
+    // trace against the first's, so each shrink tries several candidates before a smaller failure
+    // and the search runs past the bound.
+    let first = Option.none<number>();
+
     const restless: Rule<"pending/Restless"> = {
       rule: "pending/Restless",
-      broken: (run) =>
-        run.trace.events.length % 7 === 0
+      broken: (run) => {
+        if (Option.isNone(first)) first = Option.some(run.trace.events.length % 7);
+
+        return Option.contains(first, run.trace.events.length % 7)
           ? [
               {
                 rule: "pending/Restless",
@@ -86,7 +92,8 @@ describe("propertyTest's shrink bound (Testing O6)", () => {
                 summary: "odd",
               },
             ]
-          : [],
+          : [];
+      },
     };
 
     const failures = await propertyTest(samples, {
@@ -103,10 +110,16 @@ describe("propertyTest's shrink bound (Testing O6)", () => {
   });
 
   it("Stories R28: quietWithin 0 makes pending work Inconclusive, never Pass; a negative quietWithin is InvalidDuration before any run", async () => {
+    // Seed 11 draws an answer that comes back after the run's last draw: with no time to quiet in,
+    // it is still held at the horizon; with the default horizon it comes back and the run passes.
+    const quietly = await propertyTest(samples, { profile: "usual", properties: [], seeds: [11] });
+
+    expect(quietly.failures).toEqual([]);
+
     const quiet = await propertyTest(samples, {
       profile: "usual",
       properties: [],
-      seeds: [1],
+      seeds: [11],
       quietWithin: 0,
     }).then(
       () => "pass",

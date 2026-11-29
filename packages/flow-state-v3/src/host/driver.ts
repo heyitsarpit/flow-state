@@ -57,6 +57,7 @@ export const makeDriver = (options: {
   readonly persistence: boolean;
   readonly store: () => Store["Service"];
   readonly captureMs: number;
+  readonly repairSlots: number;
   readonly sink: (evidence: ReadonlyArray<Evidence>) => void;
   readonly admit: (evidence: ReadonlyArray<Evidence>) => void;
   readonly publication: Publication;
@@ -336,6 +337,7 @@ export const makeDriver = (options: {
         const env: Env = {
           now: clock.currentTimeMillisUnsafe(),
           seed: host.sessionSeed,
+          repairSlots: options.repairSlots,
           admit: admitValue,
           step: stepSchedule,
         };

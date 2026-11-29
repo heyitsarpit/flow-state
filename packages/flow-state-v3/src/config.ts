@@ -364,6 +364,10 @@ const SetupConfig = Schema.Struct({
     }),
   ),
   scope: Schema.optionalKey(Schema.String.check(Schema.isNonEmpty()).annotate({ about: "scope" })),
+  repairSlots: Schema.optionalKey(
+    Schema.Int.check(Schema.isGreaterThan(0)).annotate({ about: "repairSlots" }),
+  ),
+  checkReplays: Schema.optionalKey(Schema.Boolean.annotate({ about: "checkReplays" })),
   persistence: Schema.optionalKey(
     Schema.Struct({
       captureMs: Schema.optionalKey(

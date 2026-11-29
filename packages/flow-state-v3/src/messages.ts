@@ -214,6 +214,13 @@ const USAGE = {
       "the command's arguments are not valid",
       "Run flow --help for the commands and their flags.",
     ),
+  UnknownCheckpoint: (_, { name, other }) =>
+    said(
+      `the Story has no checkpoint named "${name ?? ""}"; it has: ${other ?? "none"}`,
+      "Pass one of the Story's checkpoint names to --at.",
+    ),
+  TraceOutput: (_, { name }) =>
+    said(name ?? "", "Give --trace-output a file; --overwrite beside it."),
 } as const satisfies Record<DetailsOf<"InvalidUsage">["reason"], Wording<"InvalidUsage">>;
 
 const FROM_ROOT = "Run the CLI from the project's root, or give --project-root.";
@@ -410,6 +417,8 @@ export const MESSAGES: { readonly [C in Code]: Wording<C> } = {
         ),
   StorageFailure: storage,
   InvalidUsage: (path, details) => USAGE[details.reason](path, details),
+  InvalidArtifactOperand: (_, { name, other }) =>
+    said(`the artifact has no ${other ?? "selection"} ${name ?? ""}`, "Pick one its trace names."),
   ConfigLoadFailed: (path, details) => CONFIG_LOAD[details.reason](path, details),
   OutputFailed: () => said("the CLI could not write its output", "Check that stdout is open."),
   RunFailed: (path) =>

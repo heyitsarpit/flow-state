@@ -3,7 +3,7 @@ import { Effect, FileSystem, Option, Path, Predicate, Redacted } from "effect";
 import type { DetailsOf } from "../../core/catalog.ts";
 import { type FlowError, flowError } from "../../error.ts";
 import { type Config, ConfigId } from "../testing/config.ts";
-import { runEffect, StoryDigestKey } from "../testing/run.ts";
+import { runEffect, StoryDigestKey, type Subject } from "../testing/run.ts";
 import type { Step } from "../testing/steps.ts";
 import { StoryId, SubjectId, switchOfStory, type Story } from "../testing/story.ts";
 
@@ -14,6 +14,8 @@ export type Found = {
   readonly id: string;
   readonly app: Option.Option<string>;
   readonly steps: ReadonlyArray<Step>;
+  // What the Story runs: its setup's configuration, fixtures, world and focus.
+  readonly subject: Subject;
   readonly run: ReturnType<typeof runEffect>;
   // Whether the project gives a digest key: with none, digests do not repeat across runs.
   readonly keyed: boolean;
@@ -151,6 +153,7 @@ const storiesIn = Effect.fn("storiesIn")(function* (
       id: story.id,
       app,
       steps: story.steps,
+      subject: story[SubjectId],
       run: Option.match(digestKey, {
         onNone: () => run,
         onSome: (key) => Effect.provideService(run, StoryDigestKey, Redacted.value(key)),
