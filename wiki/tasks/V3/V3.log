@@ -729,3 +729,7 @@ note 2026-11-29T03:52:00Z
 
 note 2026-11-29T04:02:35Z
     @task.V3.T29 requirements PASS (6f0e75fe5): 53 reds. Building lead started; the noise-budget red moves to T31.
+
+note 2026-11-29T05:32:26Z
+    @task.V3.T29 built (4d2677602): 48/53 reds, full suite 0 failures; 5 pending items proposed as moves; frames push
+    one suite to 3.8 GB of 4 GB. Close review started.
