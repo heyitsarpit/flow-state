@@ -725,6 +725,27 @@ tasks
             openTab, RuntimeDisposed and T112's tab-table reasons as StoryInvalidCommand reasons,
             Failure.shrinkBoundHit, enter(input, { subject }), context on Story.machine. Why: each fits an existing
             word's shape. Reverse: the Plan's together(...inputs).
+        comment     2026-11-29T03:51:26Z
+            Requirements review (reviewing lead, 2 Haiku sidecars): ISSUES. 46 reds re-run under FLOW_PENDING=1 fail for
+            the stated reason; holds C14 (tests/rules-verdict) and C33-34 are real.
+              - Blocking 1 (Q2): R26 says a Promise adapter settles inside the step, R5 and Q3 exclude it, and no red
+                covers it (home's catchUp uses fetch, fixtures/home/streams/adapters.ts:218). Add a red over Fake.http,
+                or move the clause to Q3 with a reason; else its ending lands outside the step.
+              - Blocking 2: R24 reads truth, calls and store at the publication, but FrameLog's publication row captures
+                none of them; savedAt cannot tell the step cut from the frame. Add the cell and a red of R24's own case
+                (autosave not yet sent).
+              - Blocking 3: under suspended, a late answer and a commit deadline both due in the window fire at resume
+                in no stated order (answered or TimedOut). One due order for both, with a red.
+              - Blocking 4: the StoryFrame red is not.toThrow only (route-frame.test.ts:39), and InvalidCommandReason is
+                pinned with toExtend (story-words.test-d.ts:223), one-sided. Assert the frame's snapshot and now;
+                use toEqualTypeOf.
+              - Builder notes: R18's saved world omits frames, so a fork loses them; the displaced red never reads
+                checkpoint answered's writes; the reload red compares state, not mode; moved claims still sit in T29
+                reds (domainPropertyOptions in the route list, audit in R29 and its pin); no UnknownCheckpoint or
+                noise-budget red; Inspection R6 needs at one instant with the clock pin.
+              - Rejected: Refused/Closed mapping (the tap reads TransportError), Crashed pre-empted (registry on first
+                use, fake.ts:645), a deadline in together (R20's tag governs), trace --at vacuous (card-usual has
+                refreshed after shown), Q3 vs R6 settle caps (open).
 
     T31
         title       CLI outputs designed for people
