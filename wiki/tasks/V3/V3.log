@@ -742,3 +742,7 @@ note 2026-11-29T05:42:19Z
 note 2026-11-29T06:33:39Z
     @task.V3.T29 close fix round (3f6c9c271): 5 blockers fixed, full suite 0 failures, frames' memory 3.0 -> 1.67 GB
     heap; back to review.
+
+note 2026-11-29T06:42:35Z
+    @task.V3.T29 re-review ISSUES (d4d0bd3f2): forked runs never drain (latent lost Promise ending), frame version lag,
+    CleanupLeft reuse. Fix round 2 sent; the R5 drain cost and quiet-hop rule go to the user.
