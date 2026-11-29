@@ -215,4 +215,9 @@ describe("Presentation types", () => {
     expectTypeOf(Testing.observe).returns.toEqualTypeOf<Testing.Observed>();
     expectTypeOf(Testing.StoryFrame).toBeFunction();
   });
+
+  it("Presentation R7, R8: a frame Surface and StoryFrame take the frame alone; a frame is of one tab", () => {
+    expectTypeOf(Testing.frameSurface).parameters.toEqualTypeOf<[frame: Testing.Frame]>();
+    expectTypeOf<keyof Testing.StoryFrameProps>().toEqualTypeOf<"frame" | "children">();
+  });
 });

@@ -27,7 +27,6 @@ import {
   Story,
   SubjectAbsent,
   type SubjectContextOf,
-  type Tab,
 } from "../../src/host/testing/index.ts";
 import { app, runtimeSetup } from "../../src/index.ts";
 import { runRules } from "../../fixtures/rules.ts";
@@ -262,10 +261,8 @@ describe("Fake's connection errors and the named Story errors (Stories R25, R26)
 });
 
 describe("StoryFrame and the Runtime's test options (Stories R27, R29)", () => {
-  it("StoryFrame takes a frame and an optional tab; the setup takes its test options", () => {
+  it("StoryFrame takes a frame; the setup takes its test options", () => {
     expectTypeOf<StoryFrameProps["frame"]>().toEqualTypeOf<Frame>();
-
-    expectTypeOf<StoryFrameProps["tab"]>().toEqualTypeOf<Tab | undefined>();
     expectTypeOf(StoryFrame).toBeFunction();
 
     expectTypeOf(runtimeSetup({ app: plain, repairSlots: 2, checkReplays: true })).toHaveProperty(

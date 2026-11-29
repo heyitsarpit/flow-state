@@ -119,7 +119,9 @@ requirements
                 sends are inert and reach only observers, and it republishes synchronously after each inert
                 send so a controlled input returns to the frame's value. An actor the frame lacks reads its
                 pre-attach snapshot and is a gap of the frame. `surfaceOf(runtime)` on the root makes a live one and
-                `frameSurface(frame, { tab? })` on `flow-state/testing` a frame's (@proposal.presentation-routes Q4).
+                `frameSurface(frame)` on `flow-state/testing` a frame's (@proposal.presentation-routes Q4). **No `tab`
+                option** [decided: agent builder 2026-11-30] Why: a frame belongs to one tab, so the option had
+                nothing to choose. Reverse: a player that filters a run's frames by tab.
 
     R8  FlowProvider over a Surface; StoryFrame
         source  @plan.Presentation.O7; @plan.Testing.O4; @spec.Stories.R27.

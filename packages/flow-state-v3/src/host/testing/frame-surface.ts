@@ -17,7 +17,6 @@ import {
   type SurfaceCore,
 } from "../surface.ts";
 import type { Frame } from "./run.ts";
-import type { Tab } from "./steps.ts";
 
 /**
  * A frame Surface and what its player drives: the frame shown (S5), applied and republished, the
@@ -186,13 +185,5 @@ export const stageOf = (
 // RETURN_TYPE: a Surface, its stage kept private.
 export const frameSurface = entry(
   "frameSurface",
-  (
-    frame: Frame,
-    // oxlint-disable-next-line lint-bomb/no-optional-domain-properties, lint-bomb/no-nullish-function-contracts -- the Plan's word: the frame's own tab unless given
-    options?: { readonly tab?: Tab },
-  ) => {
-    void options;
-
-    return stageOf(frame, { presenting: false, firing: () => true }).surface;
-  },
+  (frame: Frame) => stageOf(frame, { presenting: false, firing: () => true }).surface,
 );

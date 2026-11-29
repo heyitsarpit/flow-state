@@ -4,16 +4,13 @@ import { FlowProvider } from "../../react/index.ts";
 import { door } from "../../entry.ts";
 import { stageOf } from "./frame-surface.ts";
 import type { Frame } from "./run.ts";
-import type { Tab } from "./steps.ts";
 
 /**
- * What `StoryFrame` renders: one frame of a run, the tab whose cut it shows, and the app's own
+ * What `StoryFrame` renders: one frame of a run, in that frame's own tab, and the app's own
  * components.
  */
 export type StoryFrameProps<Ds extends AnyDefinition = AnyDefinition> = {
   readonly frame: Frame<Ds>;
-  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: the default tab unless given
-  readonly tab?: Tab;
   // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- React's children are optional
   readonly children?: ReactNode;
 };
