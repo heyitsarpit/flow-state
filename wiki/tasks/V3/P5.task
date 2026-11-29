@@ -1225,6 +1225,29 @@ tasks
             - Reviewer focus: callbacks drop on each apply and re-register only from components the frame re-renders;
               the order view relays Quantity by `handle.callback` (its "+" has no declare: LineStepper has no form
               actor); @plan.Testing.O4 still writes `tab?`.
+        comment     2026-11-29T19:19:33Z
+            Fix-round re-review (reviewing lead, no sidecars): ISSUES, one blocker (point 5). The affected tests pass,
+            54 of 54 (`tests/presentation`, StoryFrame, `tests/host/publication.test.ts`). Two fixes mutated back each
+            fail their red: the callback drop (the R11 S1 gap red) and the spotlight (V3, both renderers).
+
+            - Blocker: a callback Connection is dropped at every frame apply (`frame-surface.ts:162`) and comes back
+              only if its component renders again. A still-mounted component whose view did not change loses it, and the
+              step shows a false Gap. Minimal case: `Row = memo(({ id }) => { const menu = useActorByRef(rowMenuRef,
+              {}); const open = useView(menu, (s) => s.state === "OPEN"); return <Menu.Root open={open}
+              onOpenChange={handle.callback(menu, …, { sends: [RowMenu.E.Close] })} /> })`, with the Story `Open{m-8}`,
+              then a search `QueryChanged`, then `Close{m-8}`. Applying the search frame drops Row's callback, Row does
+              not render again, and Close is reported as a Gap. Fix: give callback Connections a lifetime (anchor
+              `sends` to a declared element's held ref), or change the frame Surface's context value on each apply so
+              every subscribed component renders again, plus this red.
+            - Hold: `Position` and `play`'s Session are tagged unions; a failing run shows as an alert; `speed <= 0` is
+              `InvalidConfiguration`; `tab` is gone. The live inspector gets an `Origin` record ahead of the turn's
+              evidence, with no payload (Node `sends.test.ts`, Chrome). The O8 views send through `handle`.
+            - Quantity through `handle.callback` is right: it relays a component's emit, which is not an element. Plan
+              O8 case 5's spotlit '+' would also need a `handle.declare` on '+' (not blocking).
+            - Host R1's 150-avatar flake: the test waits on conditions, but both waits are bounded at 10 seconds, so
+              load can fail it; `[0, 0]` is an ordering check. A timeout cannot tell a slow run from a lost publication.
+              If the failure was a timeout it is the test's problem; if `seen` was not `[0, 0]` it is a real ordering
+              bug. The failure message decides.
 
     T114
         title       Run verdict: what fails a run
