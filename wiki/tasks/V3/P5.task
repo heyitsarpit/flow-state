@@ -1168,6 +1168,10 @@ tasks
             build that drops `value` shows none). Form first "other keeps working" rejected (the ensure re-makes an
             empty form, as the catalog row says). Two listeners on one emit rejected (Chose and Focus share one hook, so
             a guard per hook would fail it).
+        comment     2026-11-29T11:56:36Z
+            Requirements PASS (orchestrator): re-review at ec37b4eca passed; its 6 owed reds (typing-line data-typing,
+            props.test.ts:341 and :186, lazy.test.ts:198, the inline-selector rule, lifecycle.test.ts:33 and :69) are
+            the builder's first commit, red before any build. Build starts.
     T106
         title       Rules with `.rules(build)`: invariants, turns and terminals, judged by Story tooling, with coverage
         status      done
