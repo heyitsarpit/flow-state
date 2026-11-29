@@ -1,195 +1,59 @@
-# `flow trace` — tsc + oxc hybrid format (~92-100 col, monochrome-safe)
-# Variants: compact default, multi-tab, --issues (with hits & empty), --all --full,
-# --limit truncation, and verdict failure (trace + verdict footer).
-# ANSI TTY: bold story/step headers, dim `│`/`╰─`/`────`/`·`/`#seq`/`@ms`/tab prefixes,
-# bold red `× broken`/`× issue`/`× ended failure`/`× denied`, bold yellow `!`/`dropped`,
-# green `✓`, cyan `next:`/`help:`.
+# trace on a Story with time and an unknown ending: `flow trace shop/lost-confirm`, proposed final output.
+# Interview K3: 79 percent before, 96 percent after (7 questions); the new Q8 (the whole command to see memory) 1 of 1.
+# What the readers asked for and now get: how long the call waited (`timed out after 60s`), which timer fired and when
+# (`timer slow fired (@8000ms)`), whether the unknown ending was settled (footer line 2), the full command.
+# Cut: minted, lane Released, ack, sent, delivered, schedule arm/fire as evidence rows, #numbers, rule paths.
 
-=== VIEW 1: COMPACT DEFAULT (flow trace shop/usual --step 0..8) ===
+story shop/lost-confirm · 2 tabs (main:1, main:2)
 
-story shop/usual · 1 tab (main:1)
+step 0 · [main:1] · ensure Checkout/Pay[checkout-1] -> IDLE
 
-step 0 · @0ms · ensure Checkout/Pay/checkout-1
-  ╰─ #6    incarnated Checkout/Pay/checkout-1 -> IDLE
+step 1 · [main:1] · send Checkout/Pay[checkout-1] Start {cartId:#5f26, intentId:#8eed, address:{…}}
+  ╰─ Checkout/Pay[checkout-1]  Start  IDLE -> CARD · cartId, intentId, address set
 
-step 1 · @0ms · advance 1000ms
+step 2 · [main:1] · world Shop.confirm hold at response
 
-step 2 · @1000ms · send Checkout/Pay/checkout-1 Start {cartId:"c1", intentId:"pi1"}
-  │  #15   turn Checkout/Pay/checkout-1 Start  IDLE -> CARD  (states.IDLE.on.Start[0])
-  ╰─ #16   diff cartId="" -> "c1", intentId="" -> "pi1",
-           address={name:"", line1:"", postcode:"", email:""} -> {name:"Ada Lovelace", …}
+step 3 · [main:1] · send Checkout/Pay[checkout-1] PayRequested {paymentMethodId:#5d05}
+  │  Checkout/Pay[checkout-1]  PayRequested  CARD -> PAYING · commits pay
+  │     paymentMethodId -> #5d05
+  │  timer slow set, due @8000ms
+  ╰─ !  pay: Shop.confirm is held, no response yet
 
-step 3 · @1000ms · advance 2000ms
+step 4 · [main:1] · advance 59999ms
+  │  timer slow fired (@8000ms)
+  ╰─ Checkout/Pay[checkout-1]  CheckTick  PAYING -> PAYING
+        notice "" -> "Still confirming with your bank…"
 
-step 4 · @3000ms · world Shop.confirm hold at request
+step 5 · @59999ms · [main:1] · checkpoint before deadline
 
-step 5 · @3000ms · send Checkout/Pay/checkout-1 PayRequested {paymentMethodId:"visa"}
-  │  #25   turn Checkout/Pay/checkout-1 PayRequested  CARD -> PAYING  (on.PayRequested[1])
-  │        [commit pay {intentId:"pi1"}]
-  │  #26   minted pay#1 key {intentId:"pi1"}
-  │  #27   diff paymentMethodId=null -> "visa"
-  │  #32   ack pay#1 landed
-  │  #34   sent pay#1
-  ╰─ #36   request Shop.confirm {intentId:"pi1", paymentMethodId:"visa", key:"pay#1"}  answered
+step 6 · @59999ms · [main:1] · advance 1001ms
+  │  !  pay: Shop.confirm timed out after 60s, ending unknown -> PayUnsure
+  │  Checkout/Pay[checkout-1]  PayUnsure  PAYING -> UNSURE · afterUnsure false -> true
+  ╰─ timer check set, due @63000ms
 
-step 6 · @3000ms · send Checkout/Pay/checkout-1 PayRequested {paymentMethodId:"visa"}
-  │  #38   turn Checkout/Pay/checkout-1 PayRequested  PAYING -> PAYING  (on.PayRequested[0])
-  │        [commit pay {intentId:"pi1"}]
-  !  #39   ended pay  notSent Rejected  -> Checkout/Pay/checkout-1
-  │  #40   published Checkout/Pay/checkout-1 PAYING (Turn)
-  │  #41   delivered pay as PayNotSent -> Checkout/Pay/checkout-1
-  ╰─ #42   turn Checkout/Pay/checkout-1 PayNotSent  PAYING -> PAYING
-           (states.PAYING.on.PayNotSent[0])
+step 7 · @61000ms · [main:1] · checkpoint late
 
-step 7 · @3000ms · advance 2000ms
+step 8 · @61000ms · [main:1] · reload main -> tab main:2
+  ╰─ Checkout/Pay[checkout-1] UNSURE  restored
 
-step 8 · @5000ms · world Shop.confirm release
-  │  #52   ended pay#1  success success  -> Checkout/Pay/checkout-1
-  │  #53   delivered pay#1 as Confirmed -> Checkout/Pay/checkout-1
-  │  #54   turn Checkout/Pay/checkout-1 Confirmed  PAYING -> PLACING
-  │        (states.PAYING.on.Confirmed[1])  [commit place {cartId:"c1"}]
-  │  #55   minted place#1 key {cartId:"c1"}
-  │  #56   diff authorized=false -> true
-  │  #62   ack place#1 landed
-  │  #64   sent place#1
-  │  #66   request Shop.placeOrder {cartId:"c1", intentId:"pi1", key:"place#1"}  answered
-  │  #69   ended place#1  success success  -> Checkout/Pay/checkout-1
-  │  #70   delivered place#1 as Placed -> Checkout/Pay/checkout-1
-  │  #71   turn Checkout/Pay/checkout-1 Placed  PLACING -> PAID  (on.Placed[0])
-  ╰─ #72   diff authorized=true -> false,
-           receipt=null -> {orderId:"o1", afterUnsure:false, alreadyPlaced:false}
+step 9 · @61000ms · [main:2] · checkpoint reloaded
 
+step 10 · @61000ms · [main:2] · advance 10000ms
+  │  timer check fired
+  │  Checkout/Pay[checkout-1]  CheckTick  UNSURE -> UNSURE
+  │  timer check set, due @66000ms
+  │  Shop.intent answered, success -> IntentRead
+  │  Shop.orderFor answered, success -> OrderSeen
+  │  Checkout/Pay[checkout-1]  IntentRead  UNSURE -> PLACING · cancels pay, commits place
+  │     authorized false -> true
+  │  Checkout/Pay[checkout-1]  OrderSeen  PLACING -> PLACING
+  │  place: Shop.placeOrder answered, success -> Placed
+  ╰─ Checkout/Pay[checkout-1]  Placed  PLACING -> PAID
+        authorized true -> false, receipt set
+
+step 11 · @71000ms · [main:2] · checkpoint after
 ────────────────────────────────────────────────────────────────────────────────────────────
-✓ shop/usual · steps 0..8 · 6 turns, 0 denials, 1 issue  (pass --all for plumbing)
-
-
-=== VIEW 2: MULTI-TAB (flow trace shop/three-tabs-checkout --step 4..6) ===
-
-story shop/three-tabs-checkout · 4 tabs (main:1, second:1, third:1, second:2)
-
-step 4 · @0ms · [main:1] · send Shop/CheckoutFlow/{"cartId":"main"} Begin
-  │  #60   turn Shop/CheckoutFlow/{"cartId":"main"} Begin  BROWSING -> ADDRESS
-  │        (states.BROWSING.on.Begin[0])  {start form}
-  ╰─ #61   diff form=null -> {line1:"", edits:0}
-
-step 5 · @0ms · [main:1] · send Shop/CheckoutFlow/{"cartId":"main"} AddressEntered {line1:"12 Canal St"}
-  │  #68   turn Shop/CheckoutFlow/{"cartId":"main"} AddressEntered
-  │        ADDRESS -> SHIPPING.METHOD
-  │        (states.ADDRESS.on.AddressEntered[0],
-  │         states.ADDRESS.traits.form.callbacks.onDraft[0][abandoned:form])  {end form(Left)}
-  │  #69   callback Shop/AddressForm.onDraft of form at Shop/CheckoutFlow/{"cartId":"main"}
-  ╰─ #70   diff line1="" -> "12 Canal St", form={line1:"", edits:0} -> null
-
-step 6 · @0ms · [main:1] · openTab second [ensure Shop/CheckoutFlow/{"cartId":"main"}]
-  !  #77 [second:1]  reported SecondTabNoPersistence: load
-  │  #78   incarnated Shop/CheckoutFlow/{"cartId":"main"}
-  │  #79   incarnated Shop/Cart/{"owner":"main"}
-  │  #80   incarnated Shop/Shopper/main -> GUEST
-  │  #82   published Shop/Cart/{"owner":"main"} OPEN (Begin)
-  │  #83   incarnated Checkout/Pay/checkout-1 -> IDLE
-  ╰─ #85   published Shop/CheckoutFlow/{"cartId":"main"} BROWSING (Begin)
-
-────────────────────────────────────────────────────────────────────────────────────────────
-✓ shop/three-tabs-checkout · steps 4..6 · 2 turns, 0 denials, 1 issue
-
-
-=== VIEW 3: ISSUES ONLY (flow trace shop/usual --issues) ===
-
-story shop/usual · 1 tab (main:1) · filter: --issues
-
-step 6 · @3000ms · send Checkout/Pay/checkout-1 PayRequested {paymentMethodId:"visa"}
-  !  #39   ended pay  notSent Rejected  -> Checkout/Pay/checkout-1
-
-step 14 · @7000ms · send Checkout/Pay/checkout-1 PayRequested {paymentMethodId:"visa"}
-  ×  #111  ended pay#2  failure CardDeclined  -> Checkout/Pay/checkout-1
-
-step 17 · @7000ms · send Checkout/Pay/checkout-1 PayRequested {paymentMethodId:"visa"}
-  !  #137  ended pay#3  failure Busy  -> Checkout/Pay/checkout-1
-
-────────────────────────────────────────────────────────────────────────────────────────────
-! shop/usual · 3 matching issue events across 3 steps
-
-
-=== VIEW 4: ISSUES ONLY — NONE FOUND (flow trace shop/challenge-declined --issues) ===
-
-story shop/challenge-declined · 1 tab (main:1) · filter: --issues
-  ╰─ no issue, denial, dropped, refused, or failed events recorded
-
-────────────────────────────────────────────────────────────────────────────────────────────
-✓ shop/challenge-declined · 0 matching events
-
-
-=== VIEW 5: FULL MEMORY & PLUMBING (flow trace shop/usual --step 1..2 --all --full) ===
-
-story shop/usual · 1 tab (main:1) · flags: --all, --full
-
-step 1 · @0ms · advance 1000ms
-
-step 2 · @1000ms · send Checkout/Pay/checkout-1 Start {cartId:"c1", intentId:"pi1"}
-  │  #15   turn Checkout/Pay/checkout-1 Start  IDLE -> CARD  (states.IDLE.on.Start[0])
-  │  #16   diff cartId="" -> "c1", intentId="" -> "pi1",
-  │        address={name:"", line1:"", postcode:"", email:""} -> {name:"Ada Lovelace", …}
-  │        memory: {"cartId":"c1","intentId":"pi1","totalCents":0,"address":{"name":"Ada Love
-  │        lace","line1":"12 Canal St","postcode":"N1 9GU","email":"ada@example.com"},"address
-  │        Draft":{"name":"","line1":"","postcode":"","email":""},"paymentMethodId":null,"clie
-  │        ntSecret":null,"busyTries":0,"retryInMs":0,"afterUnsure":false,"authorized":false,
-  │        "receipt":null,"notice":""}
-  │  #17   task work#4 wake started
-  │  #18   task work#4 wake Done
-  │  #19   task work#5 store#2 started
-  │  #20   write flush [actor/Checkout/Pay/checkout-1] landed
-  ╰─ #21   task work#5 store#2 Done
-
-────────────────────────────────────────────────────────────────────────────────────────────
-✓ shop/usual · steps 1..2 · 1 turn, 0 denials, 0 issues
-
-
-=== VIEW 6: TRUNCATED BY --limit (flow trace shop/usual --limit 12) ===
-
-story shop/usual · 1 tab (main:1)
-
-step 0 · @0ms · ensure Checkout/Pay/checkout-1
-  ╰─ #6    incarnated Checkout/Pay/checkout-1 -> IDLE
-
-step 1 · @0ms · advance 1000ms
-
-step 2 · @1000ms · send Checkout/Pay/checkout-1 Start {cartId:"c1", intentId:"pi1"}
-  │  #15   turn Checkout/Pay/checkout-1 Start  IDLE -> CARD  (states.IDLE.on.Start[0])
-  ╰─ #16   diff cartId="" -> "c1", intentId="" -> "pi1",
-           address={name:"", line1:"", postcode:"", email:""} -> {name:"Ada Lovelace", …}
-
-step 3 · @1000ms · advance 2000ms
-
-step 4 · @3000ms · world Shop.confirm hold at request
-
-step 5 · @3000ms · send Checkout/Pay/checkout-1 PayRequested {paymentMethodId:"visa"}
-  │  #25   turn Checkout/Pay/checkout-1 PayRequested  CARD -> PAYING  (on.PayRequested[1])
-  │        [commit pay {intentId:"pi1"}]
-  │  #26   minted pay#1 key {intentId:"pi1"}
-  │  #27   diff paymentMethodId=null -> "visa"
-  │  #32   ack pay#1 landed
-  ╰─ ... 142 more lines hidden by --limit 12
-     next: pass --step, --actor, --issues, or --limit 0
-
-────────────────────────────────────────────────────────────────────────────────────────────
-✓ shop/usual · truncated at 12 lines (31 steps total)
-
-
-=== VIEW 7: TRACE WITH VERDICT FAILURE (exit 1) ===
-
-story shop/checkout-with-rules · 1 tab (main:1)
-
-step 5 · @0ms · send Checkout/Pay/checkout-1 Challenge
-  ╰─ #48   turn Checkout/Pay/checkout-1 Challenge  PAYING -> CHALLENGE  (on.Challenge[0])
-
-step 6 · @0ms · send Checkout/Pay/checkout-1 Retry
-  │  #52   turn Checkout/Pay/checkout-1 Retry  CHALLENGE -> CHALLENGE  (states.CHALLENGE.on.Retry[0])
-  ╰─ #53   diff notice="" -> "Verification needed"
-
-verdict · 1 broken rule
-  × broken  ChallengeNoticeClear  step 6 · Checkout/Pay/checkout-1
-  │ notice remained non-empty when entering CHALLENGE
-  ╰─ next: flow explain Checkout/Pay
-
-────────────────────────────────────────────────────────────────────────────────────────────
-× shop/checkout-with-rules failed · 1 broken rule
+✓ passed · 8 turns · 0 denials · 1 unknown ending (step 6, pay)
+  settled at step 10, by checking Shop.intent and Shop.orderFor
+more: flow trace shop/lost-confirm  --step 6  --actor Checkout/Pay[checkout-1]  --issues
+      --full (memory)  --all (plumbing)  --view story

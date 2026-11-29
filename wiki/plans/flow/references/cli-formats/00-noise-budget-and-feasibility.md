@@ -1,26 +1,35 @@
-# Feasibility of `flow trace` and `flow graph` output, from today's code
+# Noise budget and feasibility of the CLI outputs, from today's code (revised after the interview round, see 14)
 
 **Bottom line:** every trace row and every graph row except 4 is buildable now or with one small change; nothing
 today's CLI does is lost. Trace: 35 of 35 inventory rows Now; of the 8 "shown nowhere" items 3 Now, 2 Small, 3 New
 evidence. Graph (27 rows, split to 30 entries): 26 Now, 1 Small, 0 New, 3 Not possible. Paths are under
-`packages/flow-state-v3/src/`; `c/` is `core/`, `h/` is `host/`. No `flow graph` command exists yet (main.ts:362
-lists check, explain, story, trace); it is new CLI code over data `explain.ts:43` already reaches.
+`packages/flow-state-v3/src/`; `c/` is `core/`, `h/` is `host/`. Update 2026-11-30: `flow graph`, `flow story describe`
+and `trace --at` now exist in code (the file:line pointers below are from the first draft); `trace --view` does not.
 
 Three corrections to the earlier drafts: guard deny codes (`EmptyCart`), "updates lines, adding" and
 "sends Checkout/Pay CardChosen" are not in the compiled graph (guards, updates and sends are closures; see G4b,
 G5, G6b), and `--app shop` holds pay, shopper, cart, badge, checkout only (CartPulse, MiniCart are other apps).
 
-## Noise budget (the trace standard for T31)
+## Noise budget (the standard for every output, settled by the interview round in 14)
 
-- Default view, with any filter: no evidence numbers (`#46`), no rule paths (`on.Grew[0]`), no `(Other)` or
-  `(Turn)` tags, no attempt or call ids, no `key:"add#1"` in request payloads. All of these show under `--all` only.
-- Time only when it moves: no `@0ms`; `@120ms` only on a step where the clock advanced.
-- Readable names everywhere, `--all` and `--full` included: `Shop/Cart[owner=main]`, never `actor/Shop/Cart/{...}`.
-- One summary: the verdict is part of the footer line, not a second block.
-- No meta-notes in the output (no "(substring of the key)", no row counts); explain a filter in a `#` header.
-- Keep the useful marks: `restored`, `fresh`, `dropped at response`, `!` unknown endings, `×` denials.
-- `--all`: full detail, readable: short ids (`add#1`, `call#10`), ack and capture writes one line each, 92 columns.
-- `--full`: memory as an aligned `key: value` list under the row, changed keys only (all keys on an incarnation).
+The default view of every command shows only the user's own words: their actors (`Shop/Cart[owner=main]`), events,
+operations, states, timers, rules and files. Anything Flow built is under `--all`, never lost.
+
+- Cut by default, shown under `--all` only: evidence numbers (`#46`), rule paths (`on.Add[0]`, `states.X.on.Y[0]`),
+  `(Other)`/`(Begin)` tags, attempt, call and lane ids (`add#1`, `call#10`), minted rows, ack/capture/flush/task
+  rows, sent/delivered rows, `key:` payloads, queue and boot internals, Flow-built event names (`form.Typed`).
+- Kept by default because a reader needed it, with the question that justified it (table in 14): `tells`, the tab on
+  every row of a multi-tab Story, `retries add (same attempt)`, `fresh`/`restored`, named timers with their time,
+  checkpoint states, the named unknown ending, the `more:` line.
+- Time only when it moves: no `@0ms`; `@120ms` on a step where the clock advanced.
+- Readable names everywhere, `--all` and `--full` included: `Shop/Cart[owner=main]`, never `Shop/Cart/{"owner":"main"}`
+  or `actor/Shop/Cart/{...}`. Sensitive values print as `#c9b8` (4 hex of the digest), never `hmac:` plus 40 digits.
+- One summary: the verdict is part of the footer line; failures list under it, each with a `next:` command.
+- One word for one thing: an unknown ending is counted the same by `story run`, `trace` and JSON (`summary.unknowns`).
+- Say who is wrong: `1 broken rule in your program`; `an error in the Story's script, not in the machines`.
+- No meta-notes in the body; a filter is explained in the header (`· only issues`).
+- Keep the useful marks: `restored`, `fresh`, `dropped`, `!` unknown endings, `×` denials and broken rules.
+- `--all`: full detail, readable: short ids, 92 columns. `--full`: memory as an aligned list, changed keys only.
 
 ## Trace flags and modes (h/cli/main.ts:296-346); each keeps working in `trace-flags.txt`
 
@@ -121,3 +130,18 @@ Source is the compiled machine (`Compiled`, c/compiled.ts:535), reached like `ex
 5. A `load` view event per `Cut.records.loads` entry, merged into its step (the reload boundary row).
 6. `--at --format json`: a JSON mapper for `RuntimeCut` (Option, Map, Set values).
 7. compiled-parts.ts:391: payload field names on EventEntry (only for G16b; the mockups do not use it).
+
+## Small changes added by the interview round (each is code for the build step, none is built here)
+
+8. Sensitive values print as `#xxxx` in trace rows, `story run` checkpoints and actor keys; today `lineId`, `variantId`,
+   `cartId`, `intentId`, `thread` and `room` print as `hmac:` plus 40 digits (601 of 601 Story runs print NoDigestKey).
+9. A broken rule prints at its step as `× rule X broke here` and counts under `--issues`; `trace --issues` of a failed
+   Story prints "no issue recorded" today.
+10. The rule's source file and line on the failure (`app.ts:6`): needs the location of the declaring call; unverified.
+11. `tells <actor>` row from the existing `published` evidence; `retries add (same attempt)` from `[retry add]`.
+12. `timed out after 60s`: the call's start time is on the request evidence; the end is the ending's time.
+13. Footer says `settled at step N, by checking ...` for an unknown ending: needs the ending's resolving step.
+14. `ConfigLoadFailed NotLoaded` prints the import error's message (today: "did not load" only).
+15. `story run` and `trace` count unknown endings the same way; JSON `summary.issues` was 0 where the text said 2.
+16. `--at` prints the cut alone; lanes and timers named; `saved on the device` per actor.
+

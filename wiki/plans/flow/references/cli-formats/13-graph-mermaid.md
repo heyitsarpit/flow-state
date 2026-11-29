@@ -1,4 +1,10 @@
-# graph-mermaid: `flow graph --format mermaid`, drawn from the real shop fixtures
+# graph-mermaid: `flow graph --format mermaid`, proposed final output
+
+Interview note: Mermaid is a picture, not text a reader parses, so no Haiku question set reads it. Two defects found by
+reading it against the real output: the guard labels had the wrong polarity (`only when CartNotEmpty is denied`: a
+handler is taken unless its guard denies), and the app chart drew a send edge the text view rightly refuses to draw
+(`PayWith`'s targets are chosen when a turn runs). Both are fixed below; nothing else is removed. The chart's Flow-built
+names (`raises card.Submit`) became the same words as the text view (`passes Submit to card`).
 
 Source: `packages/flow-state-v3/fixtures/shop/machines/checkout-flow.ts` (states, handlers, guards, exits)
 and `cart.ts`, `cart-badge.ts`, `cart-pulse.ts`, `mini-cart.ts`, `shopper.ts` plus `services/shop/machines/pay.ts`
@@ -10,20 +16,20 @@ context reads).
 ```mermaid
 stateDiagram-v2
     [*] --> BROWSING
-    BROWSING --> ADDRESS : Begin, denied by EmptyCart or CartBusy
+    BROWSING --> ADDRESS : Begin, unless EmptyCart or CartBusy denies
     ADDRESS --> SHIPPING : AddressEntered
     ADDRESS --> BROWSING : Back
-    ADDRESS --> BROWSING : CartChanged, only when CartNotEmpty is denied
+    ADDRESS --> BROWSING : CartChanged, unless CartNotEmpty denies
     state SHIPPING {
         [*] --> METHOD
         METHOD --> SLOT : MethodChosen
         SLOT --> METHOD : Back
     }
     METHOD --> ADDRESS : Back
-    SHIPPING --> BROWSING : CartChanged, only when CartNotEmpty is denied
+    SHIPPING --> BROWSING : CartChanged, unless CartNotEmpty denies
     SLOT --> PAY : SlotChosen
     PAY --> SHIPPING : Back, by history
-    PAY --> BROWSING : CartChanged, only when CartNotEmpty is denied
+    PAY --> BROWSING : CartChanged, unless CartNotEmpty denies
     PAY --> CHALLENGE : ChallengeRequired
     state CHALLENGE {
         [*] --> ThreeDSecure
@@ -32,22 +38,22 @@ stateDiagram-v2
     CHALLENGE --> PAY : exit Declined
     CHALLENGE --> PAY : exit TimedOut
     CHALLENGE --> PAY : Back
-    CHALLENGE --> BROWSING : CartChanged, only when CartNotEmpty is denied
-    BROWSING --> DONE : PaymentChanged, denied by NotPaid unless PAID
-    ADDRESS --> DONE : PaymentChanged, denied by NotPaid unless PAID
-    SHIPPING --> DONE : PaymentChanged, denied by NotPaid unless PAID
-    PAY --> DONE : PaymentChanged, denied by NotPaid unless PAID
-    CHALLENGE --> DONE : PaymentChanged, denied by NotPaid unless PAID
+    CHALLENGE --> BROWSING : CartChanged, unless CartNotEmpty denies
+    BROWSING --> DONE : PaymentChanged, unless NotPaid denies
+    ADDRESS --> DONE : PaymentChanged, unless NotPaid denies
+    SHIPPING --> DONE : PaymentChanged, unless NotPaid denies
+    PAY --> DONE : PaymentChanged, unless NotPaid denies
+    CHALLENGE --> DONE : PaymentChanged, unless NotPaid denies
     DONE --> [*]
     note right of ADDRESS
         trait form: Shop/AddressForm
-        AddressTyped raises form.Typed
+        AddressTyped passes Typed to form
         guard allowed denies LongerThanTheCourierTakes
     end note
     note right of PAY
         trait card: Shop/CardForm
-        PayByCard raises card.Submit
-        PayWith sends Checkout/Pay CardChosen, PayRequested
+        PayByCard passes Submit to card
+        PayWith sends CardChosen, PayRequested to a Checkout/Pay chosen when it runs
     end note
 ```
 
@@ -79,7 +85,6 @@ flowchart LR
     Cart -. "context lines, count: lines, wanted" .-> CartPulse
     Cart -. "context count: lines; busy: adding, wanted" .-> CheckoutFlow
     Pay -. "context payment: state" .-> CheckoutFlow
-    CheckoutFlow == "sends CardChosen, PayRequested" ==> Pay
     Cart -- "commits add" --> addLine
     Cart -- "commits set" --> setQuantity
     MiniCart -- "commits quickAdd" --> quickAdd
@@ -88,8 +93,8 @@ flowchart LR
     CheckoutFlow -- "commits pay (shared transaction, warn SharedTransaction)" --> payOp
 ```
 
-Legend: dotted arrow is a context read (reader on the arrowhead), thick arrow is a send, plain arrow is a commit, double
-box is an operation.
+Legend: dotted arrow is a context read (reader on the arrowhead), plain arrow is a commit, double box is an operation.
+No arrow is drawn for a send: its target is chosen when a turn runs, so the chart cannot know it.
 
 ## What Mermaid cannot show that the text view can
 

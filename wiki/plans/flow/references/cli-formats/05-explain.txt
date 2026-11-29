@@ -1,38 +1,45 @@
-# `flow explain` — tsc + oxc hybrid format (~92-100 col, monochrome-safe)
-# Variants: machine with invariants + turns + terminals, machine with no terminals,
-# machine/fragment with no declared rules.
-# ANSI TTY: bold machine/fragment id and rule names, cyan kind labels (`invariant`/`turn`/
-# `terminals`), dim `│`/`╰─`/`────`/`·`/scope qualifiers (`in ...`, `on ...`), green `✓`.
+# `flow explain`: proposed final output (interview K8: Q1-Q4 answered 4 of 4 after, 3.5 of 4 before).
+# Cut by default: the `raises a copy skips` block (how an event raised in the machine is copied into a fragment, and
+# the states that skip it, with rule paths like states.CHALLENGE.on.BankShown[0]). It is wiring, and only a reader who
+# asks it directly (what happens to BankShown in CHALLENGE?) used it; that question is answered by
+# `flow explain Shop/CheckoutFlow CHALLENGE BankShown`, which keeps today's per-handler form. Question Q8 in 14.
+# `terminals` becomes `terminal`; the context block says whose data it is.
 
-=== VIEW 1: INVARIANTS, TURNS & TERMINALS (flow explain Shop/CheckoutFlow) ===
+=== VIEW 1: A MACHINE (flow explain Shop/CheckoutFlow) ===
 
 Shop/CheckoutFlow · 1 invariant, 2 turns, 1 terminal
   │ invariant  ChallengeNoticeClear        in CHALLENGE
   │ turn       AddressEnteredUpdatesLine1  on AddressEntered
   │ turn       BeginRequiresNonEmptyCart   on Begin
-  ╰─ terminals  DONE
+  ╰─ terminal  DONE
 
+events raised when another machine's data changes (context)
+  │ CartChanged     <- context count
+  │ ShopperChanged  <- context shopper
+  ╰─ PaymentChanged <- context payment
 ────────────────────────────────────────────────────────────────────────────────────────────
 ✓ explained Shop/CheckoutFlow
 
+=== VIEW 2: A STATE AND EVENT (flow explain Shop/CheckoutFlow BROWSING Begin), as today ===
 
-=== VIEW 2: INVARIANTS & TURNS, NO TERMINALS (flow explain Home/Room) ===
-
-Home/Room · 1 invariant, 1 turn, 0 terminals
-  │ invariant  ValidTarget      in ONLINE
-  │ turn       ConnectedOnline  on Connected
-  ╰─ terminals  none
-
+Shop/CheckoutFlow · BROWSING on Begin · 1 alternative
+  ╰─ -> ADDRESS unless guard check denies EmptyCart or CartBusy
 ────────────────────────────────────────────────────────────────────────────────────────────
-✓ explained Home/Room
+✓ explained Shop/CheckoutFlow BROWSING Begin
 
+=== VIEW 3: A CODE (flow explain SharedTransaction), as today ===
 
-=== VIEW 3: NO DECLARED RULES (flow explain Checkout/Pay --app shop) ===
-# --app names the app: cells and shop both hold a Checkout/Pay, with different definitions, and an
-# ambiguous operand needs --app (@plan.CommandLine O1).
-
-Checkout/Pay · 0 rules
-  ╰─ no invariants, turn rules, or terminals declared
-
+SharedTransaction · warning, a reason of InvalidConfiguration
+  │ finds: one machine and another commit the transaction <id>, each on its own lane, so
+  │ serialize does not order their commits
+  │ help: Commit it from one machine, or silence SharedTransaction for this transaction in
+  │ flow.config.ts.
+  ╰─ silence: flow.config.ts may silence SharedTransaction per id, { silence: { SharedTransaction: ["<id>"] } }
 ────────────────────────────────────────────────────────────────────────────────────────────
-✓ explained Checkout/Pay
+✓ explained SharedTransaction
+
+=== VIEW 4: AN AMBIGUOUS ID (flow explain Checkout/Pay), as today ===
+
+  × InvalidUsage  AmbiguousMachine  explain.Checkout/Pay
+  │ the machine id Checkout/Pay is in more than one app: cells, shop
+  ╰─ help: Pass --app with one of those apps.

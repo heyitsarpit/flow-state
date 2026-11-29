@@ -1,60 +1,46 @@
-# trace-default: `flow trace shop/pulse-reload-mid-add`, real run, readable names, noise budget applied.
-# Classes: Now, and Small where marked ‹small› (restored or fresh, reload row, checkpoint, rules).
+# trace-default: `flow trace shop/pulse-reload-mid-add`, proposed final output. Interview K1: 64 percent of 16 answers
+# before, 94 percent after (14 of 16 fully answered; S5 hides l1 behind a digest, S6 asks for the server's side).
+# Built from a real run. Cut from the default (all under --all, readable): evidence numbers, minted/ack/capture/sent/
+# delivered rows, add#1 ids and keys, [commit add {cartId}] payloads, rule paths (on.Add[0]), (Other)/(Begin).
+# Kept because a reader needed it: `tells` (what made CartPulse grow; 3 of 5 without it), the tab on every row of a
+# multi-tab Story (step 3's tab; cannot tell without it), `retries add (same attempt)`, fresh/restored, checkpoint
+# states, the named unknown ending, the `more:` line with the whole command. See the kept-wiring table in 14.
+# A single-tab Story prints no [tab] on the rows. Sensitive values print as #xxxx (4 hex of the digest); today they
+# print `hmac:aef2f7accc14996ca3bb4f974c9c0211dc6...` in every id, key and payload (question Q4 in 14).
+# Small (needs code): restored/fresh, checkpoint states, `tells`, the named footer issue, the `more:` line.
 
 story shop/pulse-reload-mid-add · 2 tabs (main:1, main:2)
 
-step 0 · [main:1] · ensure Shop/Shopper[main]
-  ╰─ incarnated Shop/Shopper[main] -> GUEST
-
-step 1 · [main:1] · ensure Shop/Cart[owner=main]
-  ╰─ incarnated Shop/Cart[owner=main] -> OPEN
-
-step 2 · [main:1] · ensure Shop/CartPulse[pulse-main]
-  ╰─ incarnated Shop/CartPulse[pulse-main] -> QUIET
+step 0 · [main:1] · ensure Shop/Shopper[main] -> GUEST
+step 1 · [main:1] · ensure Shop/Cart[owner=main] -> OPEN
+step 2 · [main:1] · ensure Shop/CartPulse[pulse-main] -> QUIET
 
 step 3 · [main:1] · send Shop/Shopper[main] SignIn {name:"ada"}
-  │  turn Shop/Shopper[main] SignIn  GUEST -> SIGNED_IN
-  │  diff name="" -> "ada"
-  ╰─ published Shop/Cart[owner=main] OPEN
+  │  Shop/Shopper[main]  SignIn  GUEST -> SIGNED_IN · name "" -> "ada"
+  ╰─ tells Shop/Cart[owner=main]
 
 step 4 · [main:1] · world Carts.addLine drop at response
 
-step 5 · [main:1] · send Shop/Cart[owner=main] Add {lineId:"l1", variantId:"v1"}
-  │  turn Shop/Cart[owner=main] Add  OPEN -> OPEN  [commit add {cartId:"main"}]
-  │  minted add#1 key {cartId:"main"}
-  │  diff adding="" -> "l1"
-  │  ack add#1 landed
-  │  sent add#1
-  !  request Carts.addLine {cartId:"main", lineId:"l1", variantId:"v1"}  dropped at response
-  !  ended add#1  unknown NoResponse  -> Shop/Cart[owner=main]
-  │  delivered add#1 as AddUnsure -> Shop/Cart[owner=main]
-  │  turn Shop/Cart[owner=main] AddUnsure  OPEN -> OPEN  [retry add {cartId:"main"}]
-  │  capture landed
-  │  sent add#1
-  │  request Carts.addLine {cartId:"main", lineId:"l1", variantId:"v1"}  answered
-  │  ended add#1  success success  -> Shop/Cart[owner=main]
-  │  delivered add#1 as Added -> Shop/Cart[owner=main]
-  │  turn Shop/Cart[owner=main] Added  OPEN -> OPEN  {start cartLines[l1]}
-  │  diff lines={} -> {l1:{variantId:"v1", quantity:1}}, adding="l1" -> "",
-  │       cartLines=[] -> [{key:"l1", lineId:"l1", variantId:"v1", cleared:false}]
-  │  published Shop/CartPulse[pulse-main] QUIET
-  │  turn Shop/CartPulse[pulse-main] Grew  QUIET -> PULSING
-  │  diff pulses=0 -> 1
-  │  turn Shop/CartPulse[pulse-main] Counted  PULSING -> PULSING
-  ╰─ diff shown=0 -> 1
+step 5 · [main:1] · send Shop/Cart[owner=main] Add {lineId:#c9b8, variantId:#a1f0}
+  │  Shop/Cart[owner=main]  Add  OPEN -> OPEN · commits add · adding "" -> #c9b8
+  !  add: Carts.addLine got no response (dropped), ending unknown -> AddUnsure
+  │  Shop/Cart[owner=main]  AddUnsure  OPEN -> OPEN · retries add (same attempt)
+  │  add: Carts.addLine answered, ending success -> Added
+  │  Shop/Cart[owner=main]  Added  OPEN -> OPEN · lines {} -> {#c9b8}, adding #c9b8 -> ""
+  │  tells Shop/CartPulse[pulse-main]
+  │  Shop/CartPulse[pulse-main]  Grew  QUIET -> PULSING · pulses 0 -> 1
+  ╰─ Shop/CartPulse[pulse-main]  Counted  PULSING -> PULSING · shown 0 -> 1
 
-step 6 · [main:1] · reload main without reattach
-  ╰─ reload main:1 -> main:2 · store load loaded                                    ‹small›
+step 6 · [main:1] · reload main without reattach -> tab main:2
 
-step 7 · [main:2] · ensure Shop/CartPulse[pulse-main]
-  │  incarnated Shop/CartPulse[pulse-main] -> QUIET  fresh                          ‹small›
-  │  incarnated Shop/Cart[owner=main] -> OPEN  restored
-  ╰─ incarnated Shop/Shopper[main] -> SIGNED_IN  restored
+step 7 · [main:2] · ensure Shop/CartPulse[pulse-main] -> QUIET  fresh
+  ╰─ also back: Shop/Cart[owner=main] OPEN, Shop/Shopper[main] SIGNED_IN  restored
 
 step 8 · [main:2] · advance 1000ms
 
 step 9 · @1000ms · [main:2] · checkpoint settled
-  ╰─ settled: Shop/Shopper[main]=SIGNED_IN, Shop/Cart[owner=main]=OPEN,             ‹small›
-     Shop/CartPulse[pulse-main]=QUIET
+  ╰─ Shop/Shopper[main] SIGNED_IN · Shop/Cart[owner=main] OPEN · Shop/CartPulse[pulse-main] QUIET
 ────────────────────────────────────────────────────────────────────────────────────────────
-✓ shop/pulse-reload-mid-add · 6 turns, 0 denials, 2 issues, 1 unknown, 0 of 8 rules  ‹small›
+✓ passed · 6 turns · 0 denials · 1 unknown ending (step 5, add)
+more: flow trace shop/pulse-reload-mid-add  --step 5  --actor Shop/Cart[owner=main]  --issues
+      --full (memory)  --all (plumbing)  --view story

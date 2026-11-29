@@ -1,42 +1,45 @@
-# trace-at: `flow trace shop/pulse-reload-mid-add --at settled`, the runtime cut (real run).
-# Classes: Now (Cut.inspection, tabs, records, edge, calls); the flag and renderer are new code.
+# trace-at: `flow trace shop/pulse-reload-mid-add --at settled`, proposed final output: the cut only.
+# Interview K9: 6 of 7 before, 7 of 7 after. Today the output is the whole trace and then the cut (95 lines); the cut is
+# the answer, so it prints alone (the trace is the default command). Cut: `held by (uses)`, `batches`, `edge`,
+# `images`, `loads`, `lazy entries`, `runtime Open`, and the counts `1 lane`/`1 timer` that name nothing.
+# Added: the time of the whole run, saved or not saved per actor (which answers "who starts fresh after a reload"),
+# and each call's order. Small: named lanes and timers (the second example).
 
-cut settled · step 9 · @1000ms · runtime Open
+=== --at settled (all quiet) ===
+
+cut settled · after step 9 · story time 1000ms (the whole run)
 
 actors
-  │ Shop/Shopper[main]           SIGNED_IN
-  │ Shop/Cart[owner=main]        OPEN
-  ╰─ Shop/CartPulse[pulse-main]  QUIET
+  │ Shop/Shopper[main]           SIGNED_IN  saved on the device
+  │ Shop/Cart[owner=main]        OPEN       saved on the device
+  ╰─ Shop/CartPulse[pulse-main]  QUIET      not saved (starts fresh after a reload)
 
-held by (uses)
-  │ Shop/Shopper[main]           context
-  │ Shop/Cart[owner=main]        context, context
-  ╰─ Shop/CartPulse[pulse-main]  story
-
-work
-  │ lanes          none in flight or held
-  │ owed endings   none
-  │ timers         none armed
-  ╰─ lazy entries  none
-
-tabs and store
-  │ tabs      main: shown, open 2
-  │ loads     main:1 at boot loaded · main:2 at step 6 loaded
-  │ batches   7 landed · 0 held · 0 aborted · 0 refused
-  │           main:1 6 (4 flush, acknowledge, capture) · main:2 1 (flush)
-  │ edge      marked 2 · waiting 0 · flying 0 · landed 3
-  │ stored    Shop/Shopper[main], Shop/Cart[owner=main]
-  ╰─ images   none noted
-
+owed     nothing in flight, no ending owed, no timer armed
+tabs     main, loaded twice (boot, then the reload at step 6)
 calls
-  │ Carts.addLine  dropped at response
-  ╰─ Carts.addLine  answered
-
+  │ Carts.addLine  1st call: response dropped
+  ╰─ Carts.addLine  2nd call: answered
 ────────────────────────────────────────────────────────────────────────────────────────────
-✓ shop/pulse-reload-mid-add · cut settled · 3 actors, 0 lanes, 0 owed endings, 0 timers
+✓ passed · cut settled · 3 actors · nothing owed
 
-# An unknown name, exit 2, approved error style (new `UnknownCheckpoint` reason, ‹small›):
+=== --at late (work still owed): flow trace shop/lost-confirm --at late ===
+# Real data: today this prints `1 lane`, `1 timer`; naming them is Small (the cut holds both; not checked in code).
 
-  × InvalidUsage  UnknownCheckpoint  story.shop/pulse-reload-mid-add
-  │ the Story has no checkpoint named "nope"; it has: settled
-  ╰─ help: Pass one of the Story's checkpoint names to --at.
+cut late · after step 7 · story time 61000ms
+
+actors
+  ╰─ Checkout/Pay[checkout-1]  UNSURE  saved on the device
+
+owed
+  │ lane        pay, held: its ending is unknown (step 6)
+  ╰─ timer      check, due @63000ms
+tabs     main, loaded once
+calls
+  ╰─ Shop.confirm  held at response
+────────────────────────────────────────────────────────────────────────────────────────────
+✓ passed · cut late · 1 actor · 1 lane held · 1 timer
+
+=== An unknown name (exit 2) ===
+
+  × the Story has no checkpoint named "nope"; it has: settled
+  ╰─ help: Pass one of those names to --at.

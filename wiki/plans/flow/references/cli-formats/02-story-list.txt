@@ -1,7 +1,7 @@
-# `flow story list` — tsc + oxc hybrid format (~92-100 col, monochrome-safe)
-# Variants: multi-app (grouped by app, incl. standalone stories), single-app (--app), empty
-# ANSI TTY: bold app/section headers and counts, dim `│`/`╰─`/`────`/`·`/summary notes,
-# green `✓` on summary footer.
+# `flow story list`: the T170 output stays; accepted. Real output has two facts the old mockup hid:
+# shop alone lists 109 Stories and the whole config 601, so a flat list is 676 lines. Question Q7 in 14 proposes
+# per-app counts when no --app is given and the list is longer than a screen. Until the user answers, no change.
+# `flow story describe <id>` exists in code and had no mockup; its proposed shape is at the end.
 
 === VIEW 1: MULTI-APP (flow story list) ===
 
@@ -23,30 +23,10 @@ number-input · 6 stories
   │ number-input/order-restocked
   │ number-input/order-unstocked
   ╰─ number-input/order-usual
-
-palette · 12 stories
-  │ palette/empty-query-order
-  │ palette/typing-under-held-store
-  │ palette/frames-8
-  │ palette/two-palettes
-  │ palette/load-told-burst
-  │ palette/told-failed
-  │ palette/told-ran
-  │ palette/told-reloaded
-  │ palette/large-list
-  │ palette/stress-36
-  │ palette/stress
-  ╰─ palette/usual
-
-standalone · 2 stories
-  │ notes/draft-autosave
-  ╰─ notes/offline-queue
-
 ────────────────────────────────────────────────────────────────────────────────────────────
-✓ 29 stories listed · 3 apps, 2 standalone
+✓ 601 stories · 16 apps
 
-
-=== VIEW 2: SINGLE-APP FILTERED (flow story list --app number-input) ===
+=== VIEW 2: --app number-input ===
 
 number-input · 6 stories
   │ number-input/stress-36
@@ -55,15 +35,35 @@ number-input · 6 stories
   │ number-input/order-restocked
   │ number-input/order-unstocked
   ╰─ number-input/order-usual
-
 ────────────────────────────────────────────────────────────────────────────────────────────
-✓ 6 stories listed · app number-input
+✓ 6 stories · app number-input
 
-
-=== VIEW 3: SINGLE-APP EMPTY (flow story list --app billing) ===
+=== VIEW 3: NO STORIES (flow story list --app billing) ===
 
 billing · 0 stories
-  ╰─ no stories listed for app billing
-
 ────────────────────────────────────────────────────────────────────────────────────────────
-✓ 0 stories listed · app billing
+✓ 0 stories · app billing
+
+=== VIEW 4: flow story describe shop/pulse-reload-mid-add (proposed; the same rules as the trace) ===
+# Cut from today's output: the `run rules WriteAhead I20, Turn R24, ...` line (Spec ids, not the user's words) and
+# `fixtures 2 Layers`; raw keys become Shop/Cart[owner=main].
+
+story shop/pulse-reload-mid-add · app shop
+
+steps
+  0  ensure Shop/Shopper[main]
+  1  ensure Shop/Cart[owner=main]
+  2  ensure Shop/CartPulse[pulse-main]
+  3  send Shop/Shopper[main] SignIn {name:"ada"}
+  4  world Carts.addLine drop at response
+  5  send Shop/Cart[owner=main] Add {lineId:"l1", variantId:"v1"}
+  6  reload main without reattach
+  7  ensure Shop/CartPulse[pulse-main]
+  8  advance 1000 ms
+  9  checkpoint settled
+
+fake servers
+  ╰─ Carts  cart(cartId), addLine(cartId, lineId, variantId), setQuantity(cartId, lineId, quantity)
+            controls soldOut(variantId), stock(variantId, left)
+────────────────────────────────────────────────────────────────────────────────────────────
+✓ shop/pulse-reload-mid-add · 10 steps · 1 checkpoint (settled) · 1 fake server

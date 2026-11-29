@@ -1,31 +1,26 @@
-# trace-story: `flow trace shop/pulse-reload-mid-add --view story`, prose from the same real rows.
-# Classes: Now; the reload paragraph uses the Small restored/fresh flag. No evidence numbers.
+# trace-story: `flow trace shop/pulse-reload-mid-add --view story`, proposed final output (prose from the same rows).
+# The only output not interviewed as text (no question set reads prose differently from rows); the paragraphs use the
+# same words as 07: user's actors, events, operations, states; no ids, no wiring. `--view` is new code (renderer only).
 
 story shop/pulse-reload-mid-add · 2 tabs (main:1, main:2)
 
  1  steps 0 to 2 · main:1
-    Shop/Shopper[main], Shop/Cart[owner=main] and Shop/CartPulse[pulse-main] start, in
-    GUEST, OPEN and QUIET.
+    Shop/Shopper[main], Shop/Cart[owner=main] and Shop/CartPulse[pulse-main] start, in GUEST, OPEN and QUIET.
 
  2  step 3 · main:1
     The shopper signs in as "ada": GUEST -> SIGNED_IN. The cart is told.
 
  3  step 5 · main:1 · the add
-    The world will drop the response of Carts.addLine. The cart commits add#1 for line l1,
-    which is acknowledged saved, sent and dropped at the response. The ending is unknown,
-    NoResponse, and reaches the cart as AddUnsure, so the cart retries add#1 once. The
-    second call is answered; the ending is success and reaches the cart as Added: line l1
-    is in the cart. The mini-cart hears the new count: it grows, QUIET -> PULSING, and
-    shows 1.
+    The world will drop the response of Carts.addLine. The cart commits add for line #c9b8. The call gets no
+    response, so the ending is unknown and the cart handles AddUnsure: it retries add (same attempt). The second
+    call is answered, the ending is success, and the cart handles Added: the line is in the cart. The cart tells
+    the mini-cart: CartPulse grows, QUIET -> PULSING, and shows 1.
 
  4  steps 6 to 7 · reload
-    Tab main:1 is replaced by main:2 without reattach. The mini-cart is asked for again:
-    Shop/CartPulse[pulse-main] starts fresh in QUIET, Shop/Cart[owner=main] is restored,
-    OPEN, and Shop/Shopper[main] is restored, SIGNED_IN.  ‹small›
+    Tab main:1 is replaced by main:2. Shop/CartPulse[pulse-main] starts fresh in QUIET; Shop/Cart[owner=main]
+    (OPEN) and Shop/Shopper[main] (SIGNED_IN) are restored.
 
  5  steps 8 to 9 · main:2 · @1000ms
-    One second passes. At checkpoint settled the three are SIGNED_IN, OPEN and QUIET, and
-    nothing is owed (no lane, no owed ending, no timer).
-
+    One second passes. At checkpoint settled the three are SIGNED_IN, OPEN and QUIET.
 ────────────────────────────────────────────────────────────────────────────────────────────
-✓ shop/pulse-reload-mid-add · 6 turns, 0 denials, 2 issues, 1 unknown, 0 of 8 rules
+✓ passed · 6 turns · 0 denials · 1 unknown ending (step 5, add)

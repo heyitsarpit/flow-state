@@ -1,191 +1,80 @@
-# `flow check` — tsc + oxc hybrid format (~92-100 col, monochrome-safe)
-# Variants: multi-app (default), multi-app (--all), single-app (--app), all clean, all clean (--all)
-# ANSI TTY: bold app names/reasons/counts, bold red `× error`, bold yellow `! warn`, green `✓`,
-# dim `│`/`╰─`/`────`/`·`/export/hidden notes, cyan `help:`.
+# `flow check`: proposed final output (interview-tested, see 14: K4 6 of 6 kept, 6 lines shorter on the errors case).
+# Changes from the T170 mockup: the second line `<machine path> · export <Name>` is cut when the message already
+# names the place (it repeated the message); the export name stays only when a finding has no file line.
+# Order is the same on every finding: location first, then the code, then the message, then help.
+# ANSI TTY: bold app names/codes/counts, bold red `×`, bold yellow `!`, green `✓`, dim `│`/`╰─`/`────`/`·`, cyan `help:`.
 
-=== VIEW 1: MULTI-APP WITH ERRORS & WARNINGS (flow check) ===
-
-shop · 1 error, 2 warnings
-  × error  TerminalLeft       fixtures/shop/machines/order.ts:118
-  │ Shop/Order.states.PAID.on.Refund · export OrderMachine
-  │ Terminal state PAID can be left by handler on.Refund -> REFUNDED
-  ╰─ help: Remove PAID from terminals, or guard/remove the outgoing handler.
-
-  ! warn   CancelOnOwnedLane  fixtures/shop/machines/card-form.ts:60
-  │ Shop/CardForm.whenAbandoned.0 · export CardForm
-  │ Shop/CardForm.whenAbandoned.0 cancels pay, saved work of this actor's own lane, when the
-  │ instance is abandoned, so the actor's disposal drops it
-  ╰─ help: Cancel it in the actions of the event that abandons the work, or list it with
-           onDispose: false.
-
-  ! warn   SharedTransaction  fixtures/services/shop/operations/writes.ts
-  │ Checkout/pay · export pay
-  │ Checkout/Pay and Shop/CheckoutFlow commit the transaction Checkout/pay, each on its own
-  │ lane, so serialize does not order their commits
-  ╰─ help: Commit it from one machine, or silence SharedTransaction for this transaction in
-           flow.config.ts.
+=== VIEW 1: MULTI-APP (flow check) ===
 
 chat · 2 warnings
   ! warn   CancelOnOwnedLane  fixtures/chat/machines/upload.ts:52
-  │ Chat/Upload.whenAbandoned.0 · export Upload
   │ Chat/Upload.whenAbandoned.0 cancels upload, saved work of this actor's own lane, when the
   │ instance is abandoned, so the actor's disposal drops it
   ╰─ help: Cancel it in the actions of the event that abandons the work, or list it with
            onDispose: false.
 
-  ! warn   SharedTransaction  fixtures/chat/operations/writes.ts
-  │ Chat/upload · export upload
+  ! warn   SharedTransaction  fixtures/chat/operations/writes.ts · export upload
   │ Chat/Thread and Chat/Attachment commit the transaction Chat/upload, each on its own
   │ lane, so serialize does not order their commits
   ╰─ help: Commit it from one machine, or silence SharedTransaction for this transaction in
            flow.config.ts.
 
 draft · 1 warning
-  ! warn   SavedNeverKept     fixtures/draft/machines/library.ts
-  │ Draft/Library.operations.outline.gcTime · export LibraryMachine
+  ! warn   SavedNeverKept  fixtures/draft/machines/library.ts · export LibraryMachine
   │ Draft/outline is saved on the device but kept no gcTime once unheld, so its saved
   │ entry never installs
   ╰─ help: Give the resource a gcTime above 0, or do not persist it.
-
-kanban · 2 warnings
-  ! warn   SharedTransaction  fixtures/kanban/operations/writes.ts
-  │ Kanban/addComment · export addComment
-  │ Kanban/Board and Kanban/CardDetail commit the transaction Kanban/addComment, each on its
-  │ own lane, so serialize does not order their commits
-  ╰─ help: Commit it from one machine, or silence SharedTransaction for this transaction in
-           flow.config.ts.
-
-  ! warn   SharedTransaction  fixtures/kanban/operations/writes.ts
-  │ Kanban/archiveCard · export archiveCard
-  │ Kanban/Toaster and Kanban/CardMenu commit the transaction Kanban/archiveCard, each on its
-  │ own lane, so serialize does not order their commits
-  ╰─ help: Commit it from one machine, or silence SharedTransaction for this transaction in
-           flow.config.ts.
-
 ────────────────────────────────────────────────────────────────────────────────────────────
-× 16 apps checked · 1 error, 7 warnings  (12 clean apps hidden; pass --all to list)
+! 16 apps checked · 0 errors, 3 warnings  (13 clean apps hidden; pass --all to list)
 
-
-=== VIEW 2: MULTI-APP WITH --all (flow check --all) ===
+=== VIEW 2: --all (clean apps listed as one line each) ===
 
 cells         ✓ 0 errors, 0 warnings
 chat          ! 0 errors, 2 warnings
   ! warn   CancelOnOwnedLane  fixtures/chat/machines/upload.ts:52
-  │ Chat/Upload.whenAbandoned.0 · export Upload
   │ Chat/Upload.whenAbandoned.0 cancels upload, saved work of this actor's own lane, when the
   │ instance is abandoned, so the actor's disposal drops it
   ╰─ help: Cancel it in the actions of the event that abandons the work, or list it with
            onDispose: false.
-
-  ! warn   SharedTransaction  fixtures/chat/operations/writes.ts
-  │ Chat/upload · export upload
-  │ Chat/Thread and Chat/Attachment commit the transaction Chat/upload, each on its own
-  │ lane, so serialize does not order their commits
-  ╰─ help: Commit it from one machine, or silence SharedTransaction for this transaction in
-           flow.config.ts.
-
+  (the rest as in view 1)
 palette       ✓ 0 errors, 0 warnings
-draft         ! 0 errors, 1 warning
-  ! warn   SavedNeverKept     fixtures/draft/machines/library.ts
-  │ Draft/Library.operations.outline.gcTime · export LibraryMachine
-  │ Draft/outline is saved on the device but kept no gcTime once unheld, so its saved
-  │ entry never installs
-  ╰─ help: Give the resource a gcTime above 0, or do not persist it.
-
-home          ✓ 0 errors, 0 warnings
-kanban        ! 0 errors, 2 warnings
-  ! warn   SharedTransaction  fixtures/kanban/operations/writes.ts
-  │ Kanban/addComment · export addComment
-  │ Kanban/Board and Kanban/CardDetail commit the transaction Kanban/addComment, each on its
-  │ own lane, so serialize does not order their commits
-  ╰─ help: Commit it from one machine, or silence SharedTransaction for this transaction in
-           flow.config.ts.
-
-  ! warn   SharedTransaction  fixtures/kanban/operations/writes.ts
-  │ Kanban/archiveCard · export archiveCard
-  │ Kanban/Toaster and Kanban/CardMenu commit the transaction Kanban/archiveCard, each on its
-  │ own lane, so serialize does not order their commits
-  ╰─ help: Commit it from one machine, or silence SharedTransaction for this transaction in
-           flow.config.ts.
-
-lanes         ✓ 0 errors, 0 warnings
-number-input  ✓ 0 errors, 0 warnings
 shop          ! 0 errors, 2 warnings
-  ! warn   CancelOnOwnedLane  fixtures/shop/machines/card-form.ts:60
-  │ Shop/CardForm.whenAbandoned.0 · export CardForm
-  │ Shop/CardForm.whenAbandoned.0 cancels pay, saved work of this actor's own lane, when the
-  │ instance is abandoned, so the actor's disposal drops it
-  ╰─ help: Cancel it in the actions of the event that abandons the work, or list it with
-           onDispose: false.
-
-  ! warn   SharedTransaction  fixtures/services/shop/operations/writes.ts
-  │ Checkout/pay · export pay
-  │ Checkout/Pay and Shop/CheckoutFlow commit the transaction Checkout/pay, each on its own
-  │ lane, so serialize does not order their commits
-  ╰─ help: Commit it from one machine, or silence SharedTransaction for this transaction in
-           flow.config.ts.
-
-music         ✓ 0 errors, 0 warnings
-search        ✓ 0 errors, 0 warnings
-workspace     ✓ 0 errors, 0 warnings
-auth          ✓ 0 errors, 0 warnings
-git           ✓ 0 errors, 0 warnings
-bank          ✓ 0 errors, 0 warnings
-wizard        ✓ 0 errors, 0 warnings
-
 ────────────────────────────────────────────────────────────────────────────────────────────
 ! 16 apps checked · 0 errors, 7 warnings
 
+=== VIEW 3: ONE APP WITH ERRORS (flow check --project-root tests/cli/projects/errors, real) ===
 
-=== VIEW 3: SINGLE-APP (flow check --app shop) ===
+errors · 6 errors
 
-shop · 1 error, 2 warnings
-  × error  TerminalLeft       fixtures/shop/machines/order.ts:118
-  │ Shop/Order.states.PAID.on.Refund · export OrderMachine
-  │ Terminal state PAID can be left by handler on.Refund -> REFUNDED
-  ╰─ help: Remove PAID from terminals, or guard/remove the outgoing handler.
+  × error  UnknownField  app.ts:14
+  │ Errors/Lamp.colour is not a field here
+  ╰─ help: A machine body declares default, on, onContext, onProps, traits and states; a
+           fragment's body adds schedules, activities and whenAbandoned.
 
-  ! warn   CancelOnOwnedLane  fixtures/shop/machines/card-form.ts:60
-  │ Shop/CardForm.whenAbandoned.0 · export CardForm
-  │ Shop/CardForm.whenAbandoned.0 cancels pay, saved work of this actor's own lane, when the
-  │ instance is abandoned, so the actor's disposal drops it
-  ╰─ help: Cancel it in the actions of the event that abandons the work, or list it with
-           onDispose: false.
+  × error  UnknownState  app.ts:16
+  │ Errors/Lamp.states.DIM names no child state DIM
+  ╰─ help: Write bodies only for the definition's states.
 
-  ! warn   SharedTransaction  fixtures/services/shop/operations/writes.ts
-  │ Checkout/pay · export pay
-  │ Checkout/Pay and Shop/CheckoutFlow commit the transaction Checkout/pay, each on its own
-  │ lane, so serialize does not order their commits
-  ╰─ help: Commit it from one machine, or silence SharedTransaction for this transaction in
-           flow.config.ts.
+  × error  DelayOutOfRange  app.ts:40
+  │ the schedule tick of Errors/Clock TICKING has a delay not between 0 and 2^31 - 1 ms
+  ╰─ help: Give the schedule a finite delay of at most 2^31 - 1 ms (about 24.8 days).
 
+  × error  KeysMissing  app.ts:55
+  │ the keyed schedule pump of Errors/Pump RUNNING is placed without keys
+  ╰─ help: Give a keyed schedule keys: ({ memory }) => [key records].
+  (PropWithoutDefault app.ts:24 and RestartOnMissing app.ts:55 in the same form)
 ────────────────────────────────────────────────────────────────────────────────────────────
-× shop checked · 1 error, 2 warnings
+× 6 errors, 0 warnings
 
-
-=== VIEW 4: ALL CLEAN (flow check) ===
+=== VIEW 4: ALL CLEAN ===
 
 ✓ 16 apps checked · 0 errors, 0 warnings
 
+=== The NoDigestKey warning (decision owed: question Q5 in 14) ===
+# Today every run, trace and story command prints `warning NoDigestKey: no digestKey is set, so sensitive digests
+# will not repeat across runs` to stderr, 601 of 601 Story runs. Proposed: `flow check` prints it once, as a
+# finding of flow.config.ts; run and trace print nothing for it.
 
-=== VIEW 5: ALL CLEAN WITH --all (flow check --all) ===
-
-cells         ✓ 0 errors, 0 warnings
-chat          ✓ 0 errors, 0 warnings
-palette       ✓ 0 errors, 0 warnings
-draft         ✓ 0 errors, 0 warnings
-home          ✓ 0 errors, 0 warnings
-kanban        ✓ 0 errors, 0 warnings
-lanes         ✓ 0 errors, 0 warnings
-number-input  ✓ 0 errors, 0 warnings
-shop          ✓ 0 errors, 0 warnings
-music         ✓ 0 errors, 0 warnings
-search        ✓ 0 errors, 0 warnings
-workspace     ✓ 0 errors, 0 warnings
-auth          ✓ 0 errors, 0 warnings
-git           ✓ 0 errors, 0 warnings
-bank          ✓ 0 errors, 0 warnings
-wizard        ✓ 0 errors, 0 warnings
-
-────────────────────────────────────────────────────────────────────────────────────────────
-✓ 16 apps checked · 0 errors, 0 warnings
+  ! warn   NoDigestKey  flow.config.ts
+  │ no digestKey is set, so sensitive values print as #xxxx digests that differ from run to run
+  ╰─ help: Set digestKey in defineConfig to make digests repeat across runs.
