@@ -68,7 +68,8 @@ export const INTERNAL = {
   "a store record key": /\b(?:actor|work|lane|owed|entry)\/[A-Z]/u,
   "a minted attempt or call id": /\b(?:att|call)-[0-9a-f]{16,}/u,
   "an owner's task number": /\bwork#\d+/u,
-  "a symbol's description": /(?<![\w/.-])flow-state\//u,
+  // The Model names its own kind, `flow-state/model`, a public word.
+  "a symbol's description": /(?<![\w/.-])flow-state\/(?!model")/u,
   "a closure path":
     /\b(?:states|on)\.[\w.[\]]*\.(?:select|updateMemory|schedule|keys|restartOn|when|placeholder|payload|from|check|input|guards\[\d+\])(?![\w[])/u,
 } as const;
@@ -381,7 +382,8 @@ export const mermaidOf = (body: string) => {
       ({ kept, inNote }, line) => {
         if (inNote) return { kept, inNote: line !== "end note" };
 
-        if (/^note (?:left|right) of \S+$/u.test(line)) return { kept: [...kept, line], inNote: true };
+        if (/^note (?:left|right) of \S+$/u.test(line))
+          return { kept: [...kept, line], inNote: true };
 
         return { kept: [...kept, line], inNote: false };
       },

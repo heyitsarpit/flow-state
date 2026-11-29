@@ -290,7 +290,10 @@ describe("the Model carries what the graph prints (Inspection R2)", () => {
 
     expect(checkout?.rules).toEqual({
       invariants: [{ name: "ChallengeNoticeClear", state: "CHALLENGE" }],
-      turns: ["AddressEnteredUpdatesLine1", "BeginRequiresNonEmptyCart"],
+      turns: [
+        { name: "AddressEnteredUpdatesLine1", on: "AddressEntered" },
+        { name: "BeginRequiresNonEmptyCart", on: "Begin" },
+      ],
       terminals: ["DONE"],
     });
     expect(checkout?.contextReads).toContainEqual({

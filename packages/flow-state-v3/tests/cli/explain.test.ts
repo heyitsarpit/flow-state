@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
-import { factsOf, fixtureMachines, lineWith, named } from "./output.ts";
+import { paletteTold } from "../../fixtures/command-palette/told-app.ts";
+import { factsOf, fixtureMachines, lineWith, machinesOf, named } from "./output.ts";
 import { cli } from "./run.ts";
 
 // `flow explain` (CommandLine O1): static answers from the compiled graph, with no
@@ -11,6 +12,9 @@ import { cli } from "./run.ts";
 
 const projectRoot = fileURLToPath(new URL("../..", import.meta.url));
 const walkRoot = fileURLToPath(new URL("./projects/walk", import.meta.url));
+
+// The palette app grown with its command menu, which the fixture manifest leaves out.
+const toldRoot = fileURLToPath(new URL("./projects/told", import.meta.url));
 const at = (root: string) => ["--project-root", root];
 
 const lineIndex = (stdout: string, facts: ReadonlyArray<string>) =>
@@ -62,7 +66,7 @@ describe("a machine's facts (CommandLine O1)", () => {
   });
 
   it("CommandLine O1: explain names each props reaction with the event it sends: Palette/Menu's commands (Listed) and open (Hidden)", async () => {
-    const explained = await cli(["explain", "Palette/Menu", ...at(projectRoot)]);
+    const explained = await cli(["explain", "Palette/Menu", ...at(toldRoot)]);
 
     expect([
       lineWith(explained.stdout, ["commands", "Listed"], ["open", "Hidden"]) !== undefined,
@@ -90,13 +94,31 @@ describe("every line says something about the machine (CommandLine O1)", () => {
       ["Music/Player", "OFF", "Pause"],
     ];
 
+    // The fixed lines of the accepted layout (mockup 05): a section's title, an empty terminal
+    // list or rule list, and the footer's divider.
+    const LAYOUT = [
+      /^(?:schedules|emits|props reactions|internal events and who sends them|raises a copy skips)$/u,
+      /^ {2}╰─ terminals {2}none$/u,
+      /^ {2}╰─ no invariants, turn rules, or terminals declared$/u,
+      /^─+$/u,
+    ];
+
     const extra = [];
 
     for (const operands of asked) {
-      const explained = await cli(["explain", ...operands, ...at(projectRoot)]);
-      const compiled = compiledOf(operands[0] ?? "");
+      const told = operands[0] === "Palette/Menu";
+      const explained = await cli(["explain", ...operands, ...at(told ? toldRoot : projectRoot)]);
+
+      const compiled = told
+        ? machinesOf(paletteTold).find((c) => c.id === "Palette/Menu")
+        : compiledOf(operands[0] ?? "");
+
       const facts = compiled === undefined ? [] : factsOf(compiled);
-      const lines = explained.stdout.split("\n").filter((line) => line.trim() !== "");
+
+      const lines = explained.stdout
+        .split("\n")
+        .filter((line) => line.trim() !== "")
+        .filter((line) => !LAYOUT.some((layout) => layout.test(line)));
 
       if (explained.code !== 0 || lines.length === 0)
         extra.push(`${operands.join(" ")}: printed nothing`);
@@ -113,14 +135,15 @@ describe("every line says something about the machine (CommandLine O1)", () => {
 });
 
 describe("what a state does with an event (CommandLine O1)", () => {
-  it("CommandLine O1: Music/Household's Next lists its alternatives in order: the first decided by a closure whose deny codes are unseen, the second by nothing", async () => {
+  it("CommandLine O1: Music/Household's Next lists its alternatives in order: the first decided by a closure that denies GroupDone, the second by nothing", async () => {
     const explained = await cli(["explain", "Music/Household", "HOME", "Next", ...at(projectRoot)]);
     const first = lineIndex(explained.stdout, ["on.Next[0]"]);
     const second = lineIndex(explained.stdout, ["on.Next[1]"]);
 
     expect(explained.code).toBe(0);
     expect([first >= 0, second > first]).toEqual([true, true]);
-    expect(lineWith(explained.stdout, ["on.Next[0]", "unseen"], ["on.Next[1]"])).toBeDefined();
+    expect(lineWith(explained.stdout, ["on.Next[0]", "GroupDone"], ["on.Next[1]"])).toBeDefined();
+    expect(lineWith(explained.stdout, ["on.Next[1]"], ["guard"])).toBeDefined();
   });
 
   it("CommandLine O1: a state falls through to its parent's handler: Music/Player in ON.PLAYING takes ON's Pause to ON.PAUSED; OFF does not", async () => {

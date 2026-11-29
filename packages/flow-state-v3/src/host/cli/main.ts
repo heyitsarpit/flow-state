@@ -1,6 +1,6 @@
 // @effect-diagnostics unstableApiUsage:off -- the CLI is built on effect/cli and its Path service, which Effect marks unstable; chosen over parsing argv by hand.
 import { redactorOf } from "../trace-redact.ts";
-import { Console, Data, Effect, Layer, Option, Path, Predicate, Result } from "effect";
+import { Cause, Console, Data, Effect, Layer, Option, Path, Predicate, Result } from "effect";
 import { Argument, CliOutput, Command, Flag } from "effect/cli";
 import { type FlowError, flowError } from "../../error.ts";
 import { escaped } from "../../render.ts";
@@ -12,6 +12,9 @@ import type { JsonValue } from "../trace-sanitize.ts";
 import { type StepRange, traceViewOfTrace, type TraceViewOptions } from "../trace-view.ts";
 import { check } from "./check.ts";
 import { graph } from "./graph.ts";
+
+export { runFlowMain } from "./run-main.ts";
+
 import { discover, type Found } from "./discover.ts";
 import {
   emitStoryVerdictFailure,
@@ -492,8 +495,13 @@ export const main = (argv: ReadonlyArray<string>) => {
       wantsJson ? printFailureEnvelope(leafCommand, error, null) : refused(error),
     ),
     Effect.catchTag("ShowHelp", (help) => Effect.succeed(help.errors.length === 0 ? 0 : 2)),
-    Effect.catchCause((_cause) =>
-      wantsJson ? printFailureEnvelope(leafCommand, commandDied, null) : refused(commandDied),
-    ),
+    Effect.catchCause((cause) => {
+      // An interruption is the process's: its runner reports it once cleanup has run.
+      if (Cause.hasInterruptsOnly(cause)) return Effect.failCause(cause);
+
+      return wantsJson
+        ? printFailureEnvelope(leafCommand, commandDied, null)
+        : refused(commandDied);
+    }),
   );
 };

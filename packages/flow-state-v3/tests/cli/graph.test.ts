@@ -98,6 +98,7 @@ describe("one edge per alternative (CommandLine O1)", () => {
     }
 
     // A machine and every fragment it places, at any depth.
+    // RETURN_TYPE: a recursive walk states the ids it returns.
     const placing = (compiled: Compiled): ReadonlyArray<string> => [
       compiled.id,
       ...compiled.slots.flatMap((s) => placing(s.fragment)),
@@ -159,9 +160,7 @@ describe("one edge per alternative (CommandLine O1)", () => {
       lines.flatMap((line, start) => {
         if (!line.startsWith(`${id} · `)) return [];
 
-        const end = lines.findIndex(
-          (l, i) => i > start && /^[✓!×] /u.test(l) && named(l, id),
-        );
+        const end = lines.findIndex((l, i) => i > start && /^[✓!×] /u.test(l) && named(l, id));
 
         return [lines.slice(start, end < 0 ? undefined : end)];
       });
@@ -171,6 +170,7 @@ describe("one edge per alternative (CommandLine O1)", () => {
       if (from === "root") return block;
 
       const leaf = from.slice(from.lastIndexOf(".") + 1);
+
       const start = block.findIndex((line) =>
         new RegExp(`^(?:\\s*[│├╰─ ]*)${leaf}(?: · |$)`, "u").test(line),
       );
@@ -181,6 +181,7 @@ describe("one edge per alternative (CommandLine O1)", () => {
     const unmatched = edges.filter((e) => {
       const event = String(e["event"]);
       const port = event.includes(".") ? event.slice(event.indexOf(".") + 1) : event;
+
       return !blocksOf(String(e["machine"])).some((block) =>
         underState(block, String(e["from"])).some(
           (line) => named(line, event) || named(line, port) || line.includes(`${event}[`),
@@ -261,10 +262,10 @@ describe("what decides an edge, by hand from the fixtures (CommandLine O1)", () 
       ["Shown", "on.Shown[0]", false, true],
       ["Failed", "on.Failed[0]", false, false],
     ]);
-    expect([
-      mount?.["onEntry"] === true,
-      written(mount ?? {}).includes("LOADING"),
-    ]).toEqual([true, true]);
+    expect([mount?.["onEntry"] === true, written(mount ?? {}).includes("LOADING")]).toEqual([
+      true,
+      true,
+    ]);
     expect([mount?.["send"], written(mount ?? {}).includes("LOADING")]).toEqual(["Load", true]);
   });
 
@@ -314,7 +315,7 @@ describe("what decides an edge, by hand from the fixtures (CommandLine O1)", () 
     expect([
       playGroup?.["event"],
       playGroup?.["sends"],
-      named(String(playGroup?.["sent"] ?? ""), "Next"),
+      named(written(playGroup?.["sent"] ?? null), "Next"),
     ]).toEqual(["PlayGroup", 1, true]);
   });
 

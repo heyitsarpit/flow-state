@@ -9,12 +9,7 @@ import {
   Target,
 } from "../core/compiled.ts";
 import { encodeCanonical } from "../core/codec.ts";
-import {
-  endingsOf,
-  placedOf,
-  schedulesOf as declaredSchedules,
-  walkOf,
-} from "../core/reach.ts";
+import { endingsOf, placedOf, schedulesOf as declaredSchedules, walkOf } from "../core/reach.ts";
 import type { ActorId } from "../core/world.ts";
 import type { ActorRef, Machine } from "../definition.ts";
 import { type Finding, flowError, raise } from "../error.ts";
@@ -178,7 +173,9 @@ const copiesOf = (compiled: Compiled, alternative: Alternative) =>
     return (paths.length === 0 ? [""] : paths).map((state) => ({
       raise: `${raise.slot}.${raise.event}`,
       state,
-      outcome: takes(slot.fragment, state, raise.event) ? ("handled" as const) : ("skipped" as const),
+      outcome: takes(slot.fragment, state, raise.event)
+        ? ("handled" as const)
+        : ("skipped" as const),
     }));
   });
 
@@ -189,11 +186,12 @@ const markersOf = (
   from: string,
   event: string,
   alternative: Alternative,
-) => [
-  ...(walk.shadowed.has(alternative.at) ? ["shadowed"] : []),
-  ...(walk.unreached.includes(from) ? ["unreached"] : []),
-  ...(walk.unsourced.includes(event) ? ["unsourced"] : []),
-];
+) =>
+  [
+    walk.shadowed.has(alternative.at) ? "shadowed" : "",
+    walk.unreached.includes(from) ? "unreached" : "",
+    walk.unsourced.includes(event) ? "unsourced" : "",
+  ].filter((marker) => marker !== "");
 
 const transitionsOf = (compiled: Compiled, denials: Denials) => {
   const walk = walkOf(compiled);
@@ -231,33 +229,33 @@ const eventsOf = (entries: Compiled["events"], told: boolean) =>
 
 const schedulesOf = (compiled: Compiled) =>
   declaredSchedules(compiled).map(({ state, schedule }) => {
-      const codecs = compiled.schedules.get(schedule.name);
+    const codecs = compiled.schedules.get(schedule.name);
 
-      return {
-        name: schedule.name,
-        state,
-        send: schedule.send,
-        onEntry: schedule.onEntry,
-        armOn: [...schedule.armOn],
-        disarmOn: [...schedule.disarmOn],
-        key: Option.match(
-          Option.flatMap(Option.fromUndefinedOr(codecs), (c) => c.key),
-          {
-            onNone: () => null,
-            onSome: (key) =>
-              [...propertiesOf(key.ast)].map(([name, ast]) => ({
-                name,
-                sensitive: holdsSensitive(ast),
-              })),
-          },
-        ),
-        restartOn: Option.isSome(schedule.restartOn),
-        pauseReasons: Option.match(Option.fromUndefinedOr(codecs), {
-          onNone: () => schedule.paused.map((pause) => pause.reason),
-          onSome: (c) => [...c.reasons],
-        }),
-      };
-    });
+    return {
+      name: schedule.name,
+      state,
+      send: schedule.send,
+      onEntry: schedule.onEntry,
+      armOn: [...schedule.armOn],
+      disarmOn: [...schedule.disarmOn],
+      key: Option.match(
+        Option.flatMap(Option.fromUndefinedOr(codecs), (c) => c.key),
+        {
+          onNone: () => null,
+          onSome: (key) =>
+            [...propertiesOf(key.ast)].map(([name, ast]) => ({
+              name,
+              sensitive: holdsSensitive(ast),
+            })),
+        },
+      ),
+      restartOn: Option.isSome(schedule.restartOn),
+      pauseReasons: Option.match(Option.fromUndefinedOr(codecs), {
+        onNone: () => schedule.paused.map((pause) => pause.reason),
+        onSome: (c) => [...c.reasons],
+      }),
+    };
+  });
 
 const readText = (read: Compiled["context"] extends ReadonlyMap<string, infer S> ? S : never) =>
   read.reads.map((r) => {

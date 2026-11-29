@@ -274,7 +274,11 @@ const modulesFrom = Effect.fn("modulesFrom")(function* (root: string, entry: str
   const path = yield* Path.Path;
   const read = new Set<string>();
   const pending = [entry];
-  const found: Array<{ readonly file: string; readonly module: { readonly text: string; readonly program: Program } }> = [];
+
+  const found: Array<{
+    readonly file: string;
+    readonly module: { readonly text: string; readonly program: Program };
+  }> = [];
 
   // The modules a parsed file imports inside the root.
   const importedBy = (file: string, program: Program) =>

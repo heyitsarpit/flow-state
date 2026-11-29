@@ -1,8 +1,9 @@
 // @effect-diagnostics unstableApiUsage:off -- explain runs inside effect/cli's environment and uses its Path service, which Effect marks unstable.
 import { redactorOf } from "../trace-redact.ts";
 import { Console, Data, Effect, Option } from "effect";
-import { severityOf } from "../../core/checks.ts";
-import { flowError } from "../../error.ts";
+import { type CheckReason, severityOf } from "../../core/checks.ts";
+import { type Code, flowError } from "../../error.ts";
+import type { Model } from "../inspect-model.ts";
 import { escaped } from "../../render.ts";
 import type { StoryRun } from "../testing/run.ts";
 import { Horizon, type StoryFailed, type Verdict } from "../testing/verdict.ts";
@@ -44,11 +45,6 @@ import { currentPaint } from "./text.ts";
 export class StoryVerdictFailed extends Data.TaggedError("StoryVerdictFailed")<{
   readonly verdict: Verdict;
 }> {}
-
-const unknownTarget = (id: string) =>
-  flowError([
-    { code: "InvalidUsage", path: ["explain", id], details: { reason: "UnknownMachine", name: id } },
-  ]);
 
 const UNFINISHED = {
   Settle: "settle limit reached before queued work drained",
@@ -322,6 +318,8 @@ export type ExplainOptions = {
   readonly format: "text" | "json";
 };
 
+type MachineModel = Model["machines"][number];
+
 const arguments_ = (operands: ReadonlyArray<string>) =>
   flowError([
     {
@@ -333,55 +331,35 @@ const arguments_ = (operands: ReadonlyArray<string>) =>
 
 const printed = (lines: ReadonlyArray<string>) => Console.log(lines.join("\n"));
 
-/**
- * Explains, from the app's Model and the catalog alone, with no guard evaluated and no Story run: a
- * code's reasons with their severities, a check's reason and how to comply, a machine's rules and
- * facts, or what a state of a machine does with an event.
- */
-export const explain = Effect.fn("explain")(function* (options: ExplainOptions) {
-  const [operand = "", state, event, ...extra] = options.operands;
+// What a code or a check's reason means: catalog facts, no app read.
+const catalogExplained = Effect.fn("catalogExplained")(function* (
+  operand: Code | CheckReason,
+  format: "text" | "json",
+) {
   const paint = yield* currentPaint;
 
-  if (extra.length > 0 || (state !== undefined && event === undefined))
-    return yield* Effect.fail(arguments_(options.operands));
+  if (isCode(operand))
+    return yield* format === "json"
+      ? writeJsonOut("explain", "completed", { code: operand, reasons: reasonRows(operand) })
+      : printed(codeExplained(operand, paint));
 
-  if (state === undefined && isCode(operand)) {
-    if (options.format === "json")
-      return yield* writeJsonOut("explain", "completed", {
-        code: operand,
-        reasons: reasonRows(operand),
-      });
-
-    return yield* printed(codeExplained(operand, paint));
-  }
-
-  if (state === undefined && isReason(operand)) {
-    if (options.format === "json")
-      return yield* writeJsonOut("explain", "completed", {
+  return yield* format === "json"
+    ? writeJsonOut("explain", "completed", {
         reason: operand,
         severity: severityOf(operand),
         silenceable: isSilenceable(operand),
-      });
+      })
+    : printed(reasonExplained(operand, paint));
+});
 
-    return yield* printed(reasonExplained(operand, paint));
-  }
-
-  const models = yield* modelsAt(options.projectRoot, options.app);
-  const { machine } = yield* machineIn(models, operand, "explain");
-
-  if (machine === undefined) return yield* Effect.fail(unknownTarget(operand));
-
-  if (state === undefined || event === undefined) {
-    if (options.format === "json")
-      return yield* writeJsonOut("explain", "completed", { machine });
-
-    return yield* printed(machineExplained(machine, paint));
-  }
-
-  if (!machine.states.some((s) => s.path === state))
-    return yield* Effect.fail(arguments_(options.operands));
-
-  if (options.format === "json")
+// What a state of a machine does with an event: the alternatives it tries, or Unhandled there.
+const eventExplained = Effect.fn("eventExplained")(function* (
+  machine: MachineModel,
+  state: string,
+  event: string,
+  format: "text" | "json",
+) {
+  if (format === "json")
     return yield* writeJsonOut("explain", "completed", {
       machine: machine.id,
       state,
@@ -390,5 +368,40 @@ export const explain = Effect.fn("explain")(function* (options: ExplainOptions) 
       handledIn: handlersOf(machine, event),
     });
 
-  return yield* printed(stateExplained(machine, state, event, paint));
+  return yield* printed(stateExplained(machine, state, event, yield* currentPaint));
+});
+
+/**
+ * Explains, from the app's Model and the catalog alone, with no guard evaluated and no Story run: a
+ * code's reasons with their severities, a check's reason and how to comply, a machine's rules and
+ * facts, or what a state of a machine does with an event.
+ */
+export const explain = Effect.fn("explain")(function* (options: ExplainOptions) {
+  const [operand = "", state, event, ...extra] = options.operands;
+
+  if (extra.length > 0 || (state === undefined) !== (event === undefined))
+    return yield* Effect.fail(arguments_(options.operands));
+
+  if (state === undefined && (isCode(operand) || isReason(operand)))
+    return yield* catalogExplained(operand, options.format);
+
+  // Only what a state does with an event shows its guards, so only it reads the type facts.
+  const models = yield* modelsAt(
+    options.projectRoot,
+    options.app,
+    state !== undefined,
+    Option.some(operand),
+  );
+
+  const { machine } = yield* machineIn(models, operand, "explain");
+
+  if (state === undefined || event === undefined)
+    return yield* options.format === "json"
+      ? writeJsonOut("explain", "completed", { machine })
+      : printed(machineExplained(machine, yield* currentPaint));
+
+  if (!machine.states.some((s) => s.path === state))
+    return yield* Effect.fail(arguments_(options.operands));
+
+  return yield* eventExplained(machine, state, event, options.format);
 });

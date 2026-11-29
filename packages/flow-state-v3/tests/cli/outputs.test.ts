@@ -35,51 +35,72 @@ const stories = manifests.flatMap((m) => {
   return switchedOn("FLOW_EVERY_STORY_CLI") ? all : all.slice(0, 1);
 });
 
-// The first machine of each fixture app, every machine under FLOW_EVERY_STORY_CLI.
+// The first machine of each fixture app, every machine under FLOW_EVERY_STORY_CLI, each with its
+// app: two apps may hold different definitions under one id, so explain names the app.
 const machineIds = manifests.flatMap((m) => {
-  const ids = fixtureMachines.filter(({ app }) => app === m.app.id).map((f) => f.compiled.id);
+  const ids = fixtureMachines
+    .filter(({ app }) => app === m.app.id)
+    .map((f) => ({ id: f.compiled.id, app: m.app.id }));
 
   return switchedOn("FLOW_EVERY_STORY_CLI") ? ids : ids.slice(0, 1);
 });
+
+// A loop over every command runs some sixty CLI calls in one test, graph's reading the project's
+// type facts among them, so it gets more than one call's time.
+const LOOP_TIMEOUT = 20_000;
 
 // Every command a fixture app is inspected or run with, as `flow` takes it.
 const commands = [
   ["check"],
   ["graph"],
   ["story", "list"],
-  ...machineIds.map((id) => ["explain", id]),
+  ...machineIds.map(({ id, app }) => ["explain", id, "--app", app]),
   ...stories.flatMap((s) => [
     ["trace", s.id],
     ["story", "run", s.id],
   ]),
 ];
 
-const leaf = (argv: ReadonlyArray<string>) => argv.filter((a) => !a.includes("/")).join(" ");
+// A command's leaf: its words before its first flag, without its operand.
+const leaf = (argv: ReadonlyArray<string>) =>
+  argv
+    .slice(
+      0,
+      argv.findIndex((a) => a.startsWith("--")) === -1
+        ? argv.length
+        : argv.findIndex((a) => a.startsWith("--")),
+    )
+    .filter((a) => !a.includes("/"))
+    .join(" ");
 
 describe("one envelope on every command (CommandLine O3)", () => {
-  it("CommandLine O3: every command on every fixture app exits 0 and prints one newline-terminated JSON envelope, version 1, naming its command, status completed and data not null, on stdout alone", async () => {
-    const wrong: Array<string> = [];
+  it(
+    "CommandLine O3: every command on every fixture app exits 0 and prints one newline-terminated JSON envelope, version 1, naming its command, status completed and data not null, on stdout alone",
+    async () => {
+      const wrong: Array<string> = [];
 
-    for (const argv of commands) {
-      const ran = await json([...argv, ...at(projectRoot)]);
+      for (const argv of commands) {
+        const ran = await json([...argv, ...at(projectRoot)]);
 
-      const facts = Option.map(
-        ran.out,
-        (d) => `${d.command} ${d.status} ${String(d.data === null)}`,
-      );
-
-      if (
-        ran.code !== 0 ||
-        withoutKeyWarning(ran.stderr) !== "" ||
-        !Option.contains(facts, `${leaf(argv)} completed false`)
-      )
-        wrong.push(
-          `${argv.join(" ")}: exit ${String(ran.code)}, ${Option.isSome(ran.out) ? "an envelope" : "no envelope"}`,
+        const facts = Option.map(
+          ran.out,
+          (d) => `${d.command} ${d.status} ${String(d.data === null)}`,
         );
-    }
 
-    expect(wrong).toEqual([]);
-  });
+        if (
+          ran.code !== 0 ||
+          withoutKeyWarning(ran.stderr) !== "" ||
+          !Option.contains(facts, `${leaf(argv)} completed false`)
+        )
+          wrong.push(
+            `${argv.join(" ")}: exit ${String(ran.code)}, ${Option.isSome(ran.out) ? "an envelope" : "no envelope"}`,
+          );
+      }
+
+      expect(wrong).toEqual([]);
+    },
+    LOOP_TIMEOUT,
+  );
 
   it("CommandLine O3: an invocation failure prints one envelope on stderr, status failed, its InvalidUsage among its diagnostics, nothing on stdout, exit 2", async () => {
     const ran = await json(["explain", "Home/Nope", ...at(projectRoot)]);
@@ -109,24 +130,28 @@ describe("one envelope on every command (CommandLine O3)", () => {
 });
 
 describe("no internal names in any output (CommandLine O1, O3)", () => {
-  it("CommandLine O1: no command's JSON or text on any fixture app carries a record key, a minted id, an owner's task number, a symbol's description or a closure's path", async () => {
-    const carried: Array<string> = [];
+  it(
+    "CommandLine O1: no command's JSON or text on any fixture app carries a record key, a minted id, an owner's task number, a symbol's description or a closure's path",
+    async () => {
+      const carried: Array<string> = [];
 
-    for (const argv of commands) {
-      const printed = await Promise.all([
-        json([...argv, ...at(projectRoot)]),
-        cli([...argv, ...at(projectRoot)]),
-      ]);
+      for (const argv of commands) {
+        const printed = await Promise.all([
+          json([...argv, ...at(projectRoot)]),
+          cli([...argv, ...at(projectRoot)]),
+        ]);
 
-      for (const [format, out] of [
-        ["json", printed[0].stdout],
-        ["text", printed[1].stdout],
-      ] as const)
-        carried.push(...internalIn(out).map((found) => `${argv.join(" ")} (${format}) ${found}`));
-    }
+        for (const [format, out] of [
+          ["json", printed[0].stdout],
+          ["text", printed[1].stdout],
+        ] as const)
+          carried.push(...internalIn(out).map((found) => `${argv.join(" ")} (${format}) ${found}`));
+      }
 
-    expect(carried).toEqual([]);
-  });
+      expect(carried).toEqual([]);
+    },
+    LOOP_TIMEOUT,
+  );
 });
 
 describe("values leave the process redacted (Inspection O5; CommandLine O3)", () => {
@@ -176,7 +201,9 @@ describe("values leave the process redacted (Inspection O5; CommandLine O3)", ()
 
       const printed = Option.match(data.out, {
         onNone: () => [],
-        onSome: (d) => objectsWith(d.data, ["endpoint"]).map(written),
+        // A request's input, not its tab or server: a tab named `main` is the Story's own word.
+        onSome: (d) =>
+          objectsWith(d.data, ["endpoint"]).map((request) => written(request["input"] ?? null)),
       });
 
       checked += requests.flatMap((r) => r.leaves).length;

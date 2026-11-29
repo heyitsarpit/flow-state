@@ -99,8 +99,13 @@ describe("Rules V5, V6, O8: flow check terminals, RuleSubjectUnreachable, RulesB
       expect(badJson.code).toBe(1);
       const parsedBad = Schema.decodeUnknownSync(BadCheckJson)(badJson.stdout);
       expect(parsedBad.data.summary.errors).toBeGreaterThanOrEqual(7);
-      const badFindings = parsedBad.data.apps[0]?.findings ?? [];
-      expect(badFindings.every((f) => f.severity === "error" && f.reason === "TerminalLeft")).toBe(
+
+      // The walk's warnings (a state no path enters) report beside them; every error is TerminalLeft.
+      const badErrors = (parsedBad.data.apps[0]?.findings ?? []).filter(
+        (f) => f.severity === "error",
+      );
+
+      expect(badErrors.length > 0 && badErrors.every((f) => f.reason === "TerminalLeft")).toBe(
         true,
       );
 
@@ -269,7 +274,7 @@ describe("Rules V5, V6, O8: flow check terminals, RuleSubjectUnreachable, RulesB
         cli(["check", "--project-root", root]),
         cli(["check", "--format", "json", "--project-root", root]),
         cli(["explain", "CheckRules/BareOnly", "--project-root", root]),
-        cli(["explain", "CheckRules/Box", "--project-root", root]),
+        cli(["explain", "CheckRules/Box", "--app", "ruled-box", "--project-root", root]),
       ]);
 
       expect(checked.code).toBe(0);

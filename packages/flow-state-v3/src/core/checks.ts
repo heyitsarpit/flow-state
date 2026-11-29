@@ -117,6 +117,7 @@ export type WarningReason = {
 /**
  * How severe a reason's or a code's finding is: its row's, or an error for one with no row.
  */
+// RETURN_TYPE: a missing row reads as an error, so the result widens to Severity.
 export const severityOf = (key: string): Severity =>
   Object.entries(CHECKS).find(([row]) => row === key)?.[1].severity ?? "error";
 

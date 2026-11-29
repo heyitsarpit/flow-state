@@ -1,4 +1,7 @@
+import { Option } from "effect";
 import type { Model } from "../inspect-model.ts";
+import { present } from "../text-layout.ts";
+import { isExit, listed, only, portOf } from "./graph-parts.ts";
 
 type MachineModel = Model["machines"][number];
 
@@ -50,41 +53,37 @@ export const idsOf = (names: ReadonlyArray<string>, taken: ReadonlySet<string> =
 };
 
 // A label Mermaid prints as written: nothing that ends or opens a statement.
-const plain = (text: string) => text.replaceAll(/[";{}:#]/gu, " ").replaceAll(/\s+/gu, " ").trim();
+const plain = (text: string) =>
+  text
+    .replaceAll(/[";{}:#]/gu, " ")
+    .replaceAll(/\s+/gu, " ")
+    .trim();
 
 // A quoted flowchart label: anything but the quote that would end it.
 const quoted = (text: string) => text.replaceAll(/["#]/gu, " ").replaceAll(/\s+/gu, " ").trim();
 
-const guardLabel = (guard: Transition["guards"][number]) => {
-  switch (guard.kind) {
-    case "State":
-      return `only in ${guard.subject ?? "a state"}`;
-    case "Check":
-      return "";
-    case "Idle":
-      return `when ${guard.subject ?? "its lane"} is idle`;
-    case "Retryable":
-      return `when ${guard.subject ?? "its lane"} can retry`;
-    case "Port":
-      return `when ${guard.subject ?? "its port"} allows`;
-  }
-};
+// What decides an edge besides a closure, in a few words: the subject's word around its name.
+const GUARD_LABELS = {
+  State: (subject: string) => `only in ${subject}`,
+  Check: () => "",
+  Idle: (subject: string) => `when ${subject} is idle`,
+  Retryable: (subject: string) => `when ${subject} can retry`,
+  Port: (subject: string) => `when ${subject} allows`,
+} as const satisfies Record<Transition["guards"][number]["kind"], (subject: string) => string>;
 
-const portOf = (t: Transition) => t.event.slice(t.event.indexOf(".") + 1);
+const guardLabel = (guard: Transition["guards"][number]) =>
+  GUARD_LABELS[guard.kind](guard.subject ?? "it");
 
 const edgeLabel = (t: Transition) => {
   const codes = t.guards.flatMap((g) => (g.kind === "Check" ? g.denyCodes : []));
 
   return plain(
-    [
-      /\.exits\.[^.]+\[\d+\]$/u.test(t.place) ? `exit ${portOf(t)}` : t.event,
-      ...(codes.length === 0 ? [] : [`denied by ${codes.join(" or ")}`]),
-      ...t.guards
-        .filter((g) => g.kind !== "Check")
-        .map(guardLabel)
-        .filter((part) => part !== ""),
-      ...(t.history ? ["by history"] : []),
-    ].join(", "),
+    present([
+      isExit(t) ? `exit ${portOf(t)}` : t.event,
+      listed("denied by", codes).replaceAll(", ", " or "),
+      ...t.guards.map(guardLabel),
+      t.history ? "by history" : "",
+    ]).join(", "),
   );
 };
 
@@ -98,6 +97,7 @@ const indent = (depth: number) => "    ".repeat(depth);
  */
 export const stateDiagram = (machine: MachineModel) => {
   const ids = idsOf(machine.states.map((s) => s.path));
+
   const fragmentIds = idsOf(
     machine.fragments.map((f) => `${f.at}.${f.name}`),
     new Set(ids.values()),
@@ -105,30 +105,33 @@ export const stateDiagram = (machine: MachineModel) => {
 
   const idOf = (path: string) => ids.get(path) ?? plainId(path);
 
-  const declare = (path: string, depth: number): Array<string> => {
+  // A subroutine placed in a leaf state, drawn inside it as its one node.
+  const subroutineLines = (path: string, depth: number) =>
+    machine.fragments
+      .filter((f) => f.at === path && f.kind === "subroutine")
+      .flatMap((f) => {
+        const id = fragmentIds.get(`${f.at}.${f.name}`) ?? plainId(f.name);
+
+        return [`${indent(depth)}state "${f.id}" as ${id}`, `${indent(depth)}[*] --> ${id}`];
+      });
+
+  // RETURN_TYPE: a recursive declaration states the lines it returns.
+  const declare = (path: string, depth: number): ReadonlyArray<string> => {
     const children = machine.states.filter((s) => s.parent === path);
-    const subroutines = machine.fragments.filter((f) => f.at === path && f.kind === "subroutine");
-    const state = machine.states.find((s) => s.path === path);
     const head = `${indent(depth)}state "${path}" as ${idOf(path)}`;
+    const first = machine.states.find((s) => s.path === path)?.default ?? children[0]?.path;
 
-    if (children.length === 0 && subroutines.length === 0) return [head];
-
-    const first = state?.default ?? children[0]?.path;
-
-    return [
-      `${head} {`,
-      ...(children.length === 0
-        ? subroutines.flatMap((f) => {
-            const id = fragmentIds.get(`${f.at}.${f.name}`) ?? plainId(f.name);
-
-            return [`${indent(depth + 1)}state "${f.id}" as ${id}`, `${indent(depth + 1)}[*] --> ${id}`];
-          })
+    const inside =
+      children.length === 0
+        ? subroutineLines(path, depth + 1)
         : [
-            ...(first === undefined ? [] : [`${indent(depth + 1)}[*] --> ${idOf(first)}`]),
+            ...Option.toArray(Option.fromUndefinedOr(first)).map(
+              (start) => `${indent(depth + 1)}[*] --> ${idOf(start)}`,
+            ),
             ...children.flatMap((child) => declare(child.path, depth + 1)),
-          ]),
-      `${indent(depth)}}`,
-    ];
+          ];
+
+    return inside.length === 0 ? [head] : [`${head} {`, ...inside, `${indent(depth)}}`];
   };
 
   const tops = machine.states.filter((s) => s.parent === null);
@@ -153,19 +156,19 @@ export const stateDiagram = (machine: MachineModel) => {
 
     const lines = [
       ...traits.map((f) => `trait ${f.name} is ${f.id}`),
-      ...own.flatMap((t) => (t.raises.length === 0 ? [] : [`${t.event} raises ${t.raises.join(", ")}`])),
+      ...own.flatMap((t) =>
+        t.raises.length === 0 ? [] : [`${t.event} raises ${t.raises.join(", ")}`],
+      ),
       ...own.flatMap((t) =>
         t.sends === 0 ? [] : [`${t.event} sends ${t.sends}, each target chosen at run time`],
       ),
     ];
 
-    return lines.length === 0
-      ? []
-      : [
-          `${indent(1)}note right of ${idOf(state.path)}`,
-          ...lines.map((line) => `${indent(2)}${plain(line)}`),
-          `${indent(1)}end note`,
-        ];
+    return only(lines.length > 0, [
+      `${indent(1)}note right of ${idOf(state.path)}`,
+      ...lines.map((line) => `${indent(2)}${plain(line)}`),
+      `${indent(1)}end note`,
+    ]);
   });
 
   return [
@@ -207,21 +210,26 @@ export const flowchart = (model: Model) => {
     ),
   );
 
-  const sends = model.sends.flatMap((s) => {
-    const target = machineIds.find((id) => s.note?.startsWith(`${id} `) === true);
+  const sends = model.sends.map((s) => {
+    const note = s.note ?? "";
+    const target = machineIds.find((id) => note.startsWith(`${id} `));
 
-    return target === undefined
-      ? [`${indent(1)}%% ${plain(`${s.from} ${s.event} sends ${s.count}, a target chosen at run time`)}`]
-      : [
-          `${indent(1)}${idOf(s.from)} == "${plain(`sends ${s.note?.slice(target.length + 1) ?? ""}`)}" ==> ${idOf(target)}`,
-        ];
+    if (target === undefined)
+      return `${indent(1)}%% ${plain(`${s.from} ${s.event} sends ${s.count}, a target chosen at run time`)}`;
+
+    return `${indent(1)}${idOf(s.from)} == "${plain(`sends ${note.slice(target.length + 1)}`)}" ==> ${idOf(target)}`;
   });
 
-  const uses = model.operations.map((o) =>
-    o.verb === "write"
-      ? `${indent(1)}${idOf(o.machine)} -- "${plain(`commits ${o.name}`)}" --> ${idOf(`op ${o.contract}`)}`
-      : `${indent(1)}${idOf(`op ${o.contract}`)} -- "${plain(`${o.verb === "stream" ? "streams" : "reads"} ${o.name}`)}" --> ${idOf(o.machine)}`,
-  );
+  const uses = model.operations.map((o) => {
+    const op = idOf(`op ${o.contract}`);
+
+    if (o.verb === "write")
+      return `${indent(1)}${idOf(o.machine)} -- "${plain(`commits ${o.name}`)}" --> ${op}`;
+
+    const verb = o.verb === "stream" ? "streams" : "reads";
+
+    return `${indent(1)}${op} -- "${plain(`${verb} ${o.name}`)}" --> ${idOf(o.machine)}`;
+  });
 
   return [
     "flowchart LR",
@@ -232,13 +240,11 @@ export const flowchart = (model: Model) => {
         .map((m) => `${indent(2)}${idOf(m.id)}["${m.id}<br/>${plain(statesLabel(m))}"]`),
       `${indent(1)}end`,
     ]),
-    ...(contracts.length === 0
-      ? []
-      : [
-          `${indent(1)}subgraph ${groups.get("Operations") ?? "Operations"}`,
-          ...contracts.map((c) => `${indent(2)}${idOf(`op ${c}`)}[["${c}"]]`),
-          `${indent(1)}end`,
-        ]),
+    ...only(contracts.length > 0, [
+      `${indent(1)}subgraph ${groups.get("Operations") ?? "Operations"}`,
+      ...contracts.map((c) => `${indent(2)}${idOf(`op ${c}`)}[["${c}"]]`),
+      `${indent(1)}end`,
+    ]),
     ...reads,
     ...sends,
     ...uses,

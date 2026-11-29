@@ -745,7 +745,7 @@ describe("CLI --format json, traceView parity, filters, story run and check", ()
       },
     });
 
-    expect(checkWarnings.stdout).toContain("! 1 app checked · 0 errors, 5 warnings");
+    expect(checkWarnings.stdout).toContain("! 1 app checked · 0 errors, 6 warnings");
     expect(manifests.some((m) => m.app.id === "cells")).toBe(true);
   });
 });
@@ -753,10 +753,11 @@ describe("CLI --format json, traceView parity, filters, story run and check", ()
 describe("text outputs in one layout (CommandLine O1)", () => {
   const RULE = "─".repeat(92);
 
-  it("CommandLine O1: explain frames a machine's rules on a rail and ends on one footer", async () => {
+  it("CommandLine O1: explain frames a machine's rules on a rail, then its facts in the same layout, and ends on one footer", async () => {
+    // Checkout/Pay is held by cells and shop with different definitions, so --app names one.
     const [ruled, bare] = await Promise.all([
       cli(["explain", "Shop/CheckoutFlow", ...at(projectRoot)]),
-      cli(["explain", "Checkout/Pay", ...at(projectRoot)]),
+      cli(["explain", "Checkout/Pay", "--app", "shop", ...at(projectRoot)]),
     ]);
 
     expect(ruled.stdout).toBe(
@@ -767,21 +768,29 @@ describe("text outputs in one layout (CommandLine O1)", () => {
         "  │ turn       BeginRequiresNonEmptyCart   on Begin",
         "  ╰─ terminals  DONE",
         "",
+        "internal events and who sends them",
+        "  │ CartChanged     <- context count",
+        "  │ ShopperChanged  <- context shopper",
+        "  ╰─ PaymentChanged  <- context payment",
+        "",
+        "raises a copy skips",
+        "  │ Shown into CHALLENGE      at states.CHALLENGE.on.BankShown[0]",
+        "  │ Shown into CHALLENGE      skipped in OPEN, OPEN.WAITING, HELP",
+        "  │ Help into CHALLENGE       at states.CHALLENGE.on.BankHelp[0] · skipped in HELP",
+        "  ╰─ CloseHelp into CHALLENGE  at states.CHALLENGE.on.BankHelpClosed[0]",
+        "     CloseHelp into CHALLENGE  skipped in OPEN, OPEN.BANK, OPEN.WAITING",
+        "",
         RULE,
         "✓ explained Shop/CheckoutFlow",
         "",
       ].join("\n"),
     );
-    expect(bare.stdout).toBe(
-      [
-        "Checkout/Pay · 0 rules",
-        "  ╰─ no invariants, turn rules, or terminals declared",
-        "",
-        RULE,
-        "✓ explained Checkout/Pay",
-        "",
-      ].join("\n"),
-    );
+    expect(bare.stdout.split("\n").slice(0, 3)).toEqual([
+      "Checkout/Pay · 0 rules",
+      "  ╰─ no invariants, turn rules, or terminals declared",
+      "",
+    ]);
+    expect(bare.stdout.split("\n").slice(-3)).toEqual([RULE, "✓ explained Checkout/Pay", ""]);
   });
 
   it("CommandLine O1: story run lists each checkpoint on the rail, the last closing it", async () => {

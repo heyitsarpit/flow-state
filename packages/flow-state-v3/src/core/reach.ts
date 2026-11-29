@@ -173,8 +173,12 @@ export const walkOf = (compiled: Compiled, raised: ReadonlyArray<string> = []) =
   return {
     shadowed: shadowedOf(compiled),
     unreached: [...compiled.states.keys()].filter((path) => !reached.has(path)),
+    // A raise no state takes is the host's FanOutNeverHandled, not this fragment's.
     unhandled: produced.filter(
-      (p, i) => !heard.has(p.event) && produced.findIndex((q) => q.event === p.event) === i,
+      (p, i) =>
+        !p.by.startsWith("raise ") &&
+        !heard.has(p.event) &&
+        produced.findIndex((q) => q.event === p.event) === i,
     ),
     unsourced: [...compiled.events]
       .filter(([name, entry]) => !entry.public && compiled.handledTags.has(name) && !sent.has(name))

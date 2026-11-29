@@ -9,23 +9,43 @@ import {
   present,
   railList,
   sectionHeader,
+  WIDTH,
   widthOf,
 } from "../text-layout.ts";
-import { alternativeText } from "./graph-text.ts";
+import { alternativeText, only, packed } from "./graph-parts.ts";
 
 type MachineModel = Model["machines"][number];
 
 type Transition = MachineModel["transitions"][number];
 
-// Rows whose first column is padded to one width.
+// Rows whose first column is padded to one width, their text packed into lines that each name
+// the row again, so every line carries the fact it is about.
 const aligned = (rows: ReadonlyArray<readonly [string, string]>) => {
   const width = Math.max(0, ...rows.map(([name]) => widthOf(name))) + 2;
 
-  return rows.map(([name, text]) => (text === "" ? name : `${name.padEnd(width)}${text}`));
+  return rows.map(([name, text]) => {
+    if (text === "") return [name];
+
+    const [first = "", ...rest] = packed([text], WIDTH - 5 - width);
+
+    return [first, ...rest].map((part) => `${name.padEnd(width)}${part}`);
+  });
 };
 
+// Items on the rail, each item's later lines under it, the rail running down all but the last.
+const railed = (items: ReadonlyArray<ReadonlyArray<string>>, paint: Paint) =>
+  items.flatMap((item, i) => {
+    const last = i === items.length - 1;
+    const [first = "", ...rest] = item;
+
+    return [
+      ...railList(last ? [first] : [first, ""], paint).slice(0, 1),
+      ...rest.map((line) => `${last ? "     " : `${paint.dim("  │")} `}${line}`),
+    ];
+  });
+
 const section = (title: string, rows: ReadonlyArray<readonly [string, string]>, paint: Paint) =>
-  rows.length === 0 ? [] : ["", paint.bold(title), ...railList(aligned(rows), paint)];
+  rows.length === 0 ? [] : ["", paint.bold(title), ...railed(aligned(rows), paint)];
 
 const joined = (parts: ReadonlyArray<string>) => present(parts).join(" · ");
 
@@ -119,10 +139,15 @@ export const machineExplained = (machine: MachineModel, paint: Paint) => {
         joined([
           s.state === "" ? "at the root" : `in ${s.state}`,
           `sends ${s.send}`,
-          listed("armed on", [...(s.onEntry ? ["entry"] : []), ...s.armOn]),
+          listed("armed on", [...only(s.onEntry, ["entry"]), ...s.armOn]),
           listed("disarmed by", s.disarmOn),
           listed("paused", s.pauseReasons),
-          s.key === null ? "" : listed("key", s.key.map((f) => f.name)),
+          s.key === null
+            ? ""
+            : listed(
+                "key",
+                s.key.map((f) => f.name),
+              ),
           s.restartOn ? "restartOn" : "",
         ]),
       ] as const,
@@ -152,7 +177,11 @@ export const machineExplained = (machine: MachineModel, paint: Paint) => {
         .filter((c) => c.raise === raise && c.outcome === "skipped")
         .map((c) => (c.state === "" ? "its root" : c.state));
 
-      return states.length === 0 ? [] : [[raise, `at ${t.place} · skipped in ${states.join(", ")}`] as const];
+      const [slot = "", event = ""] = raise.split(".");
+
+      return states.length === 0
+        ? []
+        : [[`${event} into ${slot}`, `at ${t.place} · skipped in ${states.join(", ")}`] as const];
     }),
   );
 
@@ -171,7 +200,7 @@ export const machineExplained = (machine: MachineModel, paint: Paint) => {
 const chainOf = (machine: MachineModel, path: string) => {
   const chain: Array<string> = [];
 
-  for (let at: string | null = path; at !== null; ) {
+  for (let at: string | null = path; at !== null;) {
     const here: string = at;
 
     chain.push(here);
@@ -184,9 +213,7 @@ const chainOf = (machine: MachineModel, path: string) => {
 const unseenText = (t: Transition) =>
   joined([
     alternativeText(t),
-    t.guards.some((g) => g.kind === "Check" && g.denyCodes.length === 0)
-      ? "deny codes unseen"
-      : "",
+    t.guards.some((g) => g.kind === "Check" && g.denyCodes.length === 0) ? "deny codes unseen" : "",
   ]);
 
 /**
@@ -230,7 +257,7 @@ export const stateExplained = (
 
   return [
     sectionHeader(title, counted(tried.length, "alternative"), paint),
-    ...railList(aligned(tried.map((t) => [t.place, unseenText(t)] as const)), paint),
+    ...railed(aligned(tried.map((t) => [t.place, unseenText(t)] as const)), paint),
     "",
     ...footer("ok", `explained ${escaped(machine.id)} ${state} ${event}`, paint),
   ];
@@ -248,8 +275,7 @@ export const isCode = (operand: string): operand is Code =>
 export const isReason = (operand: string): operand is CheckReason =>
   CheckReason.literals.some((reason) => reason === operand);
 
-const silenceable = (reason: string) =>
-  SilenceableReason.literals.some((r) => r === reason);
+const silenceable = (reason: string) => SilenceableReason.literals.some((r) => r === reason);
 
 /**
  * A code as `flow explain <code>` prints it: its reasons, one a line, each with its severity.
@@ -258,16 +284,27 @@ export const codeExplained = (code: Code, paint: Paint) => {
   const reasons = [...CATALOG[code].reasons];
 
   return [
-    sectionHeader(code, reasons.length === 0 ? "no reasons" : counted(reasons.length, "reason"), paint),
-    ...railList(
+    sectionHeader(
+      code,
+      reasons.length === 0 ? "no reasons" : counted(reasons.length, "reason"),
+      paint,
+    ),
+    ...railed(
       reasons.length === 0
-        ? [`${code} carries no closed reasons`]
+        ? [[`${code} carries no closed reasons`]]
         : aligned(reasons.map((reason) => [reason, severityOf(reason)] as const)),
       paint,
     ),
     "",
     ...footer("ok", `explained ${code}`, paint),
   ];
+};
+
+const silenceText = (reason: CheckReason, severity: string) => {
+  if (severity === "warning" && silenceable(reason))
+    return `silence: flow.config.ts may silence ${reason} per id, { silence: { ${reason}: ["<id>"] } }`;
+
+  return `silence: ${reason} is ${severity === "error" ? "an error" : "a warning"} a config may not silence`;
 };
 
 /**
@@ -281,13 +318,7 @@ export const reasonExplained = (reason: CheckReason, paint: Paint) => {
   return [
     sectionHeader(reason, `${severity}, a reason of InvalidConfiguration`, paint),
     ...railList(
-      [
-        `finds: ${message.summary}`,
-        `help: ${message.help}`,
-        severity === "warning" && silenceable(reason)
-          ? `silence: flow.config.ts may silence ${reason} per id, { silence: { ${reason}: ["<id>"] } }`
-          : `silence: ${reason} is ${severity === "error" ? "an error" : "a warning"} a config may not silence`,
-      ],
+      [`finds: ${message.summary}`, `help: ${message.help}`, silenceText(reason, severity)],
       paint,
     ),
     "",
