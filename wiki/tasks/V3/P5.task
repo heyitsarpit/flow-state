@@ -919,7 +919,7 @@ tasks
               `RulesBypassed`, and the lint rules `no-bare-export` and `rules-argument`.
     T108
         title       Story presentation and the UI bridge: StoryPlayer, definePresentation, handle
-        status      draft
+        status      in_progress
         priority    high
         blocked_by  [@T30, @T29, @T49]
         satisfies   [
