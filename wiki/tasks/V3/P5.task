@@ -1342,6 +1342,41 @@ tasks
               the user. React peer widened to `^18.3.1 || ^19.0.0`.
             - Gates: `nub run check` 0 and 0; `nub run test` alone 28633 passed, 0 failed; pending lint clean; `wk
               check` valid. Due at close: search's `SearchPage`, kanban's board.
+        comment     2026-11-29T14:14:38Z
+            Fix-round re-review: ISSUES, one blocking: R16's no-boundary `useNow` ships a silent wrong value. The rest
+            passes: 23 of 23 reds fail on their own rule under `FLOW_PENDING=1`, and the five earlier items are fixed.
+
+              - Blocking, `useNow` with no boundary: the epoch is a plausible number that types as fine and renders
+                wrong. Trace: `Updated {formatDistance(createdAt, now)} ago` puts "56 years ago" in the server HTML,
+                which crawlers and no-JS readers keep and a slow streamed segment shows for seconds; `now >= trialEndsAt
+                ? "Trial ended" : …` flips. No type, warning or Story makes it visible.
+              - Recommend `useNow(every): number | null`, null in a server render and in hydration with no ancestor
+                payload, as R16 already does for `useActorByRef`. The caller writes `now === null ? <Skeleton /> : …`,
+                and the server HTML shows its placeholder. The cost: every caller narrows, even under a boundary or in
+                an app with no server render.
+              - Prior art for null: React's docs render time-dependent text in a second, client-only pass (or mark it
+                with `suppressHydrationWarning`); MUI's `useMediaQuery` returns a stated default during SSR; Remix's
+                `ClientOnly` takes a fallback; React Query and TanStack carry time as data (`dataUpdatedAt`), which is
+                the boundary path here.
+              - `useNow` shipped as `number` with the React bindings, so this is a public type change: a question for
+                the user, not an agent call.
+              - Passes: one id rule (`payloadIdOf` is the only payload-id digest; the other `digestOf` calls are the app
+                digest and the record images). One hold owner: `winners.test.ts:63` asks the Story's hydrate for a
+                `hydrate` use, so a build that keeps `run.ts#holdInserted` and its `story` use stays red. Three hosts
+                (Next 16 App Router on 19; Next 15.5 Pages Router and a plain `renderToPipeableStream` host on 18.3.1):
+                sound, each claim proven where a user meets it. Peer widening is safe: the dev React stays 19, and
+                `src/react` imports no React-19-only API.
+
+            Blind sidecar: F1 closed (the epoch matches; judged above). Accepted: (b), the epoch is invisible, the
+            blocking item. Rejected: F5 (nested reads take the nearest payload; apply order changes only the next
+            render, never a mismatch); (c)1 (time-zone formatting is the app's own formatter; a capture time meets it
+            the same way); (c)4 (R6's partial apply predates this slice). Owed to the build, not blocking: F3, the
+            per-hook server snapshot must be stable across calls; (c)3, version skew; R15 must say what an overlay that
+            won't decode renders. Adversary sidecar: Accepted: 1 closed, 3, 4 (no temporary names). Rejected: 1b (it
+            read the old R16; the Spec now says the epoch); 2 and 2b (the Story's red at `winners:63` is the intended
+            guard against the second owner, not a harness defect); 2c (line 63 in the same Story needs a hold); "Today's
+            limit" (it names a type limit, not a temporary record). React 18 runs only on the hosts, as the
+            proposal states.
 
     T125
         title       Entity store: confirmed records
