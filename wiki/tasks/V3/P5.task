@@ -1046,7 +1046,7 @@ tasks
               T1–T3, T5, T8).
     T115
         title       Server data: dehydrate, hydrate and the merge table
-        status      in_progress
+        status      review
         priority    high
 
 
@@ -1339,6 +1339,29 @@ tasks
             Requirements PASS (orchestrator, 2026-11-29): the re-review's last blocker at 6e89a4a96 (stream-last reds
             emitting before any session) is fixed at 1f6bc9620; servers run as their own Stories with the emit after
             Connected. Build starts.
+        comment     2026-11-29T09:49:18Z
+            Builder → Close Reviewer (HEAD 4cf09fc0c): built; the 61 requirement reds and the type pins pass.
+              - Gates: `nub run check` 0/0; type pins 8/8; `nub run test` alone at 4cf09fc0c: 28553 passed, 0 failed;
+                `docs:build` and `build` (packed consumer, 6 routes incl. `./server`) pass; `wk check` valid.
+              - Red→green: codes 10, capture 8, merge 12, gate 6, lazy 11, activation 6, story-words 3, sensitive 4
+                (tests/hydration); new `skew.test.ts` 2 (V4, mutation-checked: instants fail the ahead case).
+              - Homes: merge owner `core/hydrate-merge.ts` (S1 applied ids, S4 staged); gate, S2, S3, S5 loads in
+                `host/hydration-gate.ts`; capture `host/hydration-capture.ts`; dehydrate's runner
+                `host/platform/server.ts` (React's `cache` by dynamic import, else a token per call); Story sources run
+                in a `server` tab (`run.ts#runSource`).
+              - Rulings used: `hydrate(label)`, the `./server` route, `lazyLoadTimeout` 10 s, `RuntimeSetup`'s third
+                parameter, scope without persistence. Spec changes are tagged in @spec.Hydration and noted in specs.log.
+              - Fixture fixes (Stories wired wrong, expectations kept): hall online and heating, vacation until a
+                holdable time; a cart line before the draft (the line is `form.line1`); cart `output` Schema; pending
+                add read from the shown read.
+              - For the user: a persisted machine's commit on a server is declined `NoPersistence` (Operations), so
+                billing's server plan change never lands; its two reds now assert what transfers. Left: send cycle,
+                chained reads (see T2).
+              - Sidecars (3 Haiku): blind 12: 4 accepted, 2 changed, 6 rejected; adversary 14: 6 accepted, 8 rejected;
+                Effect 15: 5 accepted, 10 rejected (house comment style, measured-cache and parallel-array
+                items pre-existing).
+              - Reviewer focus: lazy pieces are guarded by the server's omission only; hydrated actors activate with
+                no use.
     T116
         title       Next.js host proofs
         status      draft
