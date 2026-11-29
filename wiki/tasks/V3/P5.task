@@ -1400,6 +1400,25 @@ tasks
             commit during a server render ends NotSent { NoPersistence }; machines that declare no persistence still
             send writes from a server (Hydration R3). Why: the close review showed the earlier wording read broader than
             the rule. Reverse: no server writes at all.
+        comment     2026-11-29T10:15:45Z
+            Builder → Close Reviewer, fix round (HEAD 4b7a61c0e): the blocker and the four fixes are in; status
+            stays review.
+              - Gates: `nub run check` 0/0; `nub run test` alone at 4b7a61c0e: 28565 passed, 0 failed; `build` (6
+                routes) and `docs:build` pass; `wk check` valid.
+              - Blocker: a Story's hydrate holds each actor it inserted, a navigation's too, until the first `ensure`
+                takes the hold over (`run.ts#holdInserted`, `Page.hydrated`). Reds `shop/closed-header-held`,
+                `shop/closed-header-navigated` (CLOSED after 10 s; both fail with the hold removed). R12 restored
+                and tagged.
+              - Client sensitive checks: slots' `seen` and fragments join `holdsSensitiveParts`; stream rows (key, last,
+                position) refused by `sensitiveRows`; staged lazy pieces rechecked when adopted (`Input.Adopt.refused`,
+                reported `HydrationMalformed`). Reds in `tests/hydration/client-sensitive.test.ts` (3, each red without
+                its check).
+              - Async prepare: its rejection is caught; red in `capture.test.ts` (it failed before: the earlier catch
+                was lost).
+              - Ids and app digest: SHA-256 from `platform/hmac.ts` (`hydration-envelope.ts#digestOf`). Settling wakes
+                on each publication (`platform/server.ts#settled`), no polling.
+              - Reviewer focus: the hold's wiring is the entry defaults (no overrides); `applyHydration` alone still
+                holds nothing.
     T116
         title       Next.js host proofs
         status      draft
