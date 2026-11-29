@@ -714,3 +714,7 @@ note 2026-11-29T02:58:43Z
 note 2026-11-29T03:35:26Z
     User approved pele (MIT, local, synchronous Mermaid to SVG) as a dev dependency for tests; render checks recorded on
     @task.V3.T31 (CLI and inspect render) and @task.V3.T33 (docs Mermaid).
+
+note 2026-11-29T03:43:42Z
+    @task.V3.T29 requirements committed (50faad136): Stories R19-R30, 38 claims, 46 reds. Orchestrator kept one slice
+    and accepted the moves and words; Pending D7 merge waits on the user. Requirements review next.

@@ -711,6 +711,20 @@ tasks
               repairSlots, checkReplays).
             - Lint traps: no `_tag ===` (use TraceRecord.$is from internals), no JSON.stringify, rejections
               via `endingOf`.
+        comment     2026-11-29T03:43:40Z
+            [decided: agent orchestrator 2026-11-29] T29 stays one slice: the Epic forbids splitting a slice for size;
+            builders rotate on context instead. Why: one requirements and close review across its states. Reverse: the
+            lead's four-way split by state.
+        comment     2026-11-29T03:43:40Z
+            [decided: agent orchestrator 2026-11-29] Moves accepted: serverView to @task.V3.T116 (it reads a hydrate
+            payload label); domainPropertyOptions and audit (HiddenFilter, UndeclaredEffect) to the deferred
+            @task.V3.T171 (they read the entity store being redesigned). Why: each reads state another Task owns.
+            Reverse: build them here.
+        comment     2026-11-29T03:43:41Z
+            [decided: agent orchestrator 2026-11-29] Small public words accepted: together with a builder callback like
+            openTab, RuntimeDisposed and T112's tab-table reasons as StoryInvalidCommand reasons,
+            Failure.shrinkBoundHit, enter(input, { subject }), context on Story.machine. Why: each fits an existing
+            word's shape. Reverse: the Plan's together(...inputs).
 
     T31
         title       CLI outputs designed for people
