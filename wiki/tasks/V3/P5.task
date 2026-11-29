@@ -742,7 +742,7 @@ tasks
             --all and --full, never lost. Why: readability first. Reverse: today's denser default.
     T30
         title       React and Next.js bindings
-        status      draft
+        status      in_progress
         priority    high
 
 
