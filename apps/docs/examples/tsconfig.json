@@ -1,0 +1,20 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "declaration": false,
+    "declarationMap": false,
+    "jsx": "react-jsx",
+    "types": ["node", "react"],
+    "noUnusedLocals": false,
+    "paths": {
+      "flow-state": ["../../../packages/flow-state-v3/dist/index.d.mts"],
+      "flow-state/react": ["../../../packages/flow-state-v3/dist/react/index.d.mts"],
+      "flow-state/testing": ["../../../packages/flow-state-v3/dist/host/testing/index.d.mts"],
+      "flow-state/inspect": ["../../../packages/flow-state-v3/dist/host/inspect.d.mts"],
+      "flow-state/persistence": ["../../../packages/flow-state-v3/dist/host/persistence.d.mts"],
+      "flow-state/server": ["../../../packages/flow-state-v3/dist/host/server.d.mts"]
+    }
+  },
+  "include": ["**/*.ts", "**/*.tsx"]
+}
