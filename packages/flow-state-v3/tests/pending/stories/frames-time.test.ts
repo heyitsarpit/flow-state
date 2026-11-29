@@ -1,4 +1,10 @@
+import { Effect } from "effect";
 import { describe, expect, it } from "vite-plus/test";
+import { account, bankSetup } from "../../../fixtures/transfers/app.ts";
+import { Transfers } from "../../../fixtures/transfers/machines/transfers.ts";
+import { Bank } from "../../../fixtures/transfers/server/bank.ts";
+import { BankFake } from "../../../fixtures/transfers/server/layer.ts";
+import { runRules } from "../../../fixtures/rules.ts";
 import { imageShared } from "../../../fixtures/draft/stories/fragments.ts";
 import {
   askThenThinking,
@@ -15,7 +21,13 @@ import {
 import { toasterStory } from "../../../fixtures/kanban/stories/toaster.ts";
 import { toaster } from "../../../fixtures/kanban/ui-app.ts";
 import { Evidence, TraceRecord } from "../../../src/host/internals.ts";
-import type { Cut, StoryRun } from "../../../src/host/testing/index.ts";
+import {
+  type Cut,
+  forkReloads,
+  Step,
+  Story,
+  type StoryRun,
+} from "../../../src/host/testing/index.ts";
 
 type Trace = StoryRun["trace"];
 
@@ -121,5 +133,66 @@ describe("the advance forms (Stories R21, I26)", () => {
     expect(await endingOf(toasterStory("kanban/negative").advance(-1).run())).toBe(
       "InvalidDuration at 0",
     );
+  });
+});
+
+describe("a suspended window's due order (Stories R21; TimeCursor, CallState)", () => {
+  const lateBy = (id: string, after: "20 seconds" | "30 seconds" | "40 seconds") =>
+    Story.app(bankSetup, { id, fixtures: [BankFake], runRules })
+      .ensure(account)
+      .world(Bank.transfer.late(after))
+      .send(account, Transfers.E.Send({ transferId: "t1", cents: 1 }))
+      .advance("60 seconds", { suspended: true });
+
+  // The transfer's ending and the time it was recorded at.
+  const ended = (trace: Trace) =>
+    trace.events.flatMap((e) =>
+      TraceRecord.$is("Runtime")(e.record) &&
+      Evidence.$is("Ended")(e.record.evidence) &&
+      e.record.evidence.operation === "transfer"
+        ? [`${e.record.evidence.channel} ${e.record.evidence.reason} at ${String(e.now)}`]
+        : [],
+    );
+
+  it("Stories R21: an answer due at 20 s comes before the commit's 30 s deadline, both at the resume instant", async () => {
+    const run = await played(lateBy("bank/suspended-late-20", "20 seconds"));
+
+    expect(ended(run.trace)).toEqual(["success success at 60000"]);
+  });
+
+  it("Stories R21: a commit deadline due at 30 s comes before an answer due at 40 s: TimedOut at the resume instant (wrong ending: success)", async () => {
+    const run = await played(lateBy("bank/suspended-late-40", "40 seconds"));
+
+    expect(ended(run.trace)).toEqual(["unknown TimedOut at 60000"]);
+  });
+
+  it("Stories R21: due together at 30 s, the commit's deadline, armed first, comes before its own late answer", async () => {
+    const run = await played(lateBy("bank/suspended-late-30", "30 seconds"));
+
+    expect(ended(run.trace)).toEqual(["unknown TimedOut at 60000"]);
+  });
+});
+
+describe("frames survive a fork (Stories R18)", () => {
+  it("Stories R18: a fork's frames equal the replay's, and neither is empty", async () => {
+    const at = imageShared.steps.length;
+    const reload = Step.reload({ reattach: true, inflight: "abort" });
+    const forked: Array<ReadonlyArray<number>> = [];
+
+    await Effect.runPromise(
+      forkReloads(imageShared, (position, fork) =>
+        position === at
+          ? fork(reload, []).pipe(
+              Effect.map((run) => void forked.push(run.frames.map((f) => f.cause))),
+              Effect.orDie,
+            )
+          : Effect.void,
+      ),
+    );
+
+    const replay = await imageShared.run({ steps: [...imageShared.steps, reload] });
+
+    expect(forked[0]?.length ?? 0).toBeGreaterThan(0);
+    expect(forked[0]).toEqual(replay.frames.map((f) => f.cause));
   });
 });

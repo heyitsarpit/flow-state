@@ -220,7 +220,7 @@ describe("Fake's connection errors and the named Story errors (Stories R25, R26)
     expectTypeOf(
       new StoryInvalidCommand({ ...where, reason: "NoDeadline" }).reason,
     ).toEqualTypeOf<InvalidCommandReason>();
-    expectTypeOf<InvalidCommandReason>().toExtend<
+    expectTypeOf<InvalidCommandReason>().toEqualTypeOf<
       | "ActorAbsent"
       | "AlreadyEntered"
       | "NotEntered"
@@ -268,9 +268,9 @@ describe("StoryFrame and the Runtime's test options (Stories R27, R29)", () => {
     expectTypeOf<StoryFrameProps["tab"]>().toEqualTypeOf<Tab | undefined>();
     expectTypeOf(StoryFrame).toBeFunction();
 
-    expectTypeOf(
-      runtimeSetup({ app: plain, repairSlots: 2, checkReplays: true, audit: true }),
-    ).toHaveProperty("construct");
+    expectTypeOf(runtimeSetup({ app: plain, repairSlots: 2, checkReplays: true })).toHaveProperty(
+      "construct",
+    );
 
     expectTypeOf(runtimeSetup({ app: plain, repairSlots: 2 })).toEqualTypeOf(
       runtimeSetup({ app: plain }),

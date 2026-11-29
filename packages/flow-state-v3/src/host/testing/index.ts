@@ -100,16 +100,9 @@ export type { FragmentStory, ResetValue } from "./fragment-story.ts";
 
 export type { EventRecord, PublishedOf, Recorded } from "./select.ts";
 
-export {
-  domainPropertyOptions,
-  generate,
-  profileTables,
-  propertyTest,
-  PropertyTestFailed,
-} from "./generate.ts";
+export { generate, profileTables, propertyTest, PropertyTestFailed } from "./generate.ts";
 
 export type {
-  DomainProbe,
   Drawing,
   Failure,
   FailureRule,

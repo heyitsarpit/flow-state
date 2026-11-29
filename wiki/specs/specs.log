@@ -1125,3 +1125,8 @@ note 2026-11-29T03:16:18Z
 note 2026-11-29T03:41:55Z
     @spec.Stories R5: the scope-checkpoint tag is dropped; a replay showed the built runner already settles a scope's
     words before its checkpoint (tests/stories/scope.test.ts guards it). The sentence stays as the rule.
+
+note 2026-11-29T03:58:18Z
+    @spec.Stories fix round: R5 drains microtasks in a step (Q3 closed); R21 orders a suspended window by due time, then
+    input order; FrameLog's publication row keeps call, batch and truth positions (R24's case is now the conflict
+    refetch); R18 keeps frames; domainPropertyOptions and audit moved to T171. @spec.Inspection R6: at one instant.

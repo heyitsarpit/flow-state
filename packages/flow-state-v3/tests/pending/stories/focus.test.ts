@@ -3,11 +3,13 @@ import { Room, RoomMachine } from "../../../fixtures/home/machines/room.ts";
 import { SensorsFake, ThermostatFake } from "../../../fixtures/home/server/layer.ts";
 import { Toast } from "../../../fixtures/kanban/machines/toast.ts";
 import {
+  conflictedAt,
   nothingSavedAt,
   savedAt,
   savedTwiceAt,
 } from "../../../fixtures/draft/pending/story-words.ts";
 import { sectioned } from "../../../fixtures/draft/grown-app.ts";
+import { Docs } from "../../../fixtures/draft/server/docs.ts";
 import { runRules } from "../../../fixtures/rules.ts";
 import { Story, turnsOf } from "../../../src/host/testing/index.ts";
 import { played } from "../../rules/played.ts";
@@ -47,7 +49,8 @@ describe("setContext (Stories R22, I27)", () => {
     );
 
     expect(turnsOf(run, Room.E.ModeChanged)).toHaveLength(1);
-    expect(run.checkpoints.reloaded.state).toBe(run.checkpoints.start.state);
+    expect(run.checkpoints.start.context).toEqual({ mode: "HOME" });
+    expect(run.checkpoints.reloaded.context).toEqual({ mode: "AWAY" });
   });
 });
 
@@ -92,6 +95,16 @@ describe("a checkpoint at a settlement (Stories R24, I29)", () => {
     const run = await played(savedAt());
 
     expect(run.checkpoints.saved.read(sectioned)?.memory.body).toBe("first");
+  });
+
+  it("Stories R24: the frame reads the call log as it stood at the settlement: the conflict's refetch is not yet sent there, and is at the step's end (wrong ending: the frame shows the step-end call log)", async () => {
+    const run = await played(conflictedAt());
+
+    expect(run.checkpoints.conflicted.read(sectioned)?.memory.notice).toBe(
+      "changed elsewhere at 2",
+    );
+    expect(run.checkpoints.conflicted.read(Docs.document)).toHaveLength(1);
+    expect(run.checkpoints["step end"].read(Docs.document)).toHaveLength(2);
   });
 
   it("Stories R24, R25: two saves settled in one step are AmbiguousRead; a step with none is SubjectAbsent", async () => {

@@ -9,7 +9,6 @@ import { runRules } from "../../../fixtures/rules.ts";
 import { Evidence, TraceRecord } from "../../../src/host/internals.ts";
 import { app, runtimeSetup } from "../../../src/index.ts";
 import {
-  domainPropertyOptions,
   propertyTest,
   PropertyTestFailed,
   type Rule,
@@ -58,6 +57,10 @@ describe("a displaced Cancelling call that answers definitely (Operations R16, I
     const displaced = endings.at(-1);
 
     expect(endings.map((e) => e.ending)).toEqual(["success success", "success success"]);
+    expect(run.checkpoints.answered.read(Git.sync).map((c) => c.status)).toEqual([
+      "answered",
+      "answered",
+    ]);
     expect(run.frames.some((f) => f.cause === displaced?.sequence)).toBe(true);
     expect(
       run.evidence.filter((e) => Evidence.$is("Delivered")(e) && e.operation === "sync"),
@@ -120,18 +123,12 @@ describe("propertyTest's shrink bound (Testing O6)", () => {
   });
 });
 
-describe("domainPropertyOptions and the Runtime's test options (Stories R28, R29)", () => {
-  it("Stories R28: domainPropertyOptions builds propertyTest's options", () => {
-    const options = domainPropertyOptions([], {});
-
-    expect(options.profile).toBe("usual");
-  });
-
-  it("Stories R29: runtimeSetup takes repairSlots, checkReplays and audit, and refuses a repairSlots that is not a positive safe integer", () => {
+describe("the Runtime's test options (Stories R29)", () => {
+  it("Stories R29: runtimeSetup takes repairSlots and checkReplays, and refuses a repairSlots that is not a positive safe integer", () => {
     const plain = app({ id: "pending/plain", machines: { preferences: PreferencesMachine } });
 
     expect(() =>
-      runtimeSetup({ app: plain, repairSlots: 1, checkReplays: true, audit: true }).construct(),
+      runtimeSetup({ app: plain, repairSlots: 1, checkReplays: true }).construct(),
     ).not.toThrow();
     expect(() => runtimeSetup({ app: plain, repairSlots: 0 })).toThrow("repairSlots");
   });

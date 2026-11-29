@@ -9,8 +9,8 @@ derives_from  [@plan.Testing.O1, @plan.Testing.O2, @plan.Testing.O3, @plan.Testi
 provides      Story, Story.Step, Fake.server, Fake.call, Fake.control, Fake.world, Fake.Lost, Fake.Refused,
               Fake.Closed, Fake.http, Fake.storage, Fake.network, the run, run.frames, together, the advance
               forms, setContext, reset, checkpoint at a settlement, StoryFrame, the named Story errors,
-              propertyTest's quietWithin and domainPropertyOptions, the Runtime options repairSlots,
-              checkReplays and audit, story describe, story list --coverage, story run --trace-output with
+              propertyTest's quietWithin, the Runtime options repairSlots and checkReplays, story describe, story list 
+              --coverage, story run --trace-output with
               --overwrite, trace --at and trace <artifact> queries,
               checkpoints, the runtime cut inspect(runtime), the trace run.trace and render(trace, "text"),
               forkReloads
@@ -78,9 +78,15 @@ requirements
                 a tab scope (`openTab`, `inTab`) captures after the scope's earlier words have settled, as a
                 top-level checkpoint does.
                 A run never yields to the host and arms no host
-                timer. Precondition: no fixture resumes a fiber from a host Promise (`Effect.promise`,
-                `Effect.tryPromise`, a real `fetch`); such a fiber resumes outside the settle, so a run that has
-                one is outside this Spec (Q3).
+                timer. A step's settle drains microtasks too: it runs the tab's queued tasks and every microtask
+                they queue, a fiber resumed by a Promise (`Effect.promise`, `Effect.tryPromise`) among them,
+                until one pass finds neither a task nor a microtask, and only then the step ends; no macrotask
+                and no host timer is ever awaited. A Promise an adapter makes over Fake.http (R26) settles inside
+                the step that made its call. A Promise that waits on the host (a real network, a host timer)
+                never settles; the step then ends with the fiber parked, as a call no one answers does.
+                **Microtasks drain inside the step** [decided: agent orchestrator 2026-11-29] Why: home's real
+                adapter awaits `fetch`, and a Promise-based adapter must end inside the step it was called in.
+                Reverse: the precondition that no fixture resumes from a host Promise.
 
     R6  The turn limit
         source  @plan.Testing.O2.
@@ -209,7 +215,7 @@ requirements
 
     R15  The `flow-state/testing` route
         source  @plan.Package.O1; @plan.Testing.O1 (one public Story for apps and Flow's own tests).
-        must    The package's `./testing` route exports Story, Fake, propertyTest, domainPropertyOptions, the
+        must    The package's `./testing` route exports Story, Fake, propertyTest, StoryFrame, the
                 selectors, `traceView`, the named errors of R25 and every type their signatures name, built from
                 `src/host/testing/index.ts`, so its declarations carry the types the source has (`Story.app` infers
                 its definitions from the setup, @R20 to @R24 type as in the source). The root, `react` and
@@ -245,7 +251,7 @@ requirements
                 the Story's steps before that position, then `reload`, then `rest`. The saved world is all a reload
                 keeps: the registry's truth, the call log, the waiting wire words, the held calls and the network;
                 the store's records, batches and armed storage words; the actors the Story holds with their context
-                and counts; the evidence, trace and checkpoints so far; the open count and the time. The open
+                and counts; the evidence, trace, frames and checkpoints so far; the open count and the time. The open
                 itself is not saved, since a reload abandons it, so a fork starts with its reload. A fork never
                 changes the Story's own run or another fork; a fault of the own run fails the whole call.
 
@@ -298,8 +304,11 @@ requirements
                     Its page life does not change; a hidden page is `hide()`.
                 A paused timer never fires under any form and its `left` does not shrink while paused. A commit's
                 own deadline is a running deadline: it fires on the way, and under `suspended` at the resume
-                instant, ending a held call's commit TimedOut then. A negative, infinite or NaN duration, an
-                unparsable input or a `to` before now rejects InvalidDuration before time moves.
+                instant, ending a held call's commit TimedOut then. Everything due in a `suspended` window (a
+                timer, a commit's deadline, a `late` answer) fires at the resume instant in one order: by due
+                time, then by the order its input arrived, so a commit's deadline, armed when the commit started,
+                comes before a `late` answer of its own call due at the same time. A negative, infinite or NaN
+                duration, an unparsable input or a `to` before now rejects InvalidDuration before time moves.
                 Case: kanban's toaster with one toast paused by Hovered and one running: `advance({ next })`
                 lands on the running one; with both paused it rejects NoDeadline at the same `now`; `advance("1
                 hour")` leaves the paused one's `left` unchanged. The wrong ending is a paused toast expiring.
@@ -340,8 +349,10 @@ requirements
                 calls and store as they stood at that publication. O.x is a definition's operation handle (a
                 string is a type error). No such settlement in that step rejects SubjectAbsent; two or more reject
                 AmbiguousRead naming each, since a step that settles one operation twice cannot say which.
-                Case: draft's upload released inside an advance: the checkpoint at its settlement reads the
-                image uploaded and the later autosave not yet sent.
+                Case: draft's save held while another tab edits the document, then released: the save fails
+                Conflict, and the checkpoint at its settlement reads the conflict notice with the refetch it asks
+                for not yet sent; the step's own cut has the refetch. The wrong ending is the frame showing the
+                step-end call log.
 
     R25  The named Story errors
         source  @plan.Testing.O3; @plan.Testing.O8.
@@ -394,18 +405,15 @@ requirements
         must    `propertyTest(story, { quietWithin })` takes a finite nonnegative Duration.Input, 60 seconds by
                 default; pending work at that horizon is Inconclusive, never Pass; an invalid value rejects
                 InvalidDuration before any run. Shrinking stops at 1,000 candidates, and a result that hit the
-                bound says so. `domainPropertyOptions(domains, inputs)` builds the options of
-                @plan.EntityDomains.O4: its steps, its oracle check at every publication and its quietness, with
-                probe subscriptions on every read entry. Stories and propertyTest run with `checkReplays` on.
+                bound says so (`shrinkBoundHit`). Stories and propertyTest run with `checkReplays` on.
+                `domainPropertyOptions` moved to @task.V3.T171 with the entity store (orchestrator 2026-11-29).
 
     R29  The Runtime's test options
         source  @plan.Runtime.O2; @plan.EntityDomains.O1; @plan.EntityDomains.O4; @plan.EntityDomains.O5.
         must    `runtimeSetup({ repairSlots })` sets how many entity repairs run at once (a positive safe integer,
                 the default `RuntimeDefaults.repairSlots`). `checkReplays: true` calls each recorded field function
-                twice and compares, a difference a PredictionFault; off by default outside Stories. `audit: true`,
-                off by default and never on in production, refetches every active answer not repaired after each
-                settlement, push or observed change, publishing nothing: a membership difference is HiddenFilter
-                and a missing `alsoChanges` is UndeclaredEffect naming the write and the read.
+                twice and compares, a difference a PredictionFault; off by default outside Stories. The `audit`
+                option (HiddenFilter, UndeclaredEffect) moved to @task.V3.T171 with the entity store.
 
     R30  The Story commands
         source  @plan.CommandLine.O1; @plan.CommandLine.O2; @plan.CommandLine.O3.
@@ -444,9 +452,9 @@ open
         outcome  The runtime cut shows no batch out; the fake store's batch log shows each held write.
 
     Q3  A fiber resumed by a host Promise.
-        outcome  R26 needs a Promise-based adapter inside the settle, which @plan.Testing.O2's microtask drain
-                 gives (K quiet hops, a hop cap ending the run unfinished with reason Settle). Until it is built,
-                 R5's precondition stands for every other host Promise; HostTimeWait stays cut (Q1).
+        outcome  Closed by R5's microtask drain [decided: agent orchestrator 2026-11-29]. The drain shares R6's
+                 settle cap (100,000 tasks and microtasks, then unfinished with reason Settle); a fiber parked on
+                 the host past the last step is HostTimeWait's, still cut (Q1).
 
     Q4  Run rules and the reload sweep.
         outcome  They live in `tests/rules/` as plain functions named by the core Spec rule each checks, applied to
@@ -493,8 +501,9 @@ model
             way fires as under advance(d). No running match (none, or all paused): NoDeadline, nothing moves.
         advance(d, { suspended: true })  S1 to now+d. The default tab's open fires nothing inside the window;
             at now+d each of its running deadlines due in the window fires at now+d, in due order, settling after
-            each; a held call's commit deadline ends it TimedOut at now+d. Other opens: as advance(d). Paused:
-            never.
+            each; a held call's commit deadline ends it TimedOut at now+d. Timers, commit deadlines and `late`
+            answers due in the window run by due time, then input order (R21). Other opens: as advance(d).
+            Paused: never.
         together(..., { advance: d }, ...)  S3 Held. S1 to now+d; each deadline due joins its mailbox behind
             the inputs before it. On resume they run in arrival order, at S1.
         invalid duration      InvalidDuration before S1 or S2 moves, under every form.
@@ -509,14 +518,17 @@ model
             if its tab is live, handled and never answered if dead (R13). Nothing held: NothingHeld.
         lose                       as release, but the answer is lost: dropped at response.
         commit deadline fires      the waiter ends TimedOut; the call keeps its status (R9).
-        suspended window ends      a `late` answer due inside the window answers at the resume instant.
+        suspended window ends      a `late` answer due inside the window answers at the resume instant, after
+            every deadline due before it, and after its own commit's deadline when both fall due together (R21).
         together                   no call arrives while S3 is Held (no turn runs); a control in it changes
             truth before any call of the step.
         trait reset or leave       the abandoned incarnation's call keeps its status; its ending follows the
             commit's own release policy, never a Story word.
 
     FrameLog = S4 and S5 by input.
-        publication committed       append one frame: step, tab, now, cause, reads, lanes and work.
+        publication committed       append one frame: step, tab, now, cause, reads, lanes and work, and the
+            positions of the call log, the store's batches and each server's truth at that commit, so a read of
+            the frame sees them as they stood then, before anything later in the step.
         step ends                   its step cut: the latest frame of the tab plus the evidence position,
             truth, calls and store at the step's end.
         checkpoint(name)            S5[name] := the step cut; a repeated name: StoryScriptFault.
@@ -743,8 +755,8 @@ tests
              re-sends nothing. [@I8, @I14]
     T12  The long transfers Story (about 100 steps over two accounts with reloads) runs, and every request of one 
          transfer carries one idempotency key (@spec.WriteLanes.I6). [@I18]
-    T13  The testing route: the built `./testing` declarations export Story, Fake, propertyTest, domainPropertyOptions 
-         and the named errors; the root route names neither the tooling nor inspect. [@R15]
+    T13  The testing route: the built `./testing` declarations export Story, Fake, propertyTest, StoryFrame and the 
+         named errors; the root route names neither the tooling nor inspect. [@R15]
     T14  Trace of `transfers/lost-then-reload`: filtered to steps, requests, endings and writes, it equals a list 
          stated by hand from @spec.WriteAhead.R10, @spec.WriteAhead.R13, @spec.Restore.R1, @spec.Restore.R3, 
          @spec.Codec.R5's record kinds, and
@@ -784,9 +796,8 @@ tests
     T24  StoryFrame renders a frame's actors with no start, reports a gap for an absent actor, `useNow` is the frame's 
          now and a click sends nothing. [@I32]
     T25  Options: `quietWithin` 0 makes pending work Inconclusive; a property whose shrink never converges stops at 
-         exactly 1,000 candidates and says so; `domainPropertyOptions` passes kanban's domain and fails a planted
-             wrong oracle; `repairSlots: 1` runs one repair at a time; `checkReplays` and `audit` report
-             PredictionFault, HiddenFilter and UndeclaredEffect.
+         exactly 1,000 candidates and says so; `repairSlots: 1` runs one repair at a time; `checkReplays`
+            reports PredictionFault.
     T26  Story commands: `story describe` prints the plan in data form with no Runtime started; `story list --coverage` 
          lists unreached transitions; `--trace-output` writes an artifact that imports, refuses an
              existing file without `--overwrite`, and leaves it unchanged on a failed write; `trace --at` stops at the

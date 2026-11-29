@@ -106,7 +106,8 @@ requirements
     R6  The cut is passive and reads only committed state
         source  @plan.Inspection.O1; @plan.Inspection.V2; @spec.Stories.R12.
         must    `inspect(runtime)` is synchronous; it starts no work, adopts nothing, touches no storage, emits no
-                evidence and leaves `sequence` unchanged; two reads at one point are equal. Called while a turn is
+                evidence and leaves `sequence` unchanged; two reads at one point, at one instant, are equal (a test
+                pins the clock, since the cut carries `now`). Called while a turn is
                 in progress (from user code inside the turn) it returns the cut before that turn, never a mix of
                 revisions. A Story checkpoint's `inspection` equals `inspect(runtime)` at the step's end. It works
                 on a constructed, ready, disposing or disposed Runtime.
@@ -366,7 +367,8 @@ open
 
     Q15  A request's input and a fake's truth are the run's secrets [decided: agent builder 2026-11-29] Each string
         they hold is replaced by its digest as a whole word wherever the run's prints quote it (a sensitive value
-        is replaced glued too, R10), except the run's own names (its tabs, machine ids, states, events and operations); a one-character secret
+        is replaced glued too, R10), except the run's own names (its tabs, machine ids, states, events and operations); 
+            a one-character secret
         is never looked for inside text. Why: R10 asks that no request input leave the process raw, anywhere.
         Reverse: digest only the request record's own input.
 

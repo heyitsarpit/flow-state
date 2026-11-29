@@ -746,6 +746,24 @@ tasks
               - Rejected: Refused/Closed mapping (the tap reads TransportError), Crashed pre-empted (registry on first
                 use, fake.ts:645), a deadline in together (R20's tag governs), trace --at vacuous (card-usual has
                 refreshed after shown), Q3 vs R6 settle caps (open).
+        comment     2026-11-29T03:58:33Z
+            Fix round hand-over (requirements lead): the 4 blockers and 6 notes are addressed; check 0/0; 53 reds fail
+            for the stated reason under FLOW_PENDING=1, plus 1 contrast row that holds today.
+            - B1: R5 drains microtasks inside the step, Q3 closed; red `errors-fakes` "a Promise-based adapter" over
+              fixtures/transfers/pending/promise-bank.ts (a Promise SDK over a fetch built on Fake.http): the ending
+              must land in the send's step. Today: no ending.
+            - B2: FrameLog's publication row keeps call, batch and truth positions; R24's case is the draft conflict
+              (`conflictedAt`): at the settlement, one Docs.document call; at the step end, two.
+            - B3: R21, TimeCursor and CallState give one order in a suspended window (due time, then input order); 3
+              bank reds (late at 20, 30 and 40 s against the 30 s commit deadline, all stamped at 60000).
+            - B4: the StoryFrame red renders a probe through useActorByRef and asserts "a"; the InvalidCommandReason pin
+              is toEqualTypeOf.
+            - Notes: frames survive a fork (red); the displaced red reads `answered`'s calls; the reload red reads
+              context mode; domainPropertyOptions and audit stubs and reds removed; reds added for UnknownCheckpoint and
+              the noise budget (the default trace prints `#6`, `@0ms` and raw keys today; T31's output redesign may own
+              that layout); Inspection R6 says at one instant.
+            - Builder gotcha: promise-bank's fetch runs `Effect.runPromise`, which may hop to the host scheduler; if the
+              run's drain cannot see it, give the fetch the tab's scheduler, keeping the SDK's Promise shape.
 
     T31
         title       CLI outputs designed for people

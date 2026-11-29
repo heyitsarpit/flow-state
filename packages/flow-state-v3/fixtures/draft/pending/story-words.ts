@@ -43,3 +43,17 @@ export const nothingSavedAt = () =>
   opened("draft/nothing-saved-at").checkpoint("saved", {
     at: { settled: Document.O.save },
   });
+
+/**
+ * The save held while another tab edits the document, then released: it fails Conflict, and the
+ * conflict asks for the document again. A checkpoint at the save's settlement reads the notice with
+ * that refetch not yet sent.
+ */
+export const conflictedAt = () =>
+  opened("draft/conflicted-at")
+    .world(Docs.save.hold())
+    .send(sectioned, Document.E.Edit({ body: "mine" }))
+    .world(Docs.edit({ id: "doc-1", body: "theirs" }))
+    .world(Docs.save.release())
+    .checkpoint("conflicted", { at: { settled: Document.O.save } })
+    .checkpoint("step end");

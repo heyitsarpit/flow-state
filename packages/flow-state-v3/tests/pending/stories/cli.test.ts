@@ -149,3 +149,24 @@ describe("trace over an exported artifact (Stories R30; CommandLine O4)", () => 
     expect(read.stderr).toContain("UnknownSelector");
   });
 });
+
+describe("trace --at and the default trace (Stories R30; CommandLine O1)", () => {
+  it("CommandLine O1: an unknown checkpoint fails InvalidUsage UnknownCheckpoint before running, naming the Story's checkpoints", async () => {
+    const traced = await cli(["trace", "home/card-usual", "--at", "nope", ...at]);
+
+    expect(traced.code).toBe(2);
+    expect(traced.stderr).toContain("UnknownCheckpoint");
+    expect(traced.stderr).toContain("shown");
+  });
+
+  it("CommandLine O1: the default trace keeps the noise budget: no evidence numbers, rule paths, kind tags, minted ids or @0ms", async () => {
+    const traced = await cli(["trace", "home/card-usual", ...at]);
+
+    expect(traced.code).toBe(0);
+    expect(
+      /#\d+\b|on\.\w+\[\d+\]|\((?:Turn|Other)\)|\b(?:att|call)-[0-9a-f]{8,}|@0ms/u.test(
+        traced.stdout,
+      ),
+    ).toBe(false);
+  });
+});

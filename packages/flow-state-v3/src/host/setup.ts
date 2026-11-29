@@ -149,17 +149,14 @@ type ServicesFor<R> = [R] extends [never]
   : { readonly services: ServicesLayer<R> };
 
 /**
- * A setup's options for development and tests: how many entity repairs run at once, whether each
- * recorded prediction is called twice and compared, and whether every active answer is refetched
- * and compared after each settlement (off in production).
+ * A setup's options for development and tests: how many entity repairs run at once, and whether
+ * each recorded prediction is called twice and compared.
  */
 export type TestOptions = {
   // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: RuntimeDefaults.repairSlots unless given
   readonly repairSlots?: number;
   // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: off unless given, on in Stories
   readonly checkReplays?: boolean;
-  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: off unless given, never on in production
-  readonly audit?: boolean;
 };
 
 /**

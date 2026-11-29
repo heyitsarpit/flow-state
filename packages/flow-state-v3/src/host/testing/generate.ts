@@ -1710,27 +1710,3 @@ export const propertyTest: PropertyTestPublic = door(
           },
         ),
 );
-
-/**
- * What `domainPropertyOptions` takes: the domains to test together and the inputs each read entry
- * is probed with.
- */
-// FLOW_STATE_ALLOW_UNKNOWN: a domain and its read inputs, typed by the domain once built.
-export type DomainProbe = { readonly domains: ReadonlyArray<unknown>; readonly inputs: unknown };
-
-/**
- * Builds propertyTest's options for entity domains: generated writes, reads, pushes and faults,
- * with the domain oracle checked at every publication and the domain's own quietness.
- *
- * **When to use**
- *
- * To check a domain's answers against a fixture oracle over generated Stories.
- */
-// RETURN_TYPE: propertyTest's options, which a domain's generated steps and oracle fill once built.
-export const domainPropertyOptions = (
-  domains: DomainProbe["domains"],
-  inputs: DomainProbe["inputs"],
-): { readonly profile: Profile; readonly properties: ReadonlyArray<Rule> } =>
-  defect(
-    `domainPropertyOptions over ${String(domains.length)} domains and ${String(inputs)} is not built`,
-  );

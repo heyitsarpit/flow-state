@@ -5,10 +5,12 @@ import { BankHttp } from "../../../fixtures/transfers/adapters/bank.ts";
 import { Transfers } from "../../../fixtures/transfers/machines/transfers.ts";
 import { Bank } from "../../../fixtures/transfers/server/bank.ts";
 import { BankFake } from "../../../fixtures/transfers/server/layer.ts";
+import { PromiseBank } from "../../../fixtures/transfers/pending/promise-bank.ts";
 import { NoPortBank, noPortBankHttp } from "../../../fixtures/transfers/pending/no-port-bank.ts";
 import { Toast } from "../../../fixtures/kanban/machines/toast.ts";
 import { runRules } from "../../../fixtures/rules.ts";
 import { Fake, Story } from "../../../src/host/testing/index.ts";
+import { Evidence, StepData, TraceRecord } from "../../../src/host/internals.ts";
 import { loose } from "../../../src/test/loose.ts";
 import { endingOf } from "./rejection.ts";
 
@@ -156,5 +158,30 @@ describe("Fake.Refused and Fake.Closed over Fake.http (Stories R26, I31)", () =>
     await story.world(NoPortBank.transfer.drop()).send(account, send("t1")).run();
 
     expect(causes).toEqual(["FakeLost"]);
+  });
+});
+
+describe("a Promise-based adapter settles inside the step (Stories R5, R26)", () => {
+  it("Stories R5: a transfer through a Promise SDK over Fake.http ends inside the send's own step (wrong ending: no ending, or one in a later step)", async () => {
+    const story = Story.app(bankSetup, {
+      id: "http/promise-sdk",
+      fixtures: [PromiseBank],
+      runRules,
+    })
+      .ensure(account)
+      .send(account, send("t1"))
+      .checkpoint("sent");
+
+    const run = await story.run();
+    const sendStep = story.steps.findIndex(StepData.$is("send"));
+
+    const ended = run.trace.events.flatMap((e) =>
+      TraceRecord.$is("Runtime")(e.record) && Evidence.$is("Ended")(e.record.evidence)
+        ? [`${e.record.evidence.channel} ${e.record.evidence.reason} in step ${String(e.step)}`]
+        : [],
+    );
+
+    expect(ended).toEqual([`success success in step ${String(sendStep)}`]);
+    expect(run.checkpoints.sent.read(Bank.transfer).map((c) => c.status)).toEqual(["answered"]);
   });
 });
