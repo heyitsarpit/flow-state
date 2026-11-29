@@ -312,17 +312,20 @@ describe("useOnEmit (React O3; Changes R19; PT1–PT7)", () => {
   });
 });
 
-describe("useNow (React O4; PT1–PT7)", () => {
-  it("takes the re-render Duration and returns the Runtime Clock's epoch milliseconds", () => {
-    // No-annotation user snippet (PT7): seconds left to a schedule's due time.
+describe("useNow (React O4; Hydration R16; PT1–PT7)", () => {
+  it("takes the re-render Duration and returns the Runtime Clock's epoch milliseconds, or none before the first view knows the time", () => {
+    // No-annotation user snippet (PT7): seconds left to a schedule's due time, a placeholder for none.
     const now = useNow("1 second");
-    const leftOf = (dueAt: number) => Math.ceil((dueAt - now) / 1000);
+    const leftOf = (dueAt: number) => (now === null ? null : Math.ceil((dueAt - now) / 1000));
 
-    expectTypeOf(now).toEqualTypeOf<number>();
-    expectTypeOf(leftOf(30_000)).toEqualTypeOf<number>();
-    expectTypeOf(useNow(1000)).toEqualTypeOf<number>();
+    expectTypeOf(now).toEqualTypeOf<number | null>();
+    expectTypeOf(leftOf(30_000)).toEqualTypeOf<number | null>();
+    expectTypeOf(useNow(1000)).toEqualTypeOf<number | null>();
     expectTypeOf<Parameters<typeof useNow>>().toEqualTypeOf<[every: Duration.Input]>();
 
+    // @ts-expect-error Hydration R16: the first view may be none, so the time is narrowed before use
+    const unchecked: number = useNow("1 second");
+    void unchecked;
     // @ts-expect-error React O4: the cadence is required
     void useNow();
     // @ts-expect-error React O4: a cadence is a Duration

@@ -11,10 +11,19 @@ import { SignIn, SignInMachine } from "./machines/sign-in.ts";
  *
  * **Details**
  *
- * It reads time through `useNow`, never `Date.now`, so a Story or a frame controls it.
+ * It reads time through `useNow`, never `Date.now`, so a Story or a frame controls it; before the
+ * first view knows the time it says "soon".
  */
 export function ResendCountdown({ dueAt }: { readonly dueAt: number }) {
   const now = useNow("1 second");
+
+  if (now === null)
+    return (
+      <button type="button" disabled data-resend-in="soon">
+        Resend code soon
+      </button>
+    );
+
   const left = Math.max(0, Math.ceil((dueAt - now) / 1000));
 
   return (

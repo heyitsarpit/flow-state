@@ -134,8 +134,8 @@ describe("the first client render matches the server's (Hydration R16; ServerRen
   });
 });
 
-describe("useNow with no payload above it (Hydration R16; React O4)", () => {
-  it("Hydration R16 (Story of the wrong ending): with no boundary, prices show the epoch on the server and while hydrating, whatever either clock says, then the client's time", async () => {
+describe("useNow with no payload above it is none until hydrated (Hydration R16; React O4)", () => {
+  it("Hydration R16 (Story of the wrong ending): with no boundary, prices show their placeholder on the server and while hydrating, never the epoch or either clock, then the client's time", async () => {
     const server = headerClient({});
     await server.adjust("5 minutes");
 
@@ -144,7 +144,7 @@ describe("useNow with no payload above it (Hydration R16; React O4)", () => {
 
     const html = serverHtml(tree(server.runtime));
 
-    expect(html).toContain('data-as-of="0"');
+    expect(html).toContain('data-as-of="none"');
 
     const client = headerClient({});
     await client.ready();

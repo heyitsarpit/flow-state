@@ -433,21 +433,26 @@ const everyOf = (every: Duration.Input) =>
   );
 
 /**
- * The Runtime Clock's time in epoch milliseconds, read again every `every`.
+ * The Runtime Clock's time in epoch milliseconds, read again every `every`; none while the first
+ * view cannot know the time.
  *
  * **When to use**
  *
  * Wherever a view shows time (a countdown to a schedule's `dueAt`, "sent a minute ago"): read it
- * here rather than from `Date.now`, so Stories and frames control it.
+ * here rather than from `Date.now`, so Stories and frames control it. Render a placeholder for
+ * none.
  *
  * **Details**
  *
- * A render reads the clock once and schedules nothing; from the commit a tick on the Runtime
- * Clock re-renders every `every`, until unmount or the Runtime's disposal. A server render reads
- * the clock once.
+ * In a server render and while the browser hydrates, it is the nearest `Hydrate` payload's capture
+ * time, or none with no payload above, so the server's HTML and the browser's first render match.
+ * After hydration, and in a render with no server render before it, it is the Runtime Clock. A
+ * render schedules nothing; from the commit a tick on the Runtime Clock re-renders every `every`,
+ * until unmount or the Runtime's disposal.
  */
-// RETURN_TYPE: the Runtime Clock's epoch milliseconds.
-export function useNow(every: Duration.Input): number {
+/* oxlint-disable lint-bomb/no-nullish-function-contracts -- React public binding API: none in a server render and hydration with no payload above, as a lookup returns null */
+// RETURN_TYPE: the Runtime Clock's epoch milliseconds, or none before the first view knows the time.
+export function useNow(every: Duration.Input): number | null {
   const entry = useProviderEntry("useNow");
   const { driver } = entry.internals;
   const period = everyOf(every);
@@ -462,6 +467,7 @@ export function useNow(every: Duration.Input): number {
 
   return shown.now;
 }
+/* oxlint-enable lint-bomb/no-nullish-function-contracts */
 
 /**
  * Props of {@link Hydrate}: one request's payload, from `dehydrate` on the server, and the subtree

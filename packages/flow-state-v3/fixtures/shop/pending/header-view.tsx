@@ -78,10 +78,15 @@ export function CartPeek() {
 }
 
 /**
- * The time the header's prices are quoted at, on the Runtime clock.
+ * The time the header's prices are quoted at, on the Runtime clock; "today" before the first view
+ * knows the time.
  */
 export function PricesAsOf() {
   const now = useNow("1 minute");
 
-  return <small data-as-of={now}>Prices as of {now}</small>;
+  return now === null ? (
+    <small data-as-of="none">Prices as of today</small>
+  ) : (
+    <small data-as-of={now}>Prices as of {now}</small>
+  );
 }
