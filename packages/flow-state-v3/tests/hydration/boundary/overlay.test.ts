@@ -1,4 +1,5 @@
 import * as React from "react";
+import { act } from "react";
 import { describe, expect, it } from "vite-plus/test";
 import { PlanBadge } from "../../../fixtures/session/billing-view.tsx";
 import { miniCart } from "../../../fixtures/shop/app.ts";
@@ -9,8 +10,10 @@ import {
   StoreHeader,
 } from "../../../fixtures/shop/header-view.tsx";
 import { inspect } from "../../../src/host/inspect.ts";
+import { holdAdmission } from "../../../src/host/internals.ts";
 import { Hydrate } from "../../../src/react/index.ts";
 import { entriesOf } from "../../lazy/entries.ts";
+import { renderInDom } from "../../react/dom.ts";
 import { provided } from "../../react/harness.ts";
 import { OrgName, WorkspaceShell } from "../../../fixtures/session/workspace-page.tsx";
 import {
@@ -278,6 +281,41 @@ describe("a server with no page renders the shell's segments (Hydration R16; Ser
       expect(server.loads.count).toBe(0);
     } finally {
       await server.close();
+    }
+  });
+});
+
+describe("a hook re-reads once its payload applies (Hydration R16)", () => {
+  it("Hydration R16 (Story of the wrong ending): applied after the cart button subscribed, the header's payload gives way to the client's open cart, though the cart did not change", async () => {
+    const payload = await closedHeader();
+    const client = headerClient(LINES);
+    await client.ready();
+    client.runtime.ensureActor(miniCart);
+    await client.adjust("10 millis");
+
+    // React 19 runs the boundary's layout effect before the button subscribes, so the apply is
+    // never late here; holding admission while the page commits makes it land after, as React 18
+    // can order it.
+    const admit = holdAdmission(client.runtime);
+
+    const view = await renderInDom(
+      provided(
+        client.runtime,
+        React.createElement(StoreHeader, { payload }, React.createElement(CartButton)),
+      ),
+    );
+
+    try {
+      expect(attr(view.container, "data-cart")).toBe("CLOSED");
+
+      await act(async () => {
+        admit();
+      });
+
+      expect(attr(view.container, "data-cart")).toBe("SHOWN");
+    } finally {
+      await view.unmount();
+      await client.close();
     }
   });
 });

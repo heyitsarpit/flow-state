@@ -11,7 +11,8 @@ import { dehydrate, type Hydration } from "../../../src/host/server.ts";
 import { Hydrate, useActorByRef, useView } from "../../../src/react/index.ts";
 import { renderInDom } from "../../react/dom.ts";
 import { provided } from "../../react/harness.ts";
-import { orgNamed, shellClient } from "./apps.ts";
+import { orgNamed, savedShellClient, shellClient } from "./apps.ts";
+import { layerMemory } from "../../../src/host/persistence.ts";
 import { hydrateInDom, serverHtml } from "./dom.ts";
 
 // What an overlay shows when the client's build is not the server's (Hydration R15): a payload whose
@@ -31,6 +32,18 @@ const otherBuild = () =>
     },
     { within: "1 second" },
   );
+
+// A browser whose store already holds the org under its own name, "Acme Client".
+const clientWithOrg = async () => {
+  const store = layerMemory();
+  const first = savedShellClient(store);
+  await first.ready();
+  first.runtime.ensureActor(acme).send(Org.E.Rename({ name: "Acme Client" }));
+  await first.adjust("1 second");
+  await first.close();
+
+  return savedShellClient(store);
+};
 
 // The org's whole memory, selected as a fresh object each call.
 function OrgCard() {
@@ -52,7 +65,7 @@ describe("version skew (Hydration R15)", () => {
 
     expect(html).toContain('data-org="Acme Skew"');
 
-    const client = shellClient();
+    const client = await clientWithOrg();
     await client.ready();
     const seen: Array<Evidence> = [];
     onEvidence(client.runtime, (e) => seen.push(e));
@@ -63,7 +76,9 @@ describe("version skew (Hydration R15)", () => {
       expect(view.recovered).toEqual([]);
       expect(view.kept()).toBe(true);
       await view.settle();
-      expect(view.container.querySelector("[data-org]")?.getAttribute("data-org")).toBe("");
+      expect(view.container.querySelector("[data-org]")?.getAttribute("data-org")).toBe(
+        "Acme Client",
+      );
       expect(reportsOf(seen, "HydrationIncompatible")).toHaveLength(1);
       expect(inspect(client.runtime).hydration.payloads).toEqual([]);
     } finally {
@@ -95,7 +110,7 @@ describe("version skew (Hydration R15)", () => {
     expect(html).toContain('data-org=""');
     expect(html).toContain('data-as-of="none"');
 
-    const client = shellClient();
+    const client = await clientWithOrg();
     await client.ready();
     const seen: Array<Evidence> = [];
     onEvidence(client.runtime, (e) => seen.push(e));
@@ -106,6 +121,9 @@ describe("version skew (Hydration R15)", () => {
     try {
       expect(view.container.querySelector("[data-as-of]")?.getAttribute("data-as-of")).toBe(
         "60000",
+      );
+      expect(view.container.querySelector("[data-org]")?.getAttribute("data-org")).toBe(
+        "Acme Client",
       );
       expect(reportsOf(seen, "HydrationMalformed")).toHaveLength(1);
     } finally {

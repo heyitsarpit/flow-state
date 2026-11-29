@@ -6,7 +6,8 @@ import { RuntimeDefaults } from "../core/defaults.ts";
 import { type HydrationReport, Hydrating as Step, Input } from "../core/input.ts";
 import { Verdict } from "../core/life.ts";
 import { parseEntryKey, parseKey, RecordKey } from "../core/record-key.ts";
-import { Staged as StagedPiece } from "../core/hydrate-merge.ts";
+import { replayable, Staged as StagedPiece } from "../core/hydrate-merge.ts";
+import { positionKey } from "../core/persist.ts";
 import type { ActorRecord } from "../core/world.ts";
 import { compiledOf } from "../compiled-of.ts";
 import { type Finding, flowError, raise } from "../error.ts";
@@ -302,6 +303,24 @@ export const makeHydration = (options: {
       ),
     ]);
 
+  // A replay of an applied payload: a step only when an actor it recorded runs no incarnation now,
+  // carrying those actors' pieces and nothing to report again.
+  const replayOf = (envelope: Envelope, id: string) => {
+    const again = new Set(replayable(driver.world(), id).map(positionKey));
+
+    if (again.size === 0) return Option.none<Step>();
+
+    return Option.some<Step>(
+      Step.Apply({
+        id,
+        capturedAt: envelope.capturedAt,
+        actors: new Map(Object.entries(envelope.pieces.actors).filter(([key]) => again.has(key))),
+        entries: new Map(),
+        reports: [],
+      }),
+    );
+  };
+
   // The gate's verdict on a payload: none when it is no step.
   // FLOW_STATE_ALLOW_UNKNOWN: a payload is checked by its Schema before it is trusted.
   const judge = (payload: unknown, ready: boolean) => {
@@ -327,7 +346,7 @@ export const makeHydration = (options: {
 
     const id = found.success;
 
-    if (driver.world().hydrated.has(id)) return Option.none<Step>();
+    if (driver.world().hydrated.has(id)) return replayOf(envelope, id);
 
     const bad = malformed(envelope);
 

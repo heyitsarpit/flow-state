@@ -14,6 +14,7 @@ import {
   type ActorRecord,
   actorKey,
   type IncarnationId,
+  type World,
 } from "./world.ts";
 
 /**
@@ -141,7 +142,8 @@ const ownerOf = (key: string) =>
  * otherwise the younger by client-clock `at` wins and equal age keeps the client's; the hydrated
  * entry's `at` is `now - age - max(0, now - capturedAt)`, fresh at that age. A piece of a lazy
  * machine or read not adopted is staged, the first payload's kept, and decided by the same rows when
- * a holding call adopts it. A payload whose id was applied before is no step. Each applied payload
+ * a holding call adopts it. A payload whose id was applied before inserts again only the actors it
+ * recorded that no incarnation runs now. Each applied payload
  * keeps the actors it inserted, unclaimed, for the hold; a piece staged and
  * inserted at adoption is its holding call's, so no payload keeps it.
  */
@@ -268,11 +270,28 @@ export const makeHydrateMerge = (tx: Tx, steps: MergeSteps) => {
     return inserted;
   };
 
+  // Each inserted actor's live incarnation, unclaimed.
+  const recorded = (inserted: ReadonlyArray<ActorId>) =>
+    inserted.flatMap((actor) =>
+      Option.toArray(
+        Option.map(
+          Option.fromUndefinedOr(tx.incarnationOf(actor)),
+          (live) =>
+            [
+              actorKey(actor),
+              { actor, incarnation: live.id, claim: "Unclaimed" as const },
+            ] as const,
+        ),
+      ),
+    );
+
   const merge = (
     payload: Extract<Hydrating, { readonly _tag: "Apply" }>,
     inactive: ReadonlySet<string>,
   ) => {
-    if (tx.world().hydrated.has(payload.id)) return;
+    const known = tx.world().hydrated.get(payload.id);
+
+    if (known !== undefined) return replay(payload, known, inactive);
 
     for (const report of payload.reports) tx.act(Act.Reported(report));
 
@@ -284,16 +303,32 @@ export const makeHydrateMerge = (tx: Tx, steps: MergeSteps) => {
 
     tx.put("hydrated", payload.id, {
       capturedAt: payload.capturedAt,
-      inserted: new Map(
-        inserted.flatMap((actor) =>
-          Option.toArray(
-            Option.map(Option.fromUndefinedOr(tx.incarnationOf(actor)), (live) => [
-              actorKey(actor),
-              { actor, incarnation: live.id, claim: "Unclaimed" as const },
-            ]),
-          ),
-        ),
+      inserted: new Map(recorded(inserted)),
+    });
+  };
+
+  // A payload applied before: each actor it recorded that no incarnation runs now is inserted again
+  // through the position rows, so a saved record still wins; nothing is reported again.
+  const replay = (
+    payload: Extract<Hydrating, { readonly _tag: "Apply" }>,
+    known: Applied,
+    inactive: ReadonlySet<string>,
+  ) => {
+    const ended = new Set(replayable(tx.world(), payload.id).map(actorKey));
+
+    const pieces = new Map(
+      [...payload.actors].filter(([key]) =>
+        Option.exists(ownerOf(key), (actor) => ended.has(actorKey(actor))),
       ),
+    );
+
+    const again = positions(pieces, payload.capturedAt, inactive);
+
+    for (const actor of again) steps.activate(actor);
+
+    tx.put("hydrated", payload.id, {
+      ...known,
+      inserted: new Map([...known.inserted, ...recorded(again)]),
     });
   };
 
@@ -347,6 +382,15 @@ export const makeHydrateMerge = (tx: Tx, steps: MergeSteps) => {
 
   return { apply, adopt };
 };
+
+/**
+ * The actors an applied payload recorded that no incarnation runs now: what a replay of it inserts
+ * again.
+ */
+export const replayable = (world: World, id: string) =>
+  [...(world.hydrated.get(id)?.inserted ?? [])].flatMap(([key, one]) =>
+    world.incarnations.has(key) ? [] : [one.actor],
+  );
 
 /**
  * A mount's holds on what a payload inserted and a consumer's claim of it: the claim mark is this

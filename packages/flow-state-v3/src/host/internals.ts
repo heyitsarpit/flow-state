@@ -25,6 +25,17 @@ export const onEvidence = (runtime: Runtime, listener: (evidence: Evidence) => v
   dispose: internalsOf(runtime).attach((evidence) => listener(evidence)),
 });
 
+/**
+ * Holds a Runtime's admission, as a Story's `together` holds a page: every input queues and none
+ * runs until the returned admit, which runs them in arrival order.
+ */
+export const holdAdmission = (runtime: Runtime) => {
+  const { driver } = internalsOf(runtime);
+  driver.hold();
+
+  return driver.admit;
+};
+
 export { dataView } from "../core/data-view.ts";
 
 export { InternalsId, Operation } from "../core/compiled.ts";

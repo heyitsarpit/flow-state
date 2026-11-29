@@ -373,6 +373,8 @@ const trials: Record<Host, (tab: Tab, origin: string, failures: Array<string>) =
     await c.until('document.querySelector(\'[data-note="first"]\') !== null');
     await c.expectText('[data-note="first"]', "first from server");
     await c.expectText('[data-note="second"]', "second from server");
+    // The replay inserts again the badges that ended while the page was away.
+    await c.heldBadges(["first", "second"]);
     await c.noErrors();
     await tab.go(origin);
     await c.draftReload(["layout", "first", "second"]);
