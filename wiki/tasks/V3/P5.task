@@ -882,6 +882,21 @@ tasks
                 (run.ts:2646, R25).
               - Confirmed: DuplicateFixture across different Layers is unreachable before acquire (Layer build is
                 internal, its key in a closure); the open question to the user stands. quietWithin is back to 60 s.
+        comment     2026-11-29T06:50:37Z
+            Fix round 2 -> Close Reviewer: re-review items fixed at f9c0ec345. Gates: check 0/0; full test alone 28403
+            passed, 0 failed; docs:build ok; wk check valid.
+                - Blocker, forks: forkReloads steps its own run with stepDraining and drainedAtEnd; forks run through
+                  drainedSteps, the runner run() uses (runForked async; hide reloads replay via runDrainingOver). Red
+                  tests/stories/fork.test.ts 'drains as a run': at HEAD the fork dropped the Promise SDK's ending.
+                - Frame lag: a frame stamps version and revision upTo at its Published record, then restamps at the
+                  publication's onPublished after the bump. Red frames-time 'own publication's version': at HEAD 3 vs 4.
+                - PromisePending: a tooling rule of its own (verdict.ts ToolingRule, own meta field, switchable, off in
+                  allOff, generated list), pinned in tests/types/verdict.test-d.ts; Stories R5 and Host Spec lists
+                  updated. Reds errors-fakes: off CleanupLeft still breaks PromisePending; off PromisePending passes
+                  with the ending in the trace.
+                - Left as ruled: end-drain cost and the 64-quiet-hop rule go to the user as an R5 question.
+                - Reviewer focus: forkReloads now awaits each own step's drain (sweep time unchanged in the full suite,
+                  96.8 s); the restamp relies on onPublished firing after publication.write (runtime.ts publishing).
 
     T31
         title       CLI outputs designed for people

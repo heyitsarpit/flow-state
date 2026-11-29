@@ -746,3 +746,7 @@ note 2026-11-29T06:33:39Z
 note 2026-11-29T06:42:35Z
     @task.V3.T29 re-review ISSUES (d4d0bd3f2): forked runs never drain (latent lost Promise ending), frame version lag,
     CleanupLeft reuse. Fix round 2 sent; the R5 drain cost and quiet-hop rule go to the user.
+
+note 2026-11-29T06:50:38Z
+    @task.V3.T29 fix round 2 (f9c0ec345): forks drain, frame version after bump, PromisePending rule; full suite 0
+    failures; back to review.
