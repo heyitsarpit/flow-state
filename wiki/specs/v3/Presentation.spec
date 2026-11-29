@@ -98,7 +98,8 @@ requirements
                 sensitive, so exported evidence digests it. A built row whose fields hold a DOM node is refused
                 with `InvalidEvent` (`PayloadRefused`) before its constructor copies them, and nothing is sent.
                 Connections and Fired records never enter evidence. Trusted input is claimed in Chrome only (the
-                browser provider's `press` page command); Safari is the user's attended run.
+                browser provider's `press` page command); Safari is the user's attended run. A submit a script's
+                `button.click()` starts is trusted in Chrome (the browser's activation), so it reads `virtual`.
 
     R6  The registry exists only while observed
         source  @plan.Presentation.O4; @plan.Presentation.O7.

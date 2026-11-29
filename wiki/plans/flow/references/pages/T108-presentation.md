@@ -27,14 +27,18 @@ viewer can click through it, with no Runtime behind the player.
 - **Observing:** `observe(surface)` lists every declared control and each gesture's send with its origin (mouse,
   keyboard, virtual or programmatic, trusted or not).
 - **Private event fields:** `Flow.private(Schema.String)` in an event keeps the value out of exported evidence.
-- **Cost:** the bridge adds 2.8 KB gzipped to the root route; 1,000 re-renders of six bridged buttons with no
-  observer cost about the same as plain handlers (numbers in the Task's hand-over).
+- **Cost:** the bridge adds 2.8 KB gzipped to the root route (8.0 KB minified). 1,000 re-renders of six bridged
+  buttons with no observer take about 68 ms against 47 ms with plain handlers, about 3.5 µs per element per commit.
+- **Your presentations live in fixtures:** session's `presentations/mail.ts` and `presentations/header.ts` sit beside
+  its Stories and in its manifest, as an app would write them.
 
 ## Waiting on the user
 
 - @plan.Presentation V16 says Base UI calls `onOpenChange(false, "focus-out")` when a frame closes its menu. It calls
   nothing for a controlled close; the rule is tested with an effect-driven callback instead.
-- The attended Safari run, with the new trusted `press` page command. Chrome passed.
+- The attended Safari run, with the new trusted `press` page command. Chrome passed 69 of 69.
+- Base UI calls `onOpenChange` twice for one outside press when `open` is controlled and its update lags (pointerdown,
+  then mousedown); the machine ignores the second Close.
 
 ## Review the diff
 

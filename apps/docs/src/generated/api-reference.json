@@ -225,6 +225,21 @@
           "name": "FeedFailure",
           "description": "Constructors and matchers for FeedFailure.",
           "href": "/reference/api#core"
+        },
+        {
+          "name": "connect",
+          "description": "Connects a DOM declaration to its element: listens for each declared event and registers its Connections; returns the disconnect.",
+          "href": "/reference/api#core"
+        },
+        {
+          "name": "handle",
+          "description": "The DOM `handle`, with its declare, callback, skip and presenting.",
+          "href": "/reference/api#core"
+        },
+        {
+          "name": "surfaceOf",
+          "description": "A live Runtime's Surface: its actors are the Runtime's own and their sends run.",
+          "href": "/reference/api#core"
         }
       ]
     },
@@ -447,6 +462,31 @@
         {
           "name": "traceView",
           "description": "Projects a finished Story run into the flat, sanitized plain-JS view shared with `flow trace --format json`.",
+          "href": "/reference/api#testing"
+        },
+        {
+          "name": "frameSurface",
+          "description": "A recorded frame's Surface: the UI under it reads the frame's snapshots, starts nothing, and its sends are inert, reaching only observers.",
+          "href": "/reference/api#testing"
+        },
+        {
+          "name": "observe",
+          "description": "Observes a Surface's declarations and firings from now on.",
+          "href": "/reference/api#testing"
+        },
+        {
+          "name": "definePresentation",
+          "description": "Describes how to present one app or machine Story: each scene names one of its checkpoints.",
+          "href": "/reference/api#testing"
+        },
+        {
+          "name": "play",
+          "description": "Plays a presentation, or a recorded run, over the user's UI mounted under a frame Surface; returns its stop.",
+          "href": "/reference/api#testing"
+        },
+        {
+          "name": "StoryPlayer",
+          "description": "The React player: `play` around the user's own screen, with the same overlay and controls.",
           "href": "/reference/api#testing"
         }
       ]

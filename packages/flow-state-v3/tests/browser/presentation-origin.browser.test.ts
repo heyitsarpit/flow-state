@@ -16,7 +16,7 @@ import { surfaceOf } from "../../src/index.ts";
 import { type Fired, observe } from "../../src/host/testing/index.ts";
 
 // Origin from real gestures in Chrome (Presentation R5; V9's trusted half). Run alone with
-// FLOW_BROWSER_INCLUDE naming this file; the build adds the trusted `press` page command.
+// FLOW_BROWSER_INCLUDE naming this file; `press` is the provider's trusted page command.
 
 const pageCommands: { readonly press: (selector: string) => Promise<void> } = loose(commands);
 const { press } = pageCommands;
@@ -68,7 +68,11 @@ describe("Presentation origin in a real browser", () => {
         trusted: true,
       });
 
-      document.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
+      // A script's button.click() submits through the browser's own activation, a trusted submit,
+      // so the scripted gesture here is a dispatched submit event.
+      document
+        .querySelector("form")
+        ?.dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }));
       const scripted = fired.find((f) => f.event?._tag === "Submitted");
       expect(scripted?.origin.input).toBe("programmatic");
       expect(scripted?.origin.trusted).toBe(false);

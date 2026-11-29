@@ -1211,3 +1211,8 @@ note 2026-11-29T16:45:52Z
     @spec.Presentation fix round (T108): R10 keeps play returning { stop } with controls on the overlay; R1, R2, R7, R8
     take @proposal.presentation-routes (accepted); R5 refuses DOM nodes at the send; R13 drops focus-out records after
     the build runs; T10 adds payloads.test.ts. @spec.Stories.R27 is built by T108.
+
+note 2026-11-29T18:43:52Z
+    @spec.Presentation as built (T108): callbacks keyed by declaration; Origin on Fired, no trace note; Flow.private
+    event fields are digested; overlay aria-busy; first scene opens; checkpoint cuts before frames; inert is a gap;
+    pacing defaults.
