@@ -861,6 +861,27 @@ tasks
                   frame's revision/version lags one publication (Published evidence vs publication.write order,
                   unverified); sync fork/explore paths (story.ts forkAt, runForked) still never drain; quietWithin 60 s
                   makes 61-120 s late answers Inconclusive.
+        comment     2026-11-29T06:42:13Z
+            Close re-review (reviewing lead, 2 Haiku sidecars), 1fda5445e: ISSUES, one blocker. check passes;
+            tests/stories plus tests/cli pass (293); outside imports and temporary names clean. B1-B4 hold: artifacts
+            print through the live renderer, NoConnection and UnplacedStream raise, R24 reads at the publication, frames
+            hold no live Runtime.
+              - Blocker: forkReloads and runForked step synchronously (story.ts:1074, run.ts:3431) and never reach
+                drainedAtEnd, so a Promise ending in a fork is dropped by closingAfterFinish (run.ts:1560). R5 covers
+                it, and the reload sweep forks every Story. No fixture runs a Promise adapter there today, so it is
+                latent. Drain forks as run() does (forkReloads is already an Effect), or report the pending call.
+              - Fix with it: the frame's inspection version is read before the slice's publication bumps it
+                (run.ts:1815, driver.ts:421, publication.ts:171), so it names the previous publication. A Promise
+                landing after the last step should carry its own reason: under CleanupLeft, off CleanupLeft hides it.
+              - Cost: the end drain always runs the full cap's hops (run.ts:3079). card-usual takes 5.7 ms per run, the
+                drain about 3-5 ms of it: real but small. A quiet exit plus one macrotask after the last step is the
+                user's call (R5).
+              - Not blocking: a step that drains past 64 quiet hops carries its ending into the next step silently (the
+                orchestrator's rule; worth a user ruling); trace-revive casts JSON with silent fallbacks such as advance
+                0ms (trace-revive.ts:68,95; Types I4 exception); world(a, b) applies a before b raises NoConnection
+                (run.ts:2646, R25).
+              - Confirmed: DuplicateFixture across different Layers is unreachable before acquire (Layer build is
+                internal, its key in a closure); the open question to the user stands. quietWithin is back to 60 s.
 
     T31
         title       CLI outputs designed for people
