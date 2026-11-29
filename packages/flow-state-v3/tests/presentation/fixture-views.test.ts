@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom -- Base UI reads the DOM globals when it loads
 /* oxlint-disable flow-state/no-host-apis, lint-bomb/no-tag-literal-comparison, lint-bomb/no-hand-tagged-literal -- happy-dom renders the views; Connection records are the Plan's plain tagged data */
 import type * as React from "react";
-import { act, createElement } from "react";
+import { act, createElement, Fragment } from "react";
 import { describe, expect, it } from "vite-plus/test";
 import { basket } from "../../fixtures/number-input/order-app.ts";
 import { orderUsual } from "../../fixtures/number-input/stories/orders.ts";
@@ -11,6 +11,9 @@ import { mainCart } from "../../fixtures/shop/app.ts";
 import { checkoutSteps } from "../../fixtures/shop/stories/usual.ts";
 import type { Frame, StoryRun } from "../../src/host/testing/index.ts";
 import { renderInDom } from "../react/dom.ts";
+import { WorkspaceHeader } from "../../fixtures/session/workspace-view.tsx";
+import { CheckoutStep } from "../../fixtures/shop/checkout-view.tsx";
+import { OrderEditor, OrderSteppers } from "../../fixtures/number-input/order-view.tsx";
 import { PresentedStepper } from "../../fixtures/number-input/presented-stepper.tsx";
 import { MaybeBadge, OrgRename } from "../../fixtures/session/header-view.tsx";
 import { headerTour } from "../../fixtures/session/presentations/header.ts";
@@ -38,6 +41,55 @@ const mounted = async <Names extends string>(
 };
 
 describe("Presentation over the fixture views", () => {
+  it("O8, Presentation R1, R3: the apps' real views declare their sends through the bridge (wrong ending: a real view a player cannot see)", async () => {
+    const header = await mounted(
+      await headerPresented.run(),
+      (f) => f.read(acme) !== undefined,
+      createElement(WorkspaceHeader, { showBadge: true, ensureGuest: false }),
+    );
+
+    try {
+      expect(header.observed.connections().map((c) => [c.name, c.sends])).toEqual(
+        expect.arrayContaining([["onClick", { _tag: "Built", tag: "Rename" }]]),
+      );
+    } finally {
+      await header.dom.unmount();
+    }
+
+    const checkout = await mounted(
+      await checkoutSteps.run(),
+      (f) => f.read(mainCart) !== undefined,
+      createElement(CheckoutStep, { startPayment: false }),
+    );
+
+    try {
+      expect(checkout.observed.connections().map((c) => c.sends)).toEqual(
+        expect.arrayContaining([{ _tag: "Built", tag: "SetQuantity" }]),
+      );
+    } finally {
+      await checkout.dom.unmount();
+    }
+
+    const order = await mounted(
+      await orderUsual.run(),
+      (f) => f.read(basket) !== undefined,
+      createElement(
+        Fragment,
+        null,
+        createElement(OrderEditor),
+        createElement(OrderSteppers, { step: 1, disabled: false }),
+      ),
+    );
+
+    try {
+      const sends = order.observed.connections().map((c) => c.sends);
+      expect(sends).toEqual(expect.arrayContaining([{ _tag: "Callback", tags: ["Quantity"] }]));
+      expect(sends).toEqual(expect.arrayContaining([{ _tag: "Built", tag: "Add" }]));
+    } finally {
+      await order.dom.unmount();
+    }
+  });
+
   it("O8 case 1, Presentation R2: a draft sent by a button registers a built Rename, matched by tag (wrong ending: a fixed event that never matches the Story's payload)", async () => {
     const run = await headerPresented.run();
 

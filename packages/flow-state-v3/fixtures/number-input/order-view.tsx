@@ -1,7 +1,7 @@
 import { Option, Predicate } from "effect";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import type { Actor, App, RuntimeSetup } from "../../src/index.ts";
-import { FlowProvider, useActor, useActorByRef, useView } from "../../src/react/index.ts";
+import { FlowProvider, handle, useActor, useActorByRef, useView } from "../../src/react/index.ts";
 import { rowStatus } from "../services/shared/row-status.ts";
 import { OrderForm } from "./machines/order-form.ts";
 import { Stepper, StepperMachine } from "./machines/stepper.ts";
@@ -58,7 +58,6 @@ export function LineStepper({
   const atMin = useView(stepper, (s) => atBound(s.props, s.props.value, -1, "step"));
   const atMax = useView(stepper, (s) => atBound(s.props, s.props.value, 1, "step"));
   const stepperIssues = useView(stepper, (s) => s.issues.map((i) => i.code).join(","));
-  const cancelHold = () => stepper.send(Stepper.E.Cancel());
 
   return (
     <li
@@ -72,12 +71,15 @@ export function LineStepper({
         type="button"
         disabled={disabled || atMin}
         aria-label={`fewer ${product}`}
-        onPointerDown={(event) =>
-          stepper.send(Stepper.E.Press({ direction: -1, size: event.shiftKey ? "large" : "step" }))
-        }
-        onPointerUp={() => stepper.send(Stepper.E.Release())}
-        onPointerCancel={cancelHold}
-        onPointerLeave={cancelHold}
+        {...handle(stepper, {
+          onPointerDown: Stepper.E.Press.from((e) => ({
+            direction: -1,
+            size: e.shiftKey ? "large" : "step",
+          })),
+          onPointerUp: Stepper.E.Release(),
+          onPointerCancel: Stepper.E.Cancel(),
+          onPointerLeave: Stepper.E.Cancel(),
+        })}
       >
         −
       </button>
@@ -85,20 +87,23 @@ export function LineStepper({
         type="text"
         aria-label={`quantity ${product}`}
         value={draft ?? String(quantity)}
-        onFocus={() => setDraft(String(quantity))}
-        onChange={(event) => {
-          setDraft(event.currentTarget.value);
-          stepper.send(Stepper.E.Typed({ text: event.currentTarget.value }));
-        }}
-        onBlur={(event) => {
-          stepper.send(Stepper.E.Blur({ text: event.currentTarget.value }));
-          setDraft(null);
-        }}
-        onWheel={(event) => stepper.send(Stepper.E.Wheel({ direction: event.deltaY < 0 ? 1 : -1 }))}
-        onKeyDown={(event) => {
-          if (event.key === "Home" || event.key === "End")
-            stepper.send(Stepper.E.Key({ key: event.key }));
-        }}
+        {...handle(stepper, {
+          onFocus: { also: () => setDraft(String(quantity)) },
+          onChange: {
+            send: Stepper.E.Typed.from((e) => ({ text: e.currentTarget.value })),
+            also: (e) => setDraft(e.currentTarget.value),
+          },
+          onBlur: {
+            send: Stepper.E.Blur.from((e) => ({
+              text: e.currentTarget instanceof HTMLInputElement ? e.currentTarget.value : "",
+            })),
+            also: () => setDraft(null),
+          },
+          onWheel: Stepper.E.Wheel.from((e) => ({ direction: e.deltaY < 0 ? 1 : -1 })),
+          onKeyDown: Stepper.E.Key.from((e) =>
+            e.key === "Home" || e.key === "End" ? { key: e.key } : null,
+          ),
+        })}
       />
       <output>{quantity}</output>
       <span data-stock={product}>{max === null ? "" : String(max)}</span>
@@ -106,12 +111,15 @@ export function LineStepper({
         type="button"
         disabled={disabled || atMax}
         aria-label={`more ${product}`}
-        onPointerDown={(event) =>
-          stepper.send(Stepper.E.Press({ direction: 1, size: event.shiftKey ? "large" : "step" }))
-        }
-        onPointerUp={() => stepper.send(Stepper.E.Release())}
-        onPointerCancel={cancelHold}
-        onPointerLeave={cancelHold}
+        {...handle(stepper, {
+          onPointerDown: Stepper.E.Press.from((e) => ({
+            direction: 1,
+            size: e.shiftKey ? "large" : "step",
+          })),
+          onPointerUp: Stepper.E.Release(),
+          onPointerCancel: Stepper.E.Cancel(),
+          onPointerLeave: Stepper.E.Cancel(),
+        })}
       >
         +
       </button>
@@ -131,9 +139,12 @@ function OrderStepperRows({
   const lines = useView(form, (s) => s.memory.lines);
   const left = useView(form, (s) => s.memory.left);
 
-  const handleQuantity = useCallback(
-    (product: string, by: number) => form.send(OrderForm.E.Quantity({ product, by })),
-    [form],
+  // The stepper's Change emits relay to the order: a callback, so the player knows this view sends
+  // Quantity.
+  const handleQuantity = handle.callback(
+    form,
+    (product: string, by: number) => OrderForm.E.Quantity({ product, by }),
+    { sends: [OrderForm.E.Quantity], name: "onChange" },
   );
 
   return (
@@ -209,19 +220,24 @@ export function OrderEditor() {
       data-issues={issues}
       data-lines={linesSummary}
       data-left={leftSummary}
-      onSubmit={(event) => {
-        event.preventDefault();
-        const product = new FormData(event.currentTarget).get("product");
+      {...handle(
+        form,
+        {
+          onSubmit: OrderForm.E.Add.from((e) => {
+            const product = new FormData(e.currentTarget).get("product");
 
-        if (Predicate.isString(product) && product !== "") form.send(OrderForm.E.Add({ product }));
-      }}
+            return Predicate.isString(product) && product !== "" ? { product } : null;
+          }),
+        },
+        { onSubmit: (e) => e.preventDefault() },
+      )}
     >
       <input name="product" aria-label="product" />
       <button type="submit">Add</button>
-      <button type="button" onClick={() => form.send(OrderForm.E.Recheck())}>
+      <button type="button" {...handle(form, { onClick: OrderForm.E.Recheck() })}>
         Recheck
       </button>
-      <button type="button" onClick={() => form.send(OrderForm.E.Save())}>
+      <button type="button" {...handle(form, { onClick: OrderForm.E.Save() })}>
         Save
       </button>
     </form>

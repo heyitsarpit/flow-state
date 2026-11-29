@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Actor, App, RuntimeSetup } from "../../src/index.ts";
-import { FlowProvider, useActorByRef, useView } from "../../src/react/index.ts";
+import { FlowProvider, handle, useActorByRef, useView } from "../../src/react/index.ts";
 import { rowStatus } from "../services/shared/row-status.ts";
 import { Pay } from "../services/shop/machines/pay.ts";
 import { checkout, mainBadge, mainCart, mainFlow, mainShopper } from "./app.ts";
@@ -59,29 +59,35 @@ function PaymentStarter() {
       />
       <button
         type="button"
-        onClick={() => payment.send(Pay.E.Start({ cartId: "main", intentId: "pi-main" }))}
+        {...handle(payment, {
+          onClick: Pay.E.Start.from(() => ({ cartId: "main", intentId: "pi-main" })),
+        })}
       >
         Start payment
       </button>
       <button
         type="button"
-        onClick={() => payment.send(Pay.E.CardChosen({ paymentMethodId: cardInput }))}
+        {...handle(payment, {
+          onClick: Pay.E.CardChosen.from(() => ({ paymentMethodId: cardInput })),
+        })}
       >
         Choose card
       </button>
       <button
         type="button"
-        onClick={() => payment.send(Pay.E.PayRequested({ paymentMethodId: cardInput }))}
+        {...handle(payment, {
+          onClick: Pay.E.PayRequested.from(() => ({ paymentMethodId: cardInput })),
+        })}
       >
         Request pay
       </button>
-      <button type="button" onClick={() => payment.send(Pay.E.CheckAgain())}>
+      <button type="button" {...handle(payment, { onClick: Pay.E.CheckAgain() })}>
         Check pay
       </button>
-      <button type="button" onClick={() => payment.send(Pay.E.Leave())}>
+      <button type="button" {...handle(payment, { onClick: Pay.E.Leave() })}>
         Leave pay
       </button>
-      <button type="button" onClick={() => payment.send(Pay.E.Done())}>
+      <button type="button" {...handle(payment, { onClick: Pay.E.Done() })}>
         Finish pay
       </button>
     </div>
@@ -173,10 +179,13 @@ export function CheckoutStep({ startPayment }: { readonly startPayment: boolean 
         value={shopperInput}
         onChange={(event) => setShopperInput(event.currentTarget.value)}
       />
-      <button type="button" onClick={() => shopper.send(Shopper.E.SignIn({ name: shopperInput }))}>
+      <button
+        type="button"
+        {...handle(shopper, { onClick: Shopper.E.SignIn.from(() => ({ name: shopperInput })) })}
+      >
         Sign in
       </button>
-      <button type="button" onClick={() => shopper.send(Shopper.E.SignOut())}>
+      <button type="button" {...handle(shopper, { onClick: Shopper.E.SignOut() })}>
         Sign out
       </button>
       <input
@@ -186,9 +195,12 @@ export function CheckoutStep({ startPayment }: { readonly startPayment: boolean 
       />
       <button
         type="button"
-        onClick={() =>
-          cart.send(Cart.E.Add({ lineId: nextLineIdOf(lines), variantId: variantInput }))
-        }
+        {...handle(cart, {
+          onClick: Cart.E.Add.from(() => ({
+            lineId: nextLineIdOf(lines),
+            variantId: variantInput,
+          })),
+        })}
       >
         Add item
       </button>
@@ -199,32 +211,39 @@ export function CheckoutStep({ startPayment }: { readonly startPayment: boolean 
       />
       <button
         type="button"
-        onClick={() => {
-          const parsed = Number(qtyInput);
+        {...handle(cart, {
+          onClick: Cart.E.SetQuantity.from(() => {
+            const parsed = Number(qtyInput);
 
-          if (firstLineId !== "" && Number.isFinite(parsed))
-            cart.send(Cart.E.SetQuantity({ lineId: firstLineId, quantity: parsed }));
-        }}
+            return firstLineId !== "" && Number.isFinite(parsed)
+              ? { lineId: firstLineId, quantity: parsed }
+              : null;
+          }),
+        })}
       >
         Set quantity
       </button>
-      <button type="button" onClick={() => cart.send(Cart.E.ClearCart())}>
+      <button type="button" {...handle(cart, { onClick: Cart.E.ClearCart() })}>
         Clear cart
       </button>
-      <button type="button" onClick={() => flow.send(CheckoutFlow.E.Begin())}>
+      <button type="button" {...handle(flow, { onClick: CheckoutFlow.E.Begin() })}>
         Begin
       </button>
       <input
         aria-label="street line"
         value={addressInput}
-        onChange={(event) => {
-          setAddressInput(event.currentTarget.value);
-          flow.send(CheckoutFlow.E.AddressTyped({ text: event.currentTarget.value }));
-        }}
+        {...handle(flow, {
+          onChange: {
+            send: CheckoutFlow.E.AddressTyped.from((e) => ({ text: e.currentTarget.value })),
+            also: (e) => setAddressInput(e.currentTarget.value),
+          },
+        })}
       />
       <button
         type="button"
-        onClick={() => flow.send(CheckoutFlow.E.AddressEntered({ line1: addressInput }))}
+        {...handle(flow, {
+          onClick: CheckoutFlow.E.AddressEntered.from(() => ({ line1: addressInput })),
+        })}
       >
         Use this address
       </button>
@@ -238,7 +257,9 @@ export function CheckoutStep({ startPayment }: { readonly startPayment: boolean 
       </select>
       <button
         type="button"
-        onClick={() => flow.send(CheckoutFlow.E.MethodChosen({ method: methodInput }))}
+        {...handle(flow, {
+          onClick: CheckoutFlow.E.MethodChosen.from(() => ({ method: methodInput })),
+        })}
       >
         Choose method
       </button>
@@ -249,7 +270,7 @@ export function CheckoutStep({ startPayment }: { readonly startPayment: boolean 
       />
       <button
         type="button"
-        onClick={() => flow.send(CheckoutFlow.E.SlotChosen({ slot: slotInput }))}
+        {...handle(flow, { onClick: CheckoutFlow.E.SlotChosen.from(() => ({ slot: slotInput })) })}
       >
         Choose slot
       </button>
@@ -260,46 +281,57 @@ export function CheckoutStep({ startPayment }: { readonly startPayment: boolean 
       />
       <button
         type="button"
-        onClick={() => flow.send(CheckoutFlow.E.PayWith({ paymentMethodId: cardIdInput }))}
+        {...handle(flow, {
+          onClick: CheckoutFlow.E.PayWith.from(() => ({ paymentMethodId: cardIdInput })),
+        })}
       >
         Pay
       </button>
       <button
         type="button"
-        onClick={() =>
-          flow.send(CheckoutFlow.E.PayByCard({ intentId: "pi-main", paymentMethodId: cardIdInput }))
-        }
+        {...handle(flow, {
+          onClick: CheckoutFlow.E.PayByCard.from(() => ({
+            intentId: "pi-main",
+            paymentMethodId: cardIdInput,
+          })),
+        })}
       >
         Pay by card
       </button>
       <button
         type="button"
-        onClick={() => flow.send(CheckoutFlow.E.ChallengeRequired({ intentId: "pi-main" }))}
+        {...handle(flow, {
+          onClick: CheckoutFlow.E.ChallengeRequired.from(() => ({ intentId: "pi-main" })),
+        })}
       >
         Require challenge
       </button>
-      <button type="button" onClick={() => flow.send(CheckoutFlow.E.BankShown())}>
+      <button type="button" {...handle(flow, { onClick: CheckoutFlow.E.BankShown() })}>
         Bank shown
       </button>
-      <button type="button" onClick={() => flow.send(CheckoutFlow.E.BankHelp())}>
+      <button type="button" {...handle(flow, { onClick: CheckoutFlow.E.BankHelp() })}>
         Bank help
       </button>
-      <button type="button" onClick={() => flow.send(CheckoutFlow.E.BankHelpClosed())}>
+      <button type="button" {...handle(flow, { onClick: CheckoutFlow.E.BankHelpClosed() })}>
         Close bank help
       </button>
       <button
         type="button"
-        onClick={() => flow.send(CheckoutFlow.E.BankAnswered({ authId: "auth-1" }))}
+        {...handle(flow, {
+          onClick: CheckoutFlow.E.BankAnswered.from(() => ({ authId: "auth-1" })),
+        })}
       >
         Bank answered
       </button>
       <button
         type="button"
-        onClick={() => flow.send(CheckoutFlow.E.BankFailed({ code: "3ds_failed" }))}
+        {...handle(flow, {
+          onClick: CheckoutFlow.E.BankFailed.from(() => ({ code: "3ds_failed" })),
+        })}
       >
         Bank failed
       </button>
-      <button type="button" onClick={() => flow.send(CheckoutFlow.E.Back())}>
+      <button type="button" {...handle(flow, { onClick: CheckoutFlow.E.Back() })}>
         Back
       </button>
     </section>

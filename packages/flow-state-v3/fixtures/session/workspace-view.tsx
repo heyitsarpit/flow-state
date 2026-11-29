@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Actor, App, RuntimeSetup } from "../../src/index.ts";
-import { FlowProvider, useActorByRef, useView } from "../../src/react/index.ts";
+import { FlowProvider, handle, useActorByRef, useView } from "../../src/react/index.ts";
 import { rowStatus } from "../services/shared/row-status.ts";
 import {
   acme,
@@ -34,7 +34,7 @@ export function TeamBadge() {
     <div data-badge="main" data-team={team} data-pings={pings} data-badge-issues={issues}>
       <span>{team}</span>
       <output>{pings}</output>
-      <button type="button" onClick={() => item.send(Badge.E.Ping())}>
+      <button type="button" {...handle(item, { onClick: Badge.E.Ping() })}>
         Ping
       </button>
     </div>
@@ -46,7 +46,7 @@ function GuestBadgeEnsurer() {
   const pings = useView(guest, (s) => s.memory.pings);
 
   return (
-    <button type="button" onClick={() => guest.send(Badge.E.Ping())}>
+    <button type="button" {...handle(guest, { onClick: Badge.E.Ping() })}>
       Ping guest ({pings})
     </button>
   );
@@ -126,7 +126,10 @@ export function WorkspaceHeader({
         value={orgInput}
         onChange={(event) => setOrgInput(event.currentTarget.value)}
       />
-      <button type="button" onClick={() => org.send(Org.E.Rename({ name: orgInput }))}>
+      <button
+        type="button"
+        {...handle(org, { onClick: Org.E.Rename.from(() => ({ name: orgInput })) })}
+      >
         Name org
       </button>
       <input
@@ -134,16 +137,19 @@ export function WorkspaceHeader({
         value={userInput}
         onChange={(event) => setUserInput(event.currentTarget.value)}
       />
-      <button type="button" onClick={() => session.send(Session.E.SignIn({ user: userInput }))}>
+      <button
+        type="button"
+        {...handle(session, { onClick: Session.E.SignIn.from(() => ({ user: userInput })) })}
+      >
         Sign in Ada
       </button>
-      <button type="button" onClick={() => session.send(Session.E.Retry())}>
+      <button type="button" {...handle(session, { onClick: Session.E.Retry() })}>
         Retry sign-in
       </button>
-      <button type="button" onClick={() => session.send(Session.E.GiveUp())}>
+      <button type="button" {...handle(session, { onClick: Session.E.GiveUp() })}>
         Give up sign-in
       </button>
-      <button type="button" onClick={() => session.send(Session.E.SignOut())}>
+      <button type="button" {...handle(session, { onClick: Session.E.SignOut() })}>
         Sign out
       </button>
       <input
@@ -151,7 +157,10 @@ export function WorkspaceHeader({
         value={teamInput}
         onChange={(event) => setTeamInput(event.currentTarget.value)}
       />
-      <button type="button" onClick={() => team.send(Team.E.Rename({ name: teamInput }))}>
+      <button
+        type="button"
+        {...handle(team, { onClick: Team.E.Rename.from(() => ({ name: teamInput })) })}
+      >
         Name team
       </button>
     </header>
