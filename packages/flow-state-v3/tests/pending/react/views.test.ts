@@ -97,6 +97,49 @@ describe("a selector's exception is cached beside the snapshot it read (React O5
   });
 });
 
+describe("an inline selector is a new key each render (React O5)", () => {
+  it("React O5: an inline label selector that fails is not cached across a boundary reset: the reset re-runs it once, and the boundary gets a new error", async () => {
+    const runtime = runtimeSetup({
+      app: app({ id: "search", machines: { pager: PagerMachine } }),
+    }).construct();
+
+    await Effect.runPromise(runtime.ready());
+    const pager = runtime.createActor(PagerMachine, { input: {}, props: { total: 50, size: 10 } });
+    const caught: Array<unknown> = [];
+
+    const InlineLabel = () =>
+      React.createElement("span", { "data-label": "yes" }, useView(pager, (s) => labelOf(s)));
+
+    const page = (reset: number) =>
+      provided(
+        runtime,
+        React.createElement(
+          Caught,
+          { key: reset, onError: (e: unknown) => void caught.push(e) },
+          React.createElement(InlineLabel),
+        ),
+      );
+
+    const view = await renderInDom(page(0));
+
+    try {
+      await act(async () => {
+        pager.send(Pager.E.Go({ page: 2 }));
+      });
+      expect(caught).toHaveLength(1);
+      const before = runs.count;
+
+      await view.rerender(page(1));
+
+      expect(runs.count - before).toBe(1);
+      expect(caught).toHaveLength(2);
+      expect(caught[1]).not.toBe(caught[0]);
+    } finally {
+      await view.unmount();
+    }
+  });
+});
+
 describe("time is read through the Runtime Clock (React O4)", () => {
   const signInClock = () =>
     onTestClock(

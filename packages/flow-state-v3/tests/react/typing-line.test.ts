@@ -13,7 +13,7 @@ import { pauseMs, renderInDom, waitUntil } from "./dom.ts";
 // thread stays watched by one live session. It passes on the binding as built.
 
 describe("chat's typing line under Strict Mode (React O3; Strict Mode)", () => {
-  it("React O3; Strict Mode: the doubled effect leaves the general thread watched by one live session, the first never doubled", async () => {
+  it("React O3; Strict Mode: the doubled effect leaves the general thread watched by one live session, the first never doubled, and the line shows who types", async () => {
     const opened: Array<string> = [];
     const closed: Array<string> = [];
 
@@ -60,6 +60,9 @@ describe("chat's typing line under Strict Mode (React O3; Strict Mode)", () => {
 
       expect(opened.filter((t) => t === "general")).toEqual(["general"]);
       expect(closed.filter((t) => t === "general")).toEqual([]);
+      expect(view.container.querySelector("[data-typing]")?.getAttribute("data-typing")).toBe(
+        "ada",
+      );
     } finally {
       await view.unmount();
     }

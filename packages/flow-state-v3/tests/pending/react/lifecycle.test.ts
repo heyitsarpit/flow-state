@@ -9,7 +9,7 @@ import { basket, orderApp } from "../../../fixtures/number-input/order-app.ts";
 import { OrdersApi } from "../../../fixtures/number-input/services.ts";
 import { Evidence } from "../../../src/host/internals.ts";
 import { type LocalActor, runtimeSetup } from "../../../src/index.ts";
-import { useActor, useView } from "../../../src/react/index.ts";
+import { useActor, useActorByRef, useView } from "../../../src/react/index.ts";
 import { pauseMs, renderInDom } from "../../react/dom.ts";
 import { fire, the } from "./events.ts";
 import { Caught, codeOf, provided, recorded } from "./harness.ts";
@@ -34,6 +34,7 @@ describe("S6 during a hold (React O3; fixtures.md S6)", () => {
     const runtime = await ordersRuntime();
     runtime.ensureActor(basket).send(OrderForm.E.Add({ product: "tea" }));
     const caught: Array<unknown> = [];
+    const log = recorded(runtime);
 
     const view = await renderInDom(
       provided(
@@ -51,6 +52,7 @@ describe("S6 during a hold (React O3; fixtures.md S6)", () => {
 
       await fire(the(view.container, "[aria-label='more tea']"), "pointerdown");
       expect(lines()).toBe("tea:1");
+      const disposedAt = log.all.length;
 
       await act(async () => {
         runtime.disposeActor(basket);
@@ -59,9 +61,16 @@ describe("S6 during a hold (React O3; fixtures.md S6)", () => {
         await pauseMs(600);
       });
 
+      const toForm = log.all
+        .slice(disposedAt)
+        .filter((e) => "event" in e && e.event === "Quantity")
+        .map((e) => e._tag);
+
       expect(lines()).toBe("");
       expect(caught.map(codeOf)).toEqual([]);
+      expect(toForm).toEqual([]);
     } finally {
+      log.stop();
       await view.unmount();
     }
   });
@@ -86,7 +95,18 @@ describe("S6 during a hold (React O3; fixtures.md S6)", () => {
       return null;
     };
 
-    const view = await renderInDom(provided(runtime, React.createElement(Held)));
+    const FormLife = () => {
+      const form = useActorByRef(basket, {});
+
+      return React.createElement("p", { "data-form": useView(form, (s) => s.lifecycle) });
+    };
+
+    const view = await renderInDom(
+      provided(
+        runtime,
+        React.createElement(React.Fragment, null, React.createElement(FormLife), React.createElement(Held)),
+      ),
+    );
 
     try {
       await act(async () => {
@@ -109,6 +129,7 @@ describe("S6 during a hold (React O3; fixtures.md S6)", () => {
       expect(after.find(([lifecycle]) => lifecycle !== "active")).toEqual(["disposed", "2"]);
       expect(after).not.toContainEqual(["active", "null"]);
       expect(log.all.filter(Evidence.$is("Emitted"))).toHaveLength(1);
+      expect(the(view.container, "[data-form]").getAttribute("data-form")).toBe("active");
     } finally {
       log.stop();
       await view.unmount();

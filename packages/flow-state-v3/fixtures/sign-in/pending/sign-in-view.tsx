@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { useActor, useNow, useOnEmit, useView } from "../../../src/react/index.ts";
 import { SignIn, SignInMachine } from "../machines/sign-in.ts";
 
@@ -33,6 +34,7 @@ export function ResendCountdown({ dueAt }: { readonly dueAt: number }) {
  */
 export function SignInScreen({ onSignedIn }: { readonly onSignedIn: (email: string) => void }) {
   const screen = useActor(SignInMachine);
+  const entry = useRef<HTMLInputElement>(null);
 
   useOnEmit(screen, { SignedIn: ({ email }) => onSignedIn(email) });
 
@@ -45,17 +47,14 @@ export function SignInScreen({ onSignedIn }: { readonly onSignedIn: (email: stri
       data-state={state}
       onSubmit={(event) => {
         event.preventDefault();
-        const field = event.currentTarget.elements.namedItem("entry");
+        const value = entry.current?.value ?? "";
 
-        if (field instanceof HTMLInputElement)
-          screen.send(
-            state === "EMAIL"
-              ? SignIn.E.Email({ email: field.value })
-              : SignIn.E.Code({ code: field.value }),
-          );
+        screen.send(
+          state === "EMAIL" ? SignIn.E.Email({ email: value }) : SignIn.E.Code({ code: value }),
+        );
       }}
     >
-      <input name="entry" aria-label={state === "EMAIL" ? "email" : "code"} />
+      <input ref={entry} name="entry" aria-label={state === "EMAIL" ? "email" : "code"} />
       <p>{notice}</p>
       {cooldown !== undefined && "dueAt" in cooldown ? (
         <ResendCountdown dueAt={cooldown.dueAt} />

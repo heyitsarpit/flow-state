@@ -1,4 +1,4 @@
-import { Deferred, Effect, Layer, Option } from "effect";
+import { Deferred, Effect, Layer, Option, Result } from "effect";
 import * as React from "react";
 import { act, Suspense } from "react";
 import { describe, expect, it } from "vite-plus/test";
@@ -196,6 +196,15 @@ describe("hooks never load and only a holding hook adopts (LazyFeatures O1, O2; 
     try {
       expect(caught.map(codeOf)).toEqual([{ code: "EntryMismatch", reasons: [""] }]);
       expect(billingActors(runtime)).toHaveLength(1);
+      // The id stays bound to the copy: its ref ensures, the page's ref is refused.
+      expect(
+        Result.isSuccess(
+          Result.try(() => runtime.ensureActor(actorRef(BillingCopy, { org: "acme" }))),
+        ),
+      ).toBe(true);
+      expect(
+        Result.try({ try: () => runtime.ensureActor(acmeBilling), catch: codeOf }),
+      ).toEqual(Result.fail({ code: "EntryMismatch", reasons: [""] }));
     } finally {
       await view.unmount();
     }

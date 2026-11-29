@@ -233,6 +233,53 @@ describe("a changed prop is one props update, queued from a layout effect (React
     }
   });
 
+  it("React O2 (Story of the wrong ending): a transition lowering the stock to 2, abandoned while suspended and overtaken by an urgent stock of 4, queues only the urgent value", async () => {
+    const runtime = await readied(runtimeSetup({ app: stepperApp }));
+    const log = recorded(runtime);
+    const gate = Effect.runSync(Deferred.make<void>());
+    const control = { set: (_next: { readonly stock: number; readonly blocked: boolean }) => {} };
+
+    const Gate = ({ blocked }: { readonly blocked: boolean }) => {
+      if (blocked && !Effect.runSync(Deferred.isDone(gate)))
+        throw Effect.runPromise(Deferred.await(gate));
+
+      return null;
+    };
+
+    const Page = () => {
+      const [state, setState] = React.useState({ stock: 5, blocked: false });
+      control.set = setState;
+
+      return React.createElement(
+        Suspense,
+        { fallback: React.createElement("p", { "data-waiting": "yes" }) },
+        React.createElement(QuantityPicker, { stock: Option.some(state.stock) }),
+        React.createElement(Gate, { blocked: state.blocked }),
+      );
+    };
+
+    const view = await renderInDom(provided(runtime, React.createElement(Page)));
+
+    try {
+      await act(async () => {
+        startTransition(() => control.set({ stock: 2, blocked: true }));
+      });
+      await act(async () => {
+        control.set({ stock: 4, blocked: false });
+      });
+      await act(async () => {
+        Effect.runSync(Deferred.succeed(gate, undefined));
+        await Effect.runPromise(Deferred.await(gate));
+      });
+
+      expect(propsOf(log.all, "Number/Stepper").map((e) => e.props["max"])).toEqual([4]);
+      expect(the(view.container, "[data-qty]").getAttribute("data-max")).toBe("4");
+    } finally {
+      log.stop();
+      await view.unmount();
+    }
+  });
+
   it("React O2, O3 (Story of the wrong ending): the board's priority is the view's: High asks once, the view sets it, and a second High is refused AlreadySet", async () => {
     const runtime = await cardMenuRuntime();
     const asked: Array<string> = [];
@@ -325,6 +372,14 @@ describe("a changed prop is one props update, queued from a layout effect (React
 
     const log = recorded(runtime);
     const caught: Array<unknown> = [];
+    const committed: Array<string> = [];
+
+    // A sibling under the same boundary commits only if the pager's render did not throw.
+    const Sibling = () => {
+      React.useLayoutEffect(() => void committed.push("sibling"), []);
+
+      return null;
+    };
 
     const view = await renderInDom(
       provided(
@@ -333,6 +388,7 @@ describe("a changed prop is one props update, queued from a layout effect (React
           Caught,
           { onError: (e: unknown) => void caught.push(e) },
           React.createElement(ResultsPager, { total: 10, size: 0, onPage: () => undefined }),
+          React.createElement(Sibling),
         ),
       ),
     );
@@ -342,6 +398,7 @@ describe("a changed prop is one props update, queued from a layout effect (React
         code: "SchemaValidation",
         reasons: ["InvalidProps"],
       });
+      expect(committed).toEqual([]);
       expect(log.all.filter(Evidence.$is("Incarnated"))).toEqual([]);
     } finally {
       log.stop();
