@@ -1,0 +1,153 @@
+/* oxlint-disable flow-state/no-host-apis, lint-bomb/no-tag-literal-comparison, lint-bomb/no-hand-tagged-literal -- happy-dom renders the views; Connection records are the Plan's plain tagged data */
+import type * as React from "react";
+import { act, createElement } from "react";
+import { describe, expect, it } from "vite-plus/test";
+import { basket } from "../../../fixtures/number-input/order-app.ts";
+import { orderUsual } from "../../../fixtures/number-input/stories/orders.ts";
+import { acme } from "../../../fixtures/session/app.ts";
+import { headerPresented } from "../../../fixtures/session/stories/presented.ts";
+import { mainCart } from "../../../fixtures/shop/app.ts";
+import { checkoutSteps } from "../../../fixtures/shop/stories/usual.ts";
+import type { Frame, StoryRun } from "../../../src/host/testing/index.ts";
+import { renderInDom } from "../../react/dom.ts";
+import { MaybeBadge, OrgRename, PresentedStepper, QuantityBox } from "./fixture-views.tsx";
+import { frameWhere, playMail, typeInto, underSurface } from "./harness.tsx";
+import { Cart } from "../../../fixtures/shop/machines/cart.ts";
+import { definePresentation, type Fired, frameSurface, observe } from "./testing.ts";
+
+// The fixture views' sends under the bridge (Presentation O8 cases 1-6; R1-R3, R6, R11).
+
+const mounted = async <Names extends string>(
+  run: StoryRun<Names>,
+  holds: (frame: Frame) => boolean,
+  view: React.ReactElement,
+) => {
+  const surface = frameSurface(frameWhere(run, holds));
+  const observed = observe(surface);
+  const fired: Array<Fired> = [];
+  observed.subscribe((r) => {
+    if ("origin" in r) fired.push(r);
+  });
+  const dom = await renderInDom(underSurface(surface, view));
+
+  return { observed, fired, dom };
+};
+
+describe("Presentation over the fixture views", () => {
+  it("O8 case 1, Presentation R2: a draft sent by a button registers a built Rename, matched by tag (wrong ending: a fixed event that never matches the Story's payload)", async () => {
+    const run = await headerPresented.run();
+
+    const { observed, dom } = await mounted(
+      run,
+      (f) => f.read(acme) !== undefined,
+      createElement(OrgRename),
+    );
+
+    try {
+      expect(observed.connections().map((c) => c.sends)).toEqual([
+        { _tag: "Built", tag: "Rename" },
+      ]);
+    } finally {
+      await dom.unmount();
+    }
+  });
+
+  it("O8 case 2, Presentation R2: a guarded send with a bad number fires null and sends nothing (wrong ending: SetQuantity with NaN)", async () => {
+    const run = await checkoutSteps.run();
+
+    const { fired, dom } = await mounted(
+      run,
+      (f) => f.read(mainCart) !== undefined,
+      createElement(QuantityBox, { lineId: "l1" }),
+    );
+
+    const press = async () => {
+      await act(async () => {
+        dom.container
+          .querySelector("button")
+          ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+    };
+
+    try {
+      await press();
+      await typeInto(dom.container.querySelector("input"), "abc");
+      await press();
+      await typeInto(dom.container.querySelector("input"), "3");
+      await press();
+      expect(fired.map((f) => f.event)).toEqual([
+        null,
+        null,
+        Cart.E.SetQuantity({ lineId: "l1", quantity: 3 }),
+      ]);
+    } finally {
+      await dom.unmount();
+    }
+  });
+
+  it("O8 cases 3-5, Presentation R1, R3: `also` alone registers nothing; four props on one button are four Connections on one element; the declared '+' is the order's Quantity beside the stepper's rows (wrong ending: a Connection for focus, or the declare lost under the nested spread)", async () => {
+    const run = await orderUsual.run();
+
+    const { observed, dom } = await mounted(
+      run,
+      (f) => f.read(basket) !== undefined,
+      createElement(PresentedStepper, { product: "apples" }),
+    );
+
+    try {
+      const all = observed.connections();
+      const fewer = dom.container.querySelector('[aria-label="fewer apples"]');
+      const more = dom.container.querySelector('[aria-label="more apples"]');
+      expect(all.map((c) => c.name)).not.toContain("onFocus");
+      expect(
+        all
+          .filter((c) => c.target === fewer)
+          .map((c) => c.name)
+          .toSorted(),
+      ).toEqual(["onPointerCancel", "onPointerDown", "onPointerLeave", "onPointerUp"]);
+      const declared = all.filter((c) => c.target === more && c.name === "declare");
+      expect(declared.map((c) => c.sends)).toEqual([
+        { _tag: "Fixed", event: { _tag: "Quantity", product: "apples", by: 1 } },
+      ]);
+      expect(all.filter((c) => c.target === more)).toHaveLength(5);
+      const field = dom.container.querySelector('[aria-label="apples quantity"]');
+      expect(all.filter((c) => c.target === field).map((c) => [c.name, c.sends])).toEqual([
+        ["onChange", { _tag: "Built", tag: "Typed" }],
+        ["onKeyDown", { _tag: "Built", tag: "Key" }],
+      ]);
+    } finally {
+      await dom.unmount();
+    }
+  });
+
+  it("O8 case 6, Presentation R11: a ping whose badge is hidden is a gap with cause NotRendered (wrong ending: a silent player, or a highlight)", async () => {
+    const played = await playMail(
+      definePresentation(headerPresented, { scenes: [{ at: "named" }] }),
+      "react",
+      { view: createElement(MaybeBadge, { show: false }) },
+    );
+
+    try {
+      played.playing.seek({ scene: "named" });
+      const report = played.playing.reports().findLast((r) => r.expected._tag === "Ping");
+      expect(report?.codes).toContain("Gap");
+      expect(report?.cause).toBe("NotRendered");
+    } finally {
+      played.stop();
+    }
+
+    const shown = await playMail(
+      definePresentation(headerPresented, { scenes: [{ at: "named" }] }),
+      "react",
+      { view: createElement(MaybeBadge, { show: true }) },
+    );
+
+    try {
+      shown.playing.seek({ scene: "named" });
+      const report = shown.playing.reports().findLast((r) => r.expected._tag === "Ping");
+      expect(report?.codes).toContain("ControlFound");
+    } finally {
+      shown.stop();
+    }
+  });
+});

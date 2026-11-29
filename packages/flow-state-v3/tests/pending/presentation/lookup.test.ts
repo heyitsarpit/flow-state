@@ -1,0 +1,188 @@
+/* oxlint-disable flow-state/no-host-apis -- the player renders into a happy-dom document */
+import { describe, expect, it } from "vite-plus/test";
+import {
+  mailArchive,
+  mailArchiveClosed,
+  mailEmptySearch,
+  mailEscapeCloses,
+} from "../../../fixtures/session/stories/mail.ts";
+import { pauseMs } from "../../react/dom.ts";
+import { playMail } from "./harness.tsx";
+import { shipped } from "./mail-view.tsx";
+import { definePresentation, type PlaybackReport, type Presentation } from "./testing.ts";
+
+// Finding the next step's control and judging it (Presentation R11, R12; V3-V6, V13, V16).
+
+const archiveTour = () =>
+  definePresentation(mailArchive, {
+    scenes: [{ at: "inbox" }, { at: "results" }, { at: "menuOpen" }, { at: "archived" }],
+  });
+
+const reportOf = (reports: ReadonlyArray<PlaybackReport>, tag: string) => {
+  const found = reports.findLast((r) => r.expected._tag === tag);
+
+  if (found === undefined) throw new Error(`no report for ${tag}`);
+
+  return found;
+};
+
+describe("Presentation lookup", () => {
+  for (const renderer of ["react", "dom"] as const) {
+    it(`V3, Presentation R11 (${renderer}): at results, Open{m-7} finds Ada's trigger only (wrong ending: Bob's trigger highlighted)`, async () => {
+      const played = await playMail(archiveTour(), renderer);
+
+      try {
+        played.playing.seek({ scene: "results" });
+        const report = reportOf(played.playing.reports(), "Open");
+        expect(report.codes).toContain("ControlFound");
+        expect(report.codes).not.toContain("ControlAmbiguous");
+        expect(report.checkpoint).toBe("results");
+        expect(report.control?.label).toBe("Actions for ada");
+      } finally {
+        played.stop();
+      }
+    });
+
+    it(`V4, Presentation R11 (${renderer}): Archive with every menu closed is a gap naming the event and checkpoint (wrong ending: the hidden Archive button highlighted)`, async () => {
+      const played = await playMail(
+        definePresentation(mailArchiveClosed, { scenes: [{ at: "inbox" }] }),
+        renderer,
+      );
+
+      try {
+        played.playing.seek({ scene: "inbox" });
+        const report = reportOf(played.playing.reports(), "Archive");
+        expect(report.codes).toContain("Gap");
+        expect(report.codes).not.toContain("ControlFound");
+        expect(report.checkpoint).toBe("inbox");
+        expect(report.cause).toBe(renderer === "react" ? "NotRendered" : "Hidden");
+      } finally {
+        played.stop();
+      }
+    });
+  }
+
+  it("V5, Presentation R12: a disabled submit the machine allows, and an enabled one it denies, are both mismatches, the second with EmptyQuery (wrong ending: a silent pass)", async () => {
+    const disabled = await playMail(archiveTour(), "react", {
+      planted: { ...shipped, disableSubmit: true },
+    });
+
+    try {
+      disabled.playing.seek({ scene: "inbox" });
+      const report = reportOf(disabled.playing.reports(), "Submitted");
+      expect(report.codes).toEqual(expect.arrayContaining(["ControlFound", "Allowed", "Mismatch"]));
+      expect(report.codes).not.toContain("Denied");
+    } finally {
+      disabled.stop();
+    }
+
+    const enabled = await playMail(
+      definePresentation(mailEmptySearch, { scenes: [{ at: "inbox" }] }),
+      "react",
+    );
+
+    try {
+      enabled.playing.seek({ scene: "inbox" });
+      const report = reportOf(enabled.playing.reports(), "Submitted");
+      expect(report.codes).toEqual(expect.arrayContaining(["Denied", "Mismatch"]));
+      expect(report.codes).not.toContain("Allowed");
+      expect(report.reasons).toEqual(["EmptyQuery"]);
+    } finally {
+      enabled.stop();
+    }
+  });
+
+  it("V6, Presentation R11: a trigger declared for the wrong row matches by tag only: PayloadDiffers and ControlAmbiguous, and autoplay pauses (wrong ending: advancing silently)", async () => {
+    const played = await playMail(archiveTour(), "react", {
+      planted: { ...shipped, declareFor: (id) => (id === "m-7" ? "m-8" : id) },
+      mode: "autoplay",
+    });
+
+    try {
+      played.playing.seek({ scene: "results" });
+      played.playing.resume();
+      await pauseMs(400);
+      const report = reportOf(played.playing.reports(), "Open");
+      expect(report.codes).toEqual(expect.arrayContaining(["PayloadDiffers", "ControlAmbiguous"]));
+      expect(report.codes).not.toContain("ControlFound");
+      expect(played.playing.position().mode).toBe("paused");
+      expect(played.playing.position().scene).toBe("results");
+    } finally {
+      played.stop();
+    }
+  });
+
+  it("V13, Presentation R11: React and raw DOM give the same codes and expected events at every checkpoint, a gap included; only causes and control names differ by design (wrong ending: the two renderers disagreeing)", async () => {
+    const judged = (r: PlaybackReport) => ({
+      step: r.step,
+      checkpoint: r.checkpoint,
+      codes: r.codes,
+      expected: r.expected,
+    });
+
+    const tours: ReadonlyArray<{
+      readonly tour: () => Presentation<string>;
+      readonly at: ReadonlyArray<string>;
+    }> = [
+      { tour: archiveTour, at: ["inbox", "results", "menuOpen", "archived"] },
+      {
+        tour: () => definePresentation(mailArchiveClosed, { scenes: [{ at: "inbox" }] }),
+        at: ["inbox"],
+      },
+    ];
+
+    for (const { tour, at } of tours) {
+      const reports = [];
+
+      for (const renderer of ["react", "dom"] as const) {
+        const played = await playMail(tour(), renderer);
+
+        try {
+          for (const scene of at) played.playing.seek({ scene });
+          reports.push(played.playing.reports().map(judged));
+        } finally {
+          played.stop();
+        }
+      }
+
+      expect(reports[0]?.length).toBeGreaterThanOrEqual(at.length);
+      expect(reports[1]).toEqual(reports[0]);
+    }
+  });
+
+  it("Presentation R11: a step only a library callback sends shows as SentByCallback, not a gap (wrong ending: a gap for Escape)", async () => {
+    const played = await playMail(
+      definePresentation(mailEscapeCloses, { scenes: [{ at: "open" }, { at: "closed" }] }),
+      "react",
+    );
+
+    try {
+      played.playing.seek({ scene: "open" });
+      const report = reportOf(played.playing.reports(), "Close");
+      expect(report.codes).toContain("SentByCallback");
+      expect(report.codes).not.toContain("Gap");
+    } finally {
+      played.stop();
+    }
+  });
+
+  it("V16, Presentation R13: applying the archived frame closes the open menu, and Base UI's focus-out callback is ignored (wrong ending: a Fired, PressedOther or Mismatch during the frame change)", async () => {
+    const played = await playMail(archiveTour(), "react");
+
+    try {
+      played.playing.seek({ scene: "menuOpen" });
+      played.root.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+      expect(document.activeElement?.getAttribute("role")).toBe("menuitem");
+      const before = played.playing.reports().length;
+      expect(played.root.querySelector("[role=menu]")).not.toBeNull();
+      played.playing.seek({ scene: "archived" });
+      expect(played.root.querySelector("[role=menu]")).toBeNull();
+      const during = played.playing.reports().slice(before);
+      expect(during.flatMap((r) => r.codes)).not.toContain("PressedOther");
+      expect(during.flatMap((r) => r.codes)).not.toContain("Mismatch");
+      expect(played.fired).toEqual([]);
+    } finally {
+      played.stop();
+    }
+  });
+});

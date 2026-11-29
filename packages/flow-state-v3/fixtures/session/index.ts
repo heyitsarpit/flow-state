@@ -1,5 +1,7 @@
 import { actorRef } from "../../src/index.ts";
 import { hydrationStories } from "./stories/hydration.ts";
+import { mailStories } from "./stories/mail.ts";
+import { headerPresented } from "./stories/presented.ts";
 import { tabStories } from "./stories/tabs.ts";
 import {
   billingBesideRestored,
@@ -116,6 +118,8 @@ export const session = manifest({
     billingBootingTab,
     billingUnreadable,
     ...hydrationStories,
+    ...mailStories,
+    headerPresented,
   },
   samples: [samples, grownSamples, inboxSamples, nestsSamples, shellSamples],
   stressSamples: [stressSamples, nestsStressSamples, shellSamples],
