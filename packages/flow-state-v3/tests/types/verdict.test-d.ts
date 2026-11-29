@@ -27,6 +27,7 @@ declare const flowError: FlowError;
 type ToolingRule =
   | "UnusedWireRule"
   | "CleanupLeft"
+  | "PromisePending"
   | "PublicationDrift"
   | "RuleThrew"
   | "TerminalLeft";

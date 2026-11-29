@@ -92,9 +92,10 @@ requirements
                 no task and record nothing, since no API shows whether the microtask queue is empty. The step's
                 tasks and hops share the settle cap: past 100,000 the run ends unfinished with reason Settle. A
                 Promise still pending at a step's end ends in a later step's drain; after the last step the run
-                gives it the cap's hops, and one that ends then breaks CleanupLeft, naming it. Generated runs and
-                sweeps step synchronously and do not drain: a read still waiting for its answer at their horizon
-                is pending work, Inconclusive. Why: an exact drain needs a macrotask boundary, which this rule
+                gives it the cap's hops, and one that ends then breaks PromisePending, a tooling rule of its own
+                that `off` switches apart from CleanupLeft. Forks (`forkReloads`) step and drain through the same
+                runner as `run()`. Generated runs and sweeps step synchronously and do not drain: a read still
+                waiting for its answer at their horizon is pending work, Inconclusive. Why: an exact drain needs a macrotask boundary, which this rule
                 forbids; that is the user's call. Reverse: a macrotask wait at each step's end.
 
     R6  The turn limit

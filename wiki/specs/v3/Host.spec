@@ -473,8 +473,8 @@ model
         rules, and two rule sets under one id would make the verdict depend on the walk's order. Reverse: each
         constructor walks for itself; the last value wins.
 
-    RuleSources = tooling rules (`UnusedWireRule`, `CleanupLeft`, `PublicationDrift`, `RuleThrew`, `TerminalLeft`; 
-        named in
+    RuleSources = tooling rules (`UnusedWireRule`, `CleanupLeft`, `PromisePending`, `PublicationDrift`, `RuleThrew`,
+        `TerminalLeft`; named in
         `testing/verdict.ts`, judged by `verdictOf` over the run); project run rules (pure `runRules` list that
         `fixtures/rules.ts` exports and Stories import, no test-runner import; judged by `verdictOf`
         over the run and its `RunIndex`); machine rules (the `.rules(build)` of the values the run holds; judged by
@@ -605,7 +605,8 @@ model
             readonly expectBroken: ReadonlyArray<Expect<R>>; readonly off: ReadonlyArray<R>
         }
         // Story `.rules({ expectBroken?, off? })` takes `RuleToken` (`Branded<"rule">`, unwrapping `["~rule"]`)
-        // or a switchable tooling rule (`"UnusedWireRule" | "CleanupLeft" | "PublicationDrift"`, or `off: "all"`).
+        // or a switchable tooling rule (`"UnusedWireRule" | "CleanupLeft" | "PromisePending" | "PublicationDrift"`,
+        // or `off: "all"`).
         export type Verdict<R extends string> = {
             readonly broken: ReadonlyArray<Broken<R>>      // checked rules only, sorted by step; [0] is primary
             readonly neverBroke: ReadonlyArray<R>          // expectBroken rules with no match, on a finished run

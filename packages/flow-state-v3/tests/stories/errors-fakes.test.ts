@@ -249,8 +249,9 @@ describe("a Promise-based adapter settles inside the step (Stories R5, R26)", ()
     expect(run.checkpoints.later.read(Bank.transfer).map((c) => c.status)).toEqual(["answered"]);
   });
 
-  it("Stories R5, Q3: that ending still pending at the run's end lands and is reported, never dropped (wrong ending: the run passes with no ending)", async () => {
+  it("Stories R5, Q3: that ending still pending at the run's end lands and breaks PromisePending, which silencing CleanupLeft leaves in place (wrong ending: the run passes with no ending)", async () => {
     const failed = await chunked("http/chunked-at-end")
+      .rules({ off: ["CleanupLeft"] })
       .run()
       .then(
         () => Option.none<StoryFailed>(),
@@ -265,10 +266,18 @@ describe("a Promise-based adapter settles inside the step (Stories R5, R26)", ()
 
     expect(
       Option.getOrElse(verdict, () => []).map((line) =>
-        line.startsWith("CleanupLeft: a Promise was still pending at the run's end"),
+        line.startsWith("PromisePending: a Promise was still pending at the run's end"),
       ),
     ).toEqual([true]);
     expect(Option.getOrElse(run, () => [])).toEqual(["success in step 1"]);
+  });
+
+  it("Stories R5: PromisePending is its own switchable rule: turned off, the late ending stays in the trace and the run passes", async () => {
+    const run = await chunked("http/chunked-at-end-off")
+      .rules({ off: ["PromisePending"] })
+      .run();
+
+    expect(endings(run)).toEqual(["success in step 1"]);
   });
 
   it("Stories R5, R6: a Promise loop that queues a task on every hop shares the settle cap and ends the run unfinished with reason Settle (wrong ending: the step never ends)", async () => {

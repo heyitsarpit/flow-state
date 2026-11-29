@@ -1144,3 +1144,8 @@ note 2026-11-29T06:17:14Z
 note 2026-11-29T06:27:44Z
     @spec.Types I4 names trace-revive.ts#revivedEvents: an exported Trace record's JSON as its TraceRecord, so trace
     <artifact> prints through the run's step-grouped layout (T29 close fix).
+
+note 2026-11-29T06:47:39Z
+    @spec.Stories R5 and @spec.Host: a Promise pending past the last step breaks its own tooling rule PromisePending;
+    forkReloads forks drain through run()'s runner; a frame's version and revisions are read after its publication's
+    bump (T29).

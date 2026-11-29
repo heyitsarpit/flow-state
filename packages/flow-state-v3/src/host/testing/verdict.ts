@@ -27,6 +27,7 @@ import { DEFAULT_TAB, type TabOpen } from "./steps.ts";
 export type ToolingRule =
   | "UnusedWireRule"
   | "CleanupLeft"
+  | "PromisePending"
   | "PublicationDrift"
   | "RuleThrew"
   | "TerminalLeft";
@@ -150,6 +151,8 @@ export type RunToolingMeta = {
     readonly at: string;
   }>;
   readonly left: ReadonlyArray<LeftIssue>;
+  // A Promise still pending after the last step, which ended in the run's end drain.
+  readonly pending: ReadonlyArray<LeftIssue>;
   readonly drifts: ReadonlyArray<DriftIssue>;
   readonly unfinished: Option.Option<"Turns" | "Settle">;
   readonly horizon: Option.Option<Horizon>;
@@ -432,6 +435,19 @@ const appendCleanupAndDrift = (
     }
   }
 
+  if (!off.has("PromisePending")) {
+    for (const late of meta.pending) {
+      pushBreak(into, nextSeq, {
+        rule: "PromisePending",
+        step: late.step,
+        tab: late.tab,
+        at: "end",
+        evidence: late.evidence,
+        summary: late.summary,
+      });
+    }
+  }
+
   if (!off.has("PublicationDrift")) {
     for (const drift of meta.drifts) {
       pushBreak(into, nextSeq, {
@@ -584,6 +600,7 @@ const offIdsWithAll = (
 
   off.add("UnusedWireRule");
   off.add("CleanupLeft");
+  off.add("PromisePending");
   off.add("PublicationDrift");
 
   if (Option.isSome(meta)) {

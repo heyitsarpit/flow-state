@@ -24,11 +24,12 @@ import type { FakeWorld } from "./fake.ts";
 import { nameLazy, storyMachinesOf } from "./named.ts";
 import {
   attempt,
+  attemptDraining,
   type Reload,
   type RuleSwitch,
   run,
   runForked,
-  runOver,
+  runDrainingOver,
   type RunFault,
   startRun,
   type Cut,
@@ -186,7 +187,7 @@ export type Death = {
 
 /**
  * A rule identifier accepted by Story `.rules(...)`: either a typed `RuleToken` or a switchable
- * tooling rule (`"UnusedWireRule" | "CleanupLeft" | "PublicationDrift"`).
+ * tooling rule (`"UnusedWireRule" | "CleanupLeft" | "PromisePending" | "PublicationDrift"`).
  */
 export type StoryRuleId<Ids extends string = string> =
   | RuleToken<Ids>
@@ -256,6 +257,7 @@ export const switchOfStory = (story: Pick<Scripted<string>, "id" | typeof Subjec
 const TOOLING_SWITCHABLE: ReadonlySet<string> = new Set([
   "UnusedWireRule",
   "CleanupLeft",
+  "PromisePending",
   "PublicationDrift",
 ]);
 
@@ -1060,22 +1062,31 @@ export const forkReloads = entry(
       const saved = Result.try(() => own.save());
 
       return visit(at, (reload, rest) =>
-        attempt(() =>
-          ranBy<never, Ds>(
+        Effect.map(
+          attemptDraining(() =>
             Result.isSuccess(saved) && !reload.hide
               ? runForked(subject, story.id, saved.success, reload, rest)
-              : runOver(subject, story.id, [...story.steps.slice(0, at), reload, ...rest]),
+              : runDrainingOver<never>(
+                  subject,
+                  story.id,
+                  [...story.steps.slice(0, at), reload, ...rest],
+                  Option.none(),
+                  { expectBroken: [], off: subject.off.ids, allOff: subject.off.all },
+                  processKey,
+                ),
           ),
+          (ran) => ranBy<never, Ds>(ran),
         ),
       );
     };
 
     for (const [at, step] of story.steps.entries()) {
       yield* forkAt(at);
-      yield* attempt(() => own.step(step));
+      yield* attemptDraining(() => own.stepDraining(step));
     }
 
     yield* forkAt(story.steps.length);
+    yield* attemptDraining(() => own.drainedAtEnd());
 
     const ownRun = yield* attempt(() => ranBy<Names, Ds>(own.finish().run));
 

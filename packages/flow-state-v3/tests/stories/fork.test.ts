@@ -7,9 +7,14 @@ import {
   Step,
   type Scripted,
   type StoryRun,
+  Story,
 } from "../../src/host/testing/index.ts";
 import { slices } from "../rules/sweep.ts";
-import { StepData, WorldWord } from "../../src/host/internals.ts";
+import { Evidence, StepData, TraceRecord, WorldWord } from "../../src/host/internals.ts";
+import { account, bankSetup } from "../../fixtures/transfers/app.ts";
+import { Transfers } from "../../fixtures/transfers/machines/transfers.ts";
+import { PromiseBank } from "../../fixtures/transfers/stories/promise-bank.ts";
+import { runRules } from "../../fixtures/rules.ts";
 
 // What a cut shows, read once it is taken.
 const seen = (cut: Cut) => ({
@@ -105,4 +110,41 @@ describe("A reload forked from a saved world", () => {
       expect(forks).toEqual(replays);
       expect(shown(own)).toEqual(shown(await story.run()));
     });
+});
+
+describe("a forked reload drains as a run does (Stories R5, R18)", () => {
+  it("Stories R5, R18: a reload forked before a send through a Promise SDK ends that send inside its own step (wrong ending: the fork steps synchronously and drops the ending)", async () => {
+    const story = Story.app(bankSetup, {
+      id: "http/promise-fork",
+      fixtures: [PromiseBank],
+      runRules,
+    })
+      .ensure(account)
+      .send(account, Transfers.E.Send({ transferId: "t1", cents: 1 }))
+      .checkpoint("sent");
+
+    const reload = Step.reload({ reattach: true, inflight: "abort" });
+    const forked: Array<ReadonlyArray<string>> = [];
+
+    await Effect.runPromise(
+      forkReloads(story, (at, fork) =>
+        at === 1
+          ? Effect.map(fork(reload, story.steps.slice(at)), (run) => {
+              const sendStep = run.steps.findIndex(StepData.$is("send"));
+              const where = (step: number) => (step === sendStep ? "in" : "after");
+
+              forked.push(
+                run.trace.events.flatMap((e) =>
+                  TraceRecord.$is("Runtime")(e.record) && Evidence.$is("Ended")(e.record.evidence)
+                    ? [`${e.record.evidence.channel} ${where(e.step)} the send`]
+                    : [],
+                ),
+              );
+            })
+          : Effect.void,
+      ),
+    );
+
+    expect(forked).toEqual([["success in the send"]]);
+  });
 });

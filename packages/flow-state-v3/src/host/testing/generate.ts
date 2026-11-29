@@ -1146,6 +1146,7 @@ export const generate = entry(
 const TOOLING_RULES = [
   "UnusedWireRule",
   "CleanupLeft",
+  "PromisePending",
   "PublicationDrift",
   "RuleThrew",
   "TerminalLeft",

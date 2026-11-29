@@ -1790,7 +1790,30 @@ export const startRun = <Names extends string>(
       return 0;
     };
 
-    return { mark, at };
+    // Frames whose publication has not bumped its version and revisions yet: a frame is noted at its
+    // Published record, which comes before the publication writes them.
+    const awaiting = new Array<{ version: number; upTo: number }>();
+
+    // A frame's version and revisions, read now and again when its publication bumps them.
+    const stamp = (world: World) => {
+      const held = { version: publication.version(), upTo: mark(world) };
+
+      awaiting.push(held);
+
+      return held;
+    };
+
+    // The publication's bump: each frame still waiting reads its version and revisions now.
+    const published = () => {
+      const world = internalsOf(opened.built.runtime).driver.world();
+
+      for (const held of awaiting.splice(0)) {
+        held.version = publication.version();
+        held.upTo = mark(world);
+      }
+    };
+
+    return { at, stamp, published };
   };
 
   // A frame of one open's publication, with the world beside it at that commit when its
@@ -1807,13 +1830,15 @@ export const startRun = <Names extends string>(
     const { driver, evidence, entries } = internalsOf(runtime);
     const world = driver.world();
     const machines = driver.machines;
-    const upTo = revisions.mark(world);
+    const stamp = revisions.stamp(world);
 
     const point = {
       world,
       now: driver.now(),
-      version: driver.publication.version(),
-      revisionOf: revisions.at(upTo),
+      get version() {
+        return stamp.version;
+      },
+      revisionOf: (key: string) => revisions.at(stamp.upTo)(key),
       sequence: evidence.sequence(),
       machines,
       lazyEntries: entries.view(),
@@ -1945,7 +1970,10 @@ export const startRun = <Names extends string>(
     };
 
     // A publication whose turns showed no snapshot change still commits one frame.
-    internalsOf(opened.built.runtime).evidence.onPublished(framed);
+    internalsOf(opened.built.runtime).evidence.onPublished(() => {
+      framed();
+      revisions.published();
+    });
 
     internalsOf(opened.built.runtime).attach((e) => {
       if (closingAfterFinish) return;
@@ -3289,17 +3317,16 @@ export const startRun = <Names extends string>(
       reports,
     };
 
-    const leftIssues = [
-      ...collectCleanupLeft(builtTrace, tabOf(last)),
-      ...Option.toArray(
-        Option.map(lateAtEnd, (at) => ({
-          summary: `a Promise was still pending at the run's end: its ending landed after the last step, from trace sequence ${String(at)}`,
-          step: Math.max(0, steps.length - 1),
-          tab: tabOf(last),
-          evidence: noted.slice(at).flatMap((n) => (n.kind === "record" ? [n.record] : [])),
-        })),
-      ),
-    ];
+    const leftIssues = collectCleanupLeft(builtTrace, tabOf(last));
+
+    const pendingIssues = Option.toArray(
+      Option.map(lateAtEnd, (at) => ({
+        summary: `a Promise was still pending at the run's end: its ending landed after the last step, from trace sequence ${String(at)}`,
+        step: Math.max(0, steps.length - 1),
+        tab: tabOf(last),
+        evidence: noted.slice(at).flatMap((n) => (n.kind === "record" ? [n.record] : [])),
+      })),
+    );
 
     closeRemainingTabsForCleanupCheck(builtTrace, tabOf(last), leftIssues);
 
@@ -3314,6 +3341,7 @@ export const startRun = <Names extends string>(
       compiled: compiledStory,
       unused: unusedEntries,
       left: leftIssues,
+      pending: pendingIssues,
       drifts,
       unfinished,
       horizon: Option.none(),
@@ -3408,17 +3436,18 @@ export const runOver = <Names extends string>(
 };
 
 /**
- * Runs a reload from a saved world, then the steps after it, evaluating its verdict (inheriting
- * `off` and `runRules`, dropping `expectBroken` per Host/Rules spec).
+ * Runs a reload from a saved world, then the steps after it, each draining as `run()`'s do,
+ * evaluating its verdict (inheriting `off` and `runRules`, dropping `expectBroken` per Host/Rules
+ * spec).
  */
 // RETURN_TYPE: the exported StoryRun contract, its checkpoint names erased as any run of other steps.
-export const runForked = (
+export const runForked = async (
   subject: Subject,
   id: string,
   saved: Saved,
   reload: Reload,
   rest: ReadonlyArray<Step>,
-): StoryRun => {
+): Promise<StoryRun> => {
   const started = startRun(
     subject,
     id,
@@ -3426,12 +3455,7 @@ export const runForked = (
     Option.some({ saved, reload }),
   );
 
-  for (const next of rest) {
-    if (started.stopped()) break;
-    started.step(next);
-  }
-
-  const ran = started.finish().run;
+  const ran = await drainedSteps(started, rest);
 
   const verdict = judgeAndRecord(
     ran,
@@ -3441,7 +3465,7 @@ export const runForked = (
   );
 
   if (!passedVerdict(verdict)) {
-    // oxlint-disable-next-line lint-bomb/no-throw-in-core -- fork rejects StoryFailed synchronously when verdict does not pass
+    // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a fork rejects StoryFailed when its verdict does not pass
     throw new StoryFailed({ verdict, run: ran });
   }
 
@@ -3516,6 +3540,13 @@ export const runFaultDetails = (fault: RunFault): RunFaultDetails => {
  */
 export const attempt = <A>(part: () => A) => Effect.try({ try: part, catch: runFaultOf });
 
+/**
+ * A run part that drains, as an Effect failing with the run's fault.
+ */
+export const attemptDraining = <A>(part: () => Promise<A>) =>
+  // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: a run's drain yields to the microtask queue, so a run part is a Promise
+  Effect.tryPromise({ try: part, catch: runFaultOf });
+
 // A run's fault as it rejects: a verdict, a Story error or a refusal as thrown; anything else as
 // StoryScriptFault.
 // FLOW_STATE_ALLOW_UNKNOWN: whatever a run threw.
@@ -3529,6 +3560,24 @@ const runFaultOf = (fault: unknown): RunFault =>
         now: Option.none(),
         trace: Option.none(),
       });
+
+/**
+ * Steps a started run through `steps`, each draining microtasks, then gives a Promise still
+ * pending its end drain: the one way every Story run, fork and replay drains.
+ */
+export const drainedSteps = async <Names extends string>(
+  started: ReturnType<typeof startRun<Names>>,
+  steps: ReadonlyArray<Step>,
+) => {
+  for (const next of steps) {
+    if (started.stopped()) break;
+    await started.stepDraining(next);
+  }
+
+  await started.drainedAtEnd();
+
+  return started.finish().run;
+};
 
 /**
  * Runs a subject over a step array, each step draining microtasks, and judges the verdict:
@@ -3550,14 +3599,7 @@ export const runDrainingOver = async <Names extends string>(
     Option.none(),
   );
 
-  for (const next of steps) {
-    if (started.stopped()) break;
-    await started.stepDraining(next);
-  }
-
-  await started.drainedAtEnd();
-
-  const ran = started.finish().run;
+  const ran = await drainedSteps(started, steps);
   const verdict = judgeAndRecord(ran, subject.runRules, sw, sw.allOff || subject.off.all);
 
   if (!passedVerdict(verdict)) {

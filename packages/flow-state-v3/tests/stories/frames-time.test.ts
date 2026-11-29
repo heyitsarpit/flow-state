@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { account, bankSetup } from "../../fixtures/transfers/app.ts";
 import { Transfers } from "../../fixtures/transfers/machines/transfers.ts";
@@ -77,6 +77,20 @@ describe("frames (Stories R19, I24)", () => {
     expect(shown.length).toBeGreaterThan(0);
     expect(shown.every((f) => f.inspection.now === f.now)).toBe(true);
     expect(shown.map(key)).toEqual(shown.map((f) => f.read(toaster)?.memory));
+  });
+
+  it("Stories R19: a frame's inspection names its own publication's version and revisions, never the one before (wrong ending: each frame lags one publication)", async () => {
+    const run = await played(suspendedExpiry());
+    const last = run.frames.at(-1);
+
+    const toasterRow = (cut: {
+      readonly actors: ReadonlyArray<{ readonly actor: string; readonly revision: number }>;
+    }) => cut.actors.find((a) => a.actor.startsWith("Kanban/Toaster"))?.revision;
+
+    expect(last?.inspection.version).toBe(run.end.inspection.version);
+    expect(Option.map(Option.fromUndefinedOr(last), (f) => toasterRow(f.inspection))).toEqual(
+      Option.some(toasterRow(run.end.inspection)),
+    );
   });
 
   it("Stories I24: every frame's cause is a trace sequence, causes never decrease, and a step that publishes nothing adds no frame", async () => {
