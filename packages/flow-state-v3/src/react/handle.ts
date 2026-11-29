@@ -1,8 +1,10 @@
 import { Option, Predicate } from "effect";
 import { door, entry } from "../entry.ts";
 import type * as React from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import type { Actor } from "../host/actor-handle.ts";
 import {
+  callbackConnection,
   connectionsOf,
   coreFor,
   handlerOf,
@@ -14,7 +16,7 @@ import {
   skip,
 } from "../host/bridge.ts";
 import type { Row } from "../host/handle-rows.ts";
-import { attach, detach, Sends, type SurfaceCore } from "../host/surface.ts";
+import { attach, detach, holdCallback, Sends, type SurfaceCore } from "../host/surface.ts";
 
 type Handlers<El extends Element> = Omit<
   React.DOMAttributes<El>,
@@ -110,6 +112,62 @@ const spreadOf = (
   };
 
   return { ...user, ...handlers, ref };
+};
+
+// RETURN_TYPE: the callback keeps the library's own signature.
+const useHeldCallback = <
+  A extends Actor,
+  Args extends ReadonlyArray<unknown>,
+  const Sends extends ReadonlyArray<(...payload: never) => EventOfActor<A>>,
+>(
+  // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the Plan's word: a null actor sends nothing
+  actor: A | null,
+  // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the Plan's word: null sends nothing
+  build: (...args: Args) => ReturnType<Sends[number]> | null,
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's word: the name defaults to "callback"
+  options: { readonly sends: Sends; readonly name?: string },
+): ((...args: Args) => void) => {
+  const latest = useRef(build);
+  const name = Option.fromUndefinedOr(options.name);
+
+  const declared =
+    actor === null
+      ? Option.none()
+      : Option.some(callbackConnection(actor, "react", { sends: options.sends, name }));
+
+  // The Connection's identity across renders: its actor, name and listed events.
+  const key = Option.match(declared, {
+    onNone: () => "",
+    onSome: (c) =>
+      [...c.actor, c.name, ...(Sends.$is("Callback")(c.sends) ? c.sends.tags : [])].join("\u0000"),
+  });
+
+  useLayoutEffect(() => {
+    latest.current = build;
+  });
+
+  useLayoutEffect(
+    () =>
+      actor === null
+        ? undefined
+        : Option.match(declared, {
+            onNone: () => undefined,
+            onSome: (c) => holdCallback(coreFor(actor), c),
+          }),
+    [actor, key],
+  );
+
+  return useMemo(
+    () =>
+      actor === null
+        ? () => undefined
+        : makeCallback(actor, "react", (...args: Args) => latest.current(...args), {
+            sends: options.sends,
+            name,
+            declares: false,
+          }),
+    [actor, key],
+  );
 };
 
 /* oxlint-disable lint-bomb/no-nullish-function-contracts -- the Plan's word: a null actor returns the user's props, which are optional */
@@ -216,10 +274,9 @@ export const handle = Object.assign(door<typeof reactHandle>("handle", reactHand
    * events `sends` lists, or null to send nothing; the result has the callback's own signature.
    * An event outside `sends` is not sent.
    *
-   * Gotcha: under a player, a callback is registered again by each render of a new frame; a
-   * memo'd component that takes its actor by prop and calls no Flow hook does not render, so its
-   * callback is missed and the step reads as a gap. Read the actor through a Flow hook
-   * (`useActorByRef`, `useView`) in components a presentation shows.
+   * Gotcha: under a player, a callback is registered again by each render of a new frame. In a
+   * component a presentation shows that may skip renders, use `handle.useCallback`, which holds
+   * its Connection for the component's lifetime.
    */
   // RETURN_TYPE: the callback keeps the library's own signature.
   callback: entry(
@@ -241,9 +298,35 @@ export const handle = Object.assign(door<typeof reactHandle>("handle", reactHand
       return makeCallback(actor, "react", build, {
         sends: options.sends,
         name: Option.fromUndefinedOr(options.name),
+        declares: true,
       });
     },
   ),
+  /**
+   * `handle.callback` as a hook: the callback's Connection is held for the component's lifetime,
+   * registered at mount, kept while the component skips renders, and removed at unmount.
+   *
+   * **When to use**
+   *
+   * In a component a presentation shows that may skip renders (`memo`, an actor passed by prop):
+   * the player still finds the step's library callback.
+   *
+   * **Details**
+   *
+   * Takes `handle.callback`'s arguments and returns a function with the callback's own signature,
+   * stable while the actor, name and listed events stay the same; it calls the latest `build`.
+   *
+   * **Gotchas**
+   *
+   * - A hook: call it at a component's top level, never inside `.map` or a condition; use
+   *   `handle.callback` there.
+   *
+   * @example
+   * ```tsx
+   * const onOpenChange = handle.useCallback(menu, (open: boolean) => (open ? null : RowMenu.E.Close({ itemId, reason: "escape-key" })), { sends: [RowMenu.E.Close] });
+   * ```
+   */
+  useCallback: door<typeof useHeldCallback>("handle.useCallback", useHeldCallback),
   /**
    * Called from the user's handler or `also`: the row sends nothing for this gesture.
    */

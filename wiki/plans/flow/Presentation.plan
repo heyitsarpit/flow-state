@@ -355,6 +355,10 @@ outcomes
           controlled prop. `sends` lists the constructors the callback may produce; it registers a Connection with no
           element, and an event outside the list is reported. `origin.name` is the `name` given, else `"callback"`; pass
           `{ name: "onOpenChange" }` for readable traces.
+        - **`handle.useCallback(actor, build, { sends, name? })`** (React) is `handle.callback` as a hook: its
+          Connection is held for the component's lifetime, so a component that skips renders under a player keeps it,
+          and an unmounted one leaves none. Use it in components a presentation shows that may skip renders; keep
+          `handle.callback` inline and in `.map` [decided: user 2026-11-30].
         - **The ref** registers a Connection on the actor's Surface only when an observer is attached. One held ref per
           element and prop, released a microtask after React detaches it unless it reattaches first (ui-sdk's
           `heldRef`), so re-renders and StrictMode's double mount leave one entry and no churn. The registry is keyed by

@@ -225,13 +225,13 @@ export function IdleToolbar() {
   return idle ? <DismissButton /> : null;
 }
 
-// One row whose menu reports its dismissal through a library callback; memo'd, so it renders again
-// only when its own menu's state changes.
+// One row whose menu reports its dismissal through a library callback, held for its lifetime;
+// memo'd, so it renders again only when its own menu's state changes.
 const MemoRow = memo(function MemoRow({ itemId }: { readonly itemId: string }) {
   const menu = useActorByRef(rowMenu, {});
   const open = useView(menu, (s) => s.state === "OPEN");
 
-  const onOpenChange = handle.callback(
+  const onOpenChange = handle.useCallback(
     menu,
     (next: boolean) => (next ? null : RowMenu.E.Close({ itemId, reason: "escape-key" })),
     { sends: [RowMenu.E.Close], name: "onOpenChange" },
@@ -251,7 +251,8 @@ export function MemoRows() {
   return <MemoRow itemId="m-8" />;
 }
 
-// A memo'd row given its actor by prop that reads no Flow hook: a frame change does not reach it.
+// A memo'd row given its actor by prop that reads no Flow hook: a frame change does not render it,
+// so it holds its callback with handle.useCallback.
 const PropRow = memo(function PropRow({
   menu,
   itemId,
@@ -259,7 +260,7 @@ const PropRow = memo(function PropRow({
   readonly menu: Actor<typeof RowMenu>;
   readonly itemId: string;
 }) {
-  const onOpenChange = handle.callback(
+  const onOpenChange = handle.useCallback(
     menu,
     (next: boolean) => (next ? null : RowMenu.E.Close({ itemId, reason: "escape-key" })),
     { sends: [RowMenu.E.Close], name: "onOpenChange" },

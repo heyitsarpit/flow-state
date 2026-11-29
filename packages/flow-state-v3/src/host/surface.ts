@@ -148,6 +148,8 @@ type CoreState = {
   readonly registry: Map<Element | string, Map<string, Connection>>;
   readonly held: WeakMap<Element, Map<string, HeldState>>;
   readonly pending: Array<readonly [Element, string]>;
+  // How many mounted components hold each callback's Connection (`handle.useCallback`).
+  readonly holds: Map<string, number>;
   flushing: boolean;
   released: boolean;
 };
@@ -167,6 +169,7 @@ const stateOf = (core: SurfaceCore) => {
     registry: new Map(),
     held: new WeakMap(),
     pending: [],
+    holds: new Map(),
     flushing: false,
     released: false,
   };
@@ -361,9 +364,14 @@ export const detach = (core: SurfaceCore, el: Element, names: ReadonlyArray<stri
  * A library callback's Connection, keyed by its actor, name and listed events: registered once, and
  * updated in place by the same callback made again in a later render.
  */
-export const declareCallback = (core: SurfaceCore, connection: Connection) => {
+const callbackKey = (connection: Connection) => {
   const tags = Sends.$is("Callback")(connection.sends) ? connection.sends.tags : [];
-  const key = [...connection.actor, connection.name, ...tags].join("\u0000");
+
+  return [...connection.actor, connection.name, ...tags].join("\u0000");
+};
+
+export const declareCallback = (core: SurfaceCore, connection: Connection) => {
+  const key = callbackKey(connection);
   const state = stateOf(core);
 
   if (state.registry.get(key)?.has(connection.name) === true) update(core, key, connection);
@@ -406,14 +414,47 @@ export const heard = (core: SurfaceCore) => {
 };
 
 /**
- * Drops every library callback's Connection: a frame Surface does this as it applies a frame, and
- * the callbacks the new render makes register again, so a callback whose component left is gone.
+ * Drops every library callback's Connection no component holds: a frame Surface does this as it
+ * applies a frame, and the callbacks the new render makes register again, so a callback whose
+ * component left is gone.
  */
 export const dropCallbacks = (core: SurfaceCore) => {
-  const { registry } = stateOf(core);
+  const { registry, holds } = stateOf(core);
 
-  for (const key of registry.keys()) if (Predicate.isString(key)) registry.delete(key);
+  for (const key of registry.keys())
+    if (Predicate.isString(key) && (holds.get(key) ?? 0) === 0) registry.delete(key);
 };
+
+/**
+ * Holds a library callback's Connection for a component's lifetime (`handle.useCallback`):
+ * registered now, kept through frame changes, and gone at the last holder's release.
+ */
+export const holdCallback = (core: SurfaceCore, connection: Connection) => {
+  const key = callbackKey(connection);
+  const state = stateOf(core);
+
+  state.holds.set(key, (state.holds.get(key) ?? 0) + 1);
+  declareCallback(core, connection);
+
+  return () => {
+    const left = (state.holds.get(key) ?? 1) - 1;
+
+    if (left > 0) {
+      state.holds.set(key, left);
+
+      return;
+    }
+
+    state.holds.delete(key);
+    state.registry.delete(key);
+  };
+};
+
+/**
+ * The Connection registered for a library callback now, if any.
+ */
+export const callbackAt = (core: SurfaceCore, connection: Connection) =>
+  Option.fromUndefinedOr(stateOf(core).registry.get(callbackKey(connection))?.get(connection.name));
 
 /**
  * Ends a Surface's registry: every entry leaves and nothing registers or fires again.

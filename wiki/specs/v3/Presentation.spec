@@ -5,7 +5,8 @@ basis         Pre-coding analysis, to follow as best-guess guidance and revisabl
               @plan.Testing.O4, @plan.Testing.O9 for @task.V3.T108.
 location      packages/flow-state-v3/src/host, packages/flow-state-v3/src/react, 
               packages/flow-state-v3/src/definition.ts
-provides      handle (React and DOM), handle.declare, handle.callback, handle.skip, handle.presenting, built events
+provides      handle (React and DOM), handle.declare, handle.callback, handle.useCallback (React), handle.skip, 
+              handle.presenting, built events
               through the existing `.from`, connect, connect.all, Origin, Surface, observe, Connection, Fired,
               definePresentation, play, StoryPlayer, PlaybackReport, private event fields, StoryFrame
 derives_from  [
@@ -68,7 +69,13 @@ requirements
                 row, updates that one entry, which leaves when the Surface is released. A frame Surface drops every 
                 callback entry as it applies
                 a frame and gives its context a new value, so each component that reads Flow's context renders
-                and registers its callbacks again, memo'd ones included; one that reads no Flow hook is missed. **Keyed 
+                and registers its callbacks again, memo'd ones included. `handle.useCallback(actor, build, { sends, 
+                name? })` on `flow-state/react` is
+                the same callback held for its component's lifetime: a layout effect registers it at mount and
+                when its actor, name or listed events change, keeps it through frame drops and removes it in
+                cleanup. **handle.useCallback** [decided: user 2026-11-30] Why: a callback's Connection needs a
+                component lifetime, and a plain callback has no cleanup. Reverse: drop-on-frame-change only, with
+                the Gotcha on `handle.callback`. **Keyed 
                 by declaration**
                 [decided: agent builder 2026-11-29] Why: a callback has no element or ref, so nothing marks one
                 instance across renders; registering each creation grows the registry every render. Reverse: a

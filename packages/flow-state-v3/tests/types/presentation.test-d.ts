@@ -95,6 +95,20 @@ describe("Presentation types", () => {
     handle.callback(menu, () => null, { sends: [Badge.E.Ping] });
     // @ts-expect-error Presentation R3: an event outside `sends`
     handle.callback(menu, () => RowMenu.E.Archive(), { sends: [RowMenu.E.Close] });
+    expectTypeOf(
+      handle.useCallback(
+        menu,
+        (open: boolean, details: { readonly reason: string; readonly event: Event }) =>
+          open
+            ? RowMenu.E.Open({ itemId: "m-7" })
+            : RowMenu.E.Close({ itemId: "m-7", reason: details.reason }),
+        { sends: [RowMenu.E.Open, RowMenu.E.Close] },
+      ),
+    ).toEqualTypeOf<
+      (open: boolean, details: { readonly reason: string; readonly event: Event }) => void
+    >();
+    // @ts-expect-error Presentation R3: useCallback refuses an event outside `sends`, as callback does
+    handle.useCallback(menu, () => RowMenu.E.Archive(), { sends: [RowMenu.E.Close] });
     expectTypeOf(handle.skip).toEqualTypeOf<(e: React.SyntheticEvent | Event) => void>();
     expectTypeOf(handle.presenting).toEqualTypeOf<(e: React.SyntheticEvent | Event) => boolean>();
   });

@@ -183,6 +183,7 @@ export const handle = Object.assign(door<typeof domHandle>("handle", domHandle),
       return makeCallback(actor, "dom", build, {
         sends: options.sends,
         name: Option.fromUndefinedOr(options.name),
+        declares: true,
       });
     },
   ),

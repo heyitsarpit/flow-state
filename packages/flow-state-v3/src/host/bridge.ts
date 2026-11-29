@@ -8,6 +8,7 @@ import {
   type Connection,
   connectionAt,
   coreOfActor,
+  callbackAt,
   declareCallback,
   fire,
   heard,
@@ -361,6 +362,24 @@ const callbackOrigin = (args: CallbackArgs, name: string, source: Origin["source
 };
 
 /**
+ * A library callback's Connection: its actor, renderer, name (`"callback"` unless given) and the
+ * tags of its listed events.
+ */
+// RETURN_TYPE: the Connection contract the registry and observers read.
+export const callbackConnection = (
+  actor: Actor,
+  source: Origin["source"],
+  // FLOW_STATE_ALLOW_UNKNOWN: the listed event constructors, read for their tags.
+  options: { readonly sends: ReadonlyArray<unknown>; readonly name: Option.Option<string> },
+): Connection => ({
+  actor: actorOfHandle(actor),
+  source,
+  name: Option.getOrElse(options.name, () => "callback"),
+  target: null,
+  sends: Sends.Callback({ tags: options.sends.map(tagOfToken) }),
+});
+
+/**
  * A library callback: its Connection is declared now, keyed by actor, name and listed events; each
  * call builds an event, sends it when listed, and tells observers of an unlisted one without
  * sending it.
@@ -371,21 +390,19 @@ export const makeCallback = <Args extends CallbackArgs>(
   // FLOW_STATE_ALLOW_UNKNOWN: what the callback built, read for its tag.
   build: (...args: Args) => unknown,
   // FLOW_STATE_ALLOW_UNKNOWN: the listed event constructors, read for their tags.
-  options: { readonly sends: ReadonlyArray<unknown>; readonly name: Option.Option<string> },
+  options: {
+    readonly sends: ReadonlyArray<unknown>;
+    readonly name: Option.Option<string>;
+    // Whether making and calling it registers its Connection; a held callback's holder does.
+    readonly declares: boolean;
+  },
 ) => {
   const core = coreFor(actor);
-  const name = Option.getOrElse(options.name, () => "callback");
-  const tags = options.sends.map(tagOfToken);
+  const declared = callbackConnection(actor, source, options);
+  const { name } = declared;
+  const tags = Sends.$is("Callback")(declared.sends) ? declared.sends.tags : [];
 
-  const declared: Connection = {
-    actor: actorOfHandle(actor),
-    source,
-    name,
-    target: null,
-    sends: Sends.Callback({ tags }),
-  };
-
-  declareCallback(core, declared);
+  if (options.declares) declareCallback(core, declared);
 
   return (...args: Args) => {
     if (core.presenting)
@@ -394,8 +411,11 @@ export const makeCallback = <Args extends CallbackArgs>(
           presentingEvents.add(key);
 
     const built = build(...args);
+
     // Looked up at the call, so a callback made before the Surface was observed is still named.
-    const connection = declareCallback(core, declared);
+    const connection = options.declares
+      ? declareCallback(core, declared)
+      : callbackAt(core, declared);
 
     const event = Option.liftPredicate(built, isTagged);
 

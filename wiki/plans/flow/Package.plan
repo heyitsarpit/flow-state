@@ -30,7 +30,8 @@ outcomes
           encoded input (@plan.Operations.O3). The setup's services Layer is typed by the machines' R, read from the
           contracts' services lists (@plan.Runtime.O2).
         - flow-state/react: FlowProvider (taking `setup`, `runtime` or a `surface`), `useActorByRef`, `useActor`,
-          `useView`, `useNow`, Hydrate, handle (React prop names, with the same four members).
+          `useView`, `useNow`, Hydrate, handle (React prop names, with the same four members and the
+          hook handle.useCallback).
         - flow-state/testing: Story, Fake (with Fake.server, Fake.storage and the answer classes Fake.Lost, Fake.Refused
           and Fake.Closed), `storeContract(name, layer, { describe, it })`, `propertyTest`, `domainPropertyOptions`,
           `defineConfig`, StoryFrame, StoryPlayer, `definePresentation`, observe, play, `frameSurface`, the error class

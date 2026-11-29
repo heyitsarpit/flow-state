@@ -24,7 +24,7 @@ describe("Presentation callback lifetime", () => {
     }
   });
 
-  it("Presentation R11, S1 limit: a memo'd row given its actor by prop that reads no Flow hook misses the frame change: its callback leaves and Close reads as a gap", async () => {
+  it("Presentation R3, S1: a memo'd row given its actor by prop that reads no Flow hook holds its callback with handle.useCallback: Close is SentByCallback (wrong ending: a false gap)", async () => {
     const played = await playMail(escapeAfterSearchTour, "react", {
       view: createElement(PropRows),
     });
@@ -32,7 +32,8 @@ describe("Presentation callback lifetime", () => {
     try {
       await played.playing.seek({ scene: "searched" });
       const report = played.playing.reports().findLast((r) => r.expected._tag === "Close");
-      expect(report?.codes).toContain("Gap");
+      expect(report?.codes).toContain("SentByCallback");
+      expect(report?.codes).not.toContain("Gap");
     } finally {
       played.stop();
     }
