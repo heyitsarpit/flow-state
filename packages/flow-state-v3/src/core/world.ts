@@ -539,7 +539,9 @@ export type Carried = ReadonlyArray<CarriedPart>;
  * reset position's bytes
  * stay until the identity saves over them, and every other fate's until forget removes them.
  * `dormant` holds the text of each record of a lazy machine not adopted, by its key: no actor of it
- * exists, so nothing writes over it, and adoption judges it then. `carried` holds each
+ * exists, so nothing writes over it, and adoption judges it then. `hydrated` holds the id of each
+ * payload the Runtime applied, with its capture instant; `staged` each hydrated piece whose machine
+ * or read is not adopted yet, by its record key, the first payload's kept. `carried` holds each
  * identity's carried work parts, and `legacy` the format 5 keys its next work write removes.
  *
  * `alarms` holds the one host alarm of each owner fact that has a deadline, by the fact's key;
@@ -583,6 +585,8 @@ export type World = {
   readonly nonDurable: ReadonlyMap<string, ActorId>;
   readonly kept: ReadonlyMap<string, Unread>;
   readonly dormant: ReadonlyMap<string, string>;
+  readonly hydrated: ReadonlyMap<string, number>;
+  readonly staged: ReadonlyMap<string, Staged>;
   readonly carried: ReadonlyMap<string, Carried>;
   readonly legacy: ReadonlyMap<string, ReadonlyArray<string>>;
   readonly ended: ReadonlyMap<string, Ended>;
@@ -599,6 +603,20 @@ export type World = {
   readonly chainCount: number;
   readonly entityStore: EntityStoreState;
 };
+
+/**
+ * A hydrated piece waiting for its lazy entry's adoption: a position's record text, or a resource
+ * entry's data text and age; each with its payload's capture instant.
+ */
+export type Staged = Data.TaggedEnum<{
+  Position: { text: string; capturedAt: number };
+  Entry: { text: string; age: number; capturedAt: number };
+}>;
+
+/**
+ * Constructors and matchers for {@link Staged}.
+ */
+export const Staged = Data.taggedEnum<Staged>();
 
 /**
  * The sends counted toward the loop guard for one admitted event, and that event, as the refusal
@@ -654,6 +672,8 @@ export const emptyWorld = (persistence: boolean): World => ({
   nonDurable: new Map(),
   kept: new Map(),
   dormant: new Map(),
+  hydrated: new Map(),
+  staged: new Map(),
   carried: new Map(),
   legacy: new Map(),
   ended: new Map(),

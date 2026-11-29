@@ -6,9 +6,11 @@ import { byCodeUnits } from "./world.ts";
 // FLOW_STATE_ALLOW_UNKNOWN: any saved leaf's Schema, read only for its encoded side.
 type AnyCodec = Schema.Codec<unknown, unknown>;
 
-// A saved leaf's encoded side as JSON Schema: what a stored text of it may hold. A Schema with no
-// JSON Schema form is signed by its absence, so the stamp still computes.
-const codecSig = (codec: Schema.Top) =>
+/**
+ * A saved leaf's encoded side as JSON Schema: what a stored text of it may hold. A Schema with no
+ * JSON Schema form is signed by its absence, so the stamp still computes.
+ */
+export const codecSig = (codec: Schema.Top) =>
   Result.getOrElse(
     Result.try({ try: () => Schema.toJsonSchemaDocument(codec), catch: () => "opaque" }),
     () => "opaque",

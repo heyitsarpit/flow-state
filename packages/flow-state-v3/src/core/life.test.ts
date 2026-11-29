@@ -24,7 +24,11 @@ const ticket = tx.mint("ticket");
 // One input of each kind, as the host and its timers give them.
 const inputs = {
   Start: Input.Start(),
-  Boot: Input.Boot({ stored: Stored.Loaded({ records: new Map() }), inactive: new Set() }),
+  Boot: Input.Boot({
+    stored: Stored.Loaded({ records: new Map() }),
+    inactive: new Set(),
+    hydrations: [],
+  }),
   BootFailed: Input.BootFailed(),
   Ensure: Input.Ensure({ actor, use: Option.none(), start: "create", wiring: Option.none() }),
   Create: Input.Create({ actor, input: {}, props: {}, use: "host" }),

@@ -525,23 +525,26 @@ export const makeEntries = (
     tx.replace("holders", new Map());
   };
 
-  /**
-   * The entity store repairs an answer: its entry is invalidated, asked again while placed, with
-   * one trailing request while one runs.
-   */
-  const invalidateEntry = (key: EntryKey) => apply(key, Cue.Invalidate());
-
-  /**
-   * The entity store rebuilt a page of a paged answer: the page's entry takes the landed data, as
-   * a commit's `writes` gives it.
-   */
-  // FLOW_STATE_ALLOW_UNKNOWN: a page's data is the read's own value.
-  const writePage = (key: EntryKey, value: unknown) => apply(key, Cue.Written({ value }));
-
   return {
-    invalidateEntry,
+    /**
+     * The entity store repairs an answer: its entry is invalidated, asked again while placed, with
+     * one trailing request while one runs.
+     */
+    invalidateEntry: (key: EntryKey) => apply(key, Cue.Invalidate()),
     markStale,
-    writePage,
+    /**
+     * The entity store rebuilt a page of a paged answer: the page's entry takes the landed data, as
+     * a commit's `writes` gives it.
+     */
+    // FLOW_STATE_ALLOW_UNKNOWN: a page's data is the read's own value.
+    writePage: (key: EntryKey, value: unknown) => apply(key, Cue.Written({ value })),
+    /**
+     * The merge table landed hydrated data on an entry: written, then shown to its placements.
+     */
+    landed: (key: EntryKey, entry: Entry) => {
+      put(key, entry);
+      show(key, entry);
+    },
     lookup: slots.lookup,
     place,
     unplace,

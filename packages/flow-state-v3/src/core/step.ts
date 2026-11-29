@@ -13,6 +13,7 @@ import { makeStreams } from "./streams.ts";
 import { makeLedger } from "./ledger.ts";
 import { makePersistence } from "./persist.ts";
 import { makeServe } from "./serve.ts";
+import { makeHydrateMerge } from "./hydrate-merge.ts";
 import { type Env, type Machines, makeTx } from "./tx.ts";
 import { admit, Life, Verdict } from "./life.ts";
 import {
@@ -127,6 +128,12 @@ export const step = (machines: Machines, world0: World, input: Input, env: Env) 
     streams,
   );
 
+  const merge = makeHydrateMerge(tx, {
+    insert: incarnations.insert,
+    activate: incarnations.activate,
+    landed: entries.landed,
+  });
+
   const { incarnationOf, enqueue } = tx;
   const { end } = incarnations;
   const { boundPassed } = disposal;
@@ -187,7 +194,7 @@ export const step = (machines: Machines, world0: World, input: Input, env: Env) 
 
   Input.$match(input, {
     Start: () => setLife(Life.Booting()),
-    Boot: ({ stored, inactive }) => {
+    Boot: ({ stored, inactive, hydrations }) => {
       setLife(Life.Open());
       // A store that failed to load is never written, nor is one another open holds: the Runtime
       // runs without persistence and says why once.
@@ -208,6 +215,8 @@ export const step = (machines: Machines, world0: World, input: Input, env: Env) 
         },
       });
 
+      for (const hydration of hydrations) merge.apply(hydration, inactive);
+
       const provider = tx.world().provider;
 
       if (provider.uses === 0 && Option.isSome(provider.dueAt))
@@ -221,8 +230,11 @@ export const step = (machines: Machines, world0: World, input: Input, env: Env) 
     // Reported only: the boot waits on its load, since nothing bounds a wait on storage.
     LoadSilent: () =>
       tx.act(Act.Reported({ code: "StorageSilent", record: Option.none(), reason: "load" })),
-    Adopt: ({ machines: adopted, inactive }) =>
-      restoredHeld(incarnations.adopt(new Set(adopted.map((compiled) => compiled.id)), inactive)),
+    Adopt: ({ machines: adopted, inactive }) => {
+      restoredHeld(incarnations.adopt(new Set(adopted.map((compiled) => compiled.id)), inactive));
+      merge.adopt(inactive);
+    },
+    Hydrate: ({ hydration, inactive }) => merge.apply(hydration, inactive),
     Ensure: ({ actor, use, start, wiring }) => incarnations.ensure(actor, use, start, wiring),
     Create: ({ actor, input: given, props, use }) => incarnations.create(actor, given, props, use),
     Props: ({ actor, patch }) => incarnations.setProps(actor, patch),

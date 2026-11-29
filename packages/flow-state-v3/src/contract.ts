@@ -526,6 +526,7 @@ export const resource = door<
               staleTime: Duration.toMillis(safe.staleTime),
               gcTime: Duration.toMillis(safe.gcTime),
               saved,
+              outputJson: Option.map(Option.fromUndefinedOr(safe.output), Schema.toCodecJson),
               accepts: Option.map(Option.fromUndefinedOr(safe.output), (output) =>
                 Schema.is(output),
               ),

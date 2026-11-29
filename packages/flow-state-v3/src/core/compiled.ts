@@ -329,6 +329,9 @@ export type Operation = Data.TaggedEnum<{
     gcTime: number;
     // Whether its contract saves it on the device.
     persisted: boolean;
+    // Its declared output Schema as JSON, which a payload carries its data by; none without one.
+    // FLOW_STATE_ALLOW_UNKNOWN: a read's data is the lookup's own value.
+    outputJson: Option.Option<Schema.Codec<unknown, unknown>>;
     // How its saved entry's data is written and read back: none when the read is not saved on
     // the device, or is kept no time once unheld.
     saved: Option.Option<{

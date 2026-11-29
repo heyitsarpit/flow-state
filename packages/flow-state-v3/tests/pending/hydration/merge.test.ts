@@ -15,6 +15,12 @@ const clientReads = (cut: Cut) =>
 
 const linesOf = (cut: Cut) => Object.keys(cut.read(miniCart)?.memory.lines ?? {});
 
+// The cart lines the mini cart shows: its read's data, its predictions applied.
+const shownLines = (cut: Cut) =>
+  (cut.read(miniCart)?.operations.cart ?? []).flatMap((row) =>
+    "data" in row ? Object.keys(row.data?.lines ?? {}) : [],
+  );
+
 describe("an actor or entry the client lacks installs (Hydration R7, R10; ServerRendering O5)", () => {
   it("Hydration R7: the header opens with the server's line and reads nothing, the cart being fresh", async () => {
     const run = await (await shop()).hydratedHeader.run();
@@ -40,7 +46,7 @@ describe("the client's work wins (Hydration R7; ServerRendering O5)", () => {
   it("Hydration R7, I4: a quick add on the wire keeps its shown line over the server's empty cart", async () => {
     const run = await (await shop()).headerOverPendingAdd.run();
 
-    expect(linesOf(run.checkpoints.navigated)).toContain("l2");
+    expect(shownLines(run.checkpoints.navigated)).toContain("l2");
     expect(linesOf(run.checkpoints.answered)).toContain("l2");
   });
 
@@ -72,7 +78,7 @@ describe("the client's work wins (Hydration R7; ServerRendering O5)", () => {
   it("Hydration R7, R8: a saved draft beats the server's blank checkout at reload, whatever it holds", async () => {
     const run = await (await shop()).draftOverServer.run();
 
-    expect(run.checkpoints.reloaded.read(mainFlow)?.memory.draft).toBe("12 Elm Street");
+    expect(run.checkpoints.reloaded.read(mainFlow)?.memory.form?.line1).toBe("12 Elm Street");
   });
 });
 

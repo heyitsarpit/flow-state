@@ -1,6 +1,6 @@
 import type { Duration } from "effect";
-import { defect } from "../core/defect.ts";
 import type { InspectorRecord } from "./inspect-sinks.ts";
+import { captureRequest } from "./platform/server.ts";
 import type { Runtime, RuntimeSetup } from "./runtime.ts";
 import type { App, DefsOf } from "./setup.ts";
 
@@ -43,16 +43,28 @@ export type DehydrateOptions = {
  * **Details**
  *
  * `prepare` is synchronous: it may ensure and create actors and send to them; a promise it returns
- * is rejected, never awaited. The Runtime is never returned or shared.
+ * is rejected, never awaited. The Runtime is never returned or shared. Its request token is React's
+ * request cache's in a server component render, so a layout and a page of one request share it;
+ * elsewhere each call is its own request.
  *
  * **Gotchas**
  *
- * A setup with persistence is a type error, and rejects with `DehydratePersistentSetup` when
- * untyped. Settling past `within` resolves the data present and reports `DehydrateUnsettled`.
+ * - A setup with persistence is a type error, and rejects with `DehydratePersistentSetup` when
+ *   untyped. Settling past `within` resolves the data present and reports `DehydrateUnsettled`
+ *   where the payload is applied.
+ * - A host with no request cache that captures several segments of one first load must give them
+ *   one request: capture them in one `dehydrate`, or a client before ready refuses the second
+ *   with `HydrationCrossRequest`.
  */
 // RETURN_TYPE: the Plan's public contract, a payload of the setup's app.
+// RETURN_TYPE: the Plan's public contract, a payload of the setup's app.
 export const dehydrate = <R, A extends App>(
-  _setup: RuntimeSetup<R, A, false>,
-  _prepare: (runtime: Runtime<R, A>) => void,
-  _options: DehydrateOptions,
-): Promise<Hydration<A>> => defect("dehydrate is not built");
+  setup: RuntimeSetup<R, A, false>,
+  prepare: (runtime: Runtime<R, A>) => void,
+  options: DehydrateOptions,
+): Promise<Hydration<A>> =>
+  captureRequest(setup, prepare, options).then(
+    // SAFETY: a captured envelope of the setup's app is the payload its type names.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Hydration is the envelope's opaque face
+    (envelope) => envelope as Hydration<A> & typeof envelope,
+  );

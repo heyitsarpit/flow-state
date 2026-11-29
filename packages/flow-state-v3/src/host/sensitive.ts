@@ -13,10 +13,16 @@ export const isSensitiveAst = (ast: SchemaAST.AST) =>
   (ast.checks ?? []).some((check) => marked(Option.fromUndefinedOr(check.annotations))) ||
   (SchemaAST.isDeclaration(ast) && SchemaAST.resolve(ast)?.["expected"] === "Redacted");
 
-// The node a value of this Schema is read through: a Suspend's target.
-// RETURN_TYPE: recursive through suspended Schemas.
-const settled = (ast: SchemaAST.AST): SchemaAST.AST =>
-  SchemaAST.isSuspend(ast) ? settled(ast.thunk()) : ast;
+// The node a value of this Schema is read through: a Suspend's target, or the struct a class
+// declares its fields with.
+// RETURN_TYPE: recursive through suspended Schemas and class declarations.
+const settled = (ast: SchemaAST.AST): SchemaAST.AST => {
+  if (SchemaAST.isSuspend(ast)) return settled(ast.thunk());
+
+  const [fields, ...more] = SchemaAST.isDeclaration(ast) ? ast.typeParameters : [];
+
+  return fields !== undefined && more.length === 0 && SchemaAST.isObjects(fields) ? fields : ast;
+};
 
 /**
  * The property signatures of a struct Schema, by name; none for any other Schema.
@@ -54,8 +60,15 @@ export const holdsSensitive = (ast: SchemaAST.AST) => {
 
 const NO_CHILDREN: ReadonlyArray<SchemaAST.AST> = [];
 
-// The nodes under a node a value may be read through.
-const childrenOf = (ast: SchemaAST.AST) => {
+// The nodes under a node a value may be read through, its encoded side's included: a mark on what
+// a transform decodes from marks the value it decodes to.
+const childrenOf = (ast: SchemaAST.AST) => [...ownChildrenOf(ast), ...encodedOf(ast)];
+
+const encodedOf = (ast: SchemaAST.AST) => (ast.encoding ?? NO_LINKS).map((link) => link.to);
+
+const NO_LINKS: ReadonlyArray<SchemaAST.Link> = [];
+
+const ownChildrenOf = (ast: SchemaAST.AST) => {
   if (SchemaAST.isObjects(ast))
     return [
       ...ast.propertySignatures.map((p) => p.type),

@@ -64,10 +64,12 @@ import {
   ConnectionRestored,
   PageResume,
   Host,
+  LazyLoads,
   type Ownership,
   ScopeLock,
   type ScopeClaims,
 } from "../host.ts";
+import { captureOf, isSettled } from "../hydration-capture.ts";
 import { Store } from "../store.ts";
 import { StreamHooks, type StreamTestHooks } from "../streams.ts";
 import { inspect, type RuntimeCut } from "../inspect.ts";
@@ -120,6 +122,7 @@ import {
   duplicateFixture,
   DEFAULT_TAB,
   fakeFault,
+  HydrateFrom,
   invalidCommand,
   invalidDuration,
   isStoryFault,
@@ -135,7 +138,7 @@ import {
   StoryScriptFault,
   type StreamWord,
   subjectAbsent,
-  type Tab,
+  Tab,
   type TabOpen,
   WorldWord,
 } from "./steps.ts";
@@ -355,6 +358,9 @@ type Moment = {
 // R6's settle cap, which a step's drain shares: its tasks and its microtask hops together.
 const SETTLE_CAP = 100_000;
 
+// The tab a source Story runs in: its requests carry this tab's name.
+const SERVER_TAB = Tab("server");
+
 // The hops in a row that move nothing before a step's drain ends: a Promise chain an adapter
 // awaits (an SDK's fetch, its body, its decode) takes one hop per link. A longer chain carries
 // into the next step's drain, and one still pending after the last step is reported.
@@ -469,13 +475,15 @@ const openPage = (
       ),
       StreamHooks,
       streamHooks,
-    ),
+    ).pipe(Context.add(LazyLoads, false)),
     (evidence) => limits.admit(evidence, clock.now()),
     Option.some((record) => traced(record, clock.now())),
   );
 
   return {
     built,
+    config,
+    nextSleep: clock.nextSleep,
     perform: clock.perform,
     resumeAt: clock.resumeAt,
     settle: clock.settle,
@@ -1511,6 +1519,8 @@ export const startRun = <Names extends string>(
   id: string,
   options: Options,
   from: Option.Option<{ readonly saved: Saved; readonly reload: Reload }>,
+  // The steps the run will take, when known: a hydrate leading a tab's open is read ahead.
+  planned: ReadonlyArray<Step> = [],
 ) => {
   if (id === "") scriptFault("a Story's id is empty");
 
@@ -1889,6 +1899,9 @@ export const startRun = <Names extends string>(
     hiding: Set<(why: Hiding) => void>,
     onlineListeners: Set<() => void>,
     showListeners: Set<() => void>,
+    setup: Pick<Subject, "config" | "fixtures">,
+    // FLOW_STATE_ALLOW_UNKNOWN: each leading payload is checked by the Runtime's gate.
+    leading: ReadonlyArray<unknown>,
   ) => {
     const opening = { name: tab.name, open };
     const baseWorld = fakes.service(opening);
@@ -1901,7 +1914,7 @@ export const startRun = <Names extends string>(
       }),
     );
 
-    const services = Layer.provide(Layer.mergeAll(Layer.empty, ...subject.fixtures), world);
+    const services = Layer.provide(Layer.mergeAll(Layer.empty, ...setup.fixtures), world);
     locks.booted = true;
 
     const host = Host.of({
@@ -1926,7 +1939,7 @@ export const startRun = <Names extends string>(
 
     // Each Owner's tasks and reports go into the trace, as this open's records.
     const opened = openPage(
-      { ...subject.config, services },
+      { ...setup.config, services },
       host,
       store.at(opening, () => alive(opening)),
       lockOf(opening),
@@ -2010,6 +2023,9 @@ export const startRun = <Names extends string>(
       turns.count += 1;
     });
 
+    // A leading payload is gated and staged before the bootstrap reads storage.
+    for (const payload of leading) internalsOf(opened.built.runtime).hydration.hydrate(payload);
+
     const ready = opened.perform(opened.built.runtime.ready());
 
     // A boot that failed names its failure, so a Story of a refused setup reads why; a boot still
@@ -2031,12 +2047,15 @@ export const startRun = <Names extends string>(
     tab: Tab,
     open: number,
     kept: { readonly uses: Map<string, Use>; readonly remade: Array<Remade> },
+    setup: Pick<Subject, "config" | "fixtures"> = subject,
+    // FLOW_STATE_ALLOW_UNKNOWN: each leading payload is checked by the Runtime's gate.
+    leading: ReadonlyArray<unknown> = [],
   ) => {
     const listeners = new Set<(why: Hiding) => void>();
     const onlineListeners = new Set<() => void>();
     const showListeners = new Set<() => void>();
     booting = Option.some({ name: tab.name, open });
-    const opened = boot(tab, open, now, listeners, onlineListeners, showListeners);
+    const opened = boot(tab, open, now, listeners, onlineListeners, showListeners, setup, leading);
     booting = Option.none();
 
     const page: Page = {
@@ -2251,8 +2270,13 @@ export const startRun = <Names extends string>(
 
   // The next open of a tab: every actor the Story still uses there is ensured again, and every
   // local actor made again.
-  const reopen = (page: Pick<Page, "tab" | "open" | "uses" | "remade">, reattach: boolean) => {
-    const next = openOf(page.tab, page.open + 1, page);
+  const reopen = (
+    page: Pick<Page, "tab" | "open" | "uses" | "remade">,
+    reattach: boolean,
+    // FLOW_STATE_ALLOW_UNKNOWN: each leading payload is checked by the Runtime's gate.
+    leading: ReadonlyArray<unknown> = [],
+  ) => {
+    const next = openOf(page.tab, page.open + 1, page, subject, leading);
 
     if (!reattach) next.uses.clear();
 
@@ -2265,6 +2289,15 @@ export const startRun = <Names extends string>(
   };
 
   const steps = [...saved.steps];
+  const base = saved.steps.length;
+
+  // Every payload the run and its sources dehydrated, by label; each source run's own, by its id;
+  // and the leading hydrate steps already applied with their open's boot.
+  // FLOW_STATE_ALLOW_UNKNOWN: a payload is checked by the Runtime's gate before it is trusted.
+  const payloads = new Map<string, unknown>();
+  // FLOW_STATE_ALLOW_UNKNOWN: a payload is checked by the Runtime's gate before it is trusted.
+  const sourced = new Map<string, ReadonlyMap<string, unknown>>();
+  const leadingDone = new Set<Step>();
 
   // Records a step before it runs: its index, its trace record, and a fresh count of the turns of
   // its instant.
@@ -2364,7 +2397,10 @@ export const startRun = <Names extends string>(
     Option.match(from, {
       onNone: () => {
         for (const word of subject.world) apply(word);
-        openOf(DEFAULT_TAB, 1, { uses: new Map(), remade: [] });
+
+        // A run that begins with a hydrate opens its default tab in that step, with the payloads.
+        if (!Option.exists(Option.fromUndefinedOr(planned[0]), StepData.$is("hydrate")))
+          openOf(DEFAULT_TAB, 1, { uses: new Map(), remade: [] });
       },
       onSome: ({ reload }) => {
         const n = begin(reload, { name: DEFAULT_TAB.name, open: saved.open });
@@ -2697,6 +2733,8 @@ export const startRun = <Names extends string>(
       resume: notAnInput,
       checkpoint: notAnInput,
       emits: notAnInput,
+      dehydrate: notAnInput,
+      hydrate: notAnInput,
     });
   };
 
@@ -2888,9 +2926,133 @@ export const startRun = <Names extends string>(
       show: () => scriptFault("a scope holds no page word"),
       freeze: () => scriptFault("a scope holds no page word"),
       resume: () => scriptFault("a scope holds no page word"),
+      dehydrate: () => scriptFault("a scope holds no dehydrate"),
+      hydrate: () => scriptFault("a scope holds no hydrate"),
     });
 
     page.checks.afterStep();
+  };
+
+  // Captures a page's Runtime once it holds no work capture waits for, moving the run's time
+  // deadline by deadline, or at `within`; the Runtime runs on.
+  const dehydrateOn = (page: Page, within: Duration.Input, request: string) => {
+    const ms = millisOf(within);
+
+    if (ms <= 0) invalidDuration(`dehydrate within ${Formatter.format(within)}: not above zero`);
+
+    const deadline = now + ms;
+    const { driver } = page.opened.built;
+
+    for (page.opened.idle(); !isSettled(driver.world()) && now < deadline; page.opened.idle()) {
+      const next = Option.getOrElse(page.opened.nextSleep(), () => deadline);
+
+      moveBy(Math.min(deadline, Math.max(next, now + 1)) - now);
+    }
+
+    return captureOf(
+      driver.world(),
+      driver.machines,
+      page.opened.config.app,
+      page.opened.config.scope ?? "",
+      request,
+      page.opened.now(),
+    );
+  };
+
+  // A source Story run once, as one request, in a server tab of this run's world and clock: its
+  // payloads by label.
+  const runSource = (source: Extract<HydrateFrom, { readonly _tag: "Source" }>) => {
+    const old = pages.get(SERVER_TAB.name);
+
+    if (old !== undefined && old.life !== "Gone") die(old, { inflight: "land", hide: false });
+
+    const page = openOf(
+      SERVER_TAB,
+      (old?.open ?? 0) + 1,
+      { uses: new Map(), remade: [] },
+      source.subject,
+    );
+
+    // FLOW_STATE_ALLOW_UNKNOWN: a payload is checked by the Runtime's gate before it is trusted.
+    const held = new Map<string, unknown>();
+    const request = `${source.id}#${String(page.open)}`;
+    const refused = (word: string) => scriptFault(`a source Story holds no ${word} step`);
+
+    for (const inner of source.steps) {
+      StepData.$match(inner, {
+        dehydrate: ({ label, within }) => void held.set(label, dehydrateOn(page, within, request)),
+        hydrate: ({ from }) =>
+          internalsOf(page.opened.built.runtime).hydration.hydrate(payloadOf(from)),
+        advance: ({ duration }) => moveBy(millisOf(duration)),
+        checkpoint: () => undefined,
+        ensure: () => act(page, stepAt, inner),
+        create: () => act(page, stepAt, inner),
+        props: () => act(page, stepAt, inner),
+        detach: () => act(page, stepAt, inner),
+        send: () => act(page, stepAt, inner),
+        dispose: () => act(page, stepAt, inner),
+        emits: () => act(page, stepAt, inner),
+        world: () => refused("world"),
+        disposeRuntime: () => refused("disposeRuntime"),
+        advanceTo: () => refused("advanceTo"),
+        advanceNext: () => refused("advanceNext"),
+        together: () => refused("together"),
+        setContext: () => refused("setContext"),
+        reload: () => refused("reload"),
+        closeTab: () => refused("closeTab"),
+        openTab: () => refused("openTab"),
+        inTab: () => refused("inTab"),
+        hide: () => refused("hide"),
+        show: () => refused("show"),
+        freeze: () => refused("freeze"),
+        resume: () => refused("resume"),
+      });
+      page.opened.idle();
+    }
+
+    sourced.set(source.id, held);
+
+    for (const [label, payload] of held) payloads.set(label, payload);
+
+    return held;
+  };
+
+  // A hydrate step's payload: given, held under its label, or its source's, run at its first use.
+  // FLOW_STATE_ALLOW_UNKNOWN: a payload is checked by the Runtime's gate before it is trusted.
+  const payloadOf = (from: HydrateFrom) =>
+    HydrateFrom.$match(from, {
+      Given: ({ payload }) => payload,
+      Held: ({ label }) =>
+        payloads.has(label)
+          ? payloads.get(label)
+          : scriptFault(`hydrate("${label}"): the run holds no payload of that label`),
+      Source: (source) => {
+        const held = sourced.get(source.id) ?? runSource(source);
+
+        return held.has(source.label)
+          ? held.get(source.label)
+          : scriptFault(`source ${source.id} dehydrated no payload ${source.label}`);
+      },
+    });
+
+  // The hydrate steps leading an open from the planned step at `index`: the payloads applied
+  // before its boot, those steps marked applied.
+  const leadingFrom = (index: number) => {
+    const leading: Array<Extract<Step, { readonly _tag: "hydrate" }>> = [];
+
+    for (let at = index; at < planned.length; at += 1) {
+      const next = planned[at];
+
+      if (next === undefined || !StepData.$is("hydrate")(next)) break;
+
+      leading.push(next);
+    }
+
+    const given = leading.map((h) => payloadOf(h.from));
+
+    for (const h of leading) leadingDone.add(h);
+
+    return given;
   };
 
   const step = (next: Step) => {
@@ -2941,7 +3103,24 @@ export const startRun = <Names extends string>(
       reload: (reload) => {
         const page = pageAt("reload", reload.tab);
         die(page, reload);
-        reopen(page, reload.reattach);
+        reopen(page, reload.reattach, reload.tab === DEFAULT_TAB ? leadingFrom(n - base + 1) : []);
+      },
+      dehydrate: ({ label, within }) =>
+        void payloads.set(label, dehydrateOn(pageAt("inTab", DEFAULT_TAB), within, id)),
+      hydrate: ({ from }) => {
+        if (leadingDone.delete(next)) return;
+
+        if (!pages.has(DEFAULT_TAB.name)) {
+          const leading = leadingFrom(n - base);
+          leadingDone.delete(next);
+          openOf(DEFAULT_TAB, 1, { uses: new Map(), remade: [] }, subject, leading);
+
+          return;
+        }
+
+        internalsOf(pageAt("inTab", DEFAULT_TAB).opened.built.runtime).hydration.hydrate(
+          payloadOf(from),
+        );
       },
       closeTab: (death) => {
         die(pageAt("closeTab", death.tab), death);
@@ -3318,7 +3497,9 @@ export const startRun = <Names extends string>(
       trace: builtTrace,
       disposals: disposeExits,
       reports,
-      payloads: {},
+      // SAFETY: every payload the run stored was captured from a Runtime of the run's app.
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion, lint-bomb/no-object-iteration-result-cast -- payloads are opaque values of the run's app
+      payloads: Object.fromEntries(payloads) as StoryRun<Names>["payloads"],
     };
 
     const leftIssues = collectCleanupLeft(builtTrace, tabOf(last));
@@ -3410,6 +3591,7 @@ export const runForked = async (
     id,
     { seed: Option.none(), lenient: false, images: false, frames: true, digestKey: processKey },
     Option.some({ saved, reload }),
+    rest,
   );
 
   const ran = await drainedSteps(started, rest);
@@ -3518,6 +3700,24 @@ const runFaultOf = (fault: unknown): RunFault =>
         trace: Option.none(),
       });
 
+// Refuses a script whose hydrate names a source before any step: a source that sets world, one
+// that never dehydrates the label, or a source cycle.
+const checkSources = (steps: ReadonlyArray<Step>, path: ReadonlyArray<string>) => {
+  for (const next of steps)
+    if (StepData.$is("hydrate")(next) && HydrateFrom.$is("Source")(next.from)) {
+      const { id, label, steps: inner } = next.from;
+
+      if (path.includes(id)) scriptFault(`source ${id} hydrates from itself`);
+
+      if (inner.some(StepData.$is("world"))) scriptFault(`source ${id} sets world`);
+
+      if (!inner.some((s) => StepData.$is("dehydrate")(s) && s.label === label))
+        scriptFault(`source ${id} never dehydrates ${label}`);
+
+      checkSources(inner, [...path, id]);
+    }
+};
+
 /**
  * Steps a started run through `steps`, each draining microtasks, then gives a Promise still
  * pending its end drain: the one way every Story run, fork and replay drains.
@@ -3549,11 +3749,14 @@ export const runDrainingOver = async <Names extends string>(
   sw: RuleSwitch,
   digestKey: Uint8Array,
 ): Promise<StoryRun<Names>> => {
+  checkSources(steps, []);
+
   const started = startRun<Names>(
     subject,
     id,
     { seed, lenient: false, images: false, frames: true, digestKey },
     Option.none(),
+    steps,
   );
 
   const ran = await drainedSteps(started, steps);

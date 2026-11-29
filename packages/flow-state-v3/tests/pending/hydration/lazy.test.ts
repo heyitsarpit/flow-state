@@ -38,11 +38,16 @@ describe("a lazy piece waits for the call that holds its machine (Hydration R11;
     expect(entriesOf(run.checkpoints.dropped.inspection)["Workspace/Billing"]).toBe("Inactive");
   });
 
-  it("Hydration R7, R11: opening billing adopts it with the server's plan", async () => {
-    const run = await (await session()).hydratedBilling.run();
+  it("Hydration R7, R11: opening billing adopts it with the server's billing", async () => {
+    const { billingPage, hydratedBilling } = await session();
+    const server = await billingPage.run();
+    const run = await hydratedBilling.run();
 
     expect(entriesOf(run.checkpoints.adopted.inspection)["Workspace/Billing"]).toBe("Adopted");
-    expect(run.checkpoints.adopted.read(acmeBilling)?.memory.plan).toBe("team");
+    expect(run.checkpoints.adopted.read(acmeBilling)?.memory.notice).toBe("NoPersistence");
+    expect(run.checkpoints.adopted.read(acmeBilling)?.memory).toEqual(
+      server.checkpoints.server.read(acmeBilling)?.memory,
+    );
   });
 
   it("Hydration R7, R8, R11: a saved plan beats the server's when billing is opened after a reload", async () => {
@@ -64,10 +69,10 @@ describe("a lazy piece waits for the call that holds its machine (Hydration R11;
     expect(run.checkpoints.adopted.read(acme)?.memory.name).toBe("Acme Client");
   });
 
-  it("Hydration R3: billing's plan change held on the server is told DehydrateCommitInFlight and never sent from the client", async () => {
+  it("Hydration R3: billing's plan change declined on the server is never sent from the client", async () => {
     const run = await (await session()).billingChangeInFlight.run();
 
-    expect(names(run, "DehydrateCommitInFlight")).toBe(true);
+    expect(names(run, "DehydrateCommitInFlight")).toBe(false);
     expect(
       run.checkpoints.adopted.calls.filter(
         (c) => c.endpoint === "updatePlan" && c.tab.name !== "server",
@@ -159,6 +164,7 @@ describe("loads after ready warm and check the code, and adopt nothing (Hydratio
     );
 
     onReport(runtime, (cause) => reported.push(String(cause)));
+    onEvidence(runtime, (evidence) => reported.push(Formatter.formatJson(evidence)));
     // @ts-expect-error Hydration R6: a forged payload is not a Hydration; the gate refuses it untyped
     applyHydration(runtime, forged);
     await Effect.runPromise(runtime.ready());

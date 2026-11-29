@@ -324,3 +324,20 @@ export const makePublication = (options: {
  * A Runtime's publication.
  */
 export type Publication = ReturnType<typeof makePublication>;
+
+/**
+ * A publication that also tells `published` each time it publishes: how the evidence log learns
+ * that what it holds was published.
+ */
+// RETURN_TYPE: the Publication contract the driver takes.
+export const publishing = (publication: Publication, published: () => void): Publication => ({
+  ...publication,
+  publish: (world, pending, deliver) => {
+    publication.publish(world, pending, deliver);
+    published();
+  },
+  final: (ended, stoppedAs) => {
+    publication.final(ended, stoppedAs);
+    published();
+  },
+});

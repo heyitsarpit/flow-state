@@ -2,7 +2,13 @@ import { Option } from "effect";
 import { Alarm, alarmKey } from "../core/alarms.ts";
 import { Operation, operationOf, type Values } from "../core/compiled.ts";
 import { Releasing, Request } from "../core/entry-view.ts";
-import { StreamPhase } from "../core/stream-world.ts";
+import {
+  type BookmarkLeaf,
+  type StreamSession,
+  StreamPhase,
+  StreamTarget,
+} from "../core/stream-world.ts";
+import { holdsSensitive } from "./sensitive.ts";
 import type { Timers, TimerView } from "../timer-types.ts";
 import { laneKeyText } from "../core/lane-moves.ts";
 import type { Delivery } from "../core/ledger.ts";
@@ -116,6 +122,17 @@ export type RuntimeCut<Ds extends AnyDefinition = AnyDefinition> = {
     readonly drop: Option.Option<number>;
     readonly proof: Option.Option<string>;
     readonly flags: ReadonlyArray<string>;
+    // The latest value and when it came, none when its output Schema marks it sensitive.
+    // FLOW_STATE_ALLOW_UNKNOWN: a stream's value has its contract's output type.
+    readonly last: Option.Option<{ readonly value: unknown; readonly at: number }>;
+    // The position its actor's bookmark holds.
+    // FLOW_STATE_ALLOW_UNKNOWN: a position has its contract's position type.
+    readonly bookmark: Option.Option<unknown>;
+    readonly filled: boolean;
+    // Whether a missed notice is owed: its bookmark was reset and not yet told.
+    readonly owesMissed: boolean;
+    // The connection attempts since its last `Live`.
+    readonly reconnects: number;
   }>;
   readonly domains: ReadonlyArray<{
     readonly entity: string;
@@ -289,6 +306,25 @@ const actorOf = (alarm: Alarm) =>
     StreamReconnect: ({ actor }) => Option.map(actor, actorKey),
   });
 
+// The machine whose actor a stream session delivers to; a store listener's has none.
+const holderMachine = (session: StreamSession) =>
+  StreamTarget.$is("ActorHolder")(session.target) ? session.target.actor.machine : "";
+
+// The bookmark leaf a stream session's actor holds for it, at its root or its instance.
+const leafOf = (world: World, session: StreamSession) => {
+  if (!StreamTarget.$is("ActorHolder")(session.target)) return Option.none<BookmarkLeaf>();
+
+  const { actor, subject, operation } = session.target;
+  const live = world.incarnations.get(actorKey(actor));
+
+  const leaves = Option.match(subject, {
+    onNone: () => live?.bookmarks.get(operation),
+    onSome: (address) => live?.instances.get(address)?.bookmarks.get(operation),
+  });
+
+  return Option.fromUndefinedOr(leaves?.get(session.keyText));
+};
+
 // RETURN_TYPE: the exported RuntimeCut contract.
 const cutFrom = (source: CutSource): RuntimeCut => {
   const { world, now, machines } = source;
@@ -361,14 +397,28 @@ const cutFrom = (source: CutSource): RuntimeCut => {
       state: Option.isSome(entry.data) ? ("Landed" as const) : ("Empty" as const),
       holds: world.holders.get(key)?.size ?? 0,
     })),
-    streams: [...world.streams.values()].map((session) => ({
-      operation: session.operation,
-      key: session.keyText,
-      state: session.phase._tag,
-      drop: Option.map(session.drop, (d) => d.at),
-      proof: StreamPhase.$is("Live")(session.phase) ? session.phase.proof : Option.none<string>(),
-      flags: [...session.flags],
-    })),
+    streams: [...world.streams.values()].map((session) => {
+      const leaf = leafOf(world, session);
+      const op = operationOf(machines, holderMachine(session), session.operation);
+
+      const sensitive = Option.exists(Option.filter(op, Operation.$is("Stream")), (stream) =>
+        holdsSensitive(stream.outputJson.ast),
+      );
+
+      return {
+        operation: session.operation,
+        key: session.keyText,
+        state: session.phase._tag,
+        drop: Option.map(session.drop, (d) => d.at),
+        proof: StreamPhase.$is("Live")(session.phase) ? session.phase.proof : Option.none<string>(),
+        flags: [...session.flags],
+        last: sensitive ? Option.none() : session.latestValue,
+        bookmark: sensitive ? Option.none() : Option.flatMap(leaf, (l) => l.at),
+        filled: Option.exists(leaf, (l) => l.filled),
+        owesMissed: Option.exists(leaf, (l) => l.resetPending),
+        reconnects: session.reconnectAttempt,
+      };
+    }),
     domains: domainsOf(world.entityStore),
     persistence: persistenceOf(world.persistence, source.secondTab),
     lazyEntries: source.lazyEntries,

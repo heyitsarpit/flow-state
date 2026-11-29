@@ -3,6 +3,7 @@ import { Evidence } from "../core/evidence.ts";
 import { actorKey } from "../core/world.ts";
 import { escaped } from "../render.ts";
 import { isStreamWord, StepData, type Step, StreamWord, WorldWord } from "./testing/steps.ts";
+import { hydrateText } from "./trace-record.ts";
 import { matchText, TraceRecord, type TraceEvent } from "./trace-record.ts";
 import {
   actorDisplayName,
@@ -259,6 +260,8 @@ export const sanitizedStepLabel = (
     resume: ({ tab }) => `resume ${escaped(tab.name)}`,
     checkpoint: ({ name, settled }) =>
       `checkpoint ${escaped(name)}${settled === undefined ? "" : ` at ${escaped(settled.operation)} settled`}`,
+    dehydrate: ({ label }) => `dehydrate ${escaped(label)}`,
+    hydrate: ({ from }) => `hydrate ${escaped(hydrateText(from))}`,
     emits: ({ actor, emits }) =>
       `emits ${actorDisplayName(actorKey(actor), includeAll)} ${compactTextValue(toJsonValue(emits, mapString))}`,
   });
@@ -291,4 +294,6 @@ export const eventActorHint = (step: Step) =>
     freeze: () => "",
     resume: () => "",
     checkpoint: () => "",
+    dehydrate: () => "",
+    hydrate: () => "",
   });

@@ -16,6 +16,7 @@ import {
 } from "./check-messages.ts";
 import { SUBJECT_HELP } from "./check-subjects.ts";
 import { INSPECTION_MESSAGES } from "./inspect-messages.ts";
+import { HYDRATION_MESSAGES } from "./hydration-messages.ts";
 
 export type { Message, Path, Wording } from "./check-messages.ts";
 
@@ -348,16 +349,6 @@ export const MESSAGES: { readonly [C in Code]: Wording<C> } = {
       `${name ?? where(path)} provides context to ${other ?? "live consumers"}`,
       "Dispose its consumers first.",
     ),
-  EntryMismatch: (path, { name, other }) =>
-    said(
-      `the lazy entry ${name ?? where(path)} was given ${other ?? "another machine"}`,
-      "Load the machine whose definition id is the entry's id, from one module only.",
-    ),
-  EntryLoadFailed: (path, { name, other }) =>
-    said(
-      `the lazy entry ${name ?? where(path)} did not load: ${other ?? "its import rejected"}`,
-      "Check that the entry's import() resolves in this build.",
-    ),
   InvalidEvent: (path, { reason, name, other }) =>
     reason === "PayloadRefused"
       ? said(
@@ -510,4 +501,5 @@ export const MESSAGES: { readonly [C in Code]: Wording<C> } = {
       "Subscribe each keyed stream target in at most one active actor or instance.",
     ),
   ...INSPECTION_MESSAGES,
+  ...HYDRATION_MESSAGES,
 };

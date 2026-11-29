@@ -76,7 +76,11 @@ describe("Provider grace as a core alarm (React O1; Binding Condition 4)", () =>
     const inertBooted = step(
       machines,
       inertBooting,
-      Input.Boot({ stored: Stored.Loaded({ records: new Map() }), inactive: new Set() }),
+      Input.Boot({
+        stored: Stored.Loaded({ records: new Map() }),
+        inactive: new Set(),
+        hydrations: [],
+      }),
       envAt(400),
     ).world;
 
@@ -108,7 +112,11 @@ describe("Provider grace as a core alarm (React O1; Binding Condition 4)", () =>
     const bootOpened = step(
       machines,
       bootPreTickDropped,
-      Input.Boot({ stored: Stored.Loaded({ records: new Map() }), inactive: new Set() }),
+      Input.Boot({
+        stored: Stored.Loaded({ records: new Map() }),
+        inactive: new Set(),
+        hydrations: [],
+      }),
       envAt(600),
     ).world;
 
@@ -161,7 +169,11 @@ describe("Provider grace as a core alarm (React O1; Binding Condition 4)", () =>
     const booted = step(
       machines,
       started,
-      Input.Boot({ stored: Stored.Loaded({ records: new Map() }), inactive: new Set() }),
+      Input.Boot({
+        stored: Stored.Loaded({ records: new Map() }),
+        inactive: new Set(),
+        hydrations: [],
+      }),
       envAt(500),
     ).world;
 

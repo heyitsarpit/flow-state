@@ -11,6 +11,7 @@ import type { AnyServer } from "./fake.ts";
 import type { Subject } from "./run.ts";
 import {
   DEFAULT_TAB,
+  HydrateFrom,
   isStreamWord,
   scriptFault,
   Step,
@@ -368,6 +369,15 @@ const printStep = (samples: Samples, step: Step): string =>
 
       return `.checkpoint(${Formatter.formatJson(name)}${at})`;
     },
+    dehydrate: ({ label, within }) =>
+      `.dehydrate(${Formatter.formatJson(label)}, { within: ${literal(within)} })`,
+    hydrate: ({ from }) =>
+      HydrateFrom.$match(from, {
+        Given: ({ payload }) => `.hydrate(${literal(payload)})`,
+        Held: ({ label }) => `.hydrate(${Formatter.formatJson(label)})`,
+        Source: ({ id, label }) =>
+          `.hydrate(${Formatter.formatJson(id)}, ${Formatter.formatJson(label)})`,
+      }),
     emits: ({ actor, emits }) =>
       actorCall(
         samples,

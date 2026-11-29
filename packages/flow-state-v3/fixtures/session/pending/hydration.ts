@@ -3,7 +3,6 @@ import { runRules } from "../../rules.ts";
 import { acme } from "../app.ts";
 import { acmeBilling, Billing } from "../machines/billing.ts";
 import { Org } from "../machines/org.ts";
-import { BillingServer } from "../server/billing.ts";
 import { BillingFake, IdentityFake } from "../server/layer.ts";
 import { workspaceBillingSetup } from "../stories/billing.ts";
 import { otherShellServerSetup, shellServerSetup } from "./servers.ts";
@@ -13,8 +12,9 @@ const fixtures = [IdentityFake, BillingFake];
 const shell = (id: string) => Story.app(workspaceBillingSetup, { id, fixtures, runRules });
 
 /**
- * The server renders the billing page: preparing with billing's ref adopts it on the server, and
- * the user's plan change lands there.
+ * The server renders the billing page: preparing with billing's ref adopts it on the server. The
+ * user's plan change is declined there, since a server saves nothing and billing is persisted, so
+ * billing shows the server's notice.
  */
 export const billingPage = Story.app(shellServerSetup, {
   id: "session/server-billing",
@@ -23,6 +23,7 @@ export const billingPage = Story.app(shellServerSetup, {
 })
   .ensure(acmeBilling)
   .send(acmeBilling, Billing.E.ChangePlan({ plan: "team" }))
+  .checkpoint("server")
   .dehydrate("billing", { within: "2 seconds" });
 
 /**
@@ -110,11 +111,9 @@ export const clientRenameThenHydrate = shell("session/client-rename-then-hydrate
   .checkpoint("adopted");
 
 /**
- * The billing service holds the server's plan change past the bound: the change is reported on the
- * client and never sent from there.
+ * The server's plan change was declined there: nothing of it is sent from the client either.
  */
 export const billingChangeInFlight = shell("session/billing-change-in-flight")
-  .world(BillingServer.updatePlan.hold())
   .hydrate(billingPage, "billing")
   .ensure(acmeBilling)
   .checkpoint("adopted");

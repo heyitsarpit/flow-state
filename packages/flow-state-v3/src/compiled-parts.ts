@@ -316,6 +316,7 @@ export const operationOf = (name: string, bound: Bound) => {
       staleTime: internals.staleTime,
       gcTime: internals.gcTime,
       persisted: Option.isSome(internals.saved),
+      outputJson: internals.outputJson,
       // A read kept no time once unheld is never installed, so it is never saved.
       saved: Option.map(
         Option.filter(internals.saved, () => internals.gcTime > 0),

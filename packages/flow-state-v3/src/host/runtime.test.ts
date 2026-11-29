@@ -142,7 +142,11 @@ const flowError = (code: string) => (e: Error) => e instanceof FlowError && e.co
 
 // The boot of an empty store with no lazy entries.
 const bootEmpty = () =>
-  Input.Boot({ stored: Stored.Loaded({ records: new Map() }), inactive: new Set() });
+  Input.Boot({
+    stored: Stored.Loaded({ records: new Map() }),
+    inactive: new Set(),
+    hydrations: [],
+  });
 
 describe("Runtime", () => {
   it("a throwing inspector detaches itself, and later inputs still run (Inspection O3)", () => {

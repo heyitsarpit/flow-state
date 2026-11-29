@@ -1,6 +1,7 @@
 import { type Cause, Data, type Option } from "effect";
 import type { Compiled, Operation, Values } from "./compiled.ts";
 import type { CleanupOf } from "./evidence.ts";
+import type { ReportCode } from "./catalog.ts";
 import type { ActorId, CallId, Marks, Ticket, TicketId, Use, Wiring } from "./world.ts";
 import type { StreamAck, StreamBatchItem, StreamSessionId, StreamTarget } from "./stream-world.ts";
 
@@ -45,19 +46,57 @@ export type Stored = Data.TaggedEnum<{
 export const Stored = Data.taggedEnum<Stored>();
 
 /**
+ * A diagnostic a payload owes the client: a code the catalog marks as reported, the record it
+ * names, and why.
+ */
+export type HydrationReport = {
+  readonly code: ReportCode;
+  readonly record: Option.Option<string>;
+  readonly reason: string;
+};
+
+/**
+ * A resource entry's piece: its data as canonical text and its age at capture, in milliseconds.
+ */
+export type EntryPiece = { readonly text: string; readonly age: number };
+
+/**
+ * One payload as the host's gate passed it: applied by the merge table, with the id it is known
+ * by and the instant its server captured it; or refused, with the one report the refusal makes.
+ */
+export type Hydrating = Data.TaggedEnum<{
+  Apply: {
+    id: string;
+    capturedAt: number;
+    actors: ReadonlyMap<string, string>;
+    entries: ReadonlyMap<string, EntryPiece>;
+    reports: ReadonlyArray<HydrationReport>;
+  };
+  Refuse: { report: HydrationReport };
+}>;
+
+/**
+ * Constructors and matchers for {@link Hydrating}.
+ */
+export const Hydrating = Data.taggedEnum<Hydrating>();
+
+/**
  * One input to the core: a public call, a step of the bootstrap, a host answer or a timer.
  */
 export type Input = Data.TaggedEnum<{
   Start: {};
-  // The store's record texts, decoded by the core once, or why the boot has none; and the machine
-  // ids of the app's lazy entries no eager wiring holds, whose records wait dormant.
-  Boot: { stored: Stored; inactive: ReadonlySet<string> };
+  // The store's record texts, decoded by the core once, or why the boot has none; the machine
+  // ids of the app's lazy entries no eager wiring holds, whose records wait dormant; and the
+  // payloads hydrated before ready, merged once the store is admitted.
+  Boot: { stored: Stored; inactive: ReadonlySet<string>; hydrations: ReadonlyArray<Hydrating> };
   BootFailed: {};
   // The boot's load is still unanswered at the storage silence default.
   LoadSilent: {};
   // A holding call's closure of lazy machines, checked and bound by the host: each is added to the
   // catalog, then its dormant records are judged and installed beside the World's own.
   Adopt: { machines: ReadonlyArray<Compiled>; inactive: ReadonlySet<string> };
+  // A payload hydrated after ready: one step of the merge table.
+  Hydrate: { hydration: Hydrating; inactive: ReadonlySet<string> };
   Ensure: {
     actor: ActorId;
     use: Option.Option<Use>;

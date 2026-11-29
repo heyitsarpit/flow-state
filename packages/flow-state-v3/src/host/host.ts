@@ -92,6 +92,14 @@ export const PageResume = Context.Reference<(listener: () => void) => () => void
 );
 
 /**
+ * Whether a Runtime loads the lazy entries a payload names once it is ready: a browser does, to
+ * warm their code; a Story never does, since its commands adopt them.
+ */
+export const LazyLoads = Context.Reference<boolean>("flow-state/LazyLoads", {
+  defaultValue: () => true,
+});
+
+/**
  * Subscription hook for a host connection coming back online (`online`).
  */
 export const ConnectionRestored = Context.Reference<(listener: () => void) => () => void>(

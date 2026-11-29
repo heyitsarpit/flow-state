@@ -28,8 +28,9 @@ import { makeAdmission } from "./wiring.ts";
 import { catalogOf, type EntryTable, makeEntryTable } from "./entries.ts";
 import { makeBootQueue, type BootQueue } from "./boot-queue.ts";
 import { Host, type Platform, storedAtBoot } from "./host.ts";
+import { type Hydrating, makeHydration } from "./hydration-gate.ts";
 import { makeEmits } from "./emits.ts";
-import { makePublication, type Publication } from "./publication.ts";
+import { makePublication, publishing } from "./publication.ts";
 import { type Actor, type LocalActor, makeHandles, type PropsPatchOf } from "./actor-handle.ts";
 import { Store, StoreScope } from "./store.ts";
 
@@ -108,6 +109,7 @@ type Internals = {
   readonly dispose: () => Effect.Effect<void, FlowError>;
   readonly handles: ReturnType<typeof makeHandles>;
   readonly entries: EntryTable;
+  readonly hydration: Hydrating;
   readonly admission: {
     readonly ensure: (actor: ActorId, overrides: Wiring) => Wiring;
     readonly ensureRef: (ref: ActorRef, use: Option.Option<Use>) => ActorId;
@@ -208,20 +210,6 @@ const LOAD_SILENT = "load silent";
 // The store's load, a task of the Runtime's work, so a disposal during the boot interrupts it.
 const LOAD = "load";
 
-// A publication that marks the evidence log as published each time it publishes.
-// RETURN_TYPE: the Publication contract the driver takes.
-const publishing = (publication: Publication, published: () => void): Publication => ({
-  ...publication,
-  publish: (world, pending, deliver) => {
-    publication.publish(world, pending, deliver);
-    published();
-  },
-  final: (ended, stoppedAs) => {
-    publication.final(ended, stoppedAs);
-    published();
-  },
-});
-
 /**
  * Builds a Runtime over a platform, with its driver beside it for Flow's own suite (the public
  * Runtime does not carry it); `traced` hears each Owner's tasks and reports for a dev trace.
@@ -316,12 +304,14 @@ export const buildRuntime = <R = never, A extends App = App>(
     sink: log.accept,
   });
 
+  const hydration = makeHydration({ config, driver, entries, work, bootQueue, report, platform });
+
   const rejected = (code: "RuntimeNotReady" | "RuntimeDisposed") =>
     flowError([lifeRejection(code, "ready", "ready()", endedBy(driver.world().life))]);
 
   // What the core's life says of a boot that read nothing: the verdict a failed boot reports.
   const unreadBoot = () =>
-    driver.verdict(Input.Boot({ stored: Stored.Refused(), inactive: new Set() }));
+    driver.verdict(Input.Boot({ stored: Stored.Refused(), inactive: new Set(), hydrations: [] }));
 
   const tryInput = (name: string, next: Input) =>
     Result.match(
@@ -412,7 +402,9 @@ export const buildRuntime = <R = never, A extends App = App>(
       },
     );
 
-    const opened = Input.Boot({ stored, inactive: entries.inactive() });
+    const hydrations = hydration.take();
+    const opened = Input.Boot({ stored, inactive: entries.inactive(), hydrations });
+
     const verdict = driver.verdict(opened);
     yield* tryInput("ready", opened);
 
@@ -426,6 +418,8 @@ export const buildRuntime = <R = never, A extends App = App>(
     bootQueue.drain((thrown) => report.deliver(Cause.die(thrown)));
 
     for (const listener of Array.from(bootListeners)) listener();
+
+    hydration.ready();
   });
 
   // The first call runs the bootstrap once; every caller shares its Exit. The bootstrap is
@@ -445,7 +439,7 @@ export const buildRuntime = <R = never, A extends App = App>(
           });
 
           if (Result.isFailure(started)) {
-            bootQueue.drop();
+            hydration.drop();
             yield* Deferred.fail(booted, started.failure);
 
             return yield* Effect.fail(started.failure);
@@ -454,7 +448,7 @@ export const buildRuntime = <R = never, A extends App = App>(
           driver.listen();
 
           return yield* Effect.uninterruptible(boot()).pipe(
-            Effect.ensuring(Effect.sync(bootQueue.drop)),
+            Effect.ensuring(Effect.sync(hydration.drop)),
             Effect.exit,
             Effect.flatMap((exit) => Deferred.done(booted, exit)),
             Effect.andThen(Deferred.await(booted)),
@@ -523,7 +517,7 @@ export const buildRuntime = <R = never, A extends App = App>(
 
           if (forgetting) close.wantForget();
           emits.clear();
-          bootQueue.drop();
+          hydration.drop();
 
           return yield* sequenceEffects(
             tryInput("dispose", Input.DisposeRuntime()),
@@ -552,6 +546,7 @@ export const buildRuntime = <R = never, A extends App = App>(
     dispose: () => runtime.dispose(),
     handles,
     entries,
+    hydration,
     admission,
   });
 

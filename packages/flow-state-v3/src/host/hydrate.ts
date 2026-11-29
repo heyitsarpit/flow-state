@@ -1,5 +1,4 @@
-import { defect } from "../core/defect.ts";
-import type { Runtime } from "./runtime.ts";
+import { internalsOf, type Runtime } from "./runtime.ts";
 import type { Hydration } from "./server.ts";
 import type { App } from "./setup.ts";
 
@@ -9,6 +8,6 @@ import type { App } from "./setup.ts";
  */
 // RETURN_TYPE: applying returns nothing; a gate refusal is reported or thrown.
 export const applyHydration = <R, A extends App>(
-  _runtime: Runtime<R, A>,
-  _payload: Hydration<A>,
-): void => defect("applyHydration is not built");
+  runtime: Runtime<R, A>,
+  payload: Hydration<A>,
+): void => internalsOf(runtime).hydration.hydrate(payload);

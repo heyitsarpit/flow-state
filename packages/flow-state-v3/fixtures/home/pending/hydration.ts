@@ -49,8 +49,8 @@ export const readingsServerSetup = runtimeSetup({
 const fixtures = [ThermostatFake, SensorsFake];
 
 /**
- * The server renders the hall while the house is on vacation and a boost runs: the vacation pauses
- * the hall's checks with time left, and the boost's timer runs.
+ * The server renders the hall heating while the house is on vacation and a boost runs: the vacation
+ * pauses the hall's checks with time left, and the boost's timer runs.
  */
 export const hallOnVacation = Story.app(homeServerSetup, {
   id: "home/server-hall",
@@ -58,8 +58,10 @@ export const hallOnVacation = Story.app(homeServerSetup, {
   runRules,
 })
   .ensure(house)
-  .send(house, House.E.StartVacation({ until: 4_102_444_800_000 }))
+  .send(house, House.E.StartVacation({ until: 36_000_000 }))
   .ensure(hall)
+  .send(hall, Room.E.Connected())
+  .send(hall, Room.E.SetTarget({ celsius: 22 }))
   .send(hall, Room.E.Boost())
   .advance("1 minute")
   .checkpoint("server")
@@ -121,6 +123,8 @@ export const houseThenHall = Story.app(homeServerSetup, {
   .ensure(house)
   .dehydrate("house", { within: "2 seconds" })
   .ensure(hall)
+  .send(hall, Room.E.Connected())
+  .send(hall, Room.E.SetTarget({ celsius: 22 }))
   .send(hall, Room.E.Boost())
   .dehydrate("hall", { within: "2 seconds" });
 

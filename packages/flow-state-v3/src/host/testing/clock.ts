@@ -3,6 +3,7 @@ import {
   Context,
   Duration,
   Effect,
+  Exit,
   Layer,
   Option,
   Predicate,
@@ -28,6 +29,23 @@ const stampedAt = (testClock: TestClock.TestClock, at: number) => {
   for (const entry of sleeps)
     if (Predicate.hasProperty(entry, "timestamp") && Predicate.isNumber(entry.timestamp))
       if (entry.timestamp <= at) Reflect.set(entry, "timestamp", at);
+};
+
+// The earliest sleep TestClock holds, if any.
+const earliest = (testClock: TestClock.TestClock) => {
+  if (!Predicate.hasProperty(testClock, "sleeps") || !Array.isArray(testClock.sleeps))
+    return Option.none<number>();
+
+  // FLOW_STATE_ALLOW_UNKNOWN: TestClock's own sleep list, read by its shape.
+  const sleeps: ReadonlyArray<unknown> = testClock.sleeps;
+
+  const due = sleeps.flatMap((entry) =>
+    Predicate.hasProperty(entry, "timestamp") && Predicate.isNumber(entry.timestamp)
+      ? [entry.timestamp]
+      : [],
+  );
+
+  return due.length === 0 ? Option.none<number>() : Option.some(Math.min(...due));
 };
 
 /**
@@ -144,8 +162,16 @@ export const tabClock = (host: Host["Service"], now: number, tooLong: () => neve
       ),
     );
 
+  // The instant of the open's next sleep, which a server's settling moves time to.
+  const nextSleep = () =>
+    Option.flatMap(
+      perform(TestClock.testClockWith((testClock) => Effect.sync(() => earliest(testClock)))),
+      (exit) => (Exit.isSuccess(exit) ? exit.value : Option.none()),
+    );
+
   return {
     platform,
+    nextSleep,
     settle,
     mark,
     settleSince,

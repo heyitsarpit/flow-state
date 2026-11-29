@@ -15,7 +15,11 @@ describe("a step's world (Turn realization)", () => {
     const open = step(
       new Map(),
       booting,
-      Input.Boot({ stored: Stored.Loaded({ records: new Map() }), inactive: new Set() }),
+      Input.Boot({
+        stored: Stored.Loaded({ records: new Map() }),
+        inactive: new Set(),
+        hydrations: [],
+      }),
       env,
     ).world;
 
@@ -30,14 +34,22 @@ describe("a step's world (Turn realization)", () => {
     const open = step(
       new Map(),
       booting,
-      Input.Boot({ stored: Stored.Loaded({ records: new Map() }), inactive: new Set() }),
+      Input.Boot({
+        stored: Stored.Loaded({ records: new Map() }),
+        inactive: new Set(),
+        hydrations: [],
+      }),
       env,
     ).world;
 
     const again = step(
       new Map(),
       booting,
-      Input.Boot({ stored: Stored.Loaded({ records: new Map() }), inactive: new Set() }),
+      Input.Boot({
+        stored: Stored.Loaded({ records: new Map() }),
+        inactive: new Set(),
+        hydrations: [],
+      }),
       env,
     ).world;
 

@@ -471,3 +471,23 @@ export const admit = (
     owing: share.owing,
   } satisfies Admitted;
 };
+
+/**
+ * Admits hydrated records: as {@link admit}, with every machine read as if it saved, since a
+ * payload carries a shared actor's position whether or not the device keeps it.
+ */
+export const admitHydrated = (
+  machines: ReadonlyMap<string, Compiled>,
+  stored: ReadonlyMap<string, string>,
+  lazy: ReadonlySet<string> = new Set(),
+) =>
+  admit(
+    new Map(
+      [...machines].map(([id, compiled]) => [
+        id,
+        compiled.persist ? compiled : { ...compiled, persist: true },
+      ]),
+    ),
+    stored,
+    lazy,
+  );

@@ -16,7 +16,7 @@ import type { EntrySteps } from "./entries.ts";
 import type { StreamSteps } from "./streams.ts";
 import { isEntryKey } from "./entry-store.ts";
 import type { LedgerSteps } from "./ledger.ts";
-import { admit } from "./admit.ts";
+import { admit, admitHydrated } from "./admit.ts";
 import { dropOf, keepsBytes } from "./fate.ts";
 import { positionKey, workKey } from "./persist.ts";
 import { ownerText, parseKey, RecordKey } from "./record-key.ts";
@@ -420,10 +420,16 @@ export const makeIncarnations = (
   // the next capture; each record's report; and a wake for each identity owed an ending whose
   // position was restored. It calls no user code and fires no event: the start of each identity
   // it wakes delivers what it is owed.
-  const install = (stored: ReadonlyMap<string, string>, lazy: ReadonlySet<string>) => {
-    const admitted = admit(tx.machines, stored, lazy);
+  const install = (
+    stored: ReadonlyMap<string, string>,
+    lazy: ReadonlySet<string>,
+    rebase: (record: ActorRecord) => ActorRecord = (record) => record,
+    admission: typeof admit = admit,
+  ) => {
+    const admitted = admission(tx.machines, stored, lazy);
 
-    for (const record of admitted.records) tx.put("records", actorKey(record.actor), record);
+    for (const record of admitted.records)
+      tx.put("records", actorKey(record.actor), rebase(record));
 
     for (const [id, lane] of admitted.lanes) tx.putLane(id, lane);
 
@@ -447,7 +453,7 @@ export const makeIncarnations = (
 
     for (const actor of admitted.owing) ensure(actor, Option.none(), "wake", Option.none());
 
-    return admitted.lanes;
+    return { lanes: admitted.lanes, actors: admitted.records.map((record) => record.actor) };
   };
 
   // The machine a record key's owner names, if it parses.
@@ -468,7 +474,7 @@ export const makeIncarnations = (
 
     tx.replace("dormant", new Map(records.filter(([key]) => isDormant(key))));
 
-    return install(new Map(records.filter(([key]) => !isDormant(key))), lazy);
+    return install(new Map(records.filter(([key]) => !isDormant(key))), lazy).lanes;
   };
 
   /**
@@ -482,7 +488,7 @@ export const makeIncarnations = (
 
     for (const [key] of owned) tx.drop("dormant", key);
 
-    const installed = install(new Map(owned), inactive);
+    const installed = install(new Map(owned), inactive).lanes;
 
     // A live consumer bound to a provider of an adopted machine, which could not start before, has
     // that provider ensured with its use, and reads its context at the next update.
@@ -507,10 +513,26 @@ export const makeIncarnations = (
       tx.enqueue(Mail.Props({ actor, patch: tx.env.admit(patch) }));
   };
 
+  /**
+   * Installs hydrated records as restored ones, each moved by `rebase`: the identities installed.
+   */
+  const insert = (
+    stored: ReadonlyMap<string, string>,
+    lazy: ReadonlySet<string>,
+    rebase: (record: ActorRecord) => ActorRecord,
+  ) => install(stored, lazy, rebase, admitHydrated).actors;
+
+  /**
+   * Starts an identity from its installed record, holding no use: a restored start.
+   */
+  const activate = (actor: ActorId) => ensure(actor, Option.none(), "wake", Option.none());
+
   return {
     apply,
     dispose,
     setProps,
+    insert,
+    activate,
     schedules,
     start,
     ensure,

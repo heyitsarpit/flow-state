@@ -1,4 +1,3 @@
-import { savedInstancesOf, savedSchedulesOf } from "./schedule-restore.ts";
 import { Fate, keepsBytes, notPersisted } from "./fate.ts";
 import { Duration, Option, Result } from "effect";
 import { Alarm } from "./alarms.ts";
@@ -11,6 +10,7 @@ import { keyText, ownerText, parseKey, RecordKey } from "./record-key.ts";
 import { RuntimeDefaults } from "./defaults.ts";
 import { nonDurablePaths, reportNonDurable } from "./non-durable.ts";
 import type { Tx } from "./tx.ts";
+import { graphIn, recordIn } from "./record-of.ts";
 import {
   type ActorId,
   actorKey,
@@ -141,46 +141,11 @@ export const makePersistence = (tx: Tx) => {
       tx.put("marked", key, made);
   };
 
-  // The bindings of every provider up a consumer's graph: a provider started for it again, saved or
-  // not, binds as it did, even when it has no record of its own yet.
-  const graphOf = (incarnation: Incarnation) => {
-    const graph = new Map<string, ReadonlyMap<string, ActorId>>();
-
-    // RETURN_TYPE: recursive: a provider's own providers are read on the way up.
-    const walk = (consumer: Incarnation): void => {
-      for (const provider of consumer.bound.values()) {
-        const key = actorKey(provider);
-        const live = incarnationOf(provider);
-
-        if (live !== undefined && !graph.has(key)) {
-          graph.set(key, live.bound);
-          walk(live);
-        }
-      }
-    };
-
-    walk(incarnation);
-
-    return graph;
-  };
+  const graphOf = (incarnation: Incarnation) => graphIn(tx.world(), incarnation);
 
   // RETURN_TYPE: the Runtime's copy of a record, whose schedule list stays the record's shape.
-  const recordOf = (
-    incarnation: Incarnation,
-    graph: Wiring = graphOf(incarnation),
-  ): ActorRecord => ({
-    actor: incarnation.actor,
-    state: incarnation.state,
-    memory: incarnation.memory,
-    instances: incarnation.instances,
-    instanceSchedules: savedInstancesOf(incarnation),
-    schedules: savedSchedulesOf(tx.machines, incarnation),
-    bookmarks: incarnation.bookmarks,
-    context: incarnation.bound,
-    seen: new Map([...incarnation.context].filter(([slot]) => incarnation.bound.has(slot))),
-    baselines: incarnation.baselines,
-    graph,
-  });
+  const recordOf = (incarnation: Incarnation, graph: Wiring = graphOf(incarnation)): ActorRecord =>
+    recordIn(tx.machines, incarnation, graph);
 
   // A record's write, or the key and reason it cannot encode.
   const encoded = (

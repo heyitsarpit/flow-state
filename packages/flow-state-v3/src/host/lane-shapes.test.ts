@@ -88,6 +88,8 @@ const exactRecords = [
     | "nonDurable"
     | "kept"
     | "dormant"
+    | "hydrated"
+    | "staged"
     | "carried"
     | "legacy"
     | "ended"

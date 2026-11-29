@@ -11,6 +11,7 @@ import type { Batch } from "./testing/fake-store.ts";
 import type { CallEntry, CallName } from "./testing/fake.ts";
 import {
   type DeadlineMatch,
+  HydrateFrom,
   isStreamWord,
   type Step,
   StepData,
@@ -201,6 +202,19 @@ export const stepText = (step: Step): string =>
     checkpoint: ({ name, settled }) =>
       `checkpoint ${name}${settled === undefined ? "" : ` at ${settled.machine}.${settled.operation} settled`}`,
     emits: ({ actor, emits }) => `emits ${actorKey(actor)} ${json(emits)}`,
+    dehydrate: ({ label }) => `dehydrate ${label}`,
+    hydrate: ({ from }) => `hydrate ${hydrateText(from)}`,
+  });
+
+/**
+ * Where a hydrate step's payload comes from, as text: a given payload, a held label, or a source
+ * Story's id and label.
+ */
+export const hydrateText = (from: HydrateFrom) =>
+  HydrateFrom.$match(from, {
+    Given: () => "a given payload",
+    Held: ({ label }) => label,
+    Source: ({ id, label }) => `${label} of ${id}`,
   });
 
 /**

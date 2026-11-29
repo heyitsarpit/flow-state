@@ -39,6 +39,7 @@ import {
 import {
   type DeadlineMatch,
   DEFAULT_TAB,
+  HydrateFrom,
   type Inflight,
   isTab,
   type PageTransition,
@@ -498,6 +499,24 @@ export type HydrationSource<Ds extends AnyDefinition = AnyDefinition> =
   | HydrationOf<Ds>
   | { readonly id: string; readonly steps: ReadonlyArray<Step> };
 
+// Where a hydrate word's payload comes from: a held label, a source Story, or a given payload.
+// RETURN_TYPE: each source is one HydrateFrom.
+const hydrateFrom = (source: HydrationSource | string, label: string): HydrateFrom => {
+  if (Predicate.isString(source)) return HydrateFrom.Held({ label: source });
+
+  if (Predicate.hasProperty(source, SubjectId) && Predicate.hasProperty(source, "steps"))
+    return HydrateFrom.Source({
+      id: source.id,
+      // SAFETY: a Story carries its subject under SubjectId; checked present above.
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a Story's own subject key
+      subject: source[SubjectId] as Subject,
+      steps: source.steps,
+      label,
+    });
+
+  return HydrateFrom.Given({ payload: source });
+};
+
 /**
  * A payload of an app that runs these definitions: `Hydration`'s phantom, which a payload a run
  * stored carries too.
@@ -860,8 +879,17 @@ export const storyOf = <Ds extends AnyDefinition = AnyDefinition, RuleIds extend
         next(StepData.disposeRuntime({ forget: options?.forget === true })),
       ),
       world: entry("Story.world", (...words) => next(StepData.world({ words }))),
-      dehydrate: entry("Story.dehydrate", () => defect("Story.dehydrate is not built")),
-      hydrate: entry("Story.hydrate", () => defect("Story.hydrate is not built")),
+      dehydrate: entry(
+        "Story.dehydrate",
+        (label: string, options: { readonly within: Duration.Input }) =>
+          next(StepData.dehydrate({ label, within: options.within })),
+      ),
+      hydrate: entry(
+        "Story.hydrate",
+        // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the Plan's public word: a payload source names no label
+        (source: HydrationSource<Ds> | string, label?: string) =>
+          next(StepData.hydrate({ from: hydrateFrom(source, label ?? "") })),
+      ),
       advance: entry(
         "Story.advance",
         (

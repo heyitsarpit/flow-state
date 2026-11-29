@@ -137,6 +137,8 @@ const stepAt = (
     freeze: () => step,
     resume: () => step,
     checkpoint: () => step,
+    dehydrate: () => step,
+    hydrate: () => step,
     emits: (s) =>
       StepData.emits({
         ...s,

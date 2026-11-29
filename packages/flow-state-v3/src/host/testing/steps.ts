@@ -10,6 +10,7 @@ import type { EventOf, Parts } from "../../derive.ts";
 import type { AnyServer } from "./fake.ts";
 import { builder, entry } from "../../entry.ts";
 import type { Trace } from "../trace-record.ts";
+import type { Subject } from "./run.ts";
 
 /**
  * Where a wire word acts on a call: before the server's handler runs, or after it, on its answer.
@@ -213,6 +214,11 @@ export type Step = Data.TaggedEnum<{
   // step's own cut.
   // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a checkpoint at a settlement: absent for a plain checkpoint
   checkpoint: { name: string; settled?: SettledOperation };
+  // Captures the tab's Runtime once it is settled or `within` passed on the run's clock, keeping
+  // the payload under the label; the Runtime runs on.
+  dehydrate: { label: string; within: Duration.Input };
+  // Applies a payload: given, held by the run under a label, or a source Story's under its label.
+  hydrate: { from: HydrateFrom };
   // The exact emits of an actor since its previous emits step, in order; `""` the root's address.
   emits: {
     actor: ActorId;
@@ -223,6 +229,22 @@ export type Step = Data.TaggedEnum<{
     }>;
   };
 }>;
+
+/**
+ * Where a hydrate step's payload comes from: given as a value, one the run already holds under a
+ * label, or the label a source Story dehydrates, the source run once in this run's world and clock.
+ */
+export type HydrateFrom = Data.TaggedEnum<{
+  // FLOW_STATE_ALLOW_UNKNOWN: a given payload is checked by the Runtime's gate before it is trusted.
+  Given: { payload: unknown };
+  Held: { label: string };
+  Source: { id: string; subject: Subject; steps: ReadonlyArray<Step>; label: string };
+}>;
+
+/**
+ * Constructors and matchers for {@link HydrateFrom}.
+ */
+export const HydrateFrom = Data.taggedEnum<HydrateFrom>();
 
 /**
  * What `advance({ next })` matches, as data: each field narrows the match, none matches every

@@ -3,7 +3,8 @@ import { app, definition, Flow, machine, runtimeSetup } from "../../../src/index
 import { Story } from "../../../src/host/testing/index.ts";
 import { runRules } from "../../rules.ts";
 import { CartViewLive } from "../adapters/carts.ts";
-import { mainFlow, miniCart, miniCartSetup, storeSetup } from "../app.ts";
+import { mainCart, mainFlow, mainShopper, miniCart, miniCartSetup, storeSetup } from "../app.ts";
+import { Cart } from "../machines/cart.ts";
 import { CheckoutFlow } from "../machines/checkout-flow.ts";
 import { MiniCart } from "../machines/mini-cart.ts";
 import { cart } from "../operations/reads.ts";
@@ -169,15 +170,18 @@ export const blankCheckout = Story.app(storeServerSetup, {
   .dehydrate("checkout", { within: "2 seconds" });
 
 /**
- * The shopper types an address line, the page reloads and opens on the server's blank checkout:
- * the saved draft wins over the server's copy, and the next reload keeps it.
+ * The shopper adds a line, begins the checkout and types an address line; the page reloads and
+ * opens on the server's blank checkout: the saved draft wins over the server's copy.
  */
 export const draftOverServer = Story.app(storeSetup, {
   id: "shop/draft-over-server",
   fixtures: [ShopFake, CartFake],
   runRules,
 })
+  .ensure(mainShopper)
+  .ensure(mainCart)
   .ensure(mainFlow)
+  .send(mainCart, Cart.E.Add({ lineId: "l1", variantId: "v1" }))
   .send(mainFlow, CheckoutFlow.E.Begin())
   .send(mainFlow, CheckoutFlow.E.AddressTyped({ text: "12 Elm Street" }))
   .checkpoint("typed")
