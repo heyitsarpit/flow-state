@@ -78,6 +78,11 @@ tasks
             - [decided: user 2026-11-30] The current Vocs site in `apps/docs/` is deleted and the docs are written from
               scratch, in Effect's style: concept pages beside an API reference generated from doc comments. Why: the
               old site documents the pre-v3 design. Reverse: keep the old site's frame and replace its content.
+            - [decided: user 2026-11-30] Prose stays a placeholder (`// Prose: TBD`) except prose generated from source
+              doc comments (the API reference and the error catalog). The gates: examples type-check in `nub run check`,
+              every example executes in `nub run test` (a Story run, a booted app or a happy-dom mount), the `npm pack`
+              check runs them against the packed package, and freshness fails on a stale page; each fails on a planted
+              fault. Why: valid, executable examples first. Reverse: type-check only.
     T34
         title       Docs sections written and ruled
         status      draft

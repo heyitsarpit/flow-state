@@ -732,6 +732,9 @@ tasks
               find which information is actually used and which is noise. Outputs shrink to what the readers need: each
               removal or redesign is re-interviewed and keeps its answers. The rubric, question sets and results are
               kept with this Task's records, so a later output change is re-interviewed with the same sets.
+            - [decided: user 2026-11-30] T31 changes no code: the output review and the interview round edit the mockups
+              in `wiki/plans/flow/references/cli-formats/` into the final proposed outputs, for the user's approval
+              before any code changes. Why: settle the outputs before building them. Reverse: build the outputs in code.
         comment     2026-11-28T20:40:23Z
             [decided: user 2026-11-29] "trace and graph should have all the features that current cli has after T170":
             the redesigned trace and graph views keep every flag, mode and piece of information the CLI shows after T170
