@@ -1,5 +1,7 @@
 import { escaped } from "../../render.ts";
 import type { Cut } from "../testing/run.ts";
+import type { Trace } from "../trace-record.ts";
+import { redactedCut, redactorOf } from "../trace-redact.ts";
 import { counted, footer, type Paint, railList, sectionHeader, widthOf } from "../text-layout.ts";
 import { actorDisplayName } from "../trace-sanitize.ts";
 
@@ -146,4 +148,19 @@ export const cutText = (id: string, name: string, step: number, cut: Cut, paint:
       paint,
     ),
   ].join("\n");
+};
+
+/**
+ * A checkpoint's cut as `trace --at` prints it: its sensitive values digests as the trace's are,
+ * the store's keys among them.
+ */
+// RETURN_TYPE: the Cut contract; the redactor's copy would name the app's definitions' types.
+export const shownCut = (run: Trace, cut: Cut): Cut => {
+  const redactor = redactorOf(run);
+
+  return redactor.value({
+    ...cut,
+    inspection: redactedCut(run, cut.inspection),
+    records: { ...cut.records, stored: new Map(redactor.value([...cut.records.stored])) },
+  });
 };

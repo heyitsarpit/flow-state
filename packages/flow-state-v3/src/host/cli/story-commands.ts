@@ -284,11 +284,15 @@ const selects = (query: ArtifactQuery, event: EventJson) => {
 
   const evidence = memberOf(event.record, "evidence");
 
-  if (query.kind === "attempt")
-    return Option.contains(textOf(memberOf(evidence, "attempt")), query.attempt);
+  // An issue names its work inside its ending.
+  const work = (key: string) =>
+    Option.orElse(textOf(memberOf(evidence, key)), () =>
+      textOf(memberOf(memberOf(evidence, "ending"), key)),
+    );
 
-  if (query.kind === "read")
-    return Option.contains(textOf(memberOf(evidence, "operation")), query.entry);
+  if (query.kind === "attempt") return Option.contains(work("attempt"), query.attempt);
+
+  if (query.kind === "read") return Option.contains(work("operation"), query.entry);
 
   return (
     Option.contains(textOf(memberOf(evidence, "entity")), query.entity) &&

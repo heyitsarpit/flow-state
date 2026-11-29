@@ -1,5 +1,5 @@
 // @effect-diagnostics unstableApiUsage:off -- the CLI is built on effect/cli and its Path service, which Effect marks unstable; chosen over parsing argv by hand.
-import { redactedCut, redactorOf } from "../trace-redact.ts";
+import { redactorOf } from "../trace-redact.ts";
 import { Console, Data, Effect, Option, Path, Result } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { type FlowError, flowError } from "../../error.ts";
@@ -31,7 +31,7 @@ import {
   serversOf,
 } from "./story-commands.ts";
 import { stepText } from "../trace-record.ts";
-import { cutText } from "./cut-text.ts";
+import { cutText, shownCut } from "./cut-text.ts";
 import { currentPaint } from "./text.ts";
 
 import {
@@ -485,7 +485,7 @@ const trace = Command.make(
             story.id,
             name,
             Option.getOrElse(cutAt, () => 0),
-            redactorOf(ran.trace).value({ ...c, inspection: redactedCut(ran.trace, c.inspection) }),
+            shownCut(ran.trace, c),
             paint,
           ),
         ),

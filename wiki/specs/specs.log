@@ -1140,3 +1140,7 @@ note 2026-11-29T06:17:14Z
     @spec.Stories close fix (T29): R5 drain shares the settle cap, a pending Promise carries and is reported at the run
     end (CleanupLeft); R28 quietWithin back to 60 s; R25 DuplicateFixture back to the Plan's scope, open question on
     different Layers of one service.
+
+note 2026-11-29T06:27:44Z
+    @spec.Types I4 names trace-revive.ts#revivedEvents: an exported Trace record's JSON as its TraceRecord, so trace
+    <artifact> prints through the run's step-grouped layout (T29 close fix).

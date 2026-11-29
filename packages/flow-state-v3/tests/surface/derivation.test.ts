@@ -161,8 +161,9 @@ describe("a type crosses into the erased core at named functions only (Types R13
 // mint (`core/tx.ts#branded`); `tx.ts#draft` and `codec.ts`'s JSON entry; the seven in
 // `core/boundary.ts`; the made-value door's two (`made.ts`); the Diagnostic's one class
 // (`error.ts`, at module level); Effect's Duration input (`compiled-schedule.ts#durationOf`); and a stream
-// session's erased failure on its row (`stream-rows.ts#failureOfSession`); and a value's redacted
-// copy as its own type (`redact.ts#copiedAs`).
+// session's erased failure on its row (`stream-rows.ts#failureOfSession`); a value's redacted
+// copy as its own type (`redact.ts#copiedAs`); and an exported record's JSON as its record again
+// (`trace-revive.ts#revivedEvents`).
 // `refs.ts#slotRefs` waits on its spike (Types Q12), so it is neither required nor refused here.
 const NAMED_CROSSINGS = [
   "entry.ts#door",
@@ -184,6 +185,7 @@ const NAMED_CROSSINGS = [
   "core/compiled-schedule.ts#durationOf",
   "core/stream-rows.ts#failureOfSession",
   "host/redact.ts#copiedAs",
+  "host/trace-revive.ts#revivedEvents",
 ];
 
 const WAITING_ON_SPIKE = ["host/refs.ts#slotRefs"];

@@ -3060,19 +3060,32 @@ export const startRun = <Names extends string>(
     guarded(() => close(n.value, next));
   };
 
+  // Whether a live, unfrozen open has a task queued: read without settling, once per hop.
+  const queued = () => {
+    for (const page of pages.values())
+      if (page.life !== "Gone" && page.life !== "Frozen" && page.opened.mark() > 0) return true;
+
+    return false;
+  };
+
   // After the last step, a Promise still pending gets the settle cap's hops to end; the first
   // record it leaves is kept, and the run reports it, never drops it.
   const drainedAtEnd = async () => {
     if (Option.isSome(unfinished)) return;
 
     const at = noted.length;
+    let moved = false;
 
     for (let hop = 0; hop < SETTLE_CAP && Option.isNone(unfinished); hop += 1) {
       await microtaskTurn();
-      guarded(settleAll);
+
+      if (noted.length !== at || queued()) {
+        moved = true;
+        guarded(settleAll);
+      }
     }
 
-    if (noted.length > at) lateAtEnd = Option.some(at);
+    if (moved) lateAtEnd = Option.some(at);
   };
 
   // RETURN_TYPE: the exported Saved contract a fork starts from.

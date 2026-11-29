@@ -88,8 +88,11 @@ const durationOf = (value: JsonValue) => {
   if (tagOf(duration) === "Infinity") return "Infinity";
 
   const millis = field(duration, "millis");
+  const nanos = field(duration, "nanos");
 
-  return Predicate.isNumber(millis) ? millis : 0;
+  if (Predicate.isNumber(millis)) return millis;
+
+  return Predicate.isString(nanos) || Predicate.isNumber(nanos) ? Number(nanos) / 1_000_000 : 0;
 };
 
 // An issue's ending: the work it names, its Attempt and store Options restored.
@@ -191,6 +194,8 @@ const recordOf = (value: JsonObject) => {
 
   if (tag === "Write") return { ...value, reason: optional(field(value, "reason")) };
 
+  if (tag === "Report") return { ...value, parent: optional(field(value, "parent")) };
+
   return value;
 };
 
@@ -220,15 +225,11 @@ export const revivedEvents = (
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- an exported record, printed only
     const record = recordOf(event.record) as TraceRecord;
 
-    // SAFETY: a tab's printers read its name and open count, which the JSON keeps.
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- an exported tab, printed only
-    const tab = event.tab;
-
     const revived: TraceEvent = {
       sequence: event.sequence,
       step: event.step,
       now: event.now,
-      tab,
+      tab: event.tab,
       record,
     };
 
