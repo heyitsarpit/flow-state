@@ -3435,6 +3435,17 @@ tasks
               @plan.CommandLine O1 (orchestrator's ruling).
             - Reviewer focus: the send-target inference (events-only match, self excluded); the loose-line rule
               in `explain-text.ts#aligned`.
+        comment     2026-11-29T02:58:19Z
+            Fix-round re-review (reviewing lead, HEAD 16df79277): PASS. tests/cli alone 137/138; the one failure is
+            trace --at (@task.V3.T29).
+            - The graph red reads only a state's own rows and checks each target, with or without history. Every graph
+              and explain view I ran fits 92 columns, the whole graph across all apps included (max 92); the reason text
+              now names <id>.
+            - graph.ts reads no compiled graph, and explain picks its app from the Models. @spec.Inspection R2 lists the
+              new fields, a test pins propReactions, and mockup 05 shows --app shop.
+            - Note: no test pins the new send-target rule. Shop/CheckoutFlow draws to Checkout/Pay, the one machine
+              taking both events, and no test covers that or the unseen node. The grammar check accepts both. The
+              Mermaid render stays owed as an attended check.
 
     T155
         title       Test reporter: what matters first
