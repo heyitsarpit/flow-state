@@ -5,7 +5,7 @@ import type { Values } from "./core/compiled.ts";
 import { isUncertain } from "./config.ts";
 import type { Fields } from "./contract.ts";
 import type { AnyDefinition, EventFieldMap, EventFields } from "./definition.ts";
-import type { Plain, Private } from "./flow.ts";
+import type { Plain, Private, Uncertain } from "./flow.ts";
 import { flowError, flowErrorOf, raise } from "./error.ts";
 import { builder, entry } from "./entry.ts";
 import { type Container, internalsOf, made, madeCallable, madeOf } from "./made.ts";
@@ -47,11 +47,18 @@ const unwrap = (x: EventFieldMap) => {
  * returned as given.
  */
 // RETURN_TYPE: the Fields every reader of an event's payload builds on.
-export const fieldsOf = (x: EventFields): Fields => {
+export const eventFieldsOf = (x: EventFields): Fields => {
   if (isUncertain(x)) return internalsOf<{ readonly fields: Fields }>("uncertain", x).fields;
 
   return allSchemas(x) ? x : unwrap(x);
 };
+
+/**
+ * An event's field Schemas, through its `Flow.uncertain` marker, once `definition` resolved its
+ * private fields to Schemas.
+ */
+export const fieldsOf = (x: Fields | Uncertain) =>
+  isUncertain(x) ? internalsOf<{ readonly fields: Fields }>("uncertain", x).fields : x;
 
 /**
  * A record's codec over a runtime record of field Schemas, as Compiled holds it: a definition's
@@ -173,7 +180,7 @@ const eventToken = (definition: string, owner: symbol, tag: string, fields: Fiel
 export const tokensOf = (
   definition: string,
   owner: symbol,
-  events: Readonly<Record<string, EventFields>>,
+  events: Readonly<Record<string, Fields | Uncertain>>,
 ) =>
   Object.fromEntries(
     Object.entries(events).map(([tag, fields]) => [
@@ -202,7 +209,7 @@ export const admissionOf = (definition: AnyDefinition, tag: string, fields: Even
       Result.getSuccess(madeOf<EventInternals>("event")(definition.E[tag], [])),
       (card) => card.internals.admission,
     ),
-    () => payloadOf(fieldsOf(fields)),
+    () => payloadOf(eventFieldsOf(fields)),
   );
 
 /**
