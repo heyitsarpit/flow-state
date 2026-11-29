@@ -1395,6 +1395,11 @@ tasks
               bytes hold; capture uses Effect's Clock). Adversary 10: 2 accepted, 2 changed, 6 rejected (React's cache
               keeps the request across awaits; Owner.fork replaces the stale bound; keep-first staging and the unbounded
               ready are the Spec's).
+        comment     2026-11-29T10:04:08Z
+            [decided: agent orchestrator 2026-11-29] Narrowing the earlier server-writes ruling: a persisted machine's
+            commit during a server render ends NotSent { NoPersistence }; machines that declare no persistence still
+            send writes from a server (Hydration R3). Why: the close review showed the earlier wording read broader than
+            the rule. Reverse: no server writes at all.
     T116
         title       Next.js host proofs
         status      draft
@@ -1425,6 +1430,9 @@ tasks
             - Correctness: no v3 Spec covers this yet; when its Spec exists, the Epic's Correctness item applies in full
               (fixture app, Story plus the Story of the wrong ending, two-sided type pins, a Story of the wrong ending
               per new runtime rule).
+            - From @task.V3.T115's close review: `<Hydrate>` holds each hydrated actor until its first attach
+              (@plan.ServerRendering O5), so a hydrated actor's server state is never lost to the free grace; a Story of
+              the wrong ending shows it.
         comment     2026-11-28T12:43:14Z
             [decided: agent orchestrator 2026-11-28] Runs after T30 and T115 without entity hydration; its
             entity-hydration proof is built with @task.V3.T171. Why: T115's entity rows moved to T171. Reverse: T116
