@@ -114,6 +114,8 @@ export type FrameView = {
   readonly lookup: <D extends AnyDefinition>(ref: ActorRef<D>) => Option.Option<Actor<D>>;
   readonly local: <D extends AnyDefinition>(machine: Machine<D>, input: Values) => LocalActor<D>;
   readonly now: () => number;
+  // Counts the frames shown: a new frame, not a republish of the same one, moves it.
+  readonly shownCount: () => number;
   readonly subscribe: (listener: () => void) => () => void;
 };
 

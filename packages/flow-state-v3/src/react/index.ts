@@ -45,7 +45,13 @@ import {
 } from "../host/owners/react-pool.ts";
 import { createLocalBridge, localInputKey, renderedProps } from "../host/react-local.ts";
 import { coreOf, type Surface } from "../host/surface.ts";
-import { FrameContext, useFrameActorByRef, useFrameLocal, useFrameView } from "./frame.ts";
+import {
+  FrameContext,
+  FrameProvider,
+  useFrameActorByRef,
+  useFrameLocal,
+  useFrameView,
+} from "./frame.ts";
 import { OverlayContext, ProviderContext, useProviderEntry } from "./contexts.ts";
 import {
   assertOwnActor,
@@ -165,7 +171,7 @@ export function FlowProvider<R = never, A extends App = App>(
   const core = coreOf(props.surface);
 
   return Option.match(core.frame, {
-    onSome: (frame) => createElement(FrameContext.Provider, { value: frame }, props.children),
+    onSome: (frame) => createElement(FrameProvider, { frame }, props.children),
     onNone: () =>
       Option.match(core.runtime(), {
         onNone: () => missingProvider("FlowProvider"),

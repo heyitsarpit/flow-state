@@ -41,6 +41,7 @@ export const stageOf = (
   options: { readonly presenting: boolean; readonly firing: () => boolean },
 ): FrameStage => {
   let shown = first;
+  let shownCount = 0;
   const listeners = new Set<() => void>();
   const handles = new Map<string, Actor>();
   let locals = 0;
@@ -134,6 +135,7 @@ export const stageOf = (
       );
     },
     now: () => shown.now,
+    shownCount: () => shownCount,
     subscribe,
   };
 
@@ -159,6 +161,7 @@ export const stageOf = (
     core,
     show: (next) => {
       shown = next;
+      shownCount += 1;
       dropCallbacks(core);
       republish();
     },

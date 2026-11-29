@@ -65,7 +65,11 @@ requirements
                 own signature, inferred from the library prop it is passed to; `sends` lists constructors of the
                 actor's own events and registers one Connection with no element (`target: null`), keyed by its
                 actor, name and listed events: the same callback made again in a later render, or in a sibling
-                row, updates that one entry, which leaves when the Surface is released. **Keyed by declaration**
+                row, updates that one entry, which leaves when the Surface is released. A frame Surface drops every 
+                callback entry as it applies
+                a frame and gives its context a new value, so each component that reads Flow's context renders
+                and registers its callbacks again, memo'd ones included; one that reads no Flow hook is missed. **Keyed 
+                by declaration**
                 [decided: agent builder 2026-11-29] Why: a callback has no element or ref, so nothing marks one
                 instance across renders; registering each creation grows the registry every render. Reverse: a
                 hook form that owns the callback's lifetime. A `build`

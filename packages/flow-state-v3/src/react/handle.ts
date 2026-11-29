@@ -215,6 +215,11 @@ export const handle = Object.assign(door<typeof reactHandle>("handle", reactHand
    * A library callback that reports a send: `build` maps the library's arguments to one of the
    * events `sends` lists, or null to send nothing; the result has the callback's own signature.
    * An event outside `sends` is not sent.
+   *
+   * Gotcha: under a player, a callback is registered again by each render of a new frame; a
+   * memo'd component that takes its actor by prop and calls no Flow hook does not render, so its
+   * callback is missed and the step reads as a gap. Read the actor through a Flow hook
+   * (`useActorByRef`, `useView`) in components a presentation shows.
    */
   // RETURN_TYPE: the callback keeps the library's own signature.
   callback: entry(

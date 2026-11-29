@@ -4,6 +4,7 @@ import { mainInbox } from "./app.ts";
 import { mailSearch, rowMenu } from "./mail-app.ts";
 import { MailSearch } from "./machines/mail-search.ts";
 import { RowMenu } from "./machines/row-menu.ts";
+import type { Actor } from "../../src/index.ts";
 import { handle, useActorByRef, useView } from "../../src/react/index.ts";
 import { queryOf } from "./mail-dom.ts";
 
@@ -248,4 +249,34 @@ const MemoRow = memo(function MemoRow({ itemId }: { readonly itemId: string }) {
  */
 export function MemoRows() {
   return <MemoRow itemId="m-8" />;
+}
+
+// A memo'd row given its actor by prop that reads no Flow hook: a frame change does not reach it.
+const PropRow = memo(function PropRow({
+  menu,
+  itemId,
+}: {
+  readonly menu: Actor<typeof RowMenu>;
+  readonly itemId: string;
+}) {
+  const onOpenChange = handle.callback(
+    menu,
+    (next: boolean) => (next ? null : RowMenu.E.Close({ itemId, reason: "escape-key" })),
+    { sends: [RowMenu.E.Close], name: "onOpenChange" },
+  );
+
+  return (
+    <button type="button" onClick={() => onOpenChange(false)}>
+      Close {itemId}
+    </button>
+  );
+});
+
+/**
+ * Bob's row as a memo'd component that gets its actor by prop and reads no Flow hook.
+ */
+export function PropRows() {
+  const menu = useActorByRef(rowMenu, {});
+
+  return <PropRow menu={menu} itemId="m-8" />;
 }
