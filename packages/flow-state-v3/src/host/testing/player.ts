@@ -86,8 +86,8 @@ const Session = Data.taggedEnum<Session>();
 
 // A Story whose run failed: the overlay says so as an alert, and its stop removes it.
 // FLOW_STATE_ALLOW_UNKNOWN: whatever the Story's run rejected with.
-const failed = (root: HTMLElement, cause: unknown) => {
-  const overlay = root.ownerDocument.createElement("div");
+const failed = (doc: Document, root: HTMLElement, cause: unknown) => {
+  const overlay = doc.createElement("div");
   overlay.dataset["flowPlayer"] = "";
   overlay.dataset["mode"] = "failed";
   overlay.setAttribute("role", "alert");
@@ -500,6 +500,9 @@ const playOver = <Names extends string>(
     readonly onReport?: (report: PlaybackReport) => void;
   },
 ) => {
+  const root = options.root;
+  // Read now, so a call without a document refuses at once rather than after the recording.
+  const doc = root.ownerDocument;
   const scenes: ReadonlyArray<Scene<string>> = presentation.scenes ?? [];
   const pacing = checkedPacing(presentation.pacing ?? {});
   const speed = pacing.speed ?? 1;
@@ -517,9 +520,7 @@ const playOver = <Names extends string>(
     });
 
   const recorded: Promise<StoryRun<string, Machine["definition"], unknown>> =
-    "run" in presentation
-      ? Promise.resolve(presentation.run)
-      : Promise.resolve().then(() => presentation.story.run());
+    "run" in presentation ? Promise.resolve(presentation.run) : presentation.story.run();
 
   void recorded.then(
     (run) => {
@@ -528,7 +529,7 @@ const playOver = <Names extends string>(
     // FLOW_STATE_ALLOW_UNKNOWN: whatever the Story's run rejected with, shown to the viewer.
     (cause: unknown) => {
       if (Session.$is("Recording")(state))
-        state = Session.Failed({ stop: failed(options.root, cause) });
+        state = Session.Failed({ stop: failed(doc, root, cause) });
     },
   );
 
