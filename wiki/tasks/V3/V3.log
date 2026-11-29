@@ -1,9 +1,5 @@
 log V3
 
-note 2026-11-26T07:17:51Z
-    Amendment (2026-11-26, user): stress, sweeps beyond the default suite and planted faults leave the loop, run only on
-    demand; @task.V3.T166 slims the default suite. Commit: a20cf2cd6.
-
 note 2026-11-26T07:34:05Z
     Evicted 1 notes older than 2026-11-23 (naive eviction, the user, 2026-11-26); commit
     847dcd92a holds them.
@@ -728,3 +724,11 @@ note 2026-11-29T06:52:53Z
 note 2026-11-29T06:52:54Z
     @task.V3.T29 done: close re-review PASS (88a6540e7), full suite green; page T29-story-and-fake. Next: @task.V3.T174
     (check and code triage).
+
+note 2026-11-29T07:31:56Z
+    Evicted 1 notes older than 2026-11-26 (naive eviction, the user, 2026-11-26); commit
+    713f6ff4b holds them.
+
+note 2026-11-29T07:31:57Z
+    @task.V3.T174 done: close PASS (2a609282f), UnresolvedHold made an error and 11 fixtures fixed (fd0c13b65); page
+    written. Next: @task.V3.T115 (hydrate, requirements lead).

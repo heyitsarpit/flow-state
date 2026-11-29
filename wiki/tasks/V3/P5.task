@@ -1579,7 +1579,7 @@ tasks
 
     T174
         title       Check and diagnostic code triage
-        status      review
+        status      done
         priority    medium
         description
             Triage the check reasons and diagnostic codes @plan.CommandLine and @plan.Diagnostics name that have no rule
@@ -1602,67 +1602,6 @@ tasks
               moved out with a recorded reason.
             - From @task.V3.T29's close review: delete the unused `runOver` and `runUnjudgedOver` in
               `src/host/testing/run.ts` (they step without draining and nothing calls them).
-        comment     2026-11-29T07:16:14Z
-            Builder → Close Reviewer: T174 ready for close review at 351fdceb6 (on e51304ca5).
-            - Gates: `nub run check` 0/0; full `nub run test` 28412 passed, 0 failed, at HEAD; docs:build ok; `wk
-              check` valid.
-            - Triage of the words: 6 built, 22 already built, 12 for the user.
-              - Built (must-flag and must-not-flag each): SharedFills (error), UnresolvedHold, UnusedOperation,
-                UnusedEmit (warnings), `InvalidKey` naming the read and key field (evidence, trace, passive `get` path);
-                `runOver`, `runUnjudgedOver` deleted.
-              - Already built: NoConnection, ActorAbsent, AlreadyEntered, NotEntered, NothingHeld, NoDeadline, TabOpen,
-                TabClosed, InvalidArtifactOperand, UnknownSelector, AsksForever and the other Plan codes
-                `src/catalog.test.ts` homes.
-            - The `CATALOG` test homes every word of Diagnostics O2: a code, a reason, evidence, a Story error, unbuilt
-              (server rendering, entity checks, ReservedReason), or the user's list; codes both ways; ObligationCarried
-              joined the Plan codes.
-            - [decided: agent builder 2026-11-29] UnresolvedHold is a warning, not the Plan's error. Why: it flags 11
-              fixture writes (lanes, number-input, kanban, chat, shop, search, …) that hold their lane on unknown; an
-              error refuses them all. Reverse: make it ERROR in `src/core/checks.ts` and release those lanes in
-              the fixtures.
-            - For the user (prune or defer): Interruption (a class, not a code: amend Diagnostics O2, recommended);
-              HostTimeWait (built as PromisePending: rename or prune); PropertyDefect (built as RuleThrew: rename or
-              prune); FeedUnhandled (built as MissingField on `outcomes.failure.<tag>`: prune); DuplicateListen,
-              FillsNotPerKey (no Plan says what they flag: prune); UnboundedBridge (the Plan says not built: defer);
-              PredictionNotRetained (entity carriers, with T171: defer); InputFieldForm (a value with no form already
-              declines NotSent: defer); ScheduleLeadsToWrite (needs info severity and arming analysis: defer); `check
-              --watch` and `defineConfig({ tsconfig })` (no TypeScript program is loaded, the type-facts domain lint is
-              unbuilt: defer); UnresolvedHold's severity (above).
-            - Reviewer focus: false positives of UnusedOperation and UnresolvedHold (`src/core/warnings.ts`: domain ops
-              skipped, fragment ops by qualified name), the `ReadWrite.keyText` Result change (public type), and whether
-              the homes lists are honest.
-        comment     2026-11-29T07:21:43Z
-            Close review (reviewing lead): PASS at 351fdceb6.
-              - New checks hold with must-flag and must-not cases (tests/cli/unused-and-holds.test.ts,
-                tests/streams/contract-and-intake.test.ts); tests/cli, src/catalog.test.ts and touched suites re-run:
-                204 passed. `flow check` over every fixture app: 11 UnresolvedHold, no UnusedOperation, UnusedEmit
-                or SharedFills.
-              - UnresolvedHold: the fixtures are wrong, not the rule. kanban card.ts addComment (serialize) and
-                number-input order-form.ts saveOrder (latest) map unknown to an empty handler with no retry or cancel,
-                so the lane holds forever (@plan.Operations, no quiet release) and later commits wait. Recommend to the
-                user: ERROR plus a cancel or retry in the 11 fixtures.
-              - CATALOG codes are exact sorted equality with the Plan list, so a missing or an extra code fails; reasons
-                are one-way only (UnusedEmit is in no Plan list), which is acceptable.
-              - InvalidKey names read and key field; ReadWrite.keyText as Result is typed, pinned by
-                tests/types/read-writes.test-d.ts, needed to carry the field to the batch refusal. Already built:
-                NoConnection, NothingHeld, ActorAbsent, InvalidArtifactOperand have homes and tests.
-              - User list reasons check out; FillsNotPerKey likely guards bookmarks (an each placement of a keyed stream
-                into one fills field): offer it as defer, not prune.
-              - No outside imports, temporary names or re-created Effect features. Sidecar (1, blind): 9 findings
-                accepted, 1 changed (implicit must-not for unused checks is adequate).
-        comment     2026-11-29T07:31:32Z
-            Builder: the orchestrator's change is done at fd0c13b65: UnresolvedHold is an error, as
-            @plan.Operations says.
-            - [decided: agent orchestrator 2026-11-29] This replaces the builder's warning decision above. Why: the rule
-              is right, the fixtures were wrong. Reverse: WARNING in `src/core/checks.ts`.
-            - All 11 fixture writes, 3 extra fixture machines (shop inspection, billing, the bank forms) and the test
-              projects now cancel the held lane in their unknown handler (MenuAction cancels as it exits). No Story
-              expectation changed.
-            - Must-flag (`Holds/Careless`, exit 1) and must-not-flag cases are updated
-              in `tests/cli/unused-and-holds.test.ts`.
-            - User list: FillsNotPerKey moves from prune to defer (it likely protects stream bookmarks).
-            - Gates: check 0/0; `nub run flow check` gives 0 errors across 16 apps (7 earlier warnings); full suite
-              28412 passed, 0 failed, at HEAD.
 
     T175
         title           CLI outputs: the user's own redesign pass
