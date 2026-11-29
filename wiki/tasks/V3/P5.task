@@ -1124,6 +1124,11 @@ tasks
               user-decided, so its two-line fix (`<Spec> Rn limit:`, the gate's `rg` by Spec rule) goes to the user; no
               test uses the old form. Cleanup: the null-ending pin's two self-comparisons (`signIn.outcomes`,
               `ended(Ok)`) assert nothing.
+        comment     2026-11-29T16:50:54Z
+            Requirements PASS (orchestrator): the re-review at 3546c6809 found one blocker (Base UI's >react overrides
+            install a second React) and two small gaps; the builder's first commit fixes them before any build: drop
+            the >react overrides and confirm one React copy, assert a public field present in the private-field red,
+            delete the null-ending pin's self-comparisons. Build starts.
 
     T114
         title       Run verdict: what fails a run
