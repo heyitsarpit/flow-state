@@ -96,6 +96,16 @@ const holds = (ast: SchemaAST.AST) => {
   return found;
 };
 
+// The Schema of a list's item: its element, a trailing element after the rest, or the rest.
+const itemAst = (ast: SchemaAST.Arrays, index: number, length: number) => {
+  const [rest = ast, ...after] = ast.rest;
+  const fromEnd = length - index;
+
+  return (
+    ast.elements[index] ?? (fromEnd <= after.length ? after[after.length - fromEnd] : rest) ?? rest
+  );
+};
+
 const isCache = new WeakMap<SchemaAST.AST, (value: Value) => boolean>();
 
 // Whether a value is one a union member's Schema accepts.
@@ -218,7 +228,7 @@ export const makeRedactor = (key: Uint8Array): Redactor => {
   // Learns a sensitive leaf: a string in its raw and JSON forms, a number by its digits, and every
   // string and number a sensitive container holds.
   const note = (leaf: Value) =>
-    walk(
+    visit(
       leaf,
       (part) => {
         const raw = Redacted.isRedacted(part) ? Redacted.value(part) : part;
@@ -266,7 +276,7 @@ export const makeRedactor = (key: Uint8Array): Redactor => {
     if (SchemaAST.isDeclaration(ast)) return declarationAt(ast, held, copy, sensitive);
 
     if (SchemaAST.isArrays(ast) && isList(held))
-      return held.map((item, index) => copy(ast.elements[index] ?? ast.rest[0] ?? ast, item));
+      return held.map((item, index) => copy(itemAst(ast, index, held.length), item));
 
     if (SchemaAST.isObjects(ast) && isPlainRecord(held))
       return objectAt(ast, held, copy, (name) => String(sensitive(name)));
@@ -292,13 +302,14 @@ export const makeRedactor = (key: Uint8Array): Redactor => {
     if (forms.size === 0) return written;
 
     const { pattern, long } = finder();
-    const replaced = written.replace(pattern, (form) => forms.get(form)?.digested ?? form);
 
-    return long.reduce(
+    const longDone = long.reduce(
       (out, form) =>
         out.includes(form) ? replacedLong(out, form, forms.get(form)?.digested ?? form) : out,
-      replaced,
+      written,
     );
+
+    return longDone.replace(pattern, (form) => forms.get(form)?.digested ?? form);
   };
 
   return {
@@ -306,12 +317,14 @@ export const makeRedactor = (key: Uint8Array): Redactor => {
     text,
     at: (ast, value) => copiedAs(value, (held) => copy(ast, held)),
     learnAll: (value, keep) =>
-      walk(value, (leaf) => {
+      visit(value, (leaf) => {
+        if (Redacted.isRedacted(leaf)) note(leaf);
+
         if (Predicate.isString(leaf) && !keep.has(leaf) && leaf.length > 1 && !isDigest(leaf))
           noteForm(leaf, digest(leaf), "word");
       }),
     value: (value) => {
-      walk(value, (leaf) => {
+      visit(value, (leaf) => {
         if (Redacted.isRedacted(leaf)) note(leaf);
       });
 
@@ -348,13 +361,16 @@ const childrenOf = (value: Value) => {
 const secretPartsOf = (value: Value) =>
   isPlainRecord(value) ? [...Object.keys(value), ...childrenOf(value)] : childrenOf(value);
 
-// Visits every leaf a value holds, each object once, with its own stack.
-const walk = (root: Value, visit: (leaf: Value) => void, parts = childrenOf) => {
+/**
+ * Visits every part a value holds (its fields, items, Map keys and entries, and Option value),
+ * each object once, with its own stack.
+ */
+export const visit = (root: Value, each: (part: Value) => void, parts = childrenOf) => {
   const seen = new Set<Value>();
   const pending = [root];
 
   for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
-    visit(next);
+    each(next);
 
     if (Predicate.isObjectOrArray(next) && !seen.has(next) && !Redacted.isRedacted(next)) {
       seen.add(next);

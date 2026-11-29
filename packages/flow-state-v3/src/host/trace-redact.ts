@@ -1,12 +1,11 @@
 import { Predicate } from "effect";
 import { copiedAs, makeRedactor, processKey, type Redactor } from "./redact.ts";
-import type { ActorId } from "../core/world.ts";
 import {
   cutAt,
   emitAt,
   eventAt,
   evidenceAt,
-  learnActor,
+  learnActors,
   memoryAt,
   propsAt,
   type Schemas,
@@ -62,12 +61,15 @@ export const markImported = (trace: Trace) => {
  */
 export const isImported = (trace: Trace) => imported.has(trace);
 
-// Learns every string a step's world words hold: a fake's truth and a control's input.
+// Learns every string a step's world words hold: a fake's truth, a control's input and a fake
+// stream's key.
 const learnWords = <W>(redactor: Redactor, words: ReadonlyArray<W>, keep: ReadonlySet<string>) => {
   for (const word of words) {
     if (Predicate.hasProperty(word, "input")) redactor.learnAll(word.input, keep);
 
     if (Predicate.hasProperty(word, "text")) redactor.learnAll(word.text, keep);
+
+    if (Predicate.hasProperty(word, "keyText")) redactor.learnAll(word.keyText, keep);
   }
 };
 
@@ -80,17 +82,13 @@ const stepAt = (
   keep: ReadonlySet<string>,
   step: Step,
 ): Step => {
-  const actorOf = <S extends { readonly actor: ActorId }>(s: S) => {
-    learnActor(redactor, schemas, s.actor);
-
-    return s;
-  };
-
   const inner = (steps: ReadonlyArray<Step>) =>
     steps.map((s) => stepAt(redactor, schemas, keep, s));
 
+  learnActors(redactor, schemas, step);
+
   return StepData.$match(step, {
-    ensure: (s) => StepData.ensure(actorOf(s)),
+    ensure: () => step,
     create: (s) =>
       StepData.create({
         ...s,
@@ -99,38 +97,38 @@ const stepAt = (
       }),
     props: (s) =>
       StepData.props({
-        ...actorOf(s),
+        ...s,
         patch: propsAt(redactor, schemas, s.actor.machine, s.patch),
       }),
-    detach: (s) => StepData.detach(actorOf(s)),
+    detach: () => step,
     send: (s) => {
       const { _tag, ...payload } = s.event;
 
       return StepData.send({
-        ...actorOf(s),
+        ...s,
         event: { ...eventAt(redactor, schemas, s.actor, _tag, payload), _tag },
       });
     },
-    dispose: (s) => StepData.dispose(actorOf(s)),
-    disposeRuntime: (s) => StepData.disposeRuntime(s),
+    dispose: () => step,
+    disposeRuntime: () => step,
     world: (s) => {
       learnWords(redactor, s.words, keep);
 
-      return StepData.world(s);
+      return step;
     },
-    advance: (s) => StepData.advance(s),
-    reload: (s) => StepData.reload(s),
-    closeTab: (s) => StepData.closeTab(s),
+    advance: () => step,
+    reload: () => step,
+    closeTab: () => step,
     openTab: (s) => StepData.openTab({ ...s, steps: inner(s.steps) }),
     inTab: (s) => StepData.inTab({ ...s, steps: inner(s.steps) }),
-    hide: (s) => StepData.hide(s),
-    show: (s) => StepData.show(s),
-    freeze: (s) => StepData.freeze(s),
-    resume: (s) => StepData.resume(s),
-    checkpoint: (s) => StepData.checkpoint(s),
+    hide: () => step,
+    show: () => step,
+    freeze: () => step,
+    resume: () => step,
+    checkpoint: () => step,
     emits: (s) =>
       StepData.emits({
-        ...actorOf(s),
+        ...s,
         emits: s.emits.map((emit) => ({
           ...emit,
           payload: emitAt(redactor, schemas, s.actor, emit.name, emit.payload),

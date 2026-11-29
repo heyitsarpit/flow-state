@@ -4,6 +4,7 @@ import { Equal, Option, Predicate, Result } from "effect";
 import { Alarm } from "./alarms.ts";
 import { callSlot, type Mapping } from "./compiled.ts";
 import { Act } from "./evidence-of.ts";
+import { makeFillsWatch } from "./stream-flags.ts";
 import { FeedFailure } from "./rows.ts";
 import {
   isAfterPosition,
@@ -104,7 +105,8 @@ export const makeStreamDelivery = (
     deliverTurn: StreamTurnDeliver,
     land: () => void,
   ) => {
-    const verdict = moves.during(() => mapAndTurn(session, mapping, value, deliverTurn), land);
+    const turn = () => mapAndTurn(session, mapping, value, deliverTurn);
+    const verdict = moves.during(() => watchFills(session, op, turn), land);
 
     if (verdict === "Refused" || verdict === "Stopped") {
       const current = stillDelivering(session);
@@ -127,6 +129,20 @@ export const makeStreamDelivery = (
   };
 
   const noLanding = () => undefined;
+  const watchFills = makeFillsWatch(tx, bookmarks.scopeMemoryOf);
+
+  // An item landed: its position, when it names one, is the bookmark's, which is filled.
+  // FLOW_STATE_ALLOW_UNKNOWN: a stream item whose position the contract reads.
+  const landPosition = (session: StreamSession, op: StreamOp, val: unknown) => {
+    const posVal = readPositionCursor(op, val);
+
+    writeBookmark(session.target, session.operation, session.keyText, (b) => ({
+      ...b,
+      at: Option.isSome(posVal) ? posVal : b.at,
+      filled: true,
+      resetPending: false,
+    }));
+  };
 
   const emitGap = (
     session: StreamSession,
@@ -356,31 +372,16 @@ export const makeStreamDelivery = (
 
     if (Option.isSome(frameListen)) {
       listen.frame(frameListen.value, sNext.input, val);
-
-      const posVal = readPositionCursor(op, val);
-
-      writeBookmark(sNext.target, sNext.operation, sNext.keyText, (b) => ({
-        ...b,
-        at: Option.isSome(posVal) ? posVal : b.at,
-        filled: true,
-        resetPending: false,
-      }));
+      landPosition(sNext, op, val);
 
       return "Continue" as const;
     }
 
     if (Option.isNone(op.value)) return "Continue" as const;
 
-    return deliverStep(sNext, op, op.value.value, val, deliverTurn, () => {
-      const posVal = readPositionCursor(op, val);
-
-      writeBookmark(sNext.target, sNext.operation, sNext.keyText, (b) => ({
-        ...b,
-        at: Option.isSome(posVal) ? posVal : b.at,
-        filled: true,
-        resetPending: false,
-      }));
-    });
+    return deliverStep(sNext, op, op.value.value, val, deliverTurn, () =>
+      landPosition(sNext, op, val),
+    );
   };
 
   const deliverEach = (

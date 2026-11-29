@@ -37,8 +37,9 @@ export const makeEndingFlags = (tx: Tx) => {
 };
 
 /**
- * Runs one value delivery and notes on its session, when it was live and its operation declares
- * `fills`, whether the delivery changed that field: what `FillsUntouched` reads when it ends.
+ * Runs one delivery's turn and notes on its session, when it was live and its operation declares
+ * `fills`, whether the turn changed that field: what `FillsUntouched` reads when it ends. It runs
+ * before the turn's stream moves apply, so a turn that ends its own session is counted first.
  */
 export const makeFillsWatch = (
   tx: Tx,

@@ -11,7 +11,6 @@ const marked = (annotations: Option.Option<Readonly<Record<string, unknown>>>) =
 export const isSensitiveAst = (ast: SchemaAST.AST) =>
   marked(Option.fromUndefinedOr(ast.annotations)) ||
   (ast.checks ?? []).some((check) => marked(Option.fromUndefinedOr(check.annotations))) ||
-  marked(Option.fromUndefinedOr(SchemaAST.resolve(ast))) ||
   (SchemaAST.isDeclaration(ast) && SchemaAST.resolve(ast)?.["expected"] === "Redacted");
 
 // The node a value of this Schema is read through: a Suspend's target.

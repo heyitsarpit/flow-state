@@ -2,8 +2,9 @@ import { Option, Predicate, Result, Schema, SchemaAST } from "effect";
 import type { Compiled, Values } from "../core/compiled.ts";
 import { Evidence } from "../core/evidence.ts";
 import { decodeName } from "../core/identity.ts";
+import { parseOwner } from "../core/record-key.ts";
 import type { ActorId } from "../core/world.ts";
-import type { Redactor } from "./redact.ts";
+import { type Redactor, visit } from "./redact.ts";
 
 /**
  * The machines a redactor reads Schemas from: each by its id.
@@ -89,11 +90,14 @@ export const memoryAt = <A>(redactor: Redactor, schemas: Schemas, machine: strin
 // A record that carries no value a Schema types: it leaves as it is.
 const kept = (evidence: Evidence) => evidence;
 
-// Each actor a record names, its name's sensitive input learned.
-const learnActors = (redactor: Redactor, schemas: Schemas, evidence: Evidence) => {
-  for (const value of Object.values(evidence))
-    if (isActorId(value)) learnActor(redactor, schemas, value);
-};
+/**
+ * Learns the sensitive input of every actor a record names, at any depth.
+ */
+// FLOW_STATE_ALLOW_UNKNOWN: any record, read for the actor ids it holds.
+export const learnActors = (redactor: Redactor, schemas: Schemas, record: unknown) =>
+  visit(record, (part) => {
+    if (isActorId(part)) learnActor(redactor, schemas, part);
+  });
 
 /**
  * One evidence record as it leaves the process: every Schema position it carries (a published
@@ -197,22 +201,19 @@ const snapshotAt = (redactor: Redactor, compiled: Compiled, snapshot: unknown) =
   };
 };
 
-// The machine an actor key belongs to.
-const machineOfKey = (schemas: Schemas, key: string) =>
-  Option.fromUndefinedOr([...schemas.values()].find((c) => key.startsWith(`${c.id}/`)));
-
 // One cut row with its snapshot's memory and context and its props digested, and the input its
 // actor's name is made from learned.
 // FLOW_STATE_ALLOW_UNKNOWN: a cut's actor row, read by its fields before it is trusted.
 const rowAt = (redactor: Redactor, schemas: Schemas, row: unknown) => {
   if (!Predicate.hasProperty(row, "actor") || !Predicate.isString(row.actor)) return row;
 
-  const key = row.actor;
+  const owner = parseOwner(row.actor);
+  const compiled = Option.flatMap(owner, (o) => Option.fromUndefinedOr(schemas.get(o.machine)));
 
-  return Option.match(machineOfKey(schemas, key), {
+  return Option.match(Option.all([owner, compiled]), {
     onNone: () => row,
-    onSome: (c) => {
-      learnActor(redactor, schemas, { machine: c.id, name: key.slice(c.id.length + 1) });
+    onSome: ([actor, c]) => {
+      learnActor(redactor, schemas, actor);
 
       const snapshot = Predicate.hasProperty(row, "snapshot") ? row.snapshot : undefined;
       const props = Predicate.hasProperty(row, "props") ? row.props : undefined;
