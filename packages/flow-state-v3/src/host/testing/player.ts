@@ -633,5 +633,10 @@ function Player<Names extends string>(
  *
  * The children render under a frame Surface, so their handlers see `handle.presenting(e)` and
  * their sends are inert; no Runtime runs behind it.
+ *
+ * **Gotchas**
+ *
+ * - The player plays again, running the Story again, whenever the `presentation` or `run` prop's
+ *   identity changes: define a presentation once, at module level, not inline in render.
  */
 export const StoryPlayer = door<typeof Player>("StoryPlayer", Player);
