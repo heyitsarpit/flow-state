@@ -71,6 +71,31 @@ describe("Presentation playback", () => {
     ).toEqual([["InvalidConfiguration", "scenes.0.at"]]);
   });
 
+  it("Presentation R14: a speed that is not a positive number is refused (wrong ending: a player that waits forever)", () => {
+    expect(
+      refusal(() =>
+        definePresentation(mailArchive, { scenes: [{ at: "inbox" }], pacing: { speed: 0 } }),
+      ),
+    ).toEqual([["InvalidConfiguration", "pacing.speed"]]);
+  });
+
+  it("Presentation R10: a Story whose run fails shows the failure on the overlay and leaves no unhandled rejection (wrong ending: a blank player)", async () => {
+    const failing = loose({
+      ...mailArchive,
+      run: () => Promise.reject(new Error("store unreachable")),
+    });
+
+    const played = await playMail({ ...inboxTour, story: failing }, "dom");
+
+    try {
+      const overlay = played.root.querySelector("[data-flow-player]");
+      expect(overlay?.getAttribute("role")).toBe("alert");
+      expect(overlay?.textContent).toContain("store unreachable");
+    } finally {
+      played.stop();
+    }
+  });
+
   it("V11, Presentation R13: autoplay runs no builder; interactive pressing Bob's trigger at results builds Open{m-8}, sends nothing and reports PressedOther (wrong ending: a send during playback, or advancing on the wrong row)", async () => {
     const auto = await playMail(inboxTour, "react", {
       mode: "autoplay",

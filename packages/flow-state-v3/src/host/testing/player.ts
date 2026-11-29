@@ -67,12 +67,48 @@ export const definePresentation = entry(
     const presentation: Presentation<Names> = {
       story,
       scenes: checkedScenes(checkpointNames(story.steps), options.scenes),
-      pacing: options.pacing ?? {},
+      pacing: checkedPacing(options.pacing ?? {}),
     };
 
     return presentation;
   },
 );
+
+// A play call's life: its Story recording, playing, failed with the failure shown, or stopped.
+type Session = Data.TaggedEnum<{
+  Recording: {};
+  Playing: { stop: () => void };
+  Failed: { stop: () => void };
+  Stopped: {};
+}>;
+
+const Session = Data.taggedEnum<Session>();
+
+// A Story whose run failed: the overlay says so as an alert, and its stop removes it.
+// FLOW_STATE_ALLOW_UNKNOWN: whatever the Story's run rejected with.
+const failed = (root: HTMLElement, cause: unknown) => {
+  const overlay = root.ownerDocument.createElement("div");
+  overlay.dataset["flowPlayer"] = "";
+  overlay.dataset["mode"] = "failed";
+  overlay.setAttribute("role", "alert");
+  overlay.setAttribute("aria-busy", "false");
+  overlay.textContent = `The Story's run failed: ${cause instanceof Error ? cause.message : String(cause)}`;
+  root.append(overlay);
+
+  return () => overlay.remove();
+};
+
+// A pacing whose speed is not a positive number never moves: refused, so playback is predictable.
+const checkedPacing = (pacing: Pacing) => {
+  if (pacing.speed !== undefined && !(Number.isFinite(pacing.speed) && pacing.speed > 0))
+    raise(
+      flowError([
+        invalid(["pacing", "speed"], "WrongKind", { about: "configuration", name: "speed" }),
+      ]),
+    );
+
+  return pacing;
+};
 
 /**
  * A played presentation: its stop removes the overlay, cancels a ghost press, unmounts the UI and
@@ -94,31 +130,41 @@ type ControlName = (typeof CONTROLS)[number];
 
 type Mode = "autoplay" | "interactive" | "paused";
 
-// The player's position (S6) and gesture window (S7) as one record, changed only by `moved`.
-type Position = {
-  readonly frame: number;
-  readonly mode: Mode;
-  readonly applying: boolean;
-  readonly busy: boolean;
-};
+// The player's position (S6) and gesture window (S7): a frame being applied (the window closed),
+// one whose control is being looked up, or one shown; each holds its frame and mode. Changed only by
+// `moved` (PositionTable).
+type Position = Data.TaggedEnum<{
+  Applying: { frame: number; mode: Mode };
+  LookingUp: { frame: number; mode: Mode };
+  Shown: { frame: number; mode: Mode };
+}>;
+
+const Position = Data.taggedEnum<Position>();
 
 // Each way the position changes (PositionTable).
 type Move = Data.TaggedEnum<{
   Apply: { frame: number };
   Settled: {};
   LookedUp: {};
+  Halted: {};
   SetMode: { mode: Mode };
 }>;
 
 const Move = Data.taggedEnum<Move>();
 
-// RETURN_TYPE: the Position record each move keeps whole.
-const moved = (at: Position, move: Move): Position =>
+const moved = (at: Position, move: Move) =>
   Move.$match(move, {
-    Apply: ({ frame }) => ({ ...at, frame, applying: true, busy: true }),
-    Settled: () => ({ ...at, applying: false }),
-    LookedUp: () => ({ ...at, busy: false }),
-    SetMode: ({ mode }) => ({ ...at, mode }),
+    Apply: ({ frame }) => Position.Applying({ frame, mode: at.mode }),
+    Settled: () =>
+      Position.$is("Applying")(at) ? Position.LookingUp({ frame: at.frame, mode: at.mode }) : at,
+    LookedUp: () => Position.Shown({ frame: at.frame, mode: at.mode }),
+    Halted: () => Position.Shown({ frame: at.frame, mode: "paused" }),
+    SetMode: ({ mode }) =>
+      Position.$match(at, {
+        Applying: ({ frame }) => Position.Applying({ frame, mode }),
+        LookingUp: ({ frame }) => Position.LookingUp({ frame, mode }),
+        Shown: ({ frame }) => Position.Shown({ frame, mode }),
+      }),
   });
 
 const millisOf = (input: Option.Option<Duration.Input>, fallback: number, speed: number) =>
@@ -163,16 +209,11 @@ const start = (recording: Recording, options: Started) => {
   const frames = recording.frames;
 
   // The first frame is applied by the mount itself.
-  let position: Position = {
-    frame: recording.first,
-    mode: options.mode,
-    applying: true,
-    busy: true,
-  };
+  let position: Position = Position.Applying({ frame: recording.first, mode: options.mode });
 
   const stage = stageOf(frames[recording.first] ?? defect("a recording with no first frame"), {
     presenting: true,
-    firing: () => !position.applying,
+    firing: () => !Position.$is("Applying")(position),
   });
 
   const observed = observeCore(stage.core);
@@ -220,7 +261,7 @@ const start = (recording: Recording, options: Started) => {
     overlay.dataset["frame"] = String(position.frame);
     overlay.dataset["step"] = String(frames[position.frame]?.step ?? -1);
     overlay.dataset["mode"] = position.mode;
-    overlay.setAttribute("aria-busy", String(position.busy));
+    overlay.setAttribute("aria-busy", String(!Position.$is("Shown")(position)));
 
     const scene = sceneAt(position.frame);
     caption.textContent = Option.match(scene, { onNone: () => "", onSome: (s) => s.caption ?? "" });
@@ -374,9 +415,7 @@ const start = (recording: Recording, options: Started) => {
     },
     Pause: () => {
       halt();
-      move(Move.SetMode({ mode: "paused" }));
-      move(Move.Settled());
-      move(Move.LookedUp());
+      move(Move.Halted());
     },
     "Previous frame": () => go(position.frame - 1),
     "Next frame": () => go(position.frame + 1),
@@ -462,33 +501,46 @@ const playOver = <Names extends string>(
   },
 ) => {
   const scenes: ReadonlyArray<Scene<string>> = presentation.scenes ?? [];
-  const pacing = presentation.pacing ?? {};
+  const pacing = checkedPacing(presentation.pacing ?? {});
   const speed = pacing.speed ?? 1;
-  const state = { stopped: false, stop: Option.none<() => void>() };
+  let state: Session = Session.Recording();
+
+  const started = (run: StoryRun<string, Machine["definition"], unknown>) =>
+    start(recordingOf(run, scenes), {
+      root: options.root,
+      mount: options.mount,
+      mode: options.mode ?? "paused",
+      report: (r) => options.onReport?.(r),
+      minDwell: millisOf(Option.fromUndefinedOr(pacing.minDwell), 120, speed),
+      maxWait: millisOf(Option.fromUndefinedOr(pacing.maxWait), 500, speed),
+      holdOf: (scene) => millisOf(Option.fromUndefinedOr(scene.hold), 0, speed),
+    });
 
   const recorded: Promise<StoryRun<string, Machine["definition"], unknown>> =
-    "run" in presentation ? Promise.resolve(presentation.run) : presentation.story.run();
+    "run" in presentation
+      ? Promise.resolve(presentation.run)
+      : Promise.resolve().then(() => presentation.story.run());
 
-  void recorded.then((run) => {
-    if (state.stopped) return;
-
-    state.stop = Option.some(
-      start(recordingOf(run, scenes), {
-        root: options.root,
-        mount: options.mount,
-        mode: options.mode ?? "paused",
-        report: (r) => options.onReport?.(r),
-        minDwell: millisOf(Option.fromUndefinedOr(pacing.minDwell), 120, speed),
-        maxWait: millisOf(Option.fromUndefinedOr(pacing.maxWait), 500, speed),
-        holdOf: (scene) => millisOf(Option.fromUndefinedOr(scene.hold), 0, speed),
-      }),
-    );
-  });
+  void recorded.then(
+    (run) => {
+      if (Session.$is("Recording")(state)) state = Session.Playing({ stop: started(run) });
+    },
+    // FLOW_STATE_ALLOW_UNKNOWN: whatever the Story's run rejected with, shown to the viewer.
+    (cause: unknown) => {
+      if (Session.$is("Recording")(state))
+        state = Session.Failed({ stop: failed(options.root, cause) });
+    },
+  );
 
   const playing: Playing = {
     stop: () => {
-      state.stopped = true;
-      Option.map(state.stop, (stop) => stop());
+      Session.$match(state, {
+        Recording: () => undefined,
+        Playing: ({ stop }) => stop(),
+        Failed: ({ stop }) => stop(),
+        Stopped: () => undefined,
+      });
+      state = Session.Stopped();
     },
   };
 

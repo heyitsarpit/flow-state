@@ -150,7 +150,8 @@ requirements
                 `data-step`, `data-scene` and `data-mode` say where playback stands; each step's report reaches
                 `onReport`. The overlay is `aria-busy` while a frame settles and its control is looked up.
                 Playback opens at the first scene's frame; a scene whose checkpoint comes before the run's first
-                publication shows that checkpoint's recorded cut as its frame. **Controls on the overlay** 
+                publication shows that checkpoint's recorded cut as its frame. A Story whose run fails leaves the 
+                overlay as an alert naming the failure. **Controls on the overlay** 
                 [decided: agent orchestrator 2026-11-29] Why: the user
                 accepted `play` returning `{ stop }`; a viewer and a test press the same controls. Reverse: a
                 controls object returned by `play`. `stop` removes the overlay, cancels a ghost press, unmounts
@@ -196,7 +197,9 @@ requirements
         source  @plan.Presentation.O7; @plan.Testing.O9.
         must    `pacing.minDwell` is the least time a frame stays shown in autoplay; `pacing.maxWait` bounds the
                 wait for a live Connection after a frame or route change before a `Gap` is reported; `speed`
-                scales both; unless given, `minDwell` is 120 millis and `maxWait` 500 millis. Time is the host's
+                scales both and must be a positive number, else `InvalidConfiguration` at `pacing.speed` [decided: agent
+                builder 2026-11-30] Why: refusing is predictable where a clamp hides the mistake. Reverse: clamp
+                to a floor. Unless given, `minDwell` is 120 millis and `maxWait` 500 millis. Time is the host's
                 Effect `Clock`.
 
 open
