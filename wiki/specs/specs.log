@@ -1201,3 +1201,8 @@ note 2026-11-29T15:00:37Z
 note 2026-11-29T15:26:53Z
     Hydration R9 (T116 fix round): a replayed payload id inserts again each recorded actor with no incarnation now; a
     saved record still wins; forget leaves no fact, so a replay re-inserts it.
+
+note 2026-11-29T16:21:31Z
+    @spec.Presentation is new for @task.V3.T108 (R1-R14, S1-S10, HeldRefTable, PositionTable, I1-I8): the UI bridge
+    and playback. `.from` reuses the existing mapping; route names, the element type, null maps, Surface constructors,
+    source(), StoryFrame's move and Base UI wait on @proposal.presentation-routes.

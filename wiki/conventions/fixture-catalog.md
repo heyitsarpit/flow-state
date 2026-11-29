@@ -1078,6 +1078,28 @@ A workspace shell. Today's four machines stay; billing and reads are added. Sour
     - [x] Billing staged until a holding call is listed in the cut (R18). built: "billing's piece".
     - [x] The org a second page loads from its saved record is not held under `Hydrate` and opens as saved (R17).
       built: "under Hydrate, the org a second page loads".
+  - **The UI bridge and playback (@task.V3.T108; red at requirements, `tests/pending/presentation/`):** the mail
+    screen, new machines beside the inbox: `Workspace/MailSearch` (a refused blank query, `EmptyQuery`) and
+    `Workspace/RowMenu` (one row's menu open, `OtherRow`), app `fixtures/session/mail-app.ts`, Stories
+    `session/mail-archive`, `mail-empty`, `mail-escape`, `mail-archive-closed` and `session/header-presented`
+    (green guards in `tests/session/mail.test.ts`). Views in React with Base UI's menu and in raw DOM
+    (`mail-view.tsx`, `mail-dom.ts`) stay under `tests/pending/` until the routes export the words. Source: the
+    Plan's inbox (@plan.Presentation.O3); Base UI's `onOpenChange` reasons.
+    - [ ] Each declaration registers once and an archived row's leaves, React and raw DOM (V1); Strict Mode and
+      100 renders keep six entries (V2); no observer, no entries (V10). red: `registry.test.ts`.
+    - [ ] Ada's trigger and not Bob's; a gap for Archive with the menu closed; a mismatch both ways with
+      `EmptyQuery`; a wrong-row trigger is ambiguous and pauses; both renderers agree; focus-out on a frame change
+      is ignored; Escape's step is `SentByCallback` (V3-V6, V13, V16). red: `lookup.test.ts`.
+    - [ ] One send per menu change with reasons in origin; skip, submit and merged refs; untrusted origin; null
+      maps and unlisted callback events (V7, V8, V9, V15). red: `sends.test.ts`; trusted origin in Chrome:
+      `origin.browser.test.ts`.
+    - [ ] One recording, no evidence growth, unknown scenes refused, autoplay runs no builder, typing advances to
+      the Story's frame, a backward move remounts, pacing, stop, StoryPlayer (Testing V9, V11, V12, Q10). red:
+      `playback.test.ts`.
+    - [ ] The three fixture views' sends (@plan.Presentation.O8 cases 1-6) on `session/header-presented`,
+      `shop/checkout-steps` and `number-input/order-usual`. red: `fixture-views.test.ts`; the build converts the
+      real views (`workspace-view.tsx`, `checkout-view.tsx`, `order-view.tsx`).
+    - [ ] Load and structure: 5,000 observed rows (V14), left to the bench (@task.V3.T14).
     - [x] Another build's payload hydrates as the server rendered, then shows the client's own org; one that does
       not decode carries nothing and throws nothing (R15, version skew). built: `version-skew.test.ts`.
   - **Lazy billing (@task.V3.T48; `tests/lazy/billing.test.ts`, `check.test.ts`):** `Workspace/Billing` (new, lazy,

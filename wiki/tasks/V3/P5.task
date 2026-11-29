@@ -973,6 +973,89 @@ tasks
             - Claims named by @proposal.plan-delivery-audit (row 27): `source()`, `Surface.ensure`, `FlowProvider`'s
               `surface` prop, `play()` pacing `maxWait` and `minDwell` (@plan.Presentation). Each holds, or is moved out
               with a recorded reason.
+        comment     2026-11-29T16:22:40Z
+            State inventory (whole Task, @spec.Presentation StateInventory): ten states, one owner each, none in the
+            World or saved. Two have several writers and get tables: the registry with the held ref (HeldRefTable) and
+            the player's position and mode (PositionTable). Playback starts no Flow work and never runs the Story again
+            (I1, I2).
+
+            - Registry S1 (host registry), observers S2 (the Surface), held refs S3 (host; `src/react/` only adapts
+              props), origin notes S4 (the driver's trace, never turn input), frame publication S5 (the frame Surface),
+              position S6, gesture window S7, pacing S8 on Effect `Clock`, reports S9, the one recording S10 (all
+              the player's).
+            - Found while pinning types: `.from` already exists (`MappedEvent`), so no new word (R2, decided); the
+              element type parameter cannot keep the actor's event check (PT4); the `{ send, also }` builder's event
+              does not infer; Base UI resolves a second copy of React's types. All four are
+              in @proposal.presentation-routes.
+            - The routes are not amended: the new words exist only as typed signatures in `tests/pending/presentation/`
+              (`root.ts`, `react.ts`, `testing.ts`, each throwing `NotBuilt`), so the reds and pins type-check with no
+              src change. [decided: agent requirements-lead 2026-11-29] Why: the acceptance needs the user's yes on the
+              route lists before code. Reverse: inert doors on the routes.
+        comment     2026-11-29T16:22:42Z
+            Claims map, one to one with the acceptance and V1-V16: 31 reds in `tests/pending/presentation/` (each fails
+            on `NotBuilt` today), 14 type-pin tests in `tests/types/presentation.test-d.ts` with 9 limit pins, 5 green
+            guards in `tests/session/mail.test.ts`.
+
+            1. Outcomes in React and raw DOM on the inbox and the O8 views, real Chrome and Safari: React and DOM reds
+               in `registry`, `lookup` (V13 compares both), `fixture-views` (O8 cases 1-6). Chrome only is claimed
+               (`origin.browser.test.ts`); Safari is the user's run. Spotlight, ghost press, scroll and the change
+               outline are visual: shown in the Chrome run at the build, no red.
+            2. StoryPlayer plays, steps, scrubs without executing; no Flow work; scenes reject unknown checkpoints
+               (Testing O9, V9): `playback.test.ts` (one recording, evidence and trace unchanged,
+               `InvalidConfiguration`) and two type pins.
+            3. V1-V16, each with its wrong ending: V1, V2, V10 `registry`; V3-V6, V13, V16 `lookup`; V7, V8, V9
+               (untrusted), V15 `sends`; V9 trusted `origin.browser`; V11, V12 `playback`; V14 moves to the bench
+               (@task.V3.T14), with the per-commit cost and bundle size recorded at the build (@spec.Presentation T9).
+            4. Package.plan route lists amended with the user's yes before code: not applied; the exact amendment is
+               @proposal.presentation-routes Q1. The build stops there.
+            5. Types: `definePresentation` scenes from literal checkpoints, fragment-alone refused, `.from` with no
+               annotation and wrong fields refused, `handle.callback` constructors of the actor's own: pinned two-sided
+               (PT7), plus limit pins for null maps, the `{ send, also }` builder, private event fields and the
+               route exports.
+            6. Correctness: @spec.Presentation exists (R1-R14, I1-I8); fixture app session's mail screen, its Stories
+               and the Stories of the wrong ending in every red's title; tests cover R1-R14 and I1-I8 (Spec
+               coverage table).
+            7. Audit claims (@proposal.plan-delivery-audit row 27): `Surface.ensure` holds (R7, type pin,
+               `mail-dom.ts`); FlowProvider's `surface` prop holds (R8, every React red mounts through it); `play()`
+               pacing `maxWait` and `minDwell` hold (R14, "Presentation R14"); `source()` proposed to move out (Q5: no
+               signature, no second renderer).
+
+            Not in scope: @proposal.react-story-tier (Q7 names the seam). StoryFrame (@spec.Stories.R27) joins only on
+            Q6's yes.
+        comment     2026-11-29T16:22:43Z
+            Fixture proof (@convention.fixtures): UI bridge and playback (@spec.Presentation R1-R14): fixture session
+            (changed), machines `Workspace/MailSearch` and `Workspace/RowMenu` (new, beside the inbox), journey search
+            then archive from a row menu; usual `session/mail-archive`, `mail-empty`, `mail-escape`,
+            `session/header-presented`; wrong endings `session/mail-archive-closed` and the planted views (a disabled
+            submit, a wrong-row trigger, a hidden badge); load L1 (5,000 rows) moves to the bench (@task.V3.T14);
+            structure: a nested declare over a local actor's spread (O8 case 5) and one element with four rows (case 4);
+            samples: none, the bridge adds no event or world word; combos: shop's cart and number-input's local stepper
+            (O8); sources: Base UI `onOpenChange` reasons, the Plan's inbox; red today: 31 in
+            `tests/pending/presentation/`. Catalog rows under session.
+        comment     2026-11-29T16:22:45Z
+            Sidecars (2 Haiku, high): a blind Plan check and an adversary; 38 findings, each verified against the code.
+
+            - Accepted and fixed: V1 now plays a live row removal in React and raw DOM; V2 asserts six entries and one
+              per element and prop; V5 excludes the opposite verdict; V6 waits past pacing; V8 skips then archives,
+              checks `defaultPrevented`, the live screen's own handler and `toBe` on the element; V13 adds a gap Story;
+              V15 is on a live Runtime (not sent, Fired seen) and the player (`UnlistedCallbackEvent`); V16 moves focus
+              into the menu first; Testing V9 checks the scene at every seek; pacing checks the end scene; stop
+              unmounts; O8 cases 2, 3-5 and 6 gain positives and the Plan's four-prop "+"; Q10's backward remount and a
+              `SentByCallback` red added.
+            - Changed: V13 compares codes and events, not causes (React's portal is not rendered, DOM's panel is hidden:
+              by design); the private-field limit pin now names an event field.
+            - Rejected: V11's "machine not reached" (a frame Surface has no machine; position and Fired are asserted);
+              limit pins staying silent on a wrong built type (the PT limit-pin rule: the build deletes the directive,
+              then the exact positive runs); visual spotlight and ghost press (the Chrome run at the build).
+        comment     2026-11-29T16:22:55Z
+            Hand-over (requirements done; build stopped at the route gate): the user answers
+            @proposal.presentation-routes Q1 (route lists) before any code, and Q2-Q8 shape the build. Then, in order:
+            (1) move the words from `packages/flow-state-v3/tests/pending/presentation/{root,react,testing}.ts` into the
+            routes and point `tests/types/presentation.test-d.ts` at them, deleting each `@ts-expect-error T108 builds`
+            line as it types; (2) build @spec.Presentation R1-R14 until `FLOW_PENDING=1 vp test run
+            packages/flow-state-v3/tests/pending/presentation` is 31/31; (3) move the views into `fixtures/session/` and
+            convert the three O8 views; (4) record T9's measurements; (5) run `origin.browser.test.ts` in Chrome. T108
+            stays in_progress.
 
     T114
         title       Run verdict: what fails a run
