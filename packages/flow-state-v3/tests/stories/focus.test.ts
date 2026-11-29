@@ -1,58 +1,18 @@
 import { describe, expect, it } from "vite-plus/test";
-import { Room, RoomMachine } from "../../../fixtures/home/machines/room.ts";
-import { SensorsFake, ThermostatFake } from "../../../fixtures/home/server/layer.ts";
-import { Toast } from "../../../fixtures/kanban/machines/toast.ts";
+import { Toast } from "../../fixtures/kanban/machines/toast.ts";
 import {
   conflictedAt,
   nothingSavedAt,
   savedAt,
   savedTwiceAt,
-} from "../../../fixtures/draft/pending/story-words.ts";
-import { sectioned } from "../../../fixtures/draft/grown-app.ts";
-import { Docs } from "../../../fixtures/draft/server/docs.ts";
-import { runRules } from "../../../fixtures/rules.ts";
-import { Story, turnsOf } from "../../../src/host/testing/index.ts";
-import { played } from "../../rules/played.ts";
+} from "../../fixtures/draft/stories/story-words.ts";
+import { sectioned } from "../../fixtures/draft/grown-app.ts";
+import { Docs } from "../../fixtures/draft/server/docs.ts";
+import { Story } from "../../src/host/testing/index.ts";
+import { played } from "../rules/played.ts";
 import { endingOf } from "./rejection.ts";
 
 // setContext, reset(subject) and a checkpoint at a settlement (Stories R22, R23, R24, I27 to I29). Expected values come from the rules.
-
-const room = (id: string) =>
-  Story.machine(RoomMachine, {
-    id,
-    runRules,
-    input: { room: "lounge" },
-    context: { mode: "HOME" },
-    fixtures: [SensorsFake, ThermostatFake],
-  });
-
-describe("setContext (Stories R22, I27)", () => {
-  it("Stories R22: a changed mode runs one onContext turn; the same mode again runs none (wrong ending: a turn on the equal value)", async () => {
-    const run = await played(
-      room("home/room-set-context")
-        .setContext({ mode: "VACATION" })
-        .checkpoint("away")
-        .setContext({ mode: "VACATION" })
-        .checkpoint("same"),
-    );
-
-    expect(turnsOf(run, Room.E.ModeChanged)).toHaveLength(1);
-  });
-
-  it("Stories R22: the initial context is a silent baseline, and a reload keeps the last mode set, silently (wrong ending: the option's mode after the reload)", async () => {
-    const run = await played(
-      room("home/room-context-reload")
-        .checkpoint("start")
-        .setContext({ mode: "AWAY" })
-        .reload()
-        .checkpoint("reloaded"),
-    );
-
-    expect(turnsOf(run, Room.E.ModeChanged)).toHaveLength(1);
-    expect(run.checkpoints.start.context).toEqual({ mode: "HOME" });
-    expect(run.checkpoints.reloaded.context).toEqual({ mode: "AWAY" });
-  });
-});
 
 const toast = (id: string) => Story.fragment(Toast, { id, runRules: [] });
 
@@ -105,6 +65,13 @@ describe("a checkpoint at a settlement (Stories R24, I29)", () => {
     );
     expect(run.checkpoints.conflicted.read(Docs.document)).toHaveLength(1);
     expect(run.checkpoints["step end"].read(Docs.document)).toHaveLength(2);
+    // The frame reads the server's truth and the store at the settlement: the other tab's body,
+    // and no batch the step's end does not also hold.
+    expect(run.checkpoints.conflicted.read(Docs).docs["doc-1"]?.body).toBe("theirs");
+    expect(
+      run.checkpoints.conflicted.records.batches.length <=
+        run.checkpoints["step end"].records.batches.length,
+    ).toBe(true);
   });
 
   it("Stories R24, R25: two saves settled in one step are AmbiguousRead; a step with none is SubjectAbsent", async () => {

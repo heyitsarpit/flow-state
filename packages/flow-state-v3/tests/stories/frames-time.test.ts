@@ -1,37 +1,41 @@
 import { Effect } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { account, bankSetup } from "../../../fixtures/transfers/app.ts";
-import { Transfers } from "../../../fixtures/transfers/machines/transfers.ts";
-import { Bank } from "../../../fixtures/transfers/server/bank.ts";
-import { BankFake } from "../../../fixtures/transfers/server/layer.ts";
-import { runRules } from "../../../fixtures/rules.ts";
-import { imageShared } from "../../../fixtures/draft/stories/fragments.ts";
+import { account, bankSetup } from "../../fixtures/transfers/app.ts";
+import { Transfers } from "../../fixtures/transfers/machines/transfers.ts";
+import { Bank } from "../../fixtures/transfers/server/bank.ts";
+import { BankFake } from "../../fixtures/transfers/server/layer.ts";
+import { runRules } from "../../fixtures/rules.ts";
+import { imageShared } from "../../fixtures/draft/stories/fragments.ts";
 import {
   askThenThinking,
   askWhileThinkingTogether,
-} from "../../../fixtures/chat/pending/story-words.ts";
-import { general } from "../../../fixtures/chat/app.ts";
+} from "../../fixtures/chat/stories/story-words.ts";
+import { general } from "../../fixtures/chat/app.ts";
 import {
   nextNonePaused,
   nextSkipsPaused,
   showAndWaitTogether,
   showThenWait,
   suspendedExpiry,
-} from "../../../fixtures/kanban/pending/story-words.ts";
-import { toasterStory } from "../../../fixtures/kanban/stories/toaster.ts";
-import { toaster } from "../../../fixtures/kanban/ui-app.ts";
-import { Evidence, TraceRecord } from "../../../src/host/internals.ts";
+} from "../../fixtures/kanban/stories/story-words.ts";
+import { toasterStory } from "../../fixtures/kanban/stories/toaster.ts";
+import { toaster } from "../../fixtures/kanban/ui-app.ts";
+import { Toaster } from "../../fixtures/kanban/machines/toaster.ts";
+import { Workspaces } from "../../fixtures/kanban/server/workspace.ts";
+import { plain } from "../../fixtures/kanban/stories/toaster.ts";
+import { Evidence, TraceRecord } from "../../src/host/internals.ts";
 import {
   type Cut,
   forkReloads,
   Step,
   Story,
   type StoryRun,
-} from "../../../src/host/testing/index.ts";
+  turnsOf,
+} from "../../src/host/testing/index.ts";
 
 type Trace = StoryRun["trace"];
 
-import { played } from "../../rules/played.ts";
+import { played } from "../rules/played.ts";
 import { endingOf } from "./rejection.ts";
 
 // Frames, together and the time words (Stories R19, R20, R21, I24 to I26; Testing O2, O4). Each
@@ -171,6 +175,36 @@ describe("a suspended window's due order (Stories R21; TimeCursor, CallState)", 
     const run = await played(lateBy("bank/suspended-late-30", "30 seconds"));
 
     expect(ended(run.trace)).toEqual(["unknown TimedOut at 60000"]);
+  });
+});
+
+describe("a timer against a late answer in a suspended window (Stories R21; TimeCursor, CallState)", () => {
+  it("Stories R21: an archive's answer due at 3 s comes before the toasts' expiry due at 5 s, both at the resume instant (wrong ending: the expiry first)", async () => {
+    const run = await played(
+      toasterStory("kanban/toaster-suspended-late")
+        .world(Workspaces.archive.late("3 seconds"))
+        .send(toaster, plain("a"))
+        .send(toaster, Toaster.E.Archive({ id: "b", card: "card-1", title: "Card" }))
+        .advance("10 seconds", { suspended: true }),
+    );
+
+    // Each ending of the archive and each expiry turn, with the time it was recorded at.
+    const expiries = new Set<unknown>(turnsOf(run, Toaster.E.Expired));
+
+    const order = run.trace.events.flatMap((e) => {
+      if (!TraceRecord.$is("Runtime")(e.record)) return [];
+
+      const { evidence } = e.record;
+
+      if (Evidence.$is("Ended")(evidence) && evidence.operation === "archiveCard")
+        return [`archived at ${String(e.now)}`];
+
+      return expiries.has(evidence) ? [`expired at ${String(e.now)}`] : [];
+    });
+
+    expect(order[0]).toBe("archived at 10000");
+    expect(order.slice(1).every((o) => o === "expired at 10000")).toBe(true);
+    expect(order.length).toBeGreaterThan(1);
   });
 });
 

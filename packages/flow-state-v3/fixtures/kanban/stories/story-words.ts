@@ -1,4 +1,4 @@
-import { toasterStory, plain } from "../stories/toaster.ts";
+import { toasterStory, plain } from "./toaster.ts";
 import { Toaster } from "../machines/toaster.ts";
 import { toaster } from "../ui-app.ts";
 

@@ -1,17 +1,17 @@
 import { Layer, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { account, bankSetup } from "../../../fixtures/transfers/app.ts";
-import { BankHttp } from "../../../fixtures/transfers/adapters/bank.ts";
-import { Transfers } from "../../../fixtures/transfers/machines/transfers.ts";
-import { Bank } from "../../../fixtures/transfers/server/bank.ts";
-import { BankFake } from "../../../fixtures/transfers/server/layer.ts";
-import { PromiseBank } from "../../../fixtures/transfers/pending/promise-bank.ts";
-import { NoPortBank, noPortBankHttp } from "../../../fixtures/transfers/pending/no-port-bank.ts";
-import { Toast } from "../../../fixtures/kanban/machines/toast.ts";
-import { runRules } from "../../../fixtures/rules.ts";
-import { Fake, Story } from "../../../src/host/testing/index.ts";
-import { Evidence, StepData, TraceRecord } from "../../../src/host/internals.ts";
-import { loose } from "../../../src/test/loose.ts";
+import { account, bankSetup } from "../../fixtures/transfers/app.ts";
+import { BankHttp } from "../../fixtures/transfers/adapters/bank.ts";
+import { Transfers } from "../../fixtures/transfers/machines/transfers.ts";
+import { Bank } from "../../fixtures/transfers/server/bank.ts";
+import { BankFake } from "../../fixtures/transfers/server/layer.ts";
+import { PromiseBank } from "../../fixtures/transfers/stories/promise-bank.ts";
+import { NoPortBank, noPortBankHttp } from "../../fixtures/transfers/stories/no-port-bank.ts";
+import { Toast } from "../../fixtures/kanban/machines/toast.ts";
+import { runRules } from "../../fixtures/rules.ts";
+import { Fake, Story } from "../../src/host/testing/index.ts";
+import { Evidence, StepData, TraceRecord } from "../../src/host/internals.ts";
+import { loose } from "../../src/test/loose.ts";
 import { endingOf } from "./rejection.ts";
 
 // The named Story errors and the connection errors (Stories R4, R25, R26, I30, I31). Each fault

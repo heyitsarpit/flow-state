@@ -1,4 +1,4 @@
-import { chatStory, signedIn } from "../stories/usual.ts";
+import { chatStory, signedIn } from "./usual.ts";
 import { general } from "../app.ts";
 import { Thread } from "../machines/thread.ts";
 import { Chat } from "../server/chat.ts";

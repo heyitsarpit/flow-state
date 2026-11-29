@@ -2,7 +2,7 @@ import { actorRef } from "../../../src/index.ts";
 import { sectioned } from "../grown-app.ts";
 import { Document, DocumentMachine } from "../machines/document.ts";
 import { Docs } from "../server/docs.ts";
-import { sectionsStory } from "../stories/fragments.ts";
+import { sectionsStory } from "./fragments.ts";
 
 // A document's saves named by a checkpoint at their settlement (Stories R24; catalog step 17).
 

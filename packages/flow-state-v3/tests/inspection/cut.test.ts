@@ -1,4 +1,5 @@
-import { Effect, Option, Schema } from "effect";
+import { Context, Effect, Option, Schema } from "effect";
+import { buildRuntime, Host, PageResume, tabClock } from "../../src/host/internals.ts";
 import { describe, expect, it } from "vite-plus/test";
 import { inspect, type RuntimeCut } from "../../src/host/inspect.ts";
 import {
@@ -161,17 +162,43 @@ describe("the cut is passive and reads only committed state (Inspection R6, I4, 
     await Effect.runPromise(runtime.dispose());
   });
 
-  it("Inspection R6, I4: two reads at one point are equal and leave the sequence unchanged", async () => {
+  it("Inspection R6, I4: two reads at one instant are equal and leave the sequence unchanged", () => {
     const quiet = peekApp(Option.none, () => undefined);
-    const runtime = runtimeSetup({ app: quiet }).construct();
-    await Effect.runPromise(runtime.ready());
+
+    // The Runtime runs on a tab's own TestClock, so both reads are at one instant.
+    const tab = tabClock(
+      Host.of({
+        hidden: () => false,
+        onHidden: () => () => undefined,
+        sessionSeed: "6".padStart(32, "0"),
+        digestKey: new Uint8Array(32),
+        freezeValues: true,
+        workClock: Option.none(),
+        report: () => undefined,
+      }),
+      0,
+      () => {
+        // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a tab loop that never quiets fails the test at once
+        throw new Error("the tab loop did not settle");
+      },
+    );
+
+    const { runtime } = buildRuntime(
+      { app: quiet },
+      Context.add(tab.platform, PageResume, () => () => undefined),
+      () => undefined,
+      Option.none(),
+    );
+
+    tab.perform(runtime.ready());
     runtime.ensureActor(actorRef(quiet.machines.peek, "one"));
+    tab.settle();
 
     const first = membersOf(inspect(runtime));
     const second = membersOf(inspect(runtime));
 
     expect(second).toEqual(first);
     expect(second.sequence).toBe(first.sequence);
-    await Effect.runPromise(runtime.dispose());
+    tab.perform(runtime.dispose());
   });
 });

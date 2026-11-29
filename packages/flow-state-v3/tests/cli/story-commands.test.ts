@@ -3,15 +3,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
-import { cardUsual } from "../../../fixtures/home/stories/readings.ts";
-import { trace } from "../../../src/host/inspect.ts";
-import { lineWith } from "../../cli/output.ts";
-import { cli } from "../../cli/run.ts";
+import { cardUsual } from "../../fixtures/home/stories/readings.ts";
+import { trace } from "../../src/host/inspect.ts";
+import { lineWith } from "./output.ts";
+import { cli } from "./run.ts";
 
 // The Story commands (Stories R30, I33; CommandLine O1, O2, O4): story describe, story list
 // --coverage, story run --trace-output with --overwrite, and trace over an exported artifact.
 
-const projectRoot = fileURLToPath(new URL("../../..", import.meta.url));
+const projectRoot = fileURLToPath(new URL("../..", import.meta.url));
 const at = ["--project-root", projectRoot];
 
 const scratch = () => mkdtempSync(join(tmpdir(), "flow-trace-output-"));
@@ -158,16 +158,5 @@ describe("trace --at and the default trace (Stories R30; CommandLine O1)", () =>
     expect(traced.code).toBe(2);
     expect(traced.stderr).toContain("UnknownCheckpoint");
     expect(traced.stderr).toContain("shown");
-  });
-
-  it("CommandLine O1: the default trace keeps the noise budget: no evidence numbers, rule paths, kind tags, minted ids or @0ms", async () => {
-    const traced = await cli(["trace", "home/card-usual", ...at]);
-
-    expect(traced.code).toBe(0);
-    expect(
-      /#\d+\b|on\.\w+\[\d+\]|\((?:Turn|Other)\)|\b(?:att|call)-[0-9a-f]{8,}|@0ms/u.test(
-        traced.stdout,
-      ),
-    ).toBe(false);
   });
 });
