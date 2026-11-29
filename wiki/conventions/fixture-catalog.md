@@ -229,8 +229,8 @@ Stripe's 3-D Secure flow (<https://docs.stripe.com/payments/3d-secure>, not chec
     - [ ] A quick add on the wire, a read in flight, a live closed mini cart, equal age: the client's wins. red:
       `shop/header-over-pending-add`, `shop/header-over-read-in-flight`, `shop/header-live-wins`,
       `shop/header-equal-age`.
-    - [ ] The server's younger cart replaces an older client read. red: `shop/header-younger-server`. A client
-      read younger than the payload: left, a source Story runs at its hydrate step, so its read is never older.
+    - [ ] The server's younger cart replaces an older client read. red: `shop/header-younger-server`. A prefetched
+      payload older than the client's read keeps the client's cart (`hydrate(label)`). red: `shop/header-older-payload`.
     - [ ] A payload applied twice does nothing. red: `shop/header-twice`.
     - [ ] An add in flight at capture (`DehydrateCommitInFlight`) and a read past the bound (`DehydrateUnsettled`,
       the kanban row's code, carried here). red: `shop/hydrated-add-in-flight`, `shop/hydrated-unsettled`.
@@ -1008,6 +1008,7 @@ A workspace shell. Today's four machines stay; billing and reads are added. Sour
       `HydrationCrossRequest`; a navigation after ready applies. red: `session/other-account-header`,
       `session/two-requests-before-ready`, `session/navigation-after-ready`.
     - [ ] A plan change held on the server is told `DehydrateCommitInFlight`. red: `session/billing-change-in-flight`.
+    - [ ] A layout and a page of one request apply together before ready. red: `session/two-segments-before-ready`.
     - [ ] Loads after ready, a failed load and a forged lazy id (host tests with `applyHydration`). red:
       `lazy.test.ts`.
   - **Lazy billing (@task.V3.T48; `tests/lazy/billing.test.ts`, `check.test.ts`):** `Workspace/Billing` (new, lazy,
@@ -1486,8 +1487,9 @@ A smart-home dashboard. Source: ui-sdk's toast pause reasons for `pausedBy`; Sup
       `home/hydrated-hall`.
     - [ ] The kitchen opens with the server's last reading; the cut's stream row lists its new members. red:
       `home/hydrated-readings` (its world words precede the source; adjust the Story, not the expectation).
-    - [ ] An overdue schedule fires once at activation: left, a Story's source runs on the destination's clock, so
-      no time passes between capture and hydration.
+    - [ ] An overdue boost fires once at activation (`hydrate(label)` 31 minutes after capture). red:
+      `home/overdue-boost`.
+    - [ ] The nursery's sensitive readings: the row transfers no last value. red: `home/hydrated-nursery`.
   - [x] **Fragments (@task.V3.T109, @task.V3.T110, built):** `Sensor`
     copies `.each(...).resumable()` on ONLINE (frozen while the room is offline, not offscreen): `home/probes-usual`,
     `-offline` (a frozen lookup's Interrupted row), `-removed-offline`, `-failed` (X3), `-failed-together` (the fold),
