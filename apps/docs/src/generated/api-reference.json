@@ -255,6 +255,11 @@
           "href": "/reference/api#testing"
         },
         {
+          "name": "StoryFrame",
+          "description": "Renders an app's real components from one frame of a run, starting nothing.",
+          "href": "/reference/api#testing"
+        },
+        {
           "name": "Fake",
           "description": "Stands in for the world outside the app in a Story.",
           "href": "/reference/api#testing"
@@ -270,8 +275,18 @@
           "href": "/reference/api#testing"
         },
         {
+          "name": "FakeClosed",
+          "description": "A fake call's connection closed after its server handled it, so the answer was lost: the error `close()` gives a server that stands behind no port.",
+          "href": "/reference/api#testing"
+        },
+        {
           "name": "FakeLost",
           "description": "A fake call's answer was lost: the lost error of a server that stands behind no port, such as one that only holds truth for its controls.",
+          "href": "/reference/api#testing"
+        },
+        {
+          "name": "FakeRefused",
+          "description": "A fake call's connection was refused before it reached its server: the error `refuse()` gives a server that stands behind no port.",
           "href": "/reference/api#testing"
         },
         {
@@ -285,13 +300,43 @@
           "href": "/reference/api#testing"
         },
         {
+          "name": "AmbiguousRead",
+          "description": "A read that could name two things, such as a checkpoint at a settlement its step reached twice.",
+          "href": "/reference/api#testing"
+        },
+        {
+          "name": "DuplicateFixture",
+          "description": "Two fixtures provide one service, found before either is built.",
+          "href": "/reference/api#testing"
+        },
+        {
+          "name": "InvalidDuration",
+          "description": "An advance by a negative, infinite or unparsable duration, or to an instant before now.",
+          "href": "/reference/api#testing"
+        },
+        {
           "name": "Step",
           "description": "The step words a script writes by hand, with the matchers for Step.",
           "href": "/reference/api#testing"
         },
         {
+          "name": "StoryFakeError",
+          "description": "A broken fake: a route, input, handler, stream or answer the fake cannot serve.",
+          "href": "/reference/api#testing"
+        },
+        {
+          "name": "StoryInvalidCommand",
+          "description": "A Story word that cannot act now, such as a release with nothing held or a detach with no use.",
+          "href": "/reference/api#testing"
+        },
+        {
           "name": "StoryScriptFault",
           "description": "A run's fault of its script, not of the app: it rejects `run()` before any verdict.",
+          "href": "/reference/api#testing"
+        },
+        {
+          "name": "SubjectAbsent",
+          "description": "A step names something the run does not have: a machine the app does not run, a server, endpoint or control outside its world, or a settlement its step never reached.",
           "href": "/reference/api#testing"
         },
         {
