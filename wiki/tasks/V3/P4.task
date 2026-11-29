@@ -3387,6 +3387,26 @@ tasks
             - Reviewer focus: Model additions (public contract) and the ambiguity rule (differing definitions only);
               walk producers (own operations only, raises excluded from UnhandledEvent); `facts.ts` skips files with no
               `machine` call; graph tests run ~0.45 s per call, timeouts raised to 20 s.
+        comment     2026-11-29T02:45:50Z
+            Close review (reviewing lead, HEAD 90ffb5809): ISSUES. Gates: tests/cli alone 137/138 (only trace --at,
+            @task.V3.T29); outputs.test alone 12/12. Outputs match mockups 11, 12, 13 and 05 on fixtures; exits 130/143
+            use Runtime.makeRunMain with InterruptExitCode (idiomatic; NodeRuntime gives 130 for both).
+            - Fix 1, weakened red: code:packages/flow-state-v3/tests/cli/graph.test.ts underState slices from the
+              state's header to the end of the machine, so an edge passes if any later section names its event; bound it
+              to the section and assert the target on the same line.
+            - Fix 2, 92-column wrap (user 2026-11-29): explain <reason> rows reach 140 columns (explain-text.ts
+              reasonExplained, unpacked railList), and 12 graph rows reach 101; its summary reads 'commit the
+              transaction the configuration' (where of an empty path).
+            - Fix 3, one source: graph.ts holds reads the compiled view (compiledOption, placedOf) to pick apps; filter
+              by the Model's fragments instead.
+            - Owed: Mermaid not rendered as the acceptance asks (grammar subset only); @spec.Inspection R2 field list;
+              propReactions pinned by no test; an unseen send shows only as a %% comment, invisible when rendered
+              (mockup 13 drew a visible send); 'mockup order' comment in explain-text.ts.
+            - Ruling: --app for Checkout/Pay and CheckRules/Box is right under @plan.CommandLine O1 (unique exact
+              match); mockup 05 VIEW 3 needs the user's yes to change. Model additions are each used by graph, explain
+              or the walk, typed, and deterministic (R10 safe). Fixture and app() changes match the 2026-11-25
+              decisions; other reds unchanged in strength. Mermaid ids (path, numbered on collision) are readable and
+              deterministic, though inserting a colliding state renumbers later ones.
 
     T155
         title       Test reporter: what matters first
