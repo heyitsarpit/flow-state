@@ -742,7 +742,7 @@ tasks
             --all and --full, never lost. Why: readability first. Reverse: today's denser default.
     T30
         title       React and Next.js bindings
-        status      in_progress
+        status      review
         priority    high
 
 
@@ -1172,6 +1172,64 @@ tasks
             Requirements PASS (orchestrator): re-review at ec37b4eca passed; its 6 owed reds (typing-line data-typing,
             props.test.ts:341 and :186, lazy.test.ts:198, the inline-selector rule, lifecycle.test.ts:33 and :69) are
             the builder's first commit, red before any build. Build starts.
+        comment     2026-11-29T12:39:40Z
+            The hydration red asserts the server's notice, not a team plan [decided: agent builder 2026-11-29]. Why: a
+            server has no persistence, so billing's ChangePlan ends NotSent (notice NoPersistence, plan free); the badge
+            now shows the notice, which differs from the default. Reverse: a server path that commits.
+        comment     2026-11-29T12:39:42Z
+            An inline failing selector re-runs after a boundary reset, not once [decided: agent builder 2026-11-29].
+            Why: React retries a throwing render, so a new inline key runs once per render; the red checks it runs and
+            gives a new error. Reverse: a per-hook failure cache.
+        comment     2026-11-29T12:39:45Z
+            A lookup of an ended shared actor with a record keeps its handle (Host R15)
+            [decided: agent builder 2026-11-29]. Why: R15 says no identity with a record reads as none; the Chrome
+            replay's 'steppers absent' after the basket's grace now expects its saved lines. Reverse: lookups read live
+            incarnations only.
+        comment     2026-11-29T12:39:47Z
+            disposeActor of a useActor handle before its component attached does nothing; useNow keeps the last tick's
+            time when every changes and reads the clock again for a new provider [decided: agent builder 2026-11-29].
+            Why: no actor exists before attach; the next tick follows the new period. Reverse: refuse an unattached
+            handle; reset time on every change.
+        comment     2026-11-29T12:39:49Z
+            The TestClock harness's adjust resolves once the sleeps it woke have run
+            [decided: agent builder 2026-11-29]. Why: useNow's ticks are sleeps on that clock, so a synchronous adjust
+            cannot wake them. Reverse: ticks off the Effect clock.
+        comment     2026-11-29T12:40:00Z
+            Sidecar log (3 Haiku, high, on 8609b99c5..67fe869f9), each verified against the code:
+
+            - Blind Spec: owed emits dropped when handler names change, accepted (red 'handlers that name other emits',
+              fixed); a disposal before attach dropped, rejected (no actor before attach; before ready the life table
+              refuses); a reader told twice at disposal, accepted (red 'tells a hook's handle once', fixed); watcher
+              throws silent, accepted; view allocations for an unshown identity and the closed-entry placeholder send,
+              rejected (cold path; the life table's refusal).
+            - Adversary: the recorder built from the previous render's handlers, accepted (same fix); sends kept on an
+              unmounted handle and withdrawAll vs withdrawAttach, rejected (S2 table, Host R18); listeners cleared when
+              a forgotten identity leaves the memo, rejected (Host R4, untouched); useNow stale on a new provider,
+              changed (read again then; a new every waits one tick); transferred views never pruned, accepted; created
+              and ended within one publication, rejected (reads and sends still follow the memo).
+            - Style: useNow doc above a helper, accepted; Effect.repeat with Schedule.spaced, accepted; quarantined
+              identities parsed per key, accepted (once per publication); a shared attach throwing a FlowError, accepted
+              (raise); task and review ids in comments, accepted (removed); WeakMap registries and internal one-line
+              comments, rejected (the package's existing pattern, keyed by Runtime objects).
+        comment     2026-11-29T12:41:29Z
+            Hand-over: build done at code HEAD 343c4de08; status review.
+
+            - Gates: nub run check 0 errors, 0 warnings; full suite alone at 343c4de08, 28,624 passed, 0 failed (16
+              skipped); nub run build, docs:build and the API reference check pass; wk check passes. Chrome: node
+              tools/browser/run.ts --only chrome, 68 of 68 (10 new in tests/browser/bindings.browser.test.ts). Safari is
+              the user's attended run, not claimed.
+            - Red to green: 36 (34 requirements reds plus the abandoned transition and the inline selector owed by the
+              re-review) and 2 from sidecar findings (owed emits across a name change, one tell at disposal); the typing
+              line also asserts ada. 8609b99c5 holds the owed reds.
+            - Homes: tests/react (promoted from tests/pending/react); views beside each app (fixtures/<app>/*-view.tsx,
+              line-stepper.tsx); code in src/react/index.ts, src/host/react.ts, react-bridge.ts (AttachPhase),
+              react-local.ts, publication.ts (view, shows, watchLive, watchShown), wiring.ts (namedRef, identityOf);
+              Spec S21-S24, R15, I24 and specs.log; catalog step 18 cells U.
+            - Rulings: the five builder decisions above; InvalidProps kept as named (decision 4 stays with the user).
+            - Reviewer focus: bridgeAttach's renewal from inside a publication (a mounted shared bridge re-ensures in
+              notifyPresence); useOnEmit's stamp against publication.version(), which a publication with no change
+              leaves equal; the transferred view decoded from world.staged with the ref's machine (R15's one exception
+              to memo-only reads); the R15 change to an ended actor's lookup in the Chrome replay.
     T106
         title       Rules with `.rules(build)`: invariants, turns and terminals, judged by Story tooling, with coverage
         status      done

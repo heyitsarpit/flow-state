@@ -132,7 +132,16 @@ requirements
     R15  No identity with a record or an incarnation reads as none
         source  @plan.React.O2.
         must    The memo's key set is every identity `snapshotIn` returns `some` for in the published world:
-                incarnations, records, quarantined and ended identities. There is no fallback read.
+                incarnations, records, quarantined and ended identities. There is no fallback read. A quarantined
+                identity is a kept record's whose name its machine decodes; one that does not decode names none.
+                Before a lazy entry's adoption, a handle of its ref's machine reads the identity's transferred
+                view, the published world's staged piece decoded with that machine (@plan.LazyFeatures.O4); a
+                lookup (`useActorByRef(ref)`) returns a handle exactly while the publication shows the identity,
+                this view included, and holds, adopts and loads nothing.
+                **Lookups show what the publication shows** [decided: agent builder 2026-11-29] Why: kept records were 
+                never publication candidates, so a
+                quarantined identity read as none, and only the ref's holder has the machine that decodes a staged
+                piece. Reverse: lookups read live incarnations only.
 
     R16  The saved scope is one owner's committed prefix
         source  @plan.Persistence.O7, @plan.Persistence.O5, @plan.Persistence.O1.
@@ -536,6 +545,23 @@ model
                 (`NotAdopted`, from the World's
             catalog), admission (`admit` treats an `Adopted` machine as loaded), `inspect(runtime)`, hydration's
             transfer (@task.V3.T115). Not saved: every Runtime starts `Inactive`.
+        S21 React bridge attach, per `useActor` or ensuring `useActorByRef` handle: `Unattached(previous) | Queued |
+            Attached(live) | Ended(live, last)`. Owner `react-bridge.ts` `bridgeAttach`, written by mount, the
+            drain, unmount and the publication that shows the attached actor gone (`watchLive`); no read writes
+            it. A mounted shared bridge that ends ensures afresh; a local stays `Ended`, read as its last
+            snapshot. Beside it, per local handle, the props base: the last props a committed render passed.
+            Not saved.
+        S22 Emits owed to a commit, per `useOnEmit`: a queue of emits stamped with the publication version that
+            delivered them, from the hook's commit until unmount or disposal. Owner `react.ts` `commitEmits`;
+            flushed by each commit of a render whose version is at or after a stamp. Not saved.
+        S23 Selector failures, per snapshot object: the error each selector threw over it, in a WeakMap
+            collected with the snapshot. Owner `react.ts` `selectOnce`. Not saved.
+        S24 `useNow` tick, per mounted hook: a task of the Runtime's work sleeping `every` on the Runtime
+            Clock. Owner `react.ts` `ticksOn`; stopped by unmount or disposal. Not saved.
+            **One attach phase per bridge** [decided: agent builder 2026-11-29] Why: the bridges kept their attach 
+                phase in an Option reconciled
+            inside reads beside an enum (two sources of truth), and emits, failures and time had no owner.
+            Reverse: per-read reconciliation of `attached`.
         Not state: the verdict (derived from the finished run), the outcome table, `left` (a read of S9 to S11 and the
         Owners at the end), the Model and the `Turn` (`Changes`').
 
@@ -727,7 +753,7 @@ invariants
         script fault, `StoryScriptFault`. [@R8, @R9]
 
     I24  The memo's key set equals the set of identities `snapshotIn` returns `some` for; `getSnapshot` of any other
-        identity is `none`. [@R15]
+        identity is `none`, but a lazy identity's transferred view read by a handle of its machine (R15). [@R15]
 
     I27  At most one open's batches land: a batch or a clear of a build a later load claimed is refused `fenced`; a
         closed build lands nothing more. [@R16, @R7]

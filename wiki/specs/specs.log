@@ -1178,3 +1178,8 @@ note 2026-11-29T10:12:43Z
 note 2026-11-29T10:32:22Z
     @spec.Hydration fix round 2 (T115): adopting one lazy entry leaves others staged; the Story hold binds as the
     hydrated actor does, passes to the first ensure with its wiring, waits for a booting open and ends on dispose.
+
+note 2026-11-29T12:39:11Z
+    @spec.Host build (T30): R15 shows quarantined identities whose names decode and a lazy entry's transferred view read
+    by a handle of its machine; lookups follow it (I24 notes the exception). S21-S24: one attach phase per React
+    bridge, Ended written by the publication; emits owed to a commit per hook; selector failures; useNow ticks.

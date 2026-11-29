@@ -76,7 +76,7 @@ it. Steps 9 (browser), 10 (CLI) and 17 (Story words) add no feature, so no cell 
 | `ContextCycle`, `MissingContextProvider`                                     | .   | .   | .   | .   | .   | .   | 1   | .   | .   | .   | .   | .   | 2   | 15  | 4   | .   |
 | `ConflictingActorRef`, duplicate `.each` key, missing service                | 1   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | 4   | .   | 2   | .   | .   |
 | `createActor`, `disposeActor`                                                | .   | .   | .   | .   | 1   | .   | .   | 5   | 6   | .   | .   | 4   | .   | 2   | 8   | 8   |
-| `useActor` with `props`, `useOnEmit`, `useNow` (React)                       | .   | .   | .   | .   | .   | 18  | .   | 18  | 18  | .   | .   | 18  | .   | 18  | 18  | .   |
+| `useActor` with `props`, `useOnEmit`, `useNow` (React)                       | .   | .   | .   | .   | .   | U   | .   | U   | U   | .   | .   | U   | .   | U   | U   | .   |
 | `send(ref, event)`                                                           | 1   | .   | .   | 1   | .   | .   | .   | .   | .   | 1   | .   | .   | .   | 8   | .   | .   |
 | a deep mailbox, no ending lost                                               | .   | .   | 1   | .   | .   | .   | 1   | .   | .   | .   | .   | .   | .   | .   | 4   | .   |
 | `forget`, `unsettledWrites`                                                  | U   | .   | .   | U   | U   | 1   | .   | .   | .   | .   | .   | .   | .   | .   | .   | 4   |
@@ -852,7 +852,7 @@ not checked here).
   - **step 7:** release versions, saved-shape reset, migration (release 2 adds `PasswordSignIn`).
   - **step 16:** `inspect`, `trace.export`/`trace.import`, sinks, redaction (schedule and emit events). Red over
     `sign-in/idle-usual` and `sign-in/idle-never-returns` (`tests/inspection/events.test.ts`).
-  - **step 18:** `useActor` (React) (Strict Mode): `SignInScreen` (`fixtures/sign-in/pending/sign-in-view.tsx`)
+  - **step 18:** `useActor` (React) (Strict Mode): `SignInScreen` (`fixtures/sign-in/sign-in-view.tsx`)
     hears `SignedIn` by `useOnEmit` and counts the resend cooldown down by `useNow` (@task.V3.T30).
   - **@task.V3.T81:** an event field whose Schema transforms (`TrustedDevice`'s `DateFromString` dates);
     construction refusals (builders in `stories/structure.ts`).
@@ -922,13 +922,13 @@ not checked here).
     release back reads it (`tests/sign-in/releases.test.ts`). built: `sign-in/release-greeting`,
     `sign-in/rolled-back`, `sign-in/rolled-back-forgotten`, `sign-in/rolled-forward`. Strict Mode (step 18): the
     React item below.
-  - **React (@task.V3.T30; red at requirements, `tests/pending/react/views.test.ts`):** no source.
-    - [ ] The resend countdown reads the Runtime Clock: 30 on a clock at epoch 0, 20 once it moves 10 seconds,
-      never `Date.now` (React O4). red: "the resend countdown starts at 30".
-    - [ ] Strict Mode: a verified code tells the page once who signed in (React O3). red: "a verified code tells
+  - **React (@task.V3.T30; built, `tests/react/views.test.ts`):** no source.
+    - [x] The resend countdown reads the Runtime Clock: 30 on a clock at epoch 0, 20 once it moves 10 seconds,
+      never `Date.now` (React O4). built: "the resend countdown starts at 30".
+    - [x] Strict Mode: a verified code tells the page once who signed in (React O3). built: "a verified code tells
       the page once"; the countdown mounts only while the resend cools down, so this fails on its own rule.
-    - [ ] A subroutine's emits under its slot: `ReauthBanner` (`fixtures/sign-in/pending/reauth-view.tsx`) hears
-      `REAUTH`'s two asks, then passed with the email. red: `emits.test.ts`, "the session's sign-in-again step".
+    - [x] A subroutine's emits under its slot: `ReauthBanner` (`fixtures/sign-in/reauth-view.tsx`) hears
+      `REAUTH`'s two asks, then passed with the email. built: `emits.test.ts`, "the session's sign-in-again step".
   - [x] **Variety:** an unedited prefilled handle needs confirming. Copies [UsernameBootstrap.test.tsx:32][kp-boot]
     "does NOT commit the unedited email prefill on the first submit — it asks to confirm". built:
     `sign-in/unconfirmed-prefill`.
@@ -1004,20 +1004,20 @@ A workspace shell. Today's four machines stay; billing and reads are added. Sour
     send to an unadopted entry (`Billing`'s failed load and `EntryMismatch`).
   - **step 18:** server rendering, hydration (the shell); `DehydrateCommitInFlight`, `DehydrateUnsettled`, `Hydration*`
     (a shell rendered for one user hydrated under another). Hooks over lazy billing (@task.V3.T30): the header's
-    `PlanBadge` looks billing up and the `BillingPage` ensures it (`fixtures/session/pending/billing-view.tsx`).
-  - **React over lazy billing and records (@task.V3.T30; red at requirements, `tests/pending/react/lazy.test.ts`,
+    `PlanBadge` looks billing up and the `BillingPage` ensures it (`fixtures/session/billing-view.tsx`).
+  - **React over lazy billing and records (@task.V3.T30; built, `tests/react/lazy.test.ts`,
     `reads.test.ts`):** no source (LazyFeatures O1, O2, O4; Host R15).
-    - [ ] The badge's lookup, its view and render leave billing Inactive and load nothing. red: "the plan badge's
+    - [x] The badge's lookup, its view and render leave billing Inactive and load nothing. built: "the plan badge's
       lookup".
-    - [ ] The page's ensure adopts billing at its commit with the machine its ref carries, no load. red: "the
+    - [x] The page's ensure adopts billing at its commit with the machine its ref carries, no load. built: "the
       billing page's ensure". Wrong ending: a first render suspended with its sibling adopts nothing until it
-      commits. red: "first render is suspended".
-    - [ ] A second copy of billing's module bound first: the page's boundary gets `EntryMismatch`. red:
+      commits. built: "first render is suspended".
+    - [x] A second copy of billing's module bound first: the page's boundary gets `EntryMismatch`. built:
       "adoption fails".
-    - [ ] After hydration the badge shows the server's billing while billing stays Inactive. red: "after hydration".
-    - [ ] An org renamed and saved in an earlier session, not held now, looks up to its record, never none (Host
-      R15). red: "globex, renamed and saved". Disposed in this session, it looks up disposed with its last name;
-      unreadable at boot, quarantined (Host I24). red: "renamed then disposed", "unreadable at boot".
+    - [x] After hydration the badge shows the server's billing while billing stays Inactive. built: "after hydration".
+    - [x] An org renamed and saved in an earlier session, not held now, looks up to its record, never none (Host
+      R15). built: "globex, renamed and saved". Disposed in this session, it looks up disposed with its last name;
+      unreadable at boot, quarantined (Host I24). built: "renamed then disposed", "unreadable at boot".
 - **Scenarios:**
   - **Server data (@task.V3.T115; built, `tests/hydration`, Stories in
     `fixtures/session/stories/hydration.ts`):** the shell and billing rendered on the server
@@ -1183,7 +1183,7 @@ An editor's command palette, grown with a workbench around it. Source: ui-sdk's 
   - **step 3:** `emits`, `onEmit` (`CommandRan`, heard by `Workbench`).
   - **step 5:** `props`, `onProps` (`Palette/Menu`'s commands and settings, with defaults); `createActor`,
     `disposeActor` (a local menu per view).
-  - **step 18:** `useActor` (React) (Strict Mode): `CommandMenu` (`fixtures/command-palette/pending/menu-view.tsx`)
+  - **step 18:** `useActor` (React) (Strict Mode): `CommandMenu` (`fixtures/command-palette/menu-view.tsx`)
     passes the editor's commands as props and hears `Chose` by `useOnEmit` (@task.V3.T30).
 - **Scenarios:**
   - **Emits and props (@task.V3.T127, @task.V3.T76; red at requirements, `tests/pending/command-palette/`):**
@@ -1227,8 +1227,8 @@ An editor's command palette, grown with a workbench around it. Source: ui-sdk's 
     the source order". built: `palette/empty-query-order`. E3: entries at real scale, timed (`largeList`). built:
     `palette/large-list`.
   - [x] **Combinations:** the pair sweep (have). built: the `palette` pair sweep.
-  - [ ] **Combinations:** Strict Mode (step 18): the editor's menu highlights the first command of the list it
-    passes from its first frame, and one menu is made (React O2). red: `tests/pending/react/props.test.ts`, "the
+  - [x] **Combinations:** Strict Mode (step 18): the editor's menu highlights the first command of the list it
+    passes from its first frame, and one menu is made (React O2). built: `tests/react/props.test.ts`, "the
     editor's menu highlights". Shaped on [create-listbox.test.ts:249][ui-listbox].
   - [x] **Variety:** a shared palette and a local menu. built: the `palette/menu-*` Stories (@task.V3.T76).
 
@@ -1252,19 +1252,19 @@ An order form of steppers, grown around today's stepper. Source: ui-sdk's number
     `OrderForm`); `createActor`, `disposeActor` (steppers local to `OrderForm`); `resource`, `O.x.lookup` (R `stock`);
     `latest`, `Superseded` (T `saveOrder`).
   - **step 18:** `useActor` (React) (Strict Mode): `QuantityPicker` and `OrderLines`
-    (`fixtures/number-input/pending/line-stepper.tsx`), the controlled stepper with `props` and `useOnEmit`
+    (`fixtures/number-input/line-stepper.tsx`), the controlled stepper with `props` and `useOnEmit`
     (@task.V3.T30).
 - **Scenarios:**
-  - **React (@task.V3.T30; red at requirements, `tests/pending/react/props.test.ts`):** no source (React O2,
+  - **React (@task.V3.T30; built, `tests/react/props.test.ts`):** no source (React O2,
     Changes R20).
-    - [ ] Before attach the picker shows the stock as max and the quantity as value. red: "before attach".
-    - [ ] Stock 3, 5, an equal 5: one props update. red: "stock 3 then 5". A prop left out returns to its default.
-      red: "a prop left out".
-    - [ ] Wrong ending: a child's effect pressing + in the commit that lowered max to the value is refused
-      `AtBound`. red: "a child's effect".
-    - [ ] Strict Mode: one stepper made with the render's props, no props update at mount. red: "one stepper".
-    - [ ] Wrong ending: a render lowering the stock, discarded while its sibling suspends in a transition, queues no
-      props update; its commit queues one. red: "a render that lowers the stock".
+    - [x] Before attach the picker shows the stock as max and the quantity as value. built: "before attach".
+    - [x] Stock 3, 5, an equal 5: one props update. built: "stock 3 then 5". A prop left out returns to its default.
+      built: "a prop left out".
+    - [x] Wrong ending: a child's effect pressing + in the commit that lowered max to the value is refused
+      `AtBound`. built: "a child's effect".
+    - [x] Strict Mode: one stepper made with the render's props, no props update at mount. built: "one stepper".
+    - [x] Wrong ending: a render lowering the stock, discarded while its sibling suspends in a transition, queues no
+      props update; its commit queues one. built: "a render that lowers the stock".
   - [x] **Props and emits (@task.V3.T78; `tests/number-input/stepper.test.ts`):** built: NUMBER-1 to NUMBER-12 on
     the new face and `number-input/edges`, `-max-lowered`; the order form in `tests/number-input/orders.test.ts`:
     `number-input/order-usual`, `-order-restocked`, `-load-order-many` (S2 × 64), `-order-unstocked`; samples
@@ -1274,7 +1274,7 @@ An order form of steppers, grown around today's stepper. Source: ui-sdk's number
   - [ ] **Load:** 150 gestures with reloads, built: `number-input/stress`. Thousands of turns: left, the count is the
     recorded one (counts change only by a recorded re-measurement).
   - [ ] **Structure:** S2: 64 lines in one form, built: `number-input/load-order-many`. S6 × {form first, stepper
-    first} during a hold (@task.V3.T30; red, `tests/pending/react/lifecycle.test.ts`): form first, the page
+    first} during a hold (@task.V3.T30; built, `tests/react/lifecycle.test.ts`): form first, the page
     re-ensures a fresh form and the line goes, "form first"; stepper first, the disposed stepper shows its last
     props, disposed, never its initial snapshot, and asks nothing more, "stepper first".
   - [x] **Edges:** typed junk; E6: 2^53; a step of 0 or less; min above max. built: `number-input/edges`,
@@ -1282,7 +1282,7 @@ An order form of steppers, grown around today's stepper. Source: ui-sdk's number
     clamped into the bounds. Copies [number-input.test.ts:176][ui-number] "steps from empty start at 0, within the
     bounds".
   - [ ] **Combinations:** props and emits (step 6), built: `number-input/usual`; the view relaying `Change` as
-    `Quantity` (step 18): red, `tests/pending/react/props.test.ts`, "each line's stepper"; Strict Mode: the React
+    `Quantity` (step 18): built, `tests/react/props.test.ts`, "each line's stepper"; Strict Mode: the React
     item above.
   - [x] **Findings:** a user's change back to an earlier value after one set from outside. built: `NUMBER-7`. Copies
     [number-input.test.ts:185][ui-number] "a commit after a value set from outside reports the user's change back to an
@@ -1419,7 +1419,7 @@ Product search with a results pager. Source: ui-sdk's async loads; kamp.us's sea
     `Flow.ignore`, mapper `Defect` (R `results` maps `otherwise`); canonical keys, `InvalidKey`, `KeyOmitsInput` (bigint
     and `KeyOmitsInput` cases on R `results`).
   - **step 5:** `props`, `onProps` (`Pager`); `emits`, `onEmit` (`Pager`'s `PageChanged`).
-  - **step 18:** `useActor` (React) (`Pager` in a view: `ResultsPager`, `fixtures/search/pending/pager-view.tsx`,
+  - **step 18:** `useActor` (React) (`Pager` in a view: `ResultsPager`, `fixtures/search/pager-view.tsx`,
     @task.V3.T30); server rendering, hydration (`SearchPage`);
     `DehydrateCommitInFlight`, `DehydrateUnsettled`, `Hydration*` (a saved shape that doesn't match
     (`HydrationIncompatible`); carried by shop's header, @task.V3.T115).
@@ -1438,15 +1438,15 @@ Product search with a results pager. Source: ui-sdk's async loads; kamp.us's sea
     - [ ] Variety: props in a third unrelated app. built: number-input's `Stepper` (@task.V3.T78); left: @task.V3.T73
       (kanban's `AssigneePicker`), which needs its own step. The React `props` option is in four apps
       (@task.V3.T30): number-input, command-palette, search and kanban's card menu.
-  - **Pager in a view (@task.V3.T30; red at requirements, `tests/pending/react/props.test.ts`, `emits.test.ts`,
+  - **Pager in a view (@task.V3.T30; built, `tests/react/props.test.ts`, `emits.test.ts`,
     `views.test.ts`):** no source.
-    - [ ] Results shrinking below the page move the pager to the last page; the list hears it once. red: "results
+    - [x] Results shrinking below the page move the pager to the last page; the list hears it once. built: "results
       shrinking". Shaped on [pagination.test.ts:328][ui-pagination].
-    - [ ] A page size of 0 throws `SchemaValidation` (`InvalidProps`) to the boundary; no pager. red: "a page size".
-    - [ ] Read the page again tells the list its page with no snapshot change (Host R3). red: "Read the page
+    - [x] A page size of 0 throws `SchemaValidation` (`InvalidProps`) to the boundary; no pager. built: "a page size".
+    - [x] Read the page again tells the list its page with no snapshot change (Host R3). built: "Read the page
       again".
-    - [ ] A label selector that throws runs once per page it cannot name; a reset over the same page rethrows the
-      same error unrun; the next move retries (React O5). red: "the label's selector".
+    - [x] A label selector that throws runs once per page it cannot name; a reset over the same page rethrows the
+      same error unrun; the next move retries (React O5). built: "the label's selector".
     - [x] Refused shapes: a prop colliding with a memory field, state, trait, operation or emit; a prop with no
       default; a ref on a machine with props. built: the builders in `pager.test.ts`.
   - [x] **Filters (@task.V3.T109, built):** a root trait on `SearchPage`
@@ -1678,22 +1678,22 @@ kamp.us's optimistic lists, ui-sdk's menu, combobox and toast tests.
   - **step 15:** `ContextCycle`, `MissingContextProvider` (a lazy entry that brings a context cycle); lazy entries `{
     id, load }`, adoption, dormant records (`CardDetail`); `EntryMismatch`, a failed load, a send to an unadopted entry
     (`CardDetail` adopted with the wrong id).
-  - **step 18:** `useActor` (React) (the board's views: `CardMenuButton`, `fixtures/kanban/pending/card-menu-view.tsx`,
+  - **step 18:** `useActor` (React) (the board's views: `CardMenuButton`, `fixtures/kanban/card-menu-view.tsx`,
     and `ChecklistBar`, `board-view.tsx`, @task.V3.T30); server rendering, hydration (a hydrated board);
     `DehydrateCommitInFlight`, `DehydrateUnsettled`, `Hydration*` (a render with a move unsettled
     (`DehydrateUnsettled`); carried by shop's header, @task.V3.T115).
 - **Scenarios:**
-  - **Board views (@task.V3.T30; red at requirements, `tests/pending/react/emits.test.ts`, `props.test.ts`,
+  - **Board views (@task.V3.T30; built, `tests/react/emits.test.ts`, `props.test.ts`,
     `server.test.ts`):** shaped on the Plan's menu button (React O3); no source.
-    - [ ] Escape's `Focus` runs after the commit showing the menu closed: items gone, the button focused. red.
-    - [ ] A `Chose` handler that throws is reported, and the turn's `Focus` still runs (Changes R19). red.
-    - [ ] Rename's `Chose` and `Focus`, one turn, run in order by the latest render's handlers. red.
-    - [ ] The priority is the view's: High asks once, a second High is refused `AlreadySet`. red.
-    - [ ] Checking all on two cards tells each item's text with its column, card and item keys; nothing after
-      unmount. red.
-    - [ ] Wrong ending: a check while the bar's first render is suspended is never heard; after commit, once. red.
-      Strict Mode hears each check once. red.
-    - [ ] Wrong ending: a server render of the bar hears nothing; the mounted bar hears its check. red.
+    - [x] Escape's `Focus` runs after the commit showing the menu closed: items gone, the button focused. built.
+    - [x] A `Chose` handler that throws is reported, and the turn's `Focus` still runs (Changes R19). built.
+    - [x] Rename's `Chose` and `Focus`, one turn, run in order by the latest render's handlers. built.
+    - [x] The priority is the view's: High asks once, a second High is refused `AlreadySet`. built.
+    - [x] Checking all on two cards tells each item's text with its column, card and item keys; nothing after
+      unmount. built.
+    - [x] Wrong ending: a check while the bar's first render is suspended is never heard; after commit, once. built.
+      Strict Mode hears each check once. built.
+    - [x] Wrong ending: a server render of the bar hears nothing; the mounted bar hears its check. built.
   - **Submit and close (@task.V3.T153; red at requirements, `tests/pending/kanban/comment.test.ts`):** `CardDetail`
     gains a `CommentBox` trait placed while the panel comments (one placement, its events and `commenting`: the
     panel cannot comment without them); the box posts with the existing `addComment` and lists its cancel. No source.
