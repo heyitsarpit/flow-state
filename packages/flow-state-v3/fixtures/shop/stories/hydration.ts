@@ -5,6 +5,7 @@ import { runRules } from "../../rules.ts";
 import { CartViewLive } from "../adapters/carts.ts";
 import { mainCart, mainFlow, mainShopper, miniCart, miniCartSetup, storeSetup } from "../app.ts";
 import { Cart } from "../machines/cart.ts";
+import { Shopper } from "../machines/shopper.ts";
 import { CheckoutFlow } from "../machines/checkout-flow.ts";
 import { MiniCart } from "../machines/mini-cart.ts";
 import { cart } from "../operations/reads.ts";
@@ -467,7 +468,7 @@ export const closedStoreHeader = Story.app(storeMiniCartServerSetup, {
   .dehydrate("header", { within: "2 seconds" });
 
 /**
- * A second tab's cart line is still being written when the page reloads, so the reloaded open
+ * A second tab's sign-in is still being written when the page reloads, so the reloaded open
  * boots behind the write and its payload waits with it; the mini cart shown ten seconds after the
  * boot is still the server's closed one.
  */
@@ -477,9 +478,9 @@ export const closedHeaderBooting = Story.app(storeMiniCartSetup, {
   world: [Fake.locks.absent()],
   runRules,
 })
-  .openTab(second, (t) => t.ensure(mainShopper).ensure(mainCart))
+  .openTab(second, (t) => t.ensure(mainShopper))
   .world(Fake.storage.hold())
-  .inTab(second, (t) => t.send(mainCart, Cart.E.Add({ lineId: "l1", variantId: "v1" })))
+  .inTab(second, (t) => t.send(mainShopper, Shopper.E.SignIn({ name: "Ada" })))
   .reload({ reattach: false })
   .hydrate(closedStoreHeader, "header")
   .world(Fake.storage.release())
