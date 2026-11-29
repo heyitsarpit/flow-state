@@ -33,7 +33,7 @@ describe("the boundary holds what it inserted (Hydration R17; ServerRendering O5
       expect(cartOf(view.container)).toBe("CLOSED");
     } finally {
       await view.unmount();
-      client.close();
+      await client.close();
     }
   });
 
@@ -50,7 +50,7 @@ describe("the boundary holds what it inserted (Hydration R17; ServerRendering O5
       expect(cartOf(view.container)).toBe("CLOSED");
     } finally {
       await view.unmount();
-      client.close();
+      await client.close();
     }
   });
 
@@ -67,7 +67,7 @@ describe("the boundary holds what it inserted (Hydration R17; ServerRendering O5
       expect(cartOf(view.container)).toBe("CLOSED");
     } finally {
       await view.unmount();
-      client.close();
+      await client.close();
     }
   });
 
@@ -88,7 +88,7 @@ describe("the boundary holds what it inserted (Hydration R17; ServerRendering O5
       expect(inspect(client.runtime).actors).toEqual([]);
     } finally {
       await view.unmount();
-      client.close();
+      await client.close();
     }
   });
 });
@@ -126,7 +126,7 @@ describe("the first consumer takes the hold over (Hydration R17)", () => {
       ).toEqual([["component"]]);
     } finally {
       await view.unmount();
-      client.close();
+      await client.close();
     }
   });
 });

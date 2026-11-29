@@ -60,6 +60,16 @@ describe("the client's work wins (Hydration R7; ServerRendering O5)", () => {
     expect(run.checkpoints.navigated.read(miniCart)?.state).toBe("CLOSED");
   });
 
+  it("Hydration R17 (Story of the wrong ending): the live mini cart that won is not held: its one use is the Story's own ensure", async () => {
+    const run = await shopStories.headerLiveWins.run();
+
+    expect(
+      run.checkpoints.navigated.inspection.actors
+        .filter((a) => String(a.actor) === "Shop/MiniCart/header")
+        .map((a) => a.uses),
+    ).toEqual([["story"]]);
+  });
+
   it("Hydration R7: equal age keeps the client's empty cart over the server's cart with a line", async () => {
     const run = await shopStories.headerEqualAge.run();
 

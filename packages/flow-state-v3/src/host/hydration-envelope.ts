@@ -1,5 +1,5 @@
 import { Result, Schema } from "effect";
-import { writeCanonical } from "../core/codec.ts";
+import { encodeCanonical, writeCanonical } from "../core/codec.ts";
 import { codecSig, signatureOf } from "../core/stamp.ts";
 import { byCodeUnits } from "../core/world.ts";
 import { compiledOf } from "../compiled-of.ts";
@@ -67,6 +67,12 @@ export type Envelope = typeof Envelope.Type;
  */
 export const digestOf = (text: string) =>
   [...sha256(new TextEncoder().encode(text))].map((b) => b.toString(16).padStart(2, "0")).join("");
+
+/**
+ * The id a Runtime keeps for a payload it applied: the digest of its canonical text; none when it
+ * has no canonical text.
+ */
+export const payloadIdOf = (envelope: Envelope) => Result.map(encodeCanonical(envelope), digestOf);
 
 const sorted = <A>(entries: Iterable<readonly [string, A]>) =>
   Object.fromEntries([...entries].toSorted(([a], [b]) => byCodeUnits(a, b)));

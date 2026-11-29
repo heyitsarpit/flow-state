@@ -53,7 +53,7 @@ describe("the boundary applies at its commit, before its children attach (Hydrat
       expect(inspect(client.runtime).actors.map((a) => a.snapshot.state)).toEqual(["CLOSED"]);
     } finally {
       await view.unmount();
-      client.close();
+      await client.close();
     }
   });
 
@@ -85,7 +85,7 @@ describe("the boundary applies at its commit, before its children attach (Hydrat
       expect(cartOf(view.container)).toBe("CLOSED");
     } finally {
       await view.unmount();
-      client.close();
+      await client.close();
     }
   });
 });
@@ -115,7 +115,7 @@ describe("a boundary committed after ready starts its own lazy loads (Hydration 
       ).toEqual(Option.some("NoPersistence"));
     } finally {
       await view.unmount();
-      client.close();
+      await client.close();
     }
   });
 });

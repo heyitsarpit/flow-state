@@ -7,6 +7,7 @@ import { act } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { browserPlatform, buildRuntime } from "../../../src/host/internals.ts";
+import type { StoreScope } from "../../../src/host/persistence.ts";
 import type { App } from "../../../src/index.ts";
 
 const setGlobal = <T>(
@@ -90,10 +91,16 @@ export const hydrateInDom = async (html: string, element: React.ReactElement) =>
 
 /**
  * A browser Runtime of `app` under `scope` with a TestClock as its Clock, not readied, and the
- * clock's controls; the clock starts at epoch 0.
+ * clock's controls; the clock starts at epoch 0. `persisted` saves each capture at once to the
+ * store `services` holds.
  */
 // FLOW_STATE_ALLOW_UNKNOWN: a services Layer may fail with its own error.
-export const clientOf = <R, A extends App>(app: A, services: Layer.Layer<R>, scope: string) => {
+export const clientOf = <R, A extends App>(
+  app: A,
+  services: Layer.Layer<R, never, StoreScope>,
+  scope: string,
+  persisted = false,
+) => {
   // oxlint-disable-next-line lint-bomb/no-unmanaged-effect-scope -- the clock lives as long as the test's Runtime; close() closes it
   const clockScope = Scope.makeUnsafe();
   // oxlint-disable-next-line lint-bomb/no-effect-runner-in-domain -- the test builds its clock at its own boundary
@@ -101,7 +108,7 @@ export const clientOf = <R, A extends App>(app: A, services: Layer.Layer<R>, sco
   const platform = Context.merge(browserPlatform(), clock);
 
   const { runtime } = buildRuntime<R, A>(
-    { app, services, scope },
+    persisted ? { app, services, scope, persistence: { captureMs: 0 } } : { app, services, scope },
     platform,
     () => undefined,
     Option.none(),
@@ -116,6 +123,6 @@ export const clientOf = <R, A extends App>(app: A, services: Layer.Layer<R>, sco
       Effect.runPromiseWith(clock)(TestClock.adjust(by)),
     close: () =>
       // oxlint-disable-next-line lint-bomb/no-effect-runner-in-domain -- the test ends its Runtime and clock at its own boundary
-      Effect.runSync(Effect.andThen(runtime.dispose(), Scope.close(clockScope, Exit.void))),
+      Effect.runPromise(Effect.andThen(runtime.dispose(), Scope.close(clockScope, Exit.void))),
   };
 };

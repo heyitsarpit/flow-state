@@ -1,6 +1,6 @@
 import { Cause, Context, Effect, Option, Result, Schema } from "effect";
 import { admitHydrated } from "../core/admit.ts";
-import { decodeCanonical, encodeCanonical } from "../core/codec.ts";
+import { decodeCanonical } from "../core/codec.ts";
 import { type Compiled, Operation } from "../core/compiled.ts";
 import { RuntimeDefaults } from "../core/defaults.ts";
 import { type HydrationReport, Hydrating as Step, Input } from "../core/input.ts";
@@ -15,7 +15,7 @@ import type { Driver } from "./driver.ts";
 import { LazyLoads, type Platform } from "./host.ts";
 import type { EntryTable } from "./entries.ts";
 import { Ending, type Owner, type RuntimeReport } from "./owners/owners.ts";
-import { appDigest, digestOf, Envelope } from "./hydration-envelope.ts";
+import { appDigest, Envelope, payloadIdOf } from "./hydration-envelope.ts";
 import { holdsSensitive, holdsSensitiveParts, sensitiveStream } from "./sensitive.ts";
 import { type App, lazyEntriesOf, type RuntimeConfig } from "./setup.ts";
 
@@ -320,11 +320,11 @@ export const makeHydration = (options: {
     if (envelope.app !== app.id || envelope.digest !== appDigest(app))
       return refusal("HydrationIncompatible", `captured by build ${envelope.digest}`);
 
-    const text = encodeCanonical(envelope);
+    const found = payloadIdOf(envelope);
 
-    if (Result.isFailure(text)) return refusal("HydrationMalformed", "it has no canonical text");
+    if (Result.isFailure(found)) return refusal("HydrationMalformed", "it has no canonical text");
 
-    const id = digestOf(text.success);
+    const id = found.success;
 
     if (driver.world().hydrated.has(id)) return Option.none<Step>();
 

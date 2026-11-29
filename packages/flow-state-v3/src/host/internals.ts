@@ -51,6 +51,8 @@ export { CATALOG } from "../core/catalog.ts";
 
 export { applyHydration } from "./hydrate.ts";
 
+export { payloadIdOf } from "./hydration-envelope.ts";
+
 export { fieldsOf, holdsSensitive, sensitiveStream } from "./sensitive.ts";
 
 export { inspectWith, typeFactsOf } from "./inspect-facts.ts";

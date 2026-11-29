@@ -12,13 +12,14 @@ import { inspect } from "../../../src/host/inspect.ts";
 import { Hydrate } from "../../../src/react/index.ts";
 import { entriesOf } from "../../lazy/entries.ts";
 import { provided } from "../../react/harness.ts";
-import { WorkspaceShell } from "../../../fixtures/session/pending/workspace-page.tsx";
+import { OrgName, WorkspaceShell } from "../../../fixtures/session/pending/workspace-page.tsx";
 import {
   billingPage,
   closedHeader,
   emptyHeader,
   headerClient,
-  layoutAndPage,
+  orgHeader,
+  orgNamed,
   shellClient,
 } from "./apps.ts";
 import { hydrateInDom, serverHtml } from "./dom.ts";
@@ -62,8 +63,8 @@ describe("the first client render matches the server's (Hydration R16; ServerRen
       expect(attr(view.container, "data-lines")).toBe("2");
     } finally {
       await view.unmount();
-      client.close();
-      server.close();
+      await client.close();
+      await server.close();
     }
   });
 
@@ -91,15 +92,17 @@ describe("the first client render matches the server's (Hydration R16; ServerRen
     try {
       expect(view.recovered).toEqual([]);
       expect(view.kept()).toBe(true);
+      await view.settle();
+      expect(attr(view.container, "data-peek")).toBe("held");
     } finally {
       await view.unmount();
-      client.close();
-      server.close();
+      await client.close();
+      await server.close();
     }
   });
 
-  it("Hydration R16: the header's prices show the capture time on both sides, though the client's clock is a minute on", async () => {
-    const payload = await closedHeader();
+  it("Hydration R16: the header's prices show the capture time on both sides, though the client's clock is a minute on; then the client's time", async () => {
+    const payload = await emptyHeader();
     const server = headerClient({});
 
     const tree = (runtime: typeof server.runtime) =>
@@ -121,10 +124,87 @@ describe("the first client render matches the server's (Hydration R16; ServerRen
     try {
       expect(view.recovered).toEqual([]);
       expect(view.kept()).toBe(true);
+      await view.settle();
+      expect(attr(view.container, "data-as-of")).toBe("60000");
     } finally {
       await view.unmount();
-      client.close();
-      server.close();
+      await client.close();
+      await server.close();
+    }
+  });
+});
+
+describe("useNow with no payload above it (Hydration R16; React O4)", () => {
+  it("Hydration R16 (Story of the wrong ending): with no boundary, prices show the epoch on the server and while hydrating, whatever either clock says, then the client's time", async () => {
+    const server = headerClient({});
+    await server.adjust("5 minutes");
+
+    const tree = (runtime: typeof server.runtime) =>
+      provided(runtime, React.createElement(PricesAsOf));
+
+    const html = serverHtml(tree(server.runtime));
+
+    expect(html).toContain('data-as-of="0"');
+
+    const client = headerClient({});
+    await client.ready();
+    await client.adjust("1 minute");
+
+    const view = await hydrateInDom(html, tree(client.runtime));
+
+    try {
+      expect(view.recovered).toEqual([]);
+      expect(view.kept()).toBe(true);
+      await view.settle();
+      expect(attr(view.container, "data-as-of")).toBe("60000");
+    } finally {
+      await view.unmount();
+      await client.close();
+      await server.close();
+    }
+  });
+});
+
+describe("nested boundaries read the nearest payload (Hydration R15, R16)", () => {
+  it("Hydration R16: the layout's org name and the page's own match on both sides, nearest boundary first; the page's boundary applies first, so its copy wins after", async () => {
+    const outer = await orgNamed("Acme Layout");
+    const inner = await orgNamed("Acme Page");
+    const server = shellClient();
+
+    const tree = (runtime: typeof server.runtime) =>
+      provided(
+        runtime,
+        React.createElement(
+          Hydrate,
+          { payload: outer },
+          React.createElement(OrgName),
+          React.createElement(
+            "section",
+            null,
+            React.createElement(Hydrate, { payload: inner }, React.createElement(OrgName)),
+          ),
+        ),
+      );
+
+    const html = serverHtml(tree(server.runtime));
+    const names = (text: string) => [...text.matchAll(/data-org="([^"]*)"/gu)].map((m) => m[1]);
+
+    expect(names(html)).toEqual(["Acme Layout", "Acme Page"]);
+
+    const client = shellClient();
+    await client.ready();
+
+    const view = await hydrateInDom(html, tree(client.runtime));
+
+    try {
+      expect(view.recovered).toEqual([]);
+      expect(view.kept()).toBe(true);
+      await view.settle();
+      expect(names(view.container.innerHTML)).toEqual(["Acme Page", "Acme Page"]);
+    } finally {
+      await view.unmount();
+      await client.close();
+      await server.close();
     }
   });
 });
@@ -146,7 +226,7 @@ describe("a lazy piece in the overlay is read with the ref's machine, never adop
       expect(server.loads.count).toBe(0);
       expect(entriesOf(inspect(server.runtime))["Workspace/Billing"]).toBe("Inactive");
     } finally {
-      server.close();
+      await server.close();
     }
   });
 });
@@ -172,14 +252,15 @@ describe("a server render reads no Runtime data (Hydration R16; ServerRendering 
       expect(render(closed)).toContain('data-cart="CLOSED"');
       expect(inspect(server.runtime).actors.map((a) => a.snapshot.state)).toEqual(["SHOWN"]);
     } finally {
-      server.close();
+      await server.close();
     }
   });
 });
 
-describe("a server with no page renders the shell's streamed segments (Hydration R16; ServerRendering O7)", () => {
-  it("Hydration R16: the workspace shell renders where there is no window, without throwing: the layout's org and the page's plan, each from its own payload", async () => {
-    const { layout, page } = await layoutAndPage();
+describe("a server with no page renders the shell's segments (Hydration R16; ServerRendering O7)", () => {
+  it("Hydration R16: the workspace shell renders where there is no window, without throwing: the layout's org name and the page's plan and notice, each from its own payload", async () => {
+    const layout = await orgHeader();
+    const page = await billingPage();
     const server = shellClient();
 
     try {
@@ -189,11 +270,11 @@ describe("a server with no page renders the shell's streamed segments (Hydration
         provided(server.runtime, React.createElement(WorkspaceShell, { layout, page })),
       );
 
-      expect(html).toContain("data-org=");
-      expect(html).not.toContain('data-plan="none"');
+      expect(html).toContain('<h1 data-org="Acme Server">Acme Server</h1>');
+      expect(html).toContain('data-plan="free" data-notice="NoPersistence"');
       expect(server.loads.count).toBe(0);
     } finally {
-      server.close();
+      await server.close();
     }
   });
 });
