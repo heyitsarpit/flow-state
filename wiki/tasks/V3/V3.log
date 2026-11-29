@@ -726,3 +726,6 @@ note 2026-11-29T03:44:15Z
 note 2026-11-29T03:52:00Z
     @task.V3.T29 requirements review ISSUES (ff10956b8): Promise adapters in the step, R24 frame capture, suspended
     advance order, two weak checks. Fix round sent to the requirements lead.
+
+note 2026-11-29T04:02:35Z
+    @task.V3.T29 requirements PASS (6f0e75fe5): 53 reds. Building lead started; the noise-budget red moves to T31.

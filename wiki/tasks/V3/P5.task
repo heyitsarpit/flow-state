@@ -780,6 +780,10 @@ tasks
                 reads store or truth at the settlement (only calls).
               - Not T29's: the noise-budget red (tests/pending/stories/cli.test.ts:162) carries no T31 mark, and the
                 hand-over says only that T31 may own it. Move it to T31 rather than count it against T29's build.
+        comment     2026-11-29T04:02:33Z
+            Requirements PASS (6f0e75fe5). [decided: agent orchestrator 2026-11-29] The noise-budget red
+            (tests/pending/stories/cli.test.ts:162) belongs to @task.V3.T31, which owns the default trace layout; the
+            T29 builder moves it to T31's pending tests. Why: one owner per output. Reverse: T29 builds the layout.
 
     T31
         title       CLI outputs designed for people
