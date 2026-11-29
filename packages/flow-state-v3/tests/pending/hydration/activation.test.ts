@@ -69,8 +69,8 @@ describe("an overdue schedule fires once (Hydration R10, R12; ServerRendering O5
 
 describe("the stream rows' cut members and a hydrated latest row (Hydration R7, R14; Inspection Q12)", () => {
   it("Hydration R14: a stream row in the cut lists last, bookmark, filled, owesMissed and reconnects", async () => {
-    const run = await (await home()).hydratedReadings.run();
-    const row = run.checkpoints.hydrated.inspection.streams[0];
+    const run = await (await home()).kitchenReadings.run();
+    const row = run.checkpoints.server.inspection.streams[0];
 
     expect(Object.keys(row ?? {})).toEqual(
       expect.arrayContaining(["last", "bookmark", "filled", "owesMissed", "reconnects"]),
@@ -78,7 +78,16 @@ describe("the stream rows' cut members and a hydrated latest row (Hydration R7, 
   });
 
   it("Hydration R7: the kitchen opens with the server's last reading", async () => {
-    const run = await (await home()).hydratedReadings.run();
+    const { hydratedReadings, kitchenReadings } = await home();
+    const server = await kitchenReadings.run();
+    const payload = server.payloads["readings"];
+
+    expect(server.checkpoints.server.read(kitchenReadingsRoom)?.memory.lastCelsius).toBe(22.5);
+    expect(payload).toBeDefined();
+
+    if (payload === undefined) return;
+
+    const run = await hydratedReadings(payload).run();
 
     expect(run.checkpoints.hydrated.read(kitchenReadingsRoom)?.memory.lastCelsius).toBe(22.5);
   });

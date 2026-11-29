@@ -4,6 +4,7 @@ import { fieldsOf, holdsSensitive } from "../../../src/host/internals.ts";
 import { dehydrate } from "../../../src/host/server.ts";
 import {
   CARD_NUMBER,
+  CARDHOLDER,
   cardShopSetup,
   checkoutCard,
   enteredCard,
@@ -45,16 +46,17 @@ describe("no sensitive value enters a payload (Hydration R4, I2; ServerRendering
     );
 
     expect(Formatter.formatJson(payload)).not.toContain(CARD_NUMBER);
+    expect(Formatter.formatJson(payload)).not.toContain(CARDHOLDER);
     expect(Formatter.formatJson(payload)).not.toContain("hmac:");
   });
 
-  it("Hydration R4, R12: a latest row whose value is sensitive transfers no last value, though the server heard it", async () => {
-    const { hydratedNursery, nursery: card } = await nursery();
-    const run = await hydratedNursery.run();
+  it("Hydration R4: a latest row whose value is sensitive transfers no last value, though the server heard it", async () => {
+    const { nursery: card, nurseryPage } = await nursery();
+    const run = await nurseryPage.run();
     const payload = Formatter.formatJson(run.payloads["nursery"]);
 
+    expect(run.checkpoints.server.read(card)?.memory.heard).toBeGreaterThan(0);
     expect(payload).toContain("Home/Nursery");
     expect(payload).not.toContain("21.5");
-    expect(run.checkpoints.hydrated.read(card)?.memory.heard).toBeGreaterThan(0);
   });
 });

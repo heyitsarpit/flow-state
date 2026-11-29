@@ -1324,6 +1324,17 @@ tasks
               Rejected: payloads {} is the stub's (the build fills it); hmac: is real (inspect-sinks.ts); a no-op
               applier is caught by the other merge reds; a source run keeps every label (R12); hydrate("nope") is
               checked at run time.
+        comment     2026-11-29T08:43:45Z
+            Requirements fix round 2 hand-over (after 6e89a4a96): the last blocker is fixed; 61 reds, all failing for
+            "not built" or an absent code, and `nub run check` is at 0/0.
+            - The fake stream reaches only an open session, so `home/server-nursery` and `home/server-kitchen-readings`
+              now run as their own Stories, emitting after `Connected`. The reds check the server heard the reading
+              (`heard`, `lastCelsius`) and read `run.payloads`, now typed per app as `HydrationOf<Ds>` from the testing
+              route. `hydratedReadings(payload)` applies the server's payload by value. The card red also looks
+              for `CARDHOLDER`.
+            - For the build: `react` is an optional peer, so `flow-state/server` reaches React's request cache without a
+              hard import. Hosts with no request cache are told to capture once per request, and a `request` option on
+              `dehydrate` stays the fallback.
     T116
         title       Next.js host proofs
         status      draft

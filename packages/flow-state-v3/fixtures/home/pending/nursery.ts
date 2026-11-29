@@ -81,15 +81,6 @@ export const nurseryServerSetup = runtimeSetup({
 });
 
 /**
- * The nursery page in the browser, saving nothing.
- */
-export const nurseryClientSetup = runtimeSetup({
-  app: nurseryApp,
-  services: HomeReadingsSocketLive("wss://sensors.example/ws"),
-  scope: "home",
-});
-
-/**
  * Deterministic fake of the nursery's readings.
  */
 export const fakeNurseryReadings = Fake.stream(nurseryReadings);
@@ -97,7 +88,8 @@ export const fakeNurseryReadings = Fake.stream(nurseryReadings);
 const fixtures = [fakeNurseryReadings.layer(HomeReadingsSocket)];
 
 /**
- * The server renders the nursery after a reading arrived.
+ * The server renders the nursery after a reading arrived, as its own run: the fake stream delivers
+ * only to an open session, so the reading follows the connection.
  */
 export const nurseryPage = Story.app(nurseryServerSetup, {
   id: "home/server-nursery",
@@ -106,17 +98,6 @@ export const nurseryPage = Story.app(nurseryServerSetup, {
 })
   .ensure(nursery)
   .send(nursery, Nursery.E.Connected())
-  .dehydrate("nursery", { within: "2 seconds" });
-
-/**
- * The nursery page opens on the server's card: its row holds no reading, since the value is
- * sensitive; the card's own count transfers.
- */
-export const hydratedNursery = Story.app(nurseryClientSetup, {
-  id: "home/hydrated-nursery",
-  fixtures,
-  runRules,
-})
   .world(fakeNurseryReadings.live({ room: "nursery" }, { proof: "ok" }))
   .world(
     fakeNurseryReadings.emit(
@@ -124,5 +105,5 @@ export const hydratedNursery = Story.app(nurseryClientSetup, {
       { room: "nursery", sensor: "n-1", celsius: 21.5 },
     ),
   )
-  .hydrate(nurseryPage, "nursery")
-  .checkpoint("hydrated");
+  .checkpoint("server")
+  .dehydrate("nursery", { within: "2 seconds" });

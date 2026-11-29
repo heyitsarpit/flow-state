@@ -77,7 +77,8 @@ export const hydratedHall = Story.app(homeSetup, { id: "home/hydrated-hall", fix
   .checkpoint("later");
 
 /**
- * The server renders the kitchen's readings after one arrived.
+ * The server renders the kitchen's readings after one arrived, as its own run: a source may not
+ * set world, and the fake stream delivers only to an open session.
  */
 export const kitchenReadings = Story.app(readingsServerSetup, {
   id: "home/server-kitchen-readings",
@@ -86,24 +87,28 @@ export const kitchenReadings = Story.app(readingsServerSetup, {
 })
   .ensure(kitchenReadingsRoom)
   .send(kitchenReadingsRoom, RoomWithReadings.E.Connected())
-  .dehydrate("readings", { within: "2 seconds" });
-
-/**
- * The readings page opens on the server's kitchen: the row shows the server's last reading while
- * the client's own session connects.
- */
-export const hydratedReadings = Story.app(homeLiveReadingsSetup, {
-  id: "home/hydrated-readings",
-  fixtures: homeStreamFixtures,
-  runRules,
-})
   .world(fakeLiveReadings.live({ room: "kitchen" }, { proof: "ok" }))
   .world(
     fakeLiveReadings.emit({ room: "kitchen" }, { room: "kitchen", sensor: "t-1", celsius: 22.5 }),
   )
-  .hydrate(kitchenReadings, "readings")
-  .ensure(kitchenReadingsRoom)
-  .checkpoint("hydrated");
+  .checkpoint("server")
+  .dehydrate("readings", { within: "2 seconds" });
+
+/**
+ * The readings page opens on the server's kitchen payload: the row shows the server's last reading
+ * while the client's own session connects.
+ */
+export const hydratedReadings = (
+  payload: Awaited<ReturnType<typeof kitchenReadings.run>>["payloads"][string],
+) =>
+  Story.app(homeLiveReadingsSetup, {
+    id: "home/hydrated-readings",
+    fixtures: homeStreamFixtures,
+    runRules,
+  })
+    .hydrate(payload)
+    .ensure(kitchenReadingsRoom)
+    .checkpoint("hydrated");
 
 /**
  * The server renders the house, then, in the same request, the hall with a boost just started.

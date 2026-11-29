@@ -495,8 +495,14 @@ export type Advance<Self, Ds extends AnyDefinition> = {
  * Story whose `dehydrate` stores the payload under the label the step names.
  */
 export type HydrationSource<Ds extends AnyDefinition = AnyDefinition> =
-  // A payload's phantom: the definitions of the app it was captured from (`Hydration`).
-  { readonly "~hydration": Ds } | { readonly id: string; readonly steps: ReadonlyArray<Step> };
+  | HydrationOf<Ds>
+  | { readonly id: string; readonly steps: ReadonlyArray<Step> };
+
+/**
+ * A payload of an app that runs these definitions: `Hydration`'s phantom, which a payload a run
+ * stored carries too.
+ */
+export type HydrationOf<Ds extends AnyDefinition = AnyDefinition> = { readonly "~hydration": Ds };
 
 /**
  * A scripted run of an app over fakes: inert data until `run()`. Each step word returns a new
