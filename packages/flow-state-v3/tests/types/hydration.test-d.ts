@@ -4,8 +4,8 @@ import { type Actor, RuntimeDefaults } from "../../src/index.ts";
 import { dehydrate, type Hydration } from "../../src/host/server.ts";
 import type { HydrationSource, Story } from "../../src/host/testing/index.ts";
 import { miniCart, shop } from "../../fixtures/shop/app.ts";
-import { headerServerSetup } from "../../fixtures/shop/pending/servers.ts";
-import { orgServerSetup } from "../../fixtures/session/pending/servers.ts";
+import { headerServerSetup } from "../../fixtures/shop/servers.ts";
+import { orgServerSetup } from "../../fixtures/session/servers.ts";
 import { workspaceSetup } from "../../fixtures/session/app.ts";
 import type { MiniCart } from "../../fixtures/shop/machines/mini-cart.ts";
 

@@ -1,12 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { RuntimeCut } from "../../../src/host/inspect.ts";
-import { kitchenReadingsRoom } from "../../../fixtures/home/streams/live-readings.ts";
+import type { RuntimeCut } from "../../src/host/inspect.ts";
+import { kitchenReadingsRoom } from "../../fixtures/home/streams/live-readings.ts";
+import * as homeStories from "../../fixtures/home/stories/hydration.ts";
 
 // Activation of hydrated actors and the stream rows' cut members, in the home dashboard
-// (Hydration R3, R10, R14; ServerRendering O3, O5). The Stories' module throws until the Story
-// words are built.
-
-const home = () => import("../../../fixtures/home/pending/hydration.ts");
+// (Hydration R3, R10, R14; ServerRendering O3, O5).
 
 // The hall's schedules in a cut.
 const hallSchedules = (cut: RuntimeCut) =>
@@ -20,7 +18,7 @@ const running = (cut: RuntimeCut) =>
 
 describe("activation replays nothing and keeps time (Hydration R3, R10; ServerRendering O3, O5)", () => {
   it("Hydration R3, R10: a paused timer transfers its time left unchanged, and keeps it two minutes later", async () => {
-    const { hallOnVacation, hydratedHall } = await home();
+    const { hallOnVacation, hydratedHall } = homeStories;
     const server = await hallOnVacation.run();
     const client = await hydratedHall.run();
     const left = paused(server.checkpoints.server.inspection);
@@ -31,7 +29,7 @@ describe("activation replays nothing and keeps time (Hydration R3, R10; ServerRe
   });
 
   it("Hydration R10: the running boost keeps its due time, nothing elapsed between capture and hydration", async () => {
-    const { hallOnVacation, hydratedHall } = await home();
+    const { hallOnVacation, hydratedHall } = homeStories;
     const server = await hallOnVacation.run();
     const client = await hydratedHall.run();
 
@@ -42,7 +40,7 @@ describe("activation replays nothing and keeps time (Hydration R3, R10; ServerRe
   });
 
   it("Hydration R10, I6: activation runs no entry action again: the hall's checks and boosts are the server's", async () => {
-    const { hallOnVacation, hydratedHall } = await home();
+    const { hallOnVacation, hydratedHall } = homeStories;
     const server = await hallOnVacation.run();
     const client = await hydratedHall.run();
 
@@ -57,7 +55,7 @@ describe("activation replays nothing and keeps time (Hydration R3, R10; ServerRe
 
 describe("an overdue schedule fires once (Hydration R10, R12; ServerRendering O5)", () => {
   it("Hydration R10, I6: the hall's boost, overdue when its payload is applied, ends once at activation and never again", async () => {
-    const run = await (await home()).overdueBoost.run();
+    const run = await homeStories.overdueBoost.run();
 
     const boostsOf = (cut: RuntimeCut) =>
       cut.actors.find((a) => a.actor.includes("hall"))?.snapshot.memory.boosts;
@@ -69,7 +67,7 @@ describe("an overdue schedule fires once (Hydration R10, R12; ServerRendering O5
 
 describe("the stream rows' cut members and a hydrated latest row (Hydration R7, R14; Inspection Q12)", () => {
   it("Hydration R14: a stream row in the cut lists last, bookmark, filled, owesMissed and reconnects", async () => {
-    const run = await (await home()).kitchenReadings.run();
+    const run = await homeStories.kitchenReadings.run();
     const row = run.checkpoints.server.inspection.streams[0];
 
     expect(Object.keys(row ?? {})).toEqual(
@@ -78,7 +76,7 @@ describe("the stream rows' cut members and a hydrated latest row (Hydration R7, 
   });
 
   it("Hydration R7: the kitchen opens with the server's last reading", async () => {
-    const { hydratedReadings, kitchenReadings } = await home();
+    const { hydratedReadings, kitchenReadings } = homeStories;
     const server = await kitchenReadings.run();
     const payload = server.payloads["readings"];
 

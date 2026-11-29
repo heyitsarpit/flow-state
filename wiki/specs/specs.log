@@ -1164,3 +1164,8 @@ note 2026-11-29T08:35:27Z
     @spec.Hydration fix round (T115): one request token per server request (React's request cache, else per call);
     R4 drops a sensitive row's last and sees encoded-side, class and Redacted marks; R7's clock bound softened (skew
     test owed); R12 adds hydrate(label), keeps every source payload; lazy-only entries staged (S4). Q1 merged by user.
+
+note 2026-11-29T09:44:27Z
+    @spec.Hydration build (T115): unsettled reported on the client; positions travel as record texts, moved by
+    min(0, now - capturedAt); hydrated records admitted as saved and activated with no use; lazy pieces guarded by the
+    server's omission; a late load failure changes nothing; skew test written; send cycle and chained reads left.

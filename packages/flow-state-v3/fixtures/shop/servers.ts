@@ -1,9 +1,9 @@
 import { Layer } from "effect";
-import { app, runtimeSetup } from "../../../src/index.ts";
-import { CartLive, CartViewLive } from "../adapters/carts.ts";
-import { store } from "../app.ts";
-import { MiniCartMachine } from "../machines/mini-cart.ts";
-import { ShopLive } from "../../services/shop/adapters/shop.ts";
+import { app, runtimeSetup } from "../../src/index.ts";
+import { CartLive, CartViewLive } from "./adapters/carts.ts";
+import { store } from "./app.ts";
+import { MiniCartMachine } from "./machines/mini-cart.ts";
+import { ShopLive } from "../services/shop/adapters/shop.ts";
 
 /**
  * The header's app as the server renders it: the mini cart over the carts service, saving

@@ -1,45 +1,44 @@
 import { Duration, Effect, Formatter, Layer, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { app, runtimeSetup } from "../../../src/index.ts";
-import { inspect } from "../../../src/host/inspect.ts";
-import { applyHydration, Evidence, onEvidence, onReport } from "../../../src/host/internals.ts";
-import { dehydrate } from "../../../src/host/server.ts";
-import type { StoryRun } from "../../../src/host/testing/index.ts";
-import { BillingLive } from "../../../fixtures/session/adapters/billing.ts";
-import { IdentityLive } from "../../../fixtures/session/adapters/identity.ts";
-import { acme } from "../../../fixtures/session/app.ts";
-import { acmeBilling, BillingMachine } from "../../../fixtures/session/machines/billing.ts";
-import { OrgMachine } from "../../../fixtures/session/machines/org.ts";
-import { SessionMachine } from "../../../fixtures/session/machines/session.ts";
-import { shellServerSetup } from "../../../fixtures/session/pending/servers.ts";
-import { entriesOf } from "../../lazy/entries.ts";
+import { app, runtimeSetup } from "../../src/index.ts";
+import { inspect } from "../../src/host/inspect.ts";
+import { applyHydration, Evidence, onEvidence, onReport } from "../../src/host/internals.ts";
+import { dehydrate } from "../../src/host/server.ts";
+import type { StoryRun } from "../../src/host/testing/index.ts";
+import { BillingLive } from "../../fixtures/session/adapters/billing.ts";
+import { IdentityLive } from "../../fixtures/session/adapters/identity.ts";
+import { acme } from "../../fixtures/session/app.ts";
+import { acmeBilling, BillingMachine } from "../../fixtures/session/machines/billing.ts";
+import { OrgMachine } from "../../fixtures/session/machines/org.ts";
+import { SessionMachine } from "../../fixtures/session/machines/session.ts";
+import { shellServerSetup } from "../../fixtures/session/servers.ts";
+import { entriesOf } from "../lazy/entries.ts";
 import { names } from "./report.ts";
+import * as sessionStories from "../../fixtures/session/stories/hydration.ts";
 
 // Lazy entries in a payload: billing in the session shell (Hydration R11; LazyFeatures O4; Host
-// R20). The Stories' module throws until the Story words are built.
-
-const session = () => import("../../../fixtures/session/pending/hydration.ts");
+// R20).
 
 const notAdopted = (run: StoryRun) =>
   run.evidence.filter((e) => Evidence.$is("SendTargetAbsent")(e) && e.reason === "NotAdopted");
 
 describe("a lazy piece waits for the call that holds its machine (Hydration R11; LazyFeatures O4)", () => {
   it("LazyFeatures O4 (claim 39); Hydration R11: billing prepared on the server is in the payload, and on the client stays unopened with no actor", async () => {
-    const run = await (await session()).hydratedBilling.run();
+    const run = await sessionStories.hydratedBilling.run();
 
     expect(entriesOf(run.checkpoints.hydrated.inspection)["Workspace/Billing"]).toBe("Inactive");
     expect(run.checkpoints.hydrated.read(acmeBilling)).toBeUndefined();
   });
 
   it("LazyFeatures O4 (claim 44); Host R20: a send to transferred, unopened billing drops NotAdopted, and no Story step loads it", async () => {
-    const run = await (await session()).hydratedBilling.run();
+    const run = await sessionStories.hydratedBilling.run();
 
     expect(notAdopted(run)).toHaveLength(1);
     expect(entriesOf(run.checkpoints.dropped.inspection)["Workspace/Billing"]).toBe("Inactive");
   });
 
   it("Hydration R7, R11: opening billing adopts it with the server's billing", async () => {
-    const { billingPage, hydratedBilling } = await session();
+    const { billingPage, hydratedBilling } = sessionStories;
     const server = await billingPage.run();
     const run = await hydratedBilling.run();
 
@@ -51,26 +50,26 @@ describe("a lazy piece waits for the call that holds its machine (Hydration R11;
   });
 
   it("Hydration R7, R8, R11: a saved plan beats the server's when billing is opened after a reload", async () => {
-    const run = await (await session()).savedBillingWins.run();
+    const run = await sessionStories.savedBillingWins.run();
 
     expect(run.checkpoints.adopted.read(acmeBilling)?.memory.plan).toBe("enterprise");
   });
 
   it("Hydration R10: billing opened with the server's org name unchanged hears no context change", async () => {
-    const run = await (await session()).hydratedBilling.run();
+    const run = await sessionStories.hydratedBilling.run();
 
     expect(run.checkpoints.adopted.read(acmeBilling)?.memory.orgsSeen).toBe(0);
   });
 
   it("Hydration R10: billing opened under an org the client renamed hears the client's name once", async () => {
-    const run = await (await session()).clientRenameThenHydrate.run();
+    const run = await sessionStories.clientRenameThenHydrate.run();
 
     expect(run.checkpoints.adopted.read(acmeBilling)?.memory.orgsSeen).toBe(1);
     expect(run.checkpoints.adopted.read(acme)?.memory.name).toBe("Acme Client");
   });
 
   it("Hydration R3: billing's plan change declined on the server is never sent from the client", async () => {
-    const run = await (await session()).billingChangeInFlight.run();
+    const run = await sessionStories.billingChangeInFlight.run();
 
     expect(names(run, "DehydrateCommitInFlight")).toBe(false);
     expect(

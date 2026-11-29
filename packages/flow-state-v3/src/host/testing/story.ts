@@ -21,6 +21,7 @@ import {
   type RuntimeSetup,
 } from "../runtime.ts";
 import type { FakeWorld } from "./fake.ts";
+import type { Envelope } from "../hydration-envelope.ts";
 import { nameLazy, storyMachinesOf } from "./named.ts";
 import {
   attempt,
@@ -497,19 +498,17 @@ export type Advance<Self, Ds extends AnyDefinition> = {
  */
 export type HydrationSource<Ds extends AnyDefinition = AnyDefinition> =
   | HydrationOf<Ds>
-  | { readonly id: string; readonly steps: ReadonlyArray<Step> };
+  | { readonly id: string; readonly steps: ReadonlyArray<Step>; readonly [SubjectId]: Subject };
 
 // Where a hydrate word's payload comes from: a held label, a source Story, or a given payload.
 // RETURN_TYPE: each source is one HydrateFrom.
 const hydrateFrom = (source: HydrationSource | string, label: string): HydrateFrom => {
   if (Predicate.isString(source)) return HydrateFrom.Held({ label: source });
 
-  if (Predicate.hasProperty(source, SubjectId) && Predicate.hasProperty(source, "steps"))
+  if ("steps" in source)
     return HydrateFrom.Source({
       id: source.id,
-      // SAFETY: a Story carries its subject under SubjectId; checked present above.
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a Story's own subject key
-      subject: source[SubjectId] as Subject,
+      subject: source[SubjectId],
       steps: source.steps,
       label,
     });
@@ -521,7 +520,10 @@ const hydrateFrom = (source: HydrationSource | string, label: string): HydrateFr
  * A payload of an app that runs these definitions: `Hydration`'s phantom, which a payload a run
  * stored carries too.
  */
-export type HydrationOf<Ds extends AnyDefinition = AnyDefinition> = { readonly "~hydration": Ds };
+export type HydrationOf<Ds extends AnyDefinition = AnyDefinition> = Envelope & {
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a phantom type: it carries the definitions' type and holds no value
+  readonly "~hydration"?: Ds;
+};
 
 /**
  * A scripted run of an app over fakes: inert data until `run()`. Each step word returns a new

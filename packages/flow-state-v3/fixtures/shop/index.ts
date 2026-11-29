@@ -1,4 +1,5 @@
 import { bootingTabAdds, bootingTabDetached, bootingTabReloaded } from "./stories/boot-queue.ts";
+import { hydrationStories } from "./stories/hydration.ts";
 import { courierStories } from "./stories/courier.ts";
 import { quotaAtCheckout } from "./stories/storage.ts";
 import { tabStories } from "./stories/tabs.ts";
@@ -144,6 +145,7 @@ export const shop = manifest({
     staleOverlappingAdds,
     closedAddUnsure,
     ...shopFragments.stories,
+    ...hydrationStories,
   },
   samples: [
     samples,

@@ -1,4 +1,5 @@
 import { homeFragments } from "./fragments.ts";
+import { hydrationStories } from "./stories/hydration.ts";
 import { Option } from "effect";
 import { benchStress, benchTurn, manifest } from "../manifest.ts";
 import { roomOf } from "./app.ts";
@@ -73,6 +74,7 @@ export const home = manifest({
     pickAndClear,
     pickGarbled,
     ...homeFragments.stories,
+    ...hydrationStories,
   },
   samples: [samples, hubSamples, tripSamples, readingsSamples, ...homeFragments.samples],
   stressSamples: [

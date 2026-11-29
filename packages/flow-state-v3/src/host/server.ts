@@ -1,6 +1,7 @@
 import type { Duration } from "effect";
 import type { InspectorRecord } from "./inspect-sinks.ts";
 import { captureRequest } from "./platform/server.ts";
+import type { Envelope } from "./hydration-envelope.ts";
 import type { Runtime, RuntimeSetup } from "./runtime.ts";
 import type { App, DefsOf } from "./setup.ts";
 
@@ -17,9 +18,10 @@ import type { App, DefsOf } from "./setup.ts";
  * It carries the setup's scope and its request: a Runtime of another scope, or a never-readied
  * Runtime that took another request's payload, refuses it.
  */
-export type Hydration<A extends App = App> = {
+export type Hydration<A extends App = App> = Envelope & {
   // A phantom: the app's definitions, so a payload of one app is not a payload of another.
-  readonly "~hydration": DefsOf<A>;
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a phantom type: it carries the app's type and holds no value
+  readonly "~hydration"?: DefsOf<A>;
 };
 
 /**
@@ -57,14 +59,8 @@ export type DehydrateOptions = {
  *   with `HydrationCrossRequest`.
  */
 // RETURN_TYPE: the Plan's public contract, a payload of the setup's app.
-// RETURN_TYPE: the Plan's public contract, a payload of the setup's app.
 export const dehydrate = <R, A extends App>(
   setup: RuntimeSetup<R, A, false>,
   prepare: (runtime: Runtime<R, A>) => void,
   options: DehydrateOptions,
-): Promise<Hydration<A>> =>
-  captureRequest(setup, prepare, options).then(
-    // SAFETY: a captured envelope of the setup's app is the payload its type names.
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Hydration is the envelope's opaque face
-    (envelope) => envelope as Hydration<A> & typeof envelope,
-  );
+): Promise<Hydration<A>> => captureRequest(setup, prepare, options);

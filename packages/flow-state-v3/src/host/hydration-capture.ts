@@ -5,6 +5,7 @@ import { LOCAL_PREFIX } from "../core/identity.ts";
 import { positionKey } from "../core/persist.ts";
 import { graphIn, recordIn } from "../core/record-of.ts";
 import { encodePositionWithReport } from "../core/record.ts";
+import type { BookmarkLeaf } from "../core/stream-world.ts";
 import { entryRecordKey } from "../core/record-key.ts";
 import { pick } from "../core/tx.ts";
 import {
@@ -17,20 +18,12 @@ import {
 } from "../core/world.ts";
 import { appDigest } from "./hydration-envelope.ts";
 import { Request } from "../core/entry-view.ts";
-import { holdsSensitive, propertiesOf } from "./sensitive.ts";
+import { holdsSensitive, holdsSensitiveParts, propertiesOf } from "./sensitive.ts";
 import type { App } from "./setup.ts";
 
 type Machines = ReadonlyMap<string, Compiled>;
 
 const isLocal = (actor: ActorId) => actor.name.startsWith(LOCAL_PREFIX);
-
-// Whether a machine's transferred parts hold a sensitive value: its memory (its name's input
-// among it) or a schedule's key.
-const sensitiveMachine = (compiled: Compiled) =>
-  holdsSensitive(compiled.memory.ast) ||
-  [...compiled.schedules.values()].some((s) =>
-    Option.exists(s.key, (key) => holdsSensitive(key.ast)),
-  );
 
 // The live shared actors a capture leaves out: each whose own parts are sensitive, and each that
 // reads an omitted one as context, transitively.
@@ -38,7 +31,7 @@ const omittedActors = (live: ReadonlyArray<Incarnation>, machines: Machines) => 
   const omitted = new Set(
     live
       .filter((i) =>
-        Option.exists(Option.fromUndefinedOr(machines.get(i.actor.machine)), sensitiveMachine),
+        Option.exists(Option.fromUndefinedOr(machines.get(i.actor.machine)), holdsSensitiveParts),
       )
       .map((i) => actorKey(i.actor)),
   );
@@ -69,6 +62,9 @@ const withoutSensitiveStreams = (compiled: Compiled, record: ActorRecord): Actor
       const op = compiled.operations.get(operation);
 
       if (op === undefined || !Operation.$is("Stream")(op)) return [operation, leaves] as const;
+
+      // A key Schema that marks its value sensitive leaves the rows out whole: their keys are text.
+      if (holdsSensitive(op.key.ast)) return [operation, new Map<string, BookmarkLeaf>()] as const;
 
       const output = holdsSensitive(op.outputJson.ast);
 
@@ -216,7 +212,7 @@ export const captureOf = (
       actors: Object.fromEntries(actors),
       entries: Object.fromEntries(entries),
       inFlight: work.commits
-        .filter((lane) => !hidden.has(actorKey(lane.actor)))
+        .filter((lane) => !isLocal(lane.actor) && !hidden.has(actorKey(lane.actor)))
         .map((lane) => ({
           record: positionKey(lane.actor),
           reason: `${lane.operation} in ${world.incarnations.get(actorKey(lane.actor))?.state ?? "its saved state"}`,

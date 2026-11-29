@@ -194,8 +194,8 @@ export const toolingFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/testing/run.ts",
-        find: "{ ...subject.config, services }",
-        replace: "{ services, ...subject.config }",
+        find: "{ ...setup.config, services }",
+        replace: "{ services, ...setup.config }",
       },
     ],
   },

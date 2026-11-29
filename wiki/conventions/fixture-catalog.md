@@ -221,23 +221,23 @@ Stripe's 3-D Secure flow (<https://docs.stripe.com/payments/3d-secure>, not chec
     release naming carts by owner and currency (`shop/cart-old-identity`, OldVersionActor); a saved `CartLine` copy
     lacking `variantId` (`shop/line-missing-input`, RestoreMissingInput). Left: samples, a load Story, a second app.
 - **Scenarios:**
-  - **Server data (@task.V3.T115; red at requirements, `tests/pending/hydration`, Stories in
-    `fixtures/shop/pending/hydration.ts`):** the header's `MiniCart` (shared) and R `cart` rendered on the
+  - **Server data (@task.V3.T115; built, `tests/hydration`, Stories in
+    `fixtures/shop/stories/hydration.ts`):** the header's `MiniCart` (shared) and R `cart` rendered on the
     server (`headerServerSetup`), and the checkout's draft (`storeServerSetup`). `ProductPage` is not built: the
     header carries every cell a product page would. No source.
-    - [ ] The header opens with the server's line, fresh, no client read. red: `shop/hydrated-header`.
-    - [ ] A quick add on the wire, a read in flight, a live closed mini cart, equal age: the client's wins. red:
+    - [x] The header opens with the server's line, fresh, no client read. built: `shop/hydrated-header`.
+    - [x] A quick add on the wire, a read in flight, a live closed mini cart, equal age: the client's wins. red:
       `shop/header-over-pending-add`, `shop/header-over-read-in-flight`, `shop/header-live-wins`,
       `shop/header-equal-age`.
-    - [ ] The server's younger cart replaces an older client read. red: `shop/header-younger-server`. A prefetched
-      payload older than the client's read keeps the client's cart (`hydrate(label)`). red: `shop/header-older-payload`.
-    - [ ] A payload applied twice does nothing. red: `shop/header-twice`.
-    - [ ] An add in flight at capture (`DehydrateCommitInFlight`) and a read past the bound (`DehydrateUnsettled`,
-      the kanban row's code, carried here). red: `shop/hydrated-add-in-flight`, `shop/hydrated-unsettled`.
-    - [ ] A saved draft beats the server's blank checkout at reload. red: `shop/draft-over-server`.
-    - [ ] Another build's memory is `HydrationIncompatible` (the search row's code, carried here); a build that
-      only added a prop and an emit applies. red: `shop/header-incompatible`, `shop/header-titled`.
-    - [ ] The wallet named by a sensitive member number is omitted whole. red: `capture.test.ts`.
+    - [x] The server's younger cart replaces an older client read. built: `shop/header-younger-server`. A prefetched
+      payload older than the client's read keeps the client's cart (`hydrate(label)`). built: `shop/header-older-payload`.
+    - [x] A payload applied twice does nothing. built: `shop/header-twice`.
+    - [x] An add in flight at capture (`DehydrateCommitInFlight`) and a read past the bound (`DehydrateUnsettled`,
+      the kanban row's code, carried here). built: `shop/hydrated-add-in-flight`, `shop/hydrated-unsettled`.
+    - [x] A saved draft beats the server's blank checkout at reload. built: `shop/draft-over-server`.
+    - [x] Another build's memory is `HydrationIncompatible` (the search row's code, carried here); a build that
+      only added a prop and an emit applies. built: `shop/header-incompatible`, `shop/header-titled`.
+    - [x] The wallet named by a sensitive member number is omitted whole. built: `capture.test.ts`.
   - **Guard port (@task.V3.T128, routed from @task.V3.T109; red at requirements,
     `tests/pending/shop/courier.test.ts`):** `AddressForm` asks `allowed` (`Flow.optional(Flow.guard({ text }))`)
     before taking a typed line; `CheckoutFlow` fills it with its courier's 35-character limit. No source.
@@ -997,19 +997,20 @@ A workspace shell. Today's four machines stay; billing and reads are added. Sour
   - **step 18:** server rendering, hydration (the shell); `DehydrateCommitInFlight`, `DehydrateUnsettled`, `Hydration*`
     (a shell rendered for one user hydrated under another).
 - **Scenarios:**
-  - **Server data (@task.V3.T115; red at requirements, `tests/pending/hydration`, Stories in
-    `fixtures/session/pending/hydration.ts`):** the shell and billing rendered on the server
+  - **Server data (@task.V3.T115; built, `tests/hydration`, Stories in
+    `fixtures/session/stories/hydration.ts`):** the shell and billing rendered on the server
     (`shellServerSetup`, scope `workspace`), and another account's (`otherShellServerSetup`). No source.
-    - [ ] Billing prepared with its ref is in the payload; on the client it stays unopened, a send drops
-      `NotAdopted`, and opening it adopts the server's plan. red: `session/hydrated-billing`.
-    - [ ] A saved plan beats the server's when billing is opened after a reload. red: `session/saved-billing-wins`.
-    - [ ] An org renamed on the client: billing hears it once when opened. red: `session/client-rename-then-hydrate`.
-    - [ ] Another account's header throws `HydrationScopeMismatch`; two requests before ready throw
-      `HydrationCrossRequest`; a navigation after ready applies. red: `session/other-account-header`,
-      `session/two-requests-before-ready`, `session/navigation-after-ready`.
-    - [ ] A plan change held on the server is told `DehydrateCommitInFlight`. red: `session/billing-change-in-flight`.
-    - [ ] A layout and a page of one request apply together before ready. red: `session/two-segments-before-ready`.
-    - [ ] Loads after ready, a failed load and a forged lazy id (host tests with `applyHydration`). red:
+    - [x] Billing prepared with its ref is in the payload; on the client it stays unopened, a send drops
+      `NotAdopted`, and opening it adopts the server's billing. built: `session/hydrated-billing`.
+    - [x] A saved plan beats the server's when billing is opened after a reload. built: `session/saved-billing-wins`.
+    - [x] An org renamed on the client: billing hears it once when opened. built: `session/client-rename-then-hydrate`.
+    - [x] Another account's header throws `HydrationScopeMismatch`; two requests before ready throw
+      `HydrationCrossRequest` (both in `gate.test.ts`); a navigation after ready applies. built:
+      `session/navigation-after-ready`.
+    - [x] Billing's plan change on the server is declined there (`NoPersistence`, a persisted machine on a server
+      that saves nothing) and never sent from the client. built: `session/billing-change-in-flight`.
+    - [x] A layout and a page of one request apply together before ready. built: `session/two-segments-before-ready`.
+    - [x] Loads after ready, a failed load and a forged lazy id (host tests with `applyHydration`). built:
       `lazy.test.ts`.
   - **Lazy billing (@task.V3.T48; `tests/lazy/billing.test.ts`, `check.test.ts`):** `Workspace/Billing` (new, lazy,
     persisted, ⇠ `org`), T `updatePlan` over `BillingApi` (production `adapters/billing.ts`, fake
@@ -1480,16 +1481,16 @@ A smart-home dashboard. Source: ui-sdk's toast pause reasons for `pausedBy`; Sup
   - **step 16:** `inspect`, `trace.export`/`trace.import`, sinks, redaction (schedule events). Red over
     `instanceRecheckedStory` (a fragment's schedule records carry its instance address).
 - **Scenarios:**
-  - **Server data (@task.V3.T115; red at requirements, `tests/pending/hydration/activation.test.ts`, Stories in
-    `fixtures/home/pending/hydration.ts`; a new row, home had no step 18):** the hall on vacation with a boost
+  - **Server data (@task.V3.T115; built, `tests/hydration/activation.test.ts`, Stories in
+    `fixtures/home/stories/hydration.ts`; a new row, home had no step 18):** the hall on vacation with a boost
     (`homeServerSetup`) and the kitchen's latest readings (`readingsServerSetup`). No source.
-    - [ ] A paused check keeps its time left, a running boost its due time, no entry action runs again. red:
-      `home/hydrated-hall`.
-    - [ ] The kitchen opens with the server's last reading; the cut's stream row lists its new members. red:
-      `home/hydrated-readings` (its world words precede the source; adjust the Story, not the expectation).
-    - [ ] An overdue boost fires once at activation (`hydrate(label)` 31 minutes after capture). red:
+    - [x] A paused check keeps its time left, a running boost its due time, no entry action runs again (the hall
+      online and heating on the server). built: `home/hydrated-hall`.
+    - [x] The kitchen opens with the server's last reading; the cut's stream row lists its new members. built:
+      `home/server-kitchen-readings`, `home/hydrated-readings`.
+    - [x] An overdue boost fires once at activation (`hydrate(label)` 31 minutes after capture). built:
       `home/overdue-boost`.
-    - [ ] The nursery's sensitive readings: the row transfers no last value. red: `home/hydrated-nursery`.
+    - [x] The nursery's sensitive readings: the row transfers no last value. built: `home/server-nursery`.
   - [x] **Fragments (@task.V3.T109, @task.V3.T110, built):** `Sensor`
     copies `.each(...).resumable()` on ONLINE (frozen while the room is offline, not offscreen): `home/probes-usual`,
     `-offline` (a frozen lookup's Interrupted row), `-removed-offline`, `-failed` (X3), `-failed-together` (the fold),

@@ -4,8 +4,8 @@ import { acme } from "../app.ts";
 import { acmeBilling, Billing } from "../machines/billing.ts";
 import { Org } from "../machines/org.ts";
 import { BillingFake, IdentityFake } from "../server/layer.ts";
-import { workspaceBillingSetup } from "../stories/billing.ts";
-import { otherShellServerSetup, shellServerSetup } from "./servers.ts";
+import { workspaceBillingSetup } from "./billing.ts";
+import { otherShellServerSetup, shellServerSetup } from "../servers.ts";
 
 const fixtures = [IdentityFake, BillingFake];
 
@@ -75,21 +75,6 @@ export const savedBillingWins = shell("session/saved-billing-wins")
   .checkpoint("adopted");
 
 /**
- * Another account's header reaches this workspace's page: it throws and applies nothing.
- */
-export const otherAccountHeader = shell("session/other-account-header")
-  .hydrate(otherOrgHeader, "org")
-  .checkpoint("refused");
-
-/**
- * Two requests' headers reach a page before it is ready: the second throws.
- */
-export const twoRequestsBeforeReady = shell("session/two-requests-before-ready")
-  .hydrate(orgHeader, "org")
-  .hydrate(billingPage, "billing")
-  .checkpoint("refused");
-
-/**
  * After the page is ready, a navigation brings another request's payload: it applies.
  */
 export const navigationAfterReady = shell("session/navigation-after-ready")
@@ -140,3 +125,19 @@ export const twoSegmentsBeforeReady = shell("session/two-segments-before-ready")
   .checkpoint("booted")
   .ensure(acmeBilling)
   .checkpoint("adopted");
+
+/**
+ * The session's server-data Stories that end well, as the manifest lists them.
+ */
+export const hydrationStories = {
+  billingPage,
+  orgHeader,
+  otherOrgHeader,
+  hydratedBilling,
+  savedBillingWins,
+  navigationAfterReady,
+  clientRenameThenHydrate,
+  billingChangeInFlight,
+  layoutAndPage,
+  twoSegmentsBeforeReady,
+};

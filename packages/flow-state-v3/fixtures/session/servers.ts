@@ -1,9 +1,9 @@
 import { Layer } from "effect";
-import { app, runtimeSetup } from "../../../src/index.ts";
-import { BillingLive } from "../adapters/billing.ts";
-import { IdentityLive } from "../adapters/identity.ts";
-import { OrgMachine } from "../machines/org.ts";
-import { workspaceBilling } from "../stories/billing.ts";
+import { app, runtimeSetup } from "../../src/index.ts";
+import { BillingLive } from "./adapters/billing.ts";
+import { IdentityLive } from "./adapters/identity.ts";
+import { OrgMachine } from "./machines/org.ts";
+import { workspaceBilling } from "./stories/billing.ts";
 
 /**
  * The workspace shell as the server renders it for the signed-in workspace: identity and billing,

@@ -1,4 +1,5 @@
 import { Option, Predicate, type Schema, SchemaAST } from "effect";
+import type { Compiled } from "../core/compiled.ts";
 
 // FLOW_STATE_ALLOW_UNKNOWN: a node's annotations hold any key a Schema author wrote.
 const marked = (annotations: Option.Option<Readonly<Record<string, unknown>>>) =>
@@ -98,3 +99,15 @@ export const fieldsOf = (schema: Schema.Top, names: ReadonlyArray<string>) => {
     }),
   }));
 };
+
+/**
+ * Whether a machine's transferred parts hold a sensitive value: its memory (its name's input among
+ * it), a schedule's key, or the memory or schedules of a fragment it places, at any depth.
+ */
+// RETURN_TYPE: recursive through the fragments a machine places.
+export const holdsSensitiveParts = (compiled: Compiled): boolean =>
+  holdsSensitive(compiled.memory.ast) ||
+  [...compiled.schedules.values()].some((s) =>
+    Option.exists(s.key, (key) => holdsSensitive(key.ast)),
+  ) ||
+  compiled.slots.some((slot) => holdsSensitiveParts(slot.fragment));

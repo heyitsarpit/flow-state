@@ -70,6 +70,7 @@ import {
   type ScopeClaims,
 } from "../host.ts";
 import { captureOf, isSettled } from "../hydration-capture.ts";
+import type { Envelope } from "../hydration-envelope.ts";
 import { Store } from "../store.ts";
 import { StreamHooks, type StreamTestHooks } from "../streams.ts";
 import { inspect, type RuntimeCut } from "../inspect.ts";
@@ -2293,10 +2294,8 @@ export const startRun = <Names extends string>(
 
   // Every payload the run and its sources dehydrated, by label; each source run's own, by its id;
   // and the leading hydrate steps already applied with their open's boot.
-  // FLOW_STATE_ALLOW_UNKNOWN: a payload is checked by the Runtime's gate before it is trusted.
-  const payloads = new Map<string, unknown>();
-  // FLOW_STATE_ALLOW_UNKNOWN: a payload is checked by the Runtime's gate before it is trusted.
-  const sourced = new Map<string, ReadonlyMap<string, unknown>>();
+  const payloads = new Map<string, Envelope>();
+  const sourced = new Map<string, ReadonlyMap<string, Envelope>>();
   const leadingDone = new Set<Step>();
 
   // Records a step before it runs: its index, its trace record, and a fresh count of the turns of
@@ -2973,8 +2972,7 @@ export const startRun = <Names extends string>(
       source.subject,
     );
 
-    // FLOW_STATE_ALLOW_UNKNOWN: a payload is checked by the Runtime's gate before it is trusted.
-    const held = new Map<string, unknown>();
+    const held = new Map<string, Envelope>();
     const request = `${source.id}#${String(page.open)}`;
     const refused = (word: string) => scriptFault(`a source Story holds no ${word} step`);
 
@@ -3497,9 +3495,7 @@ export const startRun = <Names extends string>(
       trace: builtTrace,
       disposals: disposeExits,
       reports,
-      // SAFETY: every payload the run stored was captured from a Runtime of the run's app.
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion, lint-bomb/no-object-iteration-result-cast -- payloads are opaque values of the run's app
-      payloads: Object.fromEntries(payloads) as StoryRun<Names>["payloads"],
+      payloads: Object.fromEntries(payloads),
     };
 
     const leftIssues = collectCleanupLeft(builtTrace, tabOf(last));

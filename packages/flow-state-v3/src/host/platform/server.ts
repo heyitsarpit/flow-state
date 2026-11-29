@@ -43,9 +43,10 @@ const tokenOf = Effect.suspend(() =>
 
 // Waits until the Runtime holds no work capture waits for, or `within` passes.
 const settled = (runtime: Runtime, within: Duration.Duration) =>
-  Effect.suspend(() =>
-    isSettled(internalsOf(runtime).driver.world()) ? Effect.void : Effect.fail("busy" as const),
-  ).pipe(Effect.retry(Schedule.spaced(Duration.millis(1))), Effect.timeoutOption(within));
+  Effect.sync(() => isSettled(internalsOf(runtime).driver.world())).pipe(
+    Effect.repeat({ schedule: Schedule.spaced(Duration.millis(1)), until: (quiet) => quiet }),
+    Effect.timeoutOption(within),
+  );
 
 const persistent = (app: string) =>
   flowError([

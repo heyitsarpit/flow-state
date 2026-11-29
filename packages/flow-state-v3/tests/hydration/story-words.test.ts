@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
-import { Story } from "../../../src/host/testing/index.ts";
-import { runRules } from "../../../fixtures/rules.ts";
-import { miniCart, miniCartSetup } from "../../../fixtures/shop/app.ts";
-import { Carts } from "../../../fixtures/shop/server/carts.ts";
-import { CartViewFake } from "../../../fixtures/shop/server/layer.ts";
-import { headerServerSetup } from "../../../fixtures/shop/pending/servers.ts";
+import { Story } from "../../src/host/testing/index.ts";
+import { runRules } from "../../fixtures/rules.ts";
+import { miniCart, miniCartSetup } from "../../fixtures/shop/app.ts";
+import { Carts } from "../../fixtures/shop/server/carts.ts";
+import { CartViewFake } from "../../fixtures/shop/server/layer.ts";
+import { headerServerSetup } from "../../fixtures/shop/servers.ts";
 
 // The Story words for server data refuse a bad script before the run (Hydration R12; Testing O7).
 

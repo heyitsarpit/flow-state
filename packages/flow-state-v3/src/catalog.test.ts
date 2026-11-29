@@ -28,6 +28,16 @@ const RUNTIME_ONLY = [
 // RecordKept and the report codes of `src/core/evidence.ts` the Plan names. A code
 // outside the Plan's closed vocabulary is a defect in Flow (Diagnostics R7).
 const PLAN_CODES = [
+  "DehydratePersistentSetup",
+  "DehydrateUnsettled",
+  "ConcurrentCapture",
+  "DehydrateCommitInFlight",
+  "HydrateOutsideProvider",
+  "HydrationCrossRequest",
+  "HydrationScopeMismatch",
+  "HydrationIncompatible",
+  "HydrationMalformed",
+  "HydrationRejected",
   "SchemaValidation",
   "InvalidConfiguration",
   "InvariantViolation",
@@ -164,20 +174,10 @@ const PLAN_STORY = [
   "PropertyTestFailed",
 ] as const;
 
-// Words Diagnostics O2 lists for features not built yet: server rendering's and the entity
-// store's declaration checks. Each moves to its home list when its feature adds it.
+// Words Diagnostics O2 lists for features not built yet: server rendering's import check and the
+// entity store's declaration checks. Each moves to its home list when its feature adds it.
 const PLAN_UNBUILT = [
   "ServerOnlyImport",
-  "DehydratePersistentSetup",
-  "DehydrateUnsettled",
-  "ConcurrentCapture",
-  "DehydrateCommitInFlight",
-  "HydrateOutsideProvider",
-  "HydrationCrossRequest",
-  "HydrationScopeMismatch",
-  "HydrationIncompatible",
-  "HydrationMalformed",
-  "HydrationRejected",
   "HiddenFilter",
   "UndeclaredEffect",
   "InputDecodeFailed",

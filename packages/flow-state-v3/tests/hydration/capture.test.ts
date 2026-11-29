@@ -1,10 +1,10 @@
 import { Duration, Formatter, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { dehydrate } from "../../../src/host/server.ts";
-import { acme, workspaceSetup } from "../../../fixtures/session/app.ts";
-import { Org } from "../../../fixtures/session/machines/org.ts";
-import { orgServerSetup } from "../../../fixtures/session/pending/servers.ts";
-import { MEMBER, PIN, wallet, walletShopSetup } from "../../../fixtures/shop/wallet.ts";
+import { dehydrate } from "../../src/host/server.ts";
+import { acme, workspaceSetup } from "../../fixtures/session/app.ts";
+import { Org } from "../../fixtures/session/machines/org.ts";
+import { orgServerSetup } from "../../fixtures/session/servers.ts";
+import { MEMBER, PIN, wallet, walletShopSetup } from "../../fixtures/shop/wallet.ts";
 
 // `dehydrate` from flow-state/server over the session's org header and the shop's wallet
 // (Hydration R1, R3, R4; ServerRendering O1, O3).

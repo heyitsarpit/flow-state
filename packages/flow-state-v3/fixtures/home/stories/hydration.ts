@@ -11,6 +11,7 @@ import { House } from "../machines/house.ts";
 import { Room } from "../machines/room.ts";
 import { SensorsFake, ThermostatFake } from "../server/layer.ts";
 import { HomeReadingsSocketLive, RoomAlertsLive } from "../streams/adapters.ts";
+import { nurseryPage } from "./nursery.ts";
 import {
   fakeLiveReadings,
   homeLiveReadingsApp,
@@ -140,3 +141,15 @@ export const overdueBoost = Story.app(homeSetup, { id: "home/overdue-boost", fix
   .checkpoint("activated")
   .advance("1 minute")
   .checkpoint("after");
+
+/**
+ * The home dashboard's server-data Stories, as the manifest lists them.
+ */
+export const hydrationStories = {
+  hallOnVacation,
+  hydratedHall,
+  kitchenReadings,
+  houseThenHall,
+  overdueBoost,
+  nurseryPage,
+};

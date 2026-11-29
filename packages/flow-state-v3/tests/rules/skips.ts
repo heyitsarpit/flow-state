@@ -18,13 +18,15 @@ const SKIPPED = [
   / never used$/u,
   /^NotHolder: /u,
   /^detach of .*, which the Story holds no use of$/u,
+  / has no open connection$/u,
 ];
 
 /**
  * Whether a failure summary is one a reload can cause: a word that finds nothing held (a detach
  * of a use a reload without reattach dropped among them), a hold
- * no call uses, or a lost lock's word for a tab that no longer holds it, since a reload of a tab
- * whose lock was lost takes the lock again.
+ * no call uses, a lost lock's word for a tab that no longer holds it, since a reload of a tab
+ * whose lock was lost takes the lock again, or a stream word for a session the reload closed, as a
+ * setup that saves nothing starts its actor again before the session opens.
  */
 export const skippableProblem = (problem: string) =>
   problem.split("; ").every((p) => SKIPPED.some((s) => s.test(p)));
@@ -113,6 +115,12 @@ export const explained = (
 
     // A reload that attaches nothing again drops every use, so a later detach finds none.
     if (/^detach of .*, which the Story holds no use of$/u.test(part)) return !reattach;
+
+    // A reload closes a stream's session, so a later word on that stream finds no connection.
+    const stream = /^stream (\S+) .* has no open connection$/u.exec(part)?.[1];
+
+    if (stream !== undefined)
+      return words.some(({ word, n }) => n >= at && "streamId" in word && word.streamId === stream);
 
     return part.startsWith("NotHolder: ") && at > firstLost;
   });

@@ -1,19 +1,18 @@
 import { Formatter, Schema, SchemaTransformation } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { fieldsOf, holdsSensitive } from "../../../src/host/internals.ts";
-import { dehydrate } from "../../../src/host/server.ts";
+import { fieldsOf, holdsSensitive } from "../../src/host/internals.ts";
+import { dehydrate } from "../../src/host/server.ts";
 import {
   CARD_NUMBER,
   CARDHOLDER,
   cardShopSetup,
   checkoutCard,
   enteredCard,
-} from "../../../fixtures/shop/inspection.ts";
+} from "../../fixtures/shop/inspection.ts";
+import * as nurseryStories from "../../fixtures/home/stories/nursery.ts";
 
 // Every sensitive value stays out of a payload, whatever its Schema's shape (Hydration R4;
 // Inspection R10): the test the omission rests on, then the payloads themselves.
-
-const nursery = () => import("../../../fixtures/home/pending/nursery.ts");
 
 // A PIN typed as text and decoded to a number: the mark sits on the encoded side.
 const PinFromText = Schema.String.annotate({ sensitive: true }).pipe(
@@ -51,7 +50,7 @@ describe("no sensitive value enters a payload (Hydration R4, I2; ServerRendering
   });
 
   it("Hydration R4: a latest row whose value is sensitive transfers no last value, though the server heard it", async () => {
-    const { nursery: card, nurseryPage } = await nursery();
+    const { nursery: card, nurseryPage } = nurseryStories;
     const run = await nurseryPage.run();
     const payload = Formatter.formatJson(run.payloads["nursery"]);
 

@@ -13,7 +13,7 @@ import { Carts } from "../server/carts.ts";
 import { Lines } from "../services.ts";
 import { CartFake, CartViewFake } from "../server/layer.ts";
 import { ShopFake } from "../../services/shop/server/layer.ts";
-import { headerServerSetup, storeServerSetup } from "./servers.ts";
+import { headerServerSetup, storeServerSetup } from "../servers.ts";
 
 const header = (id: string) => Story.app(miniCartSetup, { id, fixtures: [CartViewFake], runRules });
 
@@ -401,3 +401,28 @@ export const headerOlderPayload = header("shop/header-older-payload")
   .checkpoint("added")
   .hydrate("added")
   .checkpoint("navigated");
+
+/**
+ * The shop's server-data Stories that end well, as the manifest lists them.
+ */
+export const hydrationStories = {
+  headerAfterAdd,
+  emptyHeader,
+  hydratedHeader,
+  headerTwice,
+  headerOverPendingAdd,
+  headerOverReadInFlight,
+  headerYoungerServer,
+  headerEqualAge,
+  headerLiveWins,
+  headerUnsettled,
+  hydratedUnsettled,
+  headerAddInFlight,
+  hydratedAddInFlight,
+  blankCheckout,
+  draftOverServer,
+  headerIncompatible,
+  headerTitled,
+  headerTwoMoments,
+  headerOlderPayload,
+};

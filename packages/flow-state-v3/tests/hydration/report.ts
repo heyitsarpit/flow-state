@@ -1,5 +1,5 @@
 import { Cause, Formatter } from "effect";
-import type { StoryRun } from "../../../src/host/testing/index.ts";
+import type { StoryRun } from "../../src/host/testing/index.ts";
 
 /**
  * Whether a run's evidence or reports name a code, wherever the build lands it: an evidence tag,

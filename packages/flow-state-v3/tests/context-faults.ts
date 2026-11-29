@@ -39,9 +39,9 @@ export const contextFaults: ReadonlyArray<Fault> = [
     rule: "Actors R18",
     edits: [
       {
-        file: "src/core/persist.ts",
-        find: "    graph,\n  });",
-        replace: "    graph: new Map(),\n  });",
+        file: "src/core/record-of.ts",
+        find: "  graph,\n});",
+        replace: "  graph: new Map(),\n});",
       },
     ],
   },

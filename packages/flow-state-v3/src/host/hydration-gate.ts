@@ -1,10 +1,10 @@
 import { Cause, Context, Effect, Hash, Option, Result, Schema } from "effect";
 import { admitHydrated } from "../core/admit.ts";
-import { encodeCanonical } from "../core/codec.ts";
+import { decodeCanonical, encodeCanonical } from "../core/codec.ts";
 import { type Compiled, Operation } from "../core/compiled.ts";
 import { RuntimeDefaults } from "../core/defaults.ts";
 import { type HydrationReport, Hydrating as Step, Input } from "../core/input.ts";
-import type { Life } from "../core/life.ts";
+import { Verdict } from "../core/life.ts";
 import { parseEntryKey, parseKey, RecordKey } from "../core/record-key.ts";
 import { compiledOf } from "../compiled-of.ts";
 import { type Finding, flowError, raise } from "../error.ts";
@@ -15,7 +15,7 @@ import { LazyLoads, type Platform } from "./host.ts";
 import type { EntryTable } from "./entries.ts";
 import { Ending, type Owner, type RuntimeReport } from "./owners/owners.ts";
 import { appDigest, Envelope } from "./hydration-envelope.ts";
-import { holdsSensitive } from "./sensitive.ts";
+import { holdsSensitive, holdsSensitiveParts } from "./sensitive.ts";
 import { type App, lazyEntriesOf, type RuntimeConfig } from "./setup.ts";
 
 // A refusal's one report.
@@ -28,24 +28,13 @@ const thrown = (
   other: string,
 ) => raise(flowError([{ code, path: ["hydrate"], details: { name, other } } satisfies Finding]));
 
-// Whether a machine's transferred parts would hold a sensitive value, as capture tests them.
-const sensitiveMachine = (compiled: Compiled) =>
-  holdsSensitive(compiled.memory.ast) ||
-  [...compiled.schedules.values()].some((s) =>
-    Option.exists(s.key, (key) => holdsSensitive(key.ast)),
-  );
-
-// What a gate does with a payload in each life: before the boot it stages, once open it steps;
-// any other life applies nothing.
-const PHASE = {
-  Inert: "stage",
-  Booting: "stage",
-  Open: "step",
-  Failed: "none",
-  Disposing: "none",
-  Disposed: "none",
-  Stopped: "none",
-} as const satisfies Record<Life["_tag"], "stage" | "step" | "none">;
+// The input whose admission says a payload is one step: the core's life decides, never its tag.
+const STEP = Input.Hydrate({
+  hydration: Step.Refuse({
+    report: { code: "HydrationMalformed", record: Option.none(), reason: "a probe" },
+  }),
+  inactive: new Set(),
+});
 
 // Why one position piece is malformed: not a position key, a machine the app does not declare, a
 // machine whose parts are sensitive, or a record that does not decode.
@@ -67,33 +56,58 @@ const positionFault = (
   if (compiled === undefined)
     return isLazy(id) ? Option.none<string>() : Option.some(`${id} is not a machine of this app`);
 
-  if (sensitiveMachine(compiled)) return Option.some(`${id} holds sensitive values`);
+  if (holdsSensitiveParts(compiled)) return Option.some(`${id} holds sensitive values`);
 
   return admitHydrated(machines, new Map([[key, text]])).records.length === 0
     ? Option.some(`${id}'s position does not decode`)
     : Option.none<string>();
 };
 
-// Whether a read of a contract holds a sensitive key or data.
-const sensitiveRead = (machines: ReadonlyMap<string, Compiled>, contract: string) =>
-  [...machines.values()].some((compiled) =>
-    [...compiled.operations.values()].some(
-      (op) =>
-        Operation.$is("Read")(op) &&
-        op.contract === contract &&
-        (holdsSensitive(op.key.ast) ||
-          Option.exists(op.outputJson, (output) => holdsSensitive(output.ast))),
+// The reads of a contract the client runs now.
+const readsOf = (machines: ReadonlyMap<string, Compiled>, contract: string) =>
+  [...machines.values()].flatMap((compiled) =>
+    [...compiled.operations.values()].flatMap((op) =>
+      Operation.$is("Read")(op) && op.contract === contract ? [op] : [],
     ),
   );
 
-// Why one entry piece is malformed: not an entry key, or a read whose key or data is sensitive.
-const entryFault = (machines: ReadonlyMap<string, Compiled>, key: string) =>
+// Why one entry piece is malformed: not an entry key; a contract no read here declares while no
+// lazy entry waits that could; a read whose key or data is sensitive; or data its output Schema
+// refuses.
+const entryFault = (
+  machines: ReadonlyMap<string, Compiled>,
+  waiting: boolean,
+  key: string,
+  text: string,
+) =>
   Option.match(parseEntryKey(key), {
     onNone: () => Option.some(`${key} is not an entry key`),
-    onSome: ({ contract }) =>
-      sensitiveRead(machines, contract)
-        ? Option.some(`${contract} holds sensitive values`)
-        : Option.none<string>(),
+    onSome: ({ contract }) => {
+      const reads = readsOf(machines, contract);
+
+      if (reads.length === 0)
+        return waiting ? Option.none() : Option.some(`${contract} is no read of this app`);
+
+      const sensitive = reads.some(
+        (op) =>
+          holdsSensitive(op.key.ast) ||
+          Option.exists(op.outputJson, (output) => holdsSensitive(output.ast)),
+      );
+
+      if (sensitive) return Option.some(`${contract} holds sensitive values`);
+
+      const refused = reads.some((op) =>
+        Option.exists(op.outputJson, (output) =>
+          Result.isFailure(
+            Result.flatMap(decodeCanonical(text), (json) =>
+              Schema.decodeUnknownResult(output)(json),
+            ),
+          ),
+        ),
+      );
+
+      return refused ? Option.some(`${contract}'s data does not decode`) : Option.none();
+    },
   });
 
 // The reports a payload owes the client: each commit in flight at capture, and what settling
@@ -135,8 +149,12 @@ const makeLoads = (options: {
 
   const reported = (finding: Finding) => options.report(Cause.fail(flowError([finding])));
 
+  // A load that fails after a holding call adopted its entry changes nothing.
   const failed = (id: string, key: string, reason: string) => {
     loading.delete(id);
+
+    if (Option.isSome(options.bound(id))) return;
+
     reported({
       code: "EntryLoadFailed",
       path: ["machines", key],
@@ -254,7 +272,9 @@ export const makeHydration = (options: {
       ...Object.entries(envelope.pieces.actors).map(([key, text]) =>
         positionFault(driver.machines, entries.isLazy, key, text),
       ),
-      ...Object.keys(envelope.pieces.entries).map((key) => entryFault(driver.machines, key)),
+      ...Object.entries(envelope.pieces.entries).map(([key, { text }]) =>
+        entryFault(driver.machines, entries.inactive().size > 0, key, text),
+      ),
     ]);
 
   // The gate's verdict on a payload: none when it is no step.
@@ -273,21 +293,23 @@ export const makeHydration = (options: {
     if (!ready && Option.exists(held.token, (token) => token !== envelope.token))
       thrown("HydrationCrossRequest", app.id, "another request");
 
-    if (!ready) held.token = Option.some(envelope.token);
-
     if (envelope.app !== app.id || envelope.digest !== appDigest(app))
       return refusal("HydrationIncompatible", `captured by build ${envelope.digest}`);
 
-    const id = Result.match(encodeCanonical(envelope), {
-      onFailure: () => "",
-      onSuccess: (text) => (Hash.string(text) >>> 0).toString(36),
-    });
+    const text = encodeCanonical(envelope);
+
+    if (Result.isFailure(text)) return refusal("HydrationMalformed", "it has no canonical text");
+
+    const id = (Hash.string(text.success) >>> 0).toString(36);
 
     if (driver.world().hydrated.has(id)) return Option.none<Step>();
 
     const bad = malformed(envelope);
 
     if (Option.isSome(bad)) return refusal("HydrationMalformed", bad.value);
+
+    // A never-readied Runtime accepts the token of the first payload it applies.
+    if (!ready) held.token = Option.some(envelope.token);
 
     return Option.some<Step>(
       Step.Apply({
@@ -310,15 +332,16 @@ export const makeHydration = (options: {
      */
     // FLOW_STATE_ALLOW_UNKNOWN: a payload is checked by its Schema before it is trusted.
     hydrate: (payload: unknown) => {
-      const phase = PHASE[driver.world().life._tag];
+      // Once open a payload is a step; before, while a ready() may still run, it is staged.
+      const ready = Verdict.$is("Run")(driver.verdict(STEP));
 
-      if (phase === "none") return;
+      if (!ready && Verdict.$is("Reject")(driver.verdict(Input.Start()))) return;
 
-      const verdict = judge(payload, phase === "step");
+      const verdict = judge(payload, ready);
 
       if (Option.isNone(verdict)) return;
 
-      if (phase === "stage") {
+      if (!ready) {
         held.staged.push(verdict.value);
         held.lazy.push(...lazyOf(verdict.value));
 
