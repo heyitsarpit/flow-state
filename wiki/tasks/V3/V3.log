@@ -681,3 +681,8 @@ note 2026-11-29T15:35:03Z
 note 2026-11-29T15:35:03Z
     T116 closed: <Hydrate>, one hold owner, replay after end, three real hosts under test:next; page
     T116-hydrate-boundary. Q2 wording and Safari wait on the user. Next: T108.
+
+note 2026-11-29T19:48:31Z
+    Run paused by the user at 97% weekly usage. T108 stays in review with a resume note: a red split and a Strict Mode
+    count check left, then its close; publication.test.ts ordering bug under nub run test is being checked against
+    1576de65f.
