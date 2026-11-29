@@ -1147,7 +1147,7 @@ tasks
               adopts it. Each holds, or is moved out with a recorded reason.
     T116
         title       Next.js host proofs
-        status      in_progress
+        status      review
         priority    medium
         blocked_by  [@T30, @T115]
         satisfies   [@plan.ServerRendering.O4, @plan.ServerRendering.O7]
@@ -1402,6 +1402,41 @@ tasks
             Requirements PASS (orchestrator): the re-review at 6121f10d3 passed all but useNow; the useNow ruling landed
             at fb0e0118f and f9835c5c3 as the reviewer recommended, with a red that fails a 0 or clock build. Build
             starts. Q2's acceptance wording waits on the user.
+        comment     2026-11-29T15:17:02Z
+            Build hand-over to the close review (code HEAD 976be082a): every red and type pin passes; three hosts pass
+            and each plant fails.
+
+            - Gates at 976be082a: `nub run check` 0 and 0; `nub run test` alone 28661 passed, 0 failed; `nub run
+              test:next` passes next, next-pages, react-stream; `--plant hold-dropped` fails 9 checks (next 4,
+              next-pages 2, react-stream 3), `--plant apply-late` 10 (7, 1, 2); `nub run build`, `nub run docs:build`,
+              API reference check, `wk check`.
+            - Red to green: the 23 reds in `tests/hydration/boundary/` (moved from `tests/pending/hydrate/`), plus 5
+              new: version skew (2) and snapshot stability (1) in `version-skew.test.ts`, each mutation-checked;
+              search's `SearchPage` and kanban's board in `catalog.test.ts`. Type pins flipped
+              in `tests/types/inspection.test-d.ts`.
+            - Homes: hold owner `code:packages/flow-state-v3/src/core/hydrate-merge.ts#makeHolds` (claim from
+              `incarnations.ts#addUse`), `Input.Hold`/`Unhold` through `hydration-gate.ts#hold`; the Story's
+              `holdInserted` now takes that hold (its incarnation diff and `page.hydrated` are gone); overlay
+              `src/host/react-overlay.ts`; `Hydrate`, `useNow` in `src/react/index.ts`; cut
+              `inspect-cut.ts#hydrationOf`; hosts `packages/flow-state-v3/hosts/`, runner `tools/next/run.ts`;
+              page `wiki/plans/flow/references/pages/T116-hydrate-boundary.md`.
+            - Rulings, tagged in @spec.Hydration: skew carries nothing (R15); claims by story, host or component uses
+              (R17); ended by incarnation (S1); S9 is the payload id; a hook re-reads when its payload applies (R16,
+              found by apply-late on React 18, where the stale overlay hid the fault); one capture per first load on
+              React 18 (R19).
+            - Red premises fixed: `ensureActor` holds no use, so the open-cart reds stay within the free grace;
+              `orgNamed` captures with the shell's build (the org-only build is skew); the add in flight runs as the
+              page's source; the mini cart saves nothing, so the saved winner under `Hydrate` is session's org; the
+              session prefix is `Workspace/Session/`.
+            - Sidecars (3 Haiku, high). Blind Spec: accepted 3 (a dropped payload now gives way; useNow and R17
+              wording), rejected 1 (a refusal re-reported per apply is R6's per-call rule). Adversary: accepted 1 (a
+              missing plant anchor exits 2), rejected 3 (a remount after the actor ended is R9's idempotence; a Story
+              hold never releases by design; keep-first staging is R11's). Style: accepted 1 (claim is `Unclaimed |
+              Claimed`), rejected 10 (comment and doc style as the neighbours write it; React needs the overlay and
+              handle caches stable; the long line predates this slice).
+            - Reviewer focus: R16's `onApplied` subscription (`react-overlay.ts#onApplied`) has no happy-dom red; only
+              the React 18 hosts' apply-late plant shows it. The remount-after-end case shows the client's default, not
+              the server's copy. Q2's acceptance wording still waits on the user. Safari is the user's run.
 
     T125
         title       Entity store: confirmed records

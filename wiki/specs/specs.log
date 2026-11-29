@@ -1192,3 +1192,8 @@ note 2026-11-29T13:48:52Z
 note 2026-11-29T14:16:34Z
     @spec.Hydration fix round 2 (T116): R16 useNow returns number | null, null in a server render and hydration with no
     payload above, the capture time under one, the Runtime clock after (the orchestrator's ruling).
+
+note 2026-11-29T15:00:37Z
+    Hydration (T116 build): R15 version skew carries nothing undecodable; R17 claims by any consumer use but context, S1
+    reads an ended incarnation as dropped; S9 is the payload id; R16 hooks re-read on apply; R19 React 18 hosts capture
+    a first load once.

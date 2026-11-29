@@ -280,7 +280,17 @@ requirements
                 every layout effect of a commit runs before any passive effect, so a child's attach in the same
                 commit meets the applied payload. A boundary committed after ready starts the loads of its own
                 lazy entries (R11). A payload the gate refuses shows its overlay in the first render, then the
-                client's own loading (R6).
+                client's own loading (R6): the boundary's commit learns of the refusal, or that a failed or
+                disposing Runtime dropped it, and renders again without it. Version skew: an envelope that does
+                not decode carries nothing, so `useNow` beneath it reads the next payload that decodes, else
+                `null`; a piece the hook's machine does not decode is not carried, so the hook reads the next
+                payload carrying the actor, else as with none. The server's build decoded what the client's may
+                not, so that subtree's first render can differ and React renders it again on the client: skew
+                costs a recoverable mismatch, never a throw or the server's copy decoded by the wrong Schema.
+                **Skew carries nothing** [decided: agent builder 2026-11-29] Why: the overlay decodes with the
+                client's machines, as the gate does, so it never shows data the client cannot read; an
+                incompatible digest whose pieces still decode matches the server and is then refused, so the
+                common skew (props, emits, lazy code) costs nothing. Reverse: an undecodable payload throws.
                 **Apply in a layout effect** [decided: agent requirements-lead 2026-11-29] Why: React runs every
                 layout effect of a commit before any passive one, and attaches are passive, so no attach queue per
                 boundary is needed. Reverse: children beneath a boundary queue their attach until it applies.
@@ -303,6 +313,8 @@ requirements
                 selectors, context and 
                 passive reads use the same overlay.
                 The overlay never writes the Runtime, and a server render reads no Runtime data.
+                A hook whose client view is an overlay re-reads once that payload applies, though its actor
+                did not change then.
                 **The server snapshot is the overlay** [decided: agent requirements-lead 2026-11-29] Why: React
                 reads `getServerSnapshot` exactly on the server and while hydrating, then renders again when
                 `getSnapshot` differs, which is O4's "a subsequent render, never a hydration mismatch". Reverse: a
@@ -325,10 +337,15 @@ requirements
                 (S1); a live incarnation or a saved record that won is never recorded. A mount (a `<Hydrate>` commit; a 
                 Story's hydrate, which never unmounts) takes one `hydrate`
                 use on each unclaimed live actor of its payload, once the boot is over. The first consumer use of
-                that actor (a component's ensure, a Story `ensure`) claims it in one step: the actor gains the
-                consumer's use with its ref's wiring and loses every `hydrate` use, and is marked claimed. An unmount
-                releases the uses its mount took that remain; an end, a disposal or a forget of the actor drops it
-                from S1 with its holds. A Strict Mode remount takes the hold again.
+                that actor (a component's ensure, a Story `ensure`, a host's `ensureActor` use; never a provider's
+                `context` use) claims it in one step: the actor gains the consumer's use with its ref's wiring and
+                loses every `hydrate` use, and is marked claimed. An unmount releases the uses its mount took that
+                remain; an end, a disposal or a forget of the actor ends the incarnation S1 recorded, so S1 reads
+                it as gone, and its uses go with it. A Strict Mode remount takes the hold again.
+                **Ended by incarnation** [decided: agent builder 2026-11-29] Why: an actor ends by grace, disposal,
+                forget or the Runtime's disposal; S1 keeps the incarnation it inserted, and an actor whose live
+                incarnation is another, or none, is read as dropped, so every end is one rule and no end path
+                writes S1. Reverse: each end path drops its row.
                 An actor a live incarnation or a saved record kept was not inserted, so nothing holds it; a staged
                 lazy piece runs no actor until its holding call, which is its consumer, so nothing holds it.
                 **One hold owner** [decided: agent requirements-lead 2026-11-29] Why: the merge already knows what
@@ -362,10 +379,18 @@ requirements
                 router-cache replay (back); a draft reload); Next 15.5.29's Pages Router on React 18.3.1 (request
                 render in `getServerSideProps`, hydrate, `next/link` navigation, a draft reload); and a plain React
                 18.3.1 host streaming with `renderToPipeableStream` and hydrating with `hydrateRoot` (two
-                Suspense segments, each with its own payload, resolving out of order). Each page reports no
-                mismatch: the server's first element is still in the document after hydration and no hydration
-                error was logged. A fault planted in the packed hydrate path fails every host. Safari is an
+                Suspense segments resolving out of order, each under its own boundary with the request's one
+                payload, and a later boundary over a payload the browser fetches after ready). Each page reports
+                no mismatch: the server's first element is still in the document after hydration and no
+                hydration error was logged; each note shows the server's text, and each badge shown after the
+                free grace too. A fault planted in the packed hydrate path fails every host: no hold
+                (`hold-dropped`) and the payload applied in a passive effect (`apply-late`). Safari is an
                 attended run.
+                **One capture per first load on React 18** [decided: agent builder 2026-11-29] Why: React 18
+                has no request cache, so each `dehydrate` is its own request and a never-readied client refuses
+                a second one (R6, `dehydrate`'s gotcha); the plain host and the Pages Router capture a first
+                load once, and the plain host proves a payload of its own after ready with the fetched
+                boundary. Reverse: a token a host passes to `dehydrate`.
 
 open
     Q1  The Plan's sentences on lazy loads [decided: user 2026-11-29, merged into @plan.LazyFeatures.O4] R11 reads 
@@ -375,8 +400,9 @@ model
     StateInventory = Each state has one owner and one writer.
         S1  Applied payloads, per Runtime: per id, its `capturedAt` and each actor it inserted that still lives,
             with its incarnation, `Unclaimed | Claimed`. Owner the merge table module (`core/hydrate-merge.ts`).
-            Writers the `Hydrate`, `Boot` and `Adopt` steps (insert), the claim, an end. Readers the gate (R9), the
-            hold step (R17), inspection (R18). Not saved.
+            Writers the `Hydrate` and `Boot` steps (insert) and the claim; an actor whose incarnation ended reads
+            as dropped (R17). Readers the gate (R9), the hold step (R17), inspection (R18). Not saved. An actor
+            `Adopt` inserts from a staged piece is its holding call's, so no payload records it.
         S2  Accepted token: none or the one token a never-readied Runtime accepted. Owner the host's gate. Writer
             the gate. Reader the gate (R6). Not saved; ignored once ready.
         S3  Staged payloads: decoded, gated payloads waiting for the `Boot` step. Owner the host's gate. Writer
@@ -393,8 +419,9 @@ model
             claim, the unmount's release, an end. Readers the grace (`graces`), inspection.
         S8  Overlay, per boundary render: the decoded payload, cached by payload object. Owner the React binding.
             Writer render; never in the World, never saved.
-        S9  A mount's taken holds: the actors one mount's hold step took. Owner that mount's effect. Writer the
-            hold step's answer; read by its cleanup. Not shared.
+        S9  A mount's taken holds: the payload id its hold step held, whose actors' holds its cleanup gives
+            back. Owner that mount's effect. Not shared. The id names the actors exactly: once the boot is over
+            a payload's inserted set only shrinks, and each actor is inserted by one payload.
         Facts the table reads and does not own: the World's incarnations, records and fates (@spec.Records S2-S5),
         entries and their pending writes and lookups (@spec.Operations), lazy entry states (@spec.Host S20).
 
@@ -421,7 +448,7 @@ model
         first consumer use:        Unclaimed to Claimed: the consumer's use with its wiring, no hydrate use.
         a mount unmounts:          Unclaimed with n > 0 uses to n - 1, its grace starting at 0; Claimed, nothing.
         a mount remounts:          as a mount's hold step; Claimed, nothing.
-        end, disposal or forget:   dropped from S1 with its hydrate uses.
+        end, disposal or forget:   its incarnation ends, so S1 reads it as dropped; its uses go with it.
 
     Order = One step each; the driver serializes them. Before ready: gate, stage (S3). `Boot`: admit store, admit
         staged, merge, install, wake, activate, drain the queue, then ready's waiters, then loads (S5). After ready:
@@ -491,11 +518,12 @@ tests
     T7  Activation and cut (`activation.test.ts`): schedules, context, the readings row. [@R10, @R14]
     T8  Lazy (`lazy.test.ts`): billing staged, adopted by its holding call, loads bounded and failing. [@R11]
     T9  Story words (`story-words.test.ts`, `tests/types/hydration.test-d.ts`). [@R12]
-    T10  Boundary (`tests/pending/hydrate/boundary.test.ts`): outside a provider, a child in the same commit, a
-            discarded render, a later boundary's loads. [@R15]
+    T10  Boundary (`tests/hydration/boundary/boundary.test.ts`, `version-skew.test.ts`, `catalog.test.ts`):
+            outside a provider, a child in the same commit, a discarded render, a later boundary's loads, version
+            skew, search's page and kanban's board. [@R15]
     T11  Overlay (`overlay.test.ts`): hydration over an open client cart, a lookup no payload carries, `useNow`, a
             lazy piece, a render Runtime's own data. [@R16]
-    T12  Hold and provenance (`hold.test.ts`, `provenance.test.ts`; Story `session/guest-kept`): later consumer,
-            before ready, Strict Mode, unmount, claim. [@R17, @R18]
+    T12  Hold and provenance (`hold.test.ts`, `provenance.test.ts`, `winners.test.ts`; Story `session/guest-kept`):
+            later consumer, before ready, Strict Mode, unmount, claim, saved and live winners. [@R17, @R18]
     T13  Real hosts (`hosts/`, `nub run test:next`): streaming, navigation, replay, draft reload, the planted fault.
             [@R19]
