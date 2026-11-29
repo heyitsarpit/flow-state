@@ -1230,6 +1230,44 @@ tasks
               notifyPresence); useOnEmit's stamp against publication.version(), which a publication with no change
               leaves equal; the transferred view decoded from world.staged with the ref's machine (R15's one exception
               to memo-only reads); the R15 change to an ended actor's lookup in the Chrome replay.
+        comment     2026-11-29T12:51:50Z
+            Close review: PASS with three should-fixes; nothing blocks the close. `tests/react` passes 64 of 64, and
+            `tests/types/react.test-d.ts` has no type errors. Both bugs are fixed, and mutation confirms it: putting
+            `ownRef` back in place of `namedRef` fails all 5 lazy reds, and putting back the incarnation-only lookup
+            fails the 3 Host R15 reds and the hydration red. Both mutants were reverted.
+
+            - State: each bridge has one `AttachPhase`
+              (code:packages/flow-state-v3/src/host/react-bridge.ts#bridgeAttach). Ended is written only by the presence
+              watcher after the memo write, the reads never write the phase, and props use one `rendered` base, moved
+              only by the committed layout effect.
+            - Hydration red: claim 41 still has a red that fails a build showing the default snapshot. The notice
+              `NoPersistence` comes only from the transferred view, so a default build shows an empty notice and fails.
+              The plan half (`free`) can no longer tell the two apart, and `teamPlanServer`'s billing layer is
+              now unreachable.
+            - Inline selector "at least once": accepted. It guards against a stale rethrow (a new error object), and the
+              stable selector still runs exactly once (`views.test.ts:83`).
+            - Chrome replay: the saved lines are right under Host R15, but nothing asserts any longer that the basket
+              ended after its grace, though the comment still says so (`fixtures-replay.browser.test.ts:750`).
+            - Renewal inside a publication is safe: the driver queues the ensure while it runs, and `tellWatchers` walks
+              copies, so a new watcher waits for the next publication. Two turns' emits sharing a stamp are safe too:
+              the queue keeps push order, and a publication that changed nothing changes no snapshot, so any render at
+              that version shows the same screen. R15's staged-view exception decodes with the reader's ref machine and
+              is pruned.
+            - Style: no outside imports or temporary names; both suppressions carry reasons.
+
+            Should-fix: (1) a local bridge attaches its buffered emit listeners only after `createLocal`, so a listener
+            taken before attach misses the creation turn's emits, while the shared bridge stages them before ensure
+            (code:packages/flow-state-v3/src/host/react-local.ts#createLocalBridge). Stage them the same way and add a
+            red. (2) The replay asserts the basket's end beside its saved lines. (3) The hydration red gets a
+            non-default plan from a server read, and the unreachable layer goes.
+
+            Sidecars (2 Haiku, high; blind on the rules): blind: creation emits accepted. A send writing Queued rejected
+            (Host R18's reserve, from T111). Mounted kept as `component.raise` beside the phase: a nit, left. Snapshots
+            read from `world().life` rejected (only before attach, with no actor). Ended losing its last snapshot
+            rejected (`world.ended` holds it, and the stepper red shows disposed 2). Presence not checked at
+            subscription rejected (the baseline is right in both attach paths). Stale listener calls rejected (copies
+            are the house pattern). Adversary: the hydration plan half, the replay's missing end and the inline no-cache
+            pass accepted as above; nothing skipped or loosened elsewhere.
     T106
         title       Rules with `.rules(build)`: invariants, turns and terminals, judged by Story tooling, with coverage
         status      done
