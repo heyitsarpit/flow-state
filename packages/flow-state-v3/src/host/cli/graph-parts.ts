@@ -1,5 +1,13 @@
 import type { Model } from "../inspect-model.ts";
-import { counted, type Paint, present, WIDTH, widthOf, wrapWords } from "../text-layout.ts";
+import {
+  chunked,
+  counted,
+  type Paint,
+  present,
+  WIDTH,
+  widthOf,
+  wrapWords,
+} from "../text-layout.ts";
 
 /**
  * One machine of a Model.
@@ -35,8 +43,8 @@ export const listed = (label: string, items: ReadonlyArray<string>) =>
 export const leafOf = (path: string) => path.slice(path.lastIndexOf(".") + 1);
 
 /**
- * Parts packed into lines of a width, joined by ` · `: a part moves whole to the next line, and
- * only a part wider than a line is wrapped at its spaces.
+ * Parts packed into lines of a width, joined by ` · `: a part moves whole to the next line, a part
+ * wider than a line is wrapped at its spaces, and a word wider than a line is cut.
  */
 export const packed = (parts: ReadonlyArray<string>, width: number) => {
   const lines: Array<string> = [];
@@ -47,7 +55,7 @@ export const packed = (parts: ReadonlyArray<string>, width: number) => {
     if (last !== undefined && widthOf(last) + 3 + widthOf(part) <= width)
       lines[lines.length - 1] = `${last} · ${part}`;
     else if (widthOf(part) <= width) lines.push(part);
-    else lines.push(...wrapWords(part, width));
+    else lines.push(...wrapWords(part, width).flatMap((line) => chunked(line, width)));
   }
 
   return lines;
@@ -146,7 +154,7 @@ export const titled = (
   const items = rows.flatMap(([name, text], i) => {
     const last = i === rows.length - 1;
     const lead = last ? "  ╰─ " : "  │ ";
-    const [first = "", ...rest] = packed([text], WIDTH - 4 - width);
+    const [first = "", ...rest] = packed([text], WIDTH - 5 - width);
     const under = `${last ? "     " : paint.dim("  │ ")}${" ".repeat(width)}`;
 
     return [
@@ -180,5 +188,10 @@ export const warningLines = (warnings: Model["warnings"]) => {
   const last = named.at(-1) ?? "";
   const list = named.length > 1 ? `${named.slice(0, -1).join(", ")} and ${last}` : last;
 
-  return only(warnings.length > 0, [`  check: ${counted(warnings.length, "warning")}, ${list}`]);
+  const lines = wrapWords(`check: ${counted(warnings.length, "warning")}, ${list}`, WIDTH - 2);
+
+  return only(
+    warnings.length > 0,
+    lines.map((line, i) => (i === 0 ? `  ${line}` : `         ${line}`)),
+  );
 };

@@ -27,7 +27,9 @@ Home/Room · 1 invariant, 1 turn, 0 terminals
 ✓ explained Home/Room
 
 
-=== VIEW 3: NO DECLARED RULES (flow explain Checkout/Pay) ===
+=== VIEW 3: NO DECLARED RULES (flow explain Checkout/Pay --app shop) ===
+# --app names the app: cells and shop both hold a Checkout/Pay, with different definitions, and an
+# ambiguous operand needs --app (@plan.CommandLine O1).
 
 Checkout/Pay · 0 rules
   ╰─ no invariants, turn rules, or terminals declared

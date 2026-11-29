@@ -11,6 +11,7 @@ import {
   sectionHeader,
   WIDTH,
   widthOf,
+  wrapWords,
 } from "../text-layout.ts";
 import { alternativeText, only, packed } from "./graph-parts.ts";
 
@@ -23,12 +24,24 @@ type Transition = MachineModel["transitions"][number];
 const aligned = (rows: ReadonlyArray<readonly [string, string]>) => {
   const width = Math.max(0, ...rows.map(([name]) => widthOf(name))) + 2;
 
+  const room = WIDTH - 5 - width;
+
   return rows.map(([name, text]) => {
     if (text === "") return [name];
 
-    const [first = "", ...rest] = packed([text], WIDTH - 5 - width);
+    // A part too wide to sit beside the name, such as a long place, takes a line of its own under
+    // the rail, indented, and cut only if it is wider than that line too.
+    const [first = "", ...rest] = packed(
+      text.split(" · ").filter((part) => widthOf(part) <= room),
+      room,
+    );
 
-    return [first, ...rest].map((part) => `${name.padEnd(width)}${part}`);
+    const loose = text.split(" · ").filter((part) => widthOf(part) > room);
+
+    return [
+      ...[first, ...rest].map((part) => `${name.padEnd(width)}${part}`),
+      ...loose.flatMap((part) => packed([part], WIDTH - 9).map((line) => `    ${line}`)),
+    ];
   });
 };
 
@@ -44,6 +57,13 @@ const railed = (items: ReadonlyArray<ReadonlyArray<string>>, paint: Paint) =>
     ];
   });
 
+// Items on the rail, each wrapped at the layout's width under its own start.
+const wrappedRail = (items: ReadonlyArray<string>, paint: Paint) =>
+  railed(
+    items.map((item) => wrapWords(item, WIDTH - 5)),
+    paint,
+  );
+
 const section = (title: string, rows: ReadonlyArray<readonly [string, string]>, paint: Paint) =>
   rows.length === 0 ? [] : ["", paint.bold(title), ...railed(aligned(rows), paint)];
 
@@ -52,7 +72,7 @@ const joined = (parts: ReadonlyArray<string>) => present(parts).join(" · ");
 const listed = (label: string, items: ReadonlyArray<string>) =>
   items.length === 0 ? "" : `${label} ${items.join(", ")}`;
 
-// A machine's declared rules in mockup order: invariants, turns, then its terminals.
+// A machine's declared rules: invariants, turns, then its terminals.
 const rulesLines = (machine: MachineModel, paint: Paint) => {
   const { invariants, turns, terminals } = machine.rules;
   const id = escaped(machine.id);
@@ -242,7 +262,7 @@ export const stateExplained = (
   if (tried.length === 0)
     return [
       sectionHeader(title, "Unhandled", paint),
-      ...railList(
+      ...wrappedRail(
         [
           `Unhandled in ${state}: neither it nor a state above it handles ${event}`,
           ...(handlers.length === 0
@@ -312,12 +332,13 @@ const silenceText = (reason: CheckReason, severity: string) => {
  * comply, and whether a config may silence it.
  */
 export const reasonExplained = (reason: CheckReason, paint: Paint) => {
-  const message = MESSAGES.InvalidConfiguration([], { reason });
+  // A reason's wording names what it is about; `<id>` stands for the id a finding names.
+  const message = MESSAGES.InvalidConfiguration(["<id>"], { reason });
   const severity = severityOf(reason);
 
   return [
     sectionHeader(reason, `${severity}, a reason of InvalidConfiguration`, paint),
-    ...railList(
+    ...wrappedRail(
       [`finds: ${message.summary}`, `help: ${message.help}`, silenceText(reason, severity)],
       paint,
     ),

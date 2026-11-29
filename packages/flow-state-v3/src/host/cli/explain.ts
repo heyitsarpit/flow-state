@@ -386,12 +386,7 @@ export const explain = Effect.fn("explain")(function* (options: ExplainOptions) 
     return yield* catalogExplained(operand, options.format);
 
   // Only what a state does with an event shows its guards, so only it reads the type facts.
-  const models = yield* modelsAt(
-    options.projectRoot,
-    options.app,
-    state !== undefined,
-    Option.some(operand),
-  );
+  const models = yield* modelsAt(options.projectRoot, options.app, state !== undefined);
 
   const { machine } = yield* machineIn(models, operand, "explain");
 

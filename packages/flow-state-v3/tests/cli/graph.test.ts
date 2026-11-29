@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { Option } from "effect";
+import { Option, Predicate } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { Evidence } from "../../src/host/internals.ts";
 import { manifests } from "../../fixtures/index.ts";
@@ -171,29 +171,71 @@ describe(
           return [lines.slice(start, end < 0 ? undefined : end)];
         });
 
-      // The lines under a state's section: its own header (top-level or nested) to the next.
-      const underState = (block: ReadonlyArray<string>, from: string) => {
-        if (from === "root") return block;
+      // Where a line's text starts, past its indent and rails.
+      const firstColumn = (line: string) => line.search(/[^ │├╰─]/u);
 
-        const leaf = from.slice(from.lastIndexOf(".") + 1);
+      // A section's own rows after its header, whose text starts at column `head`: up to the next
+      // line at that column or less, keeping the rows at its own depth and folding the text wrapped
+      // under each into it, never a child's rows.
+      const rowsUnder = (lines: ReadonlyArray<string>, head: number) => {
+        const rowColumns = head === 0 ? [4, 5] : [head + 2];
+        const end = lines.findIndex((line) => line.trim() === "" || firstColumn(line) <= head);
+        const section = end < 0 ? lines : lines.slice(0, end);
 
-        const start = block.findIndex((line) =>
-          new RegExp(`^(?:\\s*[│├╰─ ]*)${leaf}(?: · |$)`, "u").test(line),
-        );
+        return section.reduce<Array<string>>((rows, line) => {
+          if (rowColumns.includes(firstColumn(line))) return [...rows, line];
 
-        return start < 0 ? [] : block.slice(start);
+          const last = rows.at(-1);
+
+          return last === undefined ? rows : [...rows.slice(0, -1), `${last} ${line.trim()}`];
+        }, []);
       };
 
-      const unmatched = edges.filter((e) => {
+      // A state's own rows: under its header (`any state` for the root's) at its depth.
+      const ownRows = (block: ReadonlyArray<string>, from: string) => {
+        const leaf = from === "root" ? "any state" : from.slice(from.lastIndexOf(".") + 1);
+        const top = from === "root" || !from.includes(".");
+
+        const start = block.findIndex(
+          (line) =>
+            new RegExp(`^[ │├╰─]*${leaf}(?: · |$)`, "u").test(line) &&
+            top === (firstColumn(line) === 0),
+        );
+
+        return start < 0 ? [] : rowsUnder(block.slice(start + 1), firstColumn(block[start] ?? ""));
+      };
+
+      // Whether a row prints an edge: its label (`Event[i]`, or `exit Port` / `callback port` for a
+      // filling, or one of several forwarding events), and, for a targeted edge, `-> target` as that
+      // alternative's (after `[i]` for an alternative behind the first).
+      const prints = (row: string, e: Readonly<Record<string, unknown>>) => {
         const event = String(e["event"]);
         const port = event.includes(".") ? event.slice(event.indexOf(".") + 1) : event;
+        const index = /\[(\d+)\]$/u.exec(String(e["at"]))?.[1] ?? "0";
+        const target = e["target"];
 
-        return !blocksOf(String(e["machine"])).some((block) =>
-          underState(block, String(e["from"])).some(
-            (line) => named(line, event) || named(line, port) || line.includes(`${event}[`),
+        if (!(row.includes(`${event}[`) || named(row, port) || named(row, event))) return false;
+
+        if (!Predicate.hasProperty(target, "path")) return true;
+
+        const segment =
+          index === "0" ? row.split("; [")[0] : row.split(`[${index}] `)[1]?.split("; [")[0];
+
+        const history = Predicate.hasProperty(target, "history") && target.history === true;
+        const arrow = `-> ${String(target.path)}`.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+
+        return new RegExp(
+          `(?:^|\\s)${arrow}${history ? " by history" : "(?! by history)"}(?:$|[ ;])`,
+          "u",
+        ).test(segment ?? "");
+      };
+
+      const unmatched = edges.filter(
+        (e) =>
+          !blocksOf(String(e["machine"])).some((block) =>
+            ownRows(block, String(e["from"])).some((row) => prints(row, e)),
           ),
-        );
-      });
+      );
 
       expect(text.code).toBe(0);
       expect(edges.length > 0).toBe(true);

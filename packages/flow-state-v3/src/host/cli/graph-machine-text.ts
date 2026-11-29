@@ -246,7 +246,9 @@ const rowLines = (row: Row, width: number) => {
     return [head, ...packed([row.text], WIDTH - width).map((part) => `${pad}${part}`)];
 
   const start = `${head}${" ".repeat(Math.max(1, width - widthOf(head)))}`;
-  const [first = "", ...rest] = packed([row.text], WIDTH - widthOf(start));
+  // A tagged row's text stops short of the tag column, so the tag stays inside the width.
+  const textWidth = (row.tag === "" ? WIDTH : TAG_COLUMN - 2) - widthOf(start);
+  const [first = "", ...rest] = packed([row.text], textWidth);
 
   return [tagged(start, first, row.tag), ...rest.map((part) => `${pad}${part}`)];
 };

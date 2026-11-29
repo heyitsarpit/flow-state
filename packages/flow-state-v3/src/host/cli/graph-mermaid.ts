@@ -192,15 +192,16 @@ const statesLabel = (machine: MachineModel) => {
 /**
  * An app as a Mermaid flowchart: its machines grouped by the domain their ids start with, its
  * operation contracts, a dotted arrow from each context provider to its reader, a thick arrow for
- * each send whose target the source names, and a plain arrow from each machine to the contracts
- * it commits or reads.
+ * each send (to the one machine that takes its events, or to a node for targets chosen at run
+ * time), and a plain arrow from each machine to the contracts it commits or reads.
  */
 export const flowchart = (model: Model) => {
   const contracts = [...new Set(model.operations.map((o) => o.contract))];
   const machineIds = model.machines.map((m) => m.id);
   const ids = idsOf([...machineIds, ...contracts.map((c) => `op ${c}`)]);
   const domains = [...new Set(machineIds.map(domainOf))];
-  const groups = idsOf([...domains, "Operations"], new Set(ids.values()));
+  const groups = idsOf([...domains, "Operations", "unseen"], new Set(ids.values()));
+  const unseen = groups.get("unseen") ?? "unseen";
   const idOf = (name: string) => ids.get(name) ?? plainId(name);
 
   const reads = model.machines.flatMap((m) =>
@@ -210,15 +211,32 @@ export const flowchart = (model: Model) => {
     ),
   );
 
+  // A send's target is chosen when its turn runs: it is drawn to the one other machine that takes
+  // every event the source names, else to the app's node for targets chosen at run time.
   const sends = model.sends.map((s) => {
-    const note = s.note ?? "";
-    const target = machineIds.find((id) => note.startsWith(`${id} `));
+    const named = (s.note ?? "").replace(/^sends /u, "");
+    const events = [...new Set(named.split(", ").filter((e) => e !== ""))];
 
-    if (target === undefined)
-      return `${indent(1)}%% ${plain(`${s.from} ${s.event} sends ${s.count}, a target chosen at run time`)}`;
+    const takers = model.machines.filter(
+      (m) =>
+        m.id !== s.from &&
+        events.length > 0 &&
+        events.every((e) => m.events.some((ev) => ev.public && ev.name === e)),
+    );
 
-    return `${indent(1)}${idOf(s.from)} == "${plain(`sends ${note.slice(target.length + 1)}`)}" ==> ${idOf(target)}`;
+    const [only, ...more] = takers;
+    const target = only === undefined || more.length > 0 ? unseen : idOf(only.id);
+
+    const label =
+      events.length === 0 ? `${s.event} sends ${s.count}` : `sends ${events.join(", ")}`;
+
+    return { target, line: `${indent(1)}${idOf(s.from)} == "${quoted(label)}" ==> ${target}` };
   });
+
+  const unseenNode = only(
+    sends.some((s) => s.target === unseen),
+    [`${indent(1)}${unseen}["a target chosen when a turn runs"]`],
+  );
 
   const uses = model.operations.map((o) => {
     const op = idOf(`op ${o.contract}`);
@@ -245,8 +263,9 @@ export const flowchart = (model: Model) => {
       ...contracts.map((c) => `${indent(2)}${idOf(`op ${c}`)}[["${c}"]]`),
       `${indent(1)}end`,
     ]),
+    ...unseenNode,
     ...reads,
-    ...sends,
+    ...sends.map((s) => s.line),
     ...uses,
   ];
 };

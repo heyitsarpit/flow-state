@@ -40,21 +40,25 @@ requirements
     R2  The Model lists the structure, plain and readonly
         source  @plan.Inspection.O1; @plan.Inspection.O6; @plan.Machines.O2; @plan.Machines.O5.
         must    `Model` is an exported Schema; `inspect(app)`'s value decodes with it and holds no closure, Effect,
-                Layer, service or live state. Its ids are `string` (a tool's view across apps, a stated widening
-                under @convention.public-types PT4). It lists: the app id; each entry with its id and `loading`;
-                per machine its id, persisted flag, Schemas (memory, props, events, emits, each by field name),
-                states (path, parent, default child, terminal), transitions (source state, event, place, target
-                and whether it is by history, guards, actions naming the operation each commits or reads, whether
-                it updates memory, raises, the count of sends whose target is chosen at run time, emits), schedules
-                (name, state, `key` fields or null and whether `restartOn` is declared, each pause reason by name),
-                placements, outcome edges (operation, outcome, event), context reads (slot, provider machine, the
-                fields read, the event a change raises), its fragments under their instance names (definition id,
-                kind, `.each` with what it copies and its max, exits, callbacks, guards, emits, operations) and its
-                rules (invariants with their state, turn rules, terminals); every operation (contract, verb,
-                concurrency, key fields, input fields, idempotency `"attempt"` or its fields, services by key);
-                each entity domain as recorded (field names, markers, never functions); the static actor-send
-                graph; the check's warnings (code, what each names); and `appFingerprint`. These are what
-                `flow graph` prints (@task.V3.T154), so the graph reads the Model alone.
+                Layer, service or live state. Its ids are `string` (a tool's view across apps, a stated widening under
+                @convention.public-types PT4). It lists: the app id; each entry with its id and `loading`; per machine
+                its id, persisted flag, initial state, Schemas (memory, props, events, emits, each by field name),
+                states (path, parent, default child, terminal, the walk's markers), transitions (source state, event,
+                place, target and whether it is by history, guards with what each reads (a state token, an operation's
+                lane, a port) and its deny codes, actions naming the operation each commits or reads, whether it updates
+                memory, raises with each copy state of the slot's fragment handled or skipped, the count of sends whose
+                target is chosen at run time, emits, the walk's markers `shadowed`, `unreached` and `unsourced`),
+                schedules (name, state, the event it sends, whether entry arms it, the events that arm and disarm it,
+                `key` fields or null and whether `restartOn` is declared, each pause reason by name), placements,
+                outcome edges (operation, outcome, event), context reads (slot, provider machine, the fields read, the
+                event a change raises), props reactions (prop, event), its fragments under their instance names
+                (definition id, kind, `.each` with what it copies and its max, exits, callbacks, guards, emits,
+                operations) and its rules (invariants with their state, turn rules with their event, terminals); each
+                fragment definition the machines place, by id, read as a machine is; every operation (contract, verb,
+                concurrency, key fields, input fields, idempotency `"attempt"` or its fields, services by key); each
+                entity domain as recorded (field names, markers, never functions); the static actor-send graph; the
+                check's warnings (code, what each names); and `appFingerprint`. These are what `flow graph` prints
+                (@task.V3.T154), so the graph reads the Model alone.
                 Case: sign-in's `AuthSession`: its schedule lists `key`, `restartOn` and the pause reasons by name, and
                 its emits list `SignedIn` with its fields; the wrong ending is a schedule shown without its pause
                 reasons or emits missing because no turn ran.

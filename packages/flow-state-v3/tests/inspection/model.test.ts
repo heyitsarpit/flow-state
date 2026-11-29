@@ -4,6 +4,7 @@ import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { inspect, Model, render } from "../../src/host/inspect.ts";
 import { inspectWith, typeFactsOf } from "../../src/host/internals.ts";
+import { paletteTold } from "../../fixtures/command-palette/told-app.ts";
 import { storeChecked } from "../../fixtures/shop/grown-app.ts";
 import { app, definition, Flow, FlowError, machine } from "../../src/index.ts";
 import { workspace } from "../../fixtures/session/app.ts";
@@ -247,6 +248,18 @@ describe("render prints a Model deterministically (Inspection R12)", () => {
 // What `flow graph` prints as Now (CLI mockups 11 and 12 over the grown shop): the Model carries
 // each fact, so the graph reads one source.
 describe("the Model carries what the graph prints (Inspection R2)", () => {
+  it("Inspection R2: props reactions, each prop with the event a change sends: Palette/Menu's commands sends Listed and open sends Hidden", async () => {
+    // By hand from the menu's source: `onProps` lists `P.commands.change({ event: E.Listed })`
+    // and `P.open.change({ when: (now) => !now, event: E.Hidden })`.
+    const model = await inspectWith(paletteTold, await typeFactsOf(sourcesOf("command-palette")));
+    const menu = model.machines.find((m) => m.id === "Palette/Menu");
+
+    expect(menu?.propReactions).toEqual([
+      { prop: "commands", event: "Listed" },
+      { prop: "open", event: "Hidden" },
+    ]);
+  });
+
   const checkoutOf = (model: Model) => model.machines.find((m) => m.id === "Shop/CheckoutFlow");
 
   it("Inspection R2: terminal states, history targets, raises and run-time send counts", async () => {

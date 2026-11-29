@@ -1,9 +1,6 @@
 // @effect-diagnostics unstableApiUsage:off -- graph runs inside effect/cli's environment and uses its Path service, which Effect marks unstable.
 import { Console, Effect, Formatter, Option, Path } from "effect";
-import { compiledOption } from "../../compiled-of.ts";
-import { placedOf } from "../../core/reach.ts";
 import { FlowError, flowError } from "../../error.ts";
-import { type App, isLazy, machineOf } from "../setup.ts";
 import type { Model } from "../inspect-model.ts";
 import { modelOf } from "../inspect-read.ts";
 import { configAt, unknownApp } from "./discover.ts";
@@ -21,17 +18,6 @@ type MachineModel = Model["machines"][number];
 const modelDied = flowError([
   { code: "Defect", path: ["graph"], details: { reason: "CommandDied" } },
 ]);
-
-// Whether an app may hold a machine or fragment id: an entry by its id (a lazy one's declared),
-// or a fragment an eager machine places.
-const holds = (app: App, id: string) =>
-  Object.values(app.machines).some((entry) => {
-    if (isLazy(entry)) return entry.id === id;
-
-    const compiled = compiledOption(machineOf(entry));
-
-    return Option.exists(compiled, (c) => placedOf(c).some((p) => p.compiled.id === id));
-  });
 
 const usage = (
   command: string,
@@ -56,7 +42,6 @@ export const modelsAt = Effect.fn("modelsAt")(function* (
   projectRoot: string,
   app: Option.Option<string>,
   withFacts: boolean,
-  holding: Option.Option<string> = Option.none(),
 ) {
   const path = yield* Path.Path;
   const root = path.resolve(projectRoot);
@@ -69,10 +54,8 @@ export const modelsAt = Effect.fn("modelsAt")(function* (
     ? Option.some(yield* typeFacts(yield* sourcesFrom(root, path.join(root, "flow.config.ts"))))
     : Option.none();
 
-  const selected = config.apps.filter(
-    (entry) =>
-      Option.match(app, { onNone: () => true, onSome: (id) => entry.app.id === id }) &&
-      Option.match(holding, { onNone: () => true, onSome: (id) => holds(entry.app, id) }),
+  const selected = config.apps.filter((entry) =>
+    Option.match(app, { onNone: () => true, onSome: (id) => entry.app.id === id }),
   );
 
   return yield* Effect.forEach(
