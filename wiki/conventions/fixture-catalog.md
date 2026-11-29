@@ -221,6 +221,23 @@ Stripe's 3-D Secure flow (<https://docs.stripe.com/payments/3d-secure>, not chec
     release naming carts by owner and currency (`shop/cart-old-identity`, OldVersionActor); a saved `CartLine` copy
     lacking `variantId` (`shop/line-missing-input`, RestoreMissingInput). Left: samples, a load Story, a second app.
 - **Scenarios:**
+  - **Server data (@task.V3.T115; red at requirements, `tests/pending/hydration`, Stories in
+    `fixtures/shop/pending/hydration.ts`):** the header's `MiniCart` (shared) and R `cart` rendered on the
+    server (`headerServerSetup`), and the checkout's draft (`storeServerSetup`). `ProductPage` is not built: the
+    header carries every cell a product page would. No source.
+    - [ ] The header opens with the server's line, fresh, no client read. red: `shop/hydrated-header`.
+    - [ ] A quick add on the wire, a read in flight, a live closed mini cart, equal age: the client's wins. red:
+      `shop/header-over-pending-add`, `shop/header-over-read-in-flight`, `shop/header-live-wins`,
+      `shop/header-equal-age`.
+    - [ ] The server's younger cart replaces an older client read. red: `shop/header-younger-server`. A client
+      read younger than the payload: left, a source Story runs at its hydrate step, so its read is never older.
+    - [ ] A payload applied twice does nothing. red: `shop/header-twice`.
+    - [ ] An add in flight at capture (`DehydrateCommitInFlight`) and a read past the bound (`DehydrateUnsettled`,
+      the kanban row's code, carried here). red: `shop/hydrated-add-in-flight`, `shop/hydrated-unsettled`.
+    - [ ] A saved draft beats the server's blank checkout at reload. red: `shop/draft-over-server`.
+    - [ ] Another build's memory is `HydrationIncompatible` (the search row's code, carried here); a build that
+      only added a prop and an emit applies. red: `shop/header-incompatible`, `shop/header-titled`.
+    - [ ] The wallet named by a sensitive member number is omitted whole. red: `capture.test.ts`.
   - **Guard port (@task.V3.T128, routed from @task.V3.T109; red at requirements,
     `tests/pending/shop/courier.test.ts`):** `AddressForm` asks `allowed` (`Flow.optional(Flow.guard({ text }))`)
     before taking a typed line; `CheckoutFlow` fills it with its courier's 35-character limit. No source.
@@ -980,6 +997,19 @@ A workspace shell. Today's four machines stay; billing and reads are added. Sour
   - **step 18:** server rendering, hydration (the shell); `DehydrateCommitInFlight`, `DehydrateUnsettled`, `Hydration*`
     (a shell rendered for one user hydrated under another).
 - **Scenarios:**
+  - **Server data (@task.V3.T115; red at requirements, `tests/pending/hydration`, Stories in
+    `fixtures/session/pending/hydration.ts`):** the shell and billing rendered on the server
+    (`shellServerSetup`, scope `workspace`), and another account's (`otherShellServerSetup`). No source.
+    - [ ] Billing prepared with its ref is in the payload; on the client it stays unopened, a send drops
+      `NotAdopted`, and opening it adopts the server's plan. red: `session/hydrated-billing`.
+    - [ ] A saved plan beats the server's when billing is opened after a reload. red: `session/saved-billing-wins`.
+    - [ ] An org renamed on the client: billing hears it once when opened. red: `session/client-rename-then-hydrate`.
+    - [ ] Another account's header throws `HydrationScopeMismatch`; two requests before ready throw
+      `HydrationCrossRequest`; a navigation after ready applies. red: `session/other-account-header`,
+      `session/two-requests-before-ready`, `session/navigation-after-ready`.
+    - [ ] A plan change held on the server is told `DehydrateCommitInFlight`. red: `session/billing-change-in-flight`.
+    - [ ] Loads after ready, a failed load and a forged lazy id (host tests with `applyHydration`). red:
+      `lazy.test.ts`.
   - **Lazy billing (@task.V3.T48; `tests/lazy/billing.test.ts`, `check.test.ts`):** `Workspace/Billing` (new, lazy,
     persisted, ⇠ `org`), T `updatePlan` over `BillingApi` (production `adapters/billing.ts`, fake
     `server/billing.ts`); the lazy app is `fixtures/session/stories/billing.ts`.
@@ -1348,7 +1378,7 @@ Product search with a results pager. Source: ui-sdk's async loads; kamp.us's sea
   - **step 5:** `props`, `onProps` (`Pager`); `emits`, `onEmit` (`Pager`'s `PageChanged`).
   - **step 18:** `useActor` (React) (`Pager` in a view); server rendering, hydration (`SearchPage`);
     `DehydrateCommitInFlight`, `DehydrateUnsettled`, `Hydration*` (a saved shape that doesn't match
-    (`HydrationIncompatible`)).
+    (`HydrationIncompatible`); carried by shop's header, @task.V3.T115).
 - **Scenarios:**
   - **Pager (@task.V3.T76; red at requirements, `tests/pending/search/pager.test.ts`):** in the app `searchPaged`
     beside the result lists.
@@ -1449,6 +1479,15 @@ A smart-home dashboard. Source: ui-sdk's toast pause reasons for `pausedBy`; Sup
   - **step 16:** `inspect`, `trace.export`/`trace.import`, sinks, redaction (schedule events). Red over
     `instanceRecheckedStory` (a fragment's schedule records carry its instance address).
 - **Scenarios:**
+  - **Server data (@task.V3.T115; red at requirements, `tests/pending/hydration/activation.test.ts`, Stories in
+    `fixtures/home/pending/hydration.ts`; a new row, home had no step 18):** the hall on vacation with a boost
+    (`homeServerSetup`) and the kitchen's latest readings (`readingsServerSetup`). No source.
+    - [ ] A paused check keeps its time left, a running boost its due time, no entry action runs again. red:
+      `home/hydrated-hall`.
+    - [ ] The kitchen opens with the server's last reading; the cut's stream row lists its new members. red:
+      `home/hydrated-readings` (its world words precede the source; adjust the Story, not the expectation).
+    - [ ] An overdue schedule fires once at activation: left, a Story's source runs on the destination's clock, so
+      no time passes between capture and hydration.
   - [x] **Fragments (@task.V3.T109, @task.V3.T110, built):** `Sensor`
     copies `.each(...).resumable()` on ONLINE (frozen while the room is offline, not offscreen): `home/probes-usual`,
     `-offline` (a frozen lookup's Interrupted row), `-removed-offline`, `-failed` (X3), `-failed-together` (the fold),
@@ -1586,7 +1625,7 @@ kamp.us's optimistic lists, ui-sdk's menu, combobox and toast tests.
     (`CardDetail` adopted with the wrong id).
   - **step 18:** `useActor` (React) (the board's views); server rendering, hydration (a hydrated board);
     `DehydrateCommitInFlight`, `DehydrateUnsettled`, `Hydration*` (a render with a move unsettled
-    (`DehydrateUnsettled`)).
+    (`DehydrateUnsettled`); carried by shop's header, @task.V3.T115).
 - **Scenarios:**
   - **Submit and close (@task.V3.T153; red at requirements, `tests/pending/kanban/comment.test.ts`):** `CardDetail`
     gains a `CommentBox` trait placed while the panel comments (one placement, its events and `commenting`: the

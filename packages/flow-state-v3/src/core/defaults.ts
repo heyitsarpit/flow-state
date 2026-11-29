@@ -40,6 +40,9 @@ import { Duration } from "effect";
  * - `inspectorCapacity`: how many records an inspector buffer keeps when it is attached with no
  *   capacity: its window of the newest records, a tool's view and not the Runtime's; a first guess,
  *   to be set from the bench.
+ * - `lazyLoadTimeout`: how long a hydrated lazy entry's load may take after `ready` before it
+ *   reports `EntryLoadFailed`; `ready` never waits for it. A first guess, to be set from real client
+ *   loading times.
  *
  * None of them caps a size or a queue of the Runtime's own: a mailbox, a lane's queue, a key, a name and a record have
  * no limit beyond the host's memory and storage quota.
@@ -59,6 +62,7 @@ export const RuntimeDefaults = {
   turnStorm: 10,
   slowWorkBudget: Duration.millis(16),
   inspectorCapacity: 1024,
+  lazyLoadTimeout: Duration.seconds(10),
 } as const;
 
 /**

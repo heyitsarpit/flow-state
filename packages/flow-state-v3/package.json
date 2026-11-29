@@ -29,10 +29,14 @@
     "./persistence": {
       "types": "./dist/host/persistence.d.mts",
       "import": "./dist/host/persistence.mjs"
+    },
+    "./server": {
+      "types": "./dist/host/server.d.mts",
+      "import": "./dist/host/server.mjs"
     }
   },
   "scripts": {
-    "build": "vp pack --no-config --logLevel warn --no-report --root src --dts --tsconfig tsconfig.json src/index.ts src/react/index.ts src/host/testing/index.ts src/host/inspect.ts src/host/persistence.ts src/host/cli/bin.ts"
+    "build": "vp pack --no-config --logLevel warn --no-report --root src --dts --tsconfig tsconfig.json src/index.ts src/react/index.ts src/host/testing/index.ts src/host/inspect.ts src/host/persistence.ts src/host/server.ts src/host/cli/bin.ts"
   },
   "dependencies": {
     "@effect/platform-node": "4.1.4",

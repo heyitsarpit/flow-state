@@ -491,6 +491,14 @@ export type Advance<Self, Ds extends AnyDefinition> = {
 };
 
 /**
+ * What a Story's `hydrate` takes: a payload of an app whose definitions the Story runs, or a source
+ * Story whose `dehydrate` stores the payload under the label the step names.
+ */
+export type HydrationSource<Ds extends AnyDefinition = AnyDefinition> =
+  // A payload's phantom: the definitions of the app it was captured from (`Hydration`).
+  { readonly "~hydration": Ds } | { readonly id: string; readonly steps: ReadonlyArray<Step> };
+
+/**
  * A scripted run of an app over fakes: inert data until `run()`. Each step word returns a new
  * Story with one more step; `Names` are its checkpoints' names.
  */
@@ -562,6 +570,14 @@ export interface Story<
     // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the Plan's public word: a checkpoint names its step's cut unless it names a settlement
     options?: CheckpointAt<Ds>,
   ): Story<Names | N, Ds, RuleIds>;
+  // Captures the default tab's Runtime through server settling and stores the payload under the label.
+  dehydrate(label: string, options: { readonly within: Duration.Input }): Story<Names, Ds, RuleIds>;
+  // Applies a payload, or a source Story's payload by its label: before the open's boot when leading.
+  hydrate(
+    source: HydrationSource<Ds>,
+    // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the Plan's public word: a payload source names no label
+    label?: string,
+  ): Story<Names, Ds, RuleIds>;
   readonly run: {
     (): Promise<StoryRun<Names, Ds>>;
     <N extends string>(options: { readonly steps: Steps<N> }): Promise<StoryRun<N, Ds>>;
@@ -836,6 +852,8 @@ export const storyOf = <Ds extends AnyDefinition = AnyDefinition, RuleIds extend
         next(StepData.disposeRuntime({ forget: options?.forget === true })),
       ),
       world: entry("Story.world", (...words) => next(StepData.world({ words }))),
+      dehydrate: entry("Story.dehydrate", () => defect("Story.dehydrate is not built")),
+      hydrate: entry("Story.hydrate", () => defect("Story.hydrate is not built")),
       advance: entry(
         "Story.advance",
         (

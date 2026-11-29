@@ -10,6 +10,7 @@ import {
   machine,
   type Machine,
   runtimeSetup,
+  type RuntimeSetup,
   type Transaction,
 } from "../../src/index.ts";
 import { transaction } from "../../src/index.ts";
@@ -380,8 +381,10 @@ describe("Runtime O1: an app entry and the setup's options are exact", () => {
 
     // @ts-expect-error Runtime O1: persistence with no scope never saves
     runtimeSetup({ app: shop, persistence: { captureMs: 0 } });
-    // @ts-expect-error Runtime O1: a scope with nothing to save
-    runtimeSetup({ app: shop, scope: "s" });
+    // A scope alone saves nothing but stamps hydration payloads (Runtime O2; Hydration R1).
+    expectTypeOf(runtimeSetup({ app: shop, scope: "s" })).toEqualTypeOf<
+      RuntimeSetup<never, typeof shop, false>
+    >();
 
     expectTypeOf(
       runtimeSetup({

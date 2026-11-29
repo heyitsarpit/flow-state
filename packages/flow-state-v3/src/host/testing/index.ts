@@ -24,6 +24,7 @@ export type {
   Covering,
   DeadlineAddress,
   Fixture,
+  HydrationSource,
   ScheduleNameOf,
   Scripted,
   SettledHandle,

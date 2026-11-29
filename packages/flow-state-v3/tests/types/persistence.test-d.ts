@@ -42,11 +42,13 @@ describe("WriteAhead R2: enabled persistence requires the Store service", () => 
 
     expectTypeOf(
       runtimeSetup({ app: drafts, scope: "s", persistence: {}, services: layerIndexedDb() }),
-    ).toEqualTypeOf<RuntimeSetup<never, typeof drafts>>();
+    ).toEqualTypeOf<RuntimeSetup<never, typeof drafts, true>>();
   });
 
   it("a setup that saves nothing needs no Store", () => {
-    expectTypeOf(runtimeSetup({ app: drafts })).toEqualTypeOf<RuntimeSetup<never, typeof drafts>>();
+    expectTypeOf(runtimeSetup({ app: drafts })).toEqualTypeOf<
+      RuntimeSetup<never, typeof drafts, false>
+    >();
   });
 });
 
@@ -111,7 +113,7 @@ describe("Host R19; Persistence O1: the stores Flow ships are exact Store Layers
       services: layerIndexedDb({ database: "shop" }),
     });
 
-    expectTypeOf(inMemory).toEqualTypeOf<RuntimeSetup<never, typeof drafts>>();
-    expectTypeOf(inBrowser).toEqualTypeOf<RuntimeSetup<never, typeof drafts>>();
+    expectTypeOf(inMemory).toEqualTypeOf<RuntimeSetup<never, typeof drafts, true>>();
+    expectTypeOf(inBrowser).toEqualTypeOf<RuntimeSetup<never, typeof drafts, true>>();
   });
 });

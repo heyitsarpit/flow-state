@@ -114,7 +114,7 @@ describe("LazyFeatures O1: runtimeSetup requires the lazy machines' services", (
   it("a setup without the billing service is a type error; with it, the setup types with no annotation", () => {
     expectTypeOf(
       runtimeSetup({ app: workspace, services: BillingLive("https://billing.example") }),
-    ).toEqualTypeOf<RuntimeSetup<BillingApi, typeof workspace>>();
+    ).toEqualTypeOf<RuntimeSetup<BillingApi, typeof workspace, false>>();
 
     // @ts-expect-error LazyFeatures O1: billing's contract needs BillingApi though billing is lazy
     runtimeSetup({ app: workspace });

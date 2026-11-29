@@ -18,11 +18,11 @@ const pkg = Schema.decodeUnknownSync(PackageJson)(
 );
 
 describe("the package's routes (Package O1)", () => {
-  it("Package O1: exports maps the root, react, testing, inspect and persistence routes, each an ESM import, and nothing else", () => {
+  it("Package O1; ServerRendering O1: exports maps the root, react, testing, inspect, persistence and server routes, each an ESM import, and nothing else", () => {
     const routes = pkg.exports ?? {};
 
     expect(Object.keys(routes).toSorted()).toEqual(
-      [".", "./inspect", "./persistence", "./react", "./testing"].toSorted(),
+      [".", "./inspect", "./persistence", "./react", "./server", "./testing"].toSorted(),
     );
 
     for (const target of Object.values(routes)) expect(Object.keys(target)).toContain("import");

@@ -380,11 +380,9 @@ const SetupConfig = Schema.Struct({
 }).check(
   Schema.makeFilter(
     (setup) => {
-      if ((setup.scope === undefined) === (setup.persistence === undefined)) return undefined;
+      if (setup.persistence === undefined || setup.scope !== undefined) return undefined;
 
-      const missing = setup.scope === undefined ? "scope" : "persistence";
-
-      return { path: [missing], issue: new SchemaIssue.MissingKey(undefined) };
+      return { path: ["scope"], issue: new SchemaIssue.MissingKey(undefined) };
     },
     { about: "scopeWithPersistence" },
   ),

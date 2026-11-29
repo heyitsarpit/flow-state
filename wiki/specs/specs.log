@@ -1149,3 +1149,13 @@ note 2026-11-29T06:47:39Z
     @spec.Stories R5 and @spec.Host: a Promise pending past the last step breaks its own tooling rule PromisePending;
     forkReloads forks drain through run()'s runner; a frame's version and revisions are read after its publication's
     bump (T29).
+
+note 2026-11-29T08:10:59Z
+    New @spec.Hydration R1-R14 (T115): dehydrate, the gate, one merge table (actors, entries, stream rows, lazy pieces;
+    entity rows R13 for T171), boot order, applied ids, activation, loads that adopt nothing, Story words, cut members.
+    Closes Records hole H4; ages not instants, younger wins over persisted too, isolation checked first.
+
+note 2026-11-29T08:11:01Z
+    Hydration follow-ons (T115): Records precedence rows, envelope and digest point at @spec.Hydration and settle (g);
+    @spec.Operations.Q13 answered there; @spec.Host.R20 drops hydration's adoption of a loaded entry; Inspection Q12
+    points at R14; @spec.Actors.R1 lets a scope stand without persistence (a server setup's scope stamps payloads).

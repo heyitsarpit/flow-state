@@ -249,10 +249,11 @@ requirements
                 only through adoption, so a load that is slow, fails, or resolves after a reload, a `pagehide` death
                 or a disposal changes no state of the Runtime it outlived (the life refuses the adoption).
                 A holding call is one that holds the machine: `ensureActor(ref)`, `createActor(machine)`,
-                `disposeActor(ref)`, a queued attach at the drain, a Story's `ensure`, `create` or `dispose`, and
-                hydration's adoption of a loaded entry. Its closure is that machine with every lazy machine its
-                entry's wiring and its ref's context overrides reach, transitively, not yet adopted. The call checks
-                the closure as construction checks an app before anything changes: each machine is a Flow machine
+                `disposeActor(ref)`, a queued attach at the drain, a Story's `ensure`, `create` or `dispose`; a
+                hydration load never adopts (@spec.Hydration.R11). Its closure is that machine with every lazy
+                machine its entry's wiring and its ref's context overrides reach, transitively, not yet adopted.
+                The call checks the closure as construction checks an app before anything changes: each machine is
+                a Flow machine
                 whose definition id is its entry's; an id already bound is bound to this same object; every service
                 its contracts list is in the Runtime's services; and no context cycle, and no duplicate machine,
                 operation (contract), domain, entity or resource id with what is already adopted; and the call's

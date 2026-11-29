@@ -107,15 +107,15 @@ describe("the public surface (Diagnostics R1, R3; boundaries)", () => {
     ).toEqual([["InvalidConfiguration", "scope"]]);
   });
 
-  it("Actors R1: an untyped setup with a scope and no persistence is refused before construction, naming persistence", () => {
+  it("Actors R1; Hydration R1: an untyped setup with a scope and no persistence is a setup that saves nothing", () => {
     const [probe] = apps.slice(-1);
 
-    expect(refusal(() => runtimeSetup(loose({ app: probe?.app, scope: "s" })))).toEqual([
-      ["InvalidConfiguration", "persistence"],
-    ]);
+    expect(
+      Predicate.isFunction(runtimeSetup(loose({ app: probe?.app, scope: "s" })).construct),
+    ).toBe(true);
   });
 
-  it("Actors R1, WriteAhead R1: scope or persistence alone is refused as the missing partner, not as a wrong kind", () => {
+  it("Actors R1, WriteAhead R1: persistence alone is refused as missing its scope, not as a wrong kind", () => {
     const [probe] = apps.slice(-1);
 
     const told = (config: unknown) =>
@@ -124,15 +124,8 @@ describe("the public surface (Diagnostics R1, R3; boundaries)", () => {
         (d) => [String(d.details.reason), d.summary, d.help],
       );
 
-    expect(told({ app: probe?.app, scope: "s" })).toEqual([
-      [
-        "MissingField",
-        "persistence is missing",
-        "Give scope and persistence together, or neither.",
-      ],
-    ]);
     expect(told({ app: probe?.app, persistence: {} })).toEqual([
-      ["MissingField", "scope is missing", "Give scope and persistence together, or neither."],
+      ["MissingField", "scope is missing", "Give persistence a scope."],
     ]);
   });
 

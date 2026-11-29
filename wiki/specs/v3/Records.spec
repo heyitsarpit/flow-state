@@ -551,8 +551,8 @@ operations
         ensures  `encodeStore` over the chosen identities' positions, the entries and the entity records.
 
     hydrate(payload: Payload) -> void
-        ensures  The request gate (app, scope, token; the entity store's), then `admit(app, Source.Hydrate(...))` over
-                 the payload's texts, then `install`. A payload has no work kind. [@R9]
+        ensures  The request gate (@spec.Hydration.R6), then `admit(app, Source.Hydrate(...))` over the payload's
+                 texts, the merge table (@spec.Hydration.R7), then `install`. A payload has no work kind. [@R9]
 
 algorithm
     The pseudocode below is design guidance; the tables in `algorithm` are binding as the Requirements cite them.
@@ -832,7 +832,7 @@ algorithm
     Occasions that do not compare. One rule: an install fires nothing. The differences it skips are compared once, by
         a named later occasion:
         - a saved `seen` against the provider's current value: the subject's `Start` (the wave at
-            `incarnations.ts:156-165`); for hydrate, the next publication.
+            `incarnations.ts:156-165`); for hydrate, the same `Start` compare (@spec.Hydration.R10).
         - a saved selection against a fresh `restartOn` read: `wake` changes no baseline; the owner raises `Context`
             after it (`Schedules`, `Changes`).
         - a saved timer against the clock: `wake` (`Schedules`).
@@ -849,14 +849,16 @@ algorithm
             an owed identity is woken once / install. **Adopt installs dormant groups** [decided: agent requirements
             2026-11-28] Why: "impossible" in the `Dormant` column left adoption no row, so a held ending under a
             dormant record had no way out. Reverse: none wanted.
-        position, `Source.Hydrate`: keep the World's / keep the saved / the piece waits beside the saved text; at
+        position, `Source.Hydrate` (@spec.Hydration.R7, its MergeTable): keep the World's / keep the saved when
+            `Live`, else install the hydrated / the piece waits beside the saved text; at
             adoption the saved wins / install.
         work, `Source.Hydrate`: impossible: a payload has no work kind (type) / impossible / impossible /
             impossible.
-        entry: `younger` by `at` / `younger` / waits / install.
+        entry: `younger` by client-clock `at`, never over a pending write or lookup / `younger` / waits / install
+            (@spec.Hydration.R7).
         entity field: the merge table / the merge table / n/a / install.
-        A hydrate payload is the entity store's envelope `{ app, scope, token, omitted }` around record texts in this
-        format. The request gate (app, scope, token) runs before `admit`.
+        A hydrate payload is @spec.Hydration.R3's envelope `{ app, digest, scope, token, capturedAt, pieces,
+        omitted }` around position texts in this format. The request gate (@spec.Hydration.R6) runs before `admit`.
 
     Data layer records.
         - Entry (`persist: true` requires `output`): `entry/<contract>|<keyText>`, body `{ data, at }`. `data` is by
@@ -888,8 +890,8 @@ algorithm
             it, because refusing a payload loses nothing (the client fetches); a piece whose stamp matches is still
             decoded and judged; a lazy machine's pieces wait and are compared at adoption; (c) `flow explain` across
             releases. A stored record is never refused by its stamp.
-        - No app-wide digest is stored. Where hydrate needs one, it is the digest of the payload's `(machine id,
-            shape)` pairs, computed the same way on both sides.
+        - No app-wide digest is stored. Hydrate's digest is @spec.Hydration.R5's, of the loaded App, not of these
+            stamps: it covers events and lazy entry ids, which a stamp leaves out.
 
     The throw family. A user read that throws changes only its own check; for this Spec the read is a Schema decode
         per leaf. Detection is per leaf (`decodeBy`): a `slots`, `baselines` or `graph` leaf that does not read is
@@ -936,7 +938,7 @@ composition
             (d) `Origin.HeldAtStart` and the once-guard go.
             (e) The entry store's `at`, age and `gcTime`.
             (f) Attempt ids are never reused across Runtimes (@task.V3.T28 owes it).
-            (g) Whether hydrate's "no `onContext`" and restore's wave are one rule (open, companion).
+            (g) Hydrate's activation compares context as restore's `Start` wave does: one rule (@spec.Hydration.R10).
             The retry and idle guards read one view derived from a lane's head (`HeadShape`) and stored nowhere.
 
         Host and tests (handed). The run rule for I1 and I2; the mutation generator of `tests`, Alphabet, as test

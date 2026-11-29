@@ -264,7 +264,8 @@ open
         outcome  A build-time choice in @task.V3.T123's description: attack the placement table first.
 
     Q13  Hydrate against restore.
-        outcome  Answered in `Records`; nothing open here.
+        outcome  Answered in @spec.Hydration.R7: the younger entry wins, never over a pending write or lookup, and
+                 @R12 and @I24 hold for restored entries only.
 
     Q14  `CleanupFailed` as a lasting issue is minor: a quarantined ref (`driver.ts:81`) is host state; whether the
         snapshot shows it through `issuesOf` or beside it was not traced.
@@ -1060,7 +1061,7 @@ composition
         - `Records`: its answers to this module: `SavedEnding` by the catalog (`ENDINGS` and the contract's codecs);
             one unknown per Attempt (the unknown table); the install table for saved entries; the Attempt id rule (the
             seed differs for every boot), with two tabs of one store left to @task.V3.T28; hydrate against restore is
-            not answered here. The `HeadShape` unknown encodes one row.
+            @spec.Hydration.R7's. The `HeadShape` unknown encodes one row.
         - `Types` (handed): a mapper's `(value, { input, key })` infers from the contract through `outcomes`;
             `Bound<"read">` without `concurrency`, a `resource`'s `K` equal to its input's fields, and
             `Cause.TimeoutError` excluded from a `transaction`'s `E`; the door's public types from `derive.ts`, the

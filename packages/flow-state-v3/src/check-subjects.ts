@@ -75,7 +75,7 @@ export const SUBJECT_HELP = {
   captureMs: "Give captureMs a finite number of milliseconds, 0 or more.",
   repairSlots: "Give repairSlots a positive whole number.",
   checkReplays: "Give checkReplays true or false.",
-  scopeWithPersistence: "Give scope and persistence together, or neither.",
+  scopeWithPersistence: "Give persistence a scope.",
   appFields: "Write an app as { id, machines }.",
   contextSchema:
     "Read a token, Flow.context(X.M.field), or derive: Flow.context(Schema, { reads, select }).",

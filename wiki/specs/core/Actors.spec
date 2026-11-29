@@ -20,9 +20,13 @@ requirements
     R1  Inert setup and services
         source  @plan.Runtime.O2.
         must    runtimeSetup(...).construct() is synchronous and inert. scope is an optional
-                nonempty string that machines, operations and conditions never read; scope and
-                persistence are given together or not at all, and an untyped setup with one alone is
-                refused at the missing one (@spec.WriteAhead.R1). services is a
+                nonempty string that machines, operations and conditions never read; persistence
+                needs a scope, and an untyped setup with persistence alone is refused at scope
+                (@spec.WriteAhead.R1). A scope alone saves nothing and stamps and checks hydration
+                payloads (@spec.Hydration.R1). **A scope may stand alone** [decided: agent
+                requirements 2026-11-29] Why: a server render's setup carries the request's scope
+                and saves nothing (@plan.ServerRendering.O1, @plan.Runtime.O2). Reverse: both or
+                neither, with the server's scope given another way. services is a
                 Layer typed by the machines' R; a missing service is a type error, and the boot
                 refuses, by machine, operation and service, an operation whose service it lacks.
                 Each service is acquired once per Runtime.

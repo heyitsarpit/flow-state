@@ -45,6 +45,8 @@ export { rebuilt } from "../machine.ts";
 
 export { CATALOG } from "../core/catalog.ts";
 
+export { applyHydration } from "./hydrate.ts";
+
 export { inspectWith, typeFactsOf } from "./inspect-facts.ts";
 
 export type { TypeFacts } from "./inspect-facts.ts";

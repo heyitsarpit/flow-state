@@ -1,0 +1,326 @@
+import { Effect, Schema } from "effect";
+import { app, definition, Flow, machine, runtimeSetup } from "../../../src/index.ts";
+import { Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
+import { CartViewLive } from "../adapters/carts.ts";
+import { mainFlow, miniCart, miniCartSetup, storeSetup } from "../app.ts";
+import { CheckoutFlow } from "../machines/checkout-flow.ts";
+import { MiniCart } from "../machines/mini-cart.ts";
+import { cart } from "../operations/reads.ts";
+import { Carts } from "../server/carts.ts";
+import { Lines } from "../services.ts";
+import { CartFake, CartViewFake } from "../server/layer.ts";
+import { ShopFake } from "../../services/shop/server/layer.ts";
+import { headerServerSetup, storeServerSetup } from "./servers.ts";
+
+const header = (id: string) => Story.app(miniCartSetup, { id, fixtures: [CartViewFake], runRules });
+
+/**
+ * The server renders the header after the shopper's add of the red tee: the cart read again
+ * holds the line.
+ */
+export const headerAfterAdd = Story.app(headerServerSetup, {
+  id: "shop/server-header-after-add",
+  fixtures: [CartViewFake],
+  runRules,
+})
+  .ensure(miniCart)
+  .send(miniCart, MiniCart.E.Add({ lineId: "l1", variantId: "v-red" }))
+  .dehydrate("header", { within: "2 seconds" });
+
+/**
+ * The server renders the header of an empty cart.
+ */
+export const emptyHeader = Story.app(headerServerSetup, {
+  id: "shop/server-empty-header",
+  fixtures: [CartViewFake],
+  runRules,
+})
+  .ensure(miniCart)
+  .dehydrate("header", { within: "2 seconds" });
+
+/**
+ * The page opens on the server's header: the mini cart shows the server's line at once and
+ * reads nothing again, since the transferred cart is fresh.
+ */
+export const hydratedHeader = header("shop/hydrated-header")
+  .hydrate(headerAfterAdd, "header")
+  .ensure(miniCart)
+  .checkpoint("hydrated");
+
+/**
+ * The same payload applied twice, as a router replays a cached page: the second does nothing.
+ */
+export const headerTwice = header("shop/header-twice")
+  .hydrate(headerAfterAdd, "header")
+  .ensure(miniCart)
+  .checkpoint("once")
+  .hydrate(headerAfterAdd, "header")
+  .checkpoint("twice");
+
+/**
+ * The shopper's quick add is still on the wire, shown at once, when a navigation brings the
+ * server's empty header: the shown line stays.
+ */
+export const headerOverPendingAdd = header("shop/header-over-pending-add")
+  .world(Carts.addLine.hold())
+  .ensure(miniCart)
+  .send(miniCart, MiniCart.E.Add({ lineId: "l2", variantId: "v-blue" }))
+  .hydrate(emptyHeader, "header")
+  .checkpoint("navigated")
+  .world(Carts.addLine.release())
+  .checkpoint("answered");
+
+/**
+ * The mini cart's first read is on the wire when a navigation brings the server's header: the
+ * client keeps its read and asks no second time.
+ */
+export const headerOverReadInFlight = header("shop/header-over-read-in-flight")
+  .world(Carts.cart.hold())
+  .ensure(miniCart)
+  .hydrate(headerAfterAdd, "header")
+  .checkpoint("navigated")
+  .world(Carts.cart.release())
+  .checkpoint("landed");
+
+/**
+ * The client read the empty cart a second before the server rendered the header after an add:
+ * the server's younger cart wins without a read on the client.
+ */
+export const headerYoungerServer = header("shop/header-younger-server")
+  .ensure(miniCart)
+  .advance("1 second")
+  .hydrate(headerAfterAdd, "header")
+  .checkpoint("navigated");
+
+/**
+ * The client and the server read the cart at the same instant: equal age keeps the client's.
+ */
+export const headerEqualAge = header("shop/header-equal-age")
+  .ensure(miniCart)
+  .hydrate(emptyHeader, "header")
+  .checkpoint("navigated");
+
+/**
+ * The shopper closed the mini cart on the client before a navigation brings the server's open one:
+ * the live client actor wins.
+ */
+export const headerLiveWins = header("shop/header-live-wins")
+  .ensure(miniCart)
+  .send(miniCart, MiniCart.E.Close())
+  .hydrate(headerAfterAdd, "header")
+  .checkpoint("navigated");
+
+/**
+ * The server renders a header whose read never answers within the bound: the payload holds the mini
+ * cart and no cart, and the client reads it.
+ */
+export const headerUnsettled = Story.app(headerServerSetup, {
+  id: "shop/server-header-unsettled",
+  fixtures: [CartViewFake],
+  runRules,
+})
+  .ensure(miniCart)
+  .dehydrate("header", { within: "1 second" });
+
+/**
+ * The page opens on an unsettled header: the cart read happens on the client.
+ */
+export const hydratedUnsettled = header("shop/hydrated-unsettled")
+  .world(Carts.cart.hold())
+  .hydrate(headerUnsettled, "header")
+  .world(Carts.cart.release())
+  .ensure(miniCart)
+  .checkpoint("hydrated");
+
+/**
+ * The server renders the header while the shopper's add is still on the wire: the add is reported
+ * on the client, which never sends it.
+ */
+export const headerAddInFlight = Story.app(headerServerSetup, {
+  id: "shop/server-header-add-in-flight",
+  fixtures: [CartViewFake],
+  runRules,
+})
+  .ensure(miniCart)
+  .send(miniCart, MiniCart.E.Add({ lineId: "l3", variantId: "v-green" }))
+  .dehydrate("header", { within: "1 second" });
+
+/**
+ * The page opens on the header rendered with an add in flight.
+ */
+export const hydratedAddInFlight = header("shop/hydrated-add-in-flight")
+  .world(Carts.addLine.hold())
+  .hydrate(headerAddInFlight, "header")
+  .ensure(miniCart)
+  .checkpoint("hydrated");
+
+/**
+ * The server renders the checkout with no address typed.
+ */
+export const blankCheckout = Story.app(storeServerSetup, {
+  id: "shop/server-blank-checkout",
+  fixtures: [ShopFake, CartFake],
+  runRules,
+})
+  .ensure(mainFlow)
+  .dehydrate("checkout", { within: "2 seconds" });
+
+/**
+ * The shopper types an address line, the page reloads and opens on the server's blank checkout:
+ * the saved draft wins over the server's copy, and the next reload keeps it.
+ */
+export const draftOverServer = Story.app(storeSetup, {
+  id: "shop/draft-over-server",
+  fixtures: [ShopFake, CartFake],
+  runRules,
+})
+  .ensure(mainFlow)
+  .send(mainFlow, CheckoutFlow.E.Begin())
+  .send(mainFlow, CheckoutFlow.E.AddressTyped({ text: "12 Elm Street" }))
+  .checkpoint("typed")
+  .reload({ reattach: false })
+  .hydrate(blankCheckout, "checkout")
+  .ensure(mainFlow)
+  .checkpoint("reloaded");
+
+/**
+ * The mini cart of a build that added a field to its memory: a payload from the other build is
+ * incompatible.
+ */
+export const MiniCartNext = definition({
+  id: "Shop/MiniCart",
+  states: ["SHOWN", "CLOSED"],
+  events: {
+    Show: { cartId: Schema.String },
+    Add: { lineId: Schema.String, variantId: Schema.String },
+    Close: {},
+    Open: {},
+  },
+  internalEvents: { Read: { lines: Lines }, Unread: {} },
+  memory: {
+    cartId: Flow.initial(Schema.String, "cart-1"),
+    lines: Flow.initial(Lines, {}),
+    notice: Flow.initial(Schema.String, ""),
+    seenAt: Flow.initial(Schema.Number, 0),
+  },
+  operations: ({ E }) => ({
+    cart: cart.outcomes({
+      value: E.Read.from((v) => ({ lines: v.lines })),
+      failure: { NoResponse: E.Unread, Defect: E.Unread, Interrupted: E.Unread },
+    }),
+  }),
+});
+
+/**
+ * The next build's mini cart, placing the cart it shows.
+ */
+export const MiniCartNextMachine = machine(MiniCartNext, ({ S, O }) => ({
+  default: S.SHOWN,
+  states: {
+    SHOWN: {
+      activities: [O.cart.subscribe(({ memory }) => ({ cartId: memory.cartId }))],
+      on: {
+        Read: { updateMemory: ({ event }) => ({ lines: event.lines }) },
+        Unread: { updateMemory: () => ({ notice: "cart unavailable" }) },
+        Close: S.CLOSED,
+      },
+    },
+    CLOSED: { on: { Open: S.SHOWN } },
+  },
+}));
+
+/**
+ * The header app of the next build, persisted like today's.
+ */
+export const nextHeaderSetup = runtimeSetup({
+  app: app({ id: "shop", machines: { miniCart: MiniCartNextMachine } }),
+  services: CartViewLive("https://carts.example"),
+  scope: "shop",
+});
+
+/**
+ * Today's server header hydrated into the next build: incompatible, so nothing applies and the
+ * client reads the cart itself.
+ */
+export const headerIncompatible = Story.app(nextHeaderSetup, {
+  id: "shop/header-incompatible",
+  fixtures: [CartViewFake],
+  runRules,
+})
+  .hydrate(headerAfterAdd, "header")
+  .checkpoint("refused");
+
+/**
+ * The mini cart of a build that only gave it a title prop and an emit: its memory, states and
+ * events are today's, so today's payloads still apply.
+ */
+export const MiniCartTitled = definition({
+  id: "Shop/MiniCart",
+  states: ["SHOWN", "CLOSED"],
+  events: {
+    Show: { cartId: Schema.String },
+    Add: { lineId: Schema.String, variantId: Schema.String },
+    Close: {},
+    Open: {},
+  },
+  internalEvents: {
+    Read: { lines: Lines },
+    Unread: {},
+    Added: {},
+    AddFailed: {},
+    AddUnsure: Flow.uncertain({}),
+  },
+  props: { title: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed("Cart"))) },
+  emits: { Opened: {} },
+  memory: {
+    cartId: Flow.initial(Schema.String, "cart-1"),
+    lines: Flow.initial(Lines, {}),
+    notice: Flow.initial(Schema.String, ""),
+  },
+  operations: ({ E }) => ({
+    cart: cart.outcomes({
+      value: E.Read.from((v) => ({ lines: v.lines })),
+      failure: { NoResponse: E.Unread, Defect: E.Unread, Interrupted: E.Unread },
+    }),
+  }),
+});
+
+/**
+ * The titled build's mini cart: it places the cart it shows and tells its view when it opens.
+ */
+export const MiniCartTitledMachine = machine(MiniCartTitled, ({ S, O, emits }) => ({
+  default: S.SHOWN,
+  states: {
+    SHOWN: {
+      activities: [O.cart.subscribe(({ memory }) => ({ cartId: memory.cartId }))],
+      on: {
+        Read: { updateMemory: ({ event }) => ({ lines: event.lines }) },
+        Unread: { updateMemory: () => ({ notice: "cart unavailable" }) },
+        Close: S.CLOSED,
+      },
+    },
+    CLOSED: { on: { Open: { target: S.SHOWN, emit: [emits.Opened.from(() => ({}))] } } },
+  },
+}));
+
+/**
+ * The titled build's header, persisted like today's.
+ */
+export const titledHeaderSetup = runtimeSetup({
+  app: app({ id: "shop", machines: { miniCart: MiniCartTitledMachine } }),
+  services: CartViewLive("https://carts.example"),
+  scope: "shop",
+});
+
+/**
+ * Today's server header hydrated into the titled build: props and emits are not in the digest,
+ * so it applies.
+ */
+export const headerTitled = Story.app(titledHeaderSetup, {
+  id: "shop/header-titled",
+  fixtures: [CartViewFake],
+  runRules,
+})
+  .hydrate(headerAfterAdd, "header")
+  .checkpoint("applied");

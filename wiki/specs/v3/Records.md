@@ -139,7 +139,7 @@ The Offers, Needs and per-Spec hand-offs are in the Spec's `composition`. What e
   `SavedEnding` per contract; derive the retry and idle guards from the lane head.
 - `Types`: prove `RefRows` total; give `Compiled.saved`; derive `Position` from the definition.
 - `Host`: the run rule, the hostile store fake and `flow explain` reading fates.
-- Hydrate's merge (the entity store's) stays open (hole H4).
+- Hydrate's merge: @spec.Hydration (hole H4, closed).
 
 ## 6. Fixtures read against the design
 
@@ -224,7 +224,7 @@ Each now has a home:
 - **H1.** Earlier requirements against these tables: the Spec's Q3, checked by @task.V3.T92's requirements review.
 - **H2.** `graph` stored twice: a build-time choice in @task.V3.T92's description.
 - **H3.** `codecSig`: a build-time choice in @task.V3.T56's description (Q4).
-- **H4.** Hydrate's merge: designed in @task.V3.T115's Spec.
+- **H4.** Hydrate's merge: designed in @spec.Hydration (R7, its MergeTable).
 - **H5.** Streams and bookmarks: @task.V3.T25 (no design yet); `bookmarks` stays reserved.
 - **H6.** `Flow.private` in clear text: decided in `Operations` (its answered table).
 - **H7.** A rollback rule for a later format that moves facts: decided when such a format is proposed; format 6 moves

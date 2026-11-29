@@ -8,6 +8,7 @@ import { FlowError, type Finding, flowError, flowErrorOf, invalid, raise } from 
 import type { Machine } from "../definition.ts";
 import type { RequirementsOfDefinition } from "../fragment-types.ts";
 import type { ActorRef } from "./refs.ts";
+import type { RuntimeSetup } from "./runtime.ts";
 import type { Store, StoreScope } from "./store.ts";
 import { madeOf } from "../made.ts";
 
@@ -164,19 +165,39 @@ export type TestOptions = {
 };
 
 /**
- * What `runtimeSetup` takes: the services Layer must provide every service the app's contracts
- * list, unless they list none. Saving takes a scope and persistence together, since either alone
- * saves nothing, and then the services must provide the `Store` too.
+ * What `runtimeSetup` takes for a Runtime that saves nothing: the services Layer must provide
+ * every service the app's contracts list, unless they list none. A scope alone partitions nothing
+ * but stamps and checks hydration payloads, as a server render's setup does.
  */
-export type SetupConfig<A extends App> = { readonly app: A } & TestOptions &
-  (
-    | ({ readonly scope?: never; readonly persistence?: never } & ServicesFor<ServicesOf<A>>)
-    | {
-        readonly scope: string;
-        readonly persistence: { readonly captureMs?: number };
-        readonly services: ServicesLayer<ServicesOf<A> | Store>;
-      }
-  );
+export type PlainSetupConfig<A extends App> = { readonly app: A } & TestOptions & {
+    // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: no scope unless given
+    readonly scope?: string;
+    readonly persistence?: never;
+  } & ServicesFor<ServicesOf<A>>;
+
+/**
+ * What `runtimeSetup` takes for a Runtime that saves: a scope and persistence together, since
+ * persistence alone saves nothing, and services that provide the `Store` too.
+ */
+export type PersistedSetupConfig<A extends App> = { readonly app: A } & TestOptions & {
+    readonly scope: string;
+    readonly persistence: { readonly captureMs?: number };
+    readonly services: ServicesLayer<ServicesOf<A> | Store>;
+  };
+
+/**
+ * What `runtimeSetup` takes: a setup that saves nothing, or one that saves.
+ */
+export type SetupConfig<A extends App> = PlainSetupConfig<A> | PersistedSetupConfig<A>;
+
+/**
+ * `runtimeSetup`'s signature: a setup that saves types as saving, one that saves nothing as not, so
+ * `dehydrate` can refuse the first.
+ */
+export type RuntimeSetupCall = {
+  <A extends App>(config: PersistedSetupConfig<A>): RuntimeSetup<ServicesOf<A>, A, true>;
+  <A extends App>(config: PlainSetupConfig<A>): RuntimeSetup<ServicesOf<A>, A, false>;
+};
 
 /**
  * The boot's error for a services Layer that failed to build, keeping its cause.

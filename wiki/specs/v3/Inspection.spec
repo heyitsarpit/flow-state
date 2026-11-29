@@ -351,8 +351,8 @@ open
     Q12  What this build's cut leaves out [decided: agent orchestrator 2026-11-29] Lanes carry no binding or
         releasing mark; stream rows carry no losses, bookmark, filled or counters; `domains` lists each entity's
         record and queue counts, not answers with frontier, stale causes, predictions or uncertain records; `work`
-        names writes, reads, streams and released calls. The stream rows' members are @task.V3.T115's, which builds
-        the stream rows of the merge table; the domain members are @task.V3.T171's. Why: mockups 07-13 print none of
+        names writes, reads, streams and released calls. The stream rows' members are @spec.Hydration.R14, built by
+        @task.V3.T115; the domain members are @task.V3.T171's. Why: mockups 07-13 print none of
         them. Reverse: a reader needs one before its owner lands.
 
     Q13  A Trace's fingerprint reads no source and loads nothing [decided: agent builder 2026-11-29] It is the

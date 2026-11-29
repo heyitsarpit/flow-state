@@ -75,9 +75,8 @@ import {
   noStore,
   type RuntimeConfig,
   runtimeConfigOf,
-  type ServicesOf,
   servicesFailed,
-  type SetupConfig,
+  type RuntimeSetupCall,
 } from "./setup.ts";
 
 export { actorIdOf, actorRef, type ActorRef, type RefName } from "./refs.ts";
@@ -194,12 +193,14 @@ export type Runtime<R = never, A extends App = App> = {
 };
 
 /**
- * What a Runtime is set up with; `R` is the services its app's contracts require.
+ * What a Runtime is set up with; `R` is the services its app's contracts require, `P` whether it
+ * saves.
  */
-export type RuntimeSetup<R = never, A extends App = App> = {
+export type RuntimeSetup<R = never, A extends App = App, P extends boolean = boolean> = {
   readonly construct: () => Runtime<R, A>;
   readonly "~services"?: R;
   readonly "~app"?: A;
+  readonly "~persists"?: P;
 };
 
 const LOAD_SILENT = "load silent";
@@ -569,10 +570,8 @@ export const buildRuntime = <R = never, A extends App = App>(
  * - A setup with an unknown or wrong-kind field, or an app `app` refuses, throws one
  *   {@link FlowError} naming each field.
  */
-export const runtimeSetup = door<
-  // RETURN_TYPE: the exported RuntimeSetup contract keeps the services the app requires.
-  <A extends App>(config: SetupConfig<A>) => RuntimeSetup<ServicesOf<A>, A>
->(
+// RETURN_TYPE: the exported RuntimeSetup contract keeps the services the app requires and whether it saves.
+export const runtimeSetup = door<RuntimeSetupCall>(
   "runtimeSetup",
   // FLOW_STATE_ALLOW_UNKNOWN: configuration validated once through setupIntake.
   (config: unknown) => {

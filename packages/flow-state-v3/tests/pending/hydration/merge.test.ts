@@ -1,0 +1,107 @@
+import { describe, expect, it } from "vite-plus/test";
+import { mainFlow, miniCart } from "../../../fixtures/shop/app.ts";
+import type { Cut } from "../../../src/host/testing/index.ts";
+import { names } from "./report.ts";
+
+// The merge table's non-entity rows over client work, one Story per cell, in the shop's header
+// and checkout (Hydration R3, R7-R10; ServerRendering O3, O5; Records R9, R17). The Stories'
+// module throws until the Story words are built, so each test imports it.
+
+const shop = () => import("../../../fixtures/shop/pending/hydration.ts");
+
+// The cart reads the client's own tab asked for; the server's carry its tab name.
+const clientReads = (cut: Cut) =>
+  cut.calls.filter((call) => call.endpoint === "cart" && call.tab.name !== "server").length;
+
+const linesOf = (cut: Cut) => Object.keys(cut.read(miniCart)?.memory.lines ?? {});
+
+describe("an actor or entry the client lacks installs (Hydration R7, R10; ServerRendering O5)", () => {
+  it("Hydration R7: the header opens with the server's line and reads nothing, the cart being fresh", async () => {
+    const run = await (await shop()).hydratedHeader.run();
+
+    expect(linesOf(run.checkpoints.hydrated)).toEqual(["l1"]);
+    expect(clientReads(run.checkpoints.hydrated)).toBe(0);
+  });
+
+  it("Hydration R3: the add the server answered is not sent again from the client", async () => {
+    const run = await (await shop()).hydratedHeader.run();
+
+    expect(run.checkpoints.hydrated.calls.filter((c) => c.endpoint === "addLine")).toHaveLength(1);
+  });
+
+  it("Hydration R3, R7: a header captured with its read missing reads the cart on the client", async () => {
+    const run = await (await shop()).hydratedUnsettled.run();
+
+    expect(clientReads(run.checkpoints.hydrated)).toBe(1);
+  });
+});
+
+describe("the client's work wins (Hydration R7; ServerRendering O5)", () => {
+  it("Hydration R7, I4: a quick add on the wire keeps its shown line over the server's empty cart", async () => {
+    const run = await (await shop()).headerOverPendingAdd.run();
+
+    expect(linesOf(run.checkpoints.navigated)).toContain("l2");
+    expect(linesOf(run.checkpoints.answered)).toContain("l2");
+  });
+
+  it("Hydration R7, I4: a read in flight keeps the client's read: no second read, and its answer lands", async () => {
+    const run = await (await shop()).headerOverReadInFlight.run();
+
+    expect(clientReads(run.checkpoints.landed)).toBe(1);
+  });
+
+  it("Hydration R7: the live mini cart the shopper closed stays closed", async () => {
+    const run = await (await shop()).headerLiveWins.run();
+
+    expect(run.checkpoints.navigated.read(miniCart)?.state).toBe("CLOSED");
+  });
+
+  it("Hydration R7: equal age keeps the client's empty cart", async () => {
+    const run = await (await shop()).headerEqualAge.run();
+
+    expect(linesOf(run.checkpoints.navigated)).toEqual([]);
+  });
+
+  it("Hydration R7, R10: the server's younger cart replaces the client's older read, which the live mini cart then shows, with no second client read", async () => {
+    const run = await (await shop()).headerYoungerServer.run();
+
+    expect(linesOf(run.checkpoints.navigated)).toEqual(["l1"]);
+    expect(clientReads(run.checkpoints.navigated)).toBe(1);
+  });
+
+  it("Hydration R7, R8: a saved draft beats the server's blank checkout at reload, whatever it holds", async () => {
+    const run = await (await shop()).draftOverServer.run();
+
+    expect(run.checkpoints.reloaded.read(mainFlow)?.memory.draft).toBe("12 Elm Street");
+  });
+});
+
+describe("a payload applied twice changes nothing (Hydration R9; ServerRendering O5)", () => {
+  it("Hydration R9, I5: the second application leaves the cut and evidence as the first", async () => {
+    const run = await (await shop()).headerTwice.run();
+
+    expect(run.checkpoints.twice.read(miniCart)).toEqual(run.checkpoints.once.read(miniCart));
+    expect(run.checkpoints.twice.inspection.resources).toEqual(
+      run.checkpoints.once.inspection.resources,
+    );
+  });
+});
+
+describe("a commit in flight at capture (Hydration R3; ServerRendering O3)", () => {
+  it("Hydration R3: the client is told DehydrateCommitInFlight and never sends the add", async () => {
+    const run = await (await shop()).hydratedAddInFlight.run();
+
+    expect(names(run, "DehydrateCommitInFlight")).toBe(true);
+    expect(
+      run.checkpoints.hydrated.calls.filter(
+        (c) => c.endpoint === "addLine" && c.tab.name !== "server",
+      ),
+    ).toHaveLength(0);
+  });
+
+  it("Hydration R2: settling past the bound reports DehydrateUnsettled", async () => {
+    const run = await (await shop()).hydratedUnsettled.run();
+
+    expect(names(run, "DehydrateUnsettled")).toBe(true);
+  });
+});
