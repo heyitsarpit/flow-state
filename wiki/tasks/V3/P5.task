@@ -577,7 +577,7 @@ tasks
               eager app's except for lazy-loading information. Each holds, or is moved out with a recorded reason.
     T29
         title       The rest of Story and Fake, and `story describe`
-        status      review
+        status      done
         priority    medium
         blocked_by  [@T49, @task.V3.T23, @task.V3.T69, @task.V3.T70]
         satisfies   [
@@ -657,255 +657,6 @@ tasks
             - Owed from @task.V3.T49's close review: `tests/inspection/cut.test.ts` "two reads at one point are equal"
               pins the clock (it flakes under load), and @spec.Inspection R6 says "at one instant". It holds, or is
               moved out with a recorded reason.
-        comment     2026-11-25T02:01:02Z
-            [decided: user 2026-11-25] "accepted": @proposal.cli-commands-audit Q4, Q5 A and Q8: trace --view refusals;
-            Evidence Denied.at and guard and a schedule Turn.cause now, Emitted.listeners later with the Host; machine
-            and fragment Stories listed by story list and run with kind machine.
-        comment     2026-11-26T11:30:00Z
-            Builds on @task.V3.T169's shared JSON envelope, sanitizer, `traceView` and step-grouped trace renderer
-            (@proposal.cli-output-and-code-mode, accepted 2026-11-26); do not duplicate them here.
-        comment     2026-11-29T03:42:41Z
-            Claims map (requirements lead, 50faad136): 38 claims; 33 map to @spec.Stories R15, R19-R30 with reds in
-            `tests/pending/stories`, 3 hold today, 2 proposed moves. Rn = rule; files under tests/pending/stories.
-            - C1 frames R19, C2 together R20, C10-11 advance next/to + NoDeadline/InvalidDuration R21, C24 suspended
-              R21: frames-time.test.ts (9). C3 StoryFrame R27, C9 route R15: route-frame.test.ts (2).
-            - C22 setContext R22, C23 reset R23, C25 at-settled R24, C28-29 AmbiguousRead/SubjectAbsent:
-              focus.test.ts (7).
-            - C18-21 Fake.Refused/Closed, DuplicateFixture, StoryFakeError R25-26, C30 StoryInvalidCommand R25:
-              errors-fakes (11 red + 1 contrast); NoConnection and TabOpen have no red yet (builder adds one each).
-            - C5-7 describe/--coverage/--trace-output, C31 --overwrite, C32 trace <artifact> queries R30: cli.test.ts
-              (11); C8 trace --at: the existing red in tests/cli/explain.test.ts.
-            - C27 quietWithin, C36 shrink bound, C15 checkReplays, C17 repairSlots R28-29, C37 displaced Cancelling
-              (Operations T8): owed-options.test.ts (5). C38 cut.test clock pin: builder edit, no red (a flake fix).
-            - C12 fixtures step 17: pending Stories in kanban, chat, draft, transfers. C13
-              Types: tests/types/story-words.
-            - Hold today: C14 Host R9, R13, I17, I22, I23 (T114's tests); C33-34 Fake.call/control built and used.
-            - Proposed moves (orchestrator): C26 serverView -> @task.V3.T116 (reads a hydrate payload label); C4
-              domainPropertyOptions and C16 audit/HiddenFilter/UndeclaredEffect -> @task.V3.T171 (oracle and refetch
-              read the entity store under redesign). Reds stay as stubs either way.
-        comment     2026-11-29T03:42:55Z
-            State inventory (requirements lead): @spec.Stories model holds S1-S9, one owner each, and the tables
-            TimeCursor (S1 now, S2 open clocks), CallState (S6) and FrameLog (S4 frames, S5 checkpoints). Calls made
-            there: together queues a deadline behind earlier inputs; suspended is the default tab, stamped at resume;
-            the named errors take the tab table's reasons and RuntimeDisposed; together is a scope builder like openTab
-            (Plan: together(...inputs)).
-        comment     2026-11-29T03:42:56Z
-            Hand-over, requirements -> builder (guidance, not a contract). HEAD 50faad136; check 0/0; 46 reds fail for
-            the expected reason under FLOW_PENDING=1 (stub `... is not built`, StoryScriptFault, or empty `run.frames`).
-            - Start: `src/host/testing/run.ts` (frames from the publication sink; time words; together's admission
-              hold), `story.ts` (advance, together, checkpoint stubs), `steps.ts` (named errors: map each scriptFault to
-              R25), `fake.ts` (refuse/close give Fake.Refused/Closed when `lost` is Fake.Lost),
-              `machine-story.ts`, `fragment-story.ts`.
-            - Stubs to replace: `run.frames: []`, `Failure.shrinkBoundHit: false`, `StoryFrame` (returns never; needs
-              `children` and React's node type), `domainPropertyOptions`, quietWithin and setup option refusals.
-            - Promote: tests/pending/stories/* to tests/stories (cli.test.ts to tests/cli), fixtures/*/pending to each
-              app's stories; update tests/stories/story.test.ts's StoryScriptFault rows to the named errors.
-            - Gotchas: the cli harness's FileSystem is read-only (add writes for --trace-output); the shrink-bound
-              property may need tuning so the search truly reaches 1,000 (keep the assertion); route test reads dist, so
-              build first.
-            - Owed: tests/inspection/cut.test.ts "two reads at one point are equal" must pin the clock (tabClock
-              or TestClock).
-            - Riskiest: Fake.http's Promise-based adapter in the settle (@spec.Stories Q3, microtask drain); no red yet.
-            - Split proposal by state (orchestrator): frames+time+together+StoryFrame+displaced;
-              Fake+errors+setContext/reset+ Promise settle; CLI+artifacts+route; options (quietWithin, bound,
-              repairSlots, checkReplays).
-            - Lint traps: no `_tag ===` (use TraceRecord.$is from internals), no JSON.stringify, rejections
-              via `endingOf`.
-        comment     2026-11-29T03:43:40Z
-            [decided: agent orchestrator 2026-11-29] T29 stays one slice: the Epic forbids splitting a slice for size;
-            builders rotate on context instead. Why: one requirements and close review across its states. Reverse: the
-            lead's four-way split by state.
-        comment     2026-11-29T03:43:40Z
-            [decided: agent orchestrator 2026-11-29] Moves accepted: serverView to @task.V3.T116 (it reads a hydrate
-            payload label); domainPropertyOptions and audit (HiddenFilter, UndeclaredEffect) to the deferred
-            @task.V3.T171 (they read the entity store being redesigned). Why: each reads state another Task owns.
-            Reverse: build them here.
-        comment     2026-11-29T03:43:41Z
-            [decided: agent orchestrator 2026-11-29] Small public words accepted: together with a builder callback like
-            openTab, RuntimeDisposed and T112's tab-table reasons as StoryInvalidCommand reasons,
-            Failure.shrinkBoundHit, enter(input, { subject }), context on Story.machine. Why: each fits an existing
-            word's shape. Reverse: the Plan's together(...inputs).
-        comment     2026-11-29T03:51:26Z
-            Requirements review (reviewing lead, 2 Haiku sidecars): ISSUES. 46 reds re-run under FLOW_PENDING=1 fail for
-            the stated reason; holds C14 (tests/rules-verdict) and C33-34 are real.
-              - Blocking 1 (Q2): R26 says a Promise adapter settles inside the step, R5 and Q3 exclude it, and no red
-                covers it (home's catchUp uses fetch, fixtures/home/streams/adapters.ts:218). Add a red over Fake.http,
-                or move the clause to Q3 with a reason; else its ending lands outside the step.
-              - Blocking 2: R24 reads truth, calls and store at the publication, but FrameLog's publication row captures
-                none of them; savedAt cannot tell the step cut from the frame. Add the cell and a red of R24's own case
-                (autosave not yet sent).
-              - Blocking 3: under suspended, a late answer and a commit deadline both due in the window fire at resume
-                in no stated order (answered or TimedOut). One due order for both, with a red.
-              - Blocking 4: the StoryFrame red is not.toThrow only (route-frame.test.ts:39), and InvalidCommandReason is
-                pinned with toExtend (story-words.test-d.ts:223), one-sided. Assert the frame's snapshot and now;
-                use toEqualTypeOf.
-              - Builder notes: R18's saved world omits frames, so a fork loses them; the displaced red never reads
-                checkpoint answered's writes; the reload red compares state, not mode; moved claims still sit in T29
-                reds (domainPropertyOptions in the route list, audit in R29 and its pin); no UnknownCheckpoint or
-                noise-budget red; Inspection R6 needs at one instant with the clock pin.
-              - Rejected: Refused/Closed mapping (the tap reads TransportError), Crashed pre-empted (registry on first
-                use, fake.ts:645), a deadline in together (R20's tag governs), trace --at vacuous (card-usual has
-                refreshed after shown), Q3 vs R6 settle caps (open).
-        comment     2026-11-29T03:58:33Z
-            Fix round hand-over (requirements lead): the 4 blockers and 6 notes are addressed; check 0/0; 53 reds fail
-            for the stated reason under FLOW_PENDING=1, plus 1 contrast row that holds today.
-            - B1: R5 drains microtasks inside the step, Q3 closed; red `errors-fakes` "a Promise-based adapter" over
-              fixtures/transfers/pending/promise-bank.ts (a Promise SDK over a fetch built on Fake.http): the ending
-              must land in the send's step. Today: no ending.
-            - B2: FrameLog's publication row keeps call, batch and truth positions; R24's case is the draft conflict
-              (`conflictedAt`): at the settlement, one Docs.document call; at the step end, two.
-            - B3: R21, TimeCursor and CallState give one order in a suspended window (due time, then input order); 3
-              bank reds (late at 20, 30 and 40 s against the 30 s commit deadline, all stamped at 60000).
-            - B4: the StoryFrame red renders a probe through useActorByRef and asserts "a"; the InvalidCommandReason pin
-              is toEqualTypeOf.
-            - Notes: frames survive a fork (red); the displaced red reads `answered`'s calls; the reload red reads
-              context mode; domainPropertyOptions and audit stubs and reds removed; reds added for UnknownCheckpoint and
-              the noise budget (the default trace prints `#6`, `@0ms` and raw keys today; T31's output redesign may own
-              that layout); Inspection R6 says at one instant.
-            - Builder gotcha: promise-bank's fetch runs `Effect.runPromise`, which may hop to the host scheduler; if the
-              run's drain cannot see it, give the fetch the tab's scheduler, keeping the SDK's Promise shape.
-        comment     2026-11-29T04:02:16Z
-            Fix-round re-review (reviewing lead, 1 Haiku sidecar), 536285810: PASS. All 4 blockers and 6 notes are
-            closed; 53 reds fail for the stated reason under FLOW_PENDING=1 and 1 contrast row holds.
-              - B1: R5 drains microtasks and Q3 is closed; the Promise-SDK red needs an ending in the send's own step.
-                B2: FrameLog keeps call, batch and truth positions; conflictedAt asserts 1 call at the settlement and 2
-                at the step end. B3: of the 3 due-order reds, 20 s and 30 s pin the order (40 s holds under either). B4:
-                the StoryFrame red reads the frame's toast; the reason pin is toEqualTypeOf, and it holds today as
-                a guard.
-              - Builder: promise-bank's fetchOver runs Effect.runPromise on the default MixedScheduler, which dispatches
-                with setImmediate (effect Scheduler.ts:97-116,185), and R5 parks on host macrotasks. Capture the run's
-                services (Effect.services, then Effect.runPromiseWith) so the SDK keeps its Promise shape on the tab's
-                scheduler; R5 could name this case.
-              - Builder, not blocking: no red puts a timer against a late answer in a suspended window, and no R24 red
-                reads store or truth at the settlement (only calls).
-              - Not T29's: the noise-budget red (tests/pending/stories/cli.test.ts:162) carries no T31 mark, and the
-                hand-over says only that T31 may own it. Move it to T31 rather than count it against T29's build.
-        comment     2026-11-29T04:02:33Z
-            Requirements PASS (6f0e75fe5). [decided: agent orchestrator 2026-11-29] The noise-budget red
-            (tests/pending/stories/cli.test.ts:162) belongs to @task.V3.T31, which owns the default trace layout; the
-            T29 builder moves it to T31's pending tests. Why: one owner per output. Reverse: T29 builds the layout.
-        comment     2026-11-29T05:31:34Z
-            Builder -> Close Reviewer: built at 954742e24 (code at 4d2677602). Gates: check 0/0; type tests 319/319;
-            full test alone 28389 passed, 0 failed; docs:build ok; wk check valid.
-              - Red->green: tests/stories frames-time 14 (adds timer vs late in a suspended window), focus 6 (R24 also
-                reads truth and batches), errors-fakes 14 (Promise SDK ends in the send's step via runPromiseWith),
-                owed-options 3 (quietWithin, 1,000-candidate bound, repairSlots/checkReplays), route 1; tests/cli
-                story-commands 12; explain trace --at 1.
-              - Held pending with reasons (proposed, see @spec.Stories R22, R27, @spec.Operations T8): setContext x2
-                (needs a Runtime context-override seam), StoryFrame x1 (to T108), displaced Cancelling success x1
-                (answer must be caught at the wire). Noise-budget red moved to tests/pending/cli for @task.V3.T31.
-                checkReplays's double call proposed to T171 (option admitted). trace - (stdin) and next's key not built.
-              - Calls: frames at a turn's Published record, inspection read lazily at a kept commit; drain = 64 idle
-                microtask turns; Story runs serialized; late answers arm after their slice; R25 named errors replace
-                StoryScriptFault text (rules skip ActorAbsent from reload sweeps). Spec fixes logged in specs.log.
-              - Sidecars (4 Haiku): tables 8 (1 accepted, 1 changed, 4 rejected, 2 not T29's); timings 8 (2 accepted, 1
-                changed, 4 rejected, 1 unverified); Effect 17 (2 accepted, 15 rejected as existing patterns); CLI 15 (6
-                accepted, 1 changed, 8 rejected).
-              - Reviewer focus: run.ts frames/settlementOf/runStepDraining and the run queue; clock.ts stampedAt
-                (restamps TestClock's private sleeps); story-commands.ts publishArtifact; memory: schedule-sequences
-                peaks ~3.8 GB with frames (2.5 GB without).
-        comment     2026-11-29T05:41:34Z
-            Close review (reviewing lead, 2 Haiku sidecars), e1ec62dd2: ISSUES. nub run check passes and tests/stories
-            plus tests/cli pass (282); outside imports clean.
-              - B1: trace <artifact> prints through its own renderer (story-commands.ts:298-315): bare tags, Task
-                plumbing rows, step headers with no data. That is not mockup 04/07 and duplicates T169's step-grouped
-                renderer; reuse that renderer.
-              - B2: NoConnection and UnplacedStream are typed but never raised; a stream word with no connection is
-                dropped silently (stream-fake.ts:369-380). Claim C30 is broken.
-              - B3: R24's frame reads the store records and unsettled writes at the step end (run.ts:2329,2341), not at
-                the publication.
-              - B4: memory at 3.8 of 4 GB leaves no margin. Make frames lighter and measure: lengths without copying the
-                log and batches (run.ts:1787-1788), and no live runtime or catalog per frame. Don't make frames sparse;
-                R19 and StoryPlayer need every publication.
-              - B5: 64 idle turns is a guess. An async generator of 32 or more items parks; the ending then lands in the
-                next step or is dropped after the last (run.ts:1884); generated runs drop every Promise ending. The
-                drain has no shared cap and can hang (clock.ts:84, run.ts:2962). Need: Q3's shared Settle cap, and a
-                park reported at finish, never dropped. An exact drain needs a macrotask boundary, which R5 forbids: the
-                user's call.
-              - Moves accepted: setContext (a Runtime seam, public API: user), StoryFrame to T108, checkReplays to T171,
-                trace - and next's key as Q1 cuts. The displaced Cancelling case moves too: today it ends interrupted
-                (unknown, not lost), a host defect for an Operations Task.
-              - User rulings: quietWithin 2 minutes contradicts Testing.plan:298 (60 s); narrowing DuplicateFixture
-                contradicts Testing.plan:196.
-              - Not blocking: next ignores commit deadlines (NoDeadline); moveBy and suspendFor set now before they can
-                fault (I30); describe's JSON leaves out the subject and servers; a dangling symlink or stale .flow-tmp
-                fails only after the run; frame lazyEntries read the live catalog; stampedAt's shape guard is silent;
-                trace --at's cut has no held-by or tabs-and-store sections (mockup 10); @task.V3.T31 named
-                in tests/pending/cli/noise-budget.test.ts.
-              - Rejected: the TransportError branch (only lost-kind errors reach it), cause as the first Turn (R19
-                allows it), a run-queue deadlock (an inner run only queues; vitest workers lose nothing).
-        comment     2026-11-29T06:33:38Z
-            Fix round -> Close Reviewer: 5 blockers fixed at 3f6c9c271. Gates: check 0/0; full test alone 28400 passed,
-            0 failed (type tests in it); docs:build ok; wk check valid.
-                - Memory, schedule-sequences (heap at end / max RSS): 3.0 GB / 3.83 GB before, 1.67 GB / 2.89 GB now (no
-                  frames: 1.59 GB / 2.80 GB). Frames keep a runtime-free point and a shared revision log; per-frame
-                  revision maps were 1.2 GB.
-                - B1 trace <artifact>: import revives typed records (trace-revive.ts); one step-grouped renderer; red
-                  story-commands 'step-grouped layout'. B2: stream words raise NoConnection or UnplacedStream; 2 reds
-                  in errors-fakes.
-                - B3 R24: store records and unsettled writes kept at the settlement's publication; red focus 'store's
-                  records'. Found and fixed: frame.inspection read the live publication; red frames-time 'own commit'.
-                - B5 R5: step tasks+hops share the 100,000 settle cap (red: Promise loop hung, now unfinished Settle);
-                  end drain reports a late Promise as CleanupLeft (red: chunked SDK, 100-item async generator); carry
-                  holds before and after; generated runs count a waiting read as pending.
-                - Rulings: quietWithin 60 s restored, no test fails. DuplicateFixture: Plan scope restored in the Spec;
-                  replayed loose([BankFake, PromiseBank]) passes (Layers name no Tags before build): held pending in
-                  tests/pending/stories/duplicate-fixture.test.ts, open question for the user.
-                - Also: trace --at adds held by, lazy entries, tabs and store, digests store keys; --trace-output
-                  refuses a dangling link or stale .flow-tmp before the run; describe JSON names subject and servers;
-                  noise-budget comment names no Task.
-                - Sidecars (2 Haiku): drain/frames 11 (2 accepted: end drain reports tasks too, cheaper; 1 noted; 8
-                  rejected as holding); renderer 10 (4 accepted: nanos, Report.parent, issue attempt, store-key leak; 6
-                  rejected or by Spec).
-                - Reviewer focus: run.ts drained/drainedAtEnd (end drain = 100k cheap hops per Story run); whether a
-                  frame's revision/version lags one publication (Published evidence vs publication.write order,
-                  unverified); sync fork/explore paths (story.ts forkAt, runForked) still never drain; quietWithin 60 s
-                  makes 61-120 s late answers Inconclusive.
-        comment     2026-11-29T06:42:13Z
-            Close re-review (reviewing lead, 2 Haiku sidecars), 1fda5445e: ISSUES, one blocker. check passes;
-            tests/stories plus tests/cli pass (293); outside imports and temporary names clean. B1-B4 hold: artifacts
-            print through the live renderer, NoConnection and UnplacedStream raise, R24 reads at the publication, frames
-            hold no live Runtime.
-              - Blocker: forkReloads and runForked step synchronously (story.ts:1074, run.ts:3431) and never reach
-                drainedAtEnd, so a Promise ending in a fork is dropped by closingAfterFinish (run.ts:1560). R5 covers
-                it, and the reload sweep forks every Story. No fixture runs a Promise adapter there today, so it is
-                latent. Drain forks as run() does (forkReloads is already an Effect), or report the pending call.
-              - Fix with it: the frame's inspection version is read before the slice's publication bumps it
-                (run.ts:1815, driver.ts:421, publication.ts:171), so it names the previous publication. A Promise
-                landing after the last step should carry its own reason: under CleanupLeft, off CleanupLeft hides it.
-              - Cost: the end drain always runs the full cap's hops (run.ts:3079). card-usual takes 5.7 ms per run, the
-                drain about 3-5 ms of it: real but small. A quiet exit plus one macrotask after the last step is the
-                user's call (R5).
-              - Not blocking: a step that drains past 64 quiet hops carries its ending into the next step silently (the
-                orchestrator's rule; worth a user ruling); trace-revive casts JSON with silent fallbacks such as advance
-                0ms (trace-revive.ts:68,95; Types I4 exception); world(a, b) applies a before b raises NoConnection
-                (run.ts:2646, R25).
-              - Confirmed: DuplicateFixture across different Layers is unreachable before acquire (Layer build is
-                internal, its key in a closure); the open question to the user stands. quietWithin is back to 60 s.
-        comment     2026-11-29T06:50:37Z
-            Fix round 2 -> Close Reviewer: re-review items fixed at f9c0ec345. Gates: check 0/0; full test alone 28403
-            passed, 0 failed; docs:build ok; wk check valid.
-                - Blocker, forks: forkReloads steps its own run with stepDraining and drainedAtEnd; forks run through
-                  drainedSteps, the runner run() uses (runForked async; hide reloads replay via runDrainingOver). Red
-                  tests/stories/fork.test.ts 'drains as a run': at HEAD the fork dropped the Promise SDK's ending.
-                - Frame lag: a frame stamps version and revision upTo at its Published record, then restamps at the
-                  publication's onPublished after the bump. Red frames-time 'own publication's version': at HEAD 3 vs 4.
-                - PromisePending: a tooling rule of its own (verdict.ts ToolingRule, own meta field, switchable, off in
-                  allOff, generated list), pinned in tests/types/verdict.test-d.ts; Stories R5 and Host Spec lists
-                  updated. Reds errors-fakes: off CleanupLeft still breaks PromisePending; off PromisePending passes
-                  with the ending in the trace.
-                - Left as ruled: end-drain cost and the 64-quiet-hop rule go to the user as an R5 question.
-                - Reviewer focus: forkReloads now awaits each own step's drain (sweep time unchanged in the full suite,
-                  96.8 s); the restamp relies on onPublished firing after publication.write (runtime.ts publishing).
-        comment     2026-11-29T06:52:23Z
-            Close re-review 2 (reviewing lead, no sidecar), 434412f07: PASS. check passes; tests/stories plus tests/cli
-            pass (296).
-              - Forks now step through drainedSteps with its end drain (story.ts:1085, run.ts:3458), with a red. Frame
-                version and revisions are re-read at the publication's bump (run.ts:1797-1815), with a red.
-                PromisePending is its own rule (verdict.ts:438), pinned, and off CleanupLeft no longer hides it.
-              - Other paths that step without draining: runFrom, used by generated runs (generate.ts:1035) and the sweep
-                helpers (tests/rules/lifecycle.ts, skips.ts). R5 states both, and propertyTest reports a waiting read as
-                Inconclusive. runOver and runUnjudgedOver (run.ts:3396-3432) have no callers: delete them as dead code.
 
     T31
         title       CLI outputs designed for people
@@ -1828,7 +1579,7 @@ tasks
 
     T174
         title       Check and diagnostic code triage
-        status      draft
+        status      in_progress
         priority    medium
         description
             Triage the check reasons and diagnostic codes @plan.CommandLine and @plan.Diagnostics name that have no rule
@@ -1849,6 +1600,8 @@ tasks
               the user. Each holds, or is moved out with a recorded reason.
             - From @task.V3.T172's close review: `InvalidKey` evidence names the offending key path. It holds, or is
               moved out with a recorded reason.
+            - From @task.V3.T29's close review: delete the unused `runOver` and `runUnjudgedOver` in
+              `src/host/testing/run.ts` (they step without draining and nothing calls them).
 
     T175
         title           CLI outputs: the user's own redesign pass

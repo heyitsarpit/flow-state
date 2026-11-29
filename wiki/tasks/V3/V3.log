@@ -1,35 +1,5 @@
 log V3
 
-note 2026-11-26T03:48:45Z
-    Host B close review ISSUES at 4ec92216f (locks-rejection-hangs caught only by a hang); fix round sent to builder 5;
-    the ending-by-address class filed as @task.V3.T165 before the browser slice.
-
-note 2026-11-26T04:30:16Z
-    Evicted 8 notes older than 2026-11-23 (naive eviction, the user, 2026-11-26); commit
-    3cc080451 holds them.
-
-note 2026-11-26T04:30:41Z
-    Host B PASS at 5eaf67ff6 (re-review 3cc080451): T97, T146, T136 done; page T136-host-b written; naive eviction run
-    at the close. Next: @task.V3.T165.
-
-note 2026-11-26T04:31:21Z
-    @task.V3.T165 started: requirements lead (Opus, high), one design for endings that find their copy by address.
-
-note 2026-11-26T05:26:34Z
-    T165 requirements review ISSUES at 584b7b2fe (release on leave invisible to the I15 rule); fix round sent to the
-    requirements lead.
-
-note 2026-11-26T05:56:16Z
-    T165 requirements PASS at fb64fb175; building lead (Opus, medium) started.
-
-note 2026-11-26T06:46:31Z
-    [decided: user 2026-11-26] "stick to narrow faults": no whole nub run faults; each Task runs its own faults by name.
-    Why: cost; Reverse: the user asks for a whole run.
-
-note 2026-11-26T06:51:53Z
-    [decided: user 2026-11-26] Whole nub run faults started once, in the background, on a clean snapshot of b0498048f in
-    the scratchpad (T165's builder has uncommitted edits); misses get routed.
-
 note 2026-11-26T07:17:51Z
     Amendment (2026-11-26, user): stress, sweeps beyond the default suite and planted faults leave the loop, run only on
     demand; @task.V3.T166 slims the default suite. Commit: a20cf2cd6.
@@ -750,3 +720,11 @@ note 2026-11-29T06:42:35Z
 note 2026-11-29T06:50:38Z
     @task.V3.T29 fix round 2 (f9c0ec345): forks drain, frame version after bump, PromisePending rule; full suite 0
     failures; back to review.
+
+note 2026-11-29T06:52:53Z
+    Evicted 8 notes older than 2026-11-26 (naive eviction, the user, 2026-11-26); commit
+    88a6540e7 holds them.
+
+note 2026-11-29T06:52:54Z
+    @task.V3.T29 done: close re-review PASS (88a6540e7), full suite green; page T29-story-and-fake. Next: @task.V3.T174
+    (check and code triage).
