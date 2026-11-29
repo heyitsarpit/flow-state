@@ -762,6 +762,33 @@ tasks
             section table, derived members, copy vs import, duplicated guard, platform microtask), 7 rejected as house
             practice. Reviewer focus: R10 non-string sensitive leaves and props are not digested; request inputs equal
             to a tab name ("main") stay raw (Q15); Q12 cut gaps; Schedule evidence volume on schedule-heavy fixtures.
+        comment     2026-11-29T00:05:35Z
+            Close review (reviewing lead, 2026-11-29, code a8afd53d2): ISSUES. Gates: nub run check 0/0;
+            tests/inspection, the route guard and the type pins: 116 pass, 2 skipped (Q16). No outside imports or
+            temporary names; onEvidence is internal (internals WeakMap, on no exports route), accepted.
+            - B1 R10 leaks, blocking; the 3rd blocking round on redaction, so redesign it once (epic convergence rule).
+              Learning strings and substituting text leaves raw: non-string sensitive values (redact.ts:78, :273); props
+              and create inputs (redact-learn.ts:52-80 has no PropsChanged); sensitive values under Option, Map, Set or
+              Class (redact.ts:54-76 skips Declarations); a sensitive record-key Schema (index-signature parameter never
+              walked; payees passes only because the value also appears elsewhere); secrets glued to letters (:92);
+              FlowError details (PropsRefused names the sensitive actor). Probed: a run rule throwing an Error with the
+              holder is digested by the CLI but raw in StoryFailed.message from story.run(), a way out R10 names. Digest
+              by Schema position where each record or print is built; keep text substitution only for free text. Also
+              check that annotate({sensitive}).check(...) keeps the flag (sidecar, unverified).
+            - B2 Q16 rejected: the reason is wrong, since core sets ValuesWhileDown when Data follows Down in one batch
+              (stream-batch.ts:230, :260, :290); retarget the red. FillsUntouched is unbuilt; read it from the
+              StreamFlagged record, not the ended session's cut.
+            - B3 Acceptance: no Story produces a schedule disarm record now that sign-in pauses; add one (home room,
+              disarmOn Quiet).
+            - B4 Tests: leaksIn's '4242' can match inside a random hmac (a flake); hand-written SHA-256/HMAC (digest.ts)
+              has no known-answer vector.
+            - Accepted: Q17 (probed: the commit's die message reaches no print); the eager twin, the context instance,
+              coverage per machine and the two buffer tests, each follows the Spec; the sign-in pause (R7's case); Q12
+              (mockups 07-13 print none of those members; name the stream rows' owner Task). Not blocking: an input
+              equal to a tab name stays raw, the value is already public text (Q15). Sidecars (2 Haiku): blind 17, 9
+              accepted (non-string, props, Q16 x2, 4242 flake, no vectors, onEvidence, Q13 noted, drain while disposing
+              noted), 8 rejected or merged; adversary 15, 9 accepted (into B1), 6 noted (cycles, imported traces,
+              browser reportError, stream summaries, unlearned keys, case changes) for the redesign.
     T29
         title       The rest of Story and Fake, and `story describe`
         status      draft
