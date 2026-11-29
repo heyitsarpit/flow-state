@@ -18,7 +18,7 @@ import {
 } from "../core/world.ts";
 import { appDigest } from "./hydration-envelope.ts";
 import { Request } from "../core/entry-view.ts";
-import { holdsSensitive, holdsSensitiveParts, propertiesOf } from "./sensitive.ts";
+import { holdsSensitive, holdsSensitiveParts, sensitiveStream } from "./sensitive.ts";
 import type { App } from "./setup.ts";
 
 type Machines = ReadonlyMap<string, Compiled>;
@@ -63,17 +63,10 @@ const withoutSensitiveStreams = (compiled: Compiled, record: ActorRecord): Actor
 
       if (op === undefined || !Operation.$is("Stream")(op)) return [operation, leaves] as const;
 
+      const marked = sensitiveStream(op);
+
       // A key Schema that marks its value sensitive leaves the rows out whole: their keys are text.
-      if (holdsSensitive(op.key.ast)) return [operation, new Map<string, BookmarkLeaf>()] as const;
-
-      const output = holdsSensitive(op.outputJson.ast);
-
-      const position = Option.exists(op.position, (field) =>
-        Option.exists(
-          Option.fromUndefinedOr(propertiesOf(op.outputJson.ast).get(field)),
-          holdsSensitive,
-        ),
-      );
+      if (marked.key) return [operation, new Map<string, BookmarkLeaf>()] as const;
 
       return [
         operation,
@@ -82,8 +75,8 @@ const withoutSensitiveStreams = (compiled: Compiled, record: ActorRecord): Actor
             key,
             {
               ...leaf,
-              last: output ? Option.none() : leaf.last,
-              at: output || position ? Option.none() : leaf.at,
+              last: marked.last ? Option.none() : leaf.last,
+              at: marked.at ? Option.none() : leaf.at,
             },
           ]),
         ),

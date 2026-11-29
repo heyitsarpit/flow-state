@@ -1,5 +1,5 @@
 import { Option, Predicate, type Schema, SchemaAST } from "effect";
-import type { Compiled } from "../core/compiled.ts";
+import type { Compiled, Operation } from "../core/compiled.ts";
 
 // FLOW_STATE_ALLOW_UNKNOWN: a node's annotations hold any key a Schema author wrote.
 const marked = (annotations: Option.Option<Readonly<Record<string, unknown>>>) =>
@@ -102,7 +102,8 @@ export const fieldsOf = (schema: Schema.Top, names: ReadonlyArray<string>) => {
 
 /**
  * Whether a machine's transferred parts hold a sensitive value: its memory (its name's input among
- * it), a schedule's key, or the memory or schedules of a fragment it places, at any depth.
+ * it), a schedule's key, a context slot's selection (the `seen` it saves), or the same of a
+ * fragment it places, at any depth.
  */
 // RETURN_TYPE: recursive through the fragments a machine places.
 export const holdsSensitiveParts = (compiled: Compiled): boolean =>
@@ -110,4 +111,22 @@ export const holdsSensitiveParts = (compiled: Compiled): boolean =>
   [...compiled.schedules.values()].some((s) =>
     Option.exists(s.key, (key) => holdsSensitive(key.ast)),
   ) ||
+  [...compiled.context.values()].some((slot) => holdsSensitive(slot.json.ast)) ||
   compiled.slots.some((slot) => holdsSensitiveParts(slot.fragment));
+
+/**
+ * What of a stream's saved row its Schemas mark sensitive: its key text, its latest value, its
+ * position.
+ */
+export const sensitiveStream = (op: Extract<Operation, { readonly _tag: "Stream" }>) => ({
+  key: holdsSensitive(op.key.ast),
+  last: holdsSensitive(op.outputJson.ast),
+  at:
+    holdsSensitive(op.outputJson.ast) ||
+    Option.exists(op.position, (field) =>
+      Option.exists(
+        Option.fromUndefinedOr(propertiesOf(op.outputJson.ast).get(field)),
+        holdsSensitive,
+      ),
+    ),
+});

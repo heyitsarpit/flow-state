@@ -1,4 +1,4 @@
-import { Cause, Duration, Effect, Exit, Option, Predicate, Result, Schedule } from "effect";
+import { Cause, Duration, Effect, Exit, Option, Predicate, Result } from "effect";
 import { flowError, invalid } from "../../error.ts";
 import { attachInspector } from "../inspect.ts";
 import type { InspectorRecord } from "../inspect-sinks.ts";
@@ -41,12 +41,20 @@ const tokenOf = Effect.suspend(() =>
   }),
 ).pipe(Effect.map((token) => token()));
 
-// Waits until the Runtime holds no work capture waits for, or `within` passes.
+// Waits until the Runtime holds no work capture waits for, woken by each publication, or until
+// `within` passes.
 const settled = (runtime: Runtime, within: Duration.Duration) =>
-  Effect.sync(() => isSettled(internalsOf(runtime).driver.world())).pipe(
-    Effect.repeat({ schedule: Schedule.spaced(Duration.millis(1)), until: (quiet) => quiet }),
-    Effect.timeoutOption(within),
-  );
+  Effect.callback<void>((resume) => {
+    const { driver, evidence } = internalsOf(runtime);
+
+    const stop = evidence.onPublished(() => {
+      if (isSettled(driver.world())) resume(Effect.void);
+    });
+
+    if (isSettled(driver.world())) resume(Effect.void);
+
+    return Effect.sync(stop);
+  }).pipe(Effect.timeoutOption(within));
 
 const persistent = (app: string) =>
   flowError([
@@ -109,7 +117,13 @@ export const captureRequest = <R, A extends App>(
 
         if (Result.isFailure(prepared)) return yield* Effect.fail(prepared.failure);
 
-        if (Predicate.isPromiseLike(prepared.success)) return yield* Effect.fail(asyncPrepare);
+        if (Predicate.isPromiseLike(prepared.success)) {
+          // Refused, never awaited: its own rejection is caught here, so it is never unhandled.
+          // oxlint-disable-next-line lint-bomb/no-unwrapped-promise-in-effect-core -- only caught, never awaited or converted
+          void Promise.resolve(prepared.success).then(undefined, String);
+
+          return yield* Effect.fail(asyncPrepare);
+        }
 
         yield* settled(runtime, within);
 

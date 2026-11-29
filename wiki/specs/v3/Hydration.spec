@@ -44,7 +44,8 @@ requirements
     R2  Settling is bounded and transfers nothing queued
         source  @plan.ServerRendering.O2.
         must    After `prepare`, capture waits until every queued event and turn, finite lookup (a chain of dependent
-                reads as a whole), commit and outcome delivery is done, or `within` passes on the Runtime's clock.
+                reads as a whole), commit and outcome delivery is done, or `within` passes on the Runtime's clock;
+                the wait wakes on each publication, never by polling.
                 Streams and future schedules never delay it; an `every` stream's session never opens on a server.
                 At expiry it captures the data present and transfers no queued event; the payload carries each
                 missing read and the count of dropped queued events, and the client reports them as
@@ -98,8 +99,10 @@ requirements
                 a mark on a transform's encoded side, a `Schema.Class` field and `Schema.Redacted`. Entity fields:
                 R13. The client refuses a payload carrying a value at a position its own Schemas mark sensitive
                 (`HydrationMalformed`), so a forged or older server's payload cannot place one in the client base.
-                The client tests what it has loaded: a piece of a lazy entry not adopted is guarded by the
-                server's omission alone until its code loads.
+                The client tests what it has loaded, never trusting the server alone: memory, a slot's `seen`,
+                schedule keys, fragments and stream rows (a key, a latest value, a position); a staged lazy
+                piece is tested when its holding call adopts it, and a refused one is reported
+                `HydrationMalformed` and dropped.
                 **Sensitive omission** [decided: agent requirements 2026-11-29] Why: a key, a `seen` or a name
                 made from a secret leaves it in the HTML as surely as memory does. Reverse: memory and outputs only.
                 Case: the wallet named by a sensitive member number: no piece names it, `omitted` lists one actor;
@@ -107,7 +110,7 @@ requirements
 
     R5  The shape digest
         source  @plan.ServerRendering.O3.
-        must    `digest` is computed from the loaded App alone, the same way on both sides: machine ids, state
+        must    `digest` is the SHA-256 of the loaded App's signature, the same way on both sides: machine ids, state
                 trees, event, input and memory Schemas (by `codecSig`, @spec.Records), operation and entity ids of
                 eager entries, each stream position field's Schema, and lazy entry ids. It leaves out deny codes,
                 props and emits Schemas and lazy code. A build that changes only props or emits accepts; a changed
@@ -135,8 +138,8 @@ requirements
         must    `admit(app, Source.Hydrate)` then the merge table (`model`, MergeTable), then `install`, in one step:
                 one owner module decides every row; an install fires nothing (@spec.Records.R17). Actor: a live
                 client incarnation wins; then a saved record whose fate is `Live` (a draft, whatever it holds);
-                then the hydrated position, installed as a restored record and activated, holding no use, so it
-                waits in its grace for its first holding call; admission reads it as if its machine saved, since a
+                then the hydrated position, installed as a restored record and activated; a Story's hydrate holds it (R12),
+                `applyHydration` alone holds nothing; admission reads it as if its machine saved, since a
                 payload carries a shared actor whether or not the device keeps it. A saved record that is
                 `Reset` or `Kept` does not beat a hydrated copy, and a `Kept` key's bytes stay (capture withholds
                 it). Resource entry: never replace one with an optimistic write pending or a lookup in flight;
@@ -171,7 +174,7 @@ requirements
 
     R9  Reapplying a payload changes nothing
         source  @plan.ServerRendering.O5.
-        must    A Runtime keeps the id of each payload it applied (the digest of its canonical text); a payload
+        must    A Runtime keeps the id of each payload it applied (the SHA-256 of its canonical text); a payload
                 whose id it holds is no step: no evidence, no activation, no fire, even after the actors it
                 inserted ended. A different payload goes through the table, which itself keeps a client's younger
                 or equal data.
@@ -227,8 +230,12 @@ requirements
                 its first hydrate, as one request (one token), and the run keeps every payload it dehydrates;
                 `story.hydrate(label)` applies one the run already holds, as a prefetched or cached payload is,
                 aged from its capture. `run.payloads` holds every payload the run and its sources stored. A Story's 
-                hydrate holds no actor: an inserted actor is active in its grace until the Story's first `ensure`;
-                the boundary that stays mounted is `<Hydrate>`'s (@task.V3.T116). A source cycle, a missing label or a source that
+                hydrate is a boundary that stays mounted: it holds each actor it inserted, a navigation's
+                included, until the Story's first `ensure` of it takes the hold over. `<Hydrate>`'s own hold
+                is @task.V3.T116's.
+                **A Story's hydrate holds** [decided: agent orchestrator 2026-11-29] Why: @plan.ServerRendering.O5
+                requires a hold; a hydrated actor left free ends in its grace and loses the server's state.
+                Reverse: hold nothing until the first ensure. A source cycle, a missing label or a source that
                 sets world rejects before the run. Checkpoints show `hydration` evidence and staged lazy pieces.
                 **Leading placement** [decided: agent requirements 2026-11-29] Why: a reload is where a persisted
                 draft meets a payload, and the Plan's leading hydrate named only the run's start. Reverse: leading

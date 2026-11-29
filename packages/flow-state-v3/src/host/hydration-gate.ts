@@ -1,4 +1,4 @@
-import { Cause, Context, Effect, Hash, Option, Result, Schema } from "effect";
+import { Cause, Context, Effect, Option, Result, Schema } from "effect";
 import { admitHydrated } from "../core/admit.ts";
 import { decodeCanonical, encodeCanonical } from "../core/codec.ts";
 import { type Compiled, Operation } from "../core/compiled.ts";
@@ -6,6 +6,7 @@ import { RuntimeDefaults } from "../core/defaults.ts";
 import { type HydrationReport, Hydrating as Step, Input } from "../core/input.ts";
 import { Verdict } from "../core/life.ts";
 import { parseEntryKey, parseKey, RecordKey } from "../core/record-key.ts";
+import { type ActorRecord, Staged as StagedPiece } from "../core/world.ts";
 import { compiledOf } from "../compiled-of.ts";
 import { type Finding, flowError, raise } from "../error.ts";
 import type { Machine } from "../definition.ts";
@@ -14,8 +15,8 @@ import type { Driver } from "./driver.ts";
 import { LazyLoads, type Platform } from "./host.ts";
 import type { EntryTable } from "./entries.ts";
 import { Ending, type Owner, type RuntimeReport } from "./owners/owners.ts";
-import { appDigest, Envelope } from "./hydration-envelope.ts";
-import { holdsSensitive, holdsSensitiveParts } from "./sensitive.ts";
+import { appDigest, digestOf, Envelope } from "./hydration-envelope.ts";
+import { holdsSensitive, holdsSensitiveParts, sensitiveStream } from "./sensitive.ts";
 import { type App, lazyEntriesOf, type RuntimeConfig } from "./setup.ts";
 
 // A refusal's one report.
@@ -58,10 +59,33 @@ const positionFault = (
 
   if (holdsSensitiveParts(compiled)) return Option.some(`${id} holds sensitive values`);
 
-  return admitHydrated(machines, new Map([[key, text]])).records.length === 0
-    ? Option.some(`${id}'s position does not decode`)
+  const [record] = admitHydrated(machines, new Map([[key, text]])).records;
+
+  if (record === undefined) return Option.some(`${id}'s position does not decode`);
+
+  return sensitiveRows(compiled, record)
+    ? Option.some(`${id}'s stream rows hold sensitive values`)
     : Option.none<string>();
 };
+
+// Whether a record carries a stream row part its machine's Schemas mark sensitive: a row under a
+// sensitive key, a latest value or a position.
+const sensitiveRows = (compiled: Compiled, record: ActorRecord) =>
+  [...record.bookmarks].some(([operation, leaves]) => {
+    const op = compiled.operations.get(operation);
+
+    if (op === undefined || !Operation.$is("Stream")(op)) return false;
+
+    const marked = sensitiveStream(op);
+
+    return (
+      (marked.key && leaves.size > 0) ||
+      [...leaves.values()].some(
+        (leaf) =>
+          (marked.last && Option.isSome(leaf.last)) || (marked.at && Option.isSome(leaf.at)),
+      )
+    );
+  });
 
 // The reads of a contract the client runs now.
 const readsOf = (machines: ReadonlyMap<string, Compiled>, contract: string) =>
@@ -300,7 +324,7 @@ export const makeHydration = (options: {
 
     if (Result.isFailure(text)) return refusal("HydrationMalformed", "it has no canonical text");
 
-    const id = (Hash.string(text.success) >>> 0).toString(36);
+    const id = digestOf(text.success);
 
     if (driver.world().hydrated.has(id)) return Option.none<Step>();
 
@@ -353,6 +377,32 @@ export const makeHydration = (options: {
         "hydrate",
       );
       loadsOf(lazyOf(verdict.value));
+    },
+    /**
+     * A holding call's `Adopt` step, with the staged pieces it refuses now the closure's Schemas
+     * are loaded, by record key, each with why. A piece whose read is still not loaded stays staged.
+     */
+    adopting: (adopted: ReadonlyArray<Compiled>) => {
+      const machines = new Map([
+        ...driver.machines,
+        ...adopted.map((compiled) => [compiled.id, compiled] as const),
+      ]);
+
+      const refused = new Map(
+        [...driver.world().staged].flatMap(([key, piece]) =>
+          Option.toArray(
+            Option.map(
+              StagedPiece.$match(piece, {
+                Position: ({ text }) => positionFault(machines, () => false, key, text),
+                Entry: ({ text }) => entryFault(machines, true, key, text),
+              }),
+              (reason) => [key, reason] as const,
+            ),
+          ),
+        ),
+      );
+
+      return Input.Adopt({ machines: adopted, inactive: entries.inactive(), refused });
     },
     /**
      * The payloads staged for the boot, taken once: the `Boot` step merges them.

@@ -263,11 +263,19 @@ export const makeHydrateMerge = (tx: Tx, steps: MergeSteps) => {
     });
 
   /**
-   * A holding call adopted lazy machines: each staged piece it can now read is decided by the same
-   * rows, after the adopted machines' saved records were installed, so a saved record wins.
+   * A holding call adopted lazy machines: each staged piece the host refused now that it can test
+   * the closure's Schemas is dropped and reported; each other piece it can now read is decided by
+   * the same rows, after the adopted machines' saved records were installed, so a saved record wins.
    */
-  const adopt = (inactive: ReadonlySet<string>) => {
-    const ready = [...tx.world().staged].filter(([key, piece]) => readable(key, piece));
+  const adopt = (inactive: ReadonlySet<string>, refused: ReadonlyMap<string, string>) => {
+    for (const [key, reason] of refused) {
+      tx.drop("staged", key);
+      tx.act(Act.Reported({ code: "HydrationMalformed", record: Option.some(key), reason }));
+    }
+
+    const ready = [...tx.world().staged].filter(
+      ([key, piece]) => !refused.has(key) && readable(key, piece),
+    );
 
     for (const [key] of ready) tx.drop("staged", key);
 

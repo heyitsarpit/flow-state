@@ -13,6 +13,7 @@ import {
   Option,
   Predicate,
   Result,
+  Schema,
 } from "effect";
 import { TestClock } from "effect/testing";
 import { Evidence } from "../../core/evidence.ts";
@@ -70,7 +71,8 @@ import {
   type ScopeClaims,
 } from "../host.ts";
 import { captureOf, isSettled } from "../hydration-capture.ts";
-import type { Envelope } from "../hydration-envelope.ts";
+import { Envelope } from "../hydration-envelope.ts";
+import { parseKey } from "../../core/record-key.ts";
 import { Store } from "../store.ts";
 import { StreamHooks, type StreamTestHooks } from "../streams.ts";
 import { inspect, type RuntimeCut } from "../inspect.ts";
@@ -960,6 +962,9 @@ type Page = {
   readonly onlineListeners: Set<() => void>;
   readonly showListeners: Set<() => void>;
   locals: number;
+  // The actors a hydrate inserted, each held as a mounted boundary holds it until the Story's first
+  // ensure of it takes the hold over.
+  readonly hydrated: Set<string>;
   readonly uses: Map<string, Use>;
   readonly remade: Array<Remade>;
 };
@@ -2069,6 +2074,7 @@ export const startRun = <Names extends string>(
       onlineListeners,
       showListeners,
       locals: 0,
+      hydrated: new Set(),
       uses: kept.uses,
       remade: kept.remade,
     };
@@ -2799,7 +2805,9 @@ export const startRun = <Names extends string>(
       ensure: ({ actor, context }) => {
         live(page, "ensure");
         own(actor);
-        attach(tab, actor, context);
+
+        if (!page.hydrated.delete(actorKey(actor))) attach(tab, actor, context);
+
         const count = page.uses.get(actorKey(actor))?.count ?? 0;
         page.uses.set(actorKey(actor), { actor, context, count: count + 1 });
       },
@@ -3033,6 +3041,35 @@ export const startRun = <Names extends string>(
       },
     });
 
+  // The actors a payload carries a position of.
+  // FLOW_STATE_ALLOW_UNKNOWN: a payload is checked by the Runtime's gate before it is trusted.
+  const carried = (payload: unknown) =>
+    Option.match(Schema.decodeUnknownOption(Envelope)(payload), {
+      onNone: () => [],
+      onSome: (envelope) =>
+        Object.keys(envelope.pieces.actors).flatMap((key) =>
+          Option.toArray(Option.map(parseKey(key), (parsed) => parsed.owner)),
+        ),
+    });
+
+  // Holds each actor the payloads inserted in a page, live now and not before, as a hydrate
+  // boundary that stays mounted does, until the Story's first ensure of it.
+  // FLOW_STATE_ALLOW_UNKNOWN: each payload is checked by the Runtime's gate before it is trusted.
+  const holdInserted = (page: Page, given: ReadonlyArray<unknown>, before: ReadonlySet<string>) => {
+    const live = page.opened.built.driver.world().incarnations;
+
+    const inserted = given.flatMap(carried).filter((actor) => {
+      const key = actorKey(actor);
+
+      return !before.has(key) && live.has(key) && !page.uses.has(key) && !page.hydrated.has(key);
+    });
+
+    for (const actor of inserted) {
+      page.hydrated.add(actorKey(actor));
+      attach(page.opened, actor, new Map());
+    }
+  };
+
   // The hydrate steps leading an open from the planned step at `index`: the payloads applied
   // before its boot, those steps marked applied.
   const leadingFrom = (index: number) => {
@@ -3101,7 +3138,8 @@ export const startRun = <Names extends string>(
       reload: (reload) => {
         const page = pageAt("reload", reload.tab);
         die(page, reload);
-        reopen(page, reload.reattach, reload.tab === DEFAULT_TAB ? leadingFrom(n - base + 1) : []);
+        const leading = reload.tab === DEFAULT_TAB ? leadingFrom(n - base + 1) : [];
+        holdInserted(reopen(page, reload.reattach, leading), leading, new Set());
       },
       dehydrate: ({ label, within }) =>
         void payloads.set(label, dehydrateOn(pageAt("inTab", DEFAULT_TAB), within, id)),
@@ -3111,14 +3149,17 @@ export const startRun = <Names extends string>(
         if (!pages.has(DEFAULT_TAB.name)) {
           const leading = leadingFrom(n - base);
           leadingDone.delete(next);
-          openOf(DEFAULT_TAB, 1, { uses: new Map(), remade: [] }, subject, leading);
+          const page = openOf(DEFAULT_TAB, 1, { uses: new Map(), remade: [] }, subject, leading);
+          holdInserted(page, leading, new Set());
 
           return;
         }
 
-        internalsOf(pageAt("inTab", DEFAULT_TAB).opened.built.runtime).hydration.hydrate(
-          payloadOf(from),
-        );
+        const page = pageAt("inTab", DEFAULT_TAB);
+        const before = new Set(page.opened.built.driver.world().incarnations.keys());
+        const payload = payloadOf(from);
+        internalsOf(page.opened.built.runtime).hydration.hydrate(payload);
+        holdInserted(page, [payload], before);
       },
       closeTab: (death) => {
         die(pageAt("closeTab", death.tab), death);

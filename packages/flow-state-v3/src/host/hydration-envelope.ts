@@ -1,9 +1,10 @@
-import { Hash, Result, Schema } from "effect";
+import { Result, Schema } from "effect";
 import { writeCanonical } from "../core/codec.ts";
 import { codecSig, signatureOf } from "../core/stamp.ts";
 import { byCodeUnits } from "../core/world.ts";
 import { compiledOf } from "../compiled-of.ts";
 import { catalogOf } from "./entries.ts";
+import { sha256 } from "./platform/hmac.ts";
 import { type App, lazyEntriesOf } from "./setup.ts";
 
 /**
@@ -42,6 +43,12 @@ export const Envelope = Schema.Struct({
  */
 export type Envelope = typeof Envelope.Type;
 
+/**
+ * The SHA-256 digest of a canonical text, as hex: a payload's id and an app's shape digest.
+ */
+export const digestOf = (text: string) =>
+  [...sha256(new TextEncoder().encode(text))].map((b) => b.toString(16).padStart(2, "0")).join("");
+
 const sorted = <A>(entries: Iterable<readonly [string, A]>) =>
   Object.fromEntries([...entries].toSorted(([a], [b]) => byCodeUnits(a, b)));
 
@@ -77,7 +84,7 @@ export const appDigest = (app: App) => {
 
   const digest = Result.match(writeCanonical(signed), {
     onFailure: () => "",
-    onSuccess: (text) => (Hash.string(text) >>> 0).toString(36),
+    onSuccess: digestOf,
   });
 
   digests.set(app, digest);

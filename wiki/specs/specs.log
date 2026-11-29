@@ -1169,3 +1169,8 @@ note 2026-11-29T09:44:27Z
     @spec.Hydration build (T115): unsettled reported on the client; positions travel as record texts, moved by
     min(0, now - capturedAt); hydrated records admitted as saved and activated with no use; lazy pieces guarded by the
     server's omission; a late load failure changes nothing; skew test written; send cycle and chained reads left.
+
+note 2026-11-29T10:12:43Z
+    @spec.Hydration fix round (T115): a Story's hydrate holds what it inserted until the first ensure (R12 restored);
+    the client tests seen, stream rows and staged lazy pieces at adoption; ids and digest are SHA-256; settle wakes on
+    publication.

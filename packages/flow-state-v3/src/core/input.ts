@@ -94,7 +94,13 @@ export type Input = Data.TaggedEnum<{
   LoadSilent: {};
   // A holding call's closure of lazy machines, checked and bound by the host: each is added to the
   // catalog, then its dormant records are judged and installed beside the World's own.
-  Adopt: { machines: ReadonlyArray<Compiled>; inactive: ReadonlySet<string> };
+  // `refused`: the staged hydrated pieces the host's sensitive and decode checks refuse once the
+  // closure's Schemas are loaded, by record key with why.
+  Adopt: {
+    machines: ReadonlyArray<Compiled>;
+    inactive: ReadonlySet<string>;
+    refused: ReadonlyMap<string, string>;
+  };
   // A payload hydrated after ready: one step of the merge table.
   Hydrate: { hydration: Hydrating; inactive: ReadonlySet<string> };
   Ensure: {

@@ -1,4 +1,4 @@
-import { Duration, Formatter, Schema } from "effect";
+import { Duration, Effect, Formatter, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { dehydrate } from "../../src/host/server.ts";
 import { acme, workspaceSetup } from "../../fixtures/session/app.ts";
@@ -85,6 +85,22 @@ describe("one private Runtime per capture (Hydration R1; ServerRendering O1)", (
         within,
       ),
     ).rejects.toThrow(/prepare failed/);
+  });
+
+  it("Hydration R1: a prepare whose promise later rejects rejects the call, and that rejection is caught, never left unhandled", async () => {
+    const unhandled: Array<unknown> = [];
+    const hear = (reason: unknown) => void unhandled.push(reason);
+
+    process.on("unhandledRejection", hear);
+
+    await expect(
+      // oxlint-disable-next-line typescript/no-misused-promises -- the wrong ending under test: a prepare that returns a rejecting promise
+      dehydrate(orgServerSetup, () => Promise.reject(new Error("late")), within),
+    ).rejects.toThrow(/prepare/);
+    await Effect.runPromise(Effect.sleep(Duration.millis(5)));
+    process.off("unhandledRejection", hear);
+
+    expect(unhandled).toEqual([]);
   });
 
   it("Hydration R1: a prepare that returns a promise rejects", async () => {

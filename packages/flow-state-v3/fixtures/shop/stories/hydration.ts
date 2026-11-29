@@ -403,6 +403,39 @@ export const headerOlderPayload = header("shop/header-older-payload")
   .checkpoint("navigated");
 
 /**
+ * The server renders the header after the shopper closed the mini cart.
+ */
+export const closedHeader = Story.app(headerServerSetup, {
+  id: "shop/server-closed-header",
+  fixtures: [CartViewFake],
+  runRules,
+})
+  .ensure(miniCart)
+  .send(miniCart, MiniCart.E.Close())
+  .dehydrate("header", { within: "2 seconds" });
+
+/**
+ * The page opens on the closed header and shows the mini cart ten seconds later: the hydrate held
+ * it meanwhile, so it is still closed.
+ */
+export const closedHeaderHeld = header("shop/closed-header-held")
+  .hydrate(closedHeader, "header")
+  .advance("10 seconds")
+  .ensure(miniCart)
+  .checkpoint("later");
+
+/**
+ * A navigation brings the closed header to a page already open; the mini cart shown ten seconds
+ * later is still closed.
+ */
+export const closedHeaderNavigated = header("shop/closed-header-navigated")
+  .advance("1 second")
+  .hydrate(closedHeader, "header")
+  .advance("10 seconds")
+  .ensure(miniCart)
+  .checkpoint("later");
+
+/**
  * The shop's server-data Stories that end well, as the manifest lists them.
  */
 export const hydrationStories = {
@@ -425,4 +458,7 @@ export const hydrationStories = {
   headerTitled,
   headerTwoMoments,
   headerOlderPayload,
+  closedHeader,
+  closedHeaderHeld,
+  closedHeaderNavigated,
 };

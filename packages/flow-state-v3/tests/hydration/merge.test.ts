@@ -118,3 +118,17 @@ describe("a commit in flight at capture (Hydration R3; ServerRendering O3)", () 
     expect(names(run, "DehydrateUnsettled")).toBe(true);
   });
 });
+
+describe("a hydrate holds what it inserted until the first ensure (Hydration R12; ServerRendering O5)", () => {
+  it("Hydration R12: the server's closed mini cart, shown ten seconds after the page opened on it, is still closed", async () => {
+    const run = await shopStories.closedHeaderHeld.run();
+
+    expect(run.checkpoints.later.read(miniCart)?.state).toBe("CLOSED");
+  });
+
+  it("Hydration R12: so is one a navigation brought, shown ten seconds later", async () => {
+    const run = await shopStories.closedHeaderNavigated.run();
+
+    expect(run.checkpoints.later.read(miniCart)?.state).toBe("CLOSED");
+  });
+});
