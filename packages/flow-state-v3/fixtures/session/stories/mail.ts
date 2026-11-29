@@ -48,6 +48,17 @@ export const mailEscapeCloses = mailStory("session/mail-escape")
   .checkpoint("closed");
 
 /**
+ * Bob's row menu opens, a search runs while it is open, and Escape closes it.
+ */
+export const mailEscapeAfterSearch = mailStory("session/mail-escape-after-search")
+  .send(rowMenu, RowMenu.E.Open({ itemId: "m-8" }))
+  .checkpoint("open")
+  .send(mailSearch, MailSearch.E.QueryChanged({ query: "invoice" }))
+  .checkpoint("searched")
+  .send(rowMenu, RowMenu.E.Close({ itemId: "m-8", reason: "escape-key" }))
+  .checkpoint("closed");
+
+/**
  * A Story that archives while every row menu is closed: the menu has no Archive there, and no
  * control on the screen could have sent it.
  */
@@ -58,4 +69,10 @@ export const mailArchiveClosed = mailStory("session/mail-archive-closed")
 /**
  * The mail Stories, by export name.
  */
-export const mailStories = { mailArchive, mailEmptySearch, mailEscapeCloses, mailArchiveClosed };
+export const mailStories = {
+  mailArchive,
+  mailEmptySearch,
+  mailEscapeCloses,
+  mailEscapeAfterSearch,
+  mailArchiveClosed,
+};

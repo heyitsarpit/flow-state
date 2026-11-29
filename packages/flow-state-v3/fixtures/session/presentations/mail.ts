@@ -3,6 +3,7 @@ import {
   mailArchive,
   mailArchiveClosed,
   mailEmptySearch,
+  mailEscapeAfterSearch,
   mailEscapeCloses,
 } from "../stories/mail.ts";
 
@@ -53,6 +54,13 @@ export const escapeFromInboxTour = definePresentation(mailEscapeCloses, {
 });
 
 /**
+ * Bob's menu stays open through a search, then Escape closes it.
+ */
+export const escapeAfterSearchTour = definePresentation(mailEscapeAfterSearch, {
+  scenes: [{ at: "open" }, { at: "searched" }, { at: "closed" }],
+});
+
+/**
  * An archive no control on the screen could have sent: the player shows the gap.
  */
 export const closedArchiveTour = definePresentation(mailArchiveClosed, {
@@ -77,6 +85,7 @@ export const mailPresentations = {
   emptySearchTour,
   escapeTour,
   escapeFromInboxTour,
+  escapeAfterSearchTour,
   closedArchiveTour,
   closedArchiveQuickTour,
 };

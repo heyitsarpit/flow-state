@@ -1,5 +1,5 @@
 import { Menu } from "@base-ui/react/menu";
-import { useEffect } from "react";
+import { memo, useEffect } from "react";
 import { mainInbox } from "./app.ts";
 import { mailSearch, rowMenu } from "./mail-app.ts";
 import { MailSearch } from "./machines/mail-search.ts";
@@ -222,4 +222,30 @@ export function IdleToolbar() {
   const idle = useView(menu, (s) => s.state === "CLOSED");
 
   return idle ? <DismissButton /> : null;
+}
+
+// One row whose menu reports its dismissal through a library callback; memo'd, so it renders again
+// only when its own menu's state changes.
+const MemoRow = memo(function MemoRow({ itemId }: { readonly itemId: string }) {
+  const menu = useActorByRef(rowMenu, {});
+  const open = useView(menu, (s) => s.state === "OPEN");
+
+  const onOpenChange = handle.callback(
+    menu,
+    (next: boolean) => (next ? null : RowMenu.E.Close({ itemId, reason: "escape-key" })),
+    { sends: [RowMenu.E.Close], name: "onOpenChange" },
+  );
+
+  return (
+    <button type="button" data-open={String(open)} onClick={() => onOpenChange(false)}>
+      Close {itemId}
+    </button>
+  );
+});
+
+/**
+ * Bob's row as a memo'd component: a frame change elsewhere does not render it again.
+ */
+export function MemoRows() {
+  return <MemoRow itemId="m-8" />;
 }

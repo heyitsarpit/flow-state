@@ -1248,6 +1248,17 @@ tasks
               load can fail it; `[0, 0]` is an ordering check. A timeout cannot tell a slow run from a lost publication.
               If the failure was a timeout it is the test's problem; if `seen` was not `[0, 0]` it is a real ordering
               bug. The failure message decides.
+        comment     2026-11-29T19:22:15Z
+            Callback lifetime blocker: tying a callback's Connection to its component instance needs a hook, and
+            `handle.callback` is called in render, often in a loop. Trace: a `useLayoutEffect` added inside
+            `handle.callback` makes the mail screen (one call per row in `.map`) throw "Rendered fewer hooks than
+            expected" when the archive removes a row (registry V1). So I did not fall back. The reviewer's memo'd Row
+            case is a pending red at `tests/pending/presentation/callback-lifetime.test.ts` (Story
+            `session/mail-escape-after-search`, `escapeAfterSearchTour`, `MemoRows`); it fails today with `["Gap"]`.
+            Options for the user: a hook form for callbacks, called at a component's top level, which owns the lifetime;
+            or tie a callback to an element's ref; or keep the frame-wide drop with the false gap documented. The
+            publication test's failed run was `seen` = [60, 60], not a timeout: an ordering failure under load that
+            passes alone and on rerun.
 
     T114
         title       Run verdict: what fails a run
