@@ -577,7 +577,7 @@ tasks
               eager app's except for lazy-loading information. Each holds, or is moved out with a recorded reason.
     T29
         title       The rest of Story and Fake, and `story describe`
-        status      draft
+        status      in_progress
         priority    medium
         blocked_by  [@T49, @task.V3.T23, @task.V3.T69, @task.V3.T70]
         satisfies   [

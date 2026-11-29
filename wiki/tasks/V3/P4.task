@@ -3279,7 +3279,7 @@ tasks
 
     T154
         title       CLI graph and explain
-        status      review
+        status      done
         priority    medium
         blocked_by  [@T22, @T100]
         description
@@ -3324,128 +3324,6 @@ tasks
               checked by rendering in the build), all rendering `inspect(app)`. Also: interruption exits 130 on SIGINT
               and 143 on SIGTERM after cleanup (@plan.CommandLine O3). Why: the user's acceptance round. Reverse: reopen
               the mockups.
-        comment     2026-11-25T01:39:29Z
-            [decided: user 2026-11-25] "accepted": @proposal.check-rules-audit Q1-Q7 as recommended: build
-            UnhandledEvent for endings and schedule sends (the reaction row renamed ReactionUnhandled), StateUnreachable
-            and EventNeverProduced, and fix the fixtures they flag (four silent drops such as Search/ResultList stuck in
-            LOADING, the dead CartLoaded handler in cells); app() returns a value like machine(); reword names only
-            (Q6); Pending D19's money-write warning withdrawn. Built in this Task with graph and explain.
-        comment     2026-11-25T02:01:01Z
-            [decided: user 2026-11-25] "accepted": @proposal.cli-commands-audit Q2, Q3 and Q10 as recommended: one
-            --format text|json|mermaid flag and one JSON envelope on every command; Compiled is the Model, with JSON as
-            its data view; explain --trace folds into trace queries. Built here with graph and explain.
-        comment     2026-11-25T02:04:20Z
-            [decided: user 2026-11-25] "accepted. target clean outputs actually useful to the user": every command
-            writes through one output writer that alone redacts and escapes; planted faults for a raw payload and an
-            unescaped line; a test that no fixture's JSON carries internal ids, keys or timer names; acceptance runs
-            check, graph, explain and trace on every fixture app, each exiting cleanly with JSON parsing against the one
-            envelope, which carries a version. The goal: clean output, each line something a user needs.
-        comment     2026-11-25T06:21:55Z
-            [decided: user 2026-11-25] "accepted, record this": @proposal.graph-explain-requirements Q1-Q9 as
-            recommended (Q1 A, Q2 A with its marker words, Q3 B, Q4 A, Q5 A both, Q6 A, Q7 B, Q8 A, Q9 A); D49 amended
-            in @plan.Pending. The build runs after Host A and Host B.
-        comment     2026-11-28T20:40:24Z
-            [decided: user 2026-11-29] flow graph keeps text, JSON and Mermaid (a state diagram per machine and a
-            flowchart of sends and context reads), and its text view keeps every feature the CLI has after T170. Why:
-            the user's word. Reverse: drop a format.
-        comment     2026-11-28T20:52:37Z
-            [decided: agent orchestrator 2026-11-29] T154 runs after @task.V3.T49 and renders inspect(app)'s model as
-            text, JSON and Mermaid, with no second reader of the compiled graph. Why: one graph, one source (the user's
-            point that the CLI follows inspection). Reverse: T154 reads the compiled view itself.
-        comment     2026-11-29T02:36:50Z
-            Builder → Close Reviewer: built at HEAD 890a8c92b (commits c8e51b326..890a8c92b); ready for close review.
-            - Gates at HEAD: `nub run check` 0/0; `nub run build` 0 (packed consumer passes); `nub run docs:build` 0;
-              api-reference --check 0; `wk check` valid; type tests in `nub run test`. Full `nub run test` alone,
-              unpiped: exit 1, 28326 passed, 2 failed, 16 skipped (baseline: 58 T154 reds plus load flakes).
-            - Remaining failures: `explain.test.ts` "trace --at" (owner @task.V3.T29, which owns `trace --at`);
-              `outputs.test.ts` request-input redaction timed out under load (passes alone, 12/12).
-            - Outputs: `graph <machine>` = mockup 11, `graph --app` = mockup 12, `--format mermaid` = mockup 13 (state
-              ids unique: `state "<path>" as <id>`, not leaf names, so `Walk/Collide` holds), `--format json` = `{
-              models }` (a machine operand narrows its Model), explain = mockup 05's rules block then facts sections. No
-              Mermaid renderer is installed: checked against the stateDiagram-v2/flowchart grammar subset in
-              `tests/cli/output.ts#mermaidOf`, extended for notes, `[["…"]]` nodes and quoted link labels.
-            - Built beyond the brief's files, from T154's 2026-11-25 decisions: the walk (`src/core/reach.ts`:
-              UnhandledEvent, StateUnreachable, EventNeverProduced, markers), CHECKS without `stage`, runtime-only
-              reasons rowless, code rows, ReactionUnhandled, app() keeps findings (raised at start, listed by check);
-              fixtures fixed (Thermometer Unread, ResultList FAILED, Saved SavedOk, Shell Renamed, Thread Read,
-              dead CartLoaded).
-            - Model grew (inspect-model.ts) since graph reads the Model alone: guard `subject`, transition
-              `copies`/`markers`, state `markers`, schedule `send`/`onEntry`/`armOn`/`disarmOn`, `propReactions`,
-              `initial`, turn `on`, top-level `fragments`. [decided: agent builder 2026-11-29] Why: @spec.Inspection R2
-              says graph reads the Model alone. Reverse: graph reads Compiled. @spec.Inspection R2's list is not yet
-              updated (proposed).
-            - Reds changed to mockups/Model: graph JSON read via `projected` (Model shape); handler lines per mockup 11
-              (`Event[i]` under its state, not full places); "every line names a fact" allows the mockups' layout lines;
-              ResultList gains Failed; PlayGroup asserts the send note, not "unseen"; Household Next asserts GroupDone
-              (facts read it); Mermaid grammar per mockup 13; flowchart label before `<br/>`; Palette/Menu via new
-              `projects/told` (not in the config's apps); explain exact output in prettification.test; Checkout/Pay and
-              CheckRules/Box take `--app` (apps hold different definitions: ambiguous per @plan.CommandLine O1); outputs
-              leaf/--app, Model `kind` not a symbol, request input only; warnings count 5→6 and TerminalLeft errors-only
-              (walk adds a real StateUnreachable).
-            - Exit codes: `src/host/cli/run-main.ts` interrupts with `Runtime.InterruptExitCode` 130/143 after
-              finalizers; `main` no longer turns interruption into CommandDied; `tests/cli/signals.test.ts`.
-            - Reviewer focus: Model additions (public contract) and the ambiguity rule (differing definitions only);
-              walk producers (own operations only, raises excluded from UnhandledEvent); `facts.ts` skips files with no
-              `machine` call; graph tests run ~0.45 s per call, timeouts raised to 20 s.
-        comment     2026-11-29T02:45:50Z
-            Close review (reviewing lead, HEAD 90ffb5809): ISSUES. Gates: tests/cli alone 137/138 (only trace --at,
-            @task.V3.T29); outputs.test alone 12/12. Outputs match mockups 11, 12, 13 and 05 on fixtures; exits 130/143
-            use Runtime.makeRunMain with InterruptExitCode (idiomatic; NodeRuntime gives 130 for both).
-            - Fix 1, weakened red: code:packages/flow-state-v3/tests/cli/graph.test.ts underState slices from the
-              state's header to the end of the machine, so an edge passes if any later section names its event; bound it
-              to the section and assert the target on the same line.
-            - Fix 2, 92-column wrap (user 2026-11-29): explain <reason> rows reach 140 columns (explain-text.ts
-              reasonExplained, unpacked railList), and 12 graph rows reach 101; its summary reads 'commit the
-              transaction the configuration' (where of an empty path).
-            - Fix 3, one source: graph.ts holds reads the compiled view (compiledOption, placedOf) to pick apps; filter
-              by the Model's fragments instead.
-            - Owed: Mermaid not rendered as the acceptance asks (grammar subset only); @spec.Inspection R2 field list;
-              propReactions pinned by no test; an unseen send shows only as a %% comment, invisible when rendered
-              (mockup 13 drew a visible send); 'mockup order' comment in explain-text.ts.
-            - Ruling: --app for Checkout/Pay and CheckRules/Box is right under @plan.CommandLine O1 (unique exact
-              match); mockup 05 VIEW 3 needs the user's yes to change. Model additions are each used by graph, explain
-              or the walk, typed, and deterministic (R10 safe). Fixture and app() changes match the 2026-11-25
-              decisions; other reds unchanged in strength. Mermaid ids (path, numbered on collision) are readable and
-              deterministic, though inserting a colliding state renumbers later ones.
-        comment     2026-11-29T02:46:23Z
-            [decided: agent orchestrator 2026-11-29] flow explain requires --app for an operand two apps define
-            differently (@plan.CommandLine O1, unique exact match); mockup 05's third view is updated to show --app.
-            Why: the Plan's ambiguity rule. Reverse: pick the first app, which the Plan forbids.
-        comment     2026-11-29T02:56:13Z
-            Builder → Close Reviewer (fix round): all five ISSUES addressed at HEAD 16df79277; ready for re-review.
-            - Gates at HEAD: `nub run check` 0/0; `nub run build` 0; `nub run docs:build` 0; api-reference --check 0;
-              `wk check` valid. Full `nub run test` alone, unpiped: exit 1, 28327 passed, 2 failed, 16 skipped.
-              Failures: `trace --at` red (owner @task.V3.T29); `outputs.test.ts` request-input redaction timed out under
-              load (12/12 alone).
-            - 1: `graph.test.ts` `ownRows`/`rowsUnder` read a state's own rows only (to the next header at its depth),
-              and `prints` asserts `-> target` (with or without `by history`) for that alternative's `[i]`. Dropping `by
-              history` from the renderer fails it on PAY.Back, OFF.Resume and REVIEW.Back.
-            - 2: every graph and explain line fits 92 columns (scanned the whole `graph` plus explain of codes, reasons,
-              machines and state/event): tagged rows stop before the tag column, titled lists use the last row's lead,
-              the check line and reason lines wrap, and a part too wide for its row takes its own indented line. The
-              reason wording reads "commit the transaction <id>".
-            - 3: `graph.ts` no longer reads Compiled; explain picks the machine from the Models (`holds` removed).
-            - 4: no Mermaid parser exists anywhere in node_modules, so rendering goes to an attended check.
-              @spec.Inspection R2 now lists the Model's fields; the specs.log entry was refused because the log's last
-              note is stamped 2026-11-29T23:00:00Z, later than now (wk: append-only), so it is not logged.
-              `propReactions` pinned in `tests/inspection/model.test.ts` (fails on a wrong reader). Runtime-chosen sends
-              are drawn: to the one other machine that takes every named event (CheckoutFlow ==> Pay), else to an
-              `unseen` node. "mockup order" comment removed.
-            - 5: mockup 05's third view now reads `flow explain Checkout/Pay --app shop`; the mockup follows
-              @plan.CommandLine O1 (orchestrator's ruling).
-            - Reviewer focus: the send-target inference (events-only match, self excluded); the loose-line rule
-              in `explain-text.ts#aligned`.
-        comment     2026-11-29T02:58:19Z
-            Fix-round re-review (reviewing lead, HEAD 16df79277): PASS. tests/cli alone 137/138; the one failure is
-            trace --at (@task.V3.T29).
-            - The graph red reads only a state's own rows and checks each target, with or without history. Every graph
-              and explain view I ran fits 92 columns, the whole graph across all apps included (max 92); the reason text
-              now names <id>.
-            - graph.ts reads no compiled graph, and explain picks its app from the Models. @spec.Inspection R2 lists the
-              new fields, a test pins propReactions, and mockup 05 shows --app shop.
-            - Note: no test pins the new send-target rule. Shop/CheckoutFlow draws to Checkout/Pay, the one machine
-              taking both events, and no test covers that or the unseen node. The grammar check accepts both. The
-              Mermaid render stays owed as an attended check.
 
     T155
         title       Test reporter: what matters first

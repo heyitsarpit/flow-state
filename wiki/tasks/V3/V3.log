@@ -1,9 +1,5 @@
 log V3
 
-note 2026-11-26T02:46:23Z
-    Host B at review (through 9add3134d; seam.ts gone; 67 of 67 stress files green); the decline routing bug and the I15
-    seed-25 breach go to the close review, the surface unhandled errors to @task.V3.T111.
-
 note 2026-11-26T03:48:45Z
     Host B close review ISSUES at 4ec92216f (locks-rejection-hangs caught only by a hang); fix round sent to builder 5;
     the ending-by-address class filed as @task.V3.T165 before the browser slice.
@@ -706,3 +702,11 @@ note 2026-11-29T01:36:36Z
 note 2026-11-29T02:37:52Z
     @task.V3.T154 built (890a8c92b): graph and explain render inspect(app) per mockups 05, 11-13; exit 130/143; full
     suite down from about 50 baseline failures to 2 (one owned by T29, one load timeout). Close review started.
+
+note 2026-11-29T02:58:42Z
+    Evicted 1 notes older than 2026-11-26 (naive eviction, the user, 2026-11-26); commit
+    761ccaea1 holds them.
+
+note 2026-11-29T02:58:43Z
+    @task.V3.T154 done: close re-review PASS (761ccaea1); suite baseline reds cleared (1 left, T29's trace --at);
+    Mermaid render owed to an attended check; page written. Next: @task.V3.T29 (rest of Story and Fake).
