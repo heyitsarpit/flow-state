@@ -1268,6 +1268,21 @@ tasks
             subscription rejected (the baseline is right in both attach paths). Stale listener calls rejected (copies
             are the house pattern). Adversary: the hydration plan half, the replay's missing end and the inline no-cache
             pass accepted as above; nothing skipped or loosened elsewhere.
+        comment     2026-11-29T13:04:26Z
+            Close fix round done at code HEAD 8470c84f4; status stays review.
+
+            - Gates: check 0/0; full suite alone at 8470c84f4, 28,625 passed, 0 failed (the first run had one failure in
+              publication.test.ts:121, the 150-avatar fan-out, whose settle loop misjudges stillness under load; it
+              passed alone 3 of 3 and in a second full run); Chrome 68 of 68.
+            - (1) A local bridge stages its buffered emit listeners on the minted handle before Create is offered and
+              rolls them back on a refusal (createLocal takes a minted hook). No machine can emit in its creation turn
+              today (props and context reactions probed), so the red shows the order instead: a record the listener set
+              refuses fails the attach and makes no stepper; it fails without the staging (one Incarnated).
+            - (2) The replay asserts the basket has no incarnation (Internals.setupHolds) beside its saved lines.
+            - (3) Changed: the hydration red checks the server's notice alone [decided: agent builder 2026-11-29]. Why:
+              billing has no read and a server cannot commit, so no server plan differs from the default; adding a read
+              would make every billing holder fetch over HTTP across the suite. A build that shows defaults still fails
+              (mutant: no transferred view). The unused billing layer is gone. Reverse: give billing a plan read.
     T106
         title       Rules with `.rules(build)`: invariants, turns and terminals, judged by Story tooling, with coverage
         status      done
