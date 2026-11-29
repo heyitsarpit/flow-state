@@ -1056,6 +1056,29 @@ tasks
             packages/flow-state-v3/tests/pending/presentation` is 31/31; (3) move the views into `fixtures/session/` and
             convert the three O8 views; (4) record T9's measurements; (5) run `origin.browser.test.ts` in Chrome. T108
             stays in_progress.
+        comment     2026-11-29T16:31:34Z
+            Requirements review (reviewing lead; 2 Haiku sidecars, blind and adversary): ISSUES, fixable before the
+            build; the Spec, the inventory (one owner per state, I1-I2 hold) and the routes question are sound.
+
+            - Accepted, fix: V16 reads Base UI's portal through `played.root` (it portals to `document.body`), so the
+              open-menu check fails on a correct build and the closed check is vacuous; also assert the library callback
+              really ran. V10 attaches its observer after the unobserved view unmounts, so a registry that grows while
+              mounted passes; observe while it is still mounted (R6). V13 compares reports only; add the (actor, sends,
+              live) Connection set (Plan V13).
+            - Accepted, missing reds: V9's wrong ending (a private value in exported evidence), R5's private-field
+              redaction and DOM-node refusal (only a type limit pin), R1's throwing builder, I7's same turn input;
+              autoplay only reaches `archived` (assert ControlFound per UI step); R12 tests `disabled` only (add
+              `aria-disabled` or `inert`); O8 case 1 asserts no tag match; R9 checks `FlowError`, not
+              `InvalidConfiguration`; a pin that an ending refuses a null map (with Q3).
+            - Accepted: R10's `Playing` widens Plan O10's user-accepted `play` returning `{ stop }`; put it to the user.
+              Temporary names: `T108` in the limit-pin comments, `Q4` and `Q10` in titles; cite Spec rules.
+            - Rejected: V8's menu closing after the skip (controlled `open` stays true, the machine stays OPEN); V11's
+              Fired contradicting 'sends nothing' (the frame Surface's inert report, R7); V3 (the label pins the
+              payload); the 2-vs-1 callback count (by design); generic limit pins (PT rule); gap causes and touch or
+              keyboard inputs (optional).
+            - Q2-Q8: A on each. Q2, Q5, Q6 and Q4 (via Q1's lists) are the user's: they reverse @plan.Presentation.Q1,
+              drop a user-accepted `source()`, change scope, and name public words. Q3, Q7, Q8 are internal; Q3's `{
+              send, also }` inference is a build bug, not an annotation.
 
     T114
         title       Run verdict: what fails a run
