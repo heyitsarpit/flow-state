@@ -1650,6 +1650,19 @@ tasks
                 into one fills field): offer it as defer, not prune.
               - No outside imports, temporary names or re-created Effect features. Sidecar (1, blind): 9 findings
                 accepted, 1 changed (implicit must-not for unused checks is adequate).
+        comment     2026-11-29T07:31:32Z
+            Builder: the orchestrator's change is done at fd0c13b65: UnresolvedHold is an error, as
+            @plan.Operations says.
+            - [decided: agent orchestrator 2026-11-29] This replaces the builder's warning decision above. Why: the rule
+              is right, the fixtures were wrong. Reverse: WARNING in `src/core/checks.ts`.
+            - All 11 fixture writes, 3 extra fixture machines (shop inspection, billing, the bank forms) and the test
+              projects now cancel the held lane in their unknown handler (MenuAction cancels as it exits). No Story
+              expectation changed.
+            - Must-flag (`Holds/Careless`, exit 1) and must-not-flag cases are updated
+              in `tests/cli/unused-and-holds.test.ts`.
+            - User list: FillsNotPerKey moves from prune to defer (it likely protects stream bookmarks).
+            - Gates: check 0/0; `nub run flow check` gives 0 errors across 16 apps (7 earlier warnings); full suite
+              28412 passed, 0 failed, at HEAD.
 
     T175
         title           CLI outputs: the user's own redesign pass
