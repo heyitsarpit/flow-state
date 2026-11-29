@@ -11,7 +11,7 @@ type PayloadsOf<Ev> = Ev extends Tagged ? FieldsOf<Ev> : never;
  */
 export type Built<Ev extends Tagged, E> = {
   readonly ending: { readonly event: Ev["_tag"] };
-  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a phantom type: the gesture the map reads and the fields it builds
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties, lint-bomb/no-nullish-function-contracts -- a phantom type: the gesture the map reads and the fields it builds, or null to send nothing
   readonly "~maps"?: (value: E, context: never) => PayloadsOf<Ev> | null;
 };
 

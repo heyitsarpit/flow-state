@@ -1,5 +1,5 @@
 /* oxlint-disable flow-state/no-host-apis, flow-state/no-timers, flow-state/no-clock -- happy-dom DOM integration helper mounts React trees and waits on real browserPlatform() freeGrace timers */
-import { Duration, Effect, Option } from "effect";
+import { Duration, Effect, Option, Predicate } from "effect";
 import { Window } from "happy-dom";
 import * as React from "react";
 import { act } from "react";
@@ -46,7 +46,6 @@ export class Boundary extends React.Component<
   }
 }
 
-
 // The window's DOM classes and functions a component or a test reaches as globals.
 const DOM_GLOBALS = [
   "Element",
@@ -80,13 +79,25 @@ const DOM_GLOBALS = [
  */
 export const installDom = (win: Window) => {
   const names = ["window", "document", "navigator", "IS_REACT_ACT_ENVIRONMENT", ...DOM_GLOBALS];
-  const before = names.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const);
-  const own: Record<string, unknown> = { window: win, document: win.document, navigator: win.navigator, IS_REACT_ACT_ENVIRONMENT: true };
+
+  const before = names.map(
+    (name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const,
+  );
+
+  // FLOW_STATE_ALLOW_UNKNOWN: the window's globals, each copied as the window holds it.
+  const own: Record<string, unknown> = {
+    window: win,
+    document: win.document,
+    navigator: win.navigator,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  };
 
   for (const name of DOM_GLOBALS) {
-    const value: unknown = Reflect.get(win, name);
+    // FLOW_STATE_ALLOW_UNKNOWN: a window global, copied as the window holds it.
+    const value: unknown = win[name];
 
-    if (value !== undefined) own[name] = typeof value === "function" && /^[a-z]/u.test(name) ? value.bind(win) : value;
+    if (value !== undefined)
+      own[name] = Predicate.isFunction(value) && /^[a-z]/u.test(name) ? value.bind(win) : value;
   }
 
   for (const [name, value] of Object.entries(own))

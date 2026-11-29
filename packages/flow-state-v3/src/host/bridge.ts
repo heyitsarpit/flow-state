@@ -28,8 +28,8 @@ type RowValue = unknown;
 // FLOW_STATE_ALLOW_UNKNOWN: a library callback's arguments, read only for an event and a reason.
 type CallbackArgs = ReadonlyArray<unknown>;
 
-const skipped = new WeakSet<object>();
-const presentingEvents = new WeakSet<object>();
+const skipped = new WeakSet();
+const presentingEvents = new WeakSet();
 
 // The event and its native event, each a key a skip or a presenting mark is kept under.
 const keysOf = (e: Gesture) => {
@@ -70,6 +70,7 @@ const nativeOf = (e: Gesture) => {
 
 const POINTERS = new Set(["mouse", "touch", "pen"]);
 
+// RETURN_TYPE: the input kinds Origin names, not every string.
 const inputOf = (e: Option.Option<Event>): Origin["input"] =>
   Option.match(e, {
     onNone: () => "programmatic",
@@ -93,6 +94,7 @@ const inputOf = (e: Option.Option<Event>): Origin["input"] =>
     },
   });
 
+// RETURN_TYPE: the Origin contract observers read.
 const originOf = (
   via: Origin["via"],
   source: Origin["source"],
@@ -119,7 +121,10 @@ const isNode = (value: unknown) =>
 
 // The first field of a payload that holds a DOM node, at any depth.
 // FLOW_STATE_ALLOW_UNKNOWN: a payload value, walked for DOM nodes.
-const nodeIn = (value: unknown, seen: Set<object>): boolean => {
+type Walked = unknown;
+
+// RETURN_TYPE: a recursive predicate states its result.
+const nodeIn = (value: Walked, seen: Set<WeakKey>): boolean => {
   if (isNode(value)) return true;
 
   if (!Predicate.isObject(value) || seen.has(value)) return false;
@@ -180,20 +185,31 @@ export type RowPlan = {
   readonly also: Option.Option<(e: Gesture) => void>;
 };
 
-// FLOW_STATE_ALLOW_UNKNOWN: a function a caller passed, called with the gesture.
-const callable = (value: unknown) =>
-  Predicate.isFunction(value)
+// FLOW_STATE_ALLOW_UNKNOWN: a value a caller passed where a handler goes.
+const isHandler = (value: unknown): value is (e: Gesture) => void => Predicate.isFunction(value);
+
+// FLOW_STATE_ALLOW_UNKNOWN: an event mapping's token, called with the built fields.
+const isToken = (value: unknown): value is (...fields: ReadonlyArray<unknown>) => Tagged =>
+  Predicate.isFunction(value);
+
+/**
+ * A user handler from props or a row's `also`, when the value is one.
+ */
+// FLOW_STATE_ALLOW_UNKNOWN: a value a caller passed where a handler goes.
+export const handlerOf = (value: unknown) =>
+  isHandler(value)
     ? Option.some((e: Gesture) => {
         value(e);
       })
     : Option.none();
 
+// RETURN_TYPE: the part of a RowPlan a send decides.
 const sendPlan = (value: RowValue): Pick<RowPlan, "sends" | "build"> =>
   Option.match(endingOf(value), {
     onSome: (made) => {
       const token = made.token;
 
-      if (!Predicate.isFunction(token)) return defect("an event mapping without its token");
+      if (!isToken(token)) return defect("an event mapping without its token");
 
       return Option.match(made.from, {
         onNone: () => {
@@ -233,6 +249,7 @@ const sendPlan = (value: RowValue): Pick<RowPlan, "sends" | "build"> =>
 /**
  * Reads one row: a fixed event, a built one (`.from`), or `{ send?, also? }`.
  */
+// RETURN_TYPE: the RowPlan contract both renderers read.
 export const rowPlan = (value: RowValue): RowPlan => {
   const kept =
     Predicate.isObject(value) &&
@@ -242,7 +259,7 @@ export const rowPlan = (value: RowValue): RowPlan => {
 
   if (!kept) return { ...sendPlan(value), also: Option.none() };
 
-  const also = Predicate.hasProperty(value, "also") ? callable(value.also) : Option.none();
+  const also = Predicate.hasProperty(value, "also") ? handlerOf(value.also) : Option.none();
 
   return Predicate.hasProperty(value, "send") && value.send !== undefined
     ? { ...sendPlan(value.send), also }
@@ -307,6 +324,7 @@ export const connectionsOf = (
   declared.flatMap((d) =>
     Option.match(d.plan.sends, {
       onNone: () => [],
+      // RETURN_TYPE: one Connection, as the flatMap's other branch returns none.
       onSome: (sends): ReadonlyArray<Connection> => [
         { actor: actorOfHandle(actor), source, name: d.name, target: el, sends },
       ],
@@ -325,11 +343,8 @@ const callbackOrigin = (args: CallbackArgs, name: string, source: Origin["source
     (a) => isEvent(a) || (Predicate.hasProperty(a, "event") && Predicate.hasProperty(a, "reason")),
   );
 
-  const event = isEvent(details)
-    ? Option.some(details)
-    : Predicate.hasProperty(details, "event") && isEvent(details.event)
-      ? Option.some(details.event)
-      : Option.none();
+  const inner = Predicate.hasProperty(details, "event") ? details.event : undefined;
+  const event = isEvent(details) ? Option.some(details) : Option.liftPredicate(inner, isEvent);
 
   const reason =
     Predicate.hasProperty(details, "reason") && Predicate.isString(details.reason)
@@ -344,11 +359,12 @@ const callbackOrigin = (args: CallbackArgs, name: string, source: Origin["source
  * call builds an event, sends it when listed, and tells observers of an unlisted one without
  * sending it.
  */
-export const makeCallback = (
+export const makeCallback = <Args extends CallbackArgs>(
   actor: Actor,
   source: Origin["source"],
-  // FLOW_STATE_ALLOW_UNKNOWN: the callback's arguments, typed where it is written.
-  build: (...args: CallbackArgs) => unknown,
+  // FLOW_STATE_ALLOW_UNKNOWN: what the callback built, read for its tag.
+  build: (...args: Args) => unknown,
+  // FLOW_STATE_ALLOW_UNKNOWN: the listed event constructors, read for their tags.
   options: { readonly sends: ReadonlyArray<unknown>; readonly name: Option.Option<string> },
 ) => {
   const core = coreFor(actor);
@@ -363,7 +379,7 @@ export const makeCallback = (
     sends: Sends.Callback({ tags }),
   });
 
-  return (...args: CallbackArgs) => {
+  return (...args: Args) => {
     const built = build(...args);
 
     const event =

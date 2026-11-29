@@ -113,9 +113,9 @@ describe("Presentation types", () => {
     expectTypeOf(connect.all(connect(form, submitted), connect(input, typed))).toEqualTypeOf<
       () => void
     >();
-    expectTypeOf(Root.handle(menu, { click: RowMenu.E.Archive() })).toEqualTypeOf<
-      Root.Connectable<HTMLElement>
-    >();
+    expectTypeOf(
+      Root.handle(menu, { click: RowMenu.E.Archive() }),
+    ).toEqualTypeOf<Root.Connectable>();
     // @ts-expect-error Presentation R4: a React prop name on the DOM form
     Root.handle(menu, { onClick: RowMenu.E.Archive() });
   });

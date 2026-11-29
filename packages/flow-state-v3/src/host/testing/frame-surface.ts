@@ -8,6 +8,7 @@ import type { Actor, LocalActor } from "../actor-handle.ts";
 import { actorIdOf, type ActorRef } from "../refs.ts";
 import { initialSnapshot, outsideOf, type Snapshot } from "../snapshot.ts";
 import {
+  type ActorOfRef,
   type FrameView,
   registerCore,
   registerFrameActor,
@@ -34,6 +35,7 @@ export type FrameStage = {
  * Makes a frame Surface showing `first`: each actor reads the shown frame's snapshot (an actor the
  * frame lacks reads its pre-attach snapshot), sends are inert and republish the same frame.
  */
+// RETURN_TYPE: the FrameStage contract its player drives.
 export const stageOf = (
   first: Frame,
   options: { readonly presenting: boolean; readonly firing: () => boolean },
@@ -44,7 +46,7 @@ export const stageOf = (
   let locals = 0;
 
   const republish = () => {
-    for (const listener of [...listeners]) listener();
+    for (const listener of listeners) listener();
   };
 
   const subscribe = (listener: () => void) => {
@@ -56,7 +58,7 @@ export const stageOf = (
   };
 
   // The same Option for the same snapshot, so a view reading it twice sees one value.
-  const shownOf = new WeakMap<object, Option.Option<Snapshot>>();
+  const shownOf = new WeakMap<Snapshot, Option.Option<Snapshot>>();
 
   const view = (compiled: ReturnType<typeof compiledOf>, inside: Snapshot) => {
     const known = shownOf.get(inside);
@@ -93,14 +95,17 @@ export const stageOf = (
   const initialOf = (compiled: ReturnType<typeof compiledOf>, input: Values) =>
     Option.some(initialSnapshot(compiled, input, {}, "active"));
 
+  // RETURN_TYPE: the handle of the ref's own definition, kept erased by identity.
   const shared = <D extends AnyDefinition>(ref: ActorRef<D>): Actor<D> => {
     const id = actorIdOf(ref);
     const key = actorKey(id);
     const known = handles.get(key);
 
-    // SAFETY: the map holds the handle made for this identity's machine.
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- handles are kept erased by identity
-    if (known !== undefined) return known as Actor<D>;
+    if (known !== undefined) {
+      // SAFETY: the map holds the handle made for this identity, whose machine is the ref's.
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- handles are kept erased by identity
+      return known as Actor<D>;
+    }
 
     const compiled = compiledOf(ref.machine);
     const before = initialOf(compiled, inputOfName(compiled, id.name));
@@ -124,16 +129,24 @@ export const stageOf = (
       const snapshot = initialOf(compiled, input);
       locals += 1;
 
-      return handleOf(machine, { machine: compiled.id, name: `${LOCAL_PREFIX}${String(locals)}` }, () => snapshot);
+      return handleOf(
+        machine,
+        { machine: compiled.id, name: `${LOCAL_PREFIX}${String(locals)}` },
+        () => snapshot,
+      );
     },
     now: () => shown.now,
     subscribe,
   };
 
   const surface: Surface = {
-    // SAFETY: shared returns the handle of the ref's own definition.
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the ref's definition is erased by the generic Surface
-    ensure: (ref) => ({ actor: shared(ref) as never, release: () => undefined }),
+    ensure: <R extends ActorRef>(ref: R) => {
+      // SAFETY: shared returns the handle of the ref's own definition, which ActorOfRef names.
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the generic Surface erases the ref's definition
+      const actor = shared(ref) as ActorOfRef<R>;
+
+      return { actor, release: () => undefined };
+    },
   };
 
   const core: SurfaceCore = {
@@ -178,6 +191,7 @@ export const stageOf = (
  * the frame's time. After each inert send it republishes the same frame, so a controlled input
  * returns to the frame's value. It always registers declarations.
  */
+// RETURN_TYPE: a Surface, its stage kept private.
 export const frameSurface = (
   frame: Frame,
   // oxlint-disable-next-line lint-bomb/no-optional-domain-properties, lint-bomb/no-nullish-function-contracts -- the Plan's word: the frame's own tab unless given

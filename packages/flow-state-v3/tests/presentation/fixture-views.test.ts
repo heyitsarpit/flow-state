@@ -14,7 +14,12 @@ import { renderInDom } from "../react/dom.ts";
 import { MaybeBadge, OrgRename, PresentedStepper, QuantityBox } from "./fixture-views.tsx";
 import { frameWhere, playMail, typeInto, underSurface } from "./harness.tsx";
 import { Cart } from "../../fixtures/shop/machines/cart.ts";
-import { definePresentation, type Fired, frameSurface, observe } from "../../src/host/testing/index.ts";
+import {
+  definePresentation,
+  type Fired,
+  frameSurface,
+  observe,
+} from "../../src/host/testing/index.ts";
 
 // The fixture views' sends under the bridge (Presentation O8 cases 1-6; R1-R3, R6, R11).
 

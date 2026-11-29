@@ -46,10 +46,12 @@ describe("Presentation registry", () => {
 
   it("V2, Presentation S1: StrictMode's double mount and 100 re-renders leave one entry per element and prop and one per callback, with no release while reattached (wrong ending: duplicates, or a release-and-register pair per render)", async () => {
     const run = await mailArchive.run();
+
     const surface = surfaceWhere(
       run,
       (f) => f.read(rowMenu)?.state === "CLOSED" && f.read(rowMenu)?.memory.archived.length === 0,
     );
+
     const observed = observe(surface);
     const records: Array<string> = [];
     const stop = observed.subscribe((r) => records.push("origin" in r ? "fired" : r.name));

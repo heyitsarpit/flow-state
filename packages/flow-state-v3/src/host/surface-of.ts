@@ -16,6 +16,7 @@ import { nameLiveRuntime, type Surface } from "./surface.ts";
  * One Surface per Runtime: two calls return the same one. It registers declarations only while an
  * observer is attached.
  */
+// RETURN_TYPE: a Surface, its core kept private.
 export const surfaceOf = <R, A extends App>(runtime: Runtime<R, A>): Surface =>
   nameLiveRuntime(internalsOf(runtime).driver, {
     runtime,

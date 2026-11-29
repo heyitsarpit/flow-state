@@ -31,9 +31,9 @@ type Tagged = { readonly _tag: string };
  * one of a library callback's listed events.
  */
 export type Sends = Data.TaggedEnum<{
-  Fixed: { readonly event: Tagged };
-  Built: { readonly tag: string };
-  Callback: { readonly tags: ReadonlyArray<string> };
+  Fixed: { event: Tagged };
+  Built: { tag: string };
+  Callback: { tags: ReadonlyArray<string> };
 }>;
 
 /**
@@ -49,7 +49,7 @@ export type Connection = {
   readonly actor: readonly [machine: string, name: string];
   readonly source: "react" | "dom";
   readonly name: string;
-  // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the Plan's word: a library callback has no element
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's word: a library callback has no element
   readonly target: Element | null;
   readonly sends: Sends;
 };
@@ -60,9 +60,9 @@ export type Connection = {
  */
 export type Fired = {
   readonly actor: readonly [machine: string, name: string];
-  // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the Plan's word: a send no registered Connection made
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's word: a send no registered Connection made
   readonly connection: Connection | null;
-  // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the Plan's word: a builder that returned null sent nothing
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's word: a builder that returned null sent nothing
   readonly event: Tagged | null;
   readonly origin: Origin;
 };
@@ -167,6 +167,7 @@ const liveRuntimes = new WeakMap<Driver, LiveRuntime>();
  * provider.
  */
 export type LiveRuntime = {
+  // FLOW_STATE_ALLOW_UNKNOWN: the Runtime of any app, handed back to a provider as given.
   readonly runtime: unknown;
   readonly ensureActor: (ref: ActorRef) => Actor;
 };
@@ -326,7 +327,8 @@ export const detach = (core: SurfaceCore, el: Element, names: ReadonlyArray<stri
  * updated in place by the same callback made again in a later render.
  */
 export const declareCallback = (core: SurfaceCore, connection: Connection) => {
-  const key = JSON.stringify([connection.actor, connection.name, connection.sends]);
+  const tags = Sends.$is("Callback")(connection.sends) ? connection.sends.tags : [];
+  const key = [...connection.actor, connection.name, ...tags].join("\u0000");
   const state = stateOf(core);
 
   if (state.registry.get(key)?.has(connection.name) === true) update(core, key, connection);
@@ -386,6 +388,7 @@ export type Observed = {
  * Observes a Surface from now on: a live Surface registers the Connections of refs that attach
  * after this call (refs that already ran are not replayed); a frame Surface always registers.
  */
+// RETURN_TYPE: the Observed contract the testing route exports.
 export const observeCore = (core: SurfaceCore): Observed => {
   const state = stateOf(core);
   state.observed = !state.released;

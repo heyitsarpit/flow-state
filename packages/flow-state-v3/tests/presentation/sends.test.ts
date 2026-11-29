@@ -18,7 +18,12 @@ import { frameWhere, mailTree, playMail, tracked } from "./harness.tsx";
 import { UnlistedButton } from "./fixture-views.tsx";
 import { handle } from "../../src/react/index.ts";
 import { type Origin, surfaceOf } from "../../src/index.ts";
-import { definePresentation, type Fired, frameSurface, observe } from "../../src/host/testing/index.ts";
+import {
+  definePresentation,
+  type Fired,
+  frameSurface,
+  observe,
+} from "../../src/host/testing/index.ts";
 
 // Sends through the bridge on a live Runtime: one per change, the user's handler first, origin
 // recorded (Presentation R1-R5; V7, V8, V9's untrusted half, V15).

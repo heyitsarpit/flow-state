@@ -253,13 +253,16 @@ export const createSharedBridge = <D extends AnyDefinition>(
   bridgeOwners.set(handle, entry);
   bridgeNames.set(handle, actor);
   registerListen(handle, listen);
-  registerBridge(handle, driver, () =>
-    AttachPhase.$match(attachment.phase(), {
-      Unattached: () => Option.none(),
-      Queued: () => Option.none(),
-      Attached: ({ live }) => Option.some(live.actor),
-      Ended: ({ live }) => Option.some(live.actor),
-    }),
+  registerBridge(
+    handle,
+    driver,
+    () =>
+      AttachPhase.$match(attachment.phase(), {
+        Unattached: () => Option.none(),
+        Queued: () => Option.none(),
+        Attached: ({ live }) => Option.some(live.actor),
+        Ended: ({ live }) => Option.some(live.actor),
+      }),
     Option.some(actor),
   );
 

@@ -4,6 +4,7 @@ import type { Actor } from "../host/actor-handle.ts";
 import {
   connectionsOf,
   coreFor,
+  handlerOf,
   type Declared,
   makeCallback,
   presenting,
@@ -58,14 +59,6 @@ export type UserProps<El extends Element = HTMLElement> = Partial<Handlers<El>> 
   readonly ref?: React.Ref<El>;
 };
 
-// FLOW_STATE_ALLOW_UNKNOWN: a user handler or ref, as the props carry it.
-const userOf = (value: unknown) =>
-  Predicate.isFunction(value)
-    ? Option.some((e: unknown) => {
-        value(e);
-      })
-    : Option.none();
-
 // The user's ref, a function or an object, given the element too.
 // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- React gives a ref null at detach
 const setRef = (ref: React.Ref<HTMLElement> | undefined, el: HTMLElement | null) => {
@@ -118,6 +111,7 @@ const spreadOf = (
   return { ...user, ...handlers, ref };
 };
 
+// RETURN_TYPE: the Spread contract React receives.
 const reactHandle = <A extends Actor>(
   // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the Plan's word: a null actor returns the user's props
   actor: A | null,
@@ -127,17 +121,21 @@ const reactHandle = <A extends Actor>(
 ): Spread => {
   const user: UserProps = userProps ?? {};
 
-  // SAFETY: with no actor, the user's props pass through unchanged.
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the Plan's word: handle(null, …) returns userProps as given
-  if (actor === null) return user as Spread;
+  if (actor === null) {
+    // SAFETY: with no actor nothing is declared, so the user's props pass through unchanged.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the Plan's word: handle(null, …) returns userProps as given
+    return user as Spread;
+  }
 
+  // FLOW_STATE_ALLOW_UNKNOWN: rows by prop, each read by rowPlan.
   const given: Readonly<Record<string, unknown>> = rows;
+  // FLOW_STATE_ALLOW_UNKNOWN: the user's props by name, handlers read by handlerOf.
   const own: Readonly<Record<string, unknown>> = user;
 
   const declared = Object.keys(given).map((name) => ({
     name,
     plan: rowPlan(given[name]),
-    user: userOf(own[name]),
+    user: handlerOf(own[name]),
     listen: true,
   }));
 
@@ -176,6 +174,7 @@ export const handle = Object.assign(reactHandle, {
    * Declares an element as the control of one of the actor's events, sending nothing: for an
    * element a library listens on itself, such as a menu trigger.
    */
+  // RETURN_TYPE: the Spread contract React receives.
   declare: <A extends Actor>(
     // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the Plan's word: a null actor returns the user's props
     actor: A | null,
@@ -185,9 +184,11 @@ export const handle = Object.assign(reactHandle, {
   ): Spread => {
     const user: UserProps = userProps ?? {};
 
-    // SAFETY: with no actor, the user's props pass through unchanged.
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the Plan's word: handle(null, …) returns userProps as given
-    if (actor === null) return user as Spread;
+    if (actor === null) {
+      // SAFETY: with no actor nothing is declared, so the user's props pass through unchanged.
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the Plan's word: handle(null, …) returns userProps as given
+      return user as Spread;
+    }
 
     const declared: ReadonlyArray<Declared> = [
       {
@@ -209,6 +210,7 @@ export const handle = Object.assign(reactHandle, {
    * events `sends` lists, or null to send nothing; the result has the callback's own signature.
    * An event outside `sends` is not sent.
    */
+  // RETURN_TYPE: the callback keeps the library's own signature.
   callback: <
     A extends Actor,
     Args extends ReadonlyArray<unknown>,
@@ -223,12 +225,10 @@ export const handle = Object.assign(reactHandle, {
   ): ((...args: Args) => void) => {
     if (actor === null) return () => undefined;
 
-    // SAFETY: the library calls it with the arguments its own signature types.
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- erased to the bridge's arguments and restored here
-    return makeCallback(actor, "react", build as never, {
+    return makeCallback(actor, "react", build, {
       sends: options.sends,
       name: Option.fromUndefinedOr(options.name),
-    }) as (...args: Args) => void;
+    });
   },
   /**
    * Called from the user's handler or `also`: the row sends nothing for this gesture.

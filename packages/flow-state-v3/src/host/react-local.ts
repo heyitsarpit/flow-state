@@ -286,13 +286,16 @@ export const createLocalBridge = <D extends AnyDefinition>(
 
   bridgeOwners.set(handle, entry);
   registerListen(handle, listen);
-  registerBridge(handle, driver, () =>
-    AttachPhase.$match(attachment.phase(), {
-      Unattached: () => Option.none(),
-      Queued: () => Option.none(),
-      Attached: ({ live }) => Option.some(live.actor),
-      Ended: ({ live }) => Option.some(live.actor),
-    }),
+  registerBridge(
+    handle,
+    driver,
+    () =>
+      AttachPhase.$match(attachment.phase(), {
+        Unattached: () => Option.none(),
+        Queued: () => Option.none(),
+        Attached: ({ live }) => Option.some(live.actor),
+        Ended: ({ live }) => Option.some(live.actor),
+      }),
     Option.none(),
   );
 

@@ -36,10 +36,12 @@ export type EventToken<
     readonly Type: P;
     readonly from: <V, R extends P | null, C = unknown>(
       map: (value: V, context: C) => R & NoExtraFields<R, P>,
-    ) => MappedEvent<Name, V, null extends R ? P | null : P, Id, C, VF> & UncertainMark<IsUncertain>;
+    ) => MappedEvent<Name, V, null extends R ? P | null : P, Id, C, VF> &
+      UncertainMark<IsUncertain>;
   };
 
 // A mapping returns the event's fields and no others; null, to send nothing, is kept apart.
+// FLOW_STATE_ALLOW_UNKNOWN: null adds no field constraint to an intersection.
 type NoExtraFields<R, P> = R extends null
   ? unknown
   : { readonly [K in Exclude<keyof R, keyof P>]: never };

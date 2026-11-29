@@ -170,6 +170,8 @@ export { observe } from "./observe.ts";
 
 export { definePresentation, play, StoryPlayer } from "./player.ts";
 
+export type { Playing } from "./player.ts";
+
 export type {
   GapCause,
   Pacing,
@@ -178,6 +180,6 @@ export type {
   Presentation,
   RecordedRun,
   Scene,
-} from "./player.ts";
+} from "./playback.ts";
 
 export type { Connection, Fired, Observed, Sends } from "../surface.ts";

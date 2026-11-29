@@ -2,6 +2,7 @@ import { Option, Predicate } from "effect";
 import type { Actor } from "./actor-handle.ts";
 import {
   coreFor,
+  handlerOf,
   connectionsOf,
   type Declared,
   makeCallback,
@@ -13,9 +14,6 @@ import {
 } from "./bridge.ts";
 import type { Row } from "./handle-rows.ts";
 import { attach, detach, Sends } from "./surface.ts";
-
-// FLOW_STATE_ALLOW_UNKNOWN: a DOM gesture, read for its marks.
-type Gesture = unknown;
 
 type Part = {
   readonly actor: Option.Option<Actor>;
@@ -32,9 +30,9 @@ export type Connectable<El extends Element = HTMLElement> = {
   readonly [connectableMark]: (el: El) => void;
 };
 
-const parts = new WeakMap<object, ReadonlyArray<Part>>();
+const parts = new WeakMap<WeakKey, ReadonlyArray<Part>>();
 
-const partsOf = (declared: object) => parts.get(declared) ?? [];
+const partsOf = (declared: WeakKey) => parts.get(declared) ?? [];
 
 // RETURN_TYPE: a declaration is opaque to its caller.
 const declaration = <El extends Element>(made: ReadonlyArray<Part>): Connectable<El> => {
@@ -77,18 +75,12 @@ export type DomUser = {
   readonly [K in keyof HTMLElementEventMap]?: (e: DomArg<K>) => void;
 };
 
-// FLOW_STATE_ALLOW_UNKNOWN: a user handler, called with the gesture.
-const userOf = (value: unknown) =>
-  Predicate.isFunction(value)
-    ? Option.some((e: Gesture) => {
-        value(e);
-      })
-    : Option.none();
-
 const NONE: RowPlan = { sends: Option.none(), build: () => Option.none(), also: Option.none() };
 
 const domParts = (
+  // FLOW_STATE_ALLOW_UNKNOWN: rows by DOM event name, each read by rowPlan.
   rows: Readonly<Record<string, unknown>>,
+  // FLOW_STATE_ALLOW_UNKNOWN: user handlers by DOM event name, read by handlerOf.
   user: Readonly<Record<string, unknown>>,
 ) => {
   const names = [...new Set([...Object.keys(rows), ...Object.keys(user)])];
@@ -96,13 +88,14 @@ const domParts = (
   return names.map((name) => ({
     name,
     plan: name in rows ? rowPlan(rows[name]) : NONE,
-    user: userOf(user[name]),
+    user: handlerOf(user[name]),
     listen: true,
   }));
 };
 
 // FLOW_STATE_ALLOW_UNKNOWN: a nested declaration or a record of user handlers.
-const isDeclaration = (value: unknown): value is object =>
+// RETURN_TYPE: a type guard states the type it narrows to.
+const isDeclaration = (value: unknown): value is Connectable<Element> =>
   Predicate.isObject(value) && parts.has(value);
 
 /**
@@ -118,7 +111,7 @@ const domHandle = <A extends Actor>(
   userProps?: DomUser | Connectable,
 ): Connectable => {
   const nested = isDeclaration(userProps) ? partsOf(userProps) : [];
-  const user = isDeclaration(userProps) || userProps === undefined ? {} : userProps;
+  const user = isDeclaration(userProps) ? {} : (userProps ?? {});
 
   return declaration([
     ...nested,
@@ -136,6 +129,7 @@ export const handle = Object.assign(domHandle, {
    * Declares an element as the control of one of the actor's events, sending nothing: for an
    * element whose own code or a library sends.
    */
+  // RETURN_TYPE: a declaration is opaque to its caller.
   declare: <A extends Actor>(
     // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the Plan's word: a null actor declares nothing
     actor: A | null,
@@ -166,6 +160,7 @@ export const handle = Object.assign(domHandle, {
    * A library or the page's own code reporting a send: `build` maps its arguments to one of the
    * events listed in `sends`, or null to send nothing.
    */
+  // RETURN_TYPE: the callback keeps the caller's own signature.
   callback: <
     A extends Actor,
     Args extends ReadonlyArray<unknown>,
@@ -180,12 +175,10 @@ export const handle = Object.assign(domHandle, {
   ): ((...args: Args) => void) => {
     if (actor === null) return () => undefined;
 
-    // SAFETY: the callback is called with the arguments its own signature types.
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- erased to the bridge's arguments and restored here
-    return makeCallback(actor, "dom", build as never, {
+    return makeCallback(actor, "dom", build, {
       sends: options.sends,
       name: Option.fromUndefinedOr(options.name),
-    }) as (...args: Args) => void;
+    });
   },
   /**
    * Called from the user's handler: the row sends nothing for this gesture.

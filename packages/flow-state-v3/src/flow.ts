@@ -435,14 +435,17 @@ export const Flow = {
   private: builder(
     "Flow.private",
     // RETURN_TYPE: a memory field's marker keeps its field's type; an event field stays its Schema.
-    <F extends Initial | OptionalField | Plain>(field: F): PrivateOf<F> =>
-      isMemoryField(field)
-        ? // SAFETY: a memory field's marker is the Private of that field.
-          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the conditional result type is restored per branch
-          (marker("private", { field }) as PrivateOf<F>)
-        : // SAFETY: an event field's Schema, annotated, keeps its own type.
-          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the conditional result type is restored per branch
-          (field.annotate({ sensitive: true }) as PrivateOf<F>),
+    <F extends Initial | OptionalField | Plain>(field: F): PrivateOf<F> => {
+      if (isMemoryField(field)) {
+        // SAFETY: a memory field's marker is the Private of that field.
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the conditional result type is restored per branch
+        return marker("private", { field }) as PrivateOf<F>;
+      }
+
+      // SAFETY: an event field's Schema, annotated, keeps its own type.
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the conditional result type is restored per branch
+      return field.annotate({ sensitive: true }) as PrivateOf<F>;
+    },
   ),
   uncertain: builder(
     "Flow.uncertain",

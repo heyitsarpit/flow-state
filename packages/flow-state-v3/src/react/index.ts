@@ -1,8 +1,7 @@
 "use client";
 
-import { Duration, Option, type Types } from "effect";
+import { Option, type Types } from "effect";
 import {
-  createContext,
   createElement,
   type ReactNode,
   useCallback,
@@ -18,20 +17,11 @@ import {
 import type { Values } from "../core/compiled.ts";
 import { inputOfName } from "../core/identity.ts";
 import { compiledOf } from "../compiled-of.ts";
-import { flowError, invalid, raise } from "../error.ts";
 import type { AnyDefinition } from "../definition.ts";
 import type { Parts } from "../derive.ts";
 import type { EmitHandlersOf } from "../emit-types.ts";
-import type { Hydration } from "../host/hydration-envelope.ts";
 import { initialSnapshot, project, type Snapshot } from "../host/snapshot.ts";
-import {
-  capturedAtOf,
-  clientView,
-  onApplied,
-  overlayOf,
-  type Overlays,
-  serverView,
-} from "../host/react-overlay.ts";
+import { clientView, onApplied, serverView } from "../host/react-overlay.ts";
 import type {
   Actor,
   ActorRef,
@@ -54,7 +44,9 @@ import {
   watchExternalBoot,
 } from "../host/owners/react-pool.ts";
 import { createLocalBridge, localInputKey, renderedProps } from "../host/react-local.ts";
-import { coreOf, type FrameView, type Surface } from "../host/surface.ts";
+import { coreOf, type Surface } from "../host/surface.ts";
+import { FrameContext, useFrameActorByRef, useFrameLocal, useFrameView } from "./frame.ts";
+import { OverlayContext, ProviderContext, useProviderEntry } from "./contexts.ts";
 import {
   assertOwnActor,
   createSharedBridge,
@@ -68,7 +60,6 @@ import {
   selectOnce,
   slicesEqual,
   throwReadyFailure,
-  ticksOn,
 } from "../host/react.ts";
 
 type EmptyOptions = Record<string, never>;
@@ -108,7 +99,10 @@ export type FlowProviderProps<R = never, A extends App = App> =
       readonly children?: ReactNode;
     };
 
-type RuntimeProps<R, A extends App> = Exclude<FlowProviderProps<R, A>, { readonly surface: Surface }>;
+type RuntimeProps<R, A extends App> = Exclude<
+  FlowProviderProps<R, A>,
+  { readonly surface: Surface }
+>;
 
 type InputOption<D extends AnyDefinition> = [keyof Parts<D>["Input"]] extends [never]
   ? { readonly input?: Parts<D>["Input"] }
@@ -130,19 +124,6 @@ type PropsOption<D extends AnyDefinition> = [keyof Parts<D>["Props"]] extends [n
 export type UseActorOptions<D extends AnyDefinition> = Types.Simplify<
   InputOption<D> & PropsOption<D>
 >;
-
-const ProviderContext = createContext<ProviderEntry | null>(null);
-
-const useProviderEntry = (hook: string) => {
-  const entry = useContext(ProviderContext);
-
-  return entry ?? missingProvider(hook);
-};
-
-const OverlayContext = createContext<Overlays>([]);
-
-// The frame a frame Surface shows, which the hooks read instead of a Runtime.
-const FrameContext = createContext<FrameView | null>(null);
 
 // Whether the Runtime applied the payload of `id`.
 const appliedIn = (entry: ProviderEntry) => (id: string) =>
@@ -570,180 +551,11 @@ export function useOnEmit<D extends AnyDefinition>(
   useLayoutEffect(() => owed.flush(actor, seen, handlers));
 }
 
-// useNow's ticks re-render it through its own state, so React's store needs no subscription.
-const unsubscribed = () => () => undefined;
+export { useNow } from "./now.ts";
 
-// The milliseconds of `every`, refused when it is no positive finite duration.
-const everyOf = (every: Duration.Input) =>
-  Option.getOrElse(
-    Option.filter(
-      Option.map(Duration.fromInput(every), Duration.toMillis),
-      (ms) => Number.isFinite(ms) && ms > 0,
-    ),
-    () =>
-      raise(
-        flowError([invalid(["useNow"], "WrongKind", { about: "configuration", name: "every" })]),
-      ),
-  );
+export { Hydrate } from "./hydrate.ts";
 
-/**
- * The Runtime Clock's time in epoch milliseconds, read again every `every`; none while the first
- * view cannot know the time.
- *
- * **When to use**
- *
- * Wherever a view shows time (a countdown to a schedule's `dueAt`, "sent a minute ago"): read it
- * here rather than from `Date.now`, so Stories and frames control it. Render a placeholder for
- * none.
- *
- * **Details**
- *
- * In a server render and while the browser hydrates, it is the nearest `Hydrate` payload's capture
- * time, or none with no payload above, so the server's HTML and the browser's first render match.
- * After hydration, and in a render with no server render before it, it is the Runtime Clock. A
- * render schedules nothing; from the commit a tick on the Runtime Clock re-renders every `every`,
- * until unmount or the Runtime's disposal.
- */
-/* oxlint-disable lint-bomb/no-nullish-function-contracts -- React public binding API: none in a server render and hydration with no payload above, as a lookup returns null */
-// RETURN_TYPE: the Runtime Clock's epoch milliseconds, or none before the first view knows the time.
-export function useNow(every: Duration.Input): number | null {
-  const frame = useContext(FrameContext);
-
-  if (frame !== null) return useSyncExternalStore(frame.subscribe, frame.now, frame.now);
-
-  const entry = useProviderEntry("useNow");
-  const { driver } = entry.internals;
-  const period = everyOf(every);
-  const server = Option.getOrNull(capturedAtOf(useContext(OverlayContext)));
-  const [shown, setShown] = useState(() => ({ driver, now: driver.now() }));
-
-  if (shown.driver !== driver) setShown({ driver, now: driver.now() });
-
-  useEffect(
-    () => ticksOn(entry, Duration.millis(period), () => setShown({ driver, now: driver.now() })),
-    [entry, driver, period],
-  );
-
-  return useSyncExternalStore<number | null>(
-    unsubscribed,
-    () => shown.now,
-    () => server,
-  );
-}
-/* oxlint-enable lint-bomb/no-nullish-function-contracts */
-
-/**
- * Props of {@link Hydrate}: one request's payload, from `dehydrate` on the server, and the subtree
- * that shows it.
- */
-export type HydrateProps<A extends App = App> = {
-  readonly payload: Hydration<A>;
-  readonly children?: ReactNode;
-};
-
-/**
- * Shows a server render's payload to its subtree, then hands it to the Runtime.
- *
- * **When to use**
- *
- * Around each client subtree a server component prepared, inside the {@link FlowProvider} of the
- * Runtime the payload fills; a layout and each streamed segment may each pass their own.
- *
- * **Details**
- *
- * In render the hooks beneath read the payload, nearest boundary first, so the first client render
- * matches the server's. At commit the payload applies as one store version, and each actor it
- * inserted is held until its first consumer attaches or the boundary unmounts.
- *
- * **Gotchas**
- *
- * - Outside a provider it throws `HydrateOutsideProvider`.
- */
-// RETURN_TYPE: React component contract preserves ReactNode.
-export function Hydrate<A extends App>(props: HydrateProps<A>): ReactNode {
-  // A frame shows its recorded snapshots: a payload has nothing to add.
-  if (useContext(FrameContext) !== null) return props.children;
-
-  const entry = useContext(ProviderContext) ?? outsideProvider();
-  const outer = useContext(OverlayContext);
-  const overlay = overlayOf(props.payload);
-  const [refused, setRefused] = useState(Option.none<typeof overlay>());
-
-  // Every layout effect of a commit runs before any passive one, so the children's attaches in
-  // this commit meet the applied payload.
-  useLayoutEffect(() => {
-    const { hydration } = entry.internals;
-
-    if (hydration.hydrate(props.payload)) setRefused(Option.some(overlay));
-
-    return Option.match(overlay.id, { onNone: () => () => undefined, onSome: hydration.hold });
-  }, [entry, overlay]);
-
-  const shown = useMemo<Overlays>(
-    () => [{ overlay, refused: Option.exists(refused, (r) => r === overlay) }, ...outer],
-    [overlay, refused, outer],
-  );
-
-  return createElement(OverlayContext.Provider, { value: shown }, props.children);
-}
-
-// RETURN_TYPE: never; a boundary outside a provider is a defect of the page's tree.
-const outsideProvider = (): never =>
-  raise(flowError([{ code: "HydrateOutsideProvider", path: ["Hydrate"], details: {} }]));
-
-// An actor of the shown frame: the shared handle when ensuring, else the handle while the frame
-// holds the identity.
-// oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- as useActorByRef: null for a null ref or an identity the frame lacks
-const useFrameActorByRef = <D extends AnyDefinition>(
-  frame: FrameView,
-  // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- as useActorByRef: a null ref looks up nothing
-  ref: ActorRef<D> | null,
-  ensure: boolean,
-) => {
-  const read = () =>
-    ref === null ? null : ensure ? frame.shared(ref) : Option.getOrNull(frame.lookup(ref));
-
-  return useSyncExternalStore(frame.subscribe, read, read);
-};
-
-// A local actor under a frame: a gap of the frame, showing its pre-attach snapshot.
-const useFrameLocal = <D extends AnyDefinition>(
-  frame: FrameView,
-  machine: Machine<D>,
-  input: Values,
-) => useMemo(() => frame.local(machine, input), [frame, machine]);
-
-// A slice of a frame handle's snapshot, the same value until the frame or the slice changes.
-const useFrameView = <D extends AnyDefinition, U>(
-  actor: Actor<D>,
-  select: (snapshot: Snapshot<D, "outside">) => U,
-) => {
-  type Kept = { readonly snap: Snapshot<D, "outside">; readonly value: U };
-
-  const kept = useRef(Option.none<Kept>());
-
-  const read = () => {
-    const snap = Option.getOrElse(actor.getSnapshot(), () =>
-      raise(flowError([invalid(["useView"], "WrongKind", { about: "configuration" })])),
-    );
-
-    if (Option.isSome(kept.current) && kept.current.value.snap === snap)
-      return kept.current.value.value;
-
-    const next = selectOnce(snap, select);
-
-    const value =
-      Option.isSome(kept.current) && slicesEqual(next, kept.current.value.value)
-        ? kept.current.value.value
-        : next;
-
-    kept.current = Option.some({ snap, value });
-
-    return value;
-  };
-
-  return useSyncExternalStore(actor.subscribe, read, read);
-};
+export type { HydrateProps } from "./hydrate.ts";
 
 export { handle } from "./handle.ts";
 
