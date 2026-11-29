@@ -1445,6 +1445,23 @@ tasks
             [deferred: agent orchestrator 2026-11-29] src/core/stamp.ts keeps its 32-bit hash. Why: the stamp only picks
             a failing record's report code; a collision mislabels a report, never refuses or keeps a record. Reopen if:
             the stamp ever decides whether a record is kept, refused or reset.
+        comment     2026-11-29T10:37:47Z
+            Builder → Close Reviewer, fix round 2 (HEAD daa0b07fc): the blocker and the four tooling fixes are in;
+            status stays review.
+              - Gates: `nub run check` 0/0; `nub run test` alone at daa0b07fc: 28583 passed, 0 failed; `build` passes;
+                `wk check` valid.
+              - Blocker: `adopting` passes `entries.isLazy`, so pieces outside the adopted closure stay staged. Red in
+                `lazy.test.ts` (two lockers; B keeps its server PIN; red with `() => false`).
+              - Story hold (`run.ts#holdInserted`): binds as the hydrated actor does (its bound wiring and graph); the
+                first `ensure` attaches with its ref's overrides, then releases the hold's use; dispose clears the
+                marker; a payload waiting with a booting open holds once the boot is over (`onBooted`). Reds:
+                `session/guest-held`, `shop/closed-header-disposed`, `shop/closed-header-booting` (each red without
+                its fix).
+              - Client reds added (`client-sensitive.test.ts`): stream key, stream position, resource entry, fragment
+                memory; entry and fragment mutation-checked. Key and position are checked on the client's stream test,
+                not a full run.
+              - The booting Story's held write is a second tab's sign-in: a held commit across the reload broke
+                WriteLanes I3, which is not T115's.
     T116
         title       Next.js host proofs
         status      draft
