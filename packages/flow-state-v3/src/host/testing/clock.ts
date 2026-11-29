@@ -80,13 +80,13 @@ export const tabClock = (host: Host["Service"], now: number, tooLong: () => neve
     return false;
   };
 
-  // Runs the task list until it is empty; whether any task ran.
+  // Runs the task list until it is empty; how many tasks ran.
   const settle = () => {
     ran = 0;
 
     while (stepOne()) {}
 
-    return ran > 0;
+    return ran;
   };
 
   const mark = () => tasks.length;

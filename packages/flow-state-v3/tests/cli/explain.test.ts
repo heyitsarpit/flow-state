@@ -242,8 +242,22 @@ describe("explain's operands (CommandLine O1)", () => {
 
     expect(traced.code).toBe(0);
     expect(lineWith(traced.stdout, ["shown"])).toBeDefined();
-    expect(lineWith(traced.stdout, ["lounge", "SHOWN"])).toBeDefined();
+    expect(lines.some((l) => l.includes("Home/Thermometer/") && named(l, "SHOWN"))).toBe(true);
     expect(lines.filter((line) => named(line, "refreshed") || named(line, "advance"))).toEqual([]);
+  });
+
+  it("CommandLine O2: trace --at prints the cut's sections: actors, held by, work with lazy entries, tabs and store, calls; its values digested as the trace's are", async () => {
+    const traced = await cli(["trace", "home/card-usual", "--at", "shown", ...at(projectRoot)]);
+    const cut = traced.stdout.slice(traced.stdout.indexOf("cut shown"));
+    const cutLines = cut.split("\n");
+
+    expect(lineWith(cut, ["cut shown", "step 1", "runtime Open"])).toBeDefined();
+    expect(cutLines.some((l) => l.includes("Home/Thermometer/") && named(l, "story"))).toBe(true);
+    expect(lineWith(cut, ["lazy entries", "none"])).toBeDefined();
+    expect(lineWith(cut, ["tabs", "main: shown, open 1"])).toBeDefined();
+    expect(lineWith(cut, ["loads", "main:1 at boot loaded"])).toBeDefined();
+    expect(lineWith(cut, ["Sensors.reading", "answered"])).toBeDefined();
+    expect(cut).not.toContain("lounge");
   });
 
   it("CommandLine O1: explain is static, recorded evidence is trace's: --trace is not one of its flags, so it fails, exit 2", async () => {

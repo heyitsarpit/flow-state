@@ -1,5 +1,5 @@
 // @effect-diagnostics unstableApiUsage:off -- the CLI is built on effect/cli and its Path service, which Effect marks unstable; chosen over parsing argv by hand.
-import { redactorOf } from "../trace-redact.ts";
+import { redactedCut, redactorOf } from "../trace-redact.ts";
 import { Console, Data, Effect, Option, Path, Result } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { type FlowError, flowError } from "../../error.ts";
@@ -20,16 +20,18 @@ import {
   checkpointsOf,
   coverageOf,
   coverageText,
-  cutText,
   describeText,
   destinationChecked,
   isArtifact,
+  kindOf,
   publishArtifact,
   queryOf,
   readArtifact,
   selectedTrace,
+  serversOf,
 } from "./story-commands.ts";
 import { stepText } from "../trace-record.ts";
+import { cutText } from "./cut-text.ts";
 import { currentPaint } from "./text.ts";
 
 import {
@@ -356,8 +358,10 @@ const describe = Command.make(
       if (format === "json")
         return yield* writeJsonOut("story describe", "completed", {
           story: escaped(story.id),
+          subject: { kind: kindOf(story), app: escaped(story.subject.config.app.id) },
           steps: story.steps.map((step, index) => ({ index, step: escaped(stepText(step)) })),
           checkpoints: checkpointsOf(story.steps).map(escaped),
+          servers: serversOf(story).map((server) => escaped(server.name)),
         });
 
       yield* Console.log(describeText(story, yield* currentPaint));
@@ -473,10 +477,17 @@ const trace = Command.make(
         paint,
       );
 
-      // With --at: the run up to the checkpoint, then the cut it holds.
+      // With --at: the run up to the checkpoint, then the cut it holds, its sensitive values
+      // digests as the trace's are.
       const cut = Option.flatMap(at, (name) =>
         Option.map(Option.fromUndefinedOr(ran.checkpoints[name]), (c) =>
-          cutText(story.id, name, c, paint),
+          cutText(
+            story.id,
+            name,
+            Option.getOrElse(cutAt, () => 0),
+            redactorOf(ran.trace).value({ ...c, inspection: redactedCut(ran.trace, c.inspection) }),
+            paint,
+          ),
         ),
       );
 

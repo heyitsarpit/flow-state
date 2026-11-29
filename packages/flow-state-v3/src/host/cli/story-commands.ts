@@ -6,7 +6,6 @@ import { modelsAt } from "./graph.ts";
 import { escaped } from "../../render.ts";
 import { trace as traceTools } from "../inspect.ts";
 import type { AnyServer } from "../testing/fake.ts";
-import type { Cut } from "../testing/run.ts";
 import {
   isStreamWord,
   type Step,
@@ -17,8 +16,8 @@ import {
 import { type Trace, TraceRecord, stepText } from "../trace-record.ts";
 import { markImported } from "../trace-redact.ts";
 import { type EventJson, eventsJson, tagOf } from "../trace-artifact.ts";
-import type { JsonValue } from "../trace-sanitize.ts";
 import { counted, footer, type Paint, railList, sectionHeader } from "../text-layout.ts";
+import type { JsonValue } from "../trace-sanitize.ts";
 import type { Found } from "./discover.ts";
 
 // A refusal of the command's operands, exit 2.
@@ -56,8 +55,10 @@ const serverOf = (word: WorldWord | StreamWord) => {
   return "server" in word ? Option.some(word.server) : Option.none();
 };
 
-// Each fake server a Story's world words name, in the order they first appear.
-const serversOf = (found: Found) => {
+/**
+ * Each fake server a Story's world words name, in the order they first appear.
+ */
+export const serversOf = (found: Found) => {
   const words = [
     ...found.subject.world,
     ...flat(found.steps).flatMap((step) => (StepData.$is("world")(step) ? step.words : [])),
@@ -92,8 +93,10 @@ const rulesOff = (off: Found["subject"]["off"]) => {
   return off.ids.length === 0 ? "none" : off.ids.join(", ");
 };
 
-// What a Story drives: the app, one machine, or one fragment in a stand-in host.
-const kindOf = (found: Found) =>
+/**
+ * What a Story drives: the app, one machine, or one fragment in a stand-in host.
+ */
+export const kindOf = (found: Found) =>
   Option.match(found.subject.focus, {
     onNone: () => "app",
     onSome: ({ slot }) => (Option.isSome(slot) ? "fragment" : "machine"),
@@ -163,12 +166,22 @@ export const destinationChecked = Effect.fn("destinationChecked")(function* (
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const resolved = path.resolve(destination.value);
-  const there = yield* Effect.orElseSucceed(fs.exists(resolved), (_error) => false);
+  const temporary = path.join(path.dirname(resolved), `.${path.basename(resolved)}.flow-tmp`);
+  const exists = (at: string) => Effect.orElseSucceed(fs.exists(at), (_error) => false);
+  // A symlink is an entry even when its target is gone.
+  const linked = Effect.orElseSucceed(Effect.as(fs.readLink(resolved), true), (_error) => false);
+  const there = (yield* exists(resolved)) || (yield* linked);
 
   if (there && !overwrite)
     return yield* usage(
       "TraceOutput",
       `${destination.value} exists; pass --overwrite to replace it`,
+    );
+
+  if (yield* exists(temporary))
+    return yield* usage(
+      "TraceOutput",
+      `${temporary} is left from an earlier write; remove it, then run again`,
     );
 
   return Option.some(resolved);
@@ -349,43 +362,6 @@ export const selectedTrace = (operand: string, run: Trace, query: ArtifactQuery)
     selection,
     completeness: run.outcome === "completed" ? "complete evidence" : "evidence up to its failure",
   });
-};
-
-/**
- * The cut a checkpoint holds, as `trace --at` prints it after the run up to it: each actor with
- * its state, the work in flight and the calls.
- */
-export const cutText = (id: string, name: string, cut: Cut, paint: Paint) => {
-  const { actors, lanes, owed, timers } = cut.inspection;
-
-  const actorRows = actors.map((a) => `${escaped(String(a.actor))}  ${a.snapshot.state}`);
-  const calls = cut.calls.map((c) => `${escaped(c.server)}.${escaped(c.endpoint)}  ${c.status}`);
-
-  return [
-    sectionHeader(`cut ${escaped(name)}`, `@${cut.now}ms`, paint),
-    "",
-    paint.bold("actors"),
-    ...railList(actorRows.length === 0 ? ["none"] : actorRows, paint),
-    "",
-    paint.bold("work"),
-    ...railList(
-      [
-        `lanes        ${lanes.length === 0 ? "none in flight or held" : counted(lanes.length, "lane")}`,
-        `owed endings ${owed.length === 0 ? "none" : counted(owed.length, "owed ending")}`,
-        `timers       ${timers.length === 0 ? "none armed" : counted(timers.length, "timer")}`,
-      ],
-      paint,
-    ),
-    "",
-    paint.bold("calls"),
-    ...railList(calls.length === 0 ? ["none"] : calls, paint),
-    "",
-    ...footer(
-      "ok",
-      `${escaped(id)} · cut ${escaped(name)} · ${counted(actors.length, "actor")}, ${counted(lanes.length, "lane")}, ${counted(owed.length, "owed ending")}, ${counted(timers.length, "timer")}`,
-      paint,
-    ),
-  ].join("\n");
 };
 
 /**

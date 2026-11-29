@@ -1,5 +1,15 @@
 // @effect-diagnostics unstableApiUsage:off -- main needs effect/cli's environment, whose services Effect marks unstable; these are its test layers.
-import { access, glob, link, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
+import {
+  access,
+  glob,
+  link,
+  readFile,
+  readlink,
+  realpath,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { inspect } from "node:util";
 import {
   Effect,
@@ -93,6 +103,12 @@ export const cli = async (
           Effect.as(true),
           Effect.orElseSucceed((_cause) => false),
         ),
+      readLink: (file) =>
+        // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: the harness reads a symlink with Node's promise API.
+        Effect.tryPromise({
+          try: () => readlink(file),
+          catch: (cause) => written("readLink", cause),
+        }),
       realPath: (file) =>
         // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: the harness resolves links with Node's promise API.
         Effect.tryPromise({

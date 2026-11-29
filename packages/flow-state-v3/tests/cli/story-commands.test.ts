@@ -27,6 +27,21 @@ describe("story describe (Stories R30)", () => {
     expect(described.stdout.match(/^\s*\d+\s/gmu)?.length).toBe(cardUsual.steps.length);
   });
 
+  it("Stories R30: the JSON plan names the subject and the fake servers too", async () => {
+    const described = await cli([
+      "story",
+      "describe",
+      "home/card-usual",
+      "--format",
+      "json",
+      ...at,
+    ]);
+
+    expect(described.code).toBe(0);
+    expect(described.stdout).toContain('"subject":{"kind":"app","app":"home"}');
+    expect(described.stdout).toContain('"servers":["Sensors"]');
+  });
+
   it("Stories R30: an unknown Story id fails InvalidUsage before loading, exit 2", async () => {
     const described = await cli(["story", "describe", "home/nope", ...at]);
 
@@ -85,6 +100,30 @@ describe("story run --trace-output and --overwrite (Stories R30, I33)", () => {
     expect([lone.code, dash.code]).toEqual([2, 2]);
     expect(lone.stderr).toContain("--overwrite needs --trace-output");
     expect(dash.stderr).toContain("not a destination");
+  });
+
+  it("Stories R30, I33: a dangling symlink at the destination, or a temporary file left from an earlier write, is refused before the run (wrong ending: the run passes and the write fails after it)", async () => {
+    const dir = scratch();
+    const dangling = join(dir, "dangling.flowtrace");
+    const stale = join(dir, "stale.flowtrace");
+    symlinkSync(join(dir, "gone.txt"), dangling);
+    writeFileSync(join(dir, ".stale.flowtrace.flow-tmp"), "left");
+
+    const linked = await cli([
+      "story",
+      "run",
+      "home/card-usual",
+      "--trace-output",
+      dangling,
+      ...at,
+    ]);
+
+    const left = await cli(["story", "run", "home/card-usual", "--trace-output", stale, ...at]);
+
+    expect([linked.code, left.code]).toEqual([2, 2]);
+    expect(linked.stderr).toContain("pass --overwrite to replace it");
+    expect(left.stderr).toContain("left from an earlier write");
+    expect(linked.stdout + left.stdout).not.toContain("passed");
   });
 
   it("Stories R30: replacing a symlink changes the link entry, never its target", async () => {

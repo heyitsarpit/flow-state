@@ -412,9 +412,11 @@ const QUIET_LIMIT = 1540;
 // The latest an answer is drawn to come back: a late answer arrives 61 to 120 s after its call.
 const LATEST_ANSWER = "2 minutes";
 
-// The horizon a generated run quiets within unless propertyTest's `quietWithin` says: past the
-// latest answer a drawing gives.
+// The horizon a generated run quiets within: past the latest answer a drawing gives.
 const QUIET_MS = Duration.toMillis(Duration.fromInputUnsafe(LATEST_ANSWER));
+
+// propertyTest's `quietWithin` unless given: 60 seconds of virtual time.
+const QUIET_WITHIN_MS = Duration.toMillis(Duration.minutes(1));
 
 /**
  * Quiets the world: releases every held call and write, then moves time past every deadline and
@@ -534,7 +536,9 @@ type Timer = Data.TaggedEnum<{
 const Timer = Data.taggedEnum<Timer>();
 
 /**
- * What is still pending when a run stops: held calls and writes, and lanes in flight.
+ * What is still pending when a run stops: held calls and writes, lanes in flight, and reads still
+ * waiting for their answer, such as one a Promise-based adapter would end after the run, which a
+ * run that steps synchronously never sees.
  */
 export const pendingOf = (view: View) => [
   ...view.held.map((h) => `a call held at ${keyOf(h)}`),
@@ -543,6 +547,10 @@ export const pendingOf = (view: View) => [
     .lanes()
     .filter((lane) => lane.state === "InFlight")
     .map((lane) => `${lane.actor}'s ${lane.operation} lane ${lane.phase}`),
+  ...view
+    .work()
+    .filter((work) => work.kind === "read")
+    .map((work) => `a ${work.operation} read waiting for its answer`),
 ];
 
 /**
@@ -1678,7 +1686,7 @@ const runErasedPropertyTest = (
     readonly profile: Profile;
     readonly properties: ReadonlyArray<Rule>;
     readonly seeds: ReadonlyArray<number>;
-    // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: the drawing's latest answer unless given
+    // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: 60 virtual seconds unless given
     readonly quietWithin?: Duration.Input;
   },
 ) => {
@@ -1688,7 +1696,7 @@ const runErasedPropertyTest = (
     profile: options.profile,
     properties: options.properties,
     quiet: Option.match(Option.fromUndefinedOr(options.quietWithin), {
-      onNone: () => QUIET_MS,
+      onNone: () => QUIET_WITHIN_MS,
       onSome: quietMsOf,
     }),
   };

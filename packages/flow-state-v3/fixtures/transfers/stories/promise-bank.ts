@@ -18,8 +18,29 @@ type FetchLike = (
 
 const decodeReceipt = Schema.decodeUnknownPromise(Schema.fromJsonString(Receipt));
 
+// How an SDK reads an answer's body: whole, or chunk by chunk as a streaming client does.
+type BodyReader = (answer: Answer) => Promise<string>;
+
+const whole: BodyReader = (answer) => answer.text();
+
+// The body as a streaming client yields it: `count` chunks through an async iterator, each chunk a
+// few microtask hops of the SDK's own, with no call of the app's between them.
+async function* chunksOf(text: string, count: number) {
+  const size = Math.max(1, Math.ceil(text.length / count));
+
+  for (let n = 0; n < count; n += 1) yield text.slice(n * size, (n + 1) * size);
+}
+
+const chunked: BodyReader = async (answer) => {
+  let text = "";
+
+  for await (const chunk of chunksOf(await answer.text(), 100)) text += chunk;
+
+  return text;
+};
+
 // A vendor SDK: plain async functions over a fetch it is given.
-const bankSdk = (send: FetchLike) => ({
+const bankSdk = (send: FetchLike, read: BodyReader) => ({
   transfer: async (input: { readonly transferId: string; readonly cents: number }, key: string) => {
     const answer = await send("/transfers", {
       body: Schema.encodeSync(Schema.fromJsonString(Schema.Any))(input),
@@ -30,7 +51,7 @@ const bankSdk = (send: FetchLike) => ({
 
     if (answer.status !== 200) throw new NoResponse();
 
-    return decodeReceipt(await answer.text());
+    return decodeReceipt(await read(answer));
   },
 });
 
@@ -57,41 +78,53 @@ const fetchOver =
       ),
     );
 
+// The bank port over the Promise SDK, reading its answers as `read` does, over the fake bank's
+// HTTP binding.
+const promiseBankOf = (read: BodyReader) =>
+  Layer.effect(
+    BankApi,
+    Effect.gen(function* () {
+      const http = yield* HttpClient.HttpClient;
+      const services = yield* Effect.context();
+
+      const sdk = bankSdk(
+        fetchOver(
+          HttpClient.mapRequest(http, HttpClientRequest.prependUrl("https://bank.example")),
+          services,
+        ),
+        read,
+      );
+
+      return BankApi.of({
+        transfer: (input, { idempotencyKey }) =>
+          // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: the vendor SDK answers with a Promise
+          Effect.tryPromise({
+            try: () => sdk.transfer(input, idempotencyKey),
+            catch: (error) => (error instanceof Declined ? error : new NoResponse()),
+          }),
+      });
+    }),
+  ).pipe(
+    Layer.provide(
+      Fake.http(Bank, {
+        transfer: {
+          method: "POST",
+          path: "/transfers",
+          request: ({ body, headers }) => ({ ...body, key: headers["idempotency-key"] ?? "" }),
+          failure: 402,
+        },
+      }),
+    ),
+  );
+
 /**
  * The bank port over the Promise SDK over the fake bank's HTTP binding: a fixture whose call
  * resumes from a Promise.
  */
-export const PromiseBank = Layer.effect(
-  BankApi,
-  Effect.gen(function* () {
-    const http = yield* HttpClient.HttpClient;
-    const services = yield* Effect.context();
+export const PromiseBank = promiseBankOf(whole);
 
-    const sdk = bankSdk(
-      fetchOver(
-        HttpClient.mapRequest(http, HttpClientRequest.prependUrl("https://bank.example")),
-        services,
-      ),
-    );
-
-    return BankApi.of({
-      transfer: (input, { idempotencyKey }) =>
-        // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: the vendor SDK answers with a Promise
-        Effect.tryPromise({
-          try: () => sdk.transfer(input, idempotencyKey),
-          catch: (error) => (error instanceof Declined ? error : new NoResponse()),
-        }),
-    });
-  }),
-).pipe(
-  Layer.provide(
-    Fake.http(Bank, {
-      transfer: {
-        method: "POST",
-        path: "/transfers",
-        request: ({ body, headers }) => ({ ...body, key: headers["idempotency-key"] ?? "" }),
-        failure: 402,
-      },
-    }),
-  ),
-);
+/**
+ * The same SDK reading each answer in 100 chunks through an async iterator: its call resumes from
+ * a Promise chain longer than one step's drain.
+ */
+export const ChunkedPromiseBank = promiseBankOf(chunked);

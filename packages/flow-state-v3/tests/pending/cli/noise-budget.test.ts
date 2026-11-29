@@ -2,8 +2,8 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
 import { cli } from "../../cli/run.ts";
 
-// The default trace's noise budget (CommandLine O1), held pending for @task.V3.T31, which owns the
-// default trace layout: the default trace still prints evidence numbers and @-times.
+// The default trace's noise budget (CommandLine O1), pending for the trace layout redesign: the
+// default trace still prints evidence numbers and @-times.
 
 const projectRoot = fileURLToPath(new URL("../../..", import.meta.url));
 const at = ["--project-root", projectRoot];

@@ -349,9 +349,13 @@ type Moment = {
   readonly stored: ReadonlyMap<string, string>;
 };
 
-// How many microtask turns in a row must find nothing to run before a step ends: a Promise chain
-// an adapter awaits (an SDK's fetch, its body, its decode) takes one turn per hop.
-const IDLE_TURNS = 64;
+// R6's settle cap, which a step's drain shares: its tasks and its microtask hops together.
+const SETTLE_CAP = 100_000;
+
+// The hops in a row that move nothing before a step's drain ends: a Promise chain an adapter
+// awaits (an SDK's fetch, its body, its decode) takes one hop per link. A longer chain carries
+// into the next step's drain, and one still pending after the last step is reported.
+const QUIET_HOPS = 64;
 
 // One turn of the microtask queue: every microtask queued before it runs first.
 // oxlint-disable-next-line lint-bomb/no-unwrapped-promise-in-effect-core -- a step's drain yields to the microtask queue, never to a macrotask
@@ -506,6 +510,7 @@ export type View = {
   readonly uses: (actor: ActorId) => number;
   readonly dependents: (actor: ActorId) => ReadonlyArray<ActorId>;
   readonly lanes: () => RuntimeCut["lanes"];
+  readonly work: () => RuntimeCut["work"];
   readonly summary: () => string;
 };
 
@@ -1534,6 +1539,8 @@ export const startRun = <Names extends string>(
   const drifts: Array<DriftIssue> = [];
   let unfinished = Option.none<"Turns" | "Settle">();
   let closingAfterFinish = false;
+  // Where the trace stood when a Promise pending past the last step ended, if one did.
+  let lateAtEnd = Option.none<number>();
 
   // The World and the store's landings and clears the last cut was noted at: an image is costly.
   let lastImaged = Option.none<{
@@ -2499,6 +2506,7 @@ export const startRun = <Names extends string>(
     uses: (actor) => main().uses.get(actorKey(actor))?.count ?? 0,
     dependents: (actor) => dependentsOf(main().opened.built.driver.world(), actor),
     lanes: () => inspect(main().opened.built.runtime).lanes,
+    work: () => inspect(main().opened.built.runtime).work,
     summary: () => summaryText(stateOf(), now),
   });
 
@@ -3007,30 +3015,64 @@ export const startRun = <Names extends string>(
       (n) => guarded(() => close(n, next)),
     );
 
-  // Settles every live, unfrozen open once more; whether anything ran or was recorded.
+  // Settles every live, unfrozen open once more: how many tasks ran, and whether anything ran or
+  // was recorded.
   const settleAll = () => {
     const before = noted.length;
-    let ran = false;
+    let tasks = 0;
 
-    for (const page of livePages()) if (page.life !== "Frozen") ran = page.opened.settle() || ran;
+    for (const page of livePages()) if (page.life !== "Frozen") tasks += page.opened.settle();
 
-    return ran || noted.length !== before;
+    return { tasks, moved: tasks > 0 || noted.length !== before };
   };
 
-  // A step that drains microtasks too: after its input settles, the run gives the microtask
-  // queue its turn and settles again, until IDLE_TURNS turns in a row find nothing to run; a
-  // fiber a Promise resumes ends inside the step that made the Promise. No macrotask is awaited.
+  // Gives the microtask queue its turns, settling after each, until QUIET_HOPS hops in a row move
+  // nothing. Its tasks and hops share the settle cap: past it the run ends unfinished with reason
+  // Settle. No macrotask is awaited.
+  const drained = async () => {
+    let spent = 0;
+
+    for (let quiet = 0; quiet < QUIET_HOPS && Option.isNone(unfinished);) {
+      await microtaskTurn();
+
+      const settled = guarded(() => {
+        const ran = settleAll();
+        spent += 1 + ran.tasks;
+
+        // oxlint-disable-next-line lint-bomb/no-throw-in-core -- caught at the step boundary as an unfinished run
+        if (spent > SETTLE_CAP) throw new LimitReached("Settle");
+
+        return ran.moved;
+      });
+
+      quiet = Option.exists(settled, (moved) => moved) ? 0 : quiet + 1;
+    }
+  };
+
+  // A step that drains microtasks too: a fiber a Promise resumes within the drain ends inside the
+  // step that made the Promise; a later one ends in the next step's drain.
   const runStepDraining = async (next: Step) => {
     const n = guarded(() => step(next));
 
     if (Option.isNone(n)) return;
 
-    for (let idle = 0; idle < IDLE_TURNS && Option.isNone(unfinished);) {
+    await drained();
+    guarded(() => close(n.value, next));
+  };
+
+  // After the last step, a Promise still pending gets the settle cap's hops to end; the first
+  // record it leaves is kept, and the run reports it, never drops it.
+  const drainedAtEnd = async () => {
+    if (Option.isSome(unfinished)) return;
+
+    const at = noted.length;
+
+    for (let hop = 0; hop < SETTLE_CAP && Option.isNone(unfinished); hop += 1) {
       await microtaskTurn();
-      idle = Option.exists(guarded(settleAll), (moved) => moved) ? 0 : idle + 1;
+      guarded(settleAll);
     }
 
-    guarded(() => close(n.value, next));
+    if (noted.length > at) lateAtEnd = Option.some(at);
   };
 
   // RETURN_TYPE: the exported Saved contract a fork starts from.
@@ -3234,7 +3276,17 @@ export const startRun = <Names extends string>(
       reports,
     };
 
-    const leftIssues = collectCleanupLeft(builtTrace, tabOf(last));
+    const leftIssues = [
+      ...collectCleanupLeft(builtTrace, tabOf(last)),
+      ...Option.toArray(
+        Option.map(lateAtEnd, (at) => ({
+          summary: `a Promise was still pending at the run's end: its ending landed after the last step, from trace sequence ${String(at)}`,
+          step: Math.max(0, steps.length - 1),
+          tab: tabOf(last),
+          evidence: noted.slice(at).flatMap((n) => (n.kind === "record" ? [n.record] : [])),
+        })),
+      ),
+    ];
 
     closeRemainingTabsForCleanupCheck(builtTrace, tabOf(last), leftIssues);
 
@@ -3263,6 +3315,7 @@ export const startRun = <Names extends string>(
   return {
     step: runStep,
     stepDraining: runStepDraining,
+    drainedAtEnd,
     stopped: () => Option.isSome(unfinished),
     view,
     save: () => withTraceContext(save),
@@ -3488,6 +3541,8 @@ export const runDrainingOver = async <Names extends string>(
     if (started.stopped()) break;
     await started.stepDraining(next);
   }
+
+  await started.drainedAtEnd();
 
   const ran = started.finish().run;
   const verdict = judgeAndRecord(ran, subject.runRules, sw, sw.allOff || subject.off.all);

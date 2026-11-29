@@ -87,10 +87,15 @@ requirements
                 **Microtasks drain inside the step** [decided: agent orchestrator 2026-11-29] Why: home's real
                 adapter awaits `fetch`, and a Promise-based adapter must end inside the step it was called in.
                 Reverse: the precondition that no fixture resumes from a host Promise.
-                **A pass is 64 idle microtask turns** [decided: agent builder 2026-11-29] Why: no API shows
-                whether the microtask queue is empty, so the step ends once 64 turns in a row run no task and
-                record nothing; a chain of more hops parks as a host wait does. Generated runs and sweeps step
-                synchronously and do not drain. Reverse: an adapter contract that names its own settle.
+                **The drain shares R6's settle cap, and a pending Promise carries** [decided: agent orchestrator
+                2026-11-29] A pass ends after K hops in a row (64, a test-tooling default, @plan.Testing.O2) run
+                no task and record nothing, since no API shows whether the microtask queue is empty. The step's
+                tasks and hops share the settle cap: past 100,000 the run ends unfinished with reason Settle. A
+                Promise still pending at a step's end ends in a later step's drain; after the last step the run
+                gives it the cap's hops, and one that ends then breaks CleanupLeft, naming it. Generated runs and
+                sweeps step synchronously and do not drain: a read still waiting for its answer at their horizon
+                is pending work, Inconclusive. Why: an exact drain needs a macrotask boundary, which this rule
+                forbids; that is the user's call. Reverse: a macrotask wait at each step's end.
 
     R6  The turn limit
         source  @plan.Testing.O2.
@@ -390,11 +395,13 @@ requirements
                     or control input its fields reject), Crashed (a handler or control throws), UnplacedStream (a
                     stream word for a stream no placement opened), InvalidRefusal (a handler's Exit carries
                     Fake.Lost, Fake.Refused or Fake.Closed: a handler decides the result, never the wire).
-                - DuplicateFixture: two fixtures provide one service Tag; it rejects before either Layer is built,
-                    for a caller the type error of R7 does not reach. A Layer names no service until it is
-                    built, so the run finds one fixture given twice; two different Layers of one service are
-                    R7's type error only [decided: agent builder 2026-11-29] Why: building a Layer to read its
-                    Tags breaks "before either is built". Reverse: fixtures declare their Tags.
+                - DuplicateFixture: duplicate service Tags among fixtures reject before either conflicting
+                    provider is acquired (@plan.Testing.O3), for a caller the type error of R7 does not reach.
+                    Built today: one fixture given twice. [open: 2026-11-29; recommend fixtures declare their
+                    Tags] An Effect Layer names no service until it is built, so two different Layers of one
+                    service (`loose([BankFake, PromiseBank])`) pass the run and the later one wins; only R7's
+                    type error catches them. Holding the Plan needs fixtures that declare their Tags, or a
+                    probe build, which breaks "before acquired".
                 Every one rejects before the step changes anything it would have changed.
                 **The family takes the built tab reasons and RuntimeDisposed** [decided: agent requirements
                 2026-11-29] Why: T112's tab table already faults with these names; one family reads one way.
@@ -425,13 +432,12 @@ requirements
 
     R28  Property-test options
         source  @plan.Testing.O6; @plan.EntityDomains.O4.
-        must    `propertyTest(story, { quietWithin })` takes a finite nonnegative Duration.Input, by default the
-                drawing's latest answer (2 minutes); pending work at that horizon is Inconclusive, never Pass;
-                an invalid value rejects InvalidDuration before any run. Pending work is a held call whose
-                drawn answer is due after the horizon, a held write or a lane in flight. **The default is the
-                latest answer, not 60 seconds** [decided: agent builder 2026-11-29] Why: a drawing answers up
-                to 120 s late, so 60 s made every late answer Inconclusive. Reverse: 60 s with answers drawn
-                within it. Shrinking stops at 1,000 candidates, and a result that hit the
+        must    `propertyTest(story, { quietWithin })` takes a finite nonnegative Duration.Input, by default 60
+                seconds of virtual time (@plan.Testing.O6); pending work at that horizon is Inconclusive, never
+                Pass; an invalid value rejects InvalidDuration before any run. Pending work is a held call whose
+                drawn answer is due after the horizon, a held write, a lane in flight or a read still waiting
+                for its answer (a Promise-based adapter's, which a run that steps synchronously never sees).
+                Shrinking stops at 1,000 candidates, and a result that hit the
                 bound says so (`shrinkBoundHit`). Stories and propertyTest run with `checkReplays` on.
                 `domainPropertyOptions` moved to @task.V3.T171 with the entity store (orchestrator 2026-11-29).
 

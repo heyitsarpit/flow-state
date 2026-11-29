@@ -1,11 +1,12 @@
-import { Layer, Schema } from "effect";
+import { Effect, Layer, Option, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { account, bankSetup } from "../../fixtures/transfers/app.ts";
 import { BankHttp } from "../../fixtures/transfers/adapters/bank.ts";
 import { Transfers } from "../../fixtures/transfers/machines/transfers.ts";
 import { Bank } from "../../fixtures/transfers/server/bank.ts";
 import { BankFake } from "../../fixtures/transfers/server/layer.ts";
-import { PromiseBank } from "../../fixtures/transfers/stories/promise-bank.ts";
+import { BankApi } from "../../fixtures/transfers/services.ts";
+import { ChunkedPromiseBank, PromiseBank } from "../../fixtures/transfers/stories/promise-bank.ts";
 import { NoPortBank, noPortBankHttp } from "../../fixtures/transfers/stories/no-port-bank.ts";
 import { Toast } from "../../fixtures/kanban/machines/toast.ts";
 import {
@@ -16,7 +17,7 @@ import {
   RoomWithReadings,
 } from "../../fixtures/home/streams/live-readings.ts";
 import { runRules } from "../../fixtures/rules.ts";
-import { Fake, Story } from "../../src/host/testing/index.ts";
+import { Fake, Story, StoryFailed, type StoryRun } from "../../src/host/testing/index.ts";
 import { Evidence, StepData, TraceRecord } from "../../src/host/internals.ts";
 import { loose } from "../../src/test/loose.ts";
 import { endingOf } from "./rejection.ts";
@@ -218,5 +219,80 @@ describe("a Promise-based adapter settles inside the step (Stories R5, R26)", ()
 
     expect(ended).toEqual([`success success in step ${String(sendStep)}`]);
     expect(run.checkpoints.sent.read(Bank.transfer).map((c) => c.status)).toEqual(["answered"]);
+  });
+
+  // Each ending of the run's trace, as "<channel> in step <n>".
+  const endings = (run: StoryRun<string>) =>
+    run.trace.events.flatMap((e) =>
+      TraceRecord.$is("Runtime")(e.record) && Evidence.$is("Ended")(e.record.evidence)
+        ? [`${e.record.evidence.channel} in step ${String(e.step)}`]
+        : [],
+    );
+
+  const chunked = (id: string) =>
+    Story.app(bankSetup, { id, fixtures: [ChunkedPromiseBank], runRules })
+      .ensure(account)
+      .send(account, send("t1"));
+
+  it("Stories R5: an SDK that reads its answer in 100 chunks through an async generator ends in a later step's drain, never lost (wrong ending: no ending)", async () => {
+    const run = await chunked("http/chunked-carried")
+      .checkpoint("sent")
+      .advance("1 second")
+      .advance("1 second")
+      .advance("1 second")
+      .advance("1 second")
+      .checkpoint("later")
+      .run();
+
+    expect(endings(run)).toHaveLength(1);
+    expect(endings(run)[0]?.startsWith("success")).toBe(true);
+    expect(run.checkpoints.later.read(Bank.transfer).map((c) => c.status)).toEqual(["answered"]);
+  });
+
+  it("Stories R5, Q3: that ending still pending at the run's end lands and is reported, never dropped (wrong ending: the run passes with no ending)", async () => {
+    const failed = await chunked("http/chunked-at-end")
+      .run()
+      .then(
+        () => Option.none<StoryFailed>(),
+        (fault: unknown) => Option.liftPredicate(fault, (f) => f instanceof StoryFailed),
+      );
+
+    const verdict = Option.map(failed, (f) =>
+      f.verdict.broken.map((b) => `${b.rule}: ${b.summary}`),
+    );
+
+    const run = Option.map(failed, (f) => endings(f.run));
+
+    expect(
+      Option.getOrElse(verdict, () => []).map((line) =>
+        line.startsWith("CleanupLeft: a Promise was still pending at the run's end"),
+      ),
+    ).toEqual([true]);
+    expect(Option.getOrElse(run, () => [])).toEqual(["success in step 1"]);
+  });
+
+  it("Stories R5, R6: a Promise loop that queues a task on every hop shares the settle cap and ends the run unfinished with reason Settle (wrong ending: the step never ends)", async () => {
+    // An SDK that polls forever: each poll awaits a Promise, then yields to the scheduler.
+    const polling = Layer.succeed(
+      BankApi,
+      BankApi.of({
+        transfer: () =>
+          Effect.forever(
+            // oxlint-disable-next-line lint-bomb/no-effect-promise -- the fault under test: a Promise loop with no end
+            Effect.promise(() => Promise.resolve()).pipe(Effect.andThen(Effect.yieldNow)),
+          ),
+      }),
+    );
+
+    const failed = await Story.app(bankSetup, { id: "http/polling", fixtures: [polling], runRules })
+      .ensure(account)
+      .send(account, send("t1"))
+      .run()
+      .then(
+        () => Option.none<StoryFailed>(),
+        (fault: unknown) => Option.liftPredicate(fault, (f) => f instanceof StoryFailed),
+      );
+
+    expect(Option.flatMap(failed, (f) => f.verdict.unfinished)).toEqual(Option.some("Settle"));
   });
 });

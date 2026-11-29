@@ -1135,3 +1135,8 @@ note 2026-11-29T05:07:52Z
     @spec.Stories build (T29): R5 drain is 64 idle microtask turns; R19 frames at a turn's Published record; R21 late
     answers arm after their slice, next's key not built; DuplicateFixture finds a repeated fixture; R28 quietWithin
     defaults to the latest answer. Proposed: R22 setContext held, R27 StoryFrame to T108, checkReplays's call to T171.
+
+note 2026-11-29T06:17:14Z
+    @spec.Stories close fix (T29): R5 drain shares the settle cap, a pending Promise carries and is reported at the run
+    end (CleanupLeft); R28 quietWithin back to 60 s; R25 DuplicateFixture back to the Plan's scope, open question on
+    different Layers of one service.
