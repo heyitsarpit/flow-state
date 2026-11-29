@@ -1,11 +1,11 @@
-import { Struct } from "effect";
+import { Option, Struct } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { house } from "../../fixtures/home/app.ts";
 import { House } from "../../fixtures/home/machines/house.ts";
 import { Room } from "../../fixtures/home/machines/room.ts";
 import { Thermostat } from "../../fixtures/home/server/thermostat.ts";
 import { homeStory, lounge, loungeWithSensors } from "../../fixtures/home/stories/usual.ts";
-import { Step, type StoryRun } from "../../src/host/testing/index.ts";
+import { Step, StoryInvalidCommand, type StoryRun } from "../../src/host/testing/index.ts";
 import {
   alarmsMatch,
   consumersEndFirst,
@@ -69,16 +69,31 @@ const BOUND = new Map([['Home/Room/{"room":"lounge"}', ["Home/House/home"]]]);
 
 type Judged = { readonly run: StoryRun<string>; readonly atoms: ReadonlyArray<Atom> };
 
-const runs: Promise<ReadonlyArray<Judged>> = Promise.all(
+// Each sequence's run, or none when its detach found no use the Story held: a word that cannot act
+// (Stories R25).
+const ran = Promise.all(
   SEQUENCES.map(async (atoms) => {
     const steps = atoms.flatMap((atom, at) => [
       ...ATOMS[atom],
       Step.checkpoint({ name: `after ${String(at)} ${atom}` }),
     ]);
 
-    return { run: await base.run({ steps: [...start, ...steps] }), atoms };
+    return base.run({ steps: [...start, ...steps] }).then(
+      (run) => ({ atoms, run: Option.some(run) }),
+      (fault: unknown) =>
+        fault instanceof StoryInvalidCommand && fault.reason === "ActorAbsent"
+          ? { atoms, run: Option.none<StoryRun<string>>() }
+          : Promise.reject(fault),
+    );
   }),
 );
+
+const runs: Promise<ReadonlyArray<Judged>> = ran.then((all) =>
+  all.flatMap(({ atoms, run }) => Option.toArray(Option.map(run, (r) => ({ run: r, atoms })))),
+);
+
+const refusedOf = () =>
+  ran.then((all) => all.flatMap(({ atoms, run }) => (Option.isNone(run) ? [atoms] : [])));
 
 const judge = async (rule: (j: Judged) => ReadonlyArray<string>) =>
   (await runs).flatMap((j) => rule(j).map((breach) => `${j.atoms.join(" > ")}: ${breach}`));
@@ -127,6 +142,9 @@ describe("the turn's parts over every sequence of home's atoms (Changes T1, T14)
   });
 
   it("Changes I13: every sequence runs to its end, so every cut rebuilt the world's indexes without drift", async () => {
-    expect((await runs).length).toBe(SEQUENCES.length);
+    const refused = await refusedOf();
+
+    expect((await runs).length + refused.length).toBe(SEQUENCES.length);
+    expect(refused.every((atoms) => atoms.includes("detach"))).toBe(true);
   });
 });

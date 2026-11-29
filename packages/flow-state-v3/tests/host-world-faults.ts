@@ -437,8 +437,8 @@ export const hostWorldFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: FAKE,
-        find: "    return Effect.sleep(after).pipe(",
-        replace: "    return Effect.sleep(0).pipe(",
+        find: "      Effect.andThen(Effect.sleep(after)),",
+        replace: "      Effect.andThen(Effect.sleep(0)),",
       },
     ],
   },

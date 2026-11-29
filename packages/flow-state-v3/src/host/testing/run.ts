@@ -578,8 +578,8 @@ export type Saved = {
 };
 
 // A frame as the run keeps it: the frame, the operations whose settlements its publication
-// applied, and the world beside it at that commit (each server's truth, and how far the call log,
-// the store's batches and its records stood), which a checkpoint at a settlement reads.
+// applied, and the world beside it at that commit (each server's truth, and how far the call log
+// and the store's batches stood), which a checkpoint at a settlement reads.
 type Recorded = {
   readonly frame: Frame;
   readonly settled: ReadonlyArray<{ readonly machine: string; readonly operation: string }>;
@@ -590,7 +590,6 @@ type Recorded = {
   readonly truths: ReadonlyMap<AnyServer, unknown>;
   readonly calls: number;
   readonly batches: number;
-  readonly stored: ReadonlyMap<string, string>;
 };
 
 /**
@@ -1757,6 +1756,13 @@ export const startRun = <Names extends string>(
     const world = driver.world();
     const machines = driver.machines;
 
+    // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts, lint-bomb/prefer-inferred-return-types -- as a cut's read: undefined for an absent actor; an overload states its own result
+    function read<R extends ActorRef>(ref: R): SnapshotOf<R> | undefined;
+    // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts, lint-bomb/prefer-inferred-return-types -- as a cut's read: undefined for an absent actor; the implementation's result is erased and the overload states its own
+    function read(ref: ActorRef): Snapshot | undefined {
+      return Option.getOrUndefined(snapshotIn(world, machines, actorOf(ref)));
+    }
+
     return {
       frame: {
         step: stepAt,
@@ -1764,12 +1770,7 @@ export const startRun = <Names extends string>(
         now: opened.now(),
         cause,
         inspection: inspect(runtime),
-        read: <R extends ActorRef>(ref: R) =>
-          // SAFETY: a ref's snapshot is of its own definition, as a cut's read gives it.
-          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the world keeps snapshots erased; the frame's read restores the ref's type
-          Option.getOrUndefined(snapshotIn(world, machines, actorOf(ref))) as
-            | SnapshotOf<R>
-            | undefined,
+        read,
       },
       settled,
       world,
@@ -1778,7 +1779,6 @@ export const startRun = <Names extends string>(
       truths: fakes.truths(),
       calls: fakes.log().length,
       batches: store.batches().length,
-      stored: store.data(),
     };
   };
 
@@ -2323,7 +2323,7 @@ export const startRun = <Names extends string>(
     truths: recorded.truths,
     log: fakes.log().slice(0, recorded.calls),
     batches: store.batches().slice(0, recorded.batches),
-    stored: recorded.stored,
+    stored: store.data(),
   });
 
   // RETURN_TYPE: the exported Cut contract with its overloaded read.
@@ -2332,7 +2332,7 @@ export const startRun = <Names extends string>(
     const machines = page.opened.built.driver.machines;
 
     // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts, lint-bomb/prefer-inferred-return-types -- the Plan's read: undefined for an absent actor; an overload states its own result
-    function read<D extends AnyDefinition>(ref: ActorRef<D>): Snapshot<D> | undefined;
+    function read<R extends ActorRef>(ref: R): SnapshotOf<R> | undefined;
     // RETURN_TYPE: an overload states its own result.
     function read<I>(endpoint: EndpointHandle<I>): ReadonlyArray<CallEntry<I>>;
     // oxlint-disable-next-line lint-bomb/no-optional-domain-properties, lint-bomb/prefer-inferred-return-types -- a phantom type: it carries the type for reads and holds no value; an overload states its own result
@@ -2676,11 +2676,13 @@ export const startRun = <Names extends string>(
         live(page, "detach");
         own(actor);
 
-        const used =
-          page.uses.get(actorKey(actor)) ??
+        // A local actor the Story made holds the Story's use from its making.
+        const used = page.uses.get(actorKey(actor));
+
+        if (used === undefined && !actor.name.startsWith(LOCAL_PREFIX))
           invalidCommand("ActorAbsent", `detach of ${actor.name}, which the Story holds no use of`);
 
-        if (used.count <= 1) page.uses.delete(actorKey(actor));
+        if (used === undefined || used.count <= 1) page.uses.delete(actorKey(actor));
         else page.uses.set(actorKey(actor), { ...used, count: used.count - 1 });
 
         if (!queueOf(tab).withdrawLastAttach(actorKey(actor)))
@@ -3455,7 +3457,18 @@ export const run = <Names extends string>(
   steps: ReadonlyArray<Step>,
   seed: Option.Option<number> = Option.none(),
   sw: RuleSwitch = { expectBroken: [], off: subject.off.ids, allOff: subject.off.all },
-) =>
-  runDrainingOver<Names>(subject, id, steps, seed, sw, processKey).catch((fault: unknown) =>
-    Promise.reject(runFaultOf(fault)),
+) => {
+  const ran = runsDone.then(() => runDrainingOver<Names>(subject, id, steps, seed, sw, processKey));
+  // oxlint-disable-next-line lint-bomb/no-module-level-mutable-state -- one queue per process: every Story run shares the one microtask queue it drains
+  runsDone = ran.then(
+    () => undefined,
+    () => undefined,
   );
+
+  return ran.catch((fault: unknown) => Promise.reject(runFaultOf(fault)));
+};
+
+// The runs started so far, done: a run starts once the one before it has ended, so runs started
+// together never interleave their drains and hold one run's memory at a time, as a synchronous
+// run did.
+let runsDone: Promise<void> = Promise.resolve();

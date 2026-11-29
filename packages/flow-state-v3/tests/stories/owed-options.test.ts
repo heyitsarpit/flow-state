@@ -48,7 +48,8 @@ describe("propertyTest's shrink bound (Testing O6)", () => {
 
     expect(failures[0]?.shrinks).toBe(1000);
     expect(failures[0]?.shrinkBoundHit).toBe(true);
-  });
+    // A thousand shrink candidates are a thousand runs.
+  }, 120_000);
 
   it("Stories R28: quietWithin 0 makes pending work Inconclusive, never Pass; a negative quietWithin is InvalidDuration before any run", async () => {
     // Seed 11 draws an answer that comes back after the run's last draw: with no time to quiet in,

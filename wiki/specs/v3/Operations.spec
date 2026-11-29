@@ -1279,8 +1279,11 @@ tests
             reload; a handle with another repository's key misses; a handle with nothing left misses and lets no
             Kept row go, nor a carried lane on its key; a `null` handle misses; a tag replaced while its call runs 
                 keeps its layer (I28). The
-            `Cancelling` cells against a success, a failure and the interruption. Owed until Story frames
-            (@task.V3.T29): a displaced `Cancelling` call answering success applies its success writes. Type pins:
+            `Cancelling` cells against a success, a failure and the interruption. Still owed after Story
+            frames (@task.V3.T29, red held pending): a displaced `Cancelling` call answering success applies its
+            success writes; the host sees only the call effect's own Exit, and an interrupt that lands after
+            an uninterruptible port call answered ends it interrupted, so the answer must be caught at the
+            wire [proposed: agent builder 2026-11-29]. Type pins:
             the option takes its own contract's Attempt or `null`, not another's or a string. [@I26, @I27, @I28]
     T9  Flow's values: every tag of `Flow.NotSent` and `Flow.Unknown` built, matched by `Match.tag`, encoded and 
         decoded back. [@I29]

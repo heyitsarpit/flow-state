@@ -1,4 +1,5 @@
 import { defect } from "../../core/defect.ts";
+import { door } from "../../entry.ts";
 import type { AnyDefinition } from "../../definition.ts";
 import type { Frame } from "./run.ts";
 import type { Tab } from "./steps.ts";
@@ -26,5 +27,7 @@ export type StoryFrameProps<Ds extends AnyDefinition = AnyDefinition> = {
  * nothing. It supplies the Flow context, so the app renders below no FlowProvider.
  */
 // RETURN_TYPE: never until it renders; the build gives it React's node type.
-export const StoryFrame = <Ds extends AnyDefinition>(props: StoryFrameProps<Ds>): never =>
-  defect(`StoryFrame of step ${String(props.frame.step)} is not built`);
+export const StoryFrame = door<<Ds extends AnyDefinition>(props: StoryFrameProps<Ds>) => never>(
+  "StoryFrame",
+  (props: StoryFrameProps) => defect(`StoryFrame of step ${String(props.frame.step)} is not built`),
+);

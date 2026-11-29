@@ -32,6 +32,7 @@ import {
   Step,
   StepData,
   isStoryFault,
+  StoryScriptFault,
   type StreamWord,
   Tab,
   type StepOf,
@@ -1771,7 +1772,11 @@ export const propertyTest: PropertyTestPublic = door(
       {
         onSuccess: (report) => Promise.resolve(report),
         onFailure: (fault) => {
-          if (fault instanceof PropertyTestFailed || isStoryFault(fault))
+          // A named Story error rejects as itself; a script fault passes to the door.
+          if (
+            fault instanceof PropertyTestFailed ||
+            (isStoryFault(fault) && !(fault instanceof StoryScriptFault))
+          )
             return Promise.reject(fault);
 
           // oxlint-disable-next-line lint-bomb/no-throw-in-core -- synchronous faults pass through so door wraps non-FlowErrors once

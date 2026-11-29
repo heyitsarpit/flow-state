@@ -1130,3 +1130,8 @@ note 2026-11-29T03:58:18Z
     @spec.Stories fix round: R5 drains microtasks in a step (Q3 closed); R21 orders a suspended window by due time, then
     input order; FrameLog's publication row keeps call, batch and truth positions (R24's case is now the conflict
     refetch); R18 keeps frames; domainPropertyOptions and audit moved to T171. @spec.Inspection R6: at one instant.
+
+note 2026-11-29T05:07:52Z
+    @spec.Stories build (T29): R5 drain is 64 idle microtask turns; R19 frames at a turn's Published record; R21 late
+    answers arm after their slice, next's key not built; DuplicateFixture finds a repeated fixture; R28 quietWithin
+    defaults to the latest answer. Proposed: R22 setContext held, R27 StoryFrame to T108, checkReplays's call to T171.

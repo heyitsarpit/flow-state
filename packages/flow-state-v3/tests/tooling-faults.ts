@@ -219,7 +219,7 @@ export const toolingFaults: ReadonlyArray<Fault> = [
     rule: "CommandLine O2",
     edits: [
       {
-        file: "src/host/cli/main.ts",
+        file: "src/host/cli/story-cli.ts",
         find: "        traceViewOfTrace(ran.trace, {}, textOptions),",
         replace:
           "        traceViewOfTrace({ ...ran.trace, events: ran.trace.events.slice(0, -1) }, {}, textOptions),",

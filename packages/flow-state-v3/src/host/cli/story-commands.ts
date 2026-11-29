@@ -1,6 +1,6 @@
 // @effect-diagnostics unstableApiUsage:off -- the Story commands write and read files through effect's FileSystem and Path services, which Effect marks unstable.
 import { Effect, FileSystem, Option, Path, Predicate, Result } from "effect";
-import { type FlowError, flowError } from "../../error.ts";
+import { FlowError, flowError } from "../../error.ts";
 import { StoryFailed } from "../testing/verdict.ts";
 import { modelsAt } from "./graph.ts";
 import { escaped } from "../../render.ts";
@@ -204,11 +204,9 @@ export const publishArtifact = Effect.fn("publishArtifact")(function* (
 });
 
 /**
- * Whether a trace operand names an artifact (an existing file, or `-`) rather than a Story id.
+ * Whether a trace operand names an artifact (an existing file) rather than a Story id.
  */
 export const isArtifact = Effect.fn("isArtifact")(function* (operand: string) {
-  if (operand === "-") return true;
-
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
 
@@ -229,14 +227,7 @@ export const readArtifact = Effect.fn("readArtifact")(function* (operand: string
 
   return yield* Effect.try({
     try: () => traceTools.import(bytes),
-    catch: (_error) =>
-      flowError([
-        {
-          code: "InvalidArtifactOperand",
-          path: ["trace", operand],
-          details: { reason: "UnknownSelector", name: operand, other: "Trace in" },
-        },
-      ]),
+    catch: (error) => (error instanceof FlowError ? error : outputFailed),
   });
 });
 
@@ -248,7 +239,13 @@ export type ArtifactQuery =
   | { readonly kind: "all" }
   | { readonly kind: "attempt"; readonly attempt: string }
   | { readonly kind: "read"; readonly entry: string }
-  | { readonly kind: "entity"; readonly entity: string; readonly key: string };
+  | {
+      readonly kind: "entity";
+      readonly entity: string;
+      readonly key: string;
+      // The cut it is read at: the events up to this trace sequence; every one when none.
+      readonly sequence: Option.Option<number>;
+    };
 
 // A JSON value's member, or null.
 // RETURN_TYPE: JsonValue, as the member a JSON value holds.
@@ -281,7 +278,8 @@ const selects = (query: ArtifactQuery, event: EventJson) => {
 
   return (
     Option.contains(textOf(memberOf(evidence, "entity")), query.entity) &&
-    Option.contains(textOf(memberOf(evidence, "key")), query.key)
+    Option.contains(textOf(memberOf(evidence, "key")), query.key) &&
+    !Option.exists(query.sequence, (n) => event.sequence > n)
   );
 };
 
@@ -328,6 +326,15 @@ const eventLine = (event: EventJson) => {
 export const selectedTrace = (operand: string, run: Trace, query: ArtifactQuery) => {
   const events = eventsJson(run).filter((event) => selects(query, event));
   const { what, name } = selectionText(query);
+
+  // A failed run's trace ends at its failure: a selector it lacks may lie past it.
+  if (query.kind !== "all" && events.length === 0 && run.outcome !== "completed")
+    return Effect.succeed({
+      events,
+      lines: [],
+      selection: `${what} ${name}`,
+      completeness: "insufficient evidence: the trace ends at its run's failure",
+    });
 
   if (query.kind !== "all" && events.length === 0)
     return Effect.fail(
@@ -390,7 +397,8 @@ export const cutText = (id: string, name: string, cut: Cut, paint: Paint) => {
  * UnknownCheckpoint, naming the Story's checkpoints; the index of its step otherwise.
  */
 export const checkpointAt = (found: Found, name: string) => {
-  const index = found.steps.findIndex((s) => StepData.$is("checkpoint")(s) && s.name === name);
+  // A checkpoint in a scope is at the index of the step that holds it.
+  const index = found.steps.findIndex((s) => checkpointsOf([s]).includes(name));
 
   return index < 0
     ? Effect.fail(usage("UnknownCheckpoint", name, checkpointsOf(found.steps).join(", ")))
@@ -470,6 +478,14 @@ export const queryOf = (
   if (Option.isSome(sequence) && Option.isNone(entity))
     return Effect.fail(invalidArgs("--sequence is for --entity queries"));
 
+  if ([attempt, read, entity].filter(Option.isSome).length > 1)
+    return Effect.fail(invalidArgs("give one of --attempt, --read and --entity"));
+
+  const cut = Option.map(sequence, Number);
+
+  if (Option.exists(cut, (n) => !Number.isSafeInteger(n) || n < 0))
+    return Effect.fail(invalidArgs("--sequence takes a trace sequence"));
+
   if (Option.isSome(attempt)) return Effect.succeed({ kind: "attempt", attempt: attempt.value });
 
   if (Option.isSome(read)) return Effect.succeed({ kind: "read", entry: read.value });
@@ -483,6 +499,7 @@ export const queryOf = (
           kind: "entity",
           entity: entity.value.slice(0, colon),
           key: entity.value.slice(colon + 1),
+          sequence: cut,
         });
   }
 

@@ -86,6 +86,8 @@ const PLAN_CODES = [
   "ArtifactIdentityMismatch",
   "EvidenceUnavailable",
   "NoDigestKey",
+  // An artifact query's (CommandLine O4).
+  "InvalidArtifactOperand",
 ] as const;
 
 // Report codes no Plan names, put to the user: allowed until the answer, then

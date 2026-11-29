@@ -600,6 +600,13 @@ export type ReloadOptions = Death & {
   readonly reattach?: boolean;
 };
 
+// Whether an advance names an instant or an address, not a duration.
+// RETURN_TYPE: a type guard narrows the advance's argument.
+const isTarget = (
+  given: Duration.Input | { readonly to: number } | { readonly next: DeadlineAddress },
+): given is { readonly to: number } | { readonly next: DeadlineAddress } =>
+  Predicate.hasProperty(given, "to") || Predicate.hasProperty(given, "next");
+
 // A death's step fields from its options: `lostAcked` only when the Story names it.
 const deathOf = (options: Death) => {
   const death = { inflight: options.inflight ?? ("abort" as const), hide: options.hide ?? true };
@@ -833,20 +840,17 @@ export const storyOf = <Ds extends AnyDefinition = AnyDefinition, RuleIds extend
           given: Duration.Input | { readonly to: number } | { readonly next: DeadlineAddress },
           ...more: ReadonlyArray<{ readonly suspended: true }>
         ) => {
-          if (Predicate.hasProperty(given, "to") && Predicate.isNumber(given.to))
-            return next(StepData.advanceTo({ to: given.to }));
-
-          if (Predicate.hasProperty(given, "next") && Predicate.isObject(given.next))
-            return next(StepData.advanceNext({ next: matchOf(given.next) }));
-
-          // SAFETY: the forms with `to` and `next` are taken above; what is left is a duration.
-          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the Advance overloads type the duration form
-          const duration = given as Duration.Input;
+          if (isTarget(given))
+            return next(
+              "to" in given
+                ? StepData.advanceTo({ to: given.to })
+                : StepData.advanceNext({ next: matchOf(given.next) }),
+            );
 
           return next(
             more[0]?.suspended === true
-              ? StepData.advance({ duration, suspended: true })
-              : StepData.advance({ duration }),
+              ? StepData.advance({ duration: given, suspended: true })
+              : StepData.advance({ duration: given }),
           );
         },
       ),

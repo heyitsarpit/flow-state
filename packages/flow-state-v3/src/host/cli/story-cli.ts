@@ -315,8 +315,12 @@ const run = Command.make(
             : runFaultDetails(fault).trace,
       });
 
-      if (Option.isSome(destination) && Option.isSome(traced))
-        yield* publishArtifact(destination.value, traced.value, overwrite);
+      // A failure to write is OutputFailed, unless the run failed: its failure stays primary.
+      if (Option.isSome(destination) && Option.isSome(traced)) {
+        const published = publishArtifact(destination.value, traced.value, overwrite);
+
+        yield* Result.isFailure(outcome) ? Effect.ignore(published) : published;
+      }
 
       if (Result.isFailure(outcome)) {
         if (outcome.failure instanceof StoryFailed) {

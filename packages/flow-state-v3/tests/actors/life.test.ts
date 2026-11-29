@@ -2,7 +2,7 @@ import { Evidence } from "../../src/host/internals.ts";
 import { readdirSync, readFileSync } from "node:fs";
 import { Cause, Context, Deferred, Effect, Exit, Fiber, Layer, Option, Ref, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { Story } from "../../src/host/testing/index.ts";
+import { Story, StoryInvalidCommand } from "../../src/host/testing/index.ts";
 import { onEvidence } from "../../src/host/internals.ts";
 import {
   actorRef,
@@ -320,10 +320,10 @@ describe("a forget outside an open Runtime has no route (owner: Runtime life)", 
 
     const failed = await story.run().then(
       () => "ran",
-      (e: unknown) => (e instanceof Error ? e.name : "threw"),
+      (e: unknown) => (e instanceof StoryInvalidCommand ? `${e.name} ${e.reason}` : "threw"),
     );
 
-    expect(failed).toBe("StoryScriptFault");
+    expect(failed).toBe("StoryInvalidCommand RuntimeDisposed");
   });
 });
 

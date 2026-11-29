@@ -87,6 +87,10 @@ requirements
                 **Microtasks drain inside the step** [decided: agent orchestrator 2026-11-29] Why: home's real
                 adapter awaits `fetch`, and a Promise-based adapter must end inside the step it was called in.
                 Reverse: the precondition that no fixture resumes from a host Promise.
+                **A pass is 64 idle microtask turns** [decided: agent builder 2026-11-29] Why: no API shows
+                whether the microtask queue is empty, so the step ends once 64 turns in a row run no task and
+                record nothing; a chain of more hops parks as a host wait does. Generated runs and sweeps step
+                synchronously and do not drain. Reverse: an adapter contract that names its own settle.
 
     R6  The turn limit
         source  @plan.Testing.O2.
@@ -270,6 +274,12 @@ requirements
                 Case: draft's two uploads released in one step give two frames, each naming its own ending's
                 sequence; the wrong ending is one frame for both, or a frame whose `read` shows an upload
                 unsettled after its ending's sequence.
+                **A frame is taken at its turns' Published record** [decided: agent builder 2026-11-29] Why:
+                the slice's work (a refetch's call) starts after that record and before the publication's
+                listeners, so R24's frame sees the calls as the turns left them; a publication whose turns
+                show no snapshot change is framed at the publication itself, and one that ran no Turn or
+                ending (a start, a page word) adds no frame. Generated runs and sweeps record no frames.
+                Reverse: frame at the publication's listeners.
 
     R20  together
         source  @plan.Testing.O2.
@@ -312,6 +322,11 @@ requirements
                 Case: kanban's toaster with one toast paused by Hovered and one running: `advance({ next })`
                 lands on the running one; with both paused it rejects NoDeadline at the same `now`; `advance("1
                 hour")` leaves the paused one's `left` unchanged. The wrong ending is a paused toast expiring.
+                `next` matches a schedule by its declared name and `timer` by its track's name; `key` is not
+                built (Q1). **A late answer arms after its slice** [decided: agent builder 2026-11-29] Why:
+                the host arms a commit's deadline once the commit's slice ends, after the call has arrived;
+                the fake's `late` yields once before it arms, so a deadline due at the same time comes
+                first. Reverse: arm the late answer at arrival.
                 **suspended is the default tab only, stamped at resume** [decided: agent requirements 2026-11-29]
                 Why: a background page's timers fire late and read the clock when they run; one tab is one page.
                 Reverse: every live tab, or each deadline stamped at its own instant.
@@ -329,6 +344,9 @@ requirements
                 Case: home's Room with `mode` changed by setContext runs its `C.mode.change` turn once; set to the
                 same mode again, no turn; the wrong ending is a turn on the equal value or the old mode after a
                 reload.
+                Not built [proposed: agent builder 2026-11-29]: a subject's context comes from a provider actor
+                of the slot's definition, and a stand-in the Story sets needs a Runtime context-override seam
+                that definition's own events cannot give. The reds stay pending.
 
     R23  reset(subject) of a trait
         source  @plan.Testing.O1; @plan.Machines.O1 (a trait's `resetOn`).
@@ -373,7 +391,10 @@ requirements
                     stream word for a stream no placement opened), InvalidRefusal (a handler's Exit carries
                     Fake.Lost, Fake.Refused or Fake.Closed: a handler decides the result, never the wire).
                 - DuplicateFixture: two fixtures provide one service Tag; it rejects before either Layer is built,
-                    for a caller the type error of R7 does not reach.
+                    for a caller the type error of R7 does not reach. A Layer names no service until it is
+                    built, so the run finds one fixture given twice; two different Layers of one service are
+                    R7's type error only [decided: agent builder 2026-11-29] Why: building a Layer to read its
+                    Tags breaks "before either is built". Reverse: fixtures declare their Tags.
                 Every one rejects before the step changes anything it would have changed.
                 **The family takes the built tab reasons and RuntimeDisposed** [decided: agent requirements
                 2026-11-29] Why: T112's tab table already faults with these names; one family reads one way.
@@ -399,12 +420,18 @@ requirements
                 restoration or operation start. An actor the frame holds reads its snapshot there; an ensuring
                 hook for one it lacks returns the pre-attach snapshot and is reported as a gap of the frame; a
                 lookup returns null; `useNow` returns the frame's `now`; a click sends nothing.
+                Moves to @task.V3.T108 [proposed: agent builder 2026-11-29]: StoryPlayer renders frames through
+                the same frame-backed provider; the red stays pending.
 
     R28  Property-test options
         source  @plan.Testing.O6; @plan.EntityDomains.O4.
-        must    `propertyTest(story, { quietWithin })` takes a finite nonnegative Duration.Input, 60 seconds by
-                default; pending work at that horizon is Inconclusive, never Pass; an invalid value rejects
-                InvalidDuration before any run. Shrinking stops at 1,000 candidates, and a result that hit the
+        must    `propertyTest(story, { quietWithin })` takes a finite nonnegative Duration.Input, by default the
+                drawing's latest answer (2 minutes); pending work at that horizon is Inconclusive, never Pass;
+                an invalid value rejects InvalidDuration before any run. Pending work is a held call whose
+                drawn answer is due after the horizon, a held write or a lane in flight. **The default is the
+                latest answer, not 60 seconds** [decided: agent builder 2026-11-29] Why: a drawing answers up
+                to 120 s late, so 60 s made every late answer Inconclusive. Reverse: 60 s with answers drawn
+                within it. Shrinking stops at 1,000 candidates, and a result that hit the
                 bound says so (`shrinkBoundHit`). Stories and propertyTest run with `checkReplays` on.
                 `domainPropertyOptions` moved to @task.V3.T171 with the entity store (orchestrator 2026-11-29).
 
@@ -414,6 +441,8 @@ requirements
                 the default `RuntimeDefaults.repairSlots`). `checkReplays: true` calls each recorded field function
                 twice and compares, a difference a PredictionFault; off by default outside Stories. The `audit`
                 option (HiddenFilter, UndeclaredEffect) moved to @task.V3.T171 with the entity store.
+                `checkReplays` is admitted by the setup; the double call itself reads recorded field functions
+                of the entity store, so it moves to @task.V3.T171 too [proposed: agent builder 2026-11-29].
 
     R30  The Story commands
         source  @plan.CommandLine.O1; @plan.CommandLine.O2; @plan.CommandLine.O3.
@@ -421,7 +450,7 @@ requirements
                 mockup) and one JSON envelope:
                 - `story describe <story-id>` prints from the plan alone, starting nothing: the subject and its
                     kind, options, every step with its index in its data form, the checkpoints, and every fake
-                    server the plan names with its endpoints, controls and their Schemas.
+                    server the plan's world words name with its endpoints and controls and their fields.
                 - `story list --coverage` lists what no Story reaches (transitions, exits, callbacks, ending
                     handlers, lane and stream cells, Flow reasons, pause reasons never active, emits never produced,
                     fan-out copies never skipped), as reached or not, never as checked.

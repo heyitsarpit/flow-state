@@ -220,7 +220,10 @@ const USAGE = {
       "Pass one of the Story's checkpoint names to --at.",
     ),
   TraceOutput: (_, { name }) =>
-    said(name ?? "", "Give --trace-output a file; --overwrite beside it."),
+    said(
+      name ?? "the trace output is refused",
+      "Give --trace-output a file, --overwrite beside it.",
+    ),
 } as const satisfies Record<DetailsOf<"InvalidUsage">["reason"], Wording<"InvalidUsage">>;
 
 const FROM_ROOT = "Run the CLI from the project's root, or give --project-root.";

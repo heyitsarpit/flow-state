@@ -239,8 +239,8 @@ export const hostFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/driver.ts",
-        find: "      if (now && !running)\n",
-        replace: "      if (now && !running && false)\n",
+        find: "      if (now && !running && !held)\n",
+        replace: "      if (now && !running && !held && false)\n",
       },
     ],
   },
