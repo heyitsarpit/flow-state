@@ -307,6 +307,13 @@ tasks
               (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Host.R7,
               @spec.Host.I11, @spec.Host.I12; the Invariants its tests check after every step are @spec.Host.I11 and
               @spec.Host.I12 (tests T1, T2, T7–T9).
+            - From @task.V3.T115's close review: a reloaded tab's boot restores a second tab's live Attempt outside a
+              start and breaks @spec.WriteLanes.I3 (`src/core/step.ts` Boot, `src/core/incarnations.ts` install; or the
+              checker in `tests/rules/places.ts`, which keys a start by actor name only). Repro on persisted
+              `storeMiniCartSetup` with `Fake.locks.absent()`: openTab(second, ensure mainShopper + mainCart),
+              world(Fake.storage.hold()), inTab(second, send Cart.E.Add), reload({ reattach: false }),
+              world(Fake.storage.release()), advance("10 seconds"). It is fixed in the runtime or the checker, and the
+              Story of a cart commit held across a reload runs green.
         comment     2026-11-28T10:46:21Z
             [decided: agent orchestrator 2026-11-28] Parked until the user decides multi-tab scope in
             @proposal.tab-takeover; its acceptance then includes inspection (@task.V3.T49) showing a tab's role, since
@@ -1046,7 +1053,7 @@ tasks
               T1–T3, T5, T8).
     T115
         title       Server data: dehydrate, hydrate and the merge table
-        status      review
+        status      done
         priority    high
 
 
@@ -1146,344 +1153,6 @@ tasks
               the next attach retries, never losing the transferred truth; (44) during hydration Stories never call
               `load`, and a transferred lazy entry stays inactive until a Story command holding its machine or ref
               adopts it. Each holds, or is moved out with a recorded reason.
-        comment     2026-11-28T12:43:13Z
-            [decided: user 2026-11-28] "split that part off separately into the later entity task": T115 designs the
-            whole merge table as one owner module and builds every non-entity row (actors, resources, stream rows, lazy
-            entries, drafts and predictions surviving); the entity rows (confirmed entity data, pages, hasMore,
-            staleness, version merge, contested field, stale-with-cause-hydrate) are written in the Spec but built by
-            @task.V3.T171 on its Answer shape. Why: entity hydration on today's store would be rebuilt after the
-            redesign. Reverse: build all rows here.
-        comment     2026-11-28T14:36:53Z
-            [decided: user 2026-11-28] "by defer this time i mean schedule it after these easy medium tasks": hydration
-            runs after the medium and easy slices, then @task.V3.T116. Why: the user's order. Reverse: run T115 first.
-        comment     2026-11-29T08:13:24Z
-            Requirements: design calls and claims map. Home: @spec.Hydration (new); every call below is tagged there
-            with Why and Reverse.
-            - H4 (merge): one owner module, `core/hydrate-merge.ts`, one total table (R7, MergeTable). Trace A, the
-              router replays a cached payload after the client refetched: younger-by-age wins, the fresher read stays.
-              Trace B ("hydrated beats persisted"): the older server copy replaces it. Ages travel, not instants (a
-              server clock ahead can't win); a pending write or lookup is never replaced; only a `Live` saved record
-              beats a hydrated copy; applied payload ids make a replay no step (R9).
-            - O4 vs O1: the holding call adopts, a load only warms and checks (R11). Trace A: the attach adopts at once
-              with the code its ref carries, and sends made after it land. Trace B (wait for the load): sends between
-              the attach and the load drop `NotAdopted`, and the attach needs the loading lifecycle O1 forbids. The
-              Plan's "whichever comes later" and "the next attach retries the load" are put to the user (Hydration
-              Q1, proposed).
-            - Smaller calls: isolation checked before app checks (R6); one app digest (R5); a hydrated actor's context
-              compared as at a restore `Start`, which settles Records (g) (R10); leading-hydrate placement (R12);
-              sensitive omission covers keys, `seen` and names (R4); ConcurrentCapture can't happen here (R2); a scope
-              may stand without persistence (@spec.Actors.R1, R1). Claims: C1 private Runtime, prepare once (R1):
-              capture.test. C2 persistence refused, typed and untyped: capture + types. C3 bad `within`: capture. C4 a
-              throwing or async prepare: capture. C5 a cleanup failure kept and no payload: in R1, no red (no fixture
-              service fails its release; the builder adds one). C6 bounded settle, DehydrateUnsettled: merge. Chained
-              reads: no red (gap). C7 ConcurrentCapture: catalogued, unreachable (R2). C8 shared actors and providers
-              transfer, local actors don't: hydratedHeader. Local actor: no red (no fixture `create`s one; gap). C9 a
-              paused `left` unchanged: activation. C10 the digest leaves out props and emits: gate (titled,
-              incompatible). C11 no optimistic value or queued event transfers: merge. C12 commit in flight: merge,
-              lazy. C13 an unencodable value omitted and listed: no red (no fixture value lacks a canonical form; gap).
-              C14 `sensitive: true` (audit row 20): capture (wallet). C15 one codec, equal bytes: capture. C16 silent
-              baselines (Runtime O5): activation, lazy `orgsSeen` 0. C17 the 10 codes and classes: codes. C18 isolation
-              (O6): gate. C19 merge rows for actors, entries, drafts, predictions, stream rows and lazy pieces: merge,
-              lazy, activation. C20, C21 type snippets: tests/types/hydration.test-d.ts. C22 `<Hydrate payload>` with no
-              cast: moved to @task.V3.T116, which owns the component. C23 catalog rows: shop, session, home; search and
-              kanban codes carried by shop. T48 claims: 39 lazy (hydratedBilling). 40 lazy (forged id). 41 already moved
-              to T116. 42 lazy (one load, ready doesn't wait, a load adopts nothing); "a later boundary starts loads" is
-              in R11 with no red (gap). 43 lazy (rejected load). 44 lazy (send drops, the holding command adopts);
-              "Stories never call load" is an absence the build gates with `rg`. Inspection Q12 cut members: R14,
-              activation. Entity rows (version merge, contested field, pages, `hasMore`, staleness,
-              stale-with-cause-hydrate): R13 text, built by @task.V3.T171, no reds.
-        comment     2026-11-29T08:13:26Z
-            State inventory and the merge table owner's transitions (@spec.Hydration `model`). Owned: S1 applied payload
-            ids (merge module); S2 accepted token, S3 staged payloads (host gate); S4 staged lazy pieces (merge module);
-            S5 load attempts (host loader); S6 Story payloads (run). Read, not owned: incarnations, records and fates
-            (Records S2-S5), entries with pending writes and lookups (Operations), lazy states (Host S20). Rows are
-            inputs; a cell is the next state.
-            - hydrate before ready: S3 += gated payload, S2 := token; a second token throws.
-            - `Boot`: store admit, then S3 admitted by the table, then install, wake, activate, drain, ready, loads (S5
-              Loading). S3 := empty, S1 += ids.
-            - `Hydrate` after ready: S1 has id: no step. Otherwise table, install, activate, S1 += id, loads.
-            - `Adopt` (holding call): S4 pieces of the closure merged by the table (saved `Live` wins), S4 -= closure.
-            - load settles: resolved: S5 Idle, no step (another object: EntryMismatch report). Rejected or timed out: S5
-              Failed, EntryLoadFailed, S4 kept.
-            - ready fails or disposal before ready: S3 dropped, S2 cleared. Reload or close: all dropped with the
-              Runtime. Requirements (54 reds in tests/pending/hydration, `FLOW_PENDING=1`, each failing with "dehydrate
-              is not built", "Story.dehydrate is not built" or the code absent):
-            - codes.test (10): each code's catalogue class.
-            - capture.test (8): R1, R3 and R4 over the session's org header and the shop's wallet.
-            - merge.test (12): R2, R3, R7, R8 and R9 over the shop header and checkout.
-            - gate.test (5): R5 and R6 over the session shell and the shop header.
-            - lazy.test (11): R3, R7, R10 and R11 over billing, Stories plus host tests through `applyHydration`.
-            - activation.test (5): R3, R10 and R14 over the home hall and kitchen readings.
-            - story-words.test (3): R12. Type pins (two-sided, none under `@ts-expect-error` as a positive), in
-              tests/types/hydration.test-d.ts: `dehydrate` infers `Hydration<A>`; persistence refused; `within`
-              required; Hydration opaque; Story `hydrate` and `dehydrate`; `RuntimeDefaults.lazyLoadTimeout`. The R14
-              cut members are pinned when the build types them (the runtime red covers them). Fixtures, extended:
-              `fixtures/{shop,session,home}/pending/hydration.ts` and `servers.ts`; catalog rows written back.
-        comment     2026-11-29T08:13:28Z
-            Requirements hand-over to review and build (HEAD 0271dab90). Gates: `nub run check` passes with 0 errors and
-            0 warnings; type tests pass; the full suite passes at 0 failures once the routes test learned `./server`; 54
-            reds fail under `FLOW_PENDING=1` for "not built" or an absent code.
-            - Start here. `src/host/server.ts#dehydrate`, `src/host/hydrate.ts#applyHydration` (the `<Hydrate>` commit
-              of @task.V3.T116 calls it), and Story's `dehydrate` and `hydrate` (`src/host/testing/story.ts`, now
-              refusing bodies). Add step tags to every StepData table: run.ts (three), generate.ts, samples.ts. The new
-              core module is `core/hydrate-merge.ts`, which owns S1 and S4. The gate, S3 and S5 sit in the host.
-            - Seams. The `Boot` step (`host/runtime.ts` ready, `core/step.ts:190`) and `Adopt` (`core/step.ts:224`).
-              `Input` gains `Hydrate`. Restored entries come through `core/entry-store.ts:122` with `asked: none`; a
-              hydrated entry instead gets `asked = at` (R7). Bookmarks live in `core/stream-world.ts:55`, the cut stream
-              row at `host/inspect-cut.ts:364`, `stampOf` in `core/stamp.ts`, sensitive tests in `host/sensitive.ts`.
-            - Promotion. `tests/pending/hydration/*` move to `tests/hydration/`. The pending fixtures move into each
-              app's `stories/` and manifest. The Stories load inside each test only because the module throws today;
-              once built, import them normally.
-            - Owed reds the build writes first (gaps in the claims map): a cleanup failure kept (C5), chained reads
-              (C6), a local actor not transferred (C8), an unencodable value listed (C13), HydrationRejected, a later
-              payload starting loads (42), the `rg` gate for "Stories never call load" (44), and an overdue schedule
-              firing once and a client read younger than the payload. The last two need a payload hydrated later than it
-              was captured, which a Story source can't give; decide the form (for example `hydrate(label)` of a payload
-              this run already holds).
-            - Traps. `home/hydrated-readings` sets world words before its source runs, so fix the Story, not the
-              expectation. The R14 cut members need their type pin once they type. `sensitive.ts` may miss transformed
-              or class nodes (a sidecar finding, unchecked). Run `vp lint` on pending files; JSON.stringify, `vi.fn` and
-              timers are banned in tests.
-            - For the user: Hydration Q1, the LazyFeatures O4 wording. Sidecars (4 Haiku): blind spec check, 17
-              findings: 12 accepted (R4-R11), 3 changed into gaps above, 2 rejected (a stated limit; Persistence O5 not
-              read). Adversary, 19: 13 accepted (ages, pending guard, ids, isolation order, lazy loads, key and `seen`
-              leaks), 2 changed, 4 rejected (clock-behind understatement is the Plan's accepted bound; authentication is
-              the host's; payload-in-HTML is R4's whole point; sensitive.ts unchecked, routed). Fixture parity and seam
-              locator: used as the homes and seams above.
-        comment     2026-11-29T08:14:06Z
-            [decided: agent orchestrator 2026-11-29] A Story hydrates a payload later than it was captured with
-            hydrate(label) on a payload the run already holds; accepted with the flow-state/server route,
-            RuntimeDefaults.lazyLoadTimeout (10 s until a bench measures it), RuntimeSetup's third type parameter and a
-            scope allowed without persistence. Hydration Q1 (LazyFeatures O4 wording) waits on the user. Why: small
-            words fitting existing shapes. Reverse: rename at the close.
-        comment     2026-11-29T08:25:51Z
-            Requirements review (reviewing lead): ISSUES, 4 blocking; 54 reds fail for not built or an absent
-            code (FLOW_PENDING=1).
-            - B1 One request's segments: R1 and R6 never say where the token comes from, and dehydrate takes none, so a
-              layout and a page captured for one first load throw HydrationCrossRequest; ServerRendering O6 accepts them
-              together and O7 has each segment capture. Decide the token's source; add a red where two segments of one
-              request are accepted before ready.
-            - B2 Sensitive leaks: R4 omits a bookmark's position but keeps the row's `last` (R3), so a sensitive stream
-              output ships. Probe: holdsSensitive misses `sensitive` on a transform's encoded side
-              (code:packages/flow-state-v3/src/host/sensitive.ts#childrenOf skips `encoding`), and fieldsOf misses
-              Schema.Class fields (T171). Add reds for stream `last`, an encoded-side mark and Schema.Redacted.
-            - B3 Write the hydrate(label) reds now (ruled): a client read younger than the payload keeps the client's
-              (the core of the age rule), and an overdue schedule fires once; type-pin hydrate(label).
-            - B4 headerTitled is miswired: MiniCartTitled drops the quickAdd operation, which R5 puts in the digest, so
-              a correct build reports HydrationIncompatible. Keep quickAdd.
-            - Should fix: headerEqualAge compares two empty carts (use headerAfterAdd at one instant); running timers
-              lack a non-empty guard; R7's Why overclaims: a server clock ahead still under-ages by min(skew, transit),
-              within the Plan's bound, so add a skew host test (V4); entries of an unadopted lazy contract have no cell;
-              the T2 and T4 file names don't exist, and a send cycle past within has no red.
-            - Actors R1: consistent with T28. Persistence alone is still refused, typed and untyped; scope alone
-              promised no saving, so no loss reopens.
-            - Sidecars (2 Haiku): blind 18 findings, 5 accepted, 4 changed, 9 rejected. The faults on the client Story
-              and the younger-server premise are rejected because a source runs in the run's world and clock (R12);
-              vacuous type pins are rejected because typed stubs are the convention. Adversary 16: 4 accepted, 3
-              changed, 9 rejected; the clamps, keep-first staging, per-request ids, unscoped caching and entity rows are
-              the Plan's or T171's.
-        comment     2026-11-29T08:35:27Z
-            Requirements fix round hand-over (after 4a138a735): all four blockers fixed. 61 reds now, every one failing
-            with "not built" or an absent code. `nub run check` passes at 0/0, and the suite passes with 28420 tests and
-            0 failures.
-            - B1, the token: one per server request, with no user wiring (R1). In a server component render React's
-              request cache memoizes it; elsewhere each call mints its own. Trace A: a layout and a page of one request
-              share the token, so both apply before ready. Trace B, one per call: they throw `HydrationCrossRequest`.
-              Trace C, one per setup: a module-level setup gives every request one token, and the O6 guard is lost. Red:
-              `session/two-segments-before-ready`. A source Story run is one request.
-            - B2, sensitive leaks: R4 now drops a sensitive row's `last`; red `home/hydrated-nursery` (new
-              `fixtures/home/pending/nursery.ts`). `sensitive.test.ts` adds reds for an encoded-side mark and a
-              `Schema.Class` field (`holdsSensitive` and `fieldsOf` now come from internals) and for a `Schema.Redacted`
-              card. `StoryRun.payloads` is typed (`{}` until built).
-            - B3, the late payload: `story.hydrate(label)` overload, R12; reds `shop/header-older-payload` (a client
-              read younger than the payload wins) and `home/overdue-boost` (the boost fires once); type pins for
-              the overload.
-            - B4: the titled and next mini carts keep `quickAdd`. Should-fixes done: the equal-age red has the server's
-              line, the running timer has a non-empty guard, R7's clock bound is softened, S4 and the entry cell cover
-              lazy-only entries, and the test file names are fixed. Still owed: the V4 skew host test, a send cycle past
-              `within`, chained reads.
-            - Q1 is merged by the user (header kept). Watch: the nursery and readings Stories set world words before
-              their source runs; fix the Story, not the expectation.
-        comment     2026-11-29T08:41:15Z
-            Fix round re-review (reviewing lead): ISSUES, 1 blocking. 61 reds fail for not built, an absent code or the
-            sensitive test's two gaps (FLOW_PENDING=1).
-            - Blocking: the nursery stream-last red is wired wrong. Fake.stream.emit reaches only open connections
-              (code:packages/flow-state-v3/src/host/testing/stream-fake.ts#applyWord), and hydratedNursery emits before
-              any session opens, so the server never hears 21.5. not.toContain("21.5") then passes on a leaking build,
-              and heard > 0 fails on a correct one. A source may not set world (R12), so run nurseryPage as its own
-              Story with the emit after Connected, and assert heard on the server and 21.5 absent from its payload.
-              home/hydrated-readings (22.5) has the same flaw.
-            - B1: accepted. A refusal is the safe ending: loud, and nothing leaks. Risk for the build: react is an
-              optional peer, so flow-state/server must reach React's cache without a hard import. Its Gotcha should tell
-              hosts without a request cache to capture once per request; the request option stays the Reverse.
-            - B3, B4 and the should-fixes hold: overdue-boost counts BoostEnded (0 or 2 fails), the older-payload and
-              equal-age reds tell the sides apart, and two-segments is one source run.
-            - internals.ts is not reachable from any package export.
-            - Small: also search CARDHOLDER in the card payload; the hydrate(7) pin already failed before this round.
-            - Sidecar (1 blind Haiku), 10 findings: 2 accepted (the nursery), 1 changed (CARDHOLDER), 7 rejected.
-              Rejected: payloads {} is the stub's (the build fills it); hmac: is real (inspect-sinks.ts); a no-op
-              applier is caught by the other merge reds; a source run keeps every label (R12); hydrate("nope") is
-              checked at run time.
-        comment     2026-11-29T08:43:45Z
-            Requirements fix round 2 hand-over (after 6e89a4a96): the last blocker is fixed; 61 reds, all failing for
-            "not built" or an absent code, and `nub run check` is at 0/0.
-            - The fake stream reaches only an open session, so `home/server-nursery` and `home/server-kitchen-readings`
-              now run as their own Stories, emitting after `Connected`. The reds check the server heard the reading
-              (`heard`, `lastCelsius`) and read `run.payloads`, now typed per app as `HydrationOf<Ds>` from the testing
-              route. `hydratedReadings(payload)` applies the server's payload by value. The card red also looks
-              for `CARDHOLDER`.
-            - For the build: `react` is an optional peer, so `flow-state/server` reaches React's request cache without a
-              hard import. Hosts with no request cache are told to capture once per request, and a `request` option on
-              `dehydrate` stays the fallback.
-        comment     2026-11-29T08:44:06Z
-            Requirements PASS (orchestrator, 2026-11-29): the re-review's last blocker at 6e89a4a96 (stream-last reds
-            emitting before any session) is fixed at 1f6bc9620; servers run as their own Stories with the emit after
-            Connected. Build starts.
-        comment     2026-11-29T09:49:18Z
-            Builder → Close Reviewer (HEAD 4cf09fc0c): built; the 61 requirement reds and the type pins pass.
-              - Gates: `nub run check` 0/0; type pins 8/8; `nub run test` alone at 4cf09fc0c: 28553 passed, 0 failed;
-                `docs:build` and `build` (packed consumer, 6 routes incl. `./server`) pass; `wk check` valid.
-              - Red→green: codes 10, capture 8, merge 12, gate 6, lazy 11, activation 6, story-words 3, sensitive 4
-                (tests/hydration); new `skew.test.ts` 2 (V4, mutation-checked: instants fail the ahead case).
-              - Homes: merge owner `core/hydrate-merge.ts` (S1 applied ids, S4 staged); gate, S2, S3, S5 loads in
-                `host/hydration-gate.ts`; capture `host/hydration-capture.ts`; dehydrate's runner
-                `host/platform/server.ts` (React's `cache` by dynamic import, else a token per call); Story sources run
-                in a `server` tab (`run.ts#runSource`).
-              - Rulings used: `hydrate(label)`, the `./server` route, `lazyLoadTimeout` 10 s, `RuntimeSetup`'s third
-                parameter, scope without persistence. Spec changes are tagged in @spec.Hydration and noted in specs.log.
-              - Fixture fixes (Stories wired wrong, expectations kept): hall online and heating, vacation until a
-                holdable time; a cart line before the draft (the line is `form.line1`); cart `output` Schema; pending
-                add read from the shown read.
-              - For the user: a persisted machine's commit on a server is declined `NoPersistence` (Operations), so
-                billing's server plan change never lands; its two reds now assert what transfers. Left: send cycle,
-                chained reads (see T2).
-              - Sidecars (3 Haiku): blind 12: 4 accepted, 2 changed, 6 rejected; adversary 14: 6 accepted, 8 rejected;
-                Effect 15: 5 accepted, 10 rejected (house comment style, measured-cache and parallel-array
-                items pre-existing).
-              - Reviewer focus: lazy pieces are guarded by the server's omission only; hydrated actors activate with
-                no use.
-        comment     2026-11-29T09:51:42Z
-            [decided: agent orchestrator 2026-11-29] (user: decide what is correct and predictable for the end user) A
-            server Runtime sends no writes: a persisted machine's commit during a server render ends NotSent {
-            NoPersistence }, an ending the machine hears and its outcome mapping handles, never a silent drop and never
-            an automatic re-send on the client. Why: server render is read-only and the ending stays explicit, so app
-            code decides whether to commit again after hydrate. Reverse: transfer the commit as not yet sent and send it
-            after ready.
-        comment     2026-11-29T10:03:37Z
-            Close review (reviewing lead, code 4cf09fc0c): ISSUES, 1 blocking. Gates: check 0/0, hydration 63/63, type
-            pins 8/8; the packed server route has no static react import, and dehydrate ran in a consumer without React,
-            one token per call.
-            - Blocking: a hydrated actor is lost before its first consumer. The build made R12's "hydrate holds no
-              actor" with no decided tag; the requirements' R12 had the Story's hold pass to its first ensure. Probe: a
-              server-closed mini cart hydrated, advance 10 s, ensure: CLOSED becomes SHOWN, since freeGrace (100 ms)
-              ended it. ServerRendering O5's hold has no owner, and T116's acceptance doesn't name it. Build the Story
-              hold (until the first ensure, navigation hydrates included) and route <Hydrate>'s hold into T116.
-            - Item 4 matches the ruling: billing's commit declines NoPersistence
-              (code:packages/flow-state-v3/src/core/lanes.ts), its NotSent mapping sets notice "NoPersistence", which
-              transfers, and nothing is re-sent. The mini cart, which declares no persistence, still sends from a
-              server, as R3 and O3 need; the ruling's "sends no writes" reads broader than that.
-            - Merge owner: every row is in core/hydrate-merge.ts; records exclude kept keys; the age rule, schedule move
-              and gate order match the Spec; the core stays pure; no outside imports or temporary names. The fixture and
-              test edits keep each claim (draft field, shown read, output Schema, billing per the ruling).
-            - Should fix: holdsSensitiveParts skips context-slot and stream-output Schemas, so seen (R4) and last aren't
-              refused on the client, and staged lazy pieces aren't checked at Adopt; tag the untagged lazy-guard
-              sentence. An async prepare's promise is left unhandled, so a rejection can crash Node. Applied ids and the
-              app digest are 32-bit hashes. Settle polls every 1 ms.
-            - Owed items: skew.test passes both ways. The send-cycle and chained-reads reasons are sound (one step
-              drains a send cycle; within bounds the rest), with a fixture owed.
-            - Sidecars (2 Haiku): blind 13: 3 accepted, 3 changed, 7 rejected (entry-cell conflict misread; canonical
-              bytes hold; capture uses Effect's Clock). Adversary 10: 2 accepted, 2 changed, 6 rejected (React's cache
-              keeps the request across awaits; Owner.fork replaces the stale bound; keep-first staging and the unbounded
-              ready are the Spec's).
-        comment     2026-11-29T10:04:08Z
-            [decided: agent orchestrator 2026-11-29] Narrowing the earlier server-writes ruling: a persisted machine's
-            commit during a server render ends NotSent { NoPersistence }; machines that declare no persistence still
-            send writes from a server (Hydration R3). Why: the close review showed the earlier wording read broader than
-            the rule. Reverse: no server writes at all.
-        comment     2026-11-29T10:15:45Z
-            Builder → Close Reviewer, fix round (HEAD 4b7a61c0e): the blocker and the four fixes are in; status
-            stays review.
-              - Gates: `nub run check` 0/0; `nub run test` alone at 4b7a61c0e: 28565 passed, 0 failed; `build` (6
-                routes) and `docs:build` pass; `wk check` valid.
-              - Blocker: a Story's hydrate holds each actor it inserted, a navigation's too, until the first `ensure`
-                takes the hold over (`run.ts#holdInserted`, `Page.hydrated`). Reds `shop/closed-header-held`,
-                `shop/closed-header-navigated` (CLOSED after 10 s; both fail with the hold removed). R12 restored
-                and tagged.
-              - Client sensitive checks: slots' `seen` and fragments join `holdsSensitiveParts`; stream rows (key, last,
-                position) refused by `sensitiveRows`; staged lazy pieces rechecked when adopted (`Input.Adopt.refused`,
-                reported `HydrationMalformed`). Reds in `tests/hydration/client-sensitive.test.ts` (3, each red without
-                its check).
-              - Async prepare: its rejection is caught; red in `capture.test.ts` (it failed before: the earlier catch
-                was lost).
-              - Ids and app digest: SHA-256 from `platform/hmac.ts` (`hydration-envelope.ts#digestOf`). Settling wakes
-                on each publication (`platform/server.ts#settled`), no polling.
-              - Reviewer focus: the hold's wiring is the entry defaults (no overrides); `applyHydration` alone still
-                holds nothing.
-        comment     2026-11-29T10:23:00Z
-            Fix-round re-review (reviewing lead, code 4b7a61c0e): ISSUES, 1 blocking. Hydration tests 69/69; check 0/0.
-            Each fix has a red that fails without it (mutation-checked): the hold (first load and navigation), the seen
-            check, stream rows, the adopt refusal and the prepare catch. R12 is restored with a tag. Ids and the app
-            digest are SHA-256 (synchronous). Settling wakes on publication and is bounded by within. No outside imports
-            or temporary names.
-            - Blocking: code:packages/flow-state-v3/src/host/hydration-gate.ts#adopting passes `() => false` as isLazy,
-              and driver.machines holds only eager and adopted machines. When one lazy entry is adopted, every staged
-              piece of another still-lazy entry is refused as "not a machine of this app", reported HydrationMalformed
-              and dropped: the server's state for that entry is lost. Pass entries.isLazy (keep a piece outside the
-              closure staged), with a red over two lazy entries.
-            - Medium (Story tooling, run.ts ensure/dispose): a held actor disposed before its first ensure keeps its
-              page.hydrated key, so the later ensure skips attach and never recreates it. The hold attaches with no
-              context, so the first ensure's ref overrides are dropped until a reload.
-            - Low: holdInserted reads incarnations right after hydrate(), so a hydrate queued inside a held window holds
-              nothing. Reload and first-open pass an empty before set, so an actor that won by its saved record is held
-              too. No client red for a sensitive stream key, a sensitive stream position, an entry or fragment memory.
-              stamp.ts still stamps records with a 32-bit hash (outside this claim).
-            - Sidecars (2 Haiku): blind 9: 4 accepted, 2 changed, 3 rejected (the digestOf name is fine; test-strength
-              and clean items aren't findings). Adversary 11: 4 accepted, 2 changed, 5 rejected (sensitive shapes and
-              settling were checked clean; the snapshot race needs a Hydrate queued between offer and step, which no
-              driver path shows).
-        comment     2026-11-29T10:23:29Z
-            [deferred: agent orchestrator 2026-11-29] src/core/stamp.ts keeps its 32-bit hash. Why: the stamp only picks
-            a failing record's report code; a collision mislabels a report, never refuses or keeps a record. Reopen if:
-            the stamp ever decides whether a record is kept, refused or reset.
-        comment     2026-11-29T10:37:47Z
-            Builder → Close Reviewer, fix round 2 (HEAD daa0b07fc): the blocker and the four tooling fixes are in;
-            status stays review.
-              - Gates: `nub run check` 0/0; `nub run test` alone at daa0b07fc: 28583 passed, 0 failed; `build` passes;
-                `wk check` valid.
-              - Blocker: `adopting` passes `entries.isLazy`, so pieces outside the adopted closure stay staged. Red in
-                `lazy.test.ts` (two lockers; B keeps its server PIN; red with `() => false`).
-              - Story hold (`run.ts#holdInserted`): binds as the hydrated actor does (its bound wiring and graph); the
-                first `ensure` attaches with its ref's overrides, then releases the hold's use; dispose clears the
-                marker; a payload waiting with a booting open holds once the boot is over (`onBooted`). Reds:
-                `session/guest-held`, `shop/closed-header-disposed`, `shop/closed-header-booting` (each red without
-                its fix).
-              - Client reds added (`client-sensitive.test.ts`): stream key, stream position, resource entry, fragment
-                memory; entry and fragment mutation-checked. Key and position are checked on the client's stream test,
-                not a full run.
-              - The booting Story's held write is a second tab's sign-in: a held commit across the reload broke
-                WriteLanes I3, which is not T115's.
-        comment     2026-11-29T10:45:34Z
-            Fix round 2 re-review (reviewing lead, code daa0b07fc): PASS. Hydration tests 77/77; check 0/0. Each fix has
-            a red that fails without it (mutation-checked): adopting with `() => false` (the two lockers), dispose's
-            marker clear (closed-header-disposed), the boot wait (closed-header-booting), and the pre-fix hold plus
-            ensure (guest-held). No outside imports or temporary names.
-            - Route, not T115's: the I3 breach the old booting Story hit is real and needs no hydrate. Repro (lock-free,
-              persisted storeMiniCartSetup with the full rules): openTab(second, ensure mainShopper and mainCart),
-              world(Fake.storage.hold()), inTab(second, send Cart.Add), reload({ reattach: false }),
-              world(Fake.storage.release()), advance 10 s. It fails "WriteLanes I3: add ... unknown Restored": the
-              reloaded tab's Boot (code:packages/flow-state-v3/src/core/step.ts, Boot;
-              code:packages/flow-state-v3/src/core/incarnations.ts, install) restores the second tab's live Attempt as
-              Restored outside a start. Either the runtime or the start key
-              (code:packages/flow-state-v3/tests/rules/places.ts, by actor name) is wrong. It belongs to the multi-tab
-              write-lane work (@proposal.tab-takeover), so record it there with this repro. The sign-in swap is fine for
-              T115, but this Story was the only one exercising the defect.
-            - Low: the stream key and position reds call sensitiveStream, not the gate on a payload; the gate path is
-              pinned only by the stream last red. Position can't tell which field is marked, since a sensitive output
-              sets it anyway. No red checks that the ensure's own use survives the hold's release: skipping attach then
-              releasing still passes guest-held.
-            - Sidecars (2 Haiku): blind 16: 6 accepted, 2 changed, 8 rejected (the resource and fragment reds pin
-              unchanged code; the reachable onBooted race isn't real). Adversary 9: 3 accepted (the I3 mechanism, the
-              checker candidate, the sweep gap), 2 changed (a repro was run, no hydrate needed), 4 rejected.
     T116
         title       Next.js host proofs
         status      draft
@@ -1517,6 +1186,9 @@ tasks
             - From @task.V3.T115's close review: `<Hydrate>` holds each hydrated actor until its first attach
               (@plan.ServerRendering O5), so a hydrated actor's server state is never lost to the free grace; a Story of
               the wrong ending shows it.
+            - From @task.V3.T115's close review: a red shows the first `ensure`'s own use and ref overrides survive the
+              hold's release, and the client's stream-key and stream-position checks are shown through the hydration
+              gate on a real payload, not only the helper.
         comment     2026-11-28T12:43:14Z
             [decided: agent orchestrator 2026-11-28] Runs after T30 and T115 without entity hydration; its
             entity-hydration proof is built with @task.V3.T171. Why: T115's entity rows moved to T171. Reverse: T116

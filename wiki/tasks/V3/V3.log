@@ -1,37 +1,5 @@
 log V3
 
-note 2026-11-26T07:34:05Z
-    Evicted 1 notes older than 2026-11-23 (naive eviction, the user, 2026-11-26); commit
-    847dcd92a holds them.
-
-note 2026-11-26T07:34:39Z
-    T165 PASS at 847dcd92a: done; page T165-endings-by-copy written; follow-ups filed as @task.V3.T167 after T166;
-    eviction run (page order fixed to first add).
-
-note 2026-11-26T07:36:57Z
-    Amendment (2026-11-26, user): stress, sweeps and faults stay out of P4's exit and gates and T111; Tasks with no
-    runtime state run as one builder and one close review. Commit: bb3755092.
-
-note 2026-11-26T08:28:43Z
-    Evicted 3 notes older than 2026-11-23 (naive eviction, the user, 2026-11-26); commit
-    4a723a584 holds them.
-
-note 2026-11-26T08:28:57Z
-    T166 PASS at 4a723a584 (build 13:05-13:47, review done 13:58): default suite 148 s to 53 s; done; page
-    T166-lean-suite; eviction keeps pages from the last 3 days.
-
-note 2026-11-26T08:33:07Z
-    Amendment (2026-11-26, user): a Task with no runtime state gets one review of its diff, the close review with one
-    blind Haiku sidecar; its builder runs none. Commit: e488634e1.
-
-note 2026-11-26T08:33:26Z
-    Amendment (2026-11-26, user): small Tasks and fix rounds use one or two sidecars, always one blind; five fixed
-    angles only for a full slice's requirements review. Commit: f83c98ab4.
-
-note 2026-11-26T08:58:24Z
-    T167 PASS at 9c2042f8c (build 19 min, review 10 min): done; page written; nits to @task.V3.T164. Next: the browser
-    slice @task.V3.T111.
-
 note 2026-11-26T10:57:20Z
     Amendment (2026-11-26, user): feature slices use 2 sidecars (blind spec-checker + adversary) and defer the per-slice
     coverage sidecar; @task.V3.T168 added in P9 for fast faults/sweeps; P5 stale faults/stress bullets stripped and P5
@@ -746,3 +714,11 @@ note 2026-11-29T08:44:07Z
 
 note 2026-11-29T09:49:52Z
     @task.V3.T115 built (4cf09fc0c): 61 reds green, full suite 0 failures, ./server route packed; close review started.
+
+note 2026-11-29T10:46:31Z
+    Evicted 8 notes older than 2026-11-26 (naive eviction, the user, 2026-11-26); commit
+    624f83561 holds them.
+
+note 2026-11-29T10:46:43Z
+    T115 closed: dehydrate, hydrate and the one merge table; page T115-server-data. Its review's write-lane bug went
+    to T27 with a repro; two reds and <Hydrate>'s hold went to T116. Next: T30's requirements.
