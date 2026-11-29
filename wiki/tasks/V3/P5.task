@@ -713,6 +713,11 @@ tasks
               feasibility.md, every flag kept, `--view story` prose, `--at <checkpoint>` with `UnknownCheckpoint`). T31
               builds 07-10 to match. `--app` stays off run and trace (Plan edit). Why: the user's acceptance round.
               Reverse: reopen the mockups.
+            - [decided: user 2026-11-29] Mermaid is checked by rendering with `pele` (a dev dependency, MIT, local,
+              synchronous; never shipped): a test renders every `flow graph ... --format mermaid` block and
+              `render(model, "mermaid")` on the fixture apps and fails on a `PeleError`, closing the render check owed
+              by @task.V3.T154 and @spec.Inspection's mermaid golden (Inspection V7). Why: an automated render instead
+              of an attended check. Reverse: an attended check.
         comment     2026-11-26T11:30:00Z
             Builds on @task.V3.T169's shared JSON envelope, sanitizer and step-grouped text layouts for `check`, `story`
             and `trace` (@proposal.cli-output-and-code-mode, accepted 2026-11-26); this Task tunes visual polish, mocks

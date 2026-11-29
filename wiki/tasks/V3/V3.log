@@ -710,3 +710,7 @@ note 2026-11-29T02:58:42Z
 note 2026-11-29T02:58:43Z
     @task.V3.T154 done: close re-review PASS (761ccaea1); suite baseline reds cleared (1 left, T29's trace --at);
     Mermaid render owed to an attended check; page written. Next: @task.V3.T29 (rest of Story and Fake).
+
+note 2026-11-29T03:35:26Z
+    User approved pele (MIT, local, synchronous Mermaid to SVG) as a dev dependency for tests; render checks recorded on
+    @task.V3.T31 (CLI and inspect render) and @task.V3.T33 (docs Mermaid).

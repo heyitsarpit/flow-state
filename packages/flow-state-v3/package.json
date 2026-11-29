@@ -46,5 +46,8 @@
     "react": {
       "optional": true
     }
+  },
+  "devDependencies": {
+    "pele": "^1.13.0"
   }
 }
