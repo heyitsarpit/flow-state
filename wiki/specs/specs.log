@@ -1206,3 +1206,8 @@ note 2026-11-29T16:21:31Z
     @spec.Presentation is new for @task.V3.T108 (R1-R14, S1-S10, HeldRefTable, PositionTable, I1-I8): the UI bridge
     and playback. `.from` reuses the existing mapping; route names, the element type, null maps, Surface constructors,
     source(), StoryFrame's move and Base UI wait on @proposal.presentation-routes.
+
+note 2026-11-29T16:45:52Z
+    @spec.Presentation fix round (T108): R10 keeps play returning { stop } with controls on the overlay; R1, R2, R7, R8
+    take @proposal.presentation-routes (accepted); R5 refuses DOM nodes at the send; R13 drops focus-out records after
+    the build runs; T10 adds payloads.test.ts. @spec.Stories.R27 is built by T108.

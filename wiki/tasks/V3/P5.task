@@ -923,6 +923,7 @@ tasks
         priority    high
         blocked_by  [@T30, @T29, @T49]
         satisfies   [
+                    @plan.Testing.O4,
                     @plan.Testing.O9,
                     @plan.Presentation.O1,
                     @plan.Presentation.O2,
@@ -973,6 +974,11 @@ tasks
             - Claims named by @proposal.plan-delivery-audit (row 27): `source()`, `Surface.ensure`, `FlowProvider`'s
               `surface` prop, `play()` pacing `maxWait` and `minDwell` (@plan.Presentation). Each holds, or is moved out
               with a recorded reason.
+            - StoryFrame (@spec.Stories.R27, @plan.Testing.O4's StoryFrame sentences): `<StoryFrame frame tab?>` is
+              `FlowProvider` over a frame Surface; it renders real components with no attachment, restoration or
+              operation start, an absent actor is a gap with its pre-attach snapshot, a lookup returns null, `useNow` is
+              the frame's now and a click sends nothing; `tests/pending/stories/story-frame.test.ts` turns green
+              [decided: agent orchestrator 2026-11-29] (@proposal.presentation-routes Q6).
         comment     2026-11-29T16:22:40Z
             State inventory (whole Task, @spec.Presentation StateInventory): ten states, one owner each, none in the
             World or saved. Two have several writers and get tables: the registry with the held ref (HeldRefTable) and
@@ -1079,6 +1085,24 @@ tasks
             - Q2-Q8: A on each. Q2, Q5, Q6 and Q4 (via Q1's lists) are the user's: they reverse @plan.Presentation.Q1,
               drop a user-accepted `source()`, change scope, and name public words. Q3, Q7, Q8 are internal; Q3's `{
               send, also }` inference is a build bug, not an annotation.
+        comment     2026-11-29T16:45:34Z
+            Fix round (requirements review and the delegated Q1-Q8): 35 reds, each on `NotBuilt` or the unbuilt private
+            field. Decisions in @proposal.presentation-routes (accepted, all A) are merged into @plan.Package.O1,
+            @plan.Presentation, @spec.Stories.R27 and this Task's acceptance; `play` keeps `{ stop }` with controls on
+            the overlay (@spec.Presentation R10). Review items fixed: V16 reads `document.body` and checks the callback
+            ran; V10 observes while mounted; V13 compares live (actor, sends) sets; new reds in `payloads.test.ts`
+            (private redaction, DOM node, throwing builder, I7); autoplay checks each step; `aria-disabled`; O8 case 1's
+            tag match; R9's `InvalidConfiguration`; an ending refuses a null map; Spec ids replace temporary ids. Base
+            UI is a root dev dependency sharing React's types; the shim is gone.
+        comment     2026-11-29T16:45:35Z
+            Hand-over (requirements accepted with fixes; the build may start): in order, (1) move the words from
+            `packages/flow-state-v3/tests/pending/presentation/{root,react,testing}.ts` into the routes as
+            @plan.Package.O1 lists them, point `tests/types/presentation.test-d.ts` at them, and delete each `limit:`
+            directive as it types; (2) build @spec.Presentation R1-R14 and StoryFrame until `FLOW_PENDING=1 vp test run
+            packages/flow-state-v3/tests/pending/presentation` (35) and `tests/pending/stories/story-frame.test.ts`
+            pass; (3) move the views and the payload definitions into `fixtures/session/` and convert the three O8
+            views; (4) record T9's measurements; (5) run `origin.browser.test.ts` in Chrome. Close gate: `rg
+            '@ts-expect-error .* limit:' packages/flow-state-v3/tests/types/presentation.test-d.ts` is empty.
 
     T114
         title       Run verdict: what fails a run

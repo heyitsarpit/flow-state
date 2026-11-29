@@ -90,6 +90,9 @@ outcomes
           fields)` instead of a bare closure. The tag is a value at registration, so a built control can be highlighted
           and matched without running user code; `from` may return `null` to send nothing. Why: autoplay runs no user
           code, and a bare closure's tag is unknown until it runs.
+        - **Null maps are marked** [decided: agent orchestrator 2026-11-29]: `.from` is the mapping event constructors
+          already have; a mapping that may return `null` carries a mark, and ending and context-change slots refuse it
+          (@proposal.presentation-routes Q3). Why: an ending must produce its event. Reverse: a separate UI builder.
         - **Presentations run the user's handlers, which can tell** [decided: user 2026-11-27]: `handle.presenting(e)`
           is true inside a player, so a handler can skip side effects such as analytics or `window.confirm` in a demo.
         - **Per-prop `{ send, also }`** [decided: user 2026-11-27]: a row value may also be `{ send?, also? }`, where
@@ -110,9 +113,12 @@ outcomes
           test covers its logic. Reopen if: coverage reports need declared rows, or a Story must exercise a builder
           headlessly. Static coverage, which was to read those tables only, waits with them.
         - **Flow ships the sources** [decided: user 2026-11-27]: `react` (from `flow-state/react`) and `dom` (from
-          `flow-state`). Anyone can write another with `source()`.
+          `flow-state`), both internal.
+        - **A public `source()`** [deferred: agent orchestrator 2026-11-29] (@proposal.presentation-routes Q5): it had
+          no signature and no renderer beyond the two built in. Reopen if: a renderer outside React and the DOM
+          is presented.
         - **Inline in components** [decided: user 2026-11-27]; no table is needed.
-        - **Routes** [decided: user 2026-11-27]: `handle`, `connect` and `source` for the DOM on the root `flow-state`
+        - **Routes** [decided: user 2026-11-27]: `handle` and `connect` for the DOM on the root `flow-state`
           (constructors pure; listening in `src/host/`); the React `handle` on `flow-state/react`. No seventh route. The
           Package.plan name-list amendments are in @plan.Presentation.O10.
     O3  The example app and its Stories
@@ -263,7 +269,7 @@ outcomes
           return (
             <main>
               <form
-                {...handle<HTMLFormElement>(search, {                          // NEW: element type parameter
+                {...handle(search, {                                           // NEW: handle; the form is onSubmit's element
                   onSubmit: Search.E.Submitted.from((e) => ({ query: String(new FormData(e.currentTarget).get("q") ?? "") })),
                 }, {
                   onSubmit: (e) => {                                           // user's own handler, merged; runs first
@@ -275,7 +281,7 @@ outcomes
                 <input
                   name="q"
                   value={query}
-                  {...handle<HTMLInputElement>(search, {
+                  {...handle(search, {
                     onChange: Search.E.QueryChanged.from((e) => ({ query: e.currentTarget.value })),  // NEW: .from
                   })}
                 />
@@ -412,10 +418,10 @@ outcomes
           };
 
           const fixed = connect.all(                                           // NEW: connect.all, one disconnect for all
-            connect(form, handle<HTMLFormElement>(search.actor, {
+            connect(form, handle(search.actor, {
               submit: Search.E.Submitted.from((e) => ({ query: String(new FormData(e.currentTarget).get("q") ?? "") })),
             }, { submit: (e) => e.preventDefault() })),
-            connect(input, handle<HTMLInputElement>(search.actor, {
+            connect(input, handle(search.actor, {
               input: Search.E.QueryChanged.from((e) => ({ query: e.currentTarget.value })),
             })),
             connect(panel.querySelector("button")!, handle(rowMenu.actor, { click: RowMenu.E.Archive() }, {
@@ -676,7 +682,7 @@ outcomes
              else a fixed event with the same tag            -> by tag, noted "payload differs" (often local useState)
              several match                                   -> all are highlighted, reported as ambiguous; autoplay
                                                                 pauses there instead of choosing one to ghost-press
-        3. element found  -> source.locate(element) -> scroll into view, spotlight; in autoplay, a ghost press
+        3. element found  -> locate(element) -> scroll into view, spotlight; in autoplay, a ghost press
                              the step's recorded outcome (allowed or denied with reasons) against the element's disabled,
                              aria-disabled and inert state -> allowed, denied or mismatch
            callback only  -> a chip: "Escape closes the menu (sent by a library callback)"
@@ -824,7 +830,7 @@ outcomes
         }}
 
         // after
-        {...handle<HTMLInputElement>(stepper, {
+        {...handle(stepper, {
           onFocus: { also: () => setDraft(String(quantity)) },                           // NEW: also, with no send
           onChange: {
             send: Stepper.E.Typed.from((e) => ({ text: e.currentTarget.value })),        // NEW: send
@@ -892,7 +898,7 @@ outcomes
         | 2   | Same event, different payload per row                           | `onClick: RowMenu.E.Open({ itemId })`                                         | works; exact highlight                                     |
         | 3   | Text input                                                      | `onChange: Search.E.QueryChanged.from((e) => …)`                              | works; built events match by tag                           |
         | 4   | Form submit, Enter in a field                                   | `onSubmit` + the user's `preventDefault` (stops the reload; Flow still sends) | works; highlight = default button                          |
-        | 5   | Checkbox, radio, select, range                                  | `onChange: E.X.from((e) => ({ on: e.currentTarget.checked }))`                | works                                                      |
+        | 5   | Checkbox, radio, select, range                                  | `onChange: E.X.from((e) => ({ on: e.currentTarget.value }))`                  | works; `checked` after `instanceof HTMLInputElement` (Q1)  |
         | 6   | Modifiers in the payload (Shift-click range select)             | `.from` reads `e.shiftKey`; the anchor is machine memory                      | works                                                      |
         | 7   | `div role="button"`                                             | its own key handling, the user's                                              | works; prefer `<button>`                                   |
         | 8   | Menus, popovers, dialogs (open, dismiss)                        | library `onOpenChange` + `handle.callback`; `handle.declare` on the trigger   | works with any library that reports changes                |
@@ -922,7 +928,7 @@ outcomes
         | 32  | `onWheel`, `onTouchStart` (passive in React)                    | `preventDefault` fails in React                                               | React's behavior; a native listener with `handle.callback` |
         | 33  | StrictMode double mount, Suspense                               | held ref, microtask release                                                   | works                                                      |
         | 34  | SSR, Server Components                                          | handlers dropped on the server                                                | works; `handle` needs a client component                   |
-        | 35  | React Native, terminal UI                                       | another source (`onPress`, keys)                                              | out of scope; `source()` allows it                         |
+        | 35  | React Native, terminal UI                                       | another source (`onPress`, keys)                                              | out of scope; `source()` deferred (O2)                     |
         | 36  | Hydration gap                                                   | presses before hydration are lost                                             | React's behavior, unchanged                                |
         | 37  | Untrusted events (tests, agents)                                | sent; `origin.trusted: false`, `input: "programmatic"`                        | works                                                      |
         | 38  | High-frequency events (pointermove, scroll)                     | sends on commit; per-move updates stay in the library                         | Q2                                                         |
@@ -931,16 +937,16 @@ outcomes
         | 41  | A local actor relaying to an app actor                          | `handle.callback` on the relay; `handle.declare` on the button                | works; @plan.Presentation.O8                                           |
     O10  Added, changed, dropped
         - **Added (decided):** `handle` (React and DOM forms, with per-prop `{ send, also }`) with `handle.declare`,
-          `handle.callback` (with `sends`), `handle.skip` and `handle.presenting`; `.from` on every event constructor;
-          `connect` and `connect.all`; `Origin` on sends; the plain DOM player `play` (Q7).
-        - **Added (accepted with this proposal):** `source()`, `Surface` with `Surface.ensure`, `observe` with
-          `Connection` and `Fired`, `PlaybackReport`, `play` returning `{ stop }`, and a `surface` prop
-          on `FlowProvider`.
-        - **Package.plan amendments (proposed, for the user's yes):** root `flow-state` adds `handle` (DOM names, with
-          `handle.declare`, `handle.callback`, `handle.skip` and `handle.presenting`), `connect` (with `connect.all`),
-          `source` and the types `Surface` (with `Surface.ensure`), `Origin`; `definition`'s event constructors gain
-          `.from`; `flow-state/react` adds `handle` and `FlowProvider`'s `surface` prop; `flow-state/testing` adds
-          `observe`, `play` and the types `Connection`, `Fired`, `PlaybackReport`.
+          `handle.callback` (with `sends`), `handle.skip` and `handle.presenting`; built rows through the existing
+          `.from`, which may return `null`; `connect` and `connect.all`; `Origin` on sends; the plain DOM player
+          `play` (Q7).
+        - **Added (accepted with this proposal):** `Surface` with `Surface.ensure`, `observe` with `Connection` and
+          `Fired`, `PlaybackReport`, `play` returning `{ stop }`, and a `surface` prop on `FlowProvider`.
+        - **Surface constructors** [decided: agent orchestrator 2026-11-29]: `surfaceOf(runtime)` on the root and
+          `frameSurface(frame, { tab? })` on `flow-state/testing` (@proposal.presentation-routes Q4). Why: the Plan
+          named `Surface` with no constructor. Reverse: `Runtime` itself a Surface.
+        - **Package.plan amendments** [decided: agent orchestrator 2026-11-29]: merged into @plan.Package.O1
+          (@proposal.presentation-routes Q1). Why: the build needs the names on the routes. Reverse: drop them there.
         - **Planned designs this builds on (not built yet):** `StoryFrame` (@plan.Testing.O4), `StoryPlayer` and
           `definePresentation` (@plan.Testing.O9). Proposed change to them: `StoryFrame` renders through a frame Surface
           and `StoryPlayer` wraps the plain DOM player (Q7).
@@ -1000,7 +1006,11 @@ verification
         ignored; no Fired, no report — a `PressedOther` or mismatch during a frame change
 questions
     Q1  Element type for `e.currentTarget`
-        [decided: user 2026-11-27]: a type parameter, `handle<HTMLInputElement>(…)`. A spread cannot see its element.
+        [decided: agent orchestrator 2026-11-29] (@proposal.presentation-routes Q2): no type parameter; each prop has a
+        default element (`onChange`, `onInput`: input, textarea or select; `onSubmit`, `onReset`: the form; else
+        `HTMLElement`), and a builder narrows with `instanceof`. Why: TypeScript infers no type argument once one is
+        given, so `handle<El>(actor, rows)` could not check rows against the actor's events (PT4). The user delegated:
+        "you decide". Reverse: the type parameter, with unchecked rows in that form.
     Q2  High-frequency events
         [decided: user 2026-11-27]: send on commit only (`onValueCommitted`, drop); per-move updates stay in the
         library; presentations highlight the commit.

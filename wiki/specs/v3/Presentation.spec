@@ -38,8 +38,8 @@ requirements
                 spread passed as `userProps` keeps its handlers (they run first) and its ref. `handle(null, …)`
                 returns `userProps` unchanged. `handle.presenting(e)` is true only for a gesture inside a player.
                 Element type: the event argument's element is the prop's default (`onChange` and `onInput`: the
-                form controls; `onSubmit` and `onReset`: the form; else `HTMLElement`); the explicit element
-                type parameter of @plan.Presentation.Q1 is put to the user (@proposal.presentation-routes Q2).
+                form controls; `onSubmit` and `onReset`: the form; else `HTMLElement`), with no type parameter
+                (@plan.Presentation.Q1, @proposal.presentation-routes Q2).
                 Case: the mail screen's Archive item with a `confirm` that answers no sends nothing, then yes
                 archives Ada's message; the wrong ending is an Archive after the skip.
 
@@ -52,8 +52,9 @@ requirements
                 sends nothing (`Fired.event` is null). **No new `.from`** [decided: agent requirements-lead
                 2026-11-29] Why: the Plan's `.from` has the same tag-first shape as the existing mapping, so one
                 word serves endings, context changes and UI rows. Reverse: a separate UI builder word.
-                Proposed for the user (@proposal.presentation-routes Q3): `null` is typed only for UI rows, and
-                an ending slot refuses a mapping that may return `null`.
+                A mapping that may return `null` carries a mark; ending and context-change slots refuse it
+                (@proposal.presentation-routes Q3). The `{ send, also }` form infers the builder's event like the
+                short form; today it does not, a build bug its limit pin tracks.
 
     R3  Library callbacks and declared triggers
         source  @plan.Presentation.O4; @plan.Presentation.O6.
@@ -84,8 +85,11 @@ requirements
                 no event. It is a host note joined to the send by its trace position and never enters the
                 turn's input: `Actor.send(event)` keeps its signature and replay stays exact. Headless Story
                 steps carry none. Origin holds ids and kinds only. A definition marks an event field private as
-                it marks memory (`Flow.private`), and `trace-sanitize` redacts it; a payload holding a DOM node is
-                refused. Connections and Fired records never enter evidence. Trusted input is claimed in
+                it marks memory (`Flow.private`), and `trace-sanitize` redacts it from exported evidence; a payload
+                holding a DOM node is refused at the send with a `FlowError` and never delivered. The private-field
+                red uses a test-local definition, since `Flow.private` takes no event field until built; the
+                build moves it into the session fixture. Connections and Fired records never enter evidence. 
+                Trusted input is claimed in
                 Chrome only; Safari is the user's attended run.
 
     R6  The registry exists only while observed
@@ -104,14 +108,14 @@ requirements
                 A live Runtime's Surface runs sends; a frame's Surface publishes that frame's snapshots, its
                 sends are inert and reach only observers, and it republishes synchronously after each inert
                 send so a controlled input returns to the frame's value. An actor the frame lacks reads its
-                pre-attach snapshot and is a gap of the frame. How a Surface is made is put to the user
-                (@proposal.presentation-routes Q4; the reds use `surfaceOf(runtime)` and `frameSurface(frame)`).
+                pre-attach snapshot and is a gap of the frame. `surfaceOf(runtime)` on the root makes a live one and
+                `frameSurface(frame, { tab? })` on `flow-state/testing` a frame's (@proposal.presentation-routes Q4).
 
     R8  FlowProvider over a Surface; StoryFrame
         source  @plan.Presentation.O7; @plan.Testing.O4; @spec.Stories.R27.
         must    `FlowProvider` takes `setup`, `runtime` or `surface`; `handle(actor, …)` finds its Surface
                 through the actor. `StoryFrame` is `FlowProvider` over a frame Surface, so @spec.Stories.R27's
-                pending red is built here once the user moves it (@proposal.presentation-routes Q6).
+                pending red is built here (@proposal.presentation-routes Q6).
 
     R9  definePresentation names a Story's checkpoints
         source  @plan.Testing.O9.
@@ -124,17 +128,19 @@ requirements
                 next scene. A presentation holds no event callbacks.
 
     R10  play and StoryPlayer
-        source  @plan.Presentation.O7; @plan.Testing.O9.
-        must    `play(presentation | { run }, { root, mount, mode? })` records the presentation's Story once
-                (or takes the run) and mounts the UI once under a frame Surface. It returns `Playing`: `ready`,
-                `stop`, `pause`, `resume`, `seek({ frame } | { scene })`, `next`, `previous`, `position()` and
-                `reports()`. **The controls are `Playing`'s members** [decided: agent requirements-lead
-                2026-11-29] Why: @plan.Testing.O9 lists play, pause, next, previous and scrub, and a test must
-                drive them; speed is `pacing.speed` and restart is `seek({ frame: 0 })`. Reverse: a smaller
-                `{ stop }` with controls in the overlay only. `stop` removes the overlay (marked
-                `[data-flow-player]`), cancels a ghost press, unmounts the UI and releases the frame Surface.
-                `<StoryPlayer presentation | run>` wraps `play` around its children and hands its `Playing` to
-                `onPlaying`. Rendering and playing run no Flow work and never run the Story again.
+        source  @plan.Presentation.O7; @plan.Presentation.O10; @plan.Testing.O9.
+        must    `play(presentation | { run }, { root, mount, mode?, onReport? })` records the presentation's
+                Story once (or takes the run), mounts the UI once under a frame Surface and returns `{ stop }`,
+                as @plan.Presentation.O10 accepted. The controls of @plan.Testing.O9 are the overlay's buttons,
+                named Play, Pause, Previous frame, Next frame, Previous scene, Next scene and Restart; speed is
+                `pacing.speed`. The overlay is `[data-flow-player]` inside `root`, and its `data-frame`,
+                `data-step`, `data-scene` and `data-mode` say where playback stands; each step's report reaches
+                `onReport`. **Controls on the overlay** [decided: agent orchestrator 2026-11-29] Why: the user
+                accepted `play` returning `{ stop }`; a viewer and a test press the same controls. Reverse: a
+                controls object returned by `play`. `stop` removes the overlay, cancels a ghost press, unmounts
+                the UI and releases the frame Surface. `<StoryPlayer presentation | run onReport?>` wraps `play`
+                around its children, with the same overlay. Rendering and playing run no Flow work and never run
+                the Story again.
 
     R11  Finding the next step's control
         source  @plan.Presentation.O7.
@@ -161,7 +167,8 @@ requirements
                 user's handlers and the builder (builders must be pure), sends nothing, and on a match moves to
                 the Story's own next frame, so the frame shows the Story's payload; a mismatch is
                 `PressedOther` and nothing moves. A Fired record counts only after a viewer gesture: library
-                callbacks while a frame is applied are ignored. A backward move remounts the UI; a forward move
+                callbacks while a frame is applied are ignored: the user's build runs, as the library calls it, and
+                its record is dropped. A backward move remounts the UI; a forward move
                 keeps state outside frames. A press during autoplay is handled as interactive.
 
     R14  Pacing
@@ -171,8 +178,8 @@ requirements
                 scales both. Time is the host's Effect `Clock`.
 
 open
-    Q1  @proposal.presentation-routes holds the route lists, the element type, `null` maps, Surface constructors, 
-        `source()`, StoryFrame's move, the React Story tier's seam and Base UI as a declared dependency.
+    Q1  Settled by @proposal.presentation-routes (accepted): route lists, no element type parameter, marked `null` 
+        maps, Surface constructors, `source()` deferred, StoryFrame here, no React Story tier, Base UI declared.
 
 model
     StateInventory = Each state has one owner and one writer set; nothing here is saved or enters the World.
@@ -192,7 +199,7 @@ model
         S7  Gesture window: `Applying | Viewer`. Owner the player. Writers the apply's start and end. Reader the
             Fired gate (R13).
         S8  Pacing: the frame's shown-at time and the lookup deadline. Owner the player, on Effect `Clock`.
-        S9  Reports: append-only per `Playing`. Owner the player.
+        S9  Reports: append-only per `play` call, told to `onReport`. Owner the player.
         S10 Recording: the one run. Owner the player, written once at mount or given; never re-run.
         Facts read and not owned: the run's frames and evidence (@spec.Stories), the Runtime's actors.
 
@@ -232,20 +239,20 @@ invariants
     I8  A Fired record exists only for a viewer gesture or a live send. [@R13]
 
 coverage
-    @R1    enforced_by [@I5]    proven_by [@T2, @T7]
-    @R2    enforced_by [@I7]    proven_by [@T1, @T5]
-    @R3    enforced_by [@I8]    proven_by [@T1, @T5]
-    @R4    enforced_by [@I5]    proven_by [@T1, @T3]
-    @R5    enforced_by [@I6]    proven_by [@T5, @T8]
-    @R6    enforced_by [@I4]    proven_by [@T2]
-    @R7    enforced_by [@I1]    proven_by [@T2, @T5]
-    @R8    enforced_by [@I1]    proven_by [@T1, @T6]
-    @R9    enforced_by [@I2]    proven_by [@T1, @T6]
-    @R10   enforced_by [@I1]    proven_by [@T6]
-    @R11   enforced_by [@I3]    proven_by [@T3, @T7]
-    @R12   enforced_by [@I3]    proven_by [@T3]
-    @R13   enforced_by [@I8]    proven_by [@T3, @T6]
-    @R14   enforced_by [@I1]    proven_by [@T6]
+    @R1    enforced_by [@I5]         proven_by [@T2, @T7, @T10]
+    @R2    enforced_by [@I7]         proven_by [@T1, @T5]
+    @R3    enforced_by [@I8]         proven_by [@T1, @T5]
+    @R4    enforced_by [@I5]         proven_by [@T1, @T3]
+    @R5    enforced_by [@I6, @I7]    proven_by [@T5, @T8, @T10]
+    @R6    enforced_by [@I4]         proven_by [@T2]
+    @R7    enforced_by [@I1]         proven_by [@T2, @T5]
+    @R8    enforced_by [@I1]         proven_by [@T1, @T6]
+    @R9    enforced_by [@I2]         proven_by [@T1, @T6]
+    @R10   enforced_by [@I1]         proven_by [@T6]
+    @R11   enforced_by [@I3]         proven_by [@T3, @T7]
+    @R12   enforced_by [@I3]         proven_by [@T3]
+    @R13   enforced_by [@I8]         proven_by [@T3, @T6]
+    @R14   enforced_by [@I1]         proven_by [@T6]
 
 tests
     T1  Types (`tests/types/presentation.test-d.ts`): every public word two-sided against 
@@ -257,6 +264,8 @@ tests
     T6  Playback (`playback.test.ts`): Testing V9, V11, V12, Q10, pacing, stop, StoryPlayer.
     T7  The fixture views (`fixture-views.test.ts`): @plan.Presentation.O8 cases 1 to 6.
     T8  Real browser (`origin.browser.test.ts`, Chrome, run by `FLOW_BROWSER_INCLUDE`): V9's trusted half.
+    T10  Payloads (`payloads.test.ts`): private-field redaction in exported evidence (V9's wrong ending), a DOM
+            node refused, a throwing builder, the same evidence through `handle` as through `Actor.send` (I7).
     T9  Measurements, recorded at the build in this row: the root route's packed size with and without `handle`, 
         `connect` and `.from` rows (the `vp pack` output, bytes minified and gzipped), and the cost of
             1,000 re-renders of the mail screen with no observer against none of the bridge (time and allocated

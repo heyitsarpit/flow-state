@@ -429,8 +429,9 @@ requirements
                 restoration or operation start. An actor the frame holds reads its snapshot there; an ensuring
                 hook for one it lacks returns the pre-attach snapshot and is reported as a gap of the frame; a
                 lookup returns null; `useNow` returns the frame's `now`; a click sends nothing.
-                Moves to @task.V3.T108 [proposed: agent builder 2026-11-29]: StoryPlayer renders frames through
-                the same frame-backed provider; the red stays pending.
+                Built by @task.V3.T108 [decided: agent orchestrator 2026-11-29] (@proposal.presentation-routes
+                Q6): StoryFrame is `FlowProvider` over a frame Surface (@spec.Presentation.R8); the red stays
+                pending until then.
 
     R28  Property-test options
         source  @plan.Testing.O6; @plan.EntityDomains.O4.
