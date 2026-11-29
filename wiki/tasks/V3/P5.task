@@ -1631,6 +1631,25 @@ tasks
             - Reviewer focus: false positives of UnusedOperation and UnresolvedHold (`src/core/warnings.ts`: domain ops
               skipped, fragment ops by qualified name), the `ReadWrite.keyText` Result change (public type), and whether
               the homes lists are honest.
+        comment     2026-11-29T07:21:43Z
+            Close review (reviewing lead): PASS at 351fdceb6.
+              - New checks hold with must-flag and must-not cases (tests/cli/unused-and-holds.test.ts,
+                tests/streams/contract-and-intake.test.ts); tests/cli, src/catalog.test.ts and touched suites re-run:
+                204 passed. `flow check` over every fixture app: 11 UnresolvedHold, no UnusedOperation, UnusedEmit
+                or SharedFills.
+              - UnresolvedHold: the fixtures are wrong, not the rule. kanban card.ts addComment (serialize) and
+                number-input order-form.ts saveOrder (latest) map unknown to an empty handler with no retry or cancel,
+                so the lane holds forever (@plan.Operations, no quiet release) and later commits wait. Recommend to the
+                user: ERROR plus a cancel or retry in the 11 fixtures.
+              - CATALOG codes are exact sorted equality with the Plan list, so a missing or an extra code fails; reasons
+                are one-way only (UnusedEmit is in no Plan list), which is acceptable.
+              - InvalidKey names read and key field; ReadWrite.keyText as Result is typed, pinned by
+                tests/types/read-writes.test-d.ts, needed to carry the field to the batch refusal. Already built:
+                NoConnection, NothingHeld, ActorAbsent, InvalidArtifactOperand have homes and tests.
+              - User list reasons check out; FillsNotPerKey likely guards bookmarks (an each placement of a keyed stream
+                into one fills field): offer it as defer, not prune.
+              - No outside imports, temporary names or re-created Effect features. Sidecar (1, blind): 9 findings
+                accepted, 1 changed (implicit must-not for unused checks is adequate).
 
     T175
         title           CLI outputs: the user's own redesign pass
