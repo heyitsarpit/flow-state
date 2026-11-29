@@ -16,6 +16,7 @@ import {
   type Lane,
   type Phase,
   type Use,
+  type World,
 } from "../core/world.ts";
 import type { BoundKeyedBy } from "../contract.ts";
 import type { AnyDefinition } from "../definition.ts";
@@ -249,12 +250,67 @@ const workOf = (driver: Driver) => {
 };
 
 /**
- * Reads a Runtime's committed state as its {@link RuntimeCut}: plain data, raw values.
+ * One commit of a Runtime, kept to be read later: its World, its clock and publication version,
+ * each actor's revision and the evidence sequence then.
+ */
+export type CutPoint = {
+  readonly world: World;
+  readonly now: number;
+  readonly version: number;
+  readonly revisions: ReadonlyMap<string, number>;
+  readonly sequence: number;
+};
+
+/**
+ * The commit a Runtime stands at now, kept so its cut can be read later.
+ */
+export const cutPointOf = (runtime: Runtime) => {
+  const { driver, evidence } = internalsOf(runtime);
+  const world = driver.world();
+
+  return {
+    world,
+    now: driver.now(),
+    version: driver.publication.version(),
+    revisions: new Map(
+      [...world.incarnations.values()].map((live) => {
+        const key = actorKey(live.actor);
+
+        return [key, driver.publication.revisionOf(key)] as const;
+      }),
+    ),
+    sequence: evidence.sequence(),
+  };
+};
+
+/**
+ * Reads a Runtime's committed state as its {@link RuntimeCut}: plain data, raw values; at a kept
+ * {@link CutPoint} when given, reading its World, clock, version, revisions and sequence.
  */
 // RETURN_TYPE: the exported RuntimeCut contract.
-export const cutOf = (runtime: Runtime): RuntimeCut => {
+export const cutOf = (
+  runtime: Runtime,
+  at: Option.Option<CutPoint> = Option.none(),
+): RuntimeCut => {
   const internals = internalsOf(runtime);
-  const { driver, entries } = internals;
+  const { entries } = internals;
+  const live = internals.driver;
+
+  const driver: Driver = Option.match(at, {
+    onNone: () => live,
+    onSome: (point) => ({
+      ...live,
+      machines: live.machines,
+      world: () => point.world,
+      now: () => point.now,
+      publication: {
+        ...live.publication,
+        version: () => point.version,
+        revisionOf: (key: string) => point.revisions.get(key) ?? 0,
+      },
+    }),
+  });
+
   const world = driver.world();
   const now = driver.now();
 
@@ -273,7 +329,10 @@ export const cutOf = (runtime: Runtime): RuntimeCut => {
     });
 
   return {
-    sequence: internals.evidence.sequence(),
+    sequence: Option.match(at, {
+      onNone: () => internals.evidence.sequence(),
+      onSome: (point) => point.sequence,
+    }),
     now,
     version: driver.publication.version(),
     work: workOf(driver),

@@ -70,6 +70,7 @@ import {
 import { Store } from "../store.ts";
 import { StreamHooks, type StreamTestHooks } from "../streams.ts";
 import { inspect, type RuntimeCut } from "../inspect.ts";
+import { cutOf, cutPointOf } from "../inspect-cut.ts";
 import { processKey } from "../redact.ts";
 import { traceFingerprintOf } from "../inspect-read.ts";
 import { attachRedaction } from "../trace-redact.ts";
@@ -584,8 +585,6 @@ type Recorded = {
   readonly frame: Frame;
   readonly settled: ReadonlyArray<{ readonly machine: string; readonly operation: string }>;
   readonly world: World;
-  readonly shown: ReadonlyArray<readonly [ActorId, Snapshot]>;
-  readonly unsettled: Cut["unsettled"];
   // FLOW_STATE_ALLOW_UNKNOWN: each server's truth, of its own Schema.
   readonly truths: ReadonlyMap<AnyServer, unknown>;
   readonly calls: number;
@@ -1755,6 +1754,8 @@ export const startRun = <Names extends string>(
     const { driver, runtime } = opened.built;
     const world = driver.world();
     const machines = driver.machines;
+    const point = cutPointOf(runtime);
+    let inspection = Option.none<RuntimeCut>();
 
     // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts, lint-bomb/prefer-inferred-return-types -- as a cut's read: undefined for an absent actor; an overload states its own result
     function read<R extends ActorRef>(ref: R): SnapshotOf<R> | undefined;
@@ -1769,13 +1770,19 @@ export const startRun = <Names extends string>(
         tab,
         now: opened.now(),
         cause,
-        inspection: inspect(runtime),
+        // Read when asked, at the commit the frame names: its World, clock and revisions.
+        get inspection() {
+          return Option.getOrElse(inspection, () => {
+            const cut = cutOf(runtime, Option.some(point));
+            inspection = Option.some(cut);
+
+            return cut;
+          });
+        },
         read,
       },
       settled,
       world,
-      shown: driver.publication.shown(),
-      unsettled: runtime.unsettledWrites(),
       truths: fakes.truths(),
       calls: fakes.log().length,
       batches: store.batches().length,
@@ -2312,14 +2319,22 @@ export const startRun = <Names extends string>(
     stored: store.data(),
   });
 
-  // A frame's state, with the fake world and store as they stood at its commit.
+  // A frame's state, with the fake world and store as they stood at its commit: its published
+  // actors are those its World holds, and its unsettled writes are the step end's.
   // RETURN_TYPE: the Moment contract a cut reads.
-  const momentAt = (recorded: Recorded): Moment => ({
+  const momentAt = (page: Page, recorded: Recorded): Moment => ({
     world: recorded.world,
     now: recorded.frame.now,
     inspection: recorded.frame.inspection,
-    unsettled: recorded.unsettled,
-    shown: recorded.shown,
+    unsettled: page.opened.built.runtime.unsettledWrites(),
+    shown: [...recorded.world.incarnations.values()].flatMap((live) =>
+      Option.toArray(
+        Option.map(
+          snapshotIn(recorded.world, page.opened.built.driver.machines, live.actor),
+          (snapshot) => [live.actor, snapshot] as const,
+        ),
+      ),
+    ),
     truths: recorded.truths,
     log: fakes.log().slice(0, recorded.calls),
     batches: store.batches().slice(0, recorded.batches),
@@ -2723,7 +2738,7 @@ export const startRun = <Names extends string>(
         if (settled === undefined) return void checkpoints.set(name, focused(page, cut(page)));
 
         const recorded = settlementOf(page, n - 1, settled);
-        checkpoints.set(name, focused(page, cut(page, momentAt(recorded)), recorded.world));
+        checkpoints.set(name, focused(page, cut(page, momentAt(page, recorded)), recorded.world));
       },
       emits: ({ actor, emits }) => {
         own(actor);
