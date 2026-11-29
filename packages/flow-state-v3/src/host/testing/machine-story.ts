@@ -1,7 +1,8 @@
 import { Option } from "effect";
 import type { Values } from "../../core/compiled.ts";
 import { LOCAL_PREFIX } from "../../core/identity.ts";
-import type { AnyDefinition, Machine } from "../../definition.ts";
+import type { AnyDefinition, ContextOf, Machine } from "../../definition.ts";
+import { defect } from "../../core/defect.ts";
 import type { EventOf, Parts } from "../../derive.ts";
 import type { EmitEntryOf } from "../../emit-types.ts";
 import { door, entry } from "../../entry.ts";
@@ -50,6 +51,7 @@ export type MachineStory<
   rules(options: StoryRulesOptions<RuleIds>): MachineStory<Names, D, RuleIds>;
   send(event: EventOf<D>): MachineStory<Names, D, RuleIds>;
   props(values: PropsPatchOf<D>): MachineStory<Names, D, RuleIds>;
+  setContext(context: ContextWordOf<D>): MachineStory<Names, D, RuleIds>;
   emits(emits: ReadonlyArray<EmitEntryOf<D>>): MachineStory<Names, D, RuleIds>;
   world(...words: ReadonlyArray<WorldWord | StreamWord>): MachineStory<Names, D, RuleIds>;
   advance(
@@ -67,7 +69,23 @@ export type MachineStory<
   };
 };
 
-type MachineOptions<D extends AnyDefinition> = {
+/**
+ * The context a machine Story's subject reads, by its declared slots: what `context` and
+ * `setContext` take, each slot as the value its provider would publish.
+ */
+export type SubjectContextOf<D extends AnyDefinition> = ContextOf<Parts<D>["Slots"]>;
+
+// What setContext takes: the subject's whole context, or nothing a definition with no context accepts.
+type ContextWordOf<D extends AnyDefinition> = [keyof Parts<D>["Slots"]] extends [never]
+  ? never
+  : SubjectContextOf<D>;
+
+// The context option: required exactly when the definition declares context.
+type ContextOption<D extends AnyDefinition> = [keyof Parts<D>["Slots"]] extends [never]
+  ? Record<never, never>
+  : { readonly context: SubjectContextOf<D> };
+
+type MachineOptions<D extends AnyDefinition> = ContextOption<D> & {
   readonly id: string;
   readonly runRules: ReadonlyArray<Rule>;
   // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: an omitted prop takes its default
@@ -75,9 +93,9 @@ type MachineOptions<D extends AnyDefinition> = {
   // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: a machine Story needs no fixture unless its machine's contracts name services
   readonly fixtures?: ReadonlyArray<Fixture>;
 } & ([keyof Parts<D>["Input"]] extends [never]
-  ? // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a machine with no input fields is made from none
-    { readonly input?: Parts<D>["Input"] }
-  : { readonly input: Parts<D>["Input"] });
+    ? // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a machine with no input fields is made from none
+      { readonly input?: Parts<D>["Input"] }
+    : { readonly input: Parts<D>["Input"] });
 
 /**
  * Scripts runs of one local actor of a machine, alone in an app of its own.
@@ -99,6 +117,8 @@ export const machineStory = entry(
     machine: (Machine<D, N> | Machine<D, never, true>) & M,
     options: MachineOptions<NoInfer<D>>,
   ): MachineStory<never, D, RuleIdsOfMachine<M>> => {
+    if (Object.hasOwn(options, "context")) defect("Story.machine's context option is not built");
+
     const machineId = machine.definition.id;
     const entryMachine: Machine = machine;
 
@@ -155,6 +175,9 @@ export const machineStory = entry(
         ),
         props: entry("Story.machine.props", (values: Values) =>
           next(StepData.props({ actor, patch: values })),
+        ),
+        setContext: entry("Story.machine.setContext", () =>
+          defect("Story.machine's setContext is not built"),
         ),
         emits: entry("Story.machine.emits", (emits: ReadonlyArray<ListedEmit>) =>
           next(

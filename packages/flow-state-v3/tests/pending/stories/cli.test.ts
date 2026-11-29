@@ -1,0 +1,151 @@
+import { mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vite-plus/test";
+import { cardUsual } from "../../../fixtures/home/stories/readings.ts";
+import { trace } from "../../../src/host/inspect.ts";
+import { lineWith } from "../../cli/output.ts";
+import { cli } from "../../cli/run.ts";
+
+// The Story commands (Stories R30, I33; CommandLine O1, O2, O4): story describe, story list
+// --coverage, story run --trace-output with --overwrite, and trace over an exported artifact.
+
+const projectRoot = fileURLToPath(new URL("../../..", import.meta.url));
+const at = ["--project-root", projectRoot];
+
+const scratch = () => mkdtempSync(join(tmpdir(), "flow-trace-output-"));
+
+describe("story describe (Stories R30)", () => {
+  it("Stories R30: prints the plan alone: the subject, every step with its index in its data form, the checkpoints and the fake servers", async () => {
+    const described = await cli(["story", "describe", "home/card-usual", ...at]);
+
+    expect(described.code).toBe(0);
+    expect(lineWith(described.stdout, ["0", "ensure"])).toBeDefined();
+    expect(lineWith(described.stdout, ["checkpoint", "refreshed"])).toBeDefined();
+    expect(lineWith(described.stdout, ["Sensors"])).toBeDefined();
+    expect(described.stdout.match(/^\s*\d+\s/gmu)?.length).toBe(cardUsual.steps.length);
+  });
+
+  it("Stories R30: an unknown Story id fails InvalidUsage before loading, exit 2", async () => {
+    const described = await cli(["story", "describe", "home/nope", ...at]);
+
+    expect(described.code).toBe(2);
+    expect(described.stderr).toContain("home/nope");
+  });
+});
+
+describe("story list --coverage (Stories R30)", () => {
+  it("Stories R30: lists what no Story reaches, stated as reached or not, never as checked", async () => {
+    const listed = await cli(["story", "list", "--coverage", "--app", "home", ...at]);
+
+    expect(listed.code).toBe(0);
+    expect(listed.stdout).toContain("not reached");
+    expect(listed.stdout).not.toContain("checked");
+  });
+});
+
+describe("story run --trace-output and --overwrite (Stories R30, I33)", () => {
+  it("Stories R30: writes the run's Trace artifact, which imports back to the same Story", async () => {
+    const path = join(scratch(), "card.flowtrace");
+    const ran = await cli(["story", "run", "home/card-usual", "--trace-output", path, ...at]);
+
+    expect(ran.code).toBe(0);
+    expect(trace.import(readFileSync(path)).storyId).toBe("home/card-usual");
+  });
+
+  it("Stories R30, I33: an existing file is refused without --overwrite and left unchanged; with it, replaced whole", async () => {
+    const path = join(scratch(), "card.flowtrace");
+    writeFileSync(path, "keep");
+
+    const refused = await cli(["story", "run", "home/card-usual", "--trace-output", path, ...at]);
+
+    expect(refused.code).toBe(2);
+    expect(readFileSync(path, "utf8")).toBe("keep");
+
+    const replaced = await cli([
+      "story",
+      "run",
+      "home/card-usual",
+      "--trace-output",
+      path,
+      "--overwrite",
+      ...at,
+    ]);
+
+    expect(replaced.code).toBe(0);
+    expect(trace.import(readFileSync(path)).storyId).toBe("home/card-usual");
+  });
+
+  it("Stories R30: --overwrite without a destination, and - as a destination, fail InvalidUsage", async () => {
+    const lone = await cli(["story", "run", "home/card-usual", "--overwrite", ...at]);
+    const dash = await cli(["story", "run", "home/card-usual", "--trace-output", "-", ...at]);
+
+    expect([lone.code, dash.code]).toEqual([2, 2]);
+    expect(lone.stderr).toContain("--overwrite needs --trace-output");
+    expect(dash.stderr).toContain("not a destination");
+  });
+
+  it("Stories R30: replacing a symlink changes the link entry, never its target", async () => {
+    const dir = scratch();
+    const target = join(dir, "target.txt");
+    const link = join(dir, "link.flowtrace");
+    writeFileSync(target, "target");
+    symlinkSync(target, link);
+
+    const ran = await cli([
+      "story",
+      "run",
+      "home/card-usual",
+      "--trace-output",
+      link,
+      "--overwrite",
+      ...at,
+    ]);
+
+    expect(ran.code).toBe(0);
+    expect(readFileSync(target, "utf8")).toBe("target");
+  });
+});
+
+describe("trace over an exported artifact (Stories R30; CommandLine O4)", () => {
+  const exported = async () => {
+    const path = join(scratch(), "card.flowtrace");
+    await cli(["story", "run", "home/card-usual", "--trace-output", path, ...at]);
+
+    return path;
+  };
+
+  it("CommandLine O4: trace <artifact> prints the timeline from the file alone, with no project", async () => {
+    const path = await exported();
+    const traced = await cli(["trace", path]);
+
+    expect(traced.code).toBe(0);
+    expect(lineWith(traced.stdout, ["ensure"])).toBeDefined();
+  });
+
+  it("CommandLine O4: --attempt selects one Attempt; an unknown one in complete evidence fails InvalidArtifactOperand UnknownSelector", async () => {
+    const path = await exported();
+    const unknown = await cli(["trace", path, "--attempt", "att-nope"]);
+
+    expect(unknown.code).toBe(2);
+    expect(unknown.stderr).toContain("UnknownSelector");
+  });
+
+  it("CommandLine O4: --sequence is for entity queries only, and --entity splits its key at the first colon", async () => {
+    const path = await exported();
+    const lone = await cli(["trace", path, "--sequence", "3"]);
+    const entity = await cli(["trace", path, "--entity", "Reading:lounge:main"]);
+
+    expect(lone.code).toBe(2);
+    expect(entity.stdout + entity.stderr).toContain("lounge:main");
+  });
+
+  it("CommandLine O4: --read selects a domain entry's repairs; an unknown entry is UnknownSelector", async () => {
+    const path = await exported();
+    const read = await cli(["trace", path, "--read", "nope.entry"]);
+
+    expect(read.code).toBe(2);
+    expect(read.stderr).toContain("UnknownSelector");
+  });
+});

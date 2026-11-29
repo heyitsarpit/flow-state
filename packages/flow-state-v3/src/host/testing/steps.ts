@@ -432,6 +432,112 @@ export class StoryScriptFault extends Data.TaggedError("StoryScriptFault")<{
 }
 
 /**
+ * Why a Story word cannot act now: R25's reasons, the tab table's among them.
+ */
+export type InvalidCommandReason =
+  | "ActorAbsent"
+  | "AlreadyEntered"
+  | "NotEntered"
+  | "NothingHeld"
+  | "NoDeadline"
+  | "NoConnection"
+  | "RuntimeDisposed"
+  | "TabOpen"
+  | "TabClosed"
+  | "TabNotOpen"
+  | "AlreadyHidden"
+  | "AlreadyShown"
+  | "NotHidden"
+  | "AlreadyFrozen"
+  | "NotFrozen"
+  | "TabFrozen"
+  | "DuplicateTab"
+  | "NotHolder";
+
+/**
+ * Why a fake broke: no route, an input its fields reject, a throw, a stream no placement opened, or
+ * a handler answering with a connection error.
+ */
+export type FakeErrorReason =
+  | "NoRoute"
+  | "InvalidInput"
+  | "Crashed"
+  | "UnplacedStream"
+  | "InvalidRefusal";
+
+/**
+ * Where a run stood when a named Story error rejected it: the step, the world's time and the trace
+ * so far, each absent before the run reached it.
+ */
+type Where = {
+  readonly problem: string;
+  readonly step: Option.Option<number>;
+  readonly now: Option.Option<number>;
+  readonly trace: Option.Option<Trace>;
+};
+
+/**
+ * A Story word that cannot act now, such as a release with nothing held or a detach with no use.
+ */
+export class StoryInvalidCommand extends Data.TaggedError("StoryInvalidCommand")<
+  Where & { readonly reason: InvalidCommandReason }
+> {
+  override get message() {
+    return this.problem;
+  }
+}
+
+/**
+ * A step names something the run does not have: a machine the app does not run, a server, endpoint
+ * or control outside its world, or a settlement its step never reached.
+ */
+export class SubjectAbsent extends Data.TaggedError("SubjectAbsent")<Where> {
+  override get message() {
+    return this.problem;
+  }
+}
+
+/**
+ * A read that could name two things, such as a checkpoint at a settlement its step reached twice.
+ */
+export class AmbiguousRead extends Data.TaggedError("AmbiguousRead")<Where> {
+  override get message() {
+    return this.problem;
+  }
+}
+
+/**
+ * An advance by a negative, infinite or unparsable duration, or to an instant before now.
+ */
+export class InvalidDuration extends Data.TaggedError("InvalidDuration")<Where> {
+  override get message() {
+    return this.problem;
+  }
+}
+
+/**
+ * A broken fake: a route, input, handler, stream or answer the fake cannot serve.
+ */
+export class StoryFakeError extends Data.TaggedError("StoryFakeError")<
+  Where & { readonly reason: FakeErrorReason }
+> {
+  override get message() {
+    return this.problem;
+  }
+}
+
+/**
+ * Two fixtures provide one service, found before either is built.
+ */
+export class DuplicateFixture extends Data.TaggedError("DuplicateFixture")<
+  Where & { readonly service: string }
+> {
+  override get message() {
+    return this.problem;
+  }
+}
+
+/**
  * Stops a run on a fault of its script.
  */
 // RETURN_TYPE: never, so callers can invoke `scriptFault` directly inside any expression branch.

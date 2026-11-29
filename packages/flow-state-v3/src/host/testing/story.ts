@@ -1,6 +1,7 @@
 import { processKey } from "../redact.ts";
 import { type Duration, Effect, type Layer, Option, Predicate, Result } from "effect";
 import { readShallowFields } from "../../core/intake.ts";
+import { defect } from "../../core/defect.ts";
 import type { AnyDefinition, Machine } from "../../definition.ts";
 import type { EventOf, Parts } from "../../derive.ts";
 import type { EmitEntryOf } from "../../emit-types.ts";
@@ -424,6 +425,68 @@ export const mergeStoryRules = (current: RuleSwitch, options: StoryRulesOptions)
 };
 
 /**
+ * What `advance({ next })` matches: the earliest running deadline of an actor, a schedule or timer
+ * by name, a schedule key, or a tab, each field narrowing the match.
+ */
+export type DeadlineAddress<Ds extends AnyDefinition = AnyDefinition> = {
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's address: each field narrows the match
+  readonly actor?: ActorRef<Ds>;
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's address: each field narrows the match
+  readonly schedule?: ScheduleNameOf<Ds>;
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's address: each field narrows the match
+  readonly timer?: string;
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's address: each field narrows the match
+  readonly key?: Values;
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's address: each field narrows the match
+  readonly tab?: Tab;
+};
+
+/**
+ * The schedule names the definitions declare.
+ */
+export type ScheduleNameOf<Ds extends AnyDefinition> = Ds extends AnyDefinition
+  ? keyof Parts<Ds>["Schedules"] & string
+  : never;
+
+/**
+ * The write operation handles (`O.x`) the definitions declare, which a checkpoint at a settlement
+ * names.
+ */
+export type SettledHandle<Ds extends AnyDefinition> = Ds extends { readonly O: infer O }
+  ? Extract<O[keyof O], { readonly commit: unknown }>
+  : never;
+
+/**
+ * What a checkpoint takes beside its name: `at: { settled: O.x }` names the frame of the
+ * publication that applied that operation's settlement in the step before.
+ */
+export type CheckpointAt<Ds extends AnyDefinition> = {
+  readonly at: { readonly settled: SettledHandle<Ds> };
+};
+
+/**
+ * The inputs of one `together` step: sends, control words and time, which arrive in order while
+ * admission is held, then run in that order.
+ */
+export type Together<Ds extends AnyDefinition = AnyDefinition> = {
+  readonly steps: ReadonlyArray<Step>;
+  readonly send: <D extends Ds>(ref: ActorRef<D>, event: EventOf<D>) => Together<Ds>;
+  readonly world: (...words: ReadonlyArray<WorldWord>) => Together<Ds>;
+  readonly advance: (duration: Duration.Input) => Together<Ds>;
+};
+
+/**
+ * How a Story moves time: by a duration, to an instant, to the next running deadline an address
+ * matches, or by a duration with the default tab's page in the background.
+ */
+export type Advance<Self, Ds extends AnyDefinition> = {
+  (duration: Duration.Input): Self;
+  (duration: Duration.Input, options: { readonly suspended: true }): Self;
+  (target: { readonly to: number }): Self;
+  (target: { readonly next: DeadlineAddress<Ds> }): Self;
+};
+
+/**
  * A scripted run of an app over fakes: inert data until `run()`. Each step word returns a new
  * Story with one more step; `Names` are its checkpoints' names.
  */
@@ -443,7 +506,15 @@ export interface Story<
     options?: { readonly forget?: true },
   ) => Story<Names, Ds, RuleIds>;
   readonly world: (...words: ReadonlyArray<WorldWord | StreamWord>) => Story<Names, Ds, RuleIds>;
-  readonly advance: (duration: Duration.Input) => Story<Names, Ds, RuleIds>;
+  // Methods, so a Story of one app is still a Story of any app where these are not called.
+  advance(duration: Duration.Input): Story<Names, Ds, RuleIds>;
+  advance(
+    duration: Duration.Input,
+    options: { readonly suspended: true },
+  ): Story<Names, Ds, RuleIds>;
+  advance(target: { readonly to: number }): Story<Names, Ds, RuleIds>;
+  advance(target: { readonly next: DeadlineAddress<Ds> }): Story<Names, Ds, RuleIds>;
+  together(build: (inputs: Together<Ds>) => Together<Ds>): Story<Names, Ds, RuleIds>;
   // The default tab's reload with options, or a tab's.
   readonly reload: {
     // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts, lint-bomb/no-optional-domain-properties -- the page word's default tab and options
@@ -482,9 +553,11 @@ export interface Story<
     tab: Tab,
     build: (scope: TabScope<never, Ds>) => TabScope<N, Ds>,
   ) => Story<Names | N, Ds, RuleIds>;
-  readonly checkpoint: <N extends string>(
+  checkpoint<N extends string>(
     name: N & NewName<N, Names>,
-  ) => Story<Names | N, Ds, RuleIds>;
+    // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the Plan's public word: a checkpoint names its step's cut unless it names a settlement
+    options?: CheckpointAt<Ds>,
+  ): Story<Names | N, Ds, RuleIds>;
   readonly run: {
     (): Promise<StoryRun<Names, Ds>>;
     <N extends string>(options: { readonly steps: Steps<N> }): Promise<StoryRun<N, Ds>>;
@@ -699,7 +772,21 @@ export const storyOf = <Ds extends AnyDefinition = AnyDefinition, RuleIds extend
         next(StepData.disposeRuntime({ forget: options?.forget === true })),
       ),
       world: entry("Story.world", (...words) => next(StepData.world({ words }))),
-      advance: entry("Story.advance", (duration) => next(StepData.advance({ duration }))),
+      advance: entry(
+        "Story.advance",
+        (
+          given: Duration.Input | { readonly to: number } | { readonly next: DeadlineAddress },
+          ...more: ReadonlyArray<{ readonly suspended: true }>
+        ) =>
+          more.length === 0 &&
+          !Predicate.hasProperty(given, "to") &&
+          !Predicate.hasProperty(given, "next")
+            ? next(StepData.advance({ duration: given }))
+            : defect(
+                "advance({ next }), advance({ to }) and advance(d, { suspended }) are not built",
+              ),
+      ),
+      together: entry("Story.together", () => defect("together is not built")),
       reload: entry("Story.reload", (given: Tab | ReloadOptions = {}, more: ReloadOptions = {}) => {
         const { tab, options } = page(given, more);
 
@@ -748,8 +835,10 @@ export const storyOf = <Ds extends AnyDefinition = AnyDefinition, RuleIds extend
           activeSwitch,
         ),
       ),
-      checkpoint: entry("Story.checkpoint", (name) =>
-        chain([...steps, StepData.checkpoint({ name })], activeSubject, activeSwitch),
+      checkpoint: entry("Story.checkpoint", (name, options) =>
+        options === undefined
+          ? chain([...steps, StepData.checkpoint({ name })], activeSubject, activeSwitch)
+          : defect("checkpoint(name, { at: { settled } }) is not built"),
       ),
       run: door<Story<Names, Ds, RuleIds>["run"]>("Story.run", (given: unknown) => {
         const chosen = readRunOptions(given);

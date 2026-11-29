@@ -77,9 +77,6 @@ requirements
                 settling after each; nothing else moves time (R21 gives every advance form). A checkpoint inside
                 a tab scope (`openTab`, `inTab`) captures after the scope's earlier words have settled, as a
                 top-level checkpoint does.
-                **A scope's checkpoint reads a settled tab** [decided: agent requirements 2026-11-29] Why: the
-                runner takes the cut inside the scope loop before the scope's attaches drain, so the read misses
-                the ensure it follows. Reverse: a scope settles once, after its last word.
                 A run never yields to the host and arms no host
                 timer. Precondition: no fixture resumes a fiber from a host Promise (`Effect.promise`,
                 `Effect.tryPromise`, a real `fetch`); such a fiber resumes outside the settle, so a run that has
@@ -766,32 +763,32 @@ tests
              verdict differs. [@I23]
     T17  Frames (`draft/uploads-together`, red first): two uploads released in one step give two frames whose causes 
          are their endings' sequences, in order; a step that publishes nothing has a step cut and no frame;
-            a reload adds no frame of the dead open. Wrong ending: one frame for two publications. [@I24]
+             a reload adds no frame of the dead open. Wrong ending: one frame for two publications. [@I24]
     T18  together (`kanban/moves-together`, `chat/sends-together`): both inputs arrive before either turn; a deadline 
          inside it queues behind the earlier input; a checkpoint as an input is a type error. Wrong
-            ending: the second turn reads the first one's publication. [@I25]
+             ending: the second turn reads the first one's publication. [@I25]
     T19  Time (`kanban/toaster-next-paused`): `advance({ next })` skips a paused toast; all paused is NoDeadline at an 
          unchanged `now`; `advance("1 hour")` keeps `left`; `advance({ to })` backwards and `advance(-1)` are
-            InvalidDuration; `advance(d, { suspended: true })` fires an overdue toast at the resume instant and ends
-            a held call TimedOut there. Wrong ending: a paused timer firing. [@I26]
+             InvalidDuration; `advance(d, { suspended: true })` fires an overdue toast at the resume instant and ends
+             a held call TimedOut there. Wrong ending: a paused timer firing. [@I26]
     T20  setContext and reset (`home/room-set-context`, `chat/thread-reset`): one `onContext` turn on a change, none on 
          an equal value, the value kept across a reload; reset to another thread ends the incarnation
-            once, an Equal reset is silent, reset before enter is NotEntered. [@I27, @I28]
+             once, an Equal reset is silent, reset before enter is NotEntered. [@I27, @I28]
     T21  A checkpoint at a settlement (`draft/upload-settled-at`): reads that frame; two settlements are AmbiguousRead; 
          none is SubjectAbsent. [@I29]
     T22  Named errors: each reason of R25 from one Story, beside a control Story that passes; the time and world are 
          unchanged at the rejection. [@I30]
     T23  Fake.http (`home/sensors-closed`): a route reaches its endpoint once; refused and closed fail Fake.Refused and 
          Fake.Closed and map to TransportError; no route is NoRoute; a bad body is InvalidInput; a handler
-            answering Fake.Lost is InvalidRefusal; a Promise-based adapter settles inside the step. [@I31]
+             answering Fake.Lost is InvalidRefusal; a Promise-based adapter settles inside the step. [@I31]
     T24  StoryFrame renders a frame's actors with no start, reports a gap for an absent actor, `useNow` is the frame's 
          now and a click sends nothing. [@I32]
     T25  Options: `quietWithin` 0 makes pending work Inconclusive; a property whose shrink never converges stops at 
          exactly 1,000 candidates and says so; `domainPropertyOptions` passes kanban's domain and fails a planted
-            wrong oracle; `repairSlots: 1` runs one repair at a time; `checkReplays` and `audit` report
-            PredictionFault, HiddenFilter and UndeclaredEffect.
+             wrong oracle; `repairSlots: 1` runs one repair at a time; `checkReplays` and `audit` report
+             PredictionFault, HiddenFilter and UndeclaredEffect.
     T26  Story commands: `story describe` prints the plan in data form with no Runtime started; `story list --coverage` 
          lists unreached transitions; `--trace-output` writes an artifact that imports, refuses an
-            existing file without `--overwrite`, and leaves it unchanged on a failed write; `trace --at` stops at the
-            checkpoint; `trace <artifact> --attempt/--read/--entity --sequence` answer from the file alone, and an
-            unknown selector is UnknownSelector. [@I33]
+             existing file without `--overwrite`, and leaves it unchanged on a failed write; `trace --at` stops at the
+             checkpoint; `trace <artifact> --attempt/--read/--entity --sequence` answer from the file alone, and an
+             unknown selector is UnknownSelector. [@I33]

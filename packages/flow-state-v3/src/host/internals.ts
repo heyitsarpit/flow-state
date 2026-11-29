@@ -69,6 +69,8 @@ export { pageMove, runFrom, type View } from "./testing/run.ts";
 
 export { tabClock } from "./testing/clock.ts";
 
+export { TraceRecord } from "./trace-record.ts";
+
 export { digestOf } from "./testing/image.ts";
 
 export { SubjectId } from "./testing/story.ts";

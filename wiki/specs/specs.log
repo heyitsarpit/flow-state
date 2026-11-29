@@ -1121,3 +1121,7 @@ note 2026-11-29T03:16:18Z
     @spec.Stories gains R19-R30 for @task.V3.T29 (frames, together, advance forms, setContext, reset, at-settled
     checkpoints, named errors, Fake.http, StoryFrame, options, Story commands), a state inventory and three tables.
     R4, R6, R13, R15 match the built code and the user's 2026-11-28 names; scope checkpoints settle; Q1, Q3 rewritten.
+
+note 2026-11-29T03:41:55Z
+    @spec.Stories R5: the scope-checkpoint tag is dropped; a replay showed the built runner already settles a scope's
+    words before its checkpoint (tests/stories/scope.test.ts guards it). The sentence stays as the rule.

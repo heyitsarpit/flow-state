@@ -52,6 +52,18 @@ import { flowError, invalid, raise, refuseWithCause } from "../../error.ts";
 export class FakeLost extends Schema.TaggedError<FakeLost>()("FakeLost", {}) {}
 
 /**
+ * A fake call's connection was refused before it reached its server: the error `refuse()` gives a
+ * server that stands behind no port. A transport binding such as `Fake.http` maps it.
+ */
+export class FakeRefused extends Schema.TaggedError<FakeRefused>()("FakeRefused", {}) {}
+
+/**
+ * A fake call's connection closed after its server handled it, so the answer was lost: the error
+ * `close()` gives a server that stands behind no port. A transport binding such as `Fake.http` maps it.
+ */
+export class FakeClosed extends Schema.TaggedError<FakeClosed>()("FakeClosed", {}) {}
+
+/**
  * A fake call's cleanup failed as the call was interrupted: the typed error of `cleanup("fails")`.
  */
 export class FakeCleanupFailed extends Schema.TaggedError<FakeCleanupFailed>()(
@@ -1074,6 +1086,8 @@ export const Fake = {
     ).service({ name: "main", open: 1 }),
   ),
   Lost: FakeLost,
+  Refused: FakeRefused,
+  Closed: FakeClosed,
   http: entry("Fake.http", fakeHttp),
   storage: {
     /**

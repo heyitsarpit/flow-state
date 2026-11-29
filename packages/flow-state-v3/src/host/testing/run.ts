@@ -197,6 +197,26 @@ export type Cut<Ds extends AnyDefinition = AnyDefinition> = {
 };
 
 /**
+ * One publication a tab's Runtime committed: the step that ran it (-1 at a tab's first boot), its
+ * tab, the world's time, the sequence of the evidence record whose commit published it, and the
+ * published actors and work as they stood then.
+ *
+ * **Details**
+ *
+ * A run records one frame per publication, in commit order, never collapsing two; a frame refers to
+ * evidence by sequence and copies none, and never changes once recorded.
+ */
+export type Frame<Ds extends AnyDefinition = AnyDefinition> = {
+  readonly step: number;
+  readonly tab: TabOpen;
+  readonly now: number;
+  readonly cause: number;
+  readonly inspection: RuntimeCut<Ds>;
+  // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- as a cut's read: undefined for an actor the frame does not hold
+  readonly read: <R extends ActorRef<Ds>>(ref: R) => SnapshotOf<R> | undefined;
+};
+
+/**
  * A committed cut of a run: after `step` steps, with the default tab's open the only live one and
  * quiescent (its edge quiet, no batch held), the digest of its World's image and of the store's
  * records then, each of the actor and work keys only (`digestOf`: equal digests, equal records).
@@ -255,6 +275,7 @@ export type StoryRun<
   readonly evidence: ReadonlyArray<EvidenceIn<Ds>>;
   readonly checkpoints: { readonly [K in Names]: C };
   readonly end: Cut<Ds>;
+  readonly frames: ReadonlyArray<Frame<Ds>>;
   readonly tabs: TabLives;
   readonly trace: Trace;
   readonly disposals: ReadonlyArray<Exit.Exit<void, FlowError>>;
@@ -2745,6 +2766,7 @@ export const startRun = <Names extends string>(
       evidence,
       checkpoints: checked,
       end: endCut,
+      frames: [],
       tabs: lives(),
       trace: builtTrace,
       disposals: disposeExits,

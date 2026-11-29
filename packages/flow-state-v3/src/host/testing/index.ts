@@ -14,18 +14,35 @@ export type { Config, Silence } from "./config.ts";
 
 export type { EventOf } from "../../derive.ts";
 
+export { StoryFrame } from "./story-frame.ts";
+
+export type { StoryFrameProps } from "./story-frame.ts";
+
 export type {
+  Advance,
+  CheckpointAt,
   Covering,
+  DeadlineAddress,
   Fixture,
+  ScheduleNameOf,
   Scripted,
+  SettledHandle,
   StoryExpect,
   StoryRuleId,
   StoryRulesOptions,
+  Together,
 } from "./story.ts";
 
-export type { MachineStory, MachineStoryRun } from "./machine-story.ts";
+export type { MachineStory, MachineStoryRun, SubjectContextOf } from "./machine-story.ts";
 
-export { Fake, FakeCleanupDied, FakeCleanupFailed, FakeLost } from "./fake.ts";
+export {
+  Fake,
+  FakeCleanupDied,
+  FakeCleanupFailed,
+  FakeClosed,
+  FakeLost,
+  FakeRefused,
+} from "./fake.ts";
 
 export type { FakeWorld } from "./fake.ts";
 
@@ -50,11 +67,23 @@ export type {
   ServiceOf,
 } from "./fake.ts";
 
-export { Step, StoryScriptFault, Tab } from "./steps.ts";
+export {
+  AmbiguousRead,
+  DuplicateFixture,
+  InvalidDuration,
+  Step,
+  StoryFakeError,
+  StoryInvalidCommand,
+  StoryScriptFault,
+  SubjectAbsent,
+  Tab,
+} from "./steps.ts";
 
 export type {
   At,
   Cleanup,
+  FakeErrorReason,
+  InvalidCommandReason,
   ControlWord,
   Inflight,
   PageTransition,
@@ -63,17 +92,24 @@ export type {
   WorldWord,
 } from "./steps.ts";
 
-export type { Cut, Image, Reload, RunFault, StoryRun, TabLife, TabLives } from "./run.ts";
+export type { Cut, Frame, Image, Reload, RunFault, StoryRun, TabLife, TabLives } from "./run.ts";
 
 export { evidenceOf, publishedOf, turnsOf } from "./select.ts";
 
-export type { FragmentStory } from "./fragment-story.ts";
+export type { FragmentStory, ResetValue } from "./fragment-story.ts";
 
 export type { EventRecord, PublishedOf, Recorded } from "./select.ts";
 
-export { generate, profileTables, propertyTest, PropertyTestFailed } from "./generate.ts";
+export {
+  domainPropertyOptions,
+  generate,
+  profileTables,
+  propertyTest,
+  PropertyTestFailed,
+} from "./generate.ts";
 
 export type {
+  DomainProbe,
   Drawing,
   Failure,
   FailureRule,

@@ -149,18 +149,33 @@ type ServicesFor<R> = [R] extends [never]
   : { readonly services: ServicesLayer<R> };
 
 /**
+ * A setup's options for development and tests: how many entity repairs run at once, whether each
+ * recorded prediction is called twice and compared, and whether every active answer is refetched
+ * and compared after each settlement (off in production).
+ */
+export type TestOptions = {
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: RuntimeDefaults.repairSlots unless given
+  readonly repairSlots?: number;
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: off unless given, on in Stories
+  readonly checkReplays?: boolean;
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: off unless given, never on in production
+  readonly audit?: boolean;
+};
+
+/**
  * What `runtimeSetup` takes: the services Layer must provide every service the app's contracts
  * list, unless they list none. Saving takes a scope and persistence together, since either alone
  * saves nothing, and then the services must provide the `Store` too.
  */
-export type SetupConfig<A extends App> = { readonly app: A } & (
-  | ({ readonly scope?: never; readonly persistence?: never } & ServicesFor<ServicesOf<A>>)
-  | {
-      readonly scope: string;
-      readonly persistence: { readonly captureMs?: number };
-      readonly services: ServicesLayer<ServicesOf<A> | Store>;
-    }
-);
+export type SetupConfig<A extends App> = { readonly app: A } & TestOptions &
+  (
+    | ({ readonly scope?: never; readonly persistence?: never } & ServicesFor<ServicesOf<A>>)
+    | {
+        readonly scope: string;
+        readonly persistence: { readonly captureMs?: number };
+        readonly services: ServicesLayer<ServicesOf<A> | Store>;
+      }
+  );
 
 /**
  * The boot's error for a services Layer that failed to build, keeping its cause.

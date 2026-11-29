@@ -172,9 +172,17 @@ const hostOf = (fragment: Container) => {
  */
 export type FragmentStory<F extends Storied = Storied, Names extends string = never> = {
   readonly rules: (options: StoryRulesOptions<RuleIdsOfFragment<F>>) => FragmentStory<F, Names>;
-  readonly enter: (input: F["Input"]["Type"]) => FragmentStory<F, Names>;
+  // A trait's first reset value with `{ subject }`; the one-argument form last, so it reads as the
+  // fragment's input alone.
+  readonly enter: {
+    (input: F["Input"]["Type"], options: { readonly subject: ResetValue }): FragmentStory<F, Names>;
+    (input: F["Input"]["Type"]): FragmentStory<F, Names>;
+  };
   readonly send: (event: F["Event"]["Type"]) => FragmentStory<F, Names>;
   readonly leave: () => FragmentStory<F, Names>;
+  readonly reset: KindOf<F> extends "trait"
+    ? (subject: ResetValue) => FragmentStory<F, Names>
+    : never;
   // A method, so two Stories of one fragment compare without expanding every answer.
   guards(answers: GuardAnswersOf<F>): FragmentStory<F, Names>;
   readonly advance: (duration: Duration.Input) => FragmentStory<F, Names>;
@@ -183,6 +191,20 @@ export type FragmentStory<F extends Storied = Storied, Names extends string = ne
   ) => FragmentStory<F, Names | N>;
   readonly run: () => Promise<FragmentStoryRun<F, Names>>;
 };
+
+/**
+ * A trait's reset value, as its host's `resetOn` filling returns it: compared by `Equal.equals`;
+ * null or undefined leaves the trait unplaced.
+ */
+// FLOW_STATE_ALLOW_UNKNOWN: a resetOn filling may return any value, compared by Equal.equals.
+export type ResetValue = unknown;
+
+// Whether a fragment is a trait or a subroutine, from its declaration.
+type KindOf<F> = F extends { readonly "~fragment"?: infer X }
+  ? Exclude<X, undefined> extends { readonly kind: infer K }
+    ? K
+    : never
+  : never;
 
 type FragmentDefOf<F> = F extends { readonly "~fragment"?: infer X }
   ? Exclude<X, undefined> extends { readonly definition: infer D extends AnyDefinition }
@@ -231,9 +253,11 @@ export type Storied = Branded<"fragment"> & {
 // The fragment Story as the stand-in host runs it, its names erased.
 type Erased = {
   readonly rules: (options: StoryRulesOptions) => Erased;
-  readonly enter: (input: Values) => Erased;
+  // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the erased form of enter's options
+  readonly enter: (input: Values, options?: { readonly subject: ResetValue }) => Erased;
   readonly send: (event: { readonly _tag: string }) => Erased;
   readonly leave: () => Erased;
+  readonly reset: (subject: ResetValue) => Erased;
   readonly guards: (answers: Readonly<Record<string, true | Denial>>) => Erased;
   readonly advance: (duration: Duration.Input) => Erased;
   readonly checkpoint: (name: string) => Erased;
@@ -270,12 +294,15 @@ const fragmentStoryOf = (
     rules: entry("Story.fragment.rules", (options) =>
       fragmentStoryOf(empty.rules(options), steps, ref),
     ),
-    enter: entry("Story.fragment.enter", (input) =>
-      next(
-        (s) => s.ensure(ref),
-        (s) => s.send(ref, eventOf(E, "Enter", input)),
-      ),
+    enter: entry("Story.fragment.enter", (input, options) =>
+      options === undefined
+        ? next(
+            (s) => s.ensure(ref),
+            (s) => s.send(ref, eventOf(E, "Enter", input)),
+          )
+        : defect("enter(input, { subject }) is not built"),
     ),
+    reset: entry("Story.fragment.reset", () => defect("reset(subject) is not built")),
     send: entry("Story.fragment.send", (event) => next((s) => s.send(ref, event))),
     leave: entry("Story.fragment.leave", () => next((s) => s.send(ref, eventOf(E, "Leave", {})))),
     guards: entry("Story.fragment.guards", (answers) =>

@@ -2,6 +2,7 @@ import { processKey } from "../redact.ts";
 import { besideRun } from "../trace-redact.ts";
 import type { Trace } from "../trace-record.ts";
 import type { AnyDefinition } from "../../definition.ts";
+import { defect } from "../../core/defect.ts";
 // @effect-diagnostics unstableApiUsage:off -- generation and shrinking are Effect's Arbitrary, which Effect marks unstable; chosen over a generator of our own.
 import {
   Arbitrary,
@@ -1256,6 +1257,8 @@ export type Failure<R extends string = string> = {
   readonly breaches: ReadonlyArray<string>;
   readonly drawn: number;
   readonly shrinks: number;
+  // Whether shrinking stopped at its 1,000-candidate bound rather than at a smallest failure.
+  readonly shrinkBoundHit: boolean;
   readonly fixtures: ReadonlyArray<string>;
   readonly steps: ReadonlyArray<Step>;
   readonly story: string;
@@ -1446,6 +1449,7 @@ const inconclusive = (
   breaches: [`inconclusive: ${message}`],
   drawn: 0,
   shrinks: 0,
+  shrinkBoundHit: false,
   fixtures: parts.map((p) => p.id),
   steps: [],
   story: "",
@@ -1494,6 +1498,7 @@ const shrinkFailure = (
     breaches: breachesForFailure(last.verdict, target),
     drawn: draws.length,
     shrinks: shrunk.result.shrinks,
+    shrinkBoundHit: false,
     fixtures: parts.map((p) => p.id),
     steps,
     story:
@@ -1542,6 +1547,7 @@ const evaluateFalsifiedSeed = (
             breaches: breachesForFailure(verdict, target),
             drawn: initialInput.length,
             shrinks: 0,
+            shrinkBoundHit: false,
             fixtures: all.map((p) => p.id),
             steps: found.lastSteps,
             story:
@@ -1600,6 +1606,8 @@ type PropertyTestPublic = <const R extends string, Ds extends AnyDefinition>(
     readonly profile: Profile;
     readonly properties: ReadonlyArray<Rule<R, Ds>>;
     readonly seeds: ReadonlyArray<number>;
+    // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: 60 virtual seconds unless given
+    readonly quietWithin?: Duration.Input;
   } & NoOwnRule<R>,
 ) => Promise<PropertyResult<Ds, R>>;
 
@@ -1680,21 +1688,49 @@ export const propertyTest: PropertyTestPublic = door(
       readonly profile: Profile;
       readonly properties: ReadonlyArray<Rule>;
       readonly seeds: ReadonlyArray<number>;
+      // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: 60 virtual seconds unless given
+      readonly quietWithin?: Duration.Input;
     },
   ) =>
-    Result.match(
-      Result.try({
-        try: () => runErasedPropertyTest(fixtures, options),
-        catch: (thrown) => thrown,
-      }),
-      {
-        onSuccess: (report) => Promise.resolve(report),
-        onFailure: (fault) => {
-          if (fault instanceof PropertyTestFailed) return Promise.reject(fault);
+    options.quietWithin !== undefined
+      ? defect("propertyTest's quietWithin is not built")
+      : Result.match(
+          Result.try({
+            try: () => runErasedPropertyTest(fixtures, options),
+            catch: (thrown) => thrown,
+          }),
+          {
+            onSuccess: (report) => Promise.resolve(report),
+            onFailure: (fault) => {
+              if (fault instanceof PropertyTestFailed) return Promise.reject(fault);
 
-          // oxlint-disable-next-line lint-bomb/no-throw-in-core -- synchronous faults pass through so door wraps non-FlowErrors once
-          throw fault;
-        },
-      },
-    ),
+              // oxlint-disable-next-line lint-bomb/no-throw-in-core -- synchronous faults pass through so door wraps non-FlowErrors once
+              throw fault;
+            },
+          },
+        ),
 );
+
+/**
+ * What `domainPropertyOptions` takes: the domains to test together and the inputs each read entry
+ * is probed with.
+ */
+// FLOW_STATE_ALLOW_UNKNOWN: a domain and its read inputs, typed by the domain once built.
+export type DomainProbe = { readonly domains: ReadonlyArray<unknown>; readonly inputs: unknown };
+
+/**
+ * Builds propertyTest's options for entity domains: generated writes, reads, pushes and faults,
+ * with the domain oracle checked at every publication and the domain's own quietness.
+ *
+ * **When to use**
+ *
+ * To check a domain's answers against a fixture oracle over generated Stories.
+ */
+// RETURN_TYPE: propertyTest's options, which a domain's generated steps and oracle fill once built.
+export const domainPropertyOptions = (
+  domains: DomainProbe["domains"],
+  inputs: DomainProbe["inputs"],
+): { readonly profile: Profile; readonly properties: ReadonlyArray<Rule> } =>
+  defect(
+    `domainPropertyOptions over ${String(domains.length)} domains and ${String(inputs)} is not built`,
+  );
