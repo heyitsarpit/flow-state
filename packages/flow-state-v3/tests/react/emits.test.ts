@@ -5,6 +5,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { ChecklistBar } from "../../fixtures/kanban/board-view.tsx";
 import { CardMenuButton } from "../../fixtures/kanban/card-menu-view.tsx";
 import { Board } from "../../fixtures/kanban/machines/board.ts";
+import { CardMenu, CardMenuMachine } from "../../fixtures/kanban/machines/card-menu.ts";
 import { ResultsPager } from "../../fixtures/search/pager-view.tsx";
 import { PagerMachine } from "../../fixtures/search/machines/pager.ts";
 import { ReauthBanner } from "../../fixtures/sign-in/reauth-view.tsx";
@@ -13,6 +14,7 @@ import { AuthApi, ProfileApi } from "../../fixtures/sign-in/services.ts";
 import { elif } from "../../fixtures/sign-in/told-app.ts";
 import { onReport } from "../../src/host/internals.ts";
 import { app, runtimeSetup } from "../../src/index.ts";
+import { useActor, useOnEmit, useView } from "../../src/react/index.ts";
 import { renderInDom } from "./dom.ts";
 import { click, focused, markedClick, press, the, withText } from "./events.ts";
 import { provided } from "./harness.ts";
@@ -98,6 +100,61 @@ describe("a handler runs after the commit that shows its turn (React O3; Host R3
       await marked.click(withText(view.container, "button", "Read the page again"));
 
       expect(pages).toEqual([[0, false]]);
+    } finally {
+      await view.unmount();
+    }
+  });
+});
+
+describe("handlers that name other emits keep what is owed (React O3)", () => {
+  it("React O3 (Story of the wrong ending): a menu whose handlers name one more emit once it closes still hears Rename's Chose and Focus, by the render that shows it closed", async () => {
+    const runtime = await cardMenuRuntime();
+    const heard: Array<string> = [];
+
+    const Menu = () => {
+      const menu = useActor(CardMenuMachine, {
+        input: { card: "c1", board: "roadmap", workspace: "w1" },
+        props: { triggers: ["menu-c1"], readOnly: false, priority: "medium" },
+      });
+
+      const open = useView(menu, (s) => s.state.startsWith("OPEN"));
+      const tag = open ? "open" : "closed";
+
+      const chose = ({ item }: { readonly item: string }) =>
+        void heard.push(`${tag} chose ${item}`);
+
+      const focus = () => void heard.push(`${tag} focus`);
+
+      useOnEmit(
+        menu,
+        open
+          ? { Chose: chose, Focus: focus }
+          : { Chose: chose, Focus: focus, Prioritized: () => undefined },
+      );
+
+      return React.createElement(
+        "div",
+        null,
+        React.createElement(
+          "button",
+          { id: "menu-c1", onClick: () => menu.send(CardMenu.E.Open({ trigger: "menu-c1" })) },
+          "⋯",
+        ),
+        React.createElement(
+          "button",
+          { id: "rename", onClick: () => menu.send(CardMenu.E.Choose({ item: "rename" })) },
+          "Rename",
+        ),
+      );
+    };
+
+    const view = await renderInDom(provided(runtime, React.createElement(Menu)));
+
+    try {
+      await click(the(view.container, "#menu-c1"));
+      await click(the(view.container, "#rename"));
+
+      expect(heard).toEqual(["closed chose rename", "closed focus"]);
     } finally {
       await view.unmount();
     }

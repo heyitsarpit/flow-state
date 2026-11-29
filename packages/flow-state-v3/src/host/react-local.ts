@@ -73,9 +73,9 @@ const definedProps = (props: Values) =>
 type Live<D extends AnyDefinition> = { readonly actor: ActorId; readonly handle: LocalActor<D> };
 
 /**
- * Builds a local actor's React handle (S1, S2): one attach phase, and one props owner whose base is
+ * Builds a local actor's React handle: one attach phase, and one props owner whose base is
  * the last props a committed render passed. Before attach the props are one replaceable patch its
- * attach carries as creation's (Host R18); after attach a changed render queues one props update
+ * attach carries as creation's; after attach a changed render queues one props update
  * with the whole value. A remount re-attaches the actor an earlier mount minted while it lives, as
  * React Strict Mode remounts.
  */
@@ -259,7 +259,7 @@ export const createLocalBridge = <D extends AnyDefinition>(
     }),
   );
 
-  // The props a committed render passed (S1): equal to the base, nothing; changed, the base moves
+  // The props a committed render passed: equal to the base, nothing; changed, the base moves
   // and the slot takes them before attach, or one props update carries them whole after.
   const rendered = (next: Values) => {
     if (Option.exists(props.rendered, (base) => sameValue(base, next))) return;

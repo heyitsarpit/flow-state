@@ -148,3 +148,34 @@ describe("S6 during a hold (React O3; fixtures.md S6)", () => {
     }
   });
 });
+
+describe("a disposed Runtime tells a hook's handle once (Host R4)", () => {
+  it("Host R4 (Story of the wrong ending): a reader of a mounted stepper's handle is told once when the Runtime is disposed", async () => {
+    const runtime = await ordersRuntime();
+    const handles: Array<LocalActor<typeof Stepper>> = [];
+
+    const Held = () => {
+      const stepper = useActor(StepperMachine, { props: { value: 1, max: 5 } });
+
+      handles.splice(0, handles.length, stepper);
+
+      return null;
+    };
+
+    const view = await renderInDom(provided(runtime, React.createElement(Held)));
+
+    try {
+      const told = { count: 0 };
+      const stop = handles[0]?.subscribe(() => void (told.count += 1));
+
+      await act(async () => {
+        await Effect.runPromise(runtime.dispose());
+      });
+
+      stop?.();
+      expect(told.count).toBe(1);
+    } finally {
+      await view.unmount();
+    }
+  });
+});

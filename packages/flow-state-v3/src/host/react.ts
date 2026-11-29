@@ -1,4 +1,4 @@
-import { Cause, type Duration, Effect, Option, Predicate, Result } from "effect";
+import { Cause, type Duration, Effect, Option, Predicate, Result, Schedule } from "effect";
 import { compiledOf } from "../compiled-of.ts";
 import type { Values } from "../core/compiled.ts";
 import { defect } from "../core/defect.ts";
@@ -10,7 +10,7 @@ import { type ActorId, actorKey } from "../core/world.ts";
 import type { AnyDefinition } from "../definition.ts";
 import type { EventOf } from "../derive.ts";
 import type { EmitHandlersOf } from "../emit-types.ts";
-import { flowError, flowErrorOf, raise } from "../error.ts";
+import { FlowError, flowError, flowErrorOf, raise } from "../error.ts";
 import {
   type Actor,
   isHandle,
@@ -93,7 +93,7 @@ const stagePendingEmits = <D extends AnyDefinition>(
 };
 
 /**
- * A lookup of `ref` for `useActorByRef(ref)` (Host R15): a handle while the last publication shows
+ * A lookup of `ref` for `useActorByRef(ref)`: a handle while the last publication shows
  * the identity (a live incarnation, a record, a quarantined or ended identity, or a lazy entry's
  * transferred view), none otherwise. It never holds, adopts or loads.
  */
@@ -125,7 +125,7 @@ export const createSharedLookup = <D extends AnyDefinition>(
 type SharedLive<D extends AnyDefinition> = { readonly actor: ActorId; readonly handle: Actor<D> };
 
 /**
- * Builds the handle `useActorByRef(ref, {})` returns (S2): sends and emit listeners buffered before
+ * Builds the handle `useActorByRef(ref, {})` returns: sends and emit listeners buffered before
  * attach, the ensure at the commit's attach (which adopts a lazy entry with the ref's machine), and
  * a fresh ensure while mounted when the actor ends.
  */
@@ -216,14 +216,25 @@ export const createSharedBridge = <D extends AnyDefinition>(
 
         const ensured = Result.try({
           try: () => admission.ensureRef(ref, Option.some("component")),
-          catch: (cause) => cause,
+          catch: (cause) =>
+            cause instanceof FlowError
+              ? cause
+              : flowErrorOf(
+                  [
+                    {
+                      code: "Defect",
+                      path: ["useActorByRef"],
+                      details: { reason: "CallFailed", name: "useActorByRef" },
+                    },
+                  ],
+                  cause,
+                ),
         });
 
         if (Result.isFailure(ensured)) {
           staged.rollback();
 
-          // oxlint-disable-next-line lint-bomb/no-throw-in-core -- the attach's own refusal, raised to the component by bridgeAttach
-          throw ensured.failure;
+          return raise(ensured.failure);
         }
 
         staged.commit();
@@ -262,13 +273,13 @@ export const createSharedBridge = <D extends AnyDefinition>(
   return { handle, attach: attachment.mount };
 };
 
-// Each selector's failure beside the snapshot object it read (React O5), collected with it.
+// Each selector's failure beside the snapshot object it read, collected with it.
 // FLOW_STATE_ALLOW_UNKNOWN: a selector throws whatever it throws.
 const selectorFailures = new WeakMap<WeakKey, Map<WeakKey, unknown>>();
 
 /**
  * Runs `select` over `snapshot`, or rethrows the error it threw over that same snapshot object
- * before, unrun (React O5): a failure is cached beside the snapshot, keyed by the selector, so a
+ * before, unrun: a failure is cached beside the snapshot, keyed by the selector, so a
  * boundary reset over unchanged data rethrows it and a new snapshot retries.
  *
  * **Gotchas**
@@ -383,35 +394,34 @@ const recordedEntry = (
 };
 
 /**
- * A hook's emits owed to a commit (S3, React O3): from its commit, each emit of `actor` the
- * handlers name is queued with the publication version that delivered it and asks React for a
+ * A hook's emits owed to a commit, one queue per mounted hook: `listen(actor, handlers, ask)` queues
+ * each emit the handlers name with the publication version that delivered it and asks React for a
  * render; `flush(seen, latest)` runs, in order, every queued emit at or before the version a
- * committed render read, by the latest render's handlers, each call guarded on its own (a throw
- * is one report). `stop` drops the queue: an unmount or the Runtime's disposal.
+ * committed render read, by the latest render's handlers, each call guarded on its own (a throw is
+ * one report). Listening again for other names keeps the queue; `clear` drops it, at an unmount,
+ * another actor or the Runtime's disposal.
  */
-export const commitEmits = <D extends AnyDefinition>(
-  entry: ProviderEntry,
-  actor: Actor<D>,
-  handlers: EmitHandlersOf<D>,
-  ask: () => void,
-) => {
+export const owedEmits = (entry: ProviderEntry) => {
   const { driver } = entry.internals;
   const owed: Array<Owed> = [];
-  const machineId = compiledOf(actor.machine).id;
-
-  const recorder = recorderOf(handlers, [], (path, args) => {
-    owed.push({ path, args, stamp: driver.publication.version() });
-    ask();
-  });
-
-  const stop = listenErased(actor, recorder);
 
   return {
-    stop: () => {
-      stop();
+    listen: <D extends AnyDefinition>(
+      actor: Actor<D>,
+      handlers: EmitHandlersOf<D>,
+      ask: () => void,
+    ) =>
+      listenErased(
+        actor,
+        recorderOf(handlers, [], (path, args) => {
+          owed.push({ path, args, stamp: driver.publication.version() });
+          ask();
+        }),
+      ),
+    clear: () => {
       owed.length = 0;
     },
-    flush: (seen: number, latest: EmitHandlersOf<D>) => {
+    flush: <D extends AnyDefinition>(actor: Actor<D>, seen: number, latest: EmitHandlersOf<D>) => {
       if (!isEntryOpen(entry)) {
         owed.length = 0;
 
@@ -435,7 +445,7 @@ export const commitEmits = <D extends AnyDefinition>(
                 [
                   {
                     code: "Defect",
-                    path: [machineId, "onEmit", ...o.path],
+                    path: [compiledOf(actor.machine).id, "onEmit", ...o.path],
                     details: { reason: "ListenerThrew", name: o.path.at(-1) ?? "" },
                   },
                 ],
@@ -448,12 +458,11 @@ export const commitEmits = <D extends AnyDefinition>(
   };
 };
 
-// How many tick tasks each Runtime's views started, so each has its own key in the Runtime's work.
 const tickCounts = new WeakMap<WeakKey, number>();
 
 /**
- * Calls `tick` every `every` on the Runtime Clock (S5, React O4), as a task of the Runtime's work,
- * so its disposal stops it; returns the stop.
+ * Calls `tick` every `every` on the Runtime Clock, as a task of the Runtime's work, so its
+ * disposal stops it; returns the stop.
  */
 export const ticksOn = (entry: ProviderEntry, every: Duration.Duration, tick: () => void) => {
   const { work } = entry.internals.driver;
@@ -464,7 +473,7 @@ export const ticksOn = (entry: ProviderEntry, every: Duration.Duration, tick: ()
 
   work.fork(
     key,
-    Effect.forever(Effect.andThen(Effect.sleep(every), Effect.sync(tick))),
+    Effect.repeat(Effect.sync(tick), Schedule.spaced(every)).pipe(Effect.delay(every)),
     () => undefined,
   );
 

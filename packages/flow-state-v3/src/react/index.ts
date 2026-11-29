@@ -45,12 +45,12 @@ import {
 import { createLocalBridge, localInputKey, renderedProps } from "../host/react-local.ts";
 import {
   assertOwnActor,
-  commitEmits,
   createSharedBridge,
   createSharedLookup,
   emptyFallbackSnapshot,
   entryLifecycle,
   namedEmits,
+  owedEmits,
   missingProvider,
   selectOnce,
   slicesEqual,
@@ -407,30 +407,29 @@ export function useOnEmit<D extends AnyDefinition>(
   assertOwnActor(entry, actor);
   const seen = entry.internals.driver.publication.version();
   const named = namedEmits(handlers);
-  const latest = useRef(handlers);
-
-  const listening = useRef(Option.none<ReturnType<typeof commitEmits<D>>>());
+  const owed = useMemo(() => owedEmits(entry), [entry]);
   const [, ask] = useReducer((n: number) => n + 1, 0);
 
-  useLayoutEffect(() => {
-    const heard = commitEmits(entry, actor, latest.current, ask);
-    listening.current = Option.some(heard);
+  useLayoutEffect(() => owed.clear, [owed, actor]);
 
-    return () => {
-      heard.stop();
-      listening.current = Option.none();
-    };
-    // The emits the handlers name, not their identity: a new record of the same emits keeps listening.
-  }, [entry, actor, named]);
+  // Listens again only when the emits the handlers name change, not their record's identity.
+  useLayoutEffect(() => owed.listen(actor, handlers, ask), [owed, actor, named]);
 
-  useLayoutEffect(() => {
-    latest.current = handlers;
-    Option.match(listening.current, {
-      onNone: () => undefined,
-      onSome: (heard) => heard.flush(seen, handlers),
-    });
-  });
+  useLayoutEffect(() => owed.flush(actor, seen, handlers));
 }
+
+// The milliseconds of `every`, refused when it is no positive finite duration.
+const everyOf = (every: Duration.Input) =>
+  Option.getOrElse(
+    Option.filter(
+      Option.map(Duration.fromInput(every), Duration.toMillis),
+      (ms) => Number.isFinite(ms) && ms > 0,
+    ),
+    () =>
+      raise(
+        flowError([invalid(["useNow"], "WrongKind", { about: "configuration", name: "every" })]),
+      ),
+  );
 
 /**
  * The Runtime Clock's time in epoch milliseconds, read again every `every`.
@@ -446,30 +445,19 @@ export function useOnEmit<D extends AnyDefinition>(
  * Clock re-renders every `every`, until unmount or the Runtime's disposal. A server render reads
  * the clock once.
  */
-// The milliseconds of `every`, refused when it is no positive finite duration.
-const everyOf = (every: Duration.Input) =>
-  Option.getOrElse(
-    Option.filter(
-      Option.map(Duration.fromInput(every), Duration.toMillis),
-      (ms) => Number.isFinite(ms) && ms > 0,
-    ),
-    () =>
-      raise(
-        flowError([invalid(["useNow"], "WrongKind", { about: "configuration", name: "every" })]),
-      ),
-  );
-
 // RETURN_TYPE: the Runtime Clock's epoch milliseconds.
 export function useNow(every: Duration.Input): number {
   const entry = useProviderEntry("useNow");
   const { driver } = entry.internals;
   const period = everyOf(every);
-  const [now, setNow] = useState(() => driver.now());
+  const [shown, setShown] = useState(() => ({ driver, now: driver.now() }));
+
+  if (shown.driver !== driver) setShown({ driver, now: driver.now() });
 
   useEffect(
-    () => ticksOn(entry, Duration.millis(period), () => setNow(driver.now())),
+    () => ticksOn(entry, Duration.millis(period), () => setShown({ driver, now: driver.now() })),
     [entry, driver, period],
   );
 
-  return now;
+  return shown.now;
 }

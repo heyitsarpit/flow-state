@@ -1,5 +1,5 @@
 import { entityReaderOf } from "../core/entity-snapshot.ts";
-import { Cause, Data, Option, Result } from "effect";
+import { Cause, Data, Option, pipe, Result } from "effect";
 import type { EvidenceOf } from "../core/evidence.ts";
 import { actorLifecycleOf, type Life } from "../core/life.ts";
 import { sameValue } from "../core/same.ts";
@@ -69,25 +69,27 @@ type Watcher = {
 // decoded from, kept while the published world stages that same piece.
 type Transferred = { readonly piece: Staged; readonly outside: Option.Option<Snapshot> };
 
-// The identity of each record the boot kept unread whose name its machine reads: a quarantined
-// identity reads as one; a name that does not decode names no identity.
-const keptActors = (world: World, machines: Machines) =>
-  world.kept.size === 0
-    ? []
-    : [...world.kept.keys()].flatMap((text) =>
-        Option.toArray(
-          Option.filter(
-            Option.map(Option.filter(parseKey(text), RecordKey.$is("Actor")), ({ owner }) => ({
-              machine: owner.machine,
-              name: owner.name,
-            })),
-            (actor) =>
+// The identity of each record the boot kept unread whose name its machine reads, by its key: a
+// quarantined identity reads as one; a name that does not decode names no identity.
+const quarantinedOf = (world: World, machines: Machines) =>
+  new Map(
+    world.kept.size === 0
+      ? []
+      : [...world.kept.keys()].flatMap((text) =>
+          pipe(
+            parseKey(text),
+            Option.filter(RecordKey.$is("Actor")),
+            Option.map(({ owner }) => ({ machine: owner.machine, name: owner.name })),
+            Option.filter((actor) =>
               Option.exists(Option.fromUndefinedOr(machines.get(actor.machine)), (compiled) =>
                 Result.isSuccess(decodeName(compiled, actor.name)),
               ),
+            ),
+            Option.map((actor) => [actorKey(actor), actor] as const),
+            Option.toArray,
           ),
         ),
-      );
+  );
 
 // RETURN_TYPE: the snapshot an actor is shown with, its fields as the previous one's where equal.
 const sameStore = (a: Snapshot, b: Snapshot) =>
@@ -138,35 +140,39 @@ export const makePublication = (options: {
   let life: PublicationLife = PublicationLife.Open();
 
   // The identity a key names, from whoever knows it: the memo, a listener, the world.
-  const actorAt = (world: World, key: string) =>
+  const actorAt = (world: World, quarantined: ReadonlyMap<string, ActorId>, key: string) =>
     Option.firstSomeOf([
       Option.map(Option.fromUndefinedOr(memo.get(key)), (s) => s.actor),
       Option.map(Option.fromUndefinedOr(listeners.get(key)), (l) => l.actor),
       Option.map(Option.fromUndefinedOr(world.incarnations.get(key)), (i) => i.actor),
       Option.map(Option.fromUndefinedOr(world.records.get(key)), (r) => r.actor),
-      world.kept.size === 0
-        ? Option.none<ActorId>()
-        : Option.fromUndefinedOr(
-            keptActors(world, options.machines()).find((actor) => actorKey(actor) === key),
-          ),
+      Option.fromUndefinedOr(quarantined.get(key)),
     ]);
 
-  const candidates = (world: World, pending: Unpublished) =>
+  const candidates = (
+    world: World,
+    quarantined: ReadonlyMap<string, ActorId>,
+    pending: Unpublished,
+  ) =>
     pending.all
       ? new Set([
           ...memo.keys(),
           ...listeners.keys(),
           ...world.incarnations.keys(),
           ...world.records.keys(),
-          ...keptActors(world, options.machines()).map(actorKey),
+          ...quarantined.keys(),
           ...pending.touched,
         ])
       : pending.touched;
 
   // The memo entries a world gives the keys: a changed one, or none for a key it shows no more.
-  const compare = (world: World, keys: ReadonlySet<string>) =>
+  const compare = (
+    world: World,
+    quarantined: ReadonlyMap<string, ActorId>,
+    keys: ReadonlySet<string>,
+  ) =>
     [...keys].flatMap((key) =>
-      Option.toArray(actorAt(world, key)).flatMap((actor) => {
+      Option.toArray(actorAt(world, quarantined, key)).flatMap((actor) => {
         const was = Option.fromUndefinedOr(memo.get(key));
         const next = snapshotIn(world, options.machines(), actor);
 
@@ -240,7 +246,23 @@ export const makePublication = (options: {
 
         if (now !== watcher.held) {
           watcher.held = now;
-          Result.try(watcher.listener);
+          const ran = Result.try(watcher.listener);
+
+          if (Result.isFailure(ran))
+            options.report(
+              Cause.die(
+                flowErrorOf(
+                  [
+                    {
+                      code: "Defect",
+                      path: ["watch"],
+                      details: { reason: "ListenerThrew", name: "watch" },
+                    },
+                  ],
+                  ran.failure,
+                ),
+              ),
+            );
         }
       }
   };
@@ -288,7 +310,11 @@ export const makePublication = (options: {
     Option.match(
       Option.flatMap(published, (w) => stagedPosition(w, actor)),
       {
-        onNone: () => NONE,
+        onNone: () => {
+          transferred.delete(actorKey(actor));
+
+          return NONE;
+        },
         onSome: (piece) => {
           const key = actorKey(actor);
           const kept = transferred.get(key);
@@ -325,10 +351,11 @@ export const makePublication = (options: {
       if (PublicationLife.$is("Final")(life)) return;
 
       const staged = !Option.exists(published, (was) => was.staged === world.staged);
-      const keys = candidates(world, pending);
+      const quarantined = quarantinedOf(world, options.machines());
+      const keys = candidates(world, quarantined, pending);
 
       published = Option.some(world);
-      write(compare(world, keys));
+      write(compare(world, quarantined, keys));
       notifyPresence(world, keys, staged);
 
       if (deliver) emits.deliver(pending.emitted, pending.finished);
@@ -345,6 +372,7 @@ export const makePublication = (options: {
           onSome: (world) =>
             compare(
               world,
+              quarantinedOf(world, options.machines()),
               new Set([...memo.keys(), ...listeners.keys(), ...world.incarnations.keys()]),
             ),
           onNone: () =>
@@ -417,7 +445,7 @@ export const makePublication = (options: {
         listener,
       ),
     /**
-     * Watches whether the publication shows an identity (Host R15): told once per change at a
+     * Watches whether the publication shows an identity: told once per change at a
      * publication, and once at the final publication, after which none is shown.
      */
     watchShown: (actor: ActorId, listener: () => void) =>

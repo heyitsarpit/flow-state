@@ -121,7 +121,7 @@ export type AttachWork<L> = {
 };
 
 /**
- * A React actor bridge's attach (S2, B4): the one owner of its {@link AttachPhase}. Before ready
+ * A React actor bridge's attach: the one owner of its {@link AttachPhase}. Before ready
  * the attach takes its place in the Runtime's boot queue, ahead of the handle's own queued sends;
  * an attach the drain refuses goes to the component. Once drained, a mount attaches at once while
  * the Runtime is open. Unmounting releases an attached handle, or withdraws a queued attach with
@@ -180,7 +180,6 @@ export const bridgeAttach = <L extends { readonly actor: ActorId }>(
           phase,
           AttachPhase.Ended({ live, last: driver.publication.read(live.actor) }),
         );
-        work.changed();
 
         if (work.renews && Option.isSome(component.raise) && isEntryOpen(entry)) {
           const renewed = Result.try({ try: () => attachNow(), catch: (cause) => cause });
