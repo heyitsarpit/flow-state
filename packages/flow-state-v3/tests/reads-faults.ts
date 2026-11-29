@@ -352,8 +352,8 @@ export const readsFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/entry-writes.ts",
-        find: "        return writes.some((w) => Option.isNone(w.keyText))",
-        replace: "        return writes.some(() => false)",
+        find: "        return Option.match(firstInvalidKey(writes), {",
+        replace: "        return Option.match(Option.none<KeyAt>(), {",
       },
     ],
   },
@@ -365,8 +365,8 @@ export const readsFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/entry-writes.ts",
-        find: '            return refuse("InvalidUpdate");',
-        replace: '            refuse("InvalidUpdate");',
+        find: "            return refuse(Option.none());",
+        replace: "            refuse(Option.none());",
       },
     ],
   },

@@ -45,7 +45,7 @@ describe("a handler that asks forever (Operations R18, I32)", () => {
 describe("one warning per handler (Operations R18, I32)", () => {
   it("Operations R18: a handler asking two operations forever, both of whose failures it handles, warns once", async () => {
     const lines = entriesOf((await checked()).stdout).filter(
-      (line) => line.includes("AsksForever") && line.includes("AsksForever/Twice"),
+      (line) => line.startsWith("! warn AsksForever ") && line.includes("AsksForever/Twice"),
     );
 
     expect(lines).toHaveLength(1);
