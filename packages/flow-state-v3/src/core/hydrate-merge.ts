@@ -37,7 +37,7 @@ export const Staged = Data.taggedEnum<Staged>();
 export type Inserted = {
   readonly actor: ActorId;
   readonly incarnation: IncarnationId;
-  readonly claimed: boolean;
+  readonly claim: "Unclaimed" | "Claimed";
 };
 
 /**
@@ -289,7 +289,7 @@ export const makeHydrateMerge = (tx: Tx, steps: MergeSteps) => {
           Option.toArray(
             Option.map(Option.fromUndefinedOr(tx.incarnationOf(actor)), (live) => [
               actorKey(actor),
-              { actor, incarnation: live.id, claimed: false },
+              { actor, incarnation: live.id, claim: "Unclaimed" as const },
             ]),
           ),
         ),
@@ -356,7 +356,7 @@ export const makeHolds = (tx: Tx, use: (actor: ActorId, holding: boolean) => voi
   // Each actor the payload inserted whose incarnation still lives and no consumer has claimed.
   const unclaimed = (payload: string) =>
     [...(tx.world().hydrated.get(payload)?.inserted.values() ?? [])].filter(
-      (one) => !one.claimed && tx.incarnationOf(one.actor)?.id === one.incarnation,
+      (one) => one.claim === "Unclaimed" && tx.incarnationOf(one.actor)?.id === one.incarnation,
     );
 
   return {
@@ -383,11 +383,11 @@ export const makeHolds = (tx: Tx, use: (actor: ActorId, holding: boolean) => voi
       for (const [payload, applied] of tx.world().hydrated) {
         const one = applied.inserted.get(key);
 
-        if (one === undefined || one.claimed || live?.id !== one.incarnation) continue;
+        if (one?.claim !== "Unclaimed" || live?.id !== one.incarnation) continue;
 
         tx.put("hydrated", payload, {
           ...applied,
-          inserted: new Map([...applied.inserted, [key, { ...one, claimed: true }]]),
+          inserted: new Map([...applied.inserted, [key, { ...one, claim: "Claimed" as const }]]),
         });
 
         while ((tx.world().uses.get(key) ?? []).includes("hydrate")) use(actor, false);

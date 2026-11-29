@@ -354,14 +354,15 @@ export const makeHydration = (options: {
   return {
     /**
      * Gates one payload: staged before ready, one step after, whose lazy entries then load. It
-     * answers whether the gate refused it.
+     * answers whether the payload will never apply: the gate refused it or the Runtime dropped it.
      */
     // FLOW_STATE_ALLOW_UNKNOWN: a payload is checked by its Schema before it is trusted.
     hydrate: (payload: unknown) => {
       // Once open a payload is a step; before, while a ready() may still run, it is staged.
       const ready = Verdict.$is("Run")(driver.verdict(STEP));
 
-      if (!ready && Verdict.$is("Reject")(driver.verdict(Input.Start()))) return false;
+      // A Runtime that failed or is disposing drops the payload: the boundary gives way at once.
+      if (!ready && Verdict.$is("Reject")(driver.verdict(Input.Start()))) return true;
 
       const verdict = judge(payload, ready);
 

@@ -452,7 +452,10 @@ const hydrationOf = (world: World): RuntimeCut["hydration"] => ({
       capturedAt: applied.capturedAt,
       inserted: inserted.map(([, one]) => actorKey(one.actor)),
       held: inserted
-        .filter(([key, one]) => !one.claimed && (world.uses.get(key) ?? []).includes("hydrate"))
+        .filter(
+          ([key, one]) =>
+            one.claim === "Unclaimed" && (world.uses.get(key) ?? []).includes("hydrate"),
+        )
         .map(([, one]) => actorKey(one.actor)),
     };
   }),

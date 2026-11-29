@@ -152,7 +152,12 @@ const prepare = async (host: Host, tarball: string) => {
     const [anchor, replacement] = PLANTS[plant] ?? [/$^/u, ""];
     const text = readFileSync(route, "utf8");
     const found = text.match(new RegExp(anchor.source, "gu"))?.length ?? 0;
-    if (found !== 1) throw new Error(`plant ${plant}: its anchor is in the packed route ${found} times`);
+    // A plant that did not apply is no proof: it exits 2, never as a caught fault's 1.
+    if (found !== 1) {
+      console.error(`host proofs: plant ${plant}: its anchor is in the packed route ${found} times`);
+      endAll();
+      process.exit(2);
+    }
     writeFileSync(route, text.replace(anchor, replacement));
     console.log(`host proofs: ${host}: planted ${plant}`);
   }
