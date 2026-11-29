@@ -226,3 +226,9 @@ Deferred items.
   needs the context a detached handler gets at each path (event, ports, tokens). Moved out of @task.V3.T172 as
   @spec.Operations Q23. Reopen if: shared handlers keep repeating long `typeof` signatures across fixtures, or the
   user picks it up.
+
+- **The CLI lists presentations** [deferred: agent orchestrator 2026-11-30] (from @task.V3.T108's close review).
+  Presentations are listed in each fixture's manifest, but no CLI command shows them; @plan.CommandLine keeps the
+  CLI to check, explain, graph, story and trace. Why: no command owns them and T108 is about playback, not the CLI.
+  Reverse: `flow story list` shows each Story's presentations. Reopen if: @task.V3.T31's interview round shows
+  readers need them, or the user asks.
