@@ -130,7 +130,7 @@ tasks
             Mermaid is emitted.
     T34
         title       Docs sections written and ruled
-        status      draft
+        status      in_progress
         priority    medium
         blocked_by  [@T33]
         description
