@@ -6,7 +6,8 @@
 //   App              built, booted with `ready`, disposed; an App whose machines need services is
 //                    booted through the RuntimeSetup the page exports with their Layer
 //   RuntimeSetup     constructed, booted with `ready`, disposed
-//   Machine          booted in a tiny app with `ready`, unless an exported App already holds it
+//   Machine          booted in a tiny app with `ready`, unless an exported App already holds it or
+//                    it needs services, which an exported RuntimeSetup then boots
 //   Effect           run to success (a service key is an Effect too, and is not run)
 //   React element    mounted in happy-dom, rendered without a thrown error or a logged one, then
 //                    handed to the page's `interact<Name>(container)` function, which clicks and
@@ -215,12 +216,13 @@ export const prove = async (page: string, exported: Bag): Promise<ReadonlyArray<
         else if (!values.some(([, other]) => isSetup(other)))
           throw new Error(`needs services: export the runtimeSetup that provides them`);
       } else if (isMachine(value) && !held.has(value)) {
-        await bootAndDispose(
-          runtimeSetup({
-            app: app({ id: `docs-proof-${name}`, machines: { subject: value as AnyMachine } }),
-          }),
+        const booted = await bootBare(
+          app({ id: `docs-proof-${name}`, machines: { subject: value as AnyMachine } }),
         );
-        ran.push(`${name}: Machine booted`);
+
+        if (booted) ran.push(`${name}: Machine booted`);
+        else if (!values.some(([, other]) => isSetup(other)))
+          throw new Error(`needs services: export the runtimeSetup that provides them`);
       } else if (Effect.isEffect(value) && !Context.isKey(value)) {
         await Effect.runPromise(value as Effect.Effect<unknown>);
         ran.push(`${name}: Effect run`);
