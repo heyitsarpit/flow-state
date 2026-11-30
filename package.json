@@ -10,7 +10,7 @@
   "scripts": {
     "build": "nub run build:library",
     "build:library": "nub run --filter flow-state-v3 build && node ./scripts/check-packed-consumer.mjs",
-    "check": "vp check packages/flow-state-v3 && nub run check:effect && nub run check:docs && nub run check:plans && nub run check:references",
+    "check": "vp check packages/flow-state-v3 apps/docs && nub run check:effect && nub run check:docs && nub run check:plans && nub run check:references",
     "check:references": "oxlint -c tools/flow-state-lint/no-undeclared-schedule.oxlintrc.json wiki/plans/flow/references/checkout wiki/plans/flow/references/dispatch-desk",
     "check:effect": "effect-tsgo tsc -p packages/flow-state-v3/tsconfig.json",
     "check:docs": "effect-tsgo tsc -p apps/docs/examples/tsconfig.json && effect-tsgo tsc -p apps/docs/tsconfig.json",
@@ -32,7 +32,7 @@
     "test": "node --experimental-strip-types tools/reporter/compact-reporter.test.ts && vp test",
     "test:browser": "node tools/browser/run.ts",
     "test:next": "node tools/next/run.ts",
-    "test:docs-packed": "nub run --filter @flow-state/docs prove:packed",
+    "test:docs-packed": "node apps/docs/prove/packed.ts",
     "test:stress": "node --experimental-strip-types tools/stress/select.test.ts && FLOW_STRESS=1 vp test run packages/flow-state-v3",
     "test:sweeps": "FLOW_STRESS=1 vp test run packages/flow-state-v3/tests/rules/sweep",
     "test:pairs": "FLOW_STRESS=1 vp test run packages/flow-state-v3/tests/generated/pairs packages/flow-state-v3/tests/generated/sequences",

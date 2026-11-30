@@ -24,6 +24,13 @@ const frozen = [
 // package and their hosts' frameworks, which the package's own types do not resolve.
 const hostProofs = [`${production}/hosts/**`];
 
+// The docs: the example pages are formatted and linted as a reader's code. The generated pages are
+// output the freshness gate compares byte for byte, so they are never formatted; the docs' own
+// tooling (the runner, the packed check, the generators) is formatted, and is not linted because
+// it reads untyped Markdown ASTs and foreign modules.
+const docsGenerated = ["apps/docs/generated/**"];
+const docsTooling = ["apps/docs/prove/**", "apps/docs/scripts/**"];
+
 // Requirements written before their build, red until it lands: type-checked and linted with the
 // rest, left out of the default run only, and run alone with `FLOW_PENDING=1 vp test run <path>`.
 const pendingTests = [`${production}/tests/pending/**`, `${production}/fixtures/*/pending/**`];
@@ -443,10 +450,10 @@ export default defineConfig({
         },
       },
     ],
-    ignorePatterns: [...frozen, ...hostProofs],
+    ignorePatterns: [...frozen, ...hostProofs, ...docsGenerated, ...docsTooling],
   },
   fmt: {
-    ignorePatterns: frozen,
+    ignorePatterns: [...frozen, ...docsGenerated],
   },
   test: {
     // What matters first: tools/reporter/compact-reporter.ts. Pass `--reporter=verbose` for every name.

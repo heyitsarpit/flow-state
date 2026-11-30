@@ -2,9 +2,10 @@
 
 // Prose: TBD
 
-import { Effect, Option, Schema } from "effect"
-import { actorRef, app, definition, Flow, machine, runtimeSetup } from "flow-state"
-import { Story } from "flow-state/testing"
+import assert from "node:assert/strict";
+import { Effect, Option, Schema } from "effect";
+import { actorRef, app, definition, Flow, machine, runtimeSetup } from "flow-state";
+import { Story } from "flow-state/testing";
 
 // Prose: TBD
 
@@ -16,14 +17,14 @@ export const Device = definition({
   memory: {
     userId: Flow.input(Schema.String),
     label: Flow.initial(Schema.String, "laptop"),
-    token: Flow.private(Flow.initial(Schema.String, ""))
-  }
-})
+    token: Flow.private(Flow.initial(Schema.String, "")),
+  },
+});
 
 export const DeviceMachine = machine(Device, ({ S }) => ({
   default: S.READY,
-  states: { READY: {} }
-}))
+  states: { READY: {} },
+}));
 
 // Prose: TBD
 
@@ -32,8 +33,8 @@ export const Player = definition({
   id: "Docs/Player",
   states: ["OFF", { ON: ["PLAYING", "PAUSED"] }],
   events: { Play: {}, Pause: {}, Resume: {}, Stop: {} },
-  memory: { plays: Flow.initial(Schema.Number, 0) }
-})
+  memory: { plays: Flow.initial(Schema.Number, 0) },
+});
 
 // Prose: TBD
 
@@ -47,27 +48,33 @@ export const PlayerMachine = machine(Player, ({ S }) => ({
       default: S.ON.PLAYING,
       states: {
         PLAYING: { on: { Pause: S.ON.PAUSED } },
-        PAUSED: { on: { Resume: S.ON.PLAYING } }
-      }
-    }
-  }
-}))
+        PAUSED: { on: { Resume: S.ON.PLAYING } },
+      },
+    },
+  },
+}));
 
 // Prose: TBD
 
 // Example: read the snapshot
-export const player = actorRef(PlayerMachine, "player")
-export const playerSetup = runtimeSetup({ app: app({ id: "player", machines: { player: PlayerMachine } }) })
+export const player = actorRef(PlayerMachine, "player");
+
+export const playerSetup = runtimeSetup({
+  app: app({ id: "player", machines: { player: PlayerMachine } }),
+});
 
 export const where = Effect.gen(function* () {
-  const runtime = playerSetup.construct()
+  const runtime = playerSetup.construct();
 
-  yield* runtime.ready()
-  const snapshot = Option.getOrNull(runtime.ensureActor(player).getSnapshot())
-  yield* runtime.dispose()
+  yield* runtime.ready();
+  const snapshot = Option.getOrThrow(runtime.ensureActor(player).getSnapshot());
+  yield* runtime.dispose();
 
-  return snapshot === null ? "none" : `${snapshot.state} ${snapshot.memory.plays}`
-})
+  assert.equal(snapshot.state, "OFF");
+  assert.equal(snapshot.memory.plays, 0);
+
+  return `${snapshot.state} ${snapshot.memory.plays}`;
+});
 
 // Prose: TBD
 
@@ -79,4 +86,11 @@ export const plays = Story.app(playerSetup, { id: "player/plays", fixtures: [], 
   .send(player, Player.E.Pause({}))
   .send(player, Player.E.Stop({}))
   .send(player, Player.E.Resume({}))
-  .checkpoint("resumed")
+  .checkpoint("resumed");
+
+// Example: check the states it went through
+const run = await plays.run();
+
+assert.equal(run.checkpoints.playing.read(player)?.state, "ON.PLAYING");
+
+assert.equal(run.checkpoints.resumed.read(player)?.state, "ON.PAUSED");

@@ -6,7 +6,9 @@
 //   App              built, booted with `ready`, disposed
 //   Machine          booted in a tiny app with `ready`, unless an exported App already holds it
 //   Effect           run to success
-//   React element    mounted in happy-dom, rendered without a thrown error or a logged one
+//   React element    mounted in happy-dom, rendered without a thrown error or a logged one, then
+//                    handed to the page's `interact<Name>(container)` function, which clicks and
+//                    reads the rendered text and asserts; an element with no such function fails
 //
 // Every exported Definition must come with an exported Machine: nothing else compiles it.
 import { Duration, Effect } from "effect";
@@ -93,11 +95,18 @@ const DOM_GLOBALS = [
   "MutationObserver",
 ];
 
+// The function that drives an exported element: `screen` is driven by `interactScreen`.
+const interactionOf = (name: string) => `interact${name.charAt(0).toUpperCase()}${name.slice(1)}`;
+
 const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 // Mounts an element in a fresh happy-dom window and unmounts it after the free grace, so the
 // provider's Runtime is disposed before the next example.
-const mount = async (name: string, element: React.ReactElement) => {
+const mount = async (
+  name: string,
+  element: React.ReactElement,
+  interact: (container: Element) => Promise<void>,
+) => {
   const window = new Window({ url: "https://docs.example/" });
   const globals: Record<string, unknown> = {
     window,
@@ -131,6 +140,8 @@ const mount = async (name: string, element: React.ReactElement) => {
     });
 
     if (container.innerHTML === "") throw new Error(`${name}: the element rendered nothing`);
+
+    await interact(container as unknown as Element);
 
     await act(async () => {
       root.unmount();
@@ -188,7 +199,12 @@ export const prove = async (page: string, exported: Bag): Promise<ReadonlyArray<
         await Effect.runPromise(value as Effect.Effect<unknown>);
         ran.push(`${name}: Effect run`);
       } else if (isValidElement(value)) {
-        await mount(name, value);
+        const interact = values.find(([key]) => key === interactionOf(name))?.[1];
+
+        if (typeof interact !== "function")
+          throw new Error(`export ${interactionOf(name)}(container) to click and read ${name}`);
+
+        await mount(name, value, interact as (container: Element) => Promise<void>);
         ran.push(`${name}: element mounted`);
       }
     } catch (error) {
