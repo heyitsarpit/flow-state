@@ -69,6 +69,8 @@ nub run check        # format, lint, types
 nub run check:fix    # lint + format fixes
 nub run test
 nub run docs:build   # public API or docs changes
+nub run docs:generate # regenerate apps/docs/generated after a doc-comment or catalog change
+nub run test:docs-packed # the docs examples against the packed package (builds; out of `test`)
 nub run verify       # full gate; don't claim full verification without it
 nub run faults       # a dead core and the named faults; run when the test tooling or run rules change
 nub run bench --only <id> --dev   # seconds, for iterating; longer tiers run capped in the background

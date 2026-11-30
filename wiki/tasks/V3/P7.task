@@ -54,7 +54,7 @@ description
 tasks
     T33
         title       Docs criteria approved and the docgen pipeline built
-        status      draft
+        status      in_progress
         priority    medium
         description
             Draft the docs criteria for the user, and build the docgen pipeline, the `npm pack` example check and the
@@ -70,6 +70,32 @@ tasks
             - **False pass:** a freshness gate that never fails → caught by a planted stale page.
             - **Gates:** example type-check; docs freshness.
             - **Stops:** the criteria.
+
+            **Criteria for the user (proposed, not yet approved):**
+
+            Page plan, @proposal.docs-structure with each of Q1 to Q7 at its recommended A:
+
+            - A page is one file `apps/docs/examples/NN-section/NN-page.ts` (`.tsx` for React): title, `// Prose: TBD`
+              placeholders, imports, `// Example: <name>` blocks. One page per feature (Q5 A), 47 written plus the
+              generated error catalog; Stories and testing are their own section (Q1 A), the CLI its own section (Q2 A);
+              planned features get no page (Q3 A); examples are hand-written cuts of fixtures (Q4 A); page 4.6 waits for
+              @task.V3.T171 (Q6 A).
+            - The API reference is one generated page per package route (6), from doc comments, and a missing doc
+              comment fails (Q7 A, first half). Effect's `@since`, `@category` and `@example` tags are not adopted yet:
+              that is a doc-comment pass over `packages/flow-state-v3/src`.
+
+            Gates, each shown failing on a planted fault:
+
+            - Type-check: every page compiles in `nub run check` (`check:docs`). Planted a `string` in a `number`.
+            - Execute: `nub run test` imports every page and runs what it exports: Stories (no failed report, no dropped
+              or refused send), Apps and Machines (booted with `ready`), Effects, React elements (mounted in happy-dom).
+              A page that exports none of these fails, as does a Definition with no Machine. Planted a send to an actor
+              never ensured.
+            - Packed: `nub run test:docs-packed` builds, packs and installs the tarball as `flow-state`, then
+              type-checks and runs the same pages and the same runner against it. Out of `nub run test`; in `verify`.
+              Planted a type error, and the packed code and packed types each losing `actorRef`.
+            - Fresh: `generated/` must equal what the doc comments and `CATALOG` give, in `nub run test` and `nub run
+              docs:build`. Planted an edited doc comment, a stale page, a leftover page and a missing page.
         acceptance
             The user approves the criteria; both gates fail on their planted faults and pass on the real docs.
             - [decided: user 2026-11-29] Any Mermaid the docgen emits is render-checked with the `pele` dev dependency
@@ -83,6 +109,15 @@ tasks
               every example executes in `nub run test` (a Story run, a booted app or a happy-dom mount), the `npm pack`
               check runs them against the packed package, and freshness fails on a stale page; each fails on a planted
               fault. Why: valid, executable examples first. Reverse: type-check only.
+        comment     2026-11-30T00:09:50Z
+            Built for review. Deleted the Vocs site (pages, components, theme, public, old generator, deps; nub.lock
+            rewritten); the new frame is a static renderer, code:apps/docs/scripts/site.ts, over the example pages and
+            code:apps/docs/generated/errors.md plus 6 reference pages. Gates, each seen failing on its plant: check:docs
+            (type error), execute in code:apps/docs/prove/prove.ts (Story send to an unensured actor), packed in
+            code:apps/docs/prove/packed.ts (3 plants), freshness in code:apps/docs/scripts/generate.test.ts (edited doc
+            comment). Missing exports: none. Not done: Effect doc-comment tags (Q7 A, second half), a CLI help page, the
+            pele check (no Mermaid is emitted yet), pages beyond the 5 written. Other checkouts need nub install and
+            their stale nested react copies removed, or the presentation tests fail.
     T34
         title       Docs sections written and ruled
         status      draft
