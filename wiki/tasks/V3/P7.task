@@ -158,6 +158,15 @@ tasks
             Sections 3 to 10 written, 13 new pages (18 in all), each ending in Story expectations or a React
             interaction; review fixes done (expectations, apps/docs in check, build.ts, --plant). Gates green: check,
             full suite (28764), test:docs-packed, docs:build, wk check. Skipped, no page: 4.6 entities (held), 7.4 only
-            the built handle spread, 8.6 playback (partly built), CLI output is shell comments, unchecked
-            by any gate (no public runner). Not linted: apps/docs prove and scripts (untyped AST code), listed
-            in vite.config.ts.
+            the built handle spread, 8.6 playback (partly built), CLI output is shell comments, unchecked by any gate
+            (no public runner). Not linted: apps/docs prove and scripts (untyped AST code), listed in vite.config.ts.
+        comment     2026-11-30T00:39:37Z
+            Review verdict ISSUES (small): prose, built-API and runner checks pass; 28 of 28 sampled expected-value
+            changes across 15 pages fail the execute gate. Fix: (1) 05-persistence/01:64 browserSetup/layerIndexedDb is
+            an exported function prove.ts never calls, so it never runs; (2) 05-persistence/01:97-108 forgets has no
+            checkpoint before disposeRuntime({forget}), a runtime that persists nothing passes; (3) 07-react/02:33,71
+            by:1 on initial 1 cannot tell the payload from +1, and :131,142 clock only checks non-null, not that time
+            advances; (4) wordy labels 05-persistence/01:112 and 10-errors/01:22,35. Lint gap (1,150 lines, 12 files)
+            and CLI shell comments are acceptable for now; cheap CLI gate: check each flow command and flag against the
+            CLI's own command table. Blind Haiku: 3 of 16 findings real (above), rest wrong (page mounts exported
+            elements) or unverified.
