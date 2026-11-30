@@ -3,15 +3,17 @@
 // reader's copy would run.
 //
 //   Story            run to its end; no failed report, no refused or dropped send
-//   App              built, booted with `ready`, disposed
+//   App              built, booted with `ready`, disposed; an App whose machines need services is
+//                    booted through the RuntimeSetup the page exports with their Layer
+//   RuntimeSetup     constructed, booted with `ready`, disposed
 //   Machine          booted in a tiny app with `ready`, unless an exported App already holds it
-//   Effect           run to success
+//   Effect           run to success (a service key is an Effect too, and is not run)
 //   React element    mounted in happy-dom, rendered without a thrown error or a logged one, then
 //                    handed to the page's `interact<Name>(container)` function, which clicks and
 //                    reads the rendered text and asserts; an element with no such function fails
 //
 // Every exported Definition must come with an exported Machine: nothing else compiles it.
-import { Duration, Effect } from "effect";
+import { Context, Duration, Effect } from "effect";
 import { app, runtimeSetup, RuntimeDefaults } from "flow-state";
 import { isValidElement } from "react";
 import { act } from "react";
@@ -32,8 +34,12 @@ const isStory = (value: unknown) =>
 const isMachine = (value: unknown) =>
   has(value, "definition") && typeof bag(bag(value)?.["definition"])?.["id"] === "string";
 const isApp = (value: unknown) =>
-  has(value, "machines") && typeof bag(value)?.["id"] === "string" && !has(value, "definition");
+  !isSetup(value) &&
+  has(value, "machines") &&
+  typeof bag(value)?.["id"] === "string" &&
+  !has(value, "definition");
 // Traits and subroutines carry `callbacks`; a Definition does not.
+const isSetup = (value: unknown) => typeof bag(value)?.["construct"] === "function";
 const isDefinition = (value: unknown) =>
   has(value, "E") &&
   has(value, "M") &&
@@ -65,6 +71,20 @@ const bootAndDispose = async (made: unknown) => {
 
   await Effect.runPromise(runtime.ready());
   await Effect.runPromise(runtime.dispose());
+};
+
+// Boots an App with no services; false when its machines need some, which a setup of the page
+// boots instead.
+const bootBare = async (made: ReturnType<typeof app>) => {
+  try {
+    await bootAndDispose(runtimeSetup({ app: made }));
+
+    return true;
+  } catch (error) {
+    if (String(error).includes("needs the service")) return false;
+
+    throw error;
+  }
 };
 
 const runStory = async (name: string, story: unknown) => {
@@ -185,9 +205,15 @@ export const prove = async (page: string, exported: Bag): Promise<ReadonlyArray<
       if (isStory(value)) {
         await runStory(name, value);
         ran.push(`${name}: Story run`);
+      } else if (isSetup(value)) {
+        await bootAndDispose(value);
+        ran.push(`${name}: Setup booted`);
       } else if (isApp(value)) {
-        await bootAndDispose(runtimeSetup({ app: value as ReturnType<typeof app> }));
-        ran.push(`${name}: App booted`);
+        const booted = await bootBare(value as ReturnType<typeof app>);
+
+        if (booted) ran.push(`${name}: App booted`);
+        else if (!values.some(([, other]) => isSetup(other)))
+          throw new Error(`needs services: export the runtimeSetup that provides them`);
       } else if (isMachine(value) && !held.has(value)) {
         await bootAndDispose(
           runtimeSetup({
@@ -195,7 +221,7 @@ export const prove = async (page: string, exported: Bag): Promise<ReadonlyArray<
           }),
         );
         ran.push(`${name}: Machine booted`);
-      } else if (Effect.isEffect(value)) {
+      } else if (Effect.isEffect(value) && !Context.isKey(value)) {
         await Effect.runPromise(value as Effect.Effect<unknown>);
         ran.push(`${name}: Effect run`);
       } else if (isValidElement(value)) {
