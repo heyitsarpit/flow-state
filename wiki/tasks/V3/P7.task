@@ -118,6 +118,16 @@ tasks
             comment). Missing exports: none. Not done: Effect doc-comment tags (Q7 A, second half), a CLI help page, the
             pele check (no Mermaid is emitted yet), pages beyond the 5 written. Other checkouts need nub install and
             their stale nested react copies removed, or the presentation tests fail.
+        comment     2026-11-30T00:13:45Z
+            Review PASS. Re-planted in a scratch worktree, all red: check:docs (type error in a new page), execute
+            (wrong .emits, invalid send, throwing React element), packed (example-type, packed-runtime, packed-types via
+            node apps/docs/prove/packed.ts), freshness (edited doc comment fails generate.test.ts; missing doc comment
+            throws reference.ts:231). Clean nub install: nub.lock unchanged, one react, no dangling Vocs refs outside
+            frozen packages. Notes, none blocking: (1) no example Story holds an expectation and the React page never
+            clicks or reads text, so behaviour is proved only by the runner's plants; (2) nub run test:docs-packed --
+            --plant x drops the flag, use node; (3) apps/docs is outside check, so its format and lint are ungated and
+            13 files fail vp check; (4) apps/docs/scripts/build.ts:3 names @task.V3.T33; pele check still open until
+            Mermaid is emitted.
     T34
         title       Docs sections written and ruled
         status      draft
