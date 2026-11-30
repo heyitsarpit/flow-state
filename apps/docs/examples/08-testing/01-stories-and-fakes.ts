@@ -35,7 +35,7 @@ export class BankApi extends Context.Service<
 // Prose: TBD
 
 // Example: the real port over fetch, which a Story replaces
-export const BankLive = (origin: string) =>
+const BankLive = (origin: string) =>
   Layer.succeed(
     BankApi,
     BankApi.of({
@@ -141,7 +141,7 @@ export const bankSetup = runtimeSetup({
   services: BankLive("https://bank.example"),
 });
 
-export const bankStory = (id: string) =>
+const bankStory = (id: string) =>
   Story.app(bankSetup, { id, fixtures: [BankFake], runRules: [] }).ensure(account);
 
 // Prose: TBD

@@ -3,9 +3,10 @@
 // Prose: TBD
 
 import assert from "node:assert/strict";
+import { setTimeout as sleep } from "node:timers/promises";
 import { Schema } from "effect";
 import { act, useState } from "react";
-import { actorRef, app, definition, machine, runtimeSetup } from "flow-state";
+import { actorRef, app, definition, Flow, machine, runtimeSetup } from "flow-state";
 import {
   FlowProvider,
   handle,
@@ -23,14 +24,14 @@ export const Picker = definition({
   id: "Docs/Picker",
   states: ["IDLE"],
   events: { Press: {} },
-  memory: {},
+  memory: { step: Flow.initial(Schema.Number, 5) },
   emits: { Change: { by: Schema.Number } },
 });
 
 export const PickerMachine = machine(Picker, ({ S, emits }) => ({
   default: S.IDLE,
   states: {
-    IDLE: { on: { Press: { emit: [emits.Change.from(() => ({ by: 1 }))] } } },
+    IDLE: { on: { Press: { emit: [emits.Change.from(({ memory }) => ({ by: memory.step }))] } } },
   },
 }));
 
@@ -38,7 +39,7 @@ export const pickerSetup = runtimeSetup({
   app: app({ id: "picker", machines: { picker: PickerMachine } }),
 });
 
-export const Quantity = () => {
+const Quantity = () => {
   const [quantity, setQuantity] = useState(1);
   const picker = useActor(PickerMachine);
 
@@ -68,7 +69,7 @@ export const interactQuantityView = async (container: HTMLElement) => {
     button.click();
   });
 
-  assert.equal(button.textContent, "2");
+  assert.equal(button.textContent, "6");
 };
 
 // Prose: TBD
@@ -95,7 +96,7 @@ export const lampSetup = runtimeSetup({
   app: app({ id: "lamp", machines: { lamp: LampMachine } }),
 });
 
-export const Switch = () => {
+const Switch = () => {
   const actor = useActorByRef(lamp, {});
   const state = useView(actor, (snapshot) => snapshot.state);
 
@@ -125,10 +126,10 @@ export const interactSwitchView = async (container: HTMLElement) => {
 // Prose: TBD
 
 // Example: show the Runtime's time
-export const Clock = () => {
-  const now = useNow("1 second");
+const Clock = () => {
+  const now = useNow("20 millis");
 
-  return <time>{now === null ? "waiting" : "ticking"}</time>;
+  return <time>{now ?? 0}</time>;
 };
 
 export const clockView = (
@@ -139,5 +140,14 @@ export const clockView = (
 
 // Example: read the rendered time
 export const interactClockView = async (container: HTMLElement) => {
-  assert.equal(container.querySelector("time")?.textContent, "ticking");
+  const shown = () => Number(container.querySelector("time")?.textContent);
+  const first = shown();
+
+  assert.ok(first > 0);
+
+  await act(async () => {
+    await sleep(200);
+  });
+
+  assert.ok(shown() > first);
 };

@@ -49,7 +49,7 @@ export const meterSetup = runtimeSetup({
   app: app({ id: "meter", machines: { meter: MeterMachine } }),
 });
 
-export const meterStory = (id: string) =>
+const meterStory = (id: string) =>
   Story.app(meterSetup, { id, fixtures: [], runRules: [] }).ensure(meter);
 
 // Prose: TBD

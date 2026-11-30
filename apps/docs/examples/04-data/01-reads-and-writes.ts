@@ -279,7 +279,7 @@ export const DepositMachine = machine(Deposit, ({ S, O }) => ({
 
 export const account = actorRef(DepositMachine, "account");
 
-export const depositSetup = (bank: Layer.Layer<Bank>) =>
+const depositSetup = (bank: Layer.Layer<Bank>) =>
   Story.app(
     runtimeSetup({
       app: app({ id: "deposit", machines: { account: DepositMachine } }),

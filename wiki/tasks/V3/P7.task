@@ -170,3 +170,9 @@ tasks
             and CLI shell comments are acceptable for now; cheap CLI gate: check each flow command and flag against the
             CLI's own command table. Blind Haiku: 3 of 16 findings real (above), rest wrong (page mounts exported
             elements) or unverified.
+        comment     2026-11-30T00:44:45Z
+            Fix round done (959b713d2 items 1 to 5). The runner refuses an exported function it cannot prove (helpers
+            are unexported); browserSetup is proved as a Story over IndexedDB's setup; forgets checks saved then gone;
+            React emit step is 5 and the clock must advance; prose comments cut to labels; apps/docs/prove/cli.test.ts
+            checks each page command and flag against flow --help. Planted: exported helper, fixed +1, frozen clock,
+            renamed flag and command, each failed. Gates green: check, suite 28780, packed, docs:build.

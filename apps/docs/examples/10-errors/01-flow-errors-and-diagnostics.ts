@@ -19,7 +19,7 @@ import {
 // Prose: TBD
 
 // Example: catch the FlowError a call raises, and print it safely
-// every code, its class and its reasons: errors.md
+// Codes: errors.md
 export const Counter = definition({
   id: "Docs/ErrorCounter",
   states: ["IDLE"],
@@ -32,7 +32,7 @@ export const CounterMachine = machine(Counter, ({ S }) => ({
   states: { IDLE: {} },
 }));
 
-// @ts-expect-error a string is not a number, and an untyped caller is refused at run time too
+// @ts-expect-error wrong payload type
 const refused = Result.try(() => Counter.E.Add({ by: "two" }));
 
 assert.ok(Result.isFailure(refused));

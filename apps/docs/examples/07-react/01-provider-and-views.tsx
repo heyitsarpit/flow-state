@@ -38,7 +38,7 @@ export const counterSetup = runtimeSetup({
 // Prose: TBD
 
 // Example: a component that reads a view and sends an event
-export const Total = () => {
+const Total = () => {
   const actor = useActorByRef(counter, {});
   const total = useView(actor, (snapshot) => snapshot.memory.total);
 

@@ -39,7 +39,7 @@ export const shopSetup = runtimeSetup({
   persistence: { captureMs: 0 },
 });
 
-export const shopStory = (id: string) =>
+const shopStory = (id: string) =>
   Story.app(shopSetup, { id, fixtures: [], runRules: [] }).ensure(cart);
 
 // Prose: TBD

@@ -21,7 +21,7 @@ export class Market extends Context.Service<
   Feed.MultiplexHub<{ readonly symbol: string }, typeof Quote.Type, MarketDown>
 >()("Docs/Market") {}
 
-export const MarketLive = (url: string) =>
+const MarketLive = (url: string) =>
   Layer.effect(
     Market,
     Feed.multiplex({

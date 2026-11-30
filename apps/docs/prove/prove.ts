@@ -13,8 +13,10 @@
 //                    handed to the page's `interact<Name>(container)` function, which clicks and
 //                    reads the rendered text and asserts; an element with no such function fails
 //
-// Every exported Definition must come with an exported Machine: nothing else compiles it.
-import { Context, Duration, Effect } from "effect";
+// Every exported Definition must come with an exported Machine: nothing else compiles it. An
+// exported function the runner cannot call is refused, so no page skips one silently: only a class
+// (an error or a service) a Schema and an `interact<Name>` function may be one; a helper is not exported.
+import { Context, Duration, Effect, Schema } from "effect";
 import { app, runtimeSetup, RuntimeDefaults } from "flow-state";
 import { isValidElement } from "react";
 import { act } from "react";
@@ -119,6 +121,8 @@ const DOM_GLOBALS = [
 // The function that drives an exported element: `screen` is driven by `interactScreen`.
 const interactionOf = (name: string) => `interact${name.charAt(0).toUpperCase()}${name.slice(1)}`;
 
+const isClass = (value: Function) => /^class\b/u.test(Function.prototype.toString.call(value));
+
 const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 // Mounts an element in a fresh happy-dom window and unmounts it after the free grace, so the
@@ -199,6 +203,17 @@ export const prove = async (page: string, exported: Bag): Promise<ReadonlyArray<
     if (isDefinition(value) && !covered.has(bag(value)?.["id"]))
       throw new Error(
         `${page}: ${name} is a Definition with no exported Machine, so nothing compiles it`,
+      );
+
+  for (const [name, value] of values)
+    if (
+      typeof value === "function" &&
+      !isClass(value) &&
+      !Schema.isSchema(value) &&
+      !name.startsWith("interact")
+    )
+      throw new Error(
+        `${page}: ${name} is an exported function the runner cannot prove: export a Story, a setup, an Effect or an element, and keep a helper unexported`,
       );
 
   for (const [name, value] of values) {

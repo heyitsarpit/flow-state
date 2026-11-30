@@ -61,13 +61,30 @@ export const shopSetup = runtimeSetup({
   persistence: { captureMs: 0 },
 });
 
-export const browserSetup = () =>
-  runtimeSetup({
-    app: shopApp,
-    services: layerIndexedDb(),
-    scope: "shop",
-    persistence: { captureMs: 0 },
-  });
+const browserSetup = runtimeSetup({
+  app: shopApp,
+  services: layerIndexedDb(),
+  scope: "shop",
+  persistence: { captureMs: 0 },
+});
+
+// Prose: TBD
+
+// Example: the same app over the browser's IndexedDB, reloaded
+export const browserReloads = Story.app(browserSetup, {
+  id: "shop/browser-reloads",
+  fixtures: [],
+  runRules: [],
+})
+  .ensure(cart)
+  .send(cart, Cart.E.Add({ sku: "tea" }))
+  .reload()
+  .checkpoint("after");
+
+// Example: check the saved cart came back
+const browserReloaded = await browserReloads.run();
+
+assert.deepEqual(browserReloaded.checkpoints.after.read(cart)?.memory.skus, ["tea"]);
 
 // Prose: TBD
 
@@ -98,6 +115,8 @@ assert.equal(reloaded.checkpoints.after.read(search)?.memory.text, "");
 export const forgets = Story.app(shopSetup, { id: "shop/forgets", fixtures: [], runRules: [] })
   .ensure(cart)
   .send(cart, Cart.E.Add({ sku: "tea" }))
+  .reload()
+  .checkpoint("saved")
   .disposeRuntime({ forget: true })
   .reload()
   .checkpoint("forgotten");
@@ -105,11 +124,13 @@ export const forgets = Story.app(shopSetup, { id: "shop/forgets", fixtures: [], 
 // Example: check nothing came back
 const forgotten = await forgets.run();
 
+assert.deepEqual(forgotten.checkpoints.saved.read(cart)?.memory.skus, ["tea"]);
+
 assert.deepEqual(forgotten.checkpoints.forgotten.read(cart)?.memory.skus, []);
 
 // Prose: TBD
 
-// Example: a store of your own over a Map, which keeps scopes apart and fences old builds
+// Example: a custom store over a Map
 const scopes = new Map<string, { records: Map<string, string>; claim: number }>();
 
 export const layerMapStore = Layer.effect(

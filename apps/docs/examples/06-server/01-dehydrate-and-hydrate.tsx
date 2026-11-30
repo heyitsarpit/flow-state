@@ -49,7 +49,7 @@ export const payload = await dehydrate(
 // Prose: TBD
 
 // Example: show it on the client, then use it
-export const Total = () => {
+const Total = () => {
   const actor = useActorByRef(counter, {});
   const total = useView(actor, (snapshot) => snapshot.memory.total);
 
