@@ -24,20 +24,25 @@ const filesUnder = (root: string, prefix = ""): ReadonlyArray<string> =>
       )
     : [];
 
-// The files that differ from the sources: stale, missing, or left over from a route that is gone.
-export const stale = (): ReadonlyArray<string> => {
-  const wanted = generated();
+// The files under `root` that differ from `wanted`: stale, missing, or left over from a route that
+// is gone.
+export const staleIn = (
+  wanted: ReadonlyMap<string, string>,
+  root: string,
+): ReadonlyArray<string> => {
   const differs = [...wanted].filter(([path, text]) => {
-    const file = join(generatedRoot, path);
+    const file = join(root, path);
 
     return !existsSync(file) || readFileSync(file, "utf8") !== text;
   });
 
   return [
     ...differs.map(([path]) => path),
-    ...filesUnder(generatedRoot).filter((path) => !wanted.has(path)),
+    ...filesUnder(root).filter((path) => !wanted.has(path)),
   ].sort();
 };
+
+export const stale = (): ReadonlyArray<string> => staleIn(generated(), generatedRoot);
 
 if (import.meta.main) {
   if (process.argv.includes("--check")) {
