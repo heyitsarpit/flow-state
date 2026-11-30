@@ -94,7 +94,25 @@ const sourceFromTests = {
     "A test imports only the public entry, the test tooling, the persistence and server routes, inspection, the internals tests read, the CLI's main, the registry of public functions and the untyped caller's helper.",
 };
 
+// The docs' example pages import the package as a reader does, by `flow-state` and its routes; the
+// default suite resolves those to the source (the packed run, `nub run test:docs-packed`, to the
+// packed package).
+const docsRoutes = {
+  "flow-state": "src/index.ts",
+  "flow-state/react": "src/react/index.ts",
+  "flow-state/testing": "src/host/testing/index.ts",
+  "flow-state/inspect": "src/host/inspect.ts",
+  "flow-state/persistence": "src/host/persistence.ts",
+  "flow-state/server": "src/host/server.ts",
+};
+
 export default defineConfig({
+  resolve: {
+    alias: Object.entries(docsRoutes).map(([route, file]) => ({
+      find: new RegExp(`^${route}$`, "u"),
+      replacement: new URL(`${production}/${file}`, import.meta.url).pathname,
+    })),
+  },
   pack: {
     dts: {
       generator: "tsgo",
@@ -433,7 +451,7 @@ export default defineConfig({
   test: {
     // What matters first: tools/reporter/compact-reporter.ts. Pass `--reporter=verbose` for every name.
     reporters: ["./tools/reporter/compact-reporter.ts"],
-    include: stressRun ? [stressTests] : ["packages/**/*.test.ts"],
+    include: stressRun ? [stressTests] : ["packages/**/*.test.ts", "apps/docs/**/*.test.ts"],
     testTimeout: coverageRun ? 12_500 : 5000,
     // The real-browser tests run only under tools/browser/vitest.config.ts (`nub run test:browser`).
     exclude: [

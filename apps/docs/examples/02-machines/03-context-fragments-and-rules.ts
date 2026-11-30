@@ -3,7 +3,8 @@
 // Prose: TBD
 
 import { Schema } from "effect"
-import { actorRef, app, definition, deny, Flow, machine, subroutine, trait } from "flow-state"
+import { actorRef, app, definition, deny, Flow, machine, runtimeSetup, subroutine, trait } from "flow-state"
+import { Story } from "flow-state/testing"
 
 // Prose: TBD
 
@@ -58,6 +59,15 @@ export const notesApp = app({
   }
 })
 
+export const note = actorRef(NoteMachine, "note")
+
+export const notes = Story.app(runtimeSetup({ app: notesApp }), { id: "notes/saves", fixtures: [], runRules: [] })
+  .ensure(me)
+  .ensure(note)
+  .send(me, Account.E.SignIn({ who: "ada" }))
+  .send(note, Note.E.Save({ text: "hello" }))
+  .checkpoint("saved")
+
 // Prose: TBD
 
 // Example: a trait reused by a machine
@@ -80,6 +90,11 @@ export const Page = definition({
   traits: { views: Tally }
 })
 
+export const PageMachine = machine(Page, ({ S }) => ({
+  default: S.SHOWN,
+  states: { SHOWN: {} }
+}))
+
 // Prose: TBD
 
 // Example: a subroutine that exits with a result
@@ -99,6 +114,33 @@ export const Upload = subroutine(
     }
   })
 )
+
+export const Uploader = definition({
+  id: "Docs/Uploader",
+  states: [{ BUSY: Upload }, "DONE", "FAILED"],
+  events: { Finish: {} },
+  memory: {}
+})
+
+export const UploaderMachine = machine(Uploader, ({ S, E }) => ({
+  default: S.BUSY,
+  states: {
+    BUSY: { exits: { Done: S.DONE, Aborted: S.FAILED }, on: { Finish: { raise: [E.BUSY.Finish] } } },
+    DONE: {},
+    FAILED: {}
+  }
+}))
+
+export const uploader = actorRef(UploaderMachine, "uploader")
+
+export const uploads = Story.app(runtimeSetup({ app: app({ id: "uploader", machines: { uploader: UploaderMachine } }) }), {
+  id: "uploader/uploads",
+  fixtures: [],
+  runRules: []
+})
+  .ensure(uploader)
+  .send(uploader, Uploader.E.Finish({}))
+  .checkpoint("done")
 
 // Prose: TBD
 
@@ -126,3 +168,15 @@ export const MeterMachine = machine(Meter, ({ S }) => ({
     })
   }
 }))
+
+export const meter = actorRef(MeterMachine, "meter")
+
+export const ticks = Story.app(runtimeSetup({ app: app({ id: "meter", machines: { meter: MeterMachine } }) }), {
+  id: "meter/ticks",
+  fixtures: [],
+  runRules: []
+})
+  .ensure(meter)
+  .send(meter, Meter.E.Tick({}))
+  .send(meter, Meter.E.Tick({}))
+  .checkpoint("ticked")

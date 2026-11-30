@@ -3,7 +3,8 @@
 // Prose: TBD
 
 import { Duration, Effect, Schema } from "effect"
-import { definition, deny, Flow, machine, transaction } from "flow-state"
+import { actorRef, app, definition, deny, Flow, machine, runtimeSetup, transaction } from "flow-state"
+import { Story } from "flow-state/testing"
 
 // Prose: TBD
 
@@ -32,7 +33,17 @@ export const CartMachine = machine(Cart, ({ S, emits }) => ({
   }
 }))
 
-export const add = Cart.E.Add({ sku: "tea", qty: 2 })
+export const cart = actorRef(CartMachine, "cart")
+
+export const checksOut = Story.app(runtimeSetup({ app: app({ id: "cart", machines: { cart: CartMachine } }) }), {
+  id: "cart/checks-out",
+  fixtures: [],
+  runRules: []
+})
+  .ensure(cart)
+  .send(cart, Cart.E.Add({ sku: "tea", qty: 2 }))
+  .send(cart, Cart.E.CheckOut({}))
+  .checkpoint("checked out")
 
 // Prose: TBD
 
@@ -59,6 +70,19 @@ export const DoorMachine = machine(Door, ({ S }) => ({
   }
 }))
 
+export const door = actorRef(DoorMachine, "door")
+
+export const opens = Story.app(runtimeSetup({ app: app({ id: "door", machines: { door: DoorMachine } }) }), {
+  id: "door/opens",
+  fixtures: [],
+  runRules: []
+})
+  .ensure(door)
+  .send(door, Door.E.Enter({ code: "0000" }))
+  .checkpoint("refused")
+  .send(door, Door.E.Enter({ code: "1234" }))
+  .checkpoint("open")
+
 // Prose: TBD
 
 // Example: a timer that fires once
@@ -81,6 +105,19 @@ export const ToastMachine = machine(Toast, ({ S, E }) => ({
     }
   }
 }))
+
+export const toast = actorRef(ToastMachine, "toast")
+
+export const dismisses = Story.app(runtimeSetup({ app: app({ id: "toast", machines: { toast: ToastMachine } }) }), {
+  id: "toast/dismisses",
+  fixtures: [],
+  runRules: []
+})
+  .ensure(toast)
+  .send(toast, Toast.E.Show({}))
+  .checkpoint("shown")
+  .advance("3 seconds")
+  .checkpoint("hidden")
 
 // Prose: TBD
 
@@ -140,3 +177,14 @@ export const CheckoutMachine = machine(Checkout, ({ S, O }) => ({
     CHECK_BANK: {}
   }
 }))
+
+export const checkout = actorRef(CheckoutMachine, "checkout")
+
+export const pays = Story.app(runtimeSetup({ app: app({ id: "checkout", machines: { checkout: CheckoutMachine } }) }), {
+  id: "checkout/pays",
+  fixtures: [],
+  runRules: []
+})
+  .ensure(checkout)
+  .send(checkout, Checkout.E.Pay({ orderId: "o1" }))
+  .checkpoint("paid")

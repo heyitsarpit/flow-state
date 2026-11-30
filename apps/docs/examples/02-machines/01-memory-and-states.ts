@@ -2,8 +2,9 @@
 
 // Prose: TBD
 
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { actorRef, app, definition, Flow, machine, runtimeSetup } from "flow-state"
+import { Story } from "flow-state/testing"
 
 // Prose: TBD
 
@@ -18,6 +19,11 @@ export const Device = definition({
     token: Flow.private(Flow.initial(Schema.String, ""))
   }
 })
+
+export const DeviceMachine = machine(Device, ({ S }) => ({
+  default: S.READY,
+  states: { READY: {} }
+}))
 
 // Prose: TBD
 
@@ -50,8 +56,27 @@ export const PlayerMachine = machine(Player, ({ S }) => ({
 // Prose: TBD
 
 // Example: read the snapshot
-const runtime = runtimeSetup({ app: app({ id: "player", machines: { player: PlayerMachine } }) }).construct()
+export const player = actorRef(PlayerMachine, "player")
+export const playerSetup = runtimeSetup({ app: app({ id: "player", machines: { player: PlayerMachine } }) })
 
-export const snapshot = Option.getOrNull(runtime.ensureActor(actorRef(PlayerMachine, "player")).getSnapshot())
+export const where = Effect.gen(function* () {
+  const runtime = playerSetup.construct()
 
-export const where = snapshot === null ? "none" : `${snapshot.state} ${snapshot.memory.plays}`
+  yield* runtime.ready()
+  const snapshot = Option.getOrNull(runtime.ensureActor(player).getSnapshot())
+  yield* runtime.dispose()
+
+  return snapshot === null ? "none" : `${snapshot.state} ${snapshot.memory.plays}`
+})
+
+// Prose: TBD
+
+// Example: a Story of the player
+export const plays = Story.app(playerSetup, { id: "player/plays", fixtures: [], runRules: [] })
+  .ensure(player)
+  .send(player, Player.E.Play({}))
+  .checkpoint("playing")
+  .send(player, Player.E.Pause({}))
+  .send(player, Player.E.Stop({}))
+  .send(player, Player.E.Resume({}))
+  .checkpoint("resumed")

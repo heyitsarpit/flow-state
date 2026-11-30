@@ -2,7 +2,7 @@
 
 // Prose: TBD
 
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { actorRef, app, definition, Flow, machine, runtimeSetup } from "flow-state"
 import { FlowProvider, useActor } from "flow-state/react"
 import { Story } from "flow-state/testing"
@@ -46,8 +46,14 @@ export const counterSetup = runtimeSetup({ app: counterApp })
 
 // Example: send an event to an actor
 export const counter = actorRef(CounterMachine, "counter")
-export const runtime = counterSetup.construct()
-export const addOne = () => runtime.ensureActor(counter).send(Counter.E.Add({ by: 1 }))
+
+export const addOne = Effect.gen(function* () {
+  const runtime = counterSetup.construct()
+
+  yield* runtime.ready()
+  runtime.ensureActor(counter).send(Counter.E.Add({ by: 1 }))
+  yield* runtime.dispose()
+})
 
 // Prose: TBD
 
@@ -59,4 +65,4 @@ export const addsUp = Story.app(counterSetup, { id: "counter/adds-up", fixtures:
   .send(counter, Counter.E.Add({ by: 3 }))
 
 // Example: run it
-export const run = () => addsUp.run()
+export const run = Effect.promise(() => addsUp.run())
