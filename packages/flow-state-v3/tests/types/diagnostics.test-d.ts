@@ -26,6 +26,9 @@ type StorageFailureReason =
   | "late"
   | "stopped";
 
+// SchemaValidation's closed reasons (Diagnostics O1; Changes R20).
+type SchemaValidationReason = "InputRefused" | "InputUnencodable" | "PropsRefused";
+
 describe("Diagnostic and FlowError (Diagnostics O1)", () => {
   it("code is the catalog's literal union, and a misspelt code is a type error", () => {
     const first = error.diagnostics[0];
@@ -42,6 +45,36 @@ describe("Diagnostic and FlowError (Diagnostics O1)", () => {
     /* oxlint-disable flow-state/paired-refusals -- limit pins: each exact positive is its own line, which the build makes compile */
     if (first.code === "StorageFailure")
       expectTypeOf(first.details.reason).toEqualTypeOf<StorageFailureReason>();
+  });
+
+  it("SchemaValidation narrows details.reason to its closed union with PropsRefused, and refuses InvalidProps (Diagnostics O1; Changes R20)", () => {
+    const first = error.diagnostics[0];
+
+    /* oxlint-disable flow-state/paired-refusals -- limit pin: PropsRefused replaces InvalidProps once catalog.ts updates */
+    if (first.code === "SchemaValidation") {
+      // @ts-expect-error Diagnostics O1 limit: PropsRefused replaces InvalidProps in SchemaValidation
+      expectTypeOf(first.details.reason).toEqualTypeOf<SchemaValidationReason>();
+    }
+
+    expectTypeOf(
+      new Diagnostic({
+        classification: "Failure",
+        code: "SchemaValidation",
+        path: ["Search/Pager", "props"],
+        details: {
+          // @ts-expect-error Diagnostics O1 limit: PropsRefused replaces InvalidProps in SchemaValidation
+          reason: "PropsRefused",
+          name: "size",
+          other: "setProps",
+        },
+      }),
+    ).toEqualTypeOf<Diagnostic>();
+
+    const validationReason = (d: Diagnostic) =>
+      d.code === "SchemaValidation" ? d.details.reason : undefined;
+
+    // @ts-expect-error Diagnostics O1 limit: PropsRefused replaces InvalidProps in SchemaValidation
+    expectTypeOf(validationReason).returns.toEqualTypeOf<SchemaValidationReason | undefined>();
   });
 
   it("a Diagnostic is made from its data alone: summary and help come from the message table", () => {

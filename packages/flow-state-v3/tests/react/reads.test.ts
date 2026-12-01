@@ -13,7 +13,7 @@ import { the } from "./events.ts";
 import { codeOf, provided } from "./harness.ts";
 
 // Reads a hook makes without ensuring (Host R15, I24; React O2) and the props code (Diagnostics
-// code list): `InvalidProps` is a `SchemaValidation` reason.
+// code list): `PropsRefused` is a `SchemaValidation` reason.
 
 const OrgName = ({ org }: { readonly org: Actor<typeof Org> }) =>
   React.createElement("span", {
@@ -112,8 +112,8 @@ describe("a lookup of an ended or quarantined identity is never none (Host R15, 
   });
 });
 
-describe("InvalidProps is a SchemaValidation reason (Diagnostics; Changes R20)", () => {
-  it("Diagnostics: the code list names InvalidProps under SchemaValidation, and a pager patch its Schema refuses throws it", async () => {
+describe("PropsRefused is a SchemaValidation reason (Diagnostics; Changes R20)", () => {
+  it("Diagnostics: the code list names PropsRefused under SchemaValidation, and a pager patch its Schema refuses throws it", async () => {
     const runtime = runtimeSetup({
       app: app({ id: "search", machines: { pager: PagerMachine } }),
     }).construct();
@@ -122,7 +122,7 @@ describe("InvalidProps is a SchemaValidation reason (Diagnostics; Changes R20)",
     const pager = runtime.createActor(PagerMachine, { input: {}, props: {} });
     const refused = Result.try({ try: () => pager.setProps({ size: 0 }), catch: codeOf });
 
-    expect(refused).toEqual(Result.fail({ code: "SchemaValidation", reasons: ["InvalidProps"] }));
-    expect(CATALOG.SchemaValidation.reasons).toContain("InvalidProps");
+    expect(refused).toEqual(Result.fail({ code: "SchemaValidation", reasons: ["PropsRefused"] }));
+    expect(CATALOG.SchemaValidation.reasons).toContain("PropsRefused");
   });
 });

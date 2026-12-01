@@ -79,7 +79,7 @@ describe("the pager (Changes R8, R20, I16; Machines O7)", () => {
     await sweptClean(Object.values((await stories()).pagerStories));
   });
 
-  it("Changes Props (E7): a total below zero or a page size of zero is refused SchemaValidation (InvalidProps) at setProps and at create, and the pager keeps its props", async () => {
+  it("Changes Props (E7): a total below zero or a page size of zero is refused SchemaValidation (PropsRefused) at setProps and at create, and the pager keeps its props", async () => {
     const { PagerMachine } = await import("../../fixtures/search/machines/pager.ts");
     const { searchPaged } = await import("../../fixtures/search/paged-app.ts");
     const { SearchLive } = await import("../../fixtures/search/adapters/search.ts");
@@ -90,20 +90,25 @@ describe("the pager (Changes R8, R20, I16; Machines O7)", () => {
       services: SearchLive("https://search.example"),
     }).construct();
 
+    const refused = expect.objectContaining({
+      code: "SchemaValidation",
+      diagnostics: [
+        expect.objectContaining({
+          details: expect.objectContaining({ reason: "PropsRefused" }),
+        }),
+      ],
+    });
+
     Effect.runSync(runtime.ready());
     const pager = runtime.createActor(PagerMachine, { input: {}, props: { total: 95 } });
 
-    expect(() => pager.setProps({ size: 0 })).toThrow(
-      expect.objectContaining({ code: "SchemaValidation" }),
-    );
-    expect(() => pager.setProps({ total: -1 })).toThrow(
-      expect.objectContaining({ code: "SchemaValidation" }),
-    );
+    expect(() => pager.setProps({ size: 0 })).toThrow(refused);
+    expect(() => pager.setProps({ total: -1 })).toThrow(refused);
     expect(Option.map(pager.getSnapshot(), (s) => s.props)).toEqual(
       Option.some({ total: 95, size: 20 }),
     );
     expect(() => runtime.createActor(PagerMachine, { input: {}, props: { size: 0 } })).toThrow(
-      expect.objectContaining({ code: "SchemaValidation" }),
+      refused,
     );
   });
 });

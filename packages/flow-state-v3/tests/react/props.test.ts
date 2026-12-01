@@ -362,7 +362,7 @@ describe("a changed prop is one props update, queued from a layout effect (React
     }
   });
 
-  it("React O2; Diagnostics: a page size its Schema refuses throws SchemaValidation (InvalidProps) in that render, to the boundary, and makes no pager", async () => {
+  it("React O2; Diagnostics: a page size its Schema refuses throws SchemaValidation (PropsRefused) in that render, to the boundary, and makes no pager", async () => {
     const runtime = await readied(
       runtimeSetup({ app: app({ id: "search", machines: { pager: PagerMachine } }) }),
     );
@@ -393,7 +393,7 @@ describe("a changed prop is one props update, queued from a layout effect (React
     try {
       expect(caught.map(codeOf)[0]).toEqual({
         code: "SchemaValidation",
-        reasons: ["InvalidProps"],
+        reasons: ["PropsRefused"],
       });
       expect(committed).toEqual([]);
       expect(log.all.filter(Evidence.$is("Incarnated"))).toEqual([]);
