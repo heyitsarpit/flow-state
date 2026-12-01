@@ -1,12 +1,16 @@
 import { Data, Effect, Option } from "effect";
+import { Evidence } from "../../core/evidence.ts";
+import { actorKey } from "../../core/world.ts";
 import { type FlowError, flowError } from "../../error.ts";
 import { escaped } from "../../render.ts";
 import { type RunFault, runFaultDetails, type StoryRun } from "../testing/run.ts";
 import { Horizon, StoryFailed, type Verdict } from "../testing/verdict.ts";
 import { counted, type Paint, present } from "../text-layout.ts";
+import { actorDisplayName } from "../trace-filters.ts";
+import { sanitizedStepLabel } from "../trace-labels.ts";
+import { type Trace, TraceRecord } from "../trace-record.ts";
 import { cliRedactedOf, redactorOf } from "../trace-redact.ts";
 import type { JsonValue } from "../trace-sanitize.ts";
-import { recentTraceLines } from "../trace-text.ts";
 import { traceViewOfTrace } from "../trace-view.ts";
 import type { Found } from "./discover.ts";
 import type { EnvelopeStatus } from "./envelope.ts";
@@ -24,6 +28,92 @@ export class StoryRunRefused extends Data.TaggedError("StoryRunRefused")<{
 
 const runRejected = (id: string) =>
   flowError([{ code: "RunFailed", path: ["story", id], details: {} }]);
+
+const ignoreNote = () => "";
+
+const runtimeNote = (evidence: Evidence) =>
+  Evidence.$match(evidence, {
+    Incarnated: ({ actor }) => `${actorDisplayName(escaped(actorKey(actor)), false)} started`,
+    Finished: ({ actor }) => `${actorDisplayName(escaped(actorKey(actor)), false)} finished`,
+    RuntimeDisposed: () => "the runtime was disposed",
+    Published: ignoreNote,
+    Turn: ignoreNote,
+    ListRepair: ignoreNote,
+    Exited: ignoreNote,
+    Called: ignoreNote,
+    Sent: ignoreNote,
+    Delivered: ignoreNote,
+    Parked: ignoreNote,
+    Unparked: ignoreNote,
+    Recorded: ignoreNote,
+    Denied: ignoreNote,
+    Unhandled: ignoreNote,
+    InvalidInput: ignoreNote,
+    RefetchDropped: ignoreNote,
+    InvalidUpdate: ignoreNote,
+    InvalidKey: ignoreNote,
+    SendTargetAbsent: ignoreNote,
+    Lane: ignoreNote,
+    Issue: ignoreNote,
+    Emitted: ignoreNote,
+    Heard: ignoreNote,
+    PropsChanged: ignoreNote,
+    Minted: ignoreNote,
+    Ended: ignoreNote,
+    Reported: ignoreNote,
+    Schedule: ignoreNote,
+    HoldForgotten: ignoreNote,
+    SlowWork: ignoreNote,
+    TurnStorm: ignoreNote,
+    EndedWithWork: ignoreNote,
+    DiscardedOnRelease: ignoreNote,
+    DeliveryDenied: ignoreNote,
+    Stale: ignoreNote,
+    ContestedField: ignoreNote,
+    HiddenOrder: ignoreNote,
+    VersionRequiredOnDelta: ignoreNote,
+    PredictionFault: ignoreNote,
+    RecordHeld: ignoreNote,
+    RepairOverdue: ignoreNote,
+    GuardContradicted: ignoreNote,
+    StreamDown: ignoreNote,
+    StreamFlagged: ignoreNote,
+  });
+
+const beforeItLines = (raw: Trace, count = 6) => {
+  const cli = cliRedactedOf(raw);
+
+  const lines = cli.events.flatMap((ev) => {
+    if (!TraceRecord.$is("Runtime")(ev.record)) return [];
+
+    const note = runtimeNote(ev.record.evidence);
+
+    return note === "" ? [] : [note];
+  });
+
+  if (lines.length > 0) return lines.slice(-count);
+
+  return cli.events
+    .flatMap((ev) =>
+      TraceRecord.$is("Step")(ev.record)
+        ? [sanitizedStepLabel(ev.record.step, (s) => s, false)]
+        : [],
+    )
+    .slice(-count);
+};
+
+const stepLabelAt = (raw: Trace, stepNum: Option.Option<number>) => {
+  if (Option.isNone(stepNum)) return Option.none<string>();
+
+  const cli = cliRedactedOf(raw);
+
+  for (const ev of cli.events) {
+    if (TraceRecord.$is("Step")(ev.record) && ev.record.index === stepNum.value)
+      return Option.some(sanitizedStepLabel(ev.record.step, (s) => s, false));
+  }
+
+  return Option.none<string>();
+};
 
 /**
  * Builds a CLI refusal error from an unexpected {@link RunFault} during `story run` or `trace`.
@@ -58,13 +148,21 @@ export const buildStoryRunRefusal = (
     },
   });
 
+  const stepLabel = Option.flatMap(details.trace, (t) => stepLabelAt(t, details.step));
+
   const text = (paint: Paint) =>
     refusalText(
       story.id,
-      { code: details.code, summary: details.summary, step: details.step, now: details.now },
+      {
+        code: details.code,
+        summary: details.summary,
+        step: details.step,
+        now: details.now,
+        stepLabel,
+      },
       Option.match(details.trace, {
         onNone: () => [],
-        onSome: (t) => recentTraceLines(cliRedactedOf(t), 10),
+        onSome: (t) => beforeItLines(t),
       }),
       paint,
     );

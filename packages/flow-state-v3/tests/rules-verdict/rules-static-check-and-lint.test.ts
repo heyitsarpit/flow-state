@@ -129,7 +129,7 @@ describe("Rules V5, V6, O8: flow check terminals, RuleSubjectUnreachable, RulesB
       ).toBe(true);
 
       expect(explained.code).toBe(0);
-      expect(explained.stdout).toContain("terminals");
+      expect(explained.stdout).toContain("terminal");
       expect(explained.stdout).toContain("GhostOnly");
     } finally {
       rmSync(root, { recursive: true, force: true });

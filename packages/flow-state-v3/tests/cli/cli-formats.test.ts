@@ -130,13 +130,13 @@ describe("check, story list, describe, run, explain, and help formats", () => {
     ]);
 
     expect([usual.code, pulse.code, jsonPulse.code]).toEqual([0, 0, 0]);
-    expect(usual.stdout).not.toContain("0 issues");
+    expect(pulse.stdout).not.toContain("0 issues");
     expect(usual.stdout).toContain("Checkout/Pay[checkout-1] PAID");
     expect(usual.stdout).not.toContain("#79");
     expect(
       usual.stdout
         .trimEnd()
-        .endsWith("✓ passed · 31 steps · 21 turns · 0 denials · 1 unknown ending · 5 checkpoints"),
+        .endsWith("✓ passed · 31 steps · 21 turns · 0 denials · 0 issues · 5 checkpoints"),
     ).toBe(true);
     expect(
       pulse.stdout
@@ -338,8 +338,8 @@ describe("trace default, flags, feature matrix, --view story, --at, and broken r
     expect(cutSettled.stdout).toContain("2nd call: answered");
 
     expect(cutLate.stdout).toContain("cut late · after step 7 · story time 61000ms");
-    expect(cutLate.stdout).toContain("lane        pay, held: its ending is unknown (step 6)");
-    expect(cutLate.stdout).toContain("timer      check, due @63000ms");
+    expect(cutLate.stdout).toContain("lane    pay, held: its ending is unknown (step 6)");
+    expect(cutLate.stdout).toContain("timer  check, due @63000ms");
   });
 
   it("trace --issues shows broken rules with step mark, source file:line, and rule source lines", async () => {

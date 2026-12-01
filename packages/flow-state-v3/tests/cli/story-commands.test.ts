@@ -182,12 +182,18 @@ describe("trace over an exported artifact (Stories R30; CommandLine O4)", () => 
     expect(/^\s+Task$/mu.test(traced.stdout)).toBe(false);
   });
 
-  it("CommandLine O4: --attempt selects one Attempt; an unknown one in complete evidence fails InvalidArtifactOperand UnknownSelector", async () => {
+  it("CommandLine O4: --attempt selects one Attempt; an unknown one in complete evidence fails with UnknownSelector in JSON and a clear text error", async () => {
     const path = await exported();
-    const unknown = await cli(["trace", path, "--attempt", "att-nope"]);
 
-    expect(unknown.code).toBe(2);
-    expect(unknown.stderr).toContain("UnknownSelector");
+    const [unknown, unknownJson] = await Promise.all([
+      cli(["trace", path, "--attempt", "att-nope"]),
+      cli(["trace", path, "--attempt", "att-nope", "--format", "json"]),
+    ]);
+
+    expect([unknown.code, unknownJson.code]).toEqual([2, 2]);
+    expect(unknown.stderr).toContain("the artifact has no attempt att-nope");
+    expect(unknown.stderr).not.toContain("UnknownSelector");
+    expect(unknownJson.stderr).toContain("UnknownSelector");
   });
 
   it("CommandLine O4: --sequence is for entity queries only, and --entity splits its key at the first colon", async () => {
@@ -199,21 +205,34 @@ describe("trace over an exported artifact (Stories R30; CommandLine O4)", () => 
     expect(entity.stdout + entity.stderr).toContain("lounge:main");
   });
 
-  it("CommandLine O4: --read selects a domain entry's repairs; an unknown entry is UnknownSelector", async () => {
+  it("CommandLine O4: --read selects a domain entry's repairs; an unknown entry fails with UnknownSelector in JSON", async () => {
     const path = await exported();
-    const read = await cli(["trace", path, "--read", "nope.entry"]);
 
-    expect(read.code).toBe(2);
-    expect(read.stderr).toContain("UnknownSelector");
+    const [read, readJson] = await Promise.all([
+      cli(["trace", path, "--read", "nope.entry"]),
+      cli(["trace", path, "--read", "nope.entry", "--format", "json"]),
+    ]);
+
+    expect([read.code, readJson.code]).toEqual([2, 2]);
+    expect(read.stderr).toContain("the artifact has no read nope.entry");
+    expect(read.stderr).not.toContain("UnknownSelector");
+    expect(readJson.stderr).toContain("UnknownSelector");
   });
 });
 
 describe("trace --at and the default trace (Stories R30; CommandLine O1)", () => {
-  it("CommandLine O1: an unknown checkpoint fails InvalidUsage UnknownCheckpoint before running, naming the Story's checkpoints", async () => {
-    const traced = await cli(["trace", "home/card-usual", "--at", "nope", ...at]);
+  it("CommandLine O1: an unknown checkpoint fails before running, naming the Story's checkpoints in text and UnknownCheckpoint in JSON", async () => {
+    const [traced, tracedJson] = await Promise.all([
+      cli(["trace", "home/card-usual", "--at", "nope", ...at]),
+      cli(["trace", "home/card-usual", "--at", "nope", "--format", "json", ...at]),
+    ]);
 
-    expect(traced.code).toBe(2);
-    expect(traced.stderr).toContain("UnknownCheckpoint");
-    expect(traced.stderr).toContain("shown");
+    expect([traced.code, tracedJson.code]).toEqual([2, 2]);
+    expect(traced.stderr).toContain(
+      'the Story has no checkpoint named "nope"; it has: shown, refreshed',
+    );
+    expect(traced.stderr).not.toContain("UnknownCheckpoint");
+    expect(traced.stderr).toContain("Pass one of those names to --at.");
+    expect(tracedJson.stderr).toContain("UnknownCheckpoint");
   });
 });

@@ -25,6 +25,7 @@ import {
 } from "./trace-sanitize.ts";
 import { buildAliases, eventActorHint, sanitizedStepLabel } from "./trace-labels.ts";
 import { actorOfEvent, isIssueEvent, matchesActor } from "./trace-filters.ts";
+import { attachTraceMeta, buildTraceMeta } from "./trace-meta.ts";
 import {
   buildEvidenceEvent,
   type JsonRecord,
@@ -488,20 +489,23 @@ export const traceViewOfTrace = (
 
   const filteredCheckpoints = rawCheckpoints.filter((cp) => inStepRange(cp.step));
 
-  return {
-    summary: {
-      story: escaped(trace.storyId),
-      tabs,
-      steps: totalSteps,
-      turns: totalTurns,
-      denials: totalDenials,
-      issues: totalIssues,
-      unknowns: totalUnknowns,
+  return attachTraceMeta(
+    {
+      summary: {
+        story: escaped(trace.storyId),
+        tabs,
+        steps: totalSteps,
+        turns: totalTurns,
+        denials: totalDenials,
+        issues: totalIssues,
+        unknowns: totalUnknowns,
+      },
+      steps,
+      checkpoints: filteredCheckpoints,
+      events: filteredEvents,
     },
-    steps,
-    checkpoints: filteredCheckpoints,
-    events: filteredEvents,
-  };
+    buildTraceMeta(trace.events),
+  );
 };
 
 type TraceViewPublic = <

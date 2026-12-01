@@ -1,4 +1,5 @@
-import { Predicate } from "effect";
+import { Predicate, Schema } from "effect";
+import { Evidence } from "../core/evidence.ts";
 import {
   copiedAs,
   type DigestMode,
@@ -17,7 +18,6 @@ import {
   propsAt,
   type Schemas,
 } from "./redact-positions.ts";
-import type { Evidence } from "../core/evidence.ts";
 import { type Step, StepData } from "./testing/steps.ts";
 import {
   attachPrivateFields,
@@ -169,6 +169,32 @@ const stepAt = (
   });
 };
 
+const SENSITIVE_AST = Schema.Null.annotate({ sensitive: true }).ast;
+
+const learnPrivateMemory = (
+  redactor: Redactor,
+  evidence: Evidence,
+  privateFields: Readonly<Record<string, ReadonlyArray<string>>>,
+) => {
+  if (!Evidence.$is("Published")(evidence)) return evidence;
+
+  const hidden = privateFields[evidence.actor.machine];
+
+  if (hidden === undefined || hidden.length === 0) return evidence;
+
+  const hiddenSet = new Set(hidden);
+
+  return {
+    ...evidence,
+    memory: Object.fromEntries(
+      Object.entries(evidence.memory).map(([k, v]) => [
+        k,
+        hiddenSet.has(k) ? redactor.at(SENSITIVE_AST, v) : v,
+      ]),
+    ),
+  };
+};
+
 // One trace record with every value it carries digested at its Schema's sensitive parts.
 // RETURN_TYPE: the TraceRecord contract every printer reads.
 const recordAt = (
@@ -177,6 +203,7 @@ const recordAt = (
   keep: ReadonlySet<string>,
   record: TraceRecord,
   blanket: boolean,
+  privateFields: Readonly<Record<string, ReadonlyArray<string>>> = {},
 ): TraceRecord =>
   TraceRecord.$match(record, {
     Step: (r) => TraceRecord.Step({ ...r, step: stepAt(redactor, schemas, keep, r.step, blanket) }),
@@ -193,7 +220,14 @@ const recordAt = (
       });
     },
     Write: () => record,
-    Runtime: (r) => TraceRecord.Runtime({ evidence: evidenceAt(redactor, schemas, r.evidence) }),
+    Runtime: (r) =>
+      TraceRecord.Runtime({
+        evidence: evidenceAt(
+          redactor,
+          schemas,
+          blanket ? r.evidence : learnPrivateMemory(redactor, r.evidence, privateFields),
+        ),
+      }),
     Commit: () => record,
     SelectorThrow: () => record,
     Task: () => record,
@@ -223,11 +257,12 @@ const preparedFor = (trace: Trace, digestMode: DigestMode) => {
   const redactor = makeRedactor(redaction?.key ?? processKey, digestMode);
   const schemas = redaction?.schemas() ?? NO_SCHEMAS;
   const keep = namesOf(trace, schemas);
+  const privateFields = privateFieldsOf(trace);
   const blanket = digestMode === "digest";
 
   const events = trace.events.map((event) => ({
     ...event,
-    record: recordAt(redactor, schemas, keep, event.record, blanket),
+    record: recordAt(redactor, schemas, keep, event.record, blanket, privateFields),
   }));
 
   const made = { redactor, events, schemas, keep };

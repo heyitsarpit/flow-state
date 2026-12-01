@@ -13,7 +13,8 @@ import {
   type StreamWord,
   type WorldWord,
 } from "../testing/steps.ts";
-import { type Trace, TraceRecord, stepText } from "../trace-record.ts";
+import { type Trace, TraceRecord } from "../trace-record.ts";
+import { sanitizedStepLabel } from "../trace-labels.ts";
 import { markImported } from "../trace-redact.ts";
 import { type EventJson, eventsJson, tagOf } from "../trace-artifact.ts";
 import { counted, footer, type Paint, railList, sectionHeader } from "../text-layout.ts";
@@ -68,7 +69,7 @@ export const serversOf = (found: Found) => {
 };
 
 // A server's endpoints and controls, each with the fields its Schemas declare.
-const serverText = (server: AnyServer) => {
+const serverLines = (server: AnyServer) => {
   const endpoints = Object.entries(server.endpoints).map(
     ([name, endpoint]) => `${name}(${Object.keys(endpoint.request).join(", ")})`,
   );
@@ -77,20 +78,13 @@ const serverText = (server: AnyServer) => {
     ([name, control]) => `${name}(${Object.keys(control.fields).join(", ")})`,
   );
 
-  return [
-    escaped(server.name),
-    endpoints.length === 0 ? "" : `endpoints ${endpoints.join(", ")}`,
-    controls.length === 0 ? "" : `controls ${controls.join(", ")}`,
-  ]
-    .filter((part) => part !== "")
-    .join("  ");
-};
+  const head = `${escaped(server.name)}  ${endpoints.length === 0 ? "no endpoints" : endpoints.join(", ")}`;
 
-// The rules a Story turns off: all, none, or each by name.
-const rulesOff = (off: Found["subject"]["off"]) => {
-  if (off.all) return "all";
+  if (controls.length === 0) return [head];
 
-  return off.ids.length === 0 ? "none" : off.ids.join(", ");
+  const pad = " ".repeat(escaped(server.name).length + 2);
+
+  return [head, `${pad}controls ${controls.join(", ")}`];
 };
 
 /**
@@ -103,44 +97,40 @@ export const kindOf = (found: Found) =>
   });
 
 /**
- * `story describe`: a Story's plan alone, starting nothing: its subject and kind, its options,
- * every step with its index in its data form, its checkpoints and the fake servers it names.
+ * `story describe`: a Story's plan alone, starting nothing: its subject, every step with readable
+ * actors, and the fake servers it names.
  */
 export const describeText = (found: Found, paint: Paint) => {
   const id = escaped(found.id);
   const width = String(Math.max(0, found.steps.length - 1)).length;
   const checkpoints = checkpointsOf(found.steps);
   const servers = serversOf(found);
-  const { runRules, off, fixtures } = found.subject;
 
-  const options = [
-    `fixtures   ${counted(fixtures.length, "Layer")}`,
-    `run rules  ${runRules.length === 0 ? "none" : runRules.map((r) => escaped(r.rule)).join(", ")}`,
-    `rules off  ${rulesOff(off)}`,
-  ];
+  const headerNote = Option.match(found.subject.focus, {
+    onNone: () => `app ${escaped(found.subject.config.app.id)}`,
+    onSome: () => `${kindOf(found)} Story of ${escaped(found.subject.config.app.id)}`,
+  });
+
+  const cpSummary =
+    checkpoints.length > 0 && checkpoints.length <= 3
+      ? `${counted(checkpoints.length, "checkpoint")} (${checkpoints.map(escaped).join(", ")})`
+      : counted(checkpoints.length, "checkpoint");
+
+  const serverItems = servers.length === 0 ? ["none"] : servers.flatMap(serverLines);
 
   return [
-    sectionHeader(
-      `story ${id}`,
-      `${kindOf(found)} Story of ${escaped(found.subject.config.app.id)}`,
-      paint,
-    ),
-    "",
-    paint.bold("options"),
-    ...railList(options, paint),
+    sectionHeader(`story ${id}`, headerNote, paint),
     "",
     paint.bold("steps"),
-    ...found.steps.map((step, n) => `  ${String(n).padStart(width)}  ${stepText(step)}`),
-    "",
-    paint.bold("checkpoints"),
-    ...railList(checkpoints.length === 0 ? ["none"] : checkpoints.map(escaped), paint),
+    ...found.steps.map(
+      (step, n) => `  ${String(n).padStart(width)}  ${sanitizedStepLabel(step, (s) => s, false)}`,
+    ),
     "",
     paint.bold("fake servers"),
-    ...railList(servers.length === 0 ? ["none"] : servers.map(serverText), paint),
-    "",
+    ...railList(serverItems, paint),
     ...footer(
       "ok",
-      `${id} · ${counted(found.steps.length, "step")} · ${counted(checkpoints.length, "checkpoint")} · ${counted(servers.length, "fake server")}`,
+      `${id} · ${counted(found.steps.length, "step")} · ${cpSummary} · ${counted(servers.length, "fake server")}`,
       paint,
     ),
   ].join("\n");
@@ -419,8 +409,16 @@ export const coverageOf = Effect.fn("coverageOf")(function* (
   );
 });
 
+const machinePlace = (place: string) => {
+  const space = place.indexOf(" ");
+
+  return space > 0
+    ? { machine: place.slice(0, space), detail: place.slice(space + 1) }
+    : { machine: "other", detail: place };
+};
+
 /**
- * The coverage as text: each item not reached, by its section.
+ * The coverage as text: grouped by machine with unreached counts.
  */
 export const coverageText = (
   rows: ReadonlyArray<{
@@ -430,13 +428,28 @@ export const coverageText = (
 ) =>
   rows
     .flatMap(({ app, unreached }) => {
-      const items = Object.entries(unreached).flatMap(([section, places]) =>
-        places.map((place) => `  not reached  ${section}  ${escaped(place)}`),
-      );
+      const byMachine = new Map<string, Array<string>>();
+
+      for (const [section, places] of Object.entries(unreached)) {
+        for (const place of places) {
+          const { machine, detail } = machinePlace(place);
+          const list = byMachine.get(machine);
+          const line = `not reached  ${section}  ${escaped(detail)}`;
+
+          if (list === undefined) byMachine.set(machine, [line]);
+          else list.push(line);
+        }
+      }
+
+      if (byMachine.size === 0)
+        return [`coverage · ${escaped(app)}`, "  every declaration is reached by a Story"];
 
       return [
         `coverage · ${escaped(app)}`,
-        ...(items.length === 0 ? ["  every declaration is reached by a Story"] : items),
+        ...[...byMachine.entries()].flatMap(([machine, items]) => [
+          `${escaped(machine)} · ${items.length} not reached`,
+          ...items.map((line, idx) => `${idx === items.length - 1 ? "  ╰─ " : "  │ "}${line}`),
+        ]),
       ];
     })
     .join("\n");

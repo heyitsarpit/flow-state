@@ -1,14 +1,15 @@
+import { Option } from "effect";
+import { Evidence } from "../../core/evidence.ts";
 import { escaped } from "../../render.ts";
-import type { Cut } from "../testing/run.ts";
-import type { Trace } from "../trace-record.ts";
-import { cliRedactedCut, cliRedactorOf } from "../trace-redact.ts";
-import { counted, footer, type Paint, railList, sectionHeader, widthOf } from "../text-layout.ts";
+import { scheduleBracket } from "../trace-diff-text.ts";
 import { actorDisplayName } from "../trace-filters.ts";
+import { type Trace, TraceRecord } from "../trace-record.ts";
+import { cliRedactedCut, cliRedactorOf } from "../trace-redact.ts";
+import { toJsonValue } from "../trace-sanitize.ts";
+import type { Cut } from "../testing/run.ts";
+import { StepData } from "../testing/steps.ts";
+import { counted, footer, type Paint, present, railList, widthOf } from "../text-layout.ts";
 
-// `trace --at`'s cut: the sections a checkpoint's cut prints, after the run up to it.
-
-// Rows of two columns for a rail list, the first padded to its widest entry so the second lines
-// up under the rail's last mark, which is one column wider than the others.
 const columns = (rows: ReadonlyArray<readonly [string, string]>) => {
   const width = Math.max(0, ...rows.map(([left]) => widthOf(left)));
 
@@ -18,141 +19,186 @@ const columns = (rows: ReadonlyArray<readonly [string, string]>) => {
   );
 };
 
-// A count of each item, its name alone when it is one: `4 flush, acknowledge`.
-const tally = (items: ReadonlyArray<string>) =>
-  [...new Set(items)]
-    .map((item) => {
-      const count = items.filter((i) => i === item).length;
+const ordinal = (n: number) => {
+  const mod100 = n % 100;
 
-      return count === 1 ? item : `${String(count)} ${item}`;
-    })
-    .join(", ");
+  if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
 
-const openText = (tab: { readonly name: string; readonly open: number }) =>
-  `${escaped(tab.name)}:${String(tab.open)}`;
+  const mod10 = n % 10;
 
-// The tabs, loads, batches, edge, stored records and images a cut holds, one row each.
-const storeRows = (cut: Cut) => {
-  const { loads, batches, stored, images } = cut.records;
-  const byStatus = (status: string) => batches.filter((b) => b.status === status).length;
-  const opens = [...new Set(batches.map((b) => openText(b.tab)))];
+  if (mod10 === 1) return `${n}st`;
 
-  const actorsStored = [...stored.keys()].flatMap((key) =>
-    key.startsWith("actor/") ? [actorDisplayName(key.slice("actor/".length), false)] : [],
-  );
+  if (mod10 === 2) return `${n}nd`;
 
-  const others = stored.size - actorsStored.length;
-  const othersText = others === 0 ? [] : [counted(others, "other record")];
-  const storedText = stored.size === 0 ? "none" : [...actorsStored, ...othersText].join(", ");
+  if (mod10 === 3) return `${n}rd`;
 
-  const openRows = opens.map((open) => {
-    const own = batches.filter((b) => openText(b.tab) === open);
-
-    const row: readonly [string, string] = [
-      "",
-      `${open} ${String(own.length)} (${tally(own.map((b) => b.purpose))})`,
-    ];
-
-    return row;
-  });
-
-  const rows: ReadonlyArray<readonly [string, string]> = [
-    [
-      "tabs",
-      Object.entries(cut.tabs)
-        .map(
-          ([name, tab]) => `${escaped(name)}: ${tab.life.toLowerCase()}, open ${String(tab.open)}`,
-        )
-        .join(" · "),
-    ],
-    [
-      "loads",
-      loads.length === 0
-        ? "none"
-        : loads
-            .map(
-              (l) =>
-                `${openText(l.tab)} at ${l.step < 0 ? "boot" : `step ${String(l.step)}`} ${l.status}`,
-            )
-            .join(" · "),
-    ],
-    [
-      "batches",
-      `${byStatus("landed")} landed · ${byStatus("held")} held · ${byStatus("aborted")} aborted · ${byStatus("refused")} refused`,
-    ],
-    ...openRows,
-    [
-      "edge",
-      `marked ${cut.edge.marked.size} · waiting ${cut.edge.waiting.size} · flying ${cut.edge.flying.size} · landed ${cut.edge.landed.size}`,
-    ],
-    ["stored", storedText],
-    ["images", images.length === 0 ? "none noted" : `${counted(images.length, "image")} noted`],
-  ];
-
-  return columns(rows);
+  return `${n}th`;
 };
 
-/**
- * The cut a checkpoint holds, as `trace --at` prints it after the run up to it: each actor with
- * its state, who holds each, the work in flight, the tabs and store, and the calls.
- */
-export const cutText = (id: string, name: string, step: number, cut: Cut, paint: Paint) => {
-  const { actors, lanes, owed, timers, uses, lazyEntries, lifecycle } = cut.inspection;
-  const named = (key: string) => actorDisplayName(key, false);
+const callStatusText = (status: string) => {
+  if (status === "dropped at response") return "response dropped";
 
-  const actorRows = columns(actors.map((a) => [named(a.actor), escaped(a.snapshot.state)]));
-  const heldRows = columns(uses.map((u) => [named(u.actor), u.uses.join(", ")]));
+  if (status === "dropped at request") return "request dropped";
 
-  const calls = columns(
-    cut.calls.map((c) => [`${escaped(c.server)}.${escaped(c.endpoint)}`, c.status]),
+  return status;
+};
+
+const unknownStepForOp = (trace: Trace, upToStep: number, op: string) => {
+  let found = Option.none<number>();
+
+  for (const ev of trace.events) {
+    if (ev.step > upToStep || !TraceRecord.$is("Runtime")(ev.record)) continue;
+
+    if (
+      Evidence.$is("Ended")(ev.record.evidence) &&
+      ev.record.evidence.channel === "unknown" &&
+      ev.record.evidence.operation === op
+    )
+      found = Option.some(ev.step);
+  }
+
+  return found;
+};
+
+const reloadStepsForTab = (trace: Trace, upToStep: number, tabName: string) =>
+  trace.events.flatMap((ev) =>
+    ev.step <= upToStep &&
+    TraceRecord.$is("Step")(ev.record) &&
+    StepData.$is("reload")(ev.record.step) &&
+    ev.record.step.tab.name === tabName
+      ? [ev.step]
+      : [],
   );
 
+/**
+ * Formats a checkpoint's cut alone (`trace --at <checkpoint>`): actors (saved or fresh on reload),
+ * named held/in-flight lanes and owed endings, named timers, tab load summary, and ordinal calls.
+ */
+export const cutText = (
+  _id: string,
+  name: string,
+  step: number,
+  cut: Cut,
+  trace: Trace,
+  paint: Paint,
+) => {
+  const { actors, lanes, owed } = cut.inspection;
+  const maxStep = trace.events.reduce((max, ev) => Math.max(max, ev.step), 0);
+  const wholeRun = step >= maxStep;
+
+  const actorRows = columns(
+    actors.map((a) => {
+      const saved = cut.records.stored.has(`actor/${a.actor}`);
+
+      const persistNote = saved ? "saved on the device" : "not saved (starts fresh after a reload)";
+
+      return [actorDisplayName(a.actor, false), `${escaped(a.snapshot.state)}  ${persistNote}`];
+    }),
+  );
+
+  const laneRows: Array<readonly [string, string]> = lanes.map((lane) => {
+    const unknownStep =
+      lane.state === "Held" ? unknownStepForOp(trace, step, lane.operation) : Option.none<number>();
+
+    const reason =
+      lane.state === "Held"
+        ? Option.match(unknownStep, {
+            onNone: () => "held",
+            onSome: (s) => `held: its ending is unknown (step ${s})`,
+          })
+        : "in flight";
+
+    return ["lane", `${escaped(lane.operation)}, ${reason}`];
+  });
+
+  const owedRows: Array<readonly [string, string]> = owed.map((item) => [
+    "owed",
+    `${escaped(item.operation)}: ${item.channel} (${escaped(item.reason)})`,
+  ]);
+
+  const scheduleRows = actors.flatMap((actor) =>
+    actor.schedules.map((sched) => {
+      const keyStr = Option.match(sched.key, {
+        onNone: () => "",
+        onSome: (k) => scheduleBracket(toJsonValue(k)),
+      });
+
+      const detail =
+        sched.status === "running"
+          ? `due @${sched.dueAt}ms`
+          : `paused by ${sched.pausedBy.join(", ")} (${sched.left}ms left)`;
+
+      return ["timer", `${escaped(sched.name)}${keyStr}, ${detail}`] as const;
+    }),
+  );
+
+  const owedList = [...laneRows, ...owedRows, ...scheduleRows];
+
+  const owedSection =
+    owedList.length === 0
+      ? [`${paint.bold("owed")}     nothing in flight, no ending owed, no timer armed`]
+      : [paint.bold("owed"), ...railList(columns(owedList), paint)];
+
+  const tabTexts = Object.entries(cut.tabs).map(([tabName, tab]) => {
+    const reloads = reloadStepsForTab(trace, step, tabName);
+
+    if (tab.open <= 1) return `${escaped(tabName)}, loaded once`;
+
+    const times = tab.open === 2 ? "twice" : `${tab.open} times`;
+    const reloadAt = reloads.length > 0 ? ` (boot, then the reload at step ${reloads.at(-1)})` : "";
+
+    return `${escaped(tabName)}, loaded ${times}${reloadAt}`;
+  });
+
+  const callsList =
+    cut.calls.length <= 1
+      ? cut.calls.map(
+          (c) => [`${escaped(c.server)}.${escaped(c.endpoint)}`, callStatusText(c.status)] as const,
+        )
+      : cut.calls.map(
+          (c, index) =>
+            [
+              `${escaped(c.server)}.${escaped(c.endpoint)}`,
+              `${ordinal(index + 1)} call: ${callStatusText(c.status)}`,
+            ] as const,
+        );
+
+  const callsSection =
+    callsList.length === 0
+      ? [`${paint.bold("calls")}    none`]
+      : [paint.bold("calls"), ...railList(columns(callsList), paint)];
+
+  const heldLanes = lanes.filter((l) => l.state === "Held").length;
+  const activeLanes = lanes.length - heldLanes;
+
+  const owedSummary = present([
+    heldLanes === 0 ? "" : `${counted(heldLanes, "lane")} held`,
+    activeLanes === 0 ? "" : `${counted(activeLanes, "lane")} in flight`,
+    owed.length === 0 ? "" : counted(owed.length, "owed ending"),
+    scheduleRows.length === 0 ? "" : counted(scheduleRows.length, "timer"),
+  ]);
+
+  const footerOwed = owedSummary.length === 0 ? "nothing owed" : owedSummary.join(" · ");
+
   return [
-    sectionHeader(
-      `cut ${escaped(name)}`,
-      `step ${String(step)} · @${cut.now}ms · runtime ${lifecycle}`,
-      paint,
-    ),
+    `${paint.bold(`cut ${escaped(name)}`)}${paint.dim(" · ")}after step ${step}${paint.dim(" · ")}story time ${cut.now}ms${wholeRun ? " (the whole run)" : ""}`,
     "",
     paint.bold("actors"),
     ...railList(actorRows.length === 0 ? ["none"] : actorRows, paint),
     "",
-    paint.bold("held by (uses)"),
-    ...railList(heldRows.length === 0 ? ["none"] : heldRows, paint),
-    "",
-    paint.bold("work"),
-    ...railList(
-      columns([
-        ["lanes", lanes.length === 0 ? "none in flight or held" : counted(lanes.length, "lane")],
-        ["owed endings", owed.length === 0 ? "none" : counted(owed.length, "owed ending")],
-        ["timers", timers.length === 0 ? "none armed" : counted(timers.length, "timer")],
-        [
-          "lazy entries",
-          lazyEntries.length === 0
-            ? "none"
-            : counted(lazyEntries.length, "lazy entry", "lazy entries"),
-        ],
-      ]),
-      paint,
-    ),
-    "",
-    paint.bold("tabs and store"),
-    ...railList(storeRows(cut), paint),
-    "",
-    paint.bold("calls"),
-    ...railList(calls.length === 0 ? ["none"] : calls, paint),
-    "",
+    ...owedSection,
+    `${paint.bold("tabs")}     ${tabTexts.join(" · ")}`,
+    ...callsSection,
     ...footer(
       "ok",
-      `${escaped(id)} · cut ${escaped(name)} · ${counted(actors.length, "actor")}, ${counted(lanes.length, "lane")}, ${counted(owed.length, "owed ending")}, ${counted(timers.length, "timer")}`,
+      `passed · cut ${escaped(name)} · ${counted(actors.length, "actor")} · ${footerOwed}`,
       paint,
     ),
   ].join("\n");
 };
 
 /**
- * A checkpoint's cut as `trace --at` prints it: its sensitive values digests as the trace's are,
- * the store's keys among them.
+ * A checkpoint's cut as CLI text prints it: Schema-sensitive values shortened to `#xxxx`.
  */
 // RETURN_TYPE: the Cut contract; the redactor's copy would name the app's definitions' types.
 export const shownCut = (run: Trace, cut: Cut): Cut => {

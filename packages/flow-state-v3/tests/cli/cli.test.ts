@@ -7,10 +7,38 @@ import { manifests } from "../../fixtures/index.ts";
 import * as testing from "../../src/host/testing/index.ts";
 import type { Step, StoryRun } from "../../src/host/testing/index.ts";
 import { render } from "../../src/host/trace.ts";
+
 import * as root from "../../src/index.ts";
 import { switchedOn } from "../switches.ts";
 import { json } from "./output.ts";
 import { cli, withoutKeyWarning } from "./run.ts";
+
+const ESCAPE_RE = /[.*+?^${}()|[\]\\]/gu;
+const DIGEST_RE = /hmac:[0-9a-f]{64}/u;
+
+const escapeRegex = (s: string) => s.replaceAll(ESCAPE_RE, "\\$&");
+
+const escapeTail = (s: string) =>
+  s.split(DIGEST_RE).map(escapeRegex).join("(?:#[0-9a-f]{4}|[^,\\]]+)");
+
+const actorMatchesLine = (text: string, actorKey: string, state: string) => {
+  const firstSlash = actorKey.indexOf("/");
+  const secondSlash = firstSlash < 0 ? -1 : actorKey.indexOf("/", firstSlash + 1);
+
+  if (secondSlash < 0) return text.includes(`${actorKey} ${state}`);
+
+  const machine = actorKey.slice(0, secondSlash);
+  const tail = actorKey.slice(secondSlash + 1);
+
+  const labelPattern =
+    tail.startsWith("{") && tail.endsWith("}")
+      ? escapeTail(tail.slice(1, -1).replaceAll('":"', "=").replaceAll('"', ""))
+      : escapeTail(tail);
+
+  return new RegExp(`${escapeRegex(machine)}\\[${labelPattern}\\] ${escapeRegex(state)}`, "u").test(
+    text,
+  );
+};
 
 type Listed = {
   readonly id: string;
@@ -60,40 +88,47 @@ describe("flow story run", () => {
       expect(view.checkpoints.map((cp) => cp.name)).toEqual(names);
 
       const s = view.summary;
+      const issuePart: Array<string> = [];
+
+      if (s.issues > 0 || s.unknowns === 0) issuePart.push(counted(s.issues, "issue"));
+
+      if (s.unknowns > 0) issuePart.push(counted(s.unknowns, "unknown ending"));
 
       const totals = [
         counted(s.steps, "step"),
         counted(s.turns, "turn"),
         counted(s.denials, "denial"),
-        counted(s.issues, "issue"),
-      ].join(", ");
+        ...issuePart,
+        counted(view.checkpoints.length, "checkpoint"),
+      ].join(" · ");
 
       const printed = await cli(["story", "run", story.id, ...at]);
-      const [head = "", ...checkpoints] = printed.stdout.split(/\n(?= {2}(?:│|╰─) checkpoint )/u);
 
-      // Each checkpoint's printed text, its wrapped lines joined: its name, sequence, time and every
-      // actor's state.
+      const [head = "", ...checkpoints] =
+        view.checkpoints.length === 0
+          ? [printed.stdout]
+          : printed.stdout.split(/\n(?= {2}(?:│|╰─) [^ ].*@\d+ms)/u);
+
+      // Each checkpoint's printed text, its wrapped lines joined: its name, time and every readable
+      // actor's state (with terminal #xxxx digests).
       const shown = checkpoints.map((text) => text.replace(/\s+/gu, " "));
 
       const missing = view.checkpoints.filter((cp, index) => {
         const text = shown[index] ?? "";
-        const actors = Object.entries(cp.actors).map(([actor, snap]) => `${actor}=${snap.state}`);
 
-        return (
-          !text.includes(`checkpoint ${cp.name} `) ||
-          !text.includes(`#${cp.seq} `) ||
-          !text.includes(`@${cp.now}ms`) ||
-          actors.some((actor) => !text.includes(actor))
+        const actorsMissing = Object.entries(cp.actors).some(
+          ([actor, snap]) => !actorMatchesLine(text, actor, snap.state),
         );
+
+        return !text.includes(`${cp.name} `) || !text.includes(`@${cp.now}ms`) || actorsMissing;
       });
 
       expect([printed.code, withoutKeyWarning(printed.stderr)]).toEqual([0, ""]);
-      expect(head.split("\n")[0]).toBe(`story ${story.id} · ✓ ok  (${totals})`);
+      expect(/hmac:[0-9a-f]{64}/u.test(printed.stdout)).toBe(false);
+      expect(head.split("\n")[0]).toBe(`story ${story.id}`);
       expect(shown).toHaveLength(view.checkpoints.length);
       expect(missing).toEqual([]);
-      expect(printed.stdout).toContain(
-        `✓ ${story.id} passed · ${counted(view.checkpoints.length, "checkpoint")}`,
-      );
+      expect(printed.stdout).toContain(`✓ passed · ${totals}`);
     });
 });
 

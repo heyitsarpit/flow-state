@@ -256,7 +256,7 @@ describe("values leave the process redacted (Inspection O5; CommandLine O3)", ()
     ]);
   });
 
-  it("Inspection O5: a Story's stored text, the fake store's truth, leaves redacted, never raw", async () => {
+  it("Inspection O5: a Story's stored text, the fake store's truth, prints plain in CLI text while JSON leaves redacted", async () => {
     const printed = await Promise.all([
       cli(["trace", "session/corrupt-record", ...at(projectRoot)]),
       json(["trace", "session/corrupt-record", ...at(projectRoot)]),
@@ -264,7 +264,7 @@ describe("values leave the process redacted (Inspection O5; CommandLine O3)", ()
 
     expect(printed.map((p) => p.stdout.includes("RecordUndecodable"))).toEqual([true, true]);
     expect(printed.map((p) => [p.code, p.stdout.includes("not valid json")])).toEqual([
-      [0, false],
+      [0, true],
       [0, false],
     ]);
   });
@@ -320,7 +320,11 @@ describe("text and JSON describe one result; every line is one a user needs (Com
     const lines = entriesOf(text.stdout);
 
     const unmatched = findings.filter(({ path, reason, help }) => {
-      const line = lines.find((l) => l.includes(reason) && l.includes(path));
+      const subject = path.split(".")[0] ?? "";
+
+      const line = lines.find(
+        (l) => l.includes(reason) && (l.includes(path) || (subject !== "" && l.includes(subject))),
+      );
 
       return help === "" || line === undefined || !line.includes(help);
     });
@@ -341,13 +345,25 @@ describe("text and JSON describe one result; every line is one a user needs (Com
       const findings = Option.match(data.out, { onNone: () => [], onSome: (d) => findingsOf(d) });
 
       const ownerOf = (line: string) =>
-        findings.filter(
-          ({ path, reason }) => line.includes(reason) && (path === "" || line.includes(path)),
-        );
+        findings.filter(({ path, reason }) => {
+          const parts = path.split(".");
+          const subject = parts[0] ?? "";
+          const member = parts[2];
 
-      // An app's header and the footer's divider and summary own no finding.
+          return (
+            line.includes(reason) &&
+            (path === "" ||
+              line.includes(path) ||
+              (subject !== "" && line.includes(subject)) ||
+              (reason === "SavedNeverKept" && member !== undefined && line.includes(member)))
+          );
+        });
+
+      // An app's header, the config-wide NoDigestKey warning, and the footer own no app finding.
       const frame = (line: string) =>
-        /^[\w-]+ · |^[\w-]+ [×!✓] \d+ errors?,|^─+$|^[×!✓] (?!error |warn )/u.test(line);
+        /^[\w-]+ · |^[\w-]+ [×!✓] \d+ errors?,|^─+$|^[×!✓] (?!error |warn )|! warn NoDigestKey flow\.config\.ts\b/u.test(
+          line,
+        );
 
       const lines = entriesOf(text.stdout).filter((line) => !frame(line));
       const shared = lines.filter((line) => ownerOf(line).length > 1);

@@ -93,10 +93,15 @@ const invocationBlock = (message: string, paint: Paint) => {
   const firstLine = message.split("\n")[0] ?? "";
   const lowered = firstLine.charAt(0).toLowerCase() + firstLine.slice(1);
 
+  const cleaned = lowered.replace(
+    /^unknown subcommand ("[^"]+") for "([^"]+)"$/u,
+    "unknown subcommand $1 for $2",
+  );
+
   const shown =
-    lowered.startsWith("unknown subcommand ") && !lowered.includes(" for ")
-      ? `${lowered} for flow`
-      : lowered;
+    cleaned.startsWith("unknown subcommand ") && !cleaned.includes(" for ")
+      ? `${cleaned} for flow`
+      : cleaned;
 
   const [head = "", ...rest] = wrapWords(escaped(shown), WIDTH - 4);
 

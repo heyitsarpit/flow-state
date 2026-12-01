@@ -1,36 +1,26 @@
 story transfers/lost-then-reload · 2 tabs (main:1, main:2)
 
-step 0 · @0ms · [main:1] · ensure Bank/Transfers/acct-1
-  ╰─ #6    incarnated Bank/Transfers/acct-1 -> READY
+step 0 · [main:1] · ensure Bank/Transfers[acct-1] -> READY
 
-step 1 · @0ms · [main:1] · world Bank.transfer hold at response
+step 1 · [main:1] · world Bank.transfer hold at response
 
-step 2 · @0ms · [main:1] · send Bank/Transfers/acct-1 Send {transferId:"hmac:…", cents:500}
-  │  #15   turn Bank/Transfers/acct-1 Send  READY -> READY  (states.READY.on.Send[0])
-  │        [commit transfer {transferId:"hmac:…"}]
-  │  #16   minted transfer#1 key {transferId:"hmac:…"}
-  │  #17   schedule nudge arm at Bank/Transfers/acct-1 (due 20000ms)
-  │  #18   published Bank/Transfers/acct-1 READY (Turn)
-  │  #23   ack transfer#1 landed
-  │  #25   sent transfer#1
-  !  #27   request Bank.transfer {transferId:"hmac:…", …}
-           held at response
+step 2 · [main:1] · send Bank/Transfers[acct-1] Send {transferId:"t1", cents:500}
+  │  Bank/Transfers[acct-1]  Send  in READY · commits transfer
+  │  Bank/Transfers[acct-1]  timer nudge set, due @20000ms
+  !  transfer: Bank.transfer is held, no response yet
 
-step 3 · @0ms · [main:1] · checkpoint sending
+step 3 · [main:1] · checkpoint sending
 
-step 4 · @0ms · [main:1] · advance 5000ms
+step 4 · [main:1] · advance 5000ms
 
-step 5 · @5000ms · [main:1] · reload main
-  !  #38 [main:2]  ended transfer#1  unknown Restored  -> Bank/Transfers/acct-1
-  │  #39   parked transfer#1
-  │  #40   incarnated Bank/Transfers/acct-1
-  │  #41   unparked transfer#1
-  │  #42   published Bank/Transfers/acct-1 READY (Begin)
-  │  #43   delivered transfer#1 as Unsure -> Bank/Transfers/acct-1
-  │  #44   turn Bank/Transfers/acct-1 Unsure  READY -> READY  (on.Unsure[0])
-  ╰─ #45   diff notice="" -> "check your statement"
+step 5 · @5000ms · [main:1] · reload main -> tab main:2
+  !  [main:2] transfer: Bank.transfer timed out after 5s, ending unknown -> Unsure
+  │  Bank/Transfers[acct-1]  restored
+  ╰─ Bank/Transfers[acct-1]  Unsure  in READY · notice "" -> "check your statement"
 
 step 6 · @5000ms · [main:2] · checkpoint reloaded
 
 ────────────────────────────────────────────────────────────────────────────────────────────
-✓ transfers/lost-then-reload · steps 0..6 · 2 turns, 0 denials, 2 issues  (pass --all for plumbing)
+✓ passed · 2 turns · 0 denials · 1 unknown ending (step 5, transfer)
+more: flow trace transfers/lost-then-reload [--step 5] [--actor Bank/Transfers[acct-1]] [--issues]
+      [--full (memory)] [--all (plumbing)] [--view story]

@@ -503,7 +503,7 @@ describe("shared sanitizer, Flow.private, Redacted and UNSAFE escaping", () => {
       runRules: [],
     }).ensure(ref);
 
-    for (let i = 0; i < 65; i += 1) chain = chain.send(ref, Big.E.Step({}));
+    for (let i = 0; i < 115; i += 1) chain = chain.send(ref, Big.E.Step({}));
 
     const ran = await chain.run();
     const limited = render(ran.trace, "text");
@@ -513,7 +513,7 @@ describe("shared sanitizer, Flow.private, Redacted and UNSAFE escaping", () => {
     expect(limited).toContain("…");
     expect(limited).toContain("…+3");
     expect(limited).toContain("more lines hidden by --limit 200");
-    expect(limited).toContain("next: pass --step, --actor, --issues, or --limit 0");
+    expect(limited).toContain(": pass --step, --actor, --issues, or --limit 0");
     expect(unlimited).not.toContain("more lines hidden");
 
     const pub = view.events.find(
@@ -574,13 +574,15 @@ describe("CLI --format json, traceView parity, filters, story run and check", ()
     ]);
 
     expect(compact.code).toBe(0);
-    expect(compact.stdout).toContain("story shop/usual · 1 tab (main:1)");
-    expect(compact.stdout).toContain("step 0 · @0ms · ensure Checkout/Pay/checkout-1");
-    expect(compact.stdout).toContain("ack pay#1 landed");
+    expect(compact.stdout).toContain("story shop/usual · 1 tab");
+    expect(compact.stdout).toContain("step 0 · ensure Checkout/Pay[checkout-1] -> IDLE");
+    expect(compact.stdout).not.toContain("ack pay#1 landed");
     expect(compact.stdout).not.toContain("task work#");
     expect(compact.stdout).not.toContain("report work");
     expect(compact.stdout).not.toContain("write flush");
 
+    expect(all.stdout).toContain("write acknowledge [");
+    expect(all.stdout).toContain("ack [pay#1] landed");
     expect(all.stdout).toContain("task work#");
     expect(all.stdout).toContain("write flush [");
   });
@@ -660,12 +662,15 @@ describe("CLI --format json, traceView parity, filters, story run and check", ()
       expect(textRun.code).toBe(1);
       expect(withoutKeyWarning(textRun.stderr)).toBe("");
       expect(textRun.stdout).toContain("broken/loop");
-      expect(textRun.stdout).toContain("Turns");
       expect(textRun.stdout).not.toContain("\n    at ");
-      expect(textRun.stdout).toContain("story broken/loop · ! INCOMPLETE\n  ! unfinished  Turns\n");
+      expect(textRun.stdout).toContain(
+        "  ! unfinished  the turn limit was reached before the run went quiet\n",
+      );
       expect(textRun.stdout).toContain("  ╰─ next: flow trace broken/loop --issues\n");
       expect(
-        textRun.stdout.trimEnd().endsWith("! broken/loop incomplete · unfinished: Turns"),
+        textRun.stdout
+          .trimEnd()
+          .endsWith("! incomplete · the run never went quiet (the turn limit was reached)"),
       ).toBe(true);
 
       expect(jsonRun.code).toBe(1);
@@ -687,10 +692,13 @@ describe("CLI --format json, traceView parity, filters, story run and check", ()
 
       expect(missingRun.code).toBe(2);
       expect(missingRun.stdout).toBe("");
-      expect(missingRun.stderr).toContain("story broken/missing-input · × FAILED at step 1");
-      expect(missingRun.stderr).toContain("  │ recent:");
+      expect(missingRun.stderr).toContain("story broken/missing-input");
+      expect(missingRun.stderr).toContain("× SchemaValidation · create Broken/Missing (step 1):");
+      expect(missingRun.stderr).toContain("  │ before it:");
       expect(missingRun.stderr).toContain("╰─ next: flow trace broken/missing-input --step 0..1");
-      expect(missingRun.stderr).toContain("× broken/missing-input aborted · step 1");
+      expect(missingRun.stderr).toContain(
+        "× aborted at step 1 · an error in the Story's script, not in the machines",
+      );
 
       expect(missingJsonRun.code).toBe(2);
       expect(missingJsonRun.stdout).toBe("");
@@ -721,7 +729,7 @@ describe("CLI --format json, traceView parity, filters, story run and check", ()
 
     expect(header).toBe(`bank · ${bankLines.length} stories`);
     expect(bankLines.length).toBeGreaterThan(0);
-    expect(shopList.stdout).toContain(`✓ ${bankLines.length} stories listed · app bank`);
+    expect(shopList.stdout).toContain(`✓ ${bankLines.length} stories · app bank`);
 
     expect(parseJsonLine(shopListJson.stdout).data).toMatchObject({
       stories: expect.arrayContaining([
@@ -767,19 +775,12 @@ describe("text outputs in one layout (CommandLine O1)", () => {
         "  │ invariant  ChallengeNoticeClear        in CHALLENGE",
         "  │ turn       AddressEnteredUpdatesLine1  on AddressEntered",
         "  │ turn       BeginRequiresNonEmptyCart   on Begin",
-        "  ╰─ terminals  DONE",
+        "  ╰─ terminal  DONE",
         "",
-        "internal events and who sends them",
-        "  │ CartChanged     <- context count",
-        "  │ ShopperChanged  <- context shopper",
-        "  ╰─ PaymentChanged  <- context payment",
-        "",
-        "raises a copy skips",
-        "  │ Shown into CHALLENGE      at states.CHALLENGE.on.BankShown[0]",
-        "  │ Shown into CHALLENGE      skipped in OPEN, OPEN.WAITING, HELP",
-        "  │ Help into CHALLENGE       at states.CHALLENGE.on.BankHelp[0] · skipped in HELP",
-        "  ╰─ CloseHelp into CHALLENGE  at states.CHALLENGE.on.BankHelpClosed[0]",
-        "     CloseHelp into CHALLENGE  skipped in OPEN, OPEN.BANK, OPEN.WAITING",
+        "events raised when another machine's data changes (context)",
+        "  │ CartChanged     <- context count (Shop/Cart lines)",
+        "  │ ShopperChanged  <- context shopper (Shop/Shopper name)",
+        "  ╰─ PaymentChanged  <- context payment (Checkout/Pay state)",
         "",
         RULE,
         "✓ explained Shop/CheckoutFlow",
@@ -799,15 +800,16 @@ describe("text outputs in one layout (CommandLine O1)", () => {
 
     expect(ran.stdout).toBe(
       [
-        "story shop/usual · ✓ ok  (31 steps, 21 turns, 0 denials, 0 issues)",
-        "  │ checkpoint paid      #79   @5000ms   Checkout/Pay/checkout-1=PAID",
-        "  │ checkpoint declined  #123  @7000ms   Checkout/Pay/checkout-1=CARD",
-        "  │ checkpoint retried   #195  @8500ms   Checkout/Pay/checkout-1=PAID",
-        "  │ checkpoint left      #263  @8500ms   Checkout/Pay/checkout-1=LEFT",
-        "  ╰─ checkpoint end       #279  @12500ms  Checkout/Pay/checkout-1=LEFT",
+        "story shop/usual",
         "",
+        "checkpoints",
+        "  │ paid      @5000ms   Checkout/Pay[checkout-1] PAID",
+        "  │ declined  @7000ms   Checkout/Pay[checkout-1] CARD",
+        "  │ retried   @8500ms   Checkout/Pay[checkout-1] PAID",
+        "  │ left      @8500ms   Checkout/Pay[checkout-1] LEFT",
+        "  ╰─ end       @12500ms  Checkout/Pay[checkout-1] LEFT",
         RULE,
-        "✓ shop/usual passed · 5 checkpoints",
+        "✓ passed · 31 steps · 21 turns · 0 denials · 0 issues · 5 checkpoints",
         "",
       ].join("\n"),
     );
@@ -816,13 +818,9 @@ describe("text outputs in one layout (CommandLine O1)", () => {
   it("CommandLine O1: trace puts an issue's mark on the rail column, an error × and a warning !", async () => {
     const traced = await cli(["trace", "shop/usual", "--issues", ...at(projectRoot)]);
 
-    expect(traced.stdout).toContain("story shop/usual · 1 tab (main:1) · filter: --issues\n");
-    expect(traced.stdout).toContain(
-      "\n  !  #40   ended pay  notSent Rejected  -> Checkout/Pay/checkout-1\n",
-    );
-    expect(traced.stdout).toContain(
-      "\n  ×  #113  ended pay#2  failure CardDeclined  -> Checkout/Pay/checkout-1\n",
-    );
+    expect(traced.stdout).toContain("story shop/usual · 1 tab · only issues\n");
+    expect(traced.stdout).toContain("\n  !  pay: not sent (Rejected) -> PayNotSent\n");
+    expect(traced.stdout).toContain("\n  ×  pay: failed (CardDeclined) -> Declined\n");
     expect(/│ +[!×] /u.test(traced.stdout)).toBe(false);
     expect(
       traced.stdout
@@ -862,18 +860,11 @@ describe("text outputs in one layout (CommandLine O1)", () => {
     ]);
 
     expect([typo.code, typo.stdout]).toEqual([2, ""]);
-    expect(
-      typo.stderr.startsWith('  × InvalidUsage  Arguments  cli\n  │ unknown subcommand "stroy"'),
-    ).toBe(true);
+    expect(typo.stderr.startsWith('  × unknown subcommand "stroy" for flow\n')).toBe(true);
     expect(typo.stderr).toContain("  ╰─ help: Run flow --help for the commands and their flags.\n");
-    expect(missing.stderr).toBe(
-      [
-        "  × InvalidUsage  UnknownStory  story.shop/nope",
-        "  │ no Story has the id shop/nope",
-        "  ╰─ help: Name a Story flow story list names.",
-        "",
-      ].join("\n"),
-    );
+    expect(missing.stderr).toContain("  × no Story has the id shop/nope\n  ╰─ help:");
+    expect(missing.stderr).not.toContain("InvalidUsage");
+    expect(missing.stderr).not.toContain("UnknownStory");
   });
 
   it("CommandLine O1: colour only where the terminal shows it, and never in JSON", async () => {

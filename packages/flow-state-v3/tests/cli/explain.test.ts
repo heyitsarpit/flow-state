@@ -236,28 +236,29 @@ describe("explain's operands (CommandLine O1)", () => {
     expect(explained.stderr).toContain("Home/Nope");
   });
 
-  it("CommandLine O1, O4: recorded evidence is trace's: trace --at prints the run up to a checkpoint and each actor's state there, as explain --trace --at did, and nothing after it", async () => {
+  it("CommandLine O1, O4: recorded evidence is trace's: trace --at prints only the cut at the checkpoint and nothing after it", async () => {
     const traced = await cli(["trace", "home/card-usual", "--at", "shown", ...at(projectRoot)]);
     const lines = traced.stdout.split("\n");
 
     expect(traced.code).toBe(0);
     expect(lineWith(traced.stdout, ["shown"])).toBeDefined();
-    expect(lines.some((l) => l.includes("Home/Thermometer/") && named(l, "SHOWN"))).toBe(true);
+    expect(lines.some((l) => l.includes("Home/Thermometer[") && named(l, "SHOWN"))).toBe(true);
     expect(lines.filter((line) => named(line, "refreshed") || named(line, "advance"))).toEqual([]);
   });
 
-  it("CommandLine O2: trace --at prints the cut's sections: actors, held by, work with lazy entries, tabs and store, calls; its values digested as the trace's are", async () => {
+  it("CommandLine O2: trace --at prints the cut's sections: actors, owed work and timers, tabs, calls; its values digested as the trace's are", async () => {
     const traced = await cli(["trace", "home/card-usual", "--at", "shown", ...at(projectRoot)]);
     const cut = traced.stdout.slice(traced.stdout.indexOf("cut shown"));
     const cutLines = cut.split("\n");
 
-    expect(lineWith(cut, ["cut shown", "step 1", "runtime Open"])).toBeDefined();
-    expect(cutLines.some((l) => l.includes("Home/Thermometer/") && named(l, "story"))).toBe(true);
-    expect(lineWith(cut, ["lazy entries", "none"])).toBeDefined();
-    expect(lineWith(cut, ["tabs", "main: shown, open 1"])).toBeDefined();
-    expect(lineWith(cut, ["loads", "main:1 at boot loaded"])).toBeDefined();
+    expect(lineWith(cut, ["cut shown", "step 1", "story time"])).toBeDefined();
+    expect(cutLines.some((l) => l.includes("Home/Thermometer[") && l.includes("not saved"))).toBe(
+      true,
+    );
+    expect(lineWith(cut, ["timer", "refresh", "due @60000ms"])).toBeDefined();
+    expect(lineWith(cut, ["tabs", "main, loaded once"])).toBeDefined();
     expect(lineWith(cut, ["Sensors.reading", "answered"])).toBeDefined();
-    expect(cut).not.toContain("lounge");
+    expect(/hmac:/u.test(cut)).toBe(false);
   });
 
   it("CommandLine O1: explain is static, recorded evidence is trace's: --trace is not one of its flags, so it fails, exit 2", async () => {

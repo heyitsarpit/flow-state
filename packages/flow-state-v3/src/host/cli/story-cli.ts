@@ -14,6 +14,7 @@ import { buildStoryRunRefusal, runOnce, storyRunData } from "./story-refusal.ts"
 import { emitStoryVerdictFailure, emitTraceVerdictFailure } from "./verdict-text.ts";
 import { writeJsonOut } from "./envelope.ts";
 import { storyListText, storyRunPassText } from "./story-text.ts";
+import { formatTraceStoryText } from "./trace-story-text.ts";
 import {
   checkpointAt,
   checkpointsOf,
@@ -73,7 +74,13 @@ const overwriteFlag = Flag.Boolean("overwrite").pipe(
 );
 
 const atFlag = Flag.optional(Flag.String("at")).pipe(
-  Flag.withDescription("Print the run up to this checkpoint and its cut"),
+  Flag.withDescription("Print only this checkpoint's cut"),
+);
+
+const viewFlag = Flag.Literals("view", ["text", "story"]).pipe(
+  Flag.withDescription("Text layout: event rows (text) or grouped narrative (story)"),
+  Flag.withMetavar("text|story"),
+  Flag.withDefault("text"),
 );
 
 const attemptFlag = Flag.optional(Flag.String("attempt")).pipe(
@@ -290,6 +297,7 @@ const trace = Command.make(
     full: fullFlag,
     limit: limitFlag,
     at: atFlag,
+    view: viewFlag,
     attempt: attemptFlag,
     read: readFlag,
     entity: entityFlag,
@@ -306,6 +314,7 @@ const trace = Command.make(
     full,
     limit,
     at,
+    view: viewMode,
     attempt,
     read,
     entity,
@@ -384,17 +393,9 @@ const trace = Command.make(
       }
 
       const textOptions = buildTextOptions(viewOptions, validLimit);
-
       const paint = yield* currentPaint;
+      const cliTrace = cliRedactedOf(ran.trace);
 
-      const { body, footer: end } = traceDocument(
-        traceViewOfTrace(cliRedactedOf(ran.trace), {}, textOptions),
-        textOptions,
-        paint,
-      );
-
-      // With --at: the run up to the checkpoint, then the cut it holds, its sensitive values
-      // digests as the trace's are.
       const cut = Option.flatMap(at, (name) =>
         Option.map(Option.fromUndefinedOr(ran.checkpoints[name]), (c) =>
           cutText(
@@ -402,17 +403,29 @@ const trace = Command.make(
             name,
             Option.getOrElse(cutAt, () => 0),
             shownCut(ran.trace, c),
+            cliTrace,
             paint,
           ),
         ),
       );
 
-      yield* Console.log(
-        Option.match(cut, {
-          onNone: () => [...body, "", ...end].join("\n"),
-          onSome: (text) => [...body, "", text].join("\n"),
-        }),
-      );
+      if (Option.isSome(cut)) {
+        yield* Console.log(cut.value);
+
+        return;
+      }
+
+      const traceView = traceViewOfTrace(cliTrace, {}, textOptions);
+
+      if (viewMode === "story") {
+        yield* Console.log(formatTraceStoryText(traceView, textOptions, paint));
+
+        return;
+      }
+
+      const { body, footer: end } = traceDocument(traceView, textOptions, paint);
+
+      yield* Console.log([...body, "", ...end].join("\n"));
     }),
 ).pipe(
   Command.withDescription(
