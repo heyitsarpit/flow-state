@@ -18,12 +18,23 @@ operations, states, timers, rules and files. Anything Flow built is under `--all
 - Cut by default, shown under `--all` only: evidence numbers (`#46`), rule paths (`on.Add[0]`, `states.X.on.Y[0]`),
   `(Other)`/`(Begin)` tags, attempt, call and lane ids (`add#1`, `call#10`), minted rows, ack/capture/flush/task
   rows, sent/delivered rows, `key:` payloads, queue and boot internals, Flow-built event names (`form.Typed`).
-- Kept by default because a reader needed it, with the question that justified it (table in 14): `tells`, the tab on
-  every row of a multi-tab Story, `retries add (same attempt)`, `fresh`/`restored`, named timers with their time,
-  checkpoint states, the named unknown ending, the `more:` line.
+- Kept by default because a reader needed it, with the question that justified it (table in 14): `tells <actor>`,
+  the tab on every row of a multi-tab Story (omitted on 1-tab Stories), `retries add (same attempt)`, `fresh`/`restored`,
+  named timers with their actor and time, checkpoint states, the named unknown ending, the `more:` line with bracketed
+  optional flags, and the 1-2 source lines of a broken rule.
+- Self-transitions in trace print `in <STATE>` instead of `<STATE> -> <STATE>` so real state changes stand out;
+  denials print `×  <Actor> in <STATE> · <Event> denied: <Code>`.
+- Keyed `.each` / collection diffs print field-level deltas per item key (`probes[t1].celsius 0 -> 19`) instead of
+  collapsing to `{key:"t1", …} -> {key:"t1", …}`.
+- Feature-matrix rows (all pure host formatting over existing evidence/model): keyed/paused schedules print
+  `<Actor>  timer <name>[<key>] paused by <Reason> (<left>)`; hydration prints `hydrated <Actor> -> <STATE>` with
+  changed fields; `NotAdopted`, `SecondTabNoPersistence` and `RecordKept` print plain causes; `flow graph --app` and
+  Mermaid mark `lazy` entries and list `stream` operations with entry names; `story list --coverage` groups by machine.
 - Time only when it moves: no `@0ms`; `@120ms` on a step where the clock advanced.
 - Readable names everywhere, `--all` and `--full` included: `Shop/Cart[owner=main]`, never `Shop/Cart/{"owner":"main"}`
-  or `actor/Shop/Cart/{...}`. Sensitive values print as `#c9b8` (4 hex of the digest), never `hmac:` plus 40 digits.
+  or `actor/Shop/Cart/{...}`. In CLI terminal text, only Schema-`sensitive` fields print as `#c9b8` (4 hex of the digest),
+  never `hmac:` plus 40 digits; non-sensitive request inputs and fake truths print plain (exported `trace.export`
+  artifacts keep blanket request/fake redaction).
 - One summary: the verdict is part of the footer line; failures list under it, each with a `next:` command.
 - One word for one thing: an unknown ending is counted the same by `story run`, `trace` and JSON (`summary.unknowns`).
 - Say who is wrong: `1 broken rule in your program`; `an error in the Story's script, not in the machines`.
@@ -42,7 +53,7 @@ operations, states, timers, rules and files. Anything Flow built is under `--all
 | `--actor <text>`       | substring of the raw actor key (h/trace-filters.ts:6)           | yes; Small: match display too |
 | `--issues`             | issue, denial, dropped, refused, failed rows                    | yes                           |
 | `--all`                | plumbing: tasks, reports, flush writes, raw attempt ids, memory | yes                           |
-| `--full`               | full memory on published rows                                   | yes                           |
+| `--full`               | changed memory keys only, aligned (`old -> new`)                | yes                           |
 | `--limit <n>`          | body lines, default 200, 0 = all                                | yes                           |
 | `--help`               | effect/cli help                                                 | yes                           |
 | exit codes             | 0 pass, 1 verdict failure (trace + verdict block), 2 refusal    | yes                           |
@@ -133,15 +144,33 @@ Source is the compiled machine (`Compiled`, c/compiled.ts:535), reached like `ex
 
 ## Small changes added by the interview round (each is code for the build step, none is built here)
 
-8. Sensitive values print as `#xxxx` in trace rows, `story run` checkpoints and actor keys; today `lineId`, `variantId`,
-   `cartId`, `intentId`, `thread` and `room` print as `hmac:` plus 40 digits (601 of 601 Story runs print NoDigestKey).
+8. CLI terminal text digests only Schema-`sensitive` fields as `#xxxx` (4 hex of the digest), keeping non-sensitive
+   request inputs and fake truths plain (exported `trace.export` artifacts keep blanket request/fake redaction per
+   @spec.Inspection R10, I8). `NoDigestKey` warns once in `flow check` as a `WARNING` in `checks.ts`, not on `story run`
+   or `trace` stderr.
 9. A broken rule prints at its step as `× rule X broke here` and counts under `--issues`; `trace --issues` of a failed
    Story prints "no issue recorded" today.
-10. The rule's source file and line on the failure (`app.ts:6`): needs the location of the declaring call; unverified.
-11. `tells <actor>` row from the existing `published` evidence; `retries add (same attempt)` from `[retry add]`.
+10. The rule's source file, line (`app.ts:6`) and 1-2 source lines on the failure: extends `locate.ts` (`Location` with
+    snippet lines, `namedId` for machines, `invariants`/`turns` path lookup; omitted for cross-file shared `rules(Def)`
+    or inline `runRules`).
+11. `tells <actor>` row from the existing downstream `Published` evidence; `retries add (same attempt)` from
+    `[retry add]`; self-transitions print `in <STATE>` instead of `<STATE> -> <STATE>`; denials print
+    `×  <Actor>  <Event>  denied: <Code>`; timer lines name their actor and time
+    (`Checkout/Pay[checkout-1]  timer slow fired (@8000ms)` from `Evidence.Schedule`).
 12. `timed out after 60s`: the call's start time is on the request evidence; the end is the ending's time.
-13. Footer says `settled at step N, by checking ...` for an unknown ending: needs the ending's resolving step.
-14. `ConfigLoadFailed NotLoaded` prints the import error's message (today: "did not load" only).
-15. `story run` and `trace` count unknown endings the same way; JSON `summary.issues` was 0 where the text said 2.
-16. `--at` prints the cut alone; lanes and timers named; `saved on the device` per actor.
+13. Footer says `settled at step N` for a resolved unknown ending (from the cancelling turn's step).
+14. `ConfigLoadFailed NotLoaded` passes the dynamic `import()` error into `details.other` (`discover.ts`, `messages.ts`);
+    `AmbiguousMachine` in `explain` uses the same plain error format as `06`.
+15. `story run` and `trace` count unknown endings the same way (`summary.unknowns`, omitting `0 issues` when unknown
+    endings > 0).
+16. `--at` prints the cut alone; named timers from `Cut.actors[].schedules`, held lanes + reason from `Cut.lanes` +
+    `Cut.owed` + `Minted.step`, and `saved on the device` from `Cut.records.stored` + `compiled.persist`.
+17. `flow graph --app` prints lifecycle states on `machines` rows when terminals are declared (`BROWSING … DONE`) or
+    top-level states <= 3 (`GUEST, SIGNED_IN`, `OPEN`), and omits when > 3 states with no declared terminal.
+18. `flow explain <Machine>` context block prints watched machine and fields (`CartChanged <- context count (Shop/Cart lines)`).
+19. Feature-matrix host formatting (Hydrogen interview round 2, see `14` §8): field-level deltas on keyed `.each` arrays
+    (`probes[t1].celsius 0 -> 19`); current state on denial rows (`in PAYING · Placed denied: LateMayNotLeave`);
+    keyed/paused schedule lines (`timer poll[t1] paused by Saving (56s left)`); `hydrated <Actor> -> <STATE>` with
+    merged diff; plain wording for `NotAdopted`, `SecondTabNoPersistence`, `RecordKept`; `lazy` tag in `graph --app` &
+    Mermaid; `stream` operations in `graph --app` with entry names; machine-grouped `story list --coverage`.
 

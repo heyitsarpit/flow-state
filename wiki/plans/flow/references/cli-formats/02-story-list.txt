@@ -1,7 +1,5 @@
-# `flow story list`: the T170 output stays; accepted. Real output has two facts the old mockup hid:
-# shop alone lists 109 Stories and the whole config 601, so a flat list is 676 lines. Question Q7 in 14 proposes
-# per-app counts when no --app is given and the list is longer than a screen. Until the user answers, no change.
-# `flow story describe <id>` exists in code and had no mockup; its proposed shape is at the end.
+# `flow story list`: the T170 output stays with the count footer (accepted 2026-12-01, Q7 A).
+# `flow story describe <id>` drops `run rules` and `fixtures 2 Layers` and formats actors readably in text mode.
 
 === VIEW 1: MULTI-APP (flow story list) ===
 
@@ -59,7 +57,7 @@ steps
   5  send Shop/Cart[owner=main] Add {lineId:"l1", variantId:"v1"}
   6  reload main without reattach
   7  ensure Shop/CartPulse[pulse-main]
-  8  advance 1000 ms
+  8  advance 1000ms
   9  checkpoint settled
 
 fake servers

@@ -6,11 +6,11 @@
 app shop · 5 machines · 4 fragments
 
 machines
-  │ badge     Shop/CartBadge     not persisted · 1 state
-  │ cart      Shop/Cart          persisted · 1 state
-  │ checkout  Shop/CheckoutFlow  persisted · 8 states
+  │ badge     Shop/CartBadge     not persisted · 1 state (SHOWN)
+  │ cart      Shop/Cart          persisted · 1 state (OPEN)
+  │ checkout  Shop/CheckoutFlow  persisted · 8 states (BROWSING … DONE)
   │ pay       Checkout/Pay       persisted · 9 states · timers slow, retry, check
-  ╰─ shopper  Shop/Shopper       persisted · 2 states
+  ╰─ shopper  Shop/Shopper       persisted · 2 states (GUEST, SIGNED_IN)
 
 reads (a machine reads fields of another; => the event a change raises)
   │ badge     cart    <- Shop/Cart[owner=main]     lines           => CountChanged

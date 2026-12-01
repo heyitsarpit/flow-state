@@ -736,11 +736,14 @@ tasks
               in `wiki/plans/flow/references/cli-formats/` into the final proposed outputs, for the user's approval
               before any code changes. Why: settle the outputs before building them. Reverse: build the outputs in code.
             - [decided: user 2026-12-01] Accepted outputs (`00`–`13` in `wiki/plans/flow/references/cli-formats/`, with
-              Q1–Q9 A in `14-interview-results.md` and the five comprehension additions: 1–2 source lines under broken
-              rules, `in <STATE>` for self-transitions, actor on timer rows and triggering field on `tells`, machine
-              lifecycle states on `flow graph --app`, and plain `AmbiguousMachine` error in `explain`): T31 now builds
-              all CLI text outputs to match `00`–`13` and fixes the 7 output-review bugs below; the 2026-11-30 no-code
-              hold is lifted. Why: user accepted all recommendations and improvements. Reverse: reopen the mockups.
+              Q1–Q9 A and Hydrogen feature-matrix additions in `14-interview-results.md` §7–§8): T31 builds all CLI text
+              outputs to match `00`–`13` (noise budget, Q1–Q9 A, 1–2 rule source lines when located, `in <STATE>`,
+              `×  Actor in STATE · Event denied: Code`, keyed `.each` field-level diffs, keyed/paused schedule rows with
+              actor/time, `hydrated` merge diffs, plain `NotAdopted`/`SecondTabNoPersistence`/`RecordKept` rows,
+              `explain` context machine/fields + plain `AmbiguousMachine`, `graph --app` lifecycle states + `lazy` &
+              `stream` rows, machine-grouped `story list --coverage`, `settled at step N`) and fixes the 7 output-review
+              bugs below; the 2026-11-30 no-code hold is lifted. Why: user accepted recommendations and feature-matrix
+              interview refinements. Reverse: reopen the mockups.
             - Bugs the output review found (cli-formats/14-interview-results.md), each fixed with a test when T31
               builds: ids print as `hmac:` plus 40 digits; `NoDigestKey` prints on every run; `trace --issues` shows no
               row for a broken rule; JSON `summary.issues` disagrees with the text; `NotLoaded` hides its cause;
@@ -1839,6 +1842,9 @@ tasks
             (`Incarnated`) to `Story.app`, asserted live `late`/`CleanupLeft` `ListenerThrew`, wired real `OrderLines`
             relay & `Deferred` transition resume & `nowReads` + `data-resend-in`, and added
             `TabScope`/`MachineStory`/`TraceRecord`/`TraceViewEvent` pins.
+        comment     2026-12-01T10:37:21Z
+            Requirements review (3b1c3f876): PASS. All 6 re-review items verified; 15/15 FLOW_PENDING=1 reds, vp lint
+            0/0, wk check valid. Starting fresh Building Lead.
 
     T178
         title       Publication tells a listener before every snapshot is new

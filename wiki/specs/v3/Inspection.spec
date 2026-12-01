@@ -190,11 +190,15 @@ requirements
                 hash serves both. Reverse: a vetted synchronous library, once a dependency is agreed. The key is 32
                 random bytes per Runtime, never exported or
                 persisted. A Story run's key is the project's `digestKey` from `flow.config.ts`, which the config
-                reads from the environment and never commits; with none, a key drawn once per process, and the
-                CLI warns `NoDigestKey` once that digests will not repeat across runs. A key derived from the
+                reads from the environment and never commits; with none, a key drawn once per process, and `flow check`
+                warns `NoDigestKey` once (`story run`, `trace` and `graph` print no `NoDigestKey` warning on stderr;
+                [decided: user 2026-12-01], cli-formats/14-interview-results.md Q5 A). A key derived from the
                 Story id or seed is forbidden, since both are public (Q4). A value with no canonical form leaves as
                 `{ unencodable: <Schema identifier> }`. In exported traces every entity and resource value and every
-                Story fake truth and request input leaves as field names with digests, sensitive or not.
+                Story fake truth and request input leaves as field names with digests, sensitive or not. In CLI terminal
+                text (`flow trace`, `flow story run`), only Schema-`sensitive` fields are digested and print as `#xxxx`
+                (4 hex of the digest), while non-sensitive request inputs and fake truths print plain ([decided: user
+                2026-12-01], cli-formats/14-interview-results.md Q4 A).
                 Machine ids, versions, kinds, sequences, state paths, tags and codes are never redacted; an actor
                 name, key or idempotency value made from a sensitive field leaves as its digest. A `Redactable`'s own
                 `redact()` is never consulted. A sensitive record key leaves as its digest. A Story's printed
@@ -308,11 +312,12 @@ open
         records }` as the Plan says; a gap in sequences is the omission's mark.
         Why: sequences are gap-proof and no second count can drift from them. Reverse: add `dropped` to snapshot.
 
-    Q4  The Story digest key is the project's [decided: agent orchestrator 2026-11-29] `defineConfig({ digestKey })` 
-        reads it from the environment; with none, a per-process random key and one `NoDigestKey`
-        warning; a live Runtime draws a fresh key. A fresh module registry stands in for a second process in
-        the pin. Why: repeat-stable without a key derivable from the public Story id and seed. Reverse:
-        per-process only.
+    Q4  The Story digest key is the project's [decided: user 2026-12-01] `defineConfig({ digestKey })` reads it from 
+        the environment; with none, a per-process random key and one `NoDigestKey`
+        warning in `flow check` only (`story run`, `trace` and `graph` print nothing on stderr for it);
+        a live Runtime draws a fresh key. A fresh module registry stands in for a second process in
+        the pin. Why: repeat-stable without polluting every Story run's stderr (Q5 A). Reverse:
+        warn on every command's stderr.
 
     Q5  An imported Trace is not redacted twice [decided: agent requirements 2026-11-29] `trace.import`'s Trace is 
         marked as already redacted (in a private WeakSet, as `Flow.private` fields are
@@ -365,12 +370,13 @@ open
         state it describes is published", from outside any Runtime fiber, where no task may be forked. Reverse:
         deliver through an Owner's task.
 
-    Q15  A request's input and a fake's truth are the run's secrets [decided: agent builder 2026-11-29] Each string
-        they hold is replaced by its digest as a whole word wherever the run's prints quote it (a sensitive value
-        is replaced glued too, R10), except the run's own names (its tabs, machine ids, states, events and operations); 
-            a one-character secret
-        is never looked for inside text. Why: R10 asks that no request input leave the process raw, anywhere.
-        Reverse: digest only the request record's own input.
+    Q15  Blanket request-input and fake-truth redaction applies to exported artifacts only [decided: user 2026-12-01]
+        In exported traces (`trace.export`), every request input and fake truth leaves as field names with digests
+        (sensitive or not); in CLI terminal text (`flow trace`, `flow story run`), only Schema-`sensitive` fields are
+        digested (printed as `#xxxx`, 4 hex), keeping non-sensitive request inputs and fake truths plain
+        (cli-formats/14-interview-results.md Q4 A). Why: blanket redaction in terminal traces hid plain ids like
+        `lineId` and `cartId`, breaking comprehension while `@plan.Inspection.O5` scoped blanket redaction to artifacts.
+        Reverse: digest request inputs and fake truths in CLI text too.
 
     Q16  `ValuesWhileDown` and `FillsUntouched` are built [decided: agent builder 2026-11-29] Values after a
         `Down` stay in its batch, so the core discards them and flags `ValuesWhileDown`; the host no longer cuts the
@@ -441,8 +447,8 @@ invariants
 
     I7  A buffer's window holds at most `capacity` records, the newest ones. [@R8]
 
-    I8  No raw sensitive value, and no entity, resource, fake-truth or request value, appears in any inspector record, 
-        exported byte or CLI output. [@R10]
+    I8  No raw sensitive value appears in any inspector record, exported byte or CLI output; no entity, resource, 
+        fake-truth or request value appears in any inspector record or exported byte. [@R10]
 
     I9  `trace.export(unwrap(trace.import(trace.export(t))))` equals `trace.export(t)`. [@R11]
 

@@ -1,13 +1,13 @@
-# trace-default: `flow trace shop/pulse-reload-mid-add`, proposed final output. Interview K1: 64 percent of 16 answers
-# before, 94 percent after (14 of 16 fully answered; S5 hides l1 behind a digest, S6 asks for the server's side).
+# trace-default: `flow trace shop/pulse-reload-mid-add`, final output (accepted 2026-12-01). Interview K1: 64% before,
+# 94% after (with Q4 A, S5 now prints `l1` plain).
 # Built from a real run. Cut from the default (all under --all, readable): evidence numbers, minted/ack/capture/sent/
 # delivered rows, add#1 ids and keys, [commit add {cartId}] payloads, rule paths (on.Add[0]), (Other)/(Begin).
 # Kept because a reader needed it: `tells` (what made CartPulse grow; 3 of 5 without it), the tab on every row of a
 # multi-tab Story (step 3's tab; cannot tell without it), `retries add (same attempt)`, fresh/restored, checkpoint
-# states, the named unknown ending, the `more:` line with the whole command. See the kept-wiring table in 14.
-# A single-tab Story prints no [tab] on the rows. Sensitive values print as #xxxx (4 hex of the digest); today they
-# print `hmac:aef2f7accc14996ca3bb4f974c9c0211dc6...` in every id, key and payload (question Q4 in 14).
-# Small (needs code): restored/fresh, checkpoint states, `tells`, the named footer issue, the `more:` line.
+# states, the named unknown ending, the `more:` line with bracketed optional flags. See the kept-wiring table in 14.
+# A single-tab Story prints no [tab] on the rows. Schema-sensitive values print as #xxxx (4 hex of the digest) in CLI
+# text, while non-sensitive request inputs and fake truths print plain (Q4 A; exported artifacts keep blanket redaction).
+# Small (needs code): restored/fresh, checkpoint states, `tells`, `in <STATE>`, the named footer issue, the `more:` line.
 
 story shop/pulse-reload-mid-add · 2 tabs (main:1, main:2)
 
@@ -21,15 +21,15 @@ step 3 · [main:1] · send Shop/Shopper[main] SignIn {name:"ada"}
 
 step 4 · [main:1] · world Carts.addLine drop at response
 
-step 5 · [main:1] · send Shop/Cart[owner=main] Add {lineId:#c9b8, variantId:#a1f0}
-  │  Shop/Cart[owner=main]  Add  OPEN -> OPEN · commits add · adding "" -> #c9b8
+step 5 · [main:1] · send Shop/Cart[owner=main] Add {lineId:"l1", variantId:"v1"}
+  │  Shop/Cart[owner=main]  Add  in OPEN · commits add · adding "" -> "l1"
   !  add: Carts.addLine got no response (dropped), ending unknown -> AddUnsure
-  │  Shop/Cart[owner=main]  AddUnsure  OPEN -> OPEN · retries add (same attempt)
+  │  Shop/Cart[owner=main]  AddUnsure  in OPEN · retries add (same attempt)
   │  add: Carts.addLine answered, ending success -> Added
-  │  Shop/Cart[owner=main]  Added  OPEN -> OPEN · lines {} -> {#c9b8}, adding #c9b8 -> ""
+  │  Shop/Cart[owner=main]  Added  in OPEN · lines {} -> {"l1"}, adding "l1" -> ""
   │  tells Shop/CartPulse[pulse-main]
   │  Shop/CartPulse[pulse-main]  Grew  QUIET -> PULSING · pulses 0 -> 1
-  ╰─ Shop/CartPulse[pulse-main]  Counted  PULSING -> PULSING · shown 0 -> 1
+  ╰─ Shop/CartPulse[pulse-main]  Counted  in PULSING · shown 0 -> 1
 
 step 6 · [main:1] · reload main without reattach -> tab main:2
 
@@ -42,5 +42,5 @@ step 9 · @1000ms · [main:2] · checkpoint settled
   ╰─ Shop/Shopper[main] SIGNED_IN · Shop/Cart[owner=main] OPEN · Shop/CartPulse[pulse-main] QUIET
 ────────────────────────────────────────────────────────────────────────────────────────────
 ✓ passed · 6 turns · 0 denials · 1 unknown ending (step 5, add)
-more: flow trace shop/pulse-reload-mid-add  --step 5  --actor Shop/Cart[owner=main]  --issues
-      --full (memory)  --all (plumbing)  --view story
+more: flow trace shop/pulse-reload-mid-add [--step 5] [--actor Shop/Cart[owner=main]] [--issues]
+      [--full (memory)] [--all (plumbing)] [--view story]

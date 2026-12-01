@@ -17,7 +17,7 @@ checkpoints
   │ left      @8500ms   Checkout/Pay[checkout-1] LEFT
   ╰─ end      @12500ms  Checkout/Pay[checkout-1] LEFT
 ────────────────────────────────────────────────────────────────────────────────────────────
-✓ passed · 31 steps · 21 turns · 0 denials · 0 issues · 1 unknown ending · 5 checkpoints
+✓ passed · 31 steps · 21 turns · 0 denials · 1 unknown ending · 5 checkpoints
 
 === VIEW 2: PASS, SEVERAL ACTORS (flow story run shop/pulse-reload-mid-add) ===
 
@@ -26,13 +26,14 @@ story shop/pulse-reload-mid-add
 checkpoints
   ╰─ settled  @1000ms   Shop/Shopper[main] SIGNED_IN · Shop/Cart[owner=main] OPEN · Shop/CartPulse[pulse-main] QUIET
 ────────────────────────────────────────────────────────────────────────────────────────────
-✓ passed · 10 steps · 6 turns · 0 denials · 0 issues · 1 unknown ending · 1 checkpoint
+✓ passed · 10 steps · 6 turns · 0 denials · 1 unknown ending · 1 checkpoint
 
 === VIEW 3: A BROKEN RULE (exit 1, real) ===
 
 story cli/fail-rule
 
   × broken  AlwaysOpen, your rule on VerdictCli/BadItem (app.ts:6)
+  │  6 │ AlwaysOpen: ({ state }) => state === "OPEN",
   │ after step 1, Break moved VerdictCli/BadItem[bad] OPEN -> CLOSED, and the rule returned false
   ╰─ next: flow trace cli/fail-rule --step 1 --full   (memory at the failing step)
 ────────────────────────────────────────────────────────────────────────────────────────────

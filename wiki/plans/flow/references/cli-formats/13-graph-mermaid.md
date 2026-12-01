@@ -65,32 +65,33 @@ flowchart LR
         Shopper["Shop/Shopper<br/>GUEST, SIGNED_IN"]
         Cart["Shop/Cart<br/>OPEN"]
         CartBadge["Shop/CartBadge<br/>SHOWN"]
-        CartPulse["Shop/CartPulse<br/>QUIET, PULSING"]
-        MiniCart["Shop/MiniCart<br/>SHOWN, CLOSED"]
         CheckoutFlow["Shop/CheckoutFlow<br/>BROWSING ... DONE"]
     end
     subgraph Checkout
-        Pay["Checkout/Pay<br/>IDLE ... PAID"]
+        Pay["Checkout/Pay<br/>IDLE ... LEFT"]
     end
     subgraph Operations
-        addLine[["Carts.addLine"]]
-        setQuantity[["Carts.setQuantity"]]
-        quickAdd[["Carts.quickAdd"]]
-        cartRead[["Carts.cart (read)"]]
-        payOp[["Checkout.pay"]]
+        addLine[["Shop/add-line"]]
+        setQuantity[["Shop/set-quantity"]]
+        payOp[["Checkout/pay"]]
+        placeOrder[["Checkout/place-order"]]
+        voidAuth[["Checkout/void-authorization"]]
+        intentStatus[["Checkout/intent-status"]]
+        orderForCart[["Checkout/order-for-cart"]]
     end
     Shopper -. "context shopper: name" .-> Cart
     Shopper -. "context shopper: name" .-> CheckoutFlow
     Cart -. "context cart: lines" .-> CartBadge
-    Cart -. "context lines, count: lines, wanted" .-> CartPulse
     Cart -. "context count: lines; busy: adding, wanted" .-> CheckoutFlow
     Pay -. "context payment: state" .-> CheckoutFlow
     Cart -- "commits add" --> addLine
     Cart -- "commits set" --> setQuantity
-    MiniCart -- "commits quickAdd" --> quickAdd
-    cartRead -- "reads, places while open" --> MiniCart
     Pay -- "commits pay" --> payOp
     CheckoutFlow -- "commits pay (shared transaction, warn SharedTransaction)" --> payOp
+    Pay -- "commits place" --> placeOrder
+    Pay -- "commits void" --> voidAuth
+    intentStatus -- "reads intent" --> Pay
+    orderForCart -- "reads order" --> Pay
 ```
 
 Legend: dotted arrow is a context read (reader on the arrowhead), plain arrow is a commit, double box is an operation.

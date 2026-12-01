@@ -37,9 +37,9 @@ flags
   │ --actor <string>         Filter trace to events of an actor; match its readable name or key text
   │ --issues                 Show only issue, denial, dropped, refused, failed events and broken rules
   │ --all                    Include plumbing: tasks, writes, ids, evidence numbers
-  │ --full                   Include full memory on published rows
+  │ --full                   Include changed memory keys on published rows (aligned old -> new)
   │ --limit <integer>        Maximum trace body lines in text mode, 0 for unlimited (default: 200)
-  │ --at <string>            Print the run up to this checkpoint and its cut
+  │ --at <string>            Print the runtime cut at this checkpoint alone
   ╰─ --view <text|story>     Print rows (text) or prose paragraphs (story) (default: "text")
   (the artifact flags --attempt, --read, --entity, --sequence stay as they are)
 

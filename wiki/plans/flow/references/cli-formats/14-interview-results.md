@@ -203,40 +203,61 @@ Kept as accepted, unchanged: the `01`/`02` shapes, mockups `07` to `10` as ideas
 story`, `--at` with `UnknownCheckpoint`), JSON and `traceView`, Mermaid, every trace flag (`--limit` only gains a
 better footer).
 
-## 7. Questions for the user
+## 7. User rulings (2026-12-01)
 
-Each answer is `Q<n> A`, `B` or `C`. My pick is first. Nothing is decided until you answer.
-
-**Q1. Keep the ten wiring-like lines in section 5?** A: yes, keep them; every other piece of wiring stays cut. B: also
-cut `retries add (same attempt)` (the retry question then reads "cannot tell"). C: also cut `tells ...`.
-
-**Q2. A single-tab Story prints no `[main:1]` on its rows (the header still says `1 tab`).** A: yes. B: always print
-it.
-
-**Q3. Count unknown endings, not raw `!` rows, as the Story's issues (`2 issues` becomes `1 unknown ending (step 5,
-add)`).** A: yes, in `story run` and `trace`. B: keep `issues` as today.
-
-**Q4. How do sensitive values print?** A: `#c9b8`, 4 hex of the digest, in text only. B: as today, `hmac:` plus 40
-digits. C: A, and also review which fixture fields are marked sensitive (today `lineId`, `cartId`, `thread` and `room`
-all are), since the point of Inspection Q15 was over-redaction. I recommend C; the fixture review is outside T31.
-
-**Q5. `NoDigestKey` prints once, in `flow check`, and not on `run`, `trace` or `graph`.** A: yes. B: keep the stderr
-line on every command.
-
-**Q6. `trace --issues` lists a broken rule; the failure names the rule's source (`app.ts:6`).** A: yes, both. B: only
-the issue row (the source location needs a code change I could not verify exists).
-
-**Q7. `flow story list` with no `--app` prints one flat list (601 lines here).** A: keep the flat list and add a count
-footer (accepted mockup 02 plus the footer). B: print one line per app with its count and `--app` hint when the config
-has more than one app (removes the per-Story lines from accepted mockup 02).
-
-**Q8. `explain` default drops the `raises a copy skips` block (accepted mockup 05).** A: drop it from the default; the
-state-and-event form keeps the per-handler detail. B: keep the block. Evidence: K8 readers answered Q1 to Q4 the same
-either way and one of two said they would miss it when asked about it.
-
-**Q9. The Mermaid app chart draws no send edge** (`PayWith` chooses its target when a turn runs; @plan.Inspection.O6
-says the chart has sends). A: no edge, as the text view. B: a dashed edge from the machine to a node `a Checkout/Pay
-chosen at run time`. C: a dashed edge to every machine that could receive that event.
+- **Kept wiring lines** [decided: user 2026-12-01] Keep all 10 justified lines in section 5; every other piece of wiring
+  stays cut to `--all` (Q1 A).
+- **Single-tab rows** [decided: user 2026-12-01] A single-tab Story prints no `[main:1]` on its rows; the header still
+  says `1 tab` (Q2 A).
+- **Unknown ending counts** [decided: user 2026-12-01] Count unknown endings (not raw `!` rows) consistently across
+  `story run`, `trace` and JSON (`summary.unknowns`) (Q3 A).
+- **Sensitive values and CLI redaction** [decided: user 2026-12-01] CLI terminal text prints Schema-`sensitive` values
+  as `#xxxx` (4 hex of the digest) and prints non-sensitive request inputs and fake truths plain; exported `trace.export`
+  artifacts keep blanket request/fake redaction (@spec.Inspection R10, Q15) (Q4 A).
+- **NoDigestKey placement** [decided: user 2026-12-01] `NoDigestKey` prints once in `flow check`, and not on `story run`,
+  `trace` or `graph` stderr (@spec.Inspection R10, Q4) (Q5 A).
+- **Broken rule row and source** [decided: user 2026-12-01] `trace --issues` lists a broken rule (`× rule X broke here`),
+  and the failure names the rule's source (`app.ts:6`, via `locate.ts` for exported machines; omitted when inline) plus
+  the rule's 1–2 source lines (Q6 A + comprehension improvement #1).
+- **Multi-app story list** [decided: user 2026-12-01] `flow story list` with no `--app` keeps the flat grouped list and
+  adds the count footer (`✓ 601 stories · 16 apps`) (Q7 A).
+- **Explain default** [decided: user 2026-12-01] `flow explain <Machine>` drops the `raises a copy skips` block by
+  default (state-and-event form keeps per-handler detail), and View 4 (`AmbiguousMachine`) uses `06`'s plain error format
+  (Q8 A + comprehension improvement #5).
+- **Mermaid app send edges** [decided: user 2026-12-01] The Mermaid app chart draws no send edge (matches `12-graph-app.txt`;
+  Legend explains targets are chosen at run time) (Q9 A).
+- **Additional comprehension improvements** [decided: user 2026-12-01] Self-transitions in `trace` print `in <STATE>`
+  instead of `<STATE> -> <STATE>`; denials print `×  Actor  Event  denied: Code`; timer rows name their actor and time
+  (`Checkout/Pay[checkout-1]  timer slow fired (@8000ms)`); `flow explain` context block names watched machine and
+  fields (`CartChanged <- context count (Shop/Cart lines)`); `flow graph --app` shows lifecycle states when terminals
+  are declared (`BROWSING … DONE`) or top-level states <= 3 (`GUEST, SIGNED_IN`, `OPEN`); `more:` brackets optional
+  flags; `settled at step N` (without inferring read endpoints).
 
 Not asked, because only code can settle them: JSON `summary.issues` was 0 where the text said 2; I left JSON unchanged
 as decided, and the text change in Q3 removes the mismatch for people.
+
+## 8. Hydrogen feature-matrix interviews (2026-12-01)
+
+Four Gemini 4 Hydrogen (`flash`) agents were interviewed with ONLY live CLI output across 18 commands and 9 fixture
+apps covering the full CLI feature matrix (`chat`, `home`, `auth`, `kanban`, `workspace`, `bank`, `number-input`,
+`shop`, `wizard`): streams, keyed/paused schedules, entity domains, lazy adoption, hydration, multi-tab locks,
+quarantined lanes, guard denials, `.each` traits, `story list --coverage`, `story describe`, and Mermaid.
+
+Key productivity gaps found across non-shop apps and folded into `00` and `08` (pure host/CLI formatting, zero core
+rewrites):
+
+- **Keyed `.each` / collection diffs** (flagged by 3 of 4 agents): `{key:"t1", …} -> {key:"t1", …}` hid what changed;
+  diff keyed arrays by `item.key` (`probes[t1].celsius 0 -> 19`).
+- **Actor state on denials** (`shop/order-denied-late`): `×  Checkout/Pay[checkout-1] in PAYING · Placed denied: LateMayNotLeave`.
+- **Hydration merge visibility** (`session/client-rename-then-hydrate`): print `hydrated <Actor> -> <STATE>` with
+  kept/merged fields instead of bare `incarnated -> OPEN`.
+- **Keyed/paused schedules** (`home/pause-reasons`): `Home/Room[room=lounge]  timer poll[t1] paused by Saving (56s left)`.
+- **Plain causes for `NotAdopted`, `SecondTabNoPersistence`, `RecordKept`**: replace raw triples/opaque codes with
+  actionable phrasing (`dropped (NotAdopted; ensure first)`, `read-only: another tab owns persistence`, `lane quarantined:
+  newer format on disk`).
+- **Lazy & stream visibility in `graph` / Mermaid + grouped `--coverage`**: tag `(lazy)` entries in `graph --app` and
+  Mermaid, print `stream` operations with entry names, and group `story list --coverage` by machine with counts.
+
+Considered and deferred (invasive core changes): stream push/connect trace frames, active pause-reason delta sets,
+entity-store cache diffs (@task.V3.T171), and full nested wizard state trees inside `graph --app` (`graph <Machine>`
+already prints them).

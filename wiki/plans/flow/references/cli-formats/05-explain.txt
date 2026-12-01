@@ -1,9 +1,6 @@
-# `flow explain`: proposed final output (interview K8: Q1-Q4 answered 4 of 4 after, 3.5 of 4 before).
-# Cut by default: the `raises a copy skips` block (how an event raised in the machine is copied into a fragment, and
-# the states that skip it, with rule paths like states.CHALLENGE.on.BankShown[0]). It is wiring, and only a reader who
-# asks it directly (what happens to BankShown in CHALLENGE?) used it; that question is answered by
-# `flow explain Shop/CheckoutFlow CHALLENGE BankShown`, which keeps today's per-handler form. Question Q8 in 14.
-# `terminals` becomes `terminal`; the context block says whose data it is.
+# `flow explain`: final output (accepted 2026-12-01, Q8 A; interview K8: 4 of 4 after, 3.5 of 4 before).
+# Cut by default: the `raises a copy skips` block (answered by `flow explain Shop/CheckoutFlow CHALLENGE BankShown`,
+# which keeps today's per-handler form). `terminals` becomes `terminal`; context block names watched machine and fields.
 
 === VIEW 1: A MACHINE (flow explain Shop/CheckoutFlow) ===
 
@@ -14,9 +11,9 @@ Shop/CheckoutFlow · 1 invariant, 2 turns, 1 terminal
   ╰─ terminal  DONE
 
 events raised when another machine's data changes (context)
-  │ CartChanged     <- context count
-  │ ShopperChanged  <- context shopper
-  ╰─ PaymentChanged <- context payment
+  │ CartChanged     <- context count (Shop/Cart lines)
+  │ ShopperChanged  <- context shopper (Shop/Shopper name)
+  ╰─ PaymentChanged <- context payment (Checkout/Pay state)
 ────────────────────────────────────────────────────────────────────────────────────────────
 ✓ explained Shop/CheckoutFlow
 
@@ -38,8 +35,7 @@ SharedTransaction · warning, a reason of InvalidConfiguration
 ────────────────────────────────────────────────────────────────────────────────────────────
 ✓ explained SharedTransaction
 
-=== VIEW 4: AN AMBIGUOUS ID (flow explain Checkout/Pay), as today ===
+=== VIEW 4: AN AMBIGUOUS ID (flow explain Checkout/Pay) ===
 
-  × InvalidUsage  AmbiguousMachine  explain.Checkout/Pay
-  │ the machine id Checkout/Pay is in more than one app: cells, shop
+  × Checkout/Pay is in more than one app: cells, shop
   ╰─ help: Pass --app with one of those apps.

@@ -8,20 +8,20 @@ story shop/lost-confirm · 2 tabs (main:1, main:2)
 
 step 0 · [main:1] · ensure Checkout/Pay[checkout-1] -> IDLE
 
-step 1 · [main:1] · send Checkout/Pay[checkout-1] Start {cartId:#5f26, intentId:#8eed, address:{…}}
+step 1 · [main:1] · send Checkout/Pay[checkout-1] Start {cartId:"c1", intentId:"pi1", address:{…}}
   ╰─ Checkout/Pay[checkout-1]  Start  IDLE -> CARD · cartId, intentId, address set
 
 step 2 · [main:1] · world Shop.confirm hold at response
 
-step 3 · [main:1] · send Checkout/Pay[checkout-1] PayRequested {paymentMethodId:#5d05}
+step 3 · [main:1] · send Checkout/Pay[checkout-1] PayRequested {paymentMethodId:"visa"}
   │  Checkout/Pay[checkout-1]  PayRequested  CARD -> PAYING · commits pay
-  │     paymentMethodId -> #5d05
-  │  timer slow set, due @8000ms
+  │     paymentMethodId -> "visa"
+  │  Checkout/Pay[checkout-1]  timer slow set, due @8000ms
   ╰─ !  pay: Shop.confirm is held, no response yet
 
 step 4 · [main:1] · advance 59999ms
-  │  timer slow fired (@8000ms)
-  ╰─ Checkout/Pay[checkout-1]  CheckTick  PAYING -> PAYING
+  │  Checkout/Pay[checkout-1]  timer slow fired (@8000ms)
+  ╰─ Checkout/Pay[checkout-1]  CheckTick  in PAYING
         notice "" -> "Still confirming with your bank…"
 
 step 5 · @59999ms · [main:1] · checkpoint before deadline
@@ -29,7 +29,7 @@ step 5 · @59999ms · [main:1] · checkpoint before deadline
 step 6 · @59999ms · [main:1] · advance 1001ms
   │  !  pay: Shop.confirm timed out after 60s, ending unknown -> PayUnsure
   │  Checkout/Pay[checkout-1]  PayUnsure  PAYING -> UNSURE · afterUnsure false -> true
-  ╰─ timer check set, due @63000ms
+  ╰─ Checkout/Pay[checkout-1]  timer check set, due @63000ms
 
 step 7 · @61000ms · [main:1] · checkpoint late
 
@@ -39,14 +39,14 @@ step 8 · @61000ms · [main:1] · reload main -> tab main:2
 step 9 · @61000ms · [main:2] · checkpoint reloaded
 
 step 10 · @61000ms · [main:2] · advance 10000ms
-  │  timer check fired
-  │  Checkout/Pay[checkout-1]  CheckTick  UNSURE -> UNSURE
-  │  timer check set, due @66000ms
+  │  Checkout/Pay[checkout-1]  timer check fired (@63000ms)
+  │  Checkout/Pay[checkout-1]  CheckTick  in UNSURE
+  │  Checkout/Pay[checkout-1]  timer check set, due @66000ms
   │  Shop.intent answered, success -> IntentRead
   │  Shop.orderFor answered, success -> OrderSeen
   │  Checkout/Pay[checkout-1]  IntentRead  UNSURE -> PLACING · cancels pay, commits place
   │     authorized false -> true
-  │  Checkout/Pay[checkout-1]  OrderSeen  PLACING -> PLACING
+  │  Checkout/Pay[checkout-1]  OrderSeen  in PLACING
   │  place: Shop.placeOrder answered, success -> Placed
   ╰─ Checkout/Pay[checkout-1]  Placed  PLACING -> PAID
         authorized true -> false, receipt set
@@ -54,6 +54,6 @@ step 10 · @61000ms · [main:2] · advance 10000ms
 step 11 · @71000ms · [main:2] · checkpoint after
 ────────────────────────────────────────────────────────────────────────────────────────────
 ✓ passed · 8 turns · 0 denials · 1 unknown ending (step 6, pay)
-  settled at step 10, by checking Shop.intent and Shop.orderFor
-more: flow trace shop/lost-confirm  --step 6  --actor Checkout/Pay[checkout-1]  --issues
-      --full (memory)  --all (plumbing)  --view story
+  settled at step 10
+more: flow trace shop/lost-confirm [--step 6] [--actor Checkout/Pay[checkout-1]] [--issues]
+      [--full (memory)] [--all (plumbing)] [--view story]

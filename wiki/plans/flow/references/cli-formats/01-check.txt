@@ -25,7 +25,7 @@ draft · 1 warning
   │ entry never installs
   ╰─ help: Give the resource a gcTime above 0, or do not persist it.
 ────────────────────────────────────────────────────────────────────────────────────────────
-! 16 apps checked · 0 errors, 3 warnings  (13 clean apps hidden; pass --all to list)
+! 16 apps checked · 0 errors, 3 warnings  (14 clean apps hidden; pass --all to list)
 
 === VIEW 2: --all (clean apps listed as one line each) ===
 
@@ -70,10 +70,9 @@ errors · 6 errors
 
 ✓ 16 apps checked · 0 errors, 0 warnings
 
-=== The NoDigestKey warning (decision owed: question Q5 in 14) ===
-# Today every run, trace and story command prints `warning NoDigestKey: no digestKey is set, so sensitive digests
-# will not repeat across runs` to stderr, 601 of 601 Story runs. Proposed: `flow check` prints it once, as a
-# finding of flow.config.ts; run and trace print nothing for it.
+=== The NoDigestKey warning (accepted 2026-12-01, Q5 A) ===
+# `flow check` prints it once as a project-level warning of flow.config.ts; `story run`, `trace` and `graph` print
+# nothing on stderr for it.
 
   ! warn   NoDigestKey  flow.config.ts
   │ no digestKey is set, so sensitive values print as #xxxx digests that differ from run to run
