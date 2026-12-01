@@ -534,7 +534,7 @@ Reasons:
 
 - `InputRefused`
 - `InputUnencodable`
-- `InvalidProps`
+- `PropsRefused`
 
 ## SecondTabNoPersistence
 

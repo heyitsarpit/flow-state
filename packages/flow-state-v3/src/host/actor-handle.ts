@@ -79,7 +79,7 @@ export const checkedProps = (compiled: Compiled, given: Values, what: string) =>
         {
           code: "SchemaValidation",
           path: [compiled.id, "props"],
-          details: { reason: "InvalidProps", name: "props", other: what },
+          details: { reason: "PropsRefused", name: "props", other: what },
         },
       ]),
     );
@@ -99,7 +99,7 @@ export const checkedProps = (compiled: Compiled, given: Values, what: string) =>
       ({
         code: "SchemaValidation",
         path: [compiled.id, "props", name],
-        details: { reason: "InvalidProps", name, other: what },
+        details: { reason: "PropsRefused", name, other: what },
       }) satisfies Finding,
   );
 
@@ -303,7 +303,7 @@ export const makeHandles = (driver: Driver, emits: Emits, hold: (machine: Machin
           {
             code: "SchemaValidation",
             path: [compiled.id, "props"],
-            details: { reason: "InvalidProps", name: "props", other: what },
+            details: { reason: "PropsRefused", name: "props", other: what },
           },
         ]),
       );

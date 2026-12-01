@@ -10,7 +10,7 @@ render, and can read a lazy machine's server view before the machine's code is a
 ## What you get
 
 - **Props:** `useActor(machine, { input, props })` shows this render's props before attach. A changed value is queued
-  from the layout effect, in order with sends. An invalid prop throws `InvalidProps` in that render.
+  from the layout effect, in order with sends. An invalid prop throws `PropsRefused` in that render.
 - **Emits:** `useOnEmit` delivers an actor's emits after the commit of the first render at or after their turn, in
   order, never from a discarded render. An emit before the hook's first commit is never heard. A server render
   delivers no emit.
@@ -24,7 +24,6 @@ render, and can read a lazy machine's server view before the machine's code is a
 
 ## Waiting on the user
 
-- The name `InvalidProps` (your Pending D45 wording) or `PropsRefused`, which matches `InputRefused`.
 - @proposal.react-story-tier: a React render step for Stories; the recommendation is to give it to T108.
 - The attended Safari run. Chrome passed 68 of 68.
 

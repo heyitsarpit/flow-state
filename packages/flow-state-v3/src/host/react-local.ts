@@ -56,7 +56,7 @@ export const localInputKey = <D extends AnyDefinition>(
 /**
  * The props a render passes as the whole value its machine reads: each declared prop, a left-out
  * one as `undefined`, which returns it to its default. A prop its Schema refuses throws
- * `SchemaValidation` (`InvalidProps`) in that render.
+ * `SchemaValidation` (`PropsRefused`) in that render.
  */
 export const renderedProps = <D extends AnyDefinition>(
   machine: Machine<D>,

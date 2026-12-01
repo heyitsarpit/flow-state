@@ -1270,7 +1270,7 @@ An editor's command palette, grown with a workbench around it. Source: ui-sdk's 
       publication; a menu disposed in its last turn's slice still tells; a payload failing its Schema refuses the
       turn. built: the host tests in `told.test.ts`.
     - [x] Props: defaults before use, create overlays, `setProps` merges (undefined restores the default), an equal
-      patch is silent, a patch keeps its mailbox place, a bad patch is `InvalidProps`, a patch to a menu disposed in
+      patch is silent, a patch keeps its mailbox place, a bad patch is `PropsRefused`, a patch to a menu disposed in
       the same slice is dropped. Shaped on [create-listbox.test.ts:249][ui-listbox] "typing filters the bound
       options, and the highlight leaves with its option". built: `palette/menu-usual`, `palette/menu-shrunk`,
       `palette/menu-defaults` and the host tests in `menu.test.ts`.
@@ -1516,7 +1516,7 @@ Product search with a results pager. Source: ui-sdk's async loads; kamp.us's sea
     `views.test.ts`):** no source.
     - [x] Results shrinking below the page move the pager to the last page; the list hears it once. built: "results
       shrinking". Shaped on [pagination.test.ts:328][ui-pagination].
-    - [x] A page size of 0 throws `SchemaValidation` (`InvalidProps`) to the boundary; no pager. built: "a page size".
+    - [x] A page size of 0 throws `SchemaValidation` (`PropsRefused`) to the boundary; no pager. built: "a page size".
     - [x] Read the page again tells the list its page with no snapshot change (Host R3). built: "Read the page
       again".
     - [x] A label selector that throws runs once per page it cannot name; a reset over the same page rethrows the

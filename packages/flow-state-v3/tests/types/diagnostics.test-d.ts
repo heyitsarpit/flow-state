@@ -47,13 +47,15 @@ describe("Diagnostic and FlowError (Diagnostics O1)", () => {
       expectTypeOf(first.details.reason).toEqualTypeOf<StorageFailureReason>();
   });
 
-  it("SchemaValidation narrows details.reason to its closed union with PropsRefused, and refuses InvalidProps (Diagnostics O1; Changes R20)", () => {
+  it("SchemaValidation narrows details.reason to its closed union with PropsRefused (Diagnostics O1; Changes R20)", () => {
     const first = error.diagnostics[0];
 
-    /* oxlint-disable flow-state/paired-refusals -- limit pin: PropsRefused replaces InvalidProps once catalog.ts updates */
     if (first.code === "SchemaValidation") {
-      // @ts-expect-error Diagnostics O1 limit: PropsRefused replaces InvalidProps in SchemaValidation
       expectTypeOf(first.details.reason).toEqualTypeOf<SchemaValidationReason>();
+      // @ts-expect-error Diagnostics O1: a misspelt SchemaValidation reason is a type error
+      void (first.details.reason === "PropsRefusd");
+      // @ts-expect-error Diagnostics O1: an unaccepted props reason is refused by SchemaValidation
+      void (first.details.reason === "BadProps");
     }
 
     expectTypeOf(
@@ -62,7 +64,6 @@ describe("Diagnostic and FlowError (Diagnostics O1)", () => {
         code: "SchemaValidation",
         path: ["Search/Pager", "props"],
         details: {
-          // @ts-expect-error Diagnostics O1 limit: PropsRefused replaces InvalidProps in SchemaValidation
           reason: "PropsRefused",
           name: "size",
           other: "setProps",
@@ -70,10 +71,21 @@ describe("Diagnostic and FlowError (Diagnostics O1)", () => {
       }),
     ).toEqualTypeOf<Diagnostic>();
 
+    void new Diagnostic({
+      classification: "Failure",
+      code: "SchemaValidation",
+      path: ["Search/Pager", "props"],
+      details: {
+        // @ts-expect-error Diagnostics O1: BadProps is not a SchemaValidation reason
+        reason: "BadProps",
+        name: "size",
+        other: "setProps",
+      },
+    });
+
     const validationReason = (d: Diagnostic) =>
       d.code === "SchemaValidation" ? d.details.reason : undefined;
 
-    // @ts-expect-error Diagnostics O1 limit: PropsRefused replaces InvalidProps in SchemaValidation
     expectTypeOf(validationReason).returns.toEqualTypeOf<SchemaValidationReason | undefined>();
   });
 
