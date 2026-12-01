@@ -3387,10 +3387,274 @@ export const startRun = <Names extends string>(
       emits: () => false,
     });
 
+  const stepTargetTab = (next: Step) => {
+    const pageFor = (tab: Tab) => Option.map(Option.fromUndefinedOr(pages.get(tab.name)), tabOf);
+    const onDefault = () => pageFor(DEFAULT_TAB);
+    const onOwnTab = (s: { readonly tab: Tab }) => pageFor(s.tab);
+    const none = () => Option.none<TabOpen>();
+
+    return StepData.$match(next, {
+      ensure: onDefault,
+      create: onDefault,
+      props: onDefault,
+      detach: onDefault,
+      send: onDefault,
+      dispose: onDefault,
+      emits: onDefault,
+      render: onDefault,
+      checkpoint: onDefault,
+      disposeRuntime: onDefault,
+      dehydrate: onDefault,
+      hydrate: onDefault,
+      reload: onOwnTab,
+      closeTab: onOwnTab,
+      hide: onOwnTab,
+      show: onOwnTab,
+      freeze: onOwnTab,
+      resume: onOwnTab,
+      world: none,
+      advance: none,
+      advanceTo: none,
+      advanceNext: none,
+      together: none,
+      setContext: none,
+      openTab: none,
+      inTab: none,
+    });
+  };
+
+  const adjustPageClock = (page: Page) => {
+    const behind = now - page.opened.now();
+
+    if (behind > 0 && !Option.exists(page.opened.perform(TestClock.adjust(behind)), Exit.isSuccess))
+      scriptFault("advance did not end");
+  };
+
+  const moveClocksForReact = async () => {
+    for (const page of livePages()) {
+      if (page.life === "Frozen" || Option.isSome(unfinished)) continue;
+
+      const open = tabOf(page);
+
+      if (mounts.hasMount(open)) {
+        await mounts.runOpenInAct(Option.some(open), async () =>
+          guarded(() => adjustPageClock(page)),
+        );
+      } else {
+        guarded(() => adjustPageClock(page));
+      }
+    }
+  };
+
+  const runResumeAtMainInReact = async () => {
+    const target = livePages().find((p) => p.life !== "Frozen" && p.tab === DEFAULT_TAB);
+
+    if (target === undefined) return;
+
+    const resumeMain = () => {
+      if (!Option.exists(target.opened.resumeAt(now), Exit.isSuccess))
+        scriptFault("advance did not end");
+    };
+
+    const open = tabOf(target);
+
+    if (mounts.hasMount(open))
+      await mounts.runOpenInAct(Option.some(open), async () => guarded(resumeMain));
+    else guarded(resumeMain);
+  };
+
+  const finishReactTimeStep = async (n: number, next: Step) => {
+    await moveClocksForReact();
+    clockNow = now;
+    await settleDrainingInAct();
+    await mounts.closeDisposedWindows();
+    guarded(() => close(n, next));
+  };
+
+  const runAdvanceDraining = async (next: Extract<Step, { readonly _tag: "advance" }>) => {
+    const n = guarded(() => {
+      const index = begin(next, {
+        name: DEFAULT_TAB.name,
+        open: pages.get(DEFAULT_TAB.name)?.open ?? 1,
+      });
+
+      now += millisOf(next.duration);
+
+      return index;
+    });
+
+    if (Option.isNone(n)) return;
+
+    if (next.suspended === true) await runResumeAtMainInReact();
+
+    await finishReactTimeStep(n.value, next);
+  };
+
+  const runAdvanceToDraining = async (next: Extract<Step, { readonly _tag: "advanceTo" }>) => {
+    const n = guarded(() => {
+      const index = begin(next, {
+        name: DEFAULT_TAB.name,
+        open: pages.get(DEFAULT_TAB.name)?.open ?? 1,
+      });
+
+      const ms =
+        Number.isFinite(next.to) && next.to >= now
+          ? next.to - now
+          : invalidDuration(`advance to ${String(next.to)}, before now (${String(now)})`);
+
+      now += ms;
+
+      return index;
+    });
+
+    if (Option.isNone(n)) return;
+
+    await finishReactTimeStep(n.value, next);
+  };
+
+  const runAdvanceNextDraining = async (next: Extract<Step, { readonly _tag: "advanceNext" }>) => {
+    const n = guarded(() => {
+      const index = begin(next, {
+        name: DEFAULT_TAB.name,
+        open: pages.get(DEFAULT_TAB.name)?.open ?? 1,
+      });
+
+      now += Math.max(0, nextDeadline(next.next) - now);
+
+      return index;
+    });
+
+    if (Option.isNone(n)) return;
+
+    await finishReactTimeStep(n.value, next);
+  };
+
+  const runResumeDraining = async (next: Extract<Step, { readonly _tag: "resume" }>) => {
+    const n = guarded(() => {
+      const index = begin(next, {
+        name: DEFAULT_TAB.name,
+        open: pages.get(DEFAULT_TAB.name)?.open ?? 1,
+      });
+
+      const page = pageAt("resume", next.tab);
+      setLife(page.tab.name, lifeAfter("resume", page));
+
+      return index;
+    });
+
+    if (Option.isNone(n)) return;
+
+    await finishReactTimeStep(n.value, next);
+  };
+
+  const arriveInReact = (n: number, input: Step) => {
+    const syncArrive = async () => {
+      guarded(() => arrive(n, input));
+    };
+
+    return StepData.$match(input, {
+      advance: async ({ duration }) => {
+        guarded(() => {
+          now += millisOf(duration);
+        });
+        await moveClocksForReact();
+        clockNow = now;
+      },
+      send: async () => {
+        const mainPage = pageAt("inTab", DEFAULT_TAB);
+        const open = tabOf(mainPage);
+
+        if (mounts.hasMount(open)) {
+          await mounts.runOpenInAct(Option.some(open), async () =>
+            guarded(() => act(mainPage, n, input)),
+          );
+        } else {
+          guarded(() => act(mainPage, n, input));
+        }
+      },
+      world: syncArrive,
+      ensure: syncArrive,
+      create: syncArrive,
+      props: syncArrive,
+      detach: syncArrive,
+      dispose: syncArrive,
+      disposeRuntime: syncArrive,
+      advanceTo: syncArrive,
+      advanceNext: syncArrive,
+      together: syncArrive,
+      setContext: syncArrive,
+      reload: syncArrive,
+      closeTab: syncArrive,
+      openTab: syncArrive,
+      inTab: syncArrive,
+      hide: syncArrive,
+      show: syncArrive,
+      freeze: syncArrive,
+      resume: syncArrive,
+      checkpoint: syncArrive,
+      emits: syncArrive,
+      render: syncArrive,
+      dehydrate: syncArrive,
+      hydrate: syncArrive,
+    });
+  };
+
+  const runTogetherDraining = async (next: Extract<Step, { readonly _tag: "together" }>) => {
+    const prepared = guarded(() => {
+      const n = begin(next, {
+        name: DEFAULT_TAB.name,
+        open: pages.get(DEFAULT_TAB.name)?.open ?? 1,
+      });
+
+      for (const input of next.steps) {
+        if (StepData.$is("advance")(input)) millisOf(input.duration);
+
+        if (StepData.$is("send")(input)) live(pageAt("inTab", DEFAULT_TAB), "send");
+      }
+
+      const held = livePages().filter((p) => p.life !== "Frozen");
+
+      for (const page of held) page.opened.built.driver.hold();
+
+      return { n, held };
+    });
+
+    if (Option.isNone(prepared)) return;
+
+    const { n, held } = prepared.value;
+
+    for (const input of next.steps) {
+      if (Option.isSome(unfinished)) break;
+
+      await arriveInReact(n, input);
+    }
+
+    for (const page of held) {
+      const open = tabOf(page);
+
+      if (mounts.hasMount(open)) {
+        await mounts.runOpenInAct(Option.some(open), async () => {
+          page.opened.built.driver.admit();
+        });
+      } else {
+        page.opened.built.driver.admit();
+      }
+    }
+
+    await settleDrainingInAct();
+    await mounts.closeDisposedWindows();
+    guarded(() => close(n, next));
+  };
+
   const reactScopeRunner = (next: Step) =>
     StepData.$match(next, {
       openTab: (s) => Option.some(() => runScopeDraining(s)),
       inTab: (s) => Option.some(() => runScopeDraining(s)),
+      advance: (s) => Option.some(() => runAdvanceDraining(s)),
+      advanceTo: (s) => Option.some(() => runAdvanceToDraining(s)),
+      advanceNext: (s) => Option.some(() => runAdvanceNextDraining(s)),
+      resume: (s) => Option.some(() => runResumeDraining(s)),
+      together: (s) => Option.some(() => runTogetherDraining(s)),
       render: () => Option.none(),
       ensure: () => Option.none(),
       create: () => Option.none(),
@@ -3400,17 +3664,12 @@ export const startRun = <Names extends string>(
       dispose: () => Option.none(),
       disposeRuntime: () => Option.none(),
       world: () => Option.none(),
-      advance: () => Option.none(),
-      advanceTo: () => Option.none(),
-      advanceNext: () => Option.none(),
-      together: () => Option.none(),
       setContext: () => Option.none(),
       reload: () => Option.none(),
       closeTab: () => Option.none(),
       hide: () => Option.none(),
       show: () => Option.none(),
       freeze: () => Option.none(),
-      resume: () => Option.none(),
       checkpoint: () => Option.none(),
       dehydrate: () => Option.none(),
       hydrate: () => Option.none(),
@@ -3455,12 +3714,80 @@ export const startRun = <Names extends string>(
     return false;
   };
 
+  const drainOnePage = async (page: Page, spentBefore: number) => {
+    let anyMoved = false;
+    let spent = spentBefore;
+
+    for (let quiet = 0; quiet < QUIET_HOPS && Option.isNone(unfinished);) {
+      await microtaskTurn();
+
+      const settled = guarded(() => {
+        const before = noted.length;
+        const tasks = page.life === "Frozen" || page.life === "Gone" ? 0 : page.opened.settle();
+        const moved = tasks > 0 || noted.length !== before;
+        spent += 1 + tasks;
+
+        // oxlint-disable-next-line lint-bomb/no-throw-in-core -- caught at the step boundary as an unfinished run
+        if (spent > SETTLE_CAP) throw new LimitReached("Settle");
+
+        return moved;
+      });
+
+      const moved = Option.exists(settled, (value) => value);
+
+      if (moved) anyMoved = true;
+
+      quiet = moved ? 0 : quiet + 1;
+    }
+
+    return { moved: anyMoved, spent };
+  };
+
+  const runOverLivePagesInReact = async (stepPage: (page: Page) => Promise<boolean>) => {
+    const targets = livePages().filter((p) => p.life !== "Frozen");
+    let movedAny = false;
+
+    for (const page of targets) {
+      if (Option.isSome(unfinished)) break;
+
+      const open = tabOf(page);
+
+      const moved = mounts.hasMount(open)
+        ? await mounts.runOpenInAct(Option.some(open), () => stepPage(page))
+        : await stepPage(page);
+
+      if (moved) movedAny = true;
+    }
+
+    return { hadTargets: targets.length > 0, movedAny };
+  };
+
+  const settleCycleInReact = async (spent: number) => {
+    let nextSpent = spent;
+
+    const { hadTargets, movedAny } = await runOverLivePagesInReact(async (page) => {
+      const res = await drainOnePage(page, nextSpent);
+      nextSpent = res.spent;
+
+      return res.moved;
+    });
+
+    const fallbackMoved = hadTargets ? false : await drained();
+
+    return { spent: nextSpent, moved: movedAny || fallbackMoved };
+  };
+
   const settleDrainingInAct = async () => {
+    if (!mounts.hasActiveMounts()) return void (await drained());
+
+    let spent = 0;
+
     for (let cycle = 0; cycle < SETTLE_CAP && Option.isNone(unfinished); cycle += 1) {
       const beforeNoted = noted.length;
-      const moved = await mounts.runInAct(drained);
+      const cycleResult = await settleCycleInReact(spent);
+      spent = cycleResult.spent;
 
-      if (!moved && noted.length === beforeNoted && !queued()) break;
+      if (!cycleResult.moved && noted.length === beforeNoted && !queued()) break;
     }
   };
 
@@ -3498,7 +3825,16 @@ export const startRun = <Names extends string>(
     for (const inner of innerSteps) {
       if (Option.isSome(unfinished)) break;
 
-      await mounts.runInAct(async () => guarded(() => act(page, n, inner)));
+      const open = tabOf(page);
+
+      if (mounts.hasMount(open) || containsRenderStep(inner)) {
+        await mounts.runOpenInAct(Option.some(open), async () =>
+          guarded(() => act(page, n, inner)),
+        );
+      } else {
+        guarded(() => act(page, n, inner));
+      }
+
       await settleDrainingInAct();
     }
 
@@ -3518,7 +3854,12 @@ export const startRun = <Names extends string>(
 
       if (Option.isSome(scope)) return await scope.value();
 
-      const n = await mounts.runInAct(async () => guarded(() => step(next)));
+      const targetTab = stepTargetTab(next);
+      const shouldRunInAct = containsRenderStep(next) || Option.exists(targetTab, mounts.hasMount);
+
+      const n = shouldRunInAct
+        ? await mounts.runOpenInAct(targetTab, async () => guarded(() => step(next)))
+        : guarded(() => step(next));
 
       await settleDrainingInAct();
       await mounts.closeDisposedWindows();
@@ -3536,33 +3877,44 @@ export const startRun = <Names extends string>(
     guarded(() => close(n.value, next));
   };
 
+  const drainEndWith = async (hasWork: () => boolean, flush: () => void) => {
+    const at = noted.length;
+    let moved = false;
+
+    for (let hop = 0; hop < SETTLE_CAP && Option.isNone(unfinished); hop += 1) {
+      await microtaskTurn();
+
+      if (noted.length !== at || hasWork()) {
+        moved = true;
+        guarded(flush);
+      }
+    }
+
+    if (moved) lateAtEnd = Option.some(at);
+
+    return moved;
+  };
+
+  const drainEndOnce = () => drainEndWith(queued, settleAll);
+
+  const drainEndForPage = (page: Page) =>
+    drainEndWith(
+      () => page.life !== "Frozen" && page.life !== "Gone" && page.opened.mark() > 0,
+      () => {
+        if (page.life !== "Frozen" && page.life !== "Gone") page.opened.settle();
+      },
+    );
+
   // After the last step, a Promise still pending gets the settle cap's hops to end; the first
   // record it leaves is kept, and the run reports it, never drops it.
   const drainedAtEnd = async () => {
     if (Option.isSome(unfinished)) return;
 
-    const drainEndOnce = async () => {
-      const at = noted.length;
-      let moved = false;
-
-      for (let hop = 0; hop < SETTLE_CAP && Option.isNone(unfinished); hop += 1) {
-        await microtaskTurn();
-
-        if (noted.length !== at || queued()) {
-          moved = true;
-          guarded(settleAll);
-        }
-      }
-
-      if (moved) lateAtEnd = Option.some(at);
-
-      return moved;
-    };
-
     if (!mounts.hasActiveMounts()) return void (await drainEndOnce());
 
     for (let cycle = 0; cycle < SETTLE_CAP && Option.isNone(unfinished); cycle += 1) {
-      const moved = await mounts.runInAct(drainEndOnce);
+      const { hadTargets, movedAny } = await runOverLivePagesInReact(drainEndForPage);
+      const moved = hadTargets ? movedAny : await drainEndOnce();
 
       if (!moved && !queued()) break;
     }

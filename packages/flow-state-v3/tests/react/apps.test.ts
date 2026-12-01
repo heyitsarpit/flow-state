@@ -255,20 +255,37 @@ describe("React rule Stories across five unrelated apps (Stories R31; React O2-O
   });
 
   it("command-palette (React O2, StrictMode): StrictCommandMenu highlights first enabled command on first frame and creates one Menu", async () => {
-    const strictRun = await Story.app(paletteToldSetup, {
-      id: "palette/menu-strict-mount",
-      fixtures: [CommandsFake],
-      runRules,
-    })
-      .render(
+    let highlighted: string | null = null;
+
+    const StrictMenuProbe = () => {
+      const containerRef = React.useRef<HTMLDivElement>(null);
+
+      React.useLayoutEffect(() => {
+        highlighted =
+          containerRef.current?.querySelector("[role=listbox]")?.getAttribute("data-highlighted") ??
+          null;
+      });
+
+      return React.createElement(
+        "div",
+        { ref: containerRef },
         React.createElement(StrictCommandMenu, {
           commands: menuCommands,
           open: true,
           onRun: () => undefined,
         }),
-      )
+      );
+    };
+
+    const strictRun = await Story.app(paletteToldSetup, {
+      id: "palette/menu-strict-mount",
+      fixtures: [CommandsFake],
+      runRules,
+    })
+      .render(React.createElement(StrictMenuProbe))
       .run();
 
+    expect(highlighted).toBe("cut");
     expect(strictRun.evidence.filter(Evidence.$is("Incarnated"))).toHaveLength(1);
     expect(propsChangedOf(strictRun)).toEqual([]);
   });
@@ -601,14 +618,31 @@ describe("React rule Stories across five unrelated apps (Stories R31; React O2-O
     expect(heardOf(shrinkRun).length).toBeGreaterThanOrEqual(2);
 
     // SchemaValidation PropsRefused on size: 0 throws to boundary with zero pager incarnated.
+    let propsAlert: string | null = null;
+
+    const BadPropsProbe = () => {
+      const containerRef = React.useRef<HTMLDivElement>(null);
+
+      React.useLayoutEffect(() => {
+        propsAlert = containerRef.current?.querySelector("[role=alert]")?.textContent ?? null;
+      });
+
+      return React.createElement(
+        "div",
+        { ref: containerRef },
+        React.createElement(BadPropsPagerBoundary),
+      );
+    };
+
     const badPropsRun = await Story.app(searchPagedSetup, {
       id: "search/pager-props-refused",
       fixtures: [SearchFake],
       runRules,
     })
-      .render(React.createElement(BadPropsPagerBoundary))
+      .render(React.createElement(BadPropsProbe))
       .run();
 
+    expect(propsAlert).toContain("SchemaValidation");
     expect(badPropsRun.evidence.filter(Evidence.$is("Incarnated"))).toEqual([]);
   });
 
@@ -646,6 +680,24 @@ describe("React rule Stories across five unrelated apps (Stories R31; React O2-O
     // I24: advancing clock ticks for `useNow` adds zero extra publication rows to `run.frames`.
     expect(afterAdvance.frames.length).toBe(beforeAdvance.frames.length);
     expect(allCommits.length).toBeGreaterThanOrEqual(2);
+
+    // Non-tick render keeps prior boundary `useNow` value, and mid-step tick updates once within `[stepStart, ev.now]`.
+    const nonTickAndMidTick = await Story.app(authToldSetup, {
+      id: "sign-in/non-tick-and-mid-tick",
+      fixtures: [AuthFake, ProfileFake],
+      runRules,
+    })
+      .ensure(screen)
+      .render(React.createElement(CooldownView, { onShown: () => undefined }))
+      .advance("500 millis")
+      .send(screen, SignIn.E.Email({ email: "ada@example.com" }))
+      .send(screen, SignIn.E.Resend())
+      .advance("1500 millis")
+      .run();
+
+    expect(nonTickAndMidTick.trace.events.some((ev) => TraceRecord.$is("Commit")(ev.record))).toBe(
+      true,
+    );
 
     for (const ev of afterAdvance.trace.events) {
       if (TraceRecord.$is("Commit")(ev.record) && ev.record.nowReads.length > 0) {

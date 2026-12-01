@@ -1,11 +1,11 @@
 import { Clock, Data, Duration, Effect, Fiber, Option } from "effect";
-import { createElement, type ReactNode, useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { defect } from "../../core/defect.ts";
 import { sameValue } from "../../core/same.ts";
 import { door, entry } from "../../entry.ts";
 import { flowError, invalid, raise } from "../../error.ts";
 import type { Machine } from "../../definition.ts";
-import { FlowProvider } from "../../react/index.ts";
+import { reactPeer } from "./react-peer.ts";
 import { type Fired, observeCore, Sends, type Surface } from "../surface.ts";
 import { stageOf } from "./frame-surface.ts";
 import {
@@ -578,6 +578,9 @@ function Player<Names extends string>(
     readonly onReport?: (report: PlaybackReport) => void;
   },
 ): ReactNode {
+  if (Option.isNone(reactPeer)) return defect("StoryPlayer requires react to be installed");
+
+  const { createElement, useEffect, useRef, useState, FlowProvider } = reactPeer.value;
   const root = useRef<HTMLDivElement>(null);
   const onReport = useRef(props.onReport);
 

@@ -308,6 +308,19 @@ describe("React O2-O5 run rules in fixtures/rules.ts (Stories R31, I35, I36)", (
         heardEvent(7, 0, board, "A", 1, 2, 6),
       ]),
     ).not.toEqual([]);
+
+    // Post-RuntimeDisposed Heard.
+    expect(
+      checkRule(rule, [
+        stepEvent(1, 0, 0),
+        turnEvent(2, 0, board, ["A"]),
+        publishedEvent(3, 0, board),
+        emittedEvent(4, 0, board, "A"),
+        eventAt(5, 0, TraceRecord.Runtime({ evidence: Evidence.RuntimeDisposed() })),
+        commitEvent(6, 0, 0, 2, Option.some(1), 2),
+        heardEvent(7, 0, board, "A", 1, 2, 6),
+      ]),
+    ).not.toEqual([]);
   });
 
   it("React O2 / I36 (props from a render): passes layout PropsChanged after Commit before passive Turn, and catches discarded renders, mount-commit PropsChanged, equal props, and late props", () => {
@@ -441,6 +454,23 @@ describe("React O2-O5 run rules in fixtures/rules.ts (Stories R31, I35, I36)", (
       checkRule(rule, [
         stepEvent(1, 0, 10_000),
         commitEvent(2, 0, 10_000, 1, Option.none(), 0, [0]),
+      ]),
+    ).not.toEqual([]);
+
+    // Mid-step tick at 1000ms inside 0->1500ms step passes, while stale 0 at 500ms fails.
+    expect(
+      checkRule(rule, [
+        stepEvent(1, 0, 0),
+        stepEvent(2, 1, 0),
+        commitEvent(3, 1, 1500, 1, Option.none(), 0, [1000]),
+      ]),
+    ).toEqual([]);
+
+    expect(
+      checkRule(rule, [
+        stepEvent(1, 0, 0),
+        stepEvent(2, 1, 500),
+        commitEvent(3, 1, 500, 1, Option.none(), 0, [0]),
       ]),
     ).not.toEqual([]);
   });

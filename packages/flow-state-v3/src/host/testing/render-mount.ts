@@ -165,7 +165,6 @@ const loadEnv = () =>
 export const makeRenderMounts = (sink: RenderSink) => {
   const sessions = new Map<string, MountSession>();
   const unclosedWindows: Array<HappyWindow> = [];
-  let activeSession = Option.none<MountSession>();
   let env = Option.none<ReactDomEnv>();
   let inAct = false;
 
@@ -174,13 +173,17 @@ export const makeRenderMounts = (sink: RenderSink) => {
     readonly saved: ReadonlyArray<SavedDescriptor>;
   }>();
 
-  const installActWindow = (win: HappyWindow) => {
-    if (Option.exists(installedActWindow, (cur) => cur.win === win)) return;
-
+  const clearActWindow = () => {
     if (Option.isSome(installedActWindow)) {
       restoreDescriptors(installedActWindow.value.saved);
       installedActWindow = Option.none();
     }
+  };
+
+  const installActWindow = (win: HappyWindow) => {
+    if (Option.exists(installedActWindow, (cur) => cur.win === win)) return;
+
+    clearActWindow();
 
     const entries = domWindowEntries(win);
     const saved = entries.map(([key]) => saveDescriptor(key));
@@ -190,7 +193,8 @@ export const makeRenderMounts = (sink: RenderSink) => {
     installedActWindow = Option.some({ win, saved });
   };
 
-  const withActScope = async <A>(fn: () => Promise<A>) => {
+  const withActScope = async <A>(tab: Option.Option<TabOpen>, fn: () => Promise<A>) => {
+    const prevWindow = Option.map(installedActWindow, (cur) => cur.win);
     const savedAct = saveDescriptor("IS_REACT_ACT_ENVIRONMENT");
     const wasInAct = inAct;
     inAct = true;
@@ -198,17 +202,20 @@ export const makeRenderMounts = (sink: RenderSink) => {
     try {
       defineGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 
-      if (Option.isSome(activeSession)) installActWindow(activeSession.value.window);
+      const session = Option.flatMap(tab, (t) => Option.fromUndefinedOr(sessions.get(openKey(t))));
+
+      if (Option.isSome(session)) installActWindow(session.value.window);
+      else clearActWindow();
 
       return await fn();
     } finally {
       if (!wasInAct) {
         inAct = false;
-
-        if (Option.isSome(installedActWindow)) {
-          restoreDescriptors(installedActWindow.value.saved);
-          installedActWindow = Option.none();
-        }
+        clearActWindow();
+      } else if (Option.isSome(prevWindow)) {
+        installActWindow(prevWindow.value);
+      } else {
+        clearActWindow();
       }
 
       restoreDescriptors([savedAct]);
@@ -377,13 +384,12 @@ export const makeRenderMounts = (sink: RenderSink) => {
   };
 
   const focusOpen = (tab: TabOpen) => {
+    if (!inAct) return;
+
     const session = sessions.get(openKey(tab));
 
-    if (session === undefined) return;
-
-    activeSession = Option.some(session);
-
-    if (inAct) installActWindow(session.window);
+    if (session !== undefined) installActWindow(session.window);
+    else clearActWindow();
   };
 
   const render = (
@@ -403,7 +409,8 @@ export const makeRenderMounts = (sink: RenderSink) => {
       sessions.set(key, session);
     }
 
-    activeSession = Option.some(session);
+    if (inAct) installActWindow(session.window);
+
     session.render(element, transition);
   };
 
@@ -415,10 +422,7 @@ export const makeRenderMounts = (sink: RenderSink) => {
 
     sessions.delete(key);
 
-    if (Option.exists(activeSession, (s) => s === session)) {
-      const next = sessions.values().next().value;
-      activeSession = Option.fromUndefinedOr(next);
-    }
+    if (Option.exists(installedActWindow, (cur) => cur.win === session.window)) clearActWindow();
 
     session.teardown();
     unclosedWindows.push(session.window);
@@ -432,7 +436,7 @@ export const makeRenderMounts = (sink: RenderSink) => {
   };
 
   // RETURN_TYPE: preserves callback value through React act wrapper.
-  const runInAct = async <A>(fn: () => Promise<A>): Promise<A> => {
+  const runOpenInAct = async <A>(tab: Option.Option<TabOpen>, fn: () => Promise<A>): Promise<A> => {
     const loaded = Option.getOrUndefined(env);
 
     if (loaded === undefined) return await fn();
@@ -440,13 +444,18 @@ export const makeRenderMounts = (sink: RenderSink) => {
     let result: Option.Option<A> = Option.none();
 
     try {
-      await withActScope(() =>
+      await withActScope(tab, () =>
         loaded.act(async () => {
           result = Option.some(await fn());
         }),
       );
     } finally {
-      for (const session of sessions.values()) session.endActiveCommit();
+      Option.match(tab, {
+        onSome: (t) => sessions.get(openKey(t))?.endActiveCommit(),
+        onNone: () => {
+          for (const session of sessions.values()) session.endActiveCommit();
+        },
+      });
     }
 
     return Option.getOrThrow(result);
@@ -455,21 +464,14 @@ export const makeRenderMounts = (sink: RenderSink) => {
   const unmountAll = async () => {
     const remaining = [...sessions.values()];
 
-    if (remaining.length > 0 && Option.isSome(env)) {
-      const loaded = env.value;
-
-      try {
-        await withActScope(() =>
-          loaded.act(async () => {
-            for (const session of remaining) teardownOpenSync(session.tab);
-          }),
-        );
-      } finally {
-        activeSession = Option.none();
+    for (const session of remaining) {
+      if (Option.isSome(env)) {
+        await runOpenInAct(Option.some(session.tab), async () => {
+          teardownOpenSync(session.tab);
+        });
+      } else {
+        teardownOpenSync(session.tab);
       }
-    } else {
-      for (const session of remaining) teardownOpenSync(session.tab);
-      activeSession = Option.none();
     }
   };
 
@@ -481,11 +483,12 @@ export const makeRenderMounts = (sink: RenderSink) => {
   return {
     prepare,
     hasActiveMounts: () => sessions.size > 0 || unclosedWindows.length > 0,
+    hasMount: (tab: TabOpen) => sessions.has(openKey(tab)),
     focusOpen,
     render,
     teardownOpenSync,
     closeDisposedWindows,
-    runInAct,
+    runOpenInAct,
     unmountAll,
     teardownAll,
   };

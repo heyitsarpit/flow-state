@@ -18,10 +18,18 @@ import { page, searchResultsSetup } from "../../fixtures/search/results-app.ts";
 import { SearchFake } from "../../fixtures/search/server/layer.ts";
 import { trace } from "../../src/host/inspect.ts";
 import { Evidence } from "../../src/host/internals.ts";
-import { Story, StoryFailed, type StoryRun, Tab, traceView } from "../../src/host/testing/index.ts";
+import {
+  forkReloads,
+  Step,
+  Story,
+  StoryFailed,
+  type StoryRun,
+  Tab,
+  traceView,
+} from "../../src/host/testing/index.ts";
 import { render as renderTrace, TraceRecord } from "../../src/host/trace.ts";
 import { actorRef, app, definition, machine, runtimeSetup } from "../../src/index.ts";
-import { FlowProvider, useActorByRef, useOnEmit } from "../../src/react/index.ts";
+import { FlowProvider, useActorByRef, useNow, useOnEmit } from "../../src/react/index.ts";
 import { cli } from "../cli/run.ts";
 import { countingHostTimers } from "./timers.ts";
 
@@ -346,6 +354,80 @@ describe("Story.render step lifecycle, trace, and redaction (Stories R31, I34, I
     expect(
       traceView(selectorRun, { all: true }).events.some((e) => e.kind === "selectorThrow"),
     ).toBe(true);
+    expect(trace.summary(selectorRun.trace).actors.map((a) => a.actor)).toContain(
+      selectorThrows[0] ? `${selectorThrows[0].actor.machine}/${selectorThrows[0].actor.name}` : "",
+    );
     expect(renderTrace(selectorRun.trace, "text")).not.toContain("Page 3 unavailable");
+  });
+
+  it("Stories R31: forkReloads unmounts mounted render views inside act before tearing down happy-dom windows", async () => {
+    let cleanupRuns = 0;
+
+    const EffectCleanupView = () => {
+      React.useEffect(() => {
+        return () => {
+          cleanupRuns += 1;
+        };
+      }, []);
+
+      return React.createElement("span", null, "mounted");
+    };
+
+    const story = toldFilled("kanban/fork-reloads-cleanup")
+      .render(React.createElement(EffectCleanupView))
+      .send(roadmap, Board.E.CheckAll({ card: "c3" }));
+
+    const own = await Effect.runPromise(
+      forkReloads(story, (_at, fork) => fork(Step.reload(), []).pipe(Effect.asVoid)),
+    );
+
+    expect(own.steps.length).toBeGreaterThanOrEqual(2);
+    expect(cleanupRuns).toBeGreaterThanOrEqual(1);
+  });
+
+  it("Stories R31: concurrent open tabs isolate DOM globals during interleaved commits and advances", async () => {
+    const secondTab = Tab("second");
+    const mainSawTabAttr: Array<string | null> = [];
+    const secondSawTabAttr: Array<string | null> = [];
+
+    const MainClockView = () => {
+      const now = useNow("1 second");
+
+      React.useLayoutEffect(() => {
+        mainSawTabAttr.push(
+          // oxlint-disable-next-line flow-state/no-host-apis -- Story R31 regression directly verifies global document belongs to main tab
+          globalThis.document.querySelector("[data-tab-root]")?.getAttribute("data-tab-root") ??
+            null,
+        );
+      });
+
+      return React.createElement("div", { "data-tab-root": "main" }, String(now));
+    };
+
+    const SecondTabView = () => {
+      const now = useNow("1 second");
+
+      React.useLayoutEffect(() => {
+        secondSawTabAttr.push(
+          // oxlint-disable-next-line flow-state/no-host-apis -- Story R31 regression directly verifies global document belongs to second tab
+          globalThis.document.querySelector("[data-tab-root]")?.getAttribute("data-tab-root") ??
+            null,
+        );
+      });
+
+      return React.createElement("div", { "data-tab-root": "second" }, String(now));
+    };
+
+    const run = await toldFilled("kanban/concurrent-tabs-dom-isolation")
+      .render(React.createElement(MainClockView))
+      .openTab(secondTab, (tab) => tab.render(React.createElement(SecondTabView)))
+      .advance("2 seconds")
+      .run();
+
+    expect(run.trace.events.length).toBeGreaterThan(0);
+    expect(mainSawTabAttr.length).toBeGreaterThanOrEqual(2);
+    expect(secondSawTabAttr.length).toBeGreaterThanOrEqual(2);
+    expect(mainSawTabAttr.every((tag) => tag === "main")).toBe(true);
+    expect(secondSawTabAttr.every((tag) => tag === "second")).toBe(true);
   });
 });

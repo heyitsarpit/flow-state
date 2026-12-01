@@ -12,6 +12,7 @@ import {
   type TraceViewEvent,
   traceView,
 } from "../../src/host/testing/index.ts";
+import { trace, type TraceSections, type TraceSummary } from "../../src/host/inspect.ts";
 import { render, type Trace, TraceRecord } from "../../src/host/trace.ts";
 
 type Equal<A, B> =
@@ -236,6 +237,11 @@ describe("traceView public type surface (PT1-PT8)", () => {
     expectTypeOf(TraceRecord.$is("SelectorThrow")).toBeFunction();
     expectTypeOf<CommitRec["frame"]>().toEqualTypeOf<Option.Option<number>>();
     expectTypeOf<ThrowRec["selector"]>().toEqualTypeOf<number>();
+    expectTypeOf(trace.summary(sampleTrace)).toEqualTypeOf<TraceSummary>();
+    expectTypeOf(trace.sections(sampleTrace)).toEqualTypeOf<TraceSections>();
+    expectTypeOf<TraceSummary["actors"]>().toEqualTypeOf<
+      ReadonlyArray<{ readonly actor: string; readonly sequences: ReadonlyArray<number> }>
+    >();
 
     // PT4 widening on erased StoryRun.
     expectTypeOf<ErasedCommit["cause"]>().toEqualTypeOf<number>();

@@ -1,8 +1,10 @@
-import { createElement, type ReactNode, useMemo } from "react";
+import { Option } from "effect";
+import type { ReactNode } from "react";
+import { defect } from "../../core/defect.ts";
 import type { AnyDefinition } from "../../definition.ts";
-import { FlowProvider } from "../../react/index.ts";
 import { door } from "../../entry.ts";
 import { stageOf } from "./frame-surface.ts";
+import { reactPeer } from "./react-peer.ts";
 import type { Frame } from "./run.ts";
 
 /**
@@ -17,6 +19,10 @@ export type StoryFrameProps<Ds extends AnyDefinition = AnyDefinition> = {
 
 // RETURN_TYPE: React component contract preserves ReactNode.
 function FrameOf<Ds extends AnyDefinition>(props: StoryFrameProps<Ds>): ReactNode {
+  if (Option.isNone(reactPeer)) return defect("StoryFrame requires react to be installed");
+
+  const { createElement, useMemo, FlowProvider } = reactPeer.value;
+
   const stage = useMemo(
     () => stageOf(props.frame, { presenting: false, firing: () => true }),
     [props.frame],

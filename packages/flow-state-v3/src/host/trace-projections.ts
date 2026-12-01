@@ -163,6 +163,14 @@ const sectionOf = (record: EventJson["record"]): Option.Option<Section> => {
 
 // The actor an event names, as its machine and its whole key text.
 const actorOf = (record: EventJson["record"]) => {
+  if (tagOf(record, "_tag") === "SelectorThrow") {
+    const machine = tagOf(record, "actor", "machine");
+
+    return machine === ""
+      ? Option.none<string>()
+      : Option.some(`${machine}/${tagOf(record, "actor", "name")}`);
+  }
+
   const machine = tagOf(record, "evidence", "actor", "machine");
 
   return machine === ""

@@ -1,5 +1,5 @@
 import { Data, Option, Predicate, Result, Schema, type Duration } from "effect";
-import { isValidElement, type ReactElement } from "react";
+import type { ReactElement } from "react";
 import { intakeWithCause, readShallowFields } from "../../core/intake.ts";
 import type { StorageReason } from "../../core/catalog.ts";
 import { type Finding, invalid, refuseWithCause } from "../../error.ts";
@@ -464,6 +464,17 @@ const elementComponentName = (element: ReactElement) => {
   return "Element";
 };
 
+const REACT_ELEMENT_TYPE = Symbol.for("react.element");
+const REACT_TRANSITIONAL_ELEMENT_TYPE = Symbol.for("react.transitional.element");
+
+// FLOW_STATE_ALLOW_UNKNOWN: validates React element $$typeof symbols without importing react at runtime.
+// RETURN_TYPE: type guard narrows validated React elements at the render step boundary.
+const isReactElement = (value: unknown): value is ReactElement =>
+  !Array.isArray(value) &&
+  Predicate.isObject(value) &&
+  Predicate.hasProperty(value, "$$typeof") &&
+  (value.$$typeof === REACT_ELEMENT_TYPE || value.$$typeof === REACT_TRANSITIONAL_ELEMENT_TYPE);
+
 /**
  * Builds a pure {@link Step} descriptor for a Story `render` step and retains the live
  * `ReactElement` out-of-band in memory for runner execution.
@@ -475,7 +486,7 @@ export const renderStepOf = (
   // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- omitted option defaults to synchronous commit
   options?: unknown,
 ) => {
-  if (!isValidElement(element))
+  if (!isReactElement(element))
     return refuseWithCause(
       [invalid(["render"], "WrongKind", { about: "configuration" })],
       Option.none(),

@@ -109,6 +109,7 @@ const trackOf = <T>(byOpen: Map<string, T>, tab: TabOpen, init: () => T) => {
 type PublishedEvidence = Extract<StoryRun["evidence"][number], { readonly _tag: "Published" }>;
 
 const makeEmitTrack = () => ({
+  disposed: false,
   pubVersion: 0,
   lastPublishedActor: "",
   lastPublishedWhy: "",
@@ -211,6 +212,9 @@ const validateHeardCommit = (
 const checkHeard = (open: EmitOpenTrack, ev: TraceEv, e: HeardEvidence) => {
   const actor = actorIdText(e.actor);
 
+  if (open.disposed)
+    return heardFailure(ev, actor, `React O3: ${e.name} fired on ${actor} after RuntimeDisposed`);
+
   if (open.finishedActors.has(actor))
     return heardFailure(ev, actor, `React O3: ${e.name} fired on ${actor} after Finished`);
 
@@ -220,16 +224,13 @@ const checkHeard = (open: EmitOpenTrack, ev: TraceEv, e: HeardEvidence) => {
       actor,
       `React O3: Heard ${e.name} has invalid handler ordinal ${String(e.handler)}`,
     );
-
   const turn = open.turns.get(e.turn);
 
   if (turn === undefined || turn.actor !== actor || turn.seq >= ev.sequence)
     return heardFailure(ev, actor, `React O3: Heard ${e.name} has invalid turn #${String(e.turn)}`);
-
   const commitIssues = validateHeardCommit(open, ev, e, actor, turn);
 
   if (commitIssues.length > 0) return commitIssues;
-
   const matched = matchNextEmit(turn, e.handler, e.name, e.address);
 
   if (matched < 0)
@@ -238,7 +239,6 @@ const checkHeard = (open: EmitOpenTrack, ev: TraceEv, e: HeardEvidence) => {
       actor,
       `React O3: Heard ${e.name} (handler #${String(e.handler)}) duplicated or out of turn order for turn #${String(e.turn)}`,
     );
-
   turn.cursors.set(e.handler, matched + 1);
 
   return [];
@@ -276,6 +276,8 @@ const stepEmitsTrack = (
   }
 
   if (Predicate.isTagged(e, "Finished")) return void open.finishedActors.add(actorIdText(e.actor));
+
+  if (Predicate.isTagged(e, "RuntimeDisposed")) return void (open.disposed = true);
 
   if (Predicate.isTagged(e, "Turn")) {
     const actor = actorIdText(e.actor);
@@ -444,28 +446,17 @@ export const selectorFailureCached: Rule<"React O5"> = {
       const actor = actorIdText(rec.actor);
       const seen = trackOf(seenByOpen, ev.tab, () => new Set<string>());
       const pair = `${actor}\0${String(rec.selector)}\0${String(rec.snapshot)}`;
+      const push = (msg: string) => found.push(makeBroken("React O5", ev.step, ev.tab, actor, msg));
 
       if (!rec.cached) {
         if (seen.has(pair))
-          found.push(
-            makeBroken(
-              "React O5",
-              ev.step,
-              ev.tab,
-              actor,
-              `React O5: selector #${String(rec.selector)} re-executed uncached on snapshot #${String(rec.snapshot)} of ${actor}`,
-            ),
+          push(
+            `React O5: selector #${String(rec.selector)} re-executed uncached on snapshot #${String(rec.snapshot)} of ${actor}`,
           );
         else seen.add(pair);
       } else if (!seen.has(pair)) {
-        found.push(
-          makeBroken(
-            "React O5",
-            ev.step,
-            ev.tab,
-            actor,
-            `React O5: selector #${String(rec.selector)} reported cached throw before initial failure on snapshot #${String(rec.snapshot)} of ${actor}`,
-          ),
+        push(
+          `React O5: selector #${String(rec.selector)} reported cached throw before initial failure on snapshot #${String(rec.snapshot)} of ${actor}`,
         );
       }
     }
@@ -481,22 +472,28 @@ export const useNowVirtualClock: Rule<"React O4"> = {
   rule: "React O4",
   broken: (run) => {
     const found: Array<Broken<"React O4">> = [];
+    const stepNowByOpen = new Map<string, number>();
 
     for (const ev of run.trace.events) {
+      const k = tabOpenKey(ev.tab);
+
+      if (Predicate.isTagged(ev.record, "Step")) {
+        stepNowByOpen.set(k, ev.now);
+        continue;
+      }
+
       if (!Predicate.isTagged(ev.record, "Commit")) continue;
+      const stepStartNow = stepNowByOpen.get(k) ?? ev.now;
 
-      const bad = ev.record.nowReads.find((read) => !Number.isFinite(read) || read !== ev.now);
+      const bad = ev.record.nowReads.find(
+        (read) =>
+          !Number.isFinite(read) || (read !== ev.now && (read <= stepStartNow || read > ev.now)),
+      );
 
-      if (bad !== undefined)
-        found.push(
-          makeBroken(
-            "React O4",
-            ev.step,
-            ev.tab,
-            "useNow",
-            `React O4: useNow committed ${String(bad)} when virtual clock was ${String(ev.now)}`,
-          ),
-        );
+      if (bad !== undefined) {
+        const msg = `React O4: useNow committed ${String(bad)} when virtual clock was ${String(ev.now)}`;
+        found.push(makeBroken("React O4", ev.step, ev.tab, "useNow", msg));
+      }
     }
 
     return found;

@@ -1163,6 +1163,7 @@ export const forkReloads = entry(
 
         yield* forkAt(story.steps.length);
         yield* attemptDraining(() => own.drainedAtEnd());
+        yield* attemptDraining(() => own.unmount());
 
         return yield* attempt(() => ranBy<Names, Ds>(own.finish().run));
       }),

@@ -66,7 +66,7 @@ export function useNow(every: Duration.Input): number | null {
 
   useLayoutEffect(() => {
     renderObserverOf(driver)?.recordNowRead(slotRef.current, shown.now);
-  });
+  }, [driver, shown]);
 
   useEffect(
     () => ticksOn(entry, Duration.millis(period), () => setShown({ driver, now: driver.now() })),
