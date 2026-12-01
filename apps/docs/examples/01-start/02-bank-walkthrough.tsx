@@ -62,13 +62,11 @@ const BankLive = Layer.succeed(BankApi, {
     }),
   deposit: (input) =>
     Effect.gen(function* () {
+      const body = JSON.stringify(input);
+
       // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: wraps browser fetch
       const res = yield* Effect.tryPromise({
-        try: () =>
-          fetch(`/api/accounts/${input.account}/deposits`, {
-            method: "POST",
-            body: JSON.stringify(input),
-          }),
+        try: () => fetch(`/api/accounts/${input.account}/deposits`, { method: "POST", body }),
         catch: (error) => new NoResponse({ why: String(error) }),
       });
 
@@ -113,24 +111,31 @@ export const balanceFeed = stream({
   key: ["account"],
   delivers: "latest",
   services: [BankApi],
-  subscribe: (input) =>
-    Stream.service(BankApi).pipe(Stream.flatMap((bank) => bank.feed(input.account))),
+  subscribe: ({ account }) => Stream.service(BankApi).pipe(Stream.flatMap((b) => b.feed(account))),
 });
 
-// Example: parent Theme machine for context hierarchy (direct field + derived selector)
+// Example: parent Theme machine (AUTO follows OS preference; no duplicated state/memory)
 export const Theme = definition({
   id: "Bank/Theme",
-  states: ["LIGHT", "DARK"],
-  events: { Toggle: {} },
-  memory: { mode: Flow.initial(Schema.Literals(["light", "dark"]), "light") },
+  states: ["AUTO", "LIGHT", "DARK"],
+  events: {
+    Choose: { mode: Schema.Literals(["auto", "light", "dark"]) },
+    SystemChanged: { system: Schema.Literals(["light", "dark"]) },
+  },
+  memory: { system: Flow.initial(Schema.Literals(["light", "dark"]), "light") },
 });
 
 export const ThemeMachine = machine(Theme, ({ S }) => ({
-  default: S.LIGHT,
-  states: {
-    LIGHT: { on: { Toggle: { target: S.DARK, updateMemory: () => ({ mode: "dark" }) } } },
-    DARK: { on: { Toggle: { target: S.LIGHT, updateMemory: () => ({ mode: "light" }) } } },
+  default: S.AUTO,
+  on: {
+    Choose: [
+      { guard: [({ event }) => event.mode === "light" || deny("NotLight")], target: S.LIGHT },
+      { guard: [({ event }) => event.mode === "dark" || deny("NotDark")], target: S.DARK },
+      { target: S.AUTO },
+    ],
+    SystemChanged: { updateMemory: ({ event }) => ({ system: event.system }) },
   },
+  states: { AUTO: {}, LIGHT: {}, DARK: {} },
 }));
 
 // Example: generic fragments (Debounce trait, RetryCooldown trait, 4-state VerifyCode subroutine)
@@ -193,14 +198,8 @@ export const VerifyCode = subroutine(
         on: {
           Valid: exits.Verified,
           Wrong: [
-            {
-              guard: [({ memory }) => memory.tries >= 4 || deny("TryAgain")],
-              target: S.LOCKED,
-            },
-            {
-              target: S.AWAITING,
-              updateMemory: ({ memory }) => ({ tries: memory.tries + 1 }),
-            },
+            { guard: [({ memory }) => memory.tries >= 4 || deny("TryAgain")], target: S.LOCKED },
+            { target: S.AWAITING, updateMemory: ({ memory }) => ({ tries: memory.tries + 1 }) },
           ],
         },
       },
@@ -246,10 +245,10 @@ export const Deposit = definition({
     lastCents: Flow.initial(Schema.Number, 0),
   },
   context: {
-    mode: Flow.context(Theme.M.mode),
+    mode: Flow.context(Theme.state),
     isDark: Flow.context(Schema.Boolean, {
-      reads: { mode: Theme.M.mode },
-      select: ({ mode }) => mode === "dark",
+      reads: { state: Theme.state, system: Theme.M.system },
+      select: ({ state, system }) => state === "DARK" || (state === "AUTO" && system === "dark"),
     }),
   },
   schedules: { autoReset: {} },
@@ -325,14 +324,9 @@ export const DepositMachine = machine(Deposit, ({ S, E, O }) => ({
     CHECKING: {},
   },
 })).rules(({ E, turn }) => ({
-  invariants: {
-    AmountNeverNegative: ({ memory }) => memory.lastCents >= 0,
-  },
+  invariants: { AmountNeverNegative: ({ memory }) => memory.lastCents >= 0 },
   turns: {
-    ResetReturnsToOpen: turn({
-      on: E.Reset,
-      check: ({ after }) => after.state === "OPEN.EDITING",
-    }),
+    ResetReturnsToOpen: turn({ on: E.Reset, check: ({ after }) => after.state === "OPEN.EDITING" }),
   },
 }));
 
@@ -354,10 +348,7 @@ export const QuickPresetMachine = machine(QuickPreset, ({ S, emits }) => ({
   states: {
     IDLE: {
       on: {
-        Click: {
-          guard: [({ props }) => !props.disabled || deny("Disabled")],
-          target: S.ARMED,
-        },
+        Click: { guard: [({ props }) => !props.disabled || deny("Disabled")], target: S.ARMED },
       },
     },
     ARMED: {
@@ -394,11 +385,10 @@ export const BankServer = Fake.server("BankServer", {
       request: { account: Schema.String, cents: Schema.Number },
       success: Schema.Struct({ cents: Schema.Number }),
       failure: Schema.Never,
-      handle: (truth: { readonly balance: number }, { cents }) => {
-        const balance = truth.balance + cents;
-
-        return { truth: { balance }, exit: Exit.succeed({ cents }) };
-      },
+      handle: (truth: { readonly balance: number }, { cents }) => ({
+        truth: { balance: truth.balance + cents },
+        exit: Exit.succeed({ cents }),
+      }),
     }),
   },
   lost: () => new NoResponse({ why: "lost" }),
@@ -406,13 +396,11 @@ export const BankServer = Fake.server("BankServer", {
 
 export const BankFake = Layer.effect(
   BankApi,
-  Effect.map(BankServer, (server) =>
-    BankApi.of({
-      balance: () => Effect.succeed({ cents: 0 }),
-      deposit: (input) => server.deposit(input),
-      feed: () => Stream.empty,
-    }),
-  ),
+  Effect.map(BankServer, (server) => ({
+    balance: () => Effect.succeed({ cents: 0 }),
+    deposit: (input) => server.deposit(input),
+    feed: () => Stream.empty,
+  })),
 );
 
 export const autoResets = Story.app(bankSetup, {
@@ -422,7 +410,7 @@ export const autoResets = Story.app(bankSetup, {
 })
   .ensure(themeActor)
   .ensure(depositActor)
-  .send(themeActor, Theme.E.Toggle())
+  .send(themeActor, Theme.E.Choose({ mode: "dark" }))
   .send(depositActor, Deposit.E.Send({ cents: 500 }))
   .checkpoint("deposited")
   .advance("4999 millis")
@@ -484,10 +472,11 @@ function DepositPanel() {
   const actor = useActorByRef(depositActor, {});
   const state = useView(actor, (s) => s.state);
   const props = handle(actor, { onClick: Deposit.E.Review({ cents: 500 }) });
+  const pickDark = () => theme.send(Theme.E.Choose({ mode: "dark" }));
 
   return (
     <div>
-      <button data-testid="toggle-theme" onClick={() => theme.send(Theme.E.Toggle())}>
+      <button data-testid="toggle-theme" onClick={pickDark}>
         Theme
       </button>
       <button data-testid="review" {...props}>
@@ -513,13 +502,10 @@ export const bankView = (
 
 export const interactBankView = async (container: HTMLElement) => {
   const review = container.querySelector('[data-testid="review"]');
-
   assert.ok(review instanceof HTMLButtonElement);
   assert.equal(review.textContent, "OPEN.EDITING");
-
   await act(async () => {
     review.click();
   });
-
   assert.equal(review.textContent, "OPEN.REVIEW");
 };

@@ -1,4 +1,5 @@
 import { FragmentsDiagram } from "../components/fragments-diagram";
+import { RecursiveFragmentsDiagram } from "../components/recursive-fragments-diagram";
 
 # What is Flow State?
 
@@ -335,9 +336,12 @@ analysis. **Fragments** let you break a machine into composable, reusable island
 features—every state, timer, guard, network call, and rule still compiles into one graph.
 
 Fragments come in two styles: **traits** (cross-cutting behavior running alongside your states) and **subroutines**
-(self-contained multi-step workflows that take over a single host state and leave through typed exits).
+(self-contained multi-step workflows that take over a single host state and leave through typed exits). Composition is
+recursive: **traits can embed other traits**, and **subroutines can embed both traits and nested subroutines**—as deep
+as your domain needs—while still compiling into one inspectable graph.
 
 <FragmentsDiagram />
+<RecursiveFragmentsDiagram />
 
 ### Traits
 
@@ -451,25 +455,34 @@ VERIFYING: {
 ## Machine hierarchy with context
 
 Fragments compose logic _inside_ one machine; **`Flow.context`** composes **across** machines into a typed hierarchy. A
-parent machine (such as `Theme`) owns shared state, and child machines declare what they read from it in two styles:
+parent machine (such as `Theme` with `AUTO`, `LIGHT`, and `DARK` states plus OS preference in memory) owns shared facts
+without duplicating state into memory, and child machines read from it in two styles:
 
-- **Direct field read** — read one parent memory field (`Flow.context(Theme.M.mode)`).
-- **Derived selector** — compute a typed value from one or more parent fields (`reads` + `select`).
+- **Direct read** — read a parent's current state (`Flow.context(Theme.state)`) or a single memory field (`Flow.context(Theme.M.system)`).
+- **Derived selector** — compute a typed value from parent state and memory together (`reads` + `select`).
 
 ```ts
 const Theme = definition({
   id: "Bank/Theme",
-  states: ["LIGHT", "DARK"],
-  events: { Toggle: {} },
-  memory: { mode: Flow.initial(Schema.Literals(["light", "dark"]), "light") },
+  states: ["AUTO", "LIGHT", "DARK"], // [!code hl]
+  events: {
+    Choose: { mode: Schema.Literals(["auto", "light", "dark"]) },
+    SystemChanged: { system: Schema.Literals(["light", "dark"]) },
+  },
+  memory: { system: Flow.initial(Schema.Literals(["light", "dark"]), "light") }, // OS preference only
 });
 
 const ThemeMachine = machine(Theme, ({ S }) => ({
-  default: S.LIGHT,
-  states: {
-    LIGHT: { on: { Toggle: { target: S.DARK, updateMemory: () => ({ mode: "dark" }) } } },
-    DARK: { on: { Toggle: { target: S.LIGHT, updateMemory: () => ({ mode: "light" }) } } },
+  default: S.AUTO,
+  on: {
+    Choose: [
+      { guard: [({ event }) => event.mode === "light" || deny("NotLight")], target: S.LIGHT },
+      { guard: [({ event }) => event.mode === "dark" || deny("NotDark")], target: S.DARK },
+      { target: S.AUTO },
+    ],
+    SystemChanged: { updateMemory: ({ event }) => ({ system: event.system }) },
   },
+  states: { AUTO: {}, LIGHT: {}, DARK: {} },
 }));
 ```
 
@@ -478,10 +491,10 @@ Declare both context styles on `Deposit`, then wire the parent `themeActor` in `
 ```ts
 // On the Deposit definition:
 context: {
-  mode: Flow.context(Theme.M.mode), // direct field read // [!code hl]
+  mode: Flow.context(Theme.state), // direct read of parent state // [!code hl]
   isDark: Flow.context(Schema.Boolean, {
-    reads: { mode: Theme.M.mode },
-    select: ({ mode }) => mode === "dark", // derived selector // [!code hl]
+    reads: { state: Theme.state, system: Theme.M.system }, // derived from state + memory // [!code hl]
+    select: ({ state, system }) => state === "DARK" || (state === "AUTO" && system === "dark"),
   }),
 },
 
