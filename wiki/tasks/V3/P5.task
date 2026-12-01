@@ -1667,7 +1667,7 @@ tasks
             - The full suite, `nub run check` and `nub run docs:build` pass.
     T177
         title       A React render step in Stories
-        status      draft
+        status      in_progress
         priority    medium
         blocked_by  [@T108]
         description
@@ -1686,6 +1686,85 @@ tasks
               wrong ending; the tests stay, skipped behind a switch.
             - Types: `render` and `Heard` are pinned two-sided, with a no-annotation snippet.
             - Correctness: the Epic's Correctness item applies in full.
+        comment     2026-12-01T09:44:16Z
+            State inventory (whole slice, @spec.Stories S10-S12, one owner per state):
+
+            - S10 Render mount per live tab open: Unmounted | Mounted { window, root, container, stage }. Owner render
+              driver (`run.ts`). Writers first `render` on that open, `reload`, `closeTab`, `disposeRuntime`, run end
+              (`root.unmount()`, `window.happyDOM.close()`). Readers later `render` updates, publication/clock fan-out.
+              Reset per open (not saved across reloads).
+            - S11 Render ledger per S10 mount: commit ordinal, deterministic `handler` registration ordinals,
+              `(snapshot, selector)` identity maps. Owner mount render session. Writers `render` commits, `useOnEmit`
+              delivery flush, `useView` throw reporter. Readers `Commit`/`Heard`/`SelectorThrow` trace emitters. Resets
+              with S10 per open (`T10` deterministic replay).
+            - S12 Live `FrameStage` cursor per S10 mount: `shown: Frame` and virtual `now` shown to mounted hooks. Owner
+              `run.ts` (publication sink -> `stage.show`, clock move -> `stage.tick`). Readers mounted tree via
+              `StoryFrame` (`frameSurface`). Reads `S1`/`S2`/`S4` without duplicating `run.frames` (`I24`).
+            - Shared state composition (no second owner): Host `S21` (`BridgeAttach` + local props base in
+              `react-bridge.ts`), `S22` (`OwedEmits` queue in `react.ts`), `S23` (`SelectorFailures` `WeakMap`), `S24`
+              (`useNow` tick on `tabClock`).
+
+            Transition table (S10 & S11 shared render/commit/emit/props lifecycle per tab open):
+
+            | State | Event | Transition / Owner Work |
+            | --- | --- | --- |
+            | Unmounted | `render(el, opts)` | Mount `happy-dom` window + `createRoot` over `S12`; `Mounted`; commit writes `Commit` |
+            | Mounted | `render(el, { transition? })` | Same root renders (`startTransition` if set); discarded transition emits no `Commit`/`PropsChanged` |
+            | Mounted | Publication frame `f` | `stage.show(f)` triggers commit -> `Commit { version, frame, cause, nowReads }`; layout `PropsChanged` before passive `Turn`; `useOnEmit` flushes `<= v` -> `Heard` (`seq > commit.seq`) |
+            | Mounted | `advance` / `useNow` tick | `S12` notifies virtual `now`; ticks emit `Commit` with `nowReads` matching trace `now` (`O4`); `run.frames` unchanged (`I24`) |
+            | Mounted | `useView` selector throws | Records `SelectorThrow { actor, selector, snapshot, cached }` (`O5`: at most one `cached: false` per pair) |
+            | Mounted | `reload`/`closeTab`/`dispose`/end | `root.unmount()`, `window.happyDOM.close()`, clears S10-S12 -> `Unmounted`; zero host timers left |
+
+            Requirements (1:1 with acceptance):
+            1. `render(element, options?)` (`Story.app` & `MachineStory`, excluded on `FragmentStory` & `together`)
+               mounts in `happy-dom` over @task.V3.T108 frame Surface (`@spec.Stories.R31, I34`); `Heard` in `Evidence`
+               (`actor, address, name, payload, handler, turn, commit`); `Commit` & `SelectorThrow` in `TraceRecord`;
+               `flow trace` shows each commit beside its turn (@spec.Stories.I37).
+            2. @task.V3.T30 four React rules become pure `Rule`s in `fixtures/rules.ts` (`runRules`) & `tests/rules/`:
+               (a) emits after commit (`React O3; Host R3, I4; Changes R19`), (b) props from a render (`React O2;
+               Changes R20, I16`), (c) selector-failure cache (`React O5`), (d) `useNow` virtual clock (`React O4`).
+               Each has unit wrong-ending checks + full-app Story & Story of wrong ending.
+               `tests/react/{props,emits,views}.test.ts` stay skipped behind `switchedOn("FLOW_REACT_DOM_TESTS")`
+               once promoted.
+            3. Types (PT1-PT8): `render` (`Story` & `MachineStory`, optional `{ transition?: true }`) and `Heard`
+               (`EvidenceOf<"Heard">`, narrowed `StoryRun["evidence"]`, `TraceViewEvent` `"commit"` & `"heard"`) pinned
+               two-sided with no-annotation snippets under `// @ts-expect-error Stories R31 limit: ...`; close gate `rg
+               '@ts-expect-error .* limit:'` empty.
+            4. Fixtures & real vs fake resources (@convention.fixtures, @convention.fixture-catalog): extended across 4
+               unrelated apps (`kanban`, `number-input`, `search`, `sign-in`). What fakes do not yet do: `happy-dom`
+               simulates DOM/React commits without real Chrome/Safari CSS layout, pointer focus hit-testing, rAF timing,
+               or real IndexedDB transactions (`tests/browser/bindings.browser.test.ts` covers real Chrome).
+            5. Correctness (Epic): fixture apps & Stories + wrong-ending Stories across 4 apps, tests running them,
+               PT7/PT8 pins, Story of wrong ending per new rule, proving `@spec.Stories.R31, I34-I37`,
+               `@spec.Host.R2-R4, R15, I2-I6, I24`, `@spec.Changes.R19-R20, I5, I16`. Proof (@spec.Stories.R31):
+               fixtures `kanban`, `number-input`, `search`, `sign-in` (pending view helpers & rule Stories).
+        comment     2026-12-01T09:58:39Z
+            Hand-over for Building Lead (requirements complete; status remains in_progress for requirements review):
+
+            - Starting files/symbols:
+              `src/host/testing/{story.ts,machine-story.ts,steps.ts,frame-surface.ts,story-frame.ts,run.ts,select.ts}`,
+              `src/core/evidence.ts` (`Evidence.Heard`),
+              `src/host/{trace-record.ts,trace-view.ts,trace-text.ts,trace-redact.ts,redact-positions.ts}`,
+              `src/react/{index.ts,now.ts,frame.ts}` (`useOnEmit`, `useView`, `useNow`, `FrameContext`),
+              `fixtures/rules.ts` (`runRules`), `tests/switches.ts` (`FLOW_REACT_DOM_TESTS`).
+            - Promotion map: `tests/pending/stories/render-step.test.ts` -> `tests/stories/render-step.test.ts`;
+              `tests/pending/react-rules/{rules,apps,switch}.test.ts` -> `tests/rules/react.test.ts` &
+              `tests/stories/react-rules.test.ts` (keep switch gate check);
+              `fixtures/{kanban,number-input,search,sign-in}/pending/*.tsx` & rule Stories -> `fixtures/<app>/` +
+              `fixtures/manifest.ts`; delete `tests/pending/react-rules/story-render.ts` & all `limit:` comments in
+              `tests/types/{story-words,evidence,trace}.test-d.ts` (`rg '@ts-expect-error .* limit:'` empty).
+            - Key seams/invariants: exhaustive `$match` sites (`judge.ts`, `mix.ts`, `redact-positions.ts`,
+              `trace-record.ts`, `trace-view.ts`, `trace-events.ts`, `trace-labels.ts`, `trace-redact.ts`,
+              `deliveries.ts`, `steps.ts`, `run.ts`, `playback.ts`, `samples.ts`); `fixtures/rules.ts` may import ONLY
+              `src/host/testing/index.ts` (so export/expose `Heard`/`Commit`/`SelectorThrow` readers cleanly there);
+              preserve `Stories.spec.I24` (`frames` on publication only) and `T10` deterministic
+              `handler`/`selector`/`snapshot` ordinals + `happyDOM.close()` teardown with 0 leaked host timers.
+            - Gotchas/lint: `happy-dom` is currently in root `devDependencies` (check `vp pack` bundling for `testing`
+              route); gate `tests/react/{props,emits,views}.test.ts` behind `switchedOn("FLOW_REACT_DOM_TESTS")` after
+              promoting replacements; keep zero Task/proposal ids (@task.V3.T177/@task.V3.T30)
+              inside `packages/flow-state-v3/`.
+            - Red verified today (`FLOW_PENDING=1`): 13 failing checks across 4 pending test files + 9 TS `limit:` pins
+              across 3 `.test-d.ts` files.
 
     T178
         title       Publication tells a listener before every snapshot is new

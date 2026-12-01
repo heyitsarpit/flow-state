@@ -1224,3 +1224,8 @@ note 2026-11-29T19:16:35Z
 note 2026-12-01T08:44:23Z
     @spec.Host.R1 (@task.V3.T178): publication tests use tabClock at t=0; ensureActor holds no use, so 100ms freeGrace
     raced wall clock under load.
+
+note 2026-12-01T09:43:59Z
+    @spec.Stories.R31 (@task.V3.T177): Story/MachineStory render in happy-dom over frame Surface, Heard evidence
+    (handler, turn, commit), Commit & SelectorThrow trace records, flow trace commit lines, four React run rules,
+    I34-I37, S10-S12.

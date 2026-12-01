@@ -299,3 +299,6 @@ note 2026-12-01T09:09:24Z
 note 2026-12-01T09:27:37Z
     T176 closed: InvalidProps renamed to PropsRefused everywhere, rg gate 0 matches, PT7 pins and docs green; page
     T176-props-refused. Next: T177 requirements.
+
+note 2026-12-01T09:27:40Z
+    T177 started: requirements phase for React render step in Stories (render, Heard evidence, run rules, flow trace).

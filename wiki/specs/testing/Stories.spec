@@ -478,6 +478,36 @@ requirements
                     fails InvalidArtifactOperand UnknownSelector; in a truncated window it is insufficient evidence.
                     Every answer names its selection and completeness.
 
+    R31  React rendering in Stories (`render`, `Heard` evidence, and React run rules)
+        source  @proposal.react-story-tier, @plan.React.O2, @plan.React.O3, @plan.React.O4, @plan.React.O5,
+                @spec.Host.R2, @spec.Host.R3, @spec.Host.R4, @spec.Host.R15, @spec.Changes.R19, @spec.Changes.R20,
+                @spec.Stories.R27.
+        must    `Story` (`Story.app`) and `MachineStory` (`Story.machine`) expose `render(element, options?)`, where
+                `element` is a `ReactElement` and `options` may pass `{ transition: true }` (`FragmentStory` and
+                `together` expose none):
+                - On an open's first `render`, the tab's runner mounts `element` in an isolated `happy-dom` window over
+                    a live extension of R27's `frameSurface` (`StoryFrame`); later `render` steps update the same root
+                    (`startTransition` when `{ transition: true }`). The `happy-dom` window and React root unmount and
+                    close on tab reload, `closeTab`, `disposeRuntime` and run end, leaking no host timer.
+                - Reads show the published `Frame` cut (or pre-step snapshot) and the tab's virtual clock `now`; `now`
+                    advances on time moves without adding extra `run.frames` rows (I24). R27's standalone `StoryFrame`
+                    remains inert during playback (I32).
+                - Every React commit inside `render` appends `TraceRecord.Commit { version, frame, cause, nowReads }`;
+                    `flow trace` renders each commit beside its turn in step-grouped text and JSON (`TraceViewEvent`
+                    kinds `"commit"` and `"heard"`).
+                - Every `useOnEmit` handler call in a commit appends `Evidence.Heard { actor, address, name, payload,
+                    handler, turn, commit }` (redacted like `Emitted`), ordered after both the emitting `Turn` and its
+                    `Commit`, where `turn` and `commit` carry their `TraceEvent` sequences and `handler` is a 
+                        deterministic
+                    per-open hook ordinal.
+                - Any throwing `useView` selector inside `render` records `TraceRecord.SelectorThrow { actor, selector,
+                    snapshot, cached }` once per throw or cached rethrow.
+                - The four React binding rules (`Emits after commit`, `Props from a render`, `Selector failure cache`,
+                    `useNow` virtual clock) run as pure `Rule`s in `fixtures/rules.ts` (`runRules`) and `tests/rules/`; 
+                        the
+                    corresponding happy-dom unit suites stay skipped behind `switchedOn("FLOW_REACT_DOM_TESTS")` once
+                    their Story replacements are built.
+
 open
     Q1  Still cut from @plan.Testing after @task.V3.T29.
         outcome  Hydration (`dehydrate`, `hydrate`, `run.payloads`) is @task.V3.T115's and @task.V3.T116's;
@@ -529,6 +559,21 @@ model
         S8  A machine Story's subject context. Owner the `context` option, then `setContext`. Readers the
             subject's provider stand-in, and the next open after a reload.
         S9  A trait Story's reset value. Owner `enter`'s `subject`, then `reset`. Reader the stand-in host.
+        S10 Render mount, per live tab open: `Unmounted | Mounted { window, root, container, stage }`. Owner the
+            render step driver (`run.ts`). Writers first `render` on that open, `reload`, `closeTab`, `disposeRuntime`
+            and run end (`happyDOM.close()` + `root.unmount()`). Readers subsequent `render`, publication/time fan-out.
+        S11 Render ledger & commit counter, per `S10` mount: deterministic commit counter, handler slot ordinals, and
+            `(snapshot, selector)` identity maps. Owner the render mount session. Writers `render` commits, `useOnEmit`,
+            and `useView` throw reporter. Reset whenever `S10` unmounts.
+        S12 Live `FrameStage` cursor, per `S10` mount: the published `Frame` (`shown`) and virtual `now` shown to the
+            mounted tree. Owner `run.ts` (publication sink and time advance). Readers mounted hooks via `StoryFrame`.
+
+    RenderMount = `S10` and `S11` transitions per open:
+        Unmounted -- render(el) ------------------> Mounted; root.render(el); record Commit if committed
+        Mounted   -- render(el, { transition? }) -> render on same root (wrapped in `startTransition` if set)
+        Mounted   -- turn published frame f ------> `stage.show(f)`; React commit records `Commit` + flushes `Heard`
+        Mounted   -- advance / clock tick --------> `stage` notifies virtual `now`; `useNow` commit checks clock
+        Mounted   -- reload / closeTab / dispose -> `root.unmount()`; `window.happyDOM.close()` -> Unmounted
 
     TimeCursor = S1 and S2 by input. A cell names what moves and what fires.
         advance(d)            S1 to now+d. Running deadlines due at or before it fire at their instants, in
@@ -675,6 +720,23 @@ invariants
     I33  A Story command that reads a plan or an artifact starts no Runtime, actor, fixture or fake; a failed 
          `--trace-output` publication leaves an existing destination's bytes unchanged. [@R30]
 
+    I34  A Story's `render` mount owns one isolated `happy-dom` window and root per live open, disposes them on reload, 
+         close or end with zero host timers leaked, preserves `I24` frames on clock-only ticks and keeps two
+        runs of the same script equal (`I5`). [@R31]
+
+    I35  Every `Heard` record follows both its emitting `Turn` and a `Commit` at or after that turn's publication 
+         (`commit.sequence < heard.sequence` and `commit.version >= turn.publicationVersion`), fires at most once per
+        `(handler, turn, emit)` in turn order, never fires before first commit, after unmount/dispose, or from
+        `renderToString`. [@R31]
+
+    I36  Local `PropsChanged` from a rendered view runs only inside a `Commit` layout effect (never on attach commit, 
+         equal props, or a discarded transition) and before any passive-effect `Turn` in that commit; `SelectorThrow`
+        runs each selector at most once per snapshot object; every `useNow` read in a `Commit` equals that commit's
+        virtual clock `now`. [@R31]
+
+    I37  Every React commit records `TraceRecord.Commit`, `flow trace` renders commits beside their turns, and `Heard` 
+         payloads redact through `emitAt`. [@R31]
+
 composition
     flow
         Design note. A Story's run boots open 1 of its tab at time 0 and applies the steps in order. A step drives
@@ -707,36 +769,37 @@ realization typescript
         the Story test is a plain test).
 
 coverage
-    @R1    enforced_by [@I1, @I2]                                                               open_by [@Q1]
-    @R2    enforced_by [@I2, @I3]                                                               open_by [@Q1]
-    @R3    enforced_by [@I4], the step-word Story tests                                         open_by [@Q1]
-    @R4    enforced_by [@I17], the script-fault Story tests                                     open_by [@Q1]
-    @R5    enforced_by [@I4, @I5, @I6]                                                          open_by [@Q3]
-    @R6    enforced_by [@I7]                                                                    open_by [@Q1]
-    @R7    enforced_by [@I1, @I19], the type of `Story.app`                                     open_by [@Q1]
+    @R1    enforced_by [@I1, @I2]                                                                 open_by [@Q1]
+    @R2    enforced_by [@I2, @I3]                                                                 open_by [@Q1]
+    @R3    enforced_by [@I4], the step-word Story tests                                           open_by [@Q1]
+    @R4    enforced_by [@I17], the script-fault Story tests                                       open_by [@Q1]
+    @R5    enforced_by [@I4, @I5, @I6]                                                            open_by [@Q3]
+    @R6    enforced_by [@I7]                                                                      open_by [@Q1]
+    @R7    enforced_by [@I1, @I19], the type of `Story.app`                                       open_by [@Q1]
     @R8    enforced_by [@I9], the types of `Fake.server`, `Fake.call` and `Fake.control`    open_by [@Q1]
-    @R9    enforced_by [@I8, @I10, @I11, @I17]                                                  open_by [@Q1]
-    @R10   enforced_by [@I8, @I9, @I12]                                                         open_by [@Q1]
-    @R11   enforced_by [@I13, @I17]                                                             open_by [@Q1]
-    @R12   enforced_by [@I15, @I16], the type of `checkpoints`                                  open_by [@Q1, @Q2]
-    @R13   enforced_by [@I6, @I10, @I13, @I14]                                                  open_by [@Q1]
-    @R14   enforced_by [@I18]                                                                   open_by [@Q1]
-    @R15   enforced_by the package's routes and their built declarations    proven_by [@T13]
-    @R16   enforced_by [@I20, @I21]                                                             open_by [@Q1]
-    @R17   enforced_by [@I22]                                                                   open_by [@Q1]
-    @R18   enforced_by [@I23]                                               proven_by [@T16]
-    @R19   enforced_by [@I24]                                               proven_by [@T17]
-    @R20   enforced_by [@I25]                                               proven_by [@T18]
-    @R21   enforced_by [@I6, @I26]                                          proven_by [@T19]
-    @R22   enforced_by [@I27]                                               proven_by [@T20]
-    @R23   enforced_by [@I28]                                               proven_by [@T20]
-    @R24   enforced_by [@I29]                                               proven_by [@T21]
-    @R25   enforced_by [@I30]                                               proven_by [@T22]
-    @R26   enforced_by [@I31]                                               proven_by [@T23]
-    @R27   enforced_by [@I32]                                               proven_by [@T24]
-    @R28   enforced_by the propertyTest result and the options' types       proven_by [@T25]
-    @R29   enforced_by the setup's types and the domain Stories             proven_by [@T25]
-    @R30   enforced_by [@I33]                                               proven_by [@T26]
+    @R9    enforced_by [@I8, @I10, @I11, @I17]                                                    open_by [@Q1]
+    @R10   enforced_by [@I8, @I9, @I12]                                                           open_by [@Q1]
+    @R11   enforced_by [@I13, @I17]                                                               open_by [@Q1]
+    @R12   enforced_by [@I15, @I16], the type of `checkpoints`                                    open_by [@Q1, @Q2]
+    @R13   enforced_by [@I6, @I10, @I13, @I14]                                                    open_by [@Q1]
+    @R14   enforced_by [@I18]                                                                     open_by [@Q1]
+    @R15   enforced_by the package's routes and their built declarations      proven_by [@T13]
+    @R16   enforced_by [@I20, @I21]                                                               open_by [@Q1]
+    @R17   enforced_by [@I22]                                                                     open_by [@Q1]
+    @R18   enforced_by [@I23]                                                 proven_by [@T16]
+    @R19   enforced_by [@I24]                                                 proven_by [@T17]
+    @R20   enforced_by [@I25]                                                 proven_by [@T18]
+    @R21   enforced_by [@I6, @I26]                                            proven_by [@T19]
+    @R22   enforced_by [@I27]                                                 proven_by [@T20]
+    @R23   enforced_by [@I28]                                                 proven_by [@T20]
+    @R24   enforced_by [@I29]                                                 proven_by [@T21]
+    @R25   enforced_by [@I30]                                                 proven_by [@T22]
+    @R26   enforced_by [@I31]                                                 proven_by [@T23]
+    @R27   enforced_by [@I32]                                                 proven_by [@T24]
+    @R28   enforced_by the propertyTest result and the options' types         proven_by [@T25]
+    @R29   enforced_by the setup's types and the domain Stories               proven_by [@T25]
+    @R30   enforced_by [@I33]                                                 proven_by [@T26]
+    @R31   enforced_by [@I34, @I35, @I36, @I37], the `render`/`Heard` pins                        open_by [@Q1]
 
 tests
     T1  Inert chain: a fixture whose Layer counts its builds is in a Story; the count is 0 after building the Story and 
@@ -841,3 +904,10 @@ tests
              existing file without `--overwrite`, and leaves it unchanged on a failed write; `trace --at` stops at the
              checkpoint; `trace <artifact> --attempt/--read/--entity --sequence` answer from the file alone, and an
              unknown selector is UnknownSelector. [@I33]
+    T27  `render` in Stories: synthetic wrong endings break each of the four React run rules in `runRules`; Story 
+         render scripts and wrong-ending checks across `kanban`, `number-input`, `search` and `sign-in` prove emits
+             after commit (`Heard` with `turn` & `commit`), discarded/layout `props`, cached `useView` selector errors 
+                 and
+             virtual `useNow`, zero host timers and equal replays, `renderToString` control, `flow trace` commit lines
+             beside turns, two-sided PT7 pins for `render` and `Heard`, and happy-dom unit suites skipped behind
+             `FLOW_REACT_DOM_TESTS`. [@I34, @I35, @I36, @I37]

@@ -882,7 +882,10 @@ not checked here).
   - **step 16:** `inspect`, `trace.export`/`trace.import`, sinks, redaction (schedule and emit events). Red over
     `sign-in/idle-usual` and `sign-in/idle-never-returns` (`tests/inspection/events.test.ts`).
   - **step 18:** `useActor` (React) (Strict Mode): `SignInScreen` (`fixtures/sign-in/sign-in-view.tsx`)
-    hears `SignedIn` by `useOnEmit` and counts the resend cooldown down by `useNow` (@task.V3.T30).
+    hears `SignedIn` by `useOnEmit` and counts the resend cooldown down by `useNow` (@task.V3.T30). In Story
+    renders (@task.V3.T177; red at requirements, `fixtures/sign-in/pending/countdown-view.tsx`,
+    `tests/pending/react-rules/apps.test.ts`), `screen` countdown verifies `useNow` on virtual time and `ReauthBanner`
+    verifies subroutine `Heard` under `runRules`.
   - **@task.V3.T81:** an event field whose Schema transforms (`TrustedDevice`'s `DateFromString` dates);
     construction refusals (builders in `stories/structure.ts`).
 - **Scenarios:**
@@ -1338,6 +1341,9 @@ An order form of steppers, grown around today's stepper. Source: ui-sdk's number
     - [x] Strict Mode: one stepper made with the render's props, no props update at mount. built: "one stepper".
     - [x] Wrong ending: a render lowering the stock, discarded while its sibling suspends in a transition, queues no
       props update; its commit queues one. built: "a render that lowers the stock".
+    - [ ] **Story `render` props (@task.V3.T177; red at requirements, `tests/pending/react-rules/apps.test.ts`,
+      `fixtures/number-input/pending/picker-views.tsx`):** props-from-render (`QuantityPicker`, layout props before
+      child effect, discarded `{ transition: true }` vs urgent `render`) run as Story steps under `runRules`.
   - [x] **Props and emits (@task.V3.T78; `tests/number-input/stepper.test.ts`):** built: NUMBER-1 to NUMBER-12 on
     the new face and `number-input/edges`, `-max-lowered`; the order form in `tests/number-input/orders.test.ts`:
     `number-input/order-usual`, `-order-restocked`, `-load-order-many` (S2 × 64), `-order-unstocked`; samples
@@ -1523,6 +1529,9 @@ Product search with a results pager. Source: ui-sdk's async loads; kamp.us's sea
       same error unrun; the next move retries (React O5). built: "the label's selector".
     - [x] Refused shapes: a prop colliding with a memory field, state, trait, operation or emit; a prop with no
       default; a ref on a machine with props. built: the builders in `pager.test.ts`.
+    - [ ] **Story `render` selector cache (@task.V3.T177; red at requirements, `tests/pending/react-rules/apps.test.ts`,
+      `fixtures/search/pending/page-boundary.tsx`):** shared `page` boundary selector throws once per snapshot and
+      rethrows cached across resets and `otherPage` moves under `runRules`.
   - [x] **Filters (@task.V3.T109, built):** a root trait on `SearchPage`
     reset by the query: `search/filters-usual`. Samples `search-filters`.
   - **Slice T21 (written red at requirements, checked at the build's close):** `Typeahead` (registered);
@@ -1769,6 +1778,10 @@ kamp.us's optimistic lists, ui-sdk's menu, combobox and toast tests.
     - [x] Wrong ending: a check while the bar's first render is suspended is never heard; after commit, once. built.
       Strict Mode hears each check once. built.
     - [x] Wrong ending: a server render of the bar hears nothing; the mounted bar hears its check. built.
+    - [ ] **Story `render` & `Heard` (@task.V3.T177; red at requirements, `tests/pending/react-rules/apps.test.ts`,
+      `fixtures/kanban/pending/bar-harness.tsx`):** `ChecklistBar` suspended and committed in `Story.app(...).render`,
+      recording `Heard` with `turn` and `commit`, verified by the emits-after-commit run rule and `flow trace` commit
+      lines; happy-dom suite stays behind `FLOW_REACT_DOM_TESTS`.
   - **Submit and close (@task.V3.T153; red at requirements, `tests/pending/kanban/comment.test.ts`):** `CardDetail`
     gains a `CommentBox` trait placed while the panel comments (one placement, its events and `commenting`: the
     panel cannot comment without them); the box posts with the existing `addComment` and lists its cancel. No source.
