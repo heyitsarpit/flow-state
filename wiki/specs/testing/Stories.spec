@@ -485,28 +485,43 @@ requirements
         must    `Story` (`Story.app`) and `MachineStory` (`Story.machine`) expose `render(element, options?)`, where
                 `element` is a `ReactElement` and `options` may pass `{ transition: true }` (`FragmentStory` and
                 `together` expose none):
-                - On an open's first `render`, the tab's runner mounts `element` in an isolated `happy-dom` window over
-                    a live extension of R27's `frameSurface` (`StoryFrame`); later `render` steps update the same root
-                    (`startTransition` when `{ transition: true }`). The `happy-dom` window and React root unmount and
-                    close on tab reload, `closeTab`, `disposeRuntime` and run end, leaking no host timer.
-                - Reads show the published `Frame` cut (or pre-step snapshot) and the tab's virtual clock `now`; `now`
-                    advances on time moves without adding extra `run.frames` rows (I24). R27's standalone `StoryFrame`
+                - On an open's first `render`, the tab's runner mounts `element` in an isolated per-open `happy-dom`
+                    window over a live Story `Surface` wrapping `surfaceOf(tab.runtime)` with `FrameContext === null` 
+                        (so
+                    `useActor`, `useActorByRef`, `useView`, `useOnEmit` and `useNow` execute Host S21-S24 against the 
+                        live
+                    open Runtime and virtual `tabClock` instead of R27's static playback `FrameContext`). Two live tabs
+                    never share DOM windows or globals. R27's standalone `StoryFrame` keeps `FrameContext !== null` and
                     remains inert during playback (I32).
-                - Every React commit inside `render` appends `TraceRecord.Commit { version, frame, cause, nowReads }`;
-                    `flow trace` renders each commit beside its turn in step-grouped text and JSON (`TraceViewEvent`
-                    kinds `"commit"` and `"heard"`).
+                - Later `render` steps update the same root (`startTransition` when `{ transition: true }`). Every DOM
+                    render, publication fan-out and clock tick runs inside React `act(...)` paired with the runner's
+                    microtask settle loop so layout props, attaches, passive sends and `useOnEmit` work drain within the
+                    step without leaking host timers.
+                - `StepData.render` retains `{ element, options }` in memory for `steps` replay and `forkReloads` while
+                    `stepText`, `story describe`, `trace-redact` and `trace-artifact` project it to a pure JSON 
+                        descriptor
+                    (component name + `transition` flag, omitting closures and React elements).
+                - Teardown (`root.unmount()` and `window.happyDOM.close()`) runs unconditionally in guaranteed cleanup
+                    on `reload`, `closeTab`, `disposeRuntime`, normal run end, and every script fault, verdict failure 
+                        or
+                    uncaught render throw.
+                - Reads show the Runtime's published memo snapshot and virtual clock `now`; `now` ticks re-render
+                    `useNow` without appending extra `run.frames` rows (I24).
+                - Every React commit inside `render` appends `TraceRecord.Commit { version, frame: Option<number>,
+                    cause, nowReads }`; `flow trace` renders each commit beside its turn in step-grouped text and JSON
+                    (`TraceViewEvent` kinds `"commit"` with `frame: number | null` and `"heard"`).
                 - Every `useOnEmit` handler call in a commit appends `Evidence.Heard { actor, address, name, payload,
                     handler, turn, commit }` (redacted like `Emitted`), ordered after both the emitting `Turn` and its
-                    `Commit`, where `turn` and `commit` carry their `TraceEvent` sequences and `handler` is a 
-                        deterministic
-                    per-open hook ordinal.
+                    `Commit`, where `turn` and `commit` carry their `TraceEvent` sequences and `handler` is a
+                    deterministic per-open numeric hook ordinal.
                 - Any throwing `useView` selector inside `render` records `TraceRecord.SelectorThrow { actor, selector,
-                    snapshot, cached }` once per throw or cached rethrow.
+                    snapshot, cached }` once per throw or cached rethrow (projected to `TraceViewEvent` 
+                        `"selectorThrow"`,
+                    no raw thrown error text in compact trace).
                 - The four React binding rules (`Emits after commit`, `Props from a render`, `Selector failure cache`,
-                    `useNow` virtual clock) run as pure `Rule`s in `fixtures/rules.ts` (`runRules`) and `tests/rules/`; 
-                        the
-                    corresponding happy-dom unit suites stay skipped behind `switchedOn("FLOW_REACT_DOM_TESTS")` once
-                    their Story replacements are built.
+                    `useNow` virtual clock) run as pure `Rule`s in `fixtures/rules.ts` (`runRules`) and `tests/rules/`;
+                    only the happy-dom unit suites whose behaviors are covered by Story tests (`tests/react/{props,
+                    emits,views}.test.ts`) stay skipped behind `switchedOn("FLOW_REACT_DOM_TESTS")` once promoted.
 
 open
     Q1  Still cut from @plan.Testing after @task.V3.T29.
@@ -559,21 +574,30 @@ model
         S8  A machine Story's subject context. Owner the `context` option, then `setContext`. Readers the
             subject's provider stand-in, and the next open after a reload.
         S9  A trait Story's reset value. Owner `enter`'s `subject`, then `reset`. Reader the stand-in host.
-        S10 Render mount, per live tab open: `Unmounted | Mounted { window, root, container, stage }`. Owner the
-            render step driver (`run.ts`). Writers first `render` on that open, `reload`, `closeTab`, `disposeRuntime`
-            and run end (`happyDOM.close()` + `root.unmount()`). Readers subsequent `render`, publication/time fan-out.
-        S11 Render ledger & commit counter, per `S10` mount: deterministic commit counter, handler slot ordinals, and
-            `(snapshot, selector)` identity maps. Owner the render mount session. Writers `render` commits, `useOnEmit`,
-            and `useView` throw reporter. Reset whenever `S10` unmounts.
-        S12 Live `FrameStage` cursor, per `S10` mount: the published `Frame` (`shown`) and virtual `now` shown to the
-            mounted tree. Owner `run.ts` (publication sink and time advance). Readers mounted hooks via `StoryFrame`.
+        S10 Render mount, per live `(tab, open)`: `Unmounted | Mounted { window, root, container, surface }`. Owner the
+            render step driver (`run.ts`). Writers first `render` on that open, and unconditional cleanup (`finally`) on
+            `reload`, `closeTab`, `disposeRuntime`, normal run end, or script/verdict/render fault (`root.unmount()` +
+            `window.happyDOM.close()`). Readers subsequent `render`, publication/clock settling (`act`).
+        S11 Render ledger & commit counter, per `S10` mount: deterministic commit counter, 1-based hook slot ordinals
+            (`handler`), and `(snapshot, selector)` identity maps. Owner the render mount session. Writers `render`
+            commits, `useOnEmit` delivery flush, and `useView` throw reporter. Reset whenever `S10` unmounts.
+        S12 Live Story `Surface` bridge, per `S10` mount: wraps `surfaceOf(tab.runtime)` (`ProviderContext` with
+            `FrameContext === null`) attaching the render ledger's commit, `Heard`, `SelectorThrow` and `nowReads`
+            observers. Owner `run.ts`. Readers mounted components via `FlowProvider` (`Host` S21-S24 live bindings).
+            Standalone `StoryFrame` (`R27`) remains isolated on `frameSurface` with `FrameContext !== null` (`I32`).
 
-    RenderMount = `S10` and `S11` transitions per open:
-        Unmounted -- render(el) ------------------> Mounted; root.render(el); record Commit if committed
-        Mounted   -- render(el, { transition? }) -> render on same root (wrapped in `startTransition` if set)
-        Mounted   -- turn published frame f ------> `stage.show(f)`; React commit records `Commit` + flushes `Heard`
-        Mounted   -- advance / clock tick --------> `stage` notifies virtual `now`; `useNow` commit checks clock
-        Mounted   -- reload / closeTab / dispose -> `root.unmount()`; `window.happyDOM.close()` -> Unmounted
+    RenderMount = `S10`, `S11` and `S12` transitions per `(tab, open)`:
+        Unmounted -- render(el) ------------------> build `S12` live Surface over `tab.runtime`; mount in isolated
+            `happy-dom` window inside `act`; `Mounted`; commit writes `Commit`
+        Mounted   -- render(el, { transition? }) -> update same root inside `act` (`startTransition` if set);
+            discarded transition writes no `Commit` / `PropsChanged`; drain
+        Mounted   -- Runtime publish (version v) -> subscriber + `act` commit writes `Commit { frame: some(idx) }`,
+            flushes layout `PropsChanged` then passive sends then `Heard`
+        Mounted   -- `advance` / `tabClock` tick -> `useNow` wakes on `tabClock`, commits with `nowReads` (`O4`);
+            `run.frames` untouched (`I24`)
+        Mounted   -- `useView` selector throws ---> records `SelectorThrow { actor, selector, snapshot, cached }`
+        Mounted   -- reload/close/dispose/end/fault -> `finally`: `root.unmount()`; `window.happyDOM.close()` ->
+            `Unmounted`; zero host timers left
 
     TimeCursor = S1 and S2 by input. A cell names what moves and what fires.
         advance(d)            S1 to now+d. Running deadlines due at or before it fire at their instants, in
@@ -720,9 +744,9 @@ invariants
     I33  A Story command that reads a plan or an artifact starts no Runtime, actor, fixture or fake; a failed 
          `--trace-output` publication leaves an existing destination's bytes unchanged. [@R30]
 
-    I34  A Story's `render` mount owns one isolated `happy-dom` window and root per live open, disposes them on reload, 
-         close or end with zero host timers leaked, preserves `I24` frames on clock-only ticks and keeps two
-        runs of the same script equal (`I5`). [@R31]
+    I34  A Story's `render` mount owns one isolated `happy-dom` window and root per live `(tab, open)`, disposes them 
+         unconditionally in cleanup on reload, `closeTab`, `disposeRuntime`, end or fault with zero host timers
+        leaked, preserves `I24` frames on clock-only ticks and keeps two runs of the same script equal (`I5`). [@R31]
 
     I35  Every `Heard` record follows both its emitting `Turn` and a `Commit` at or after that turn's publication 
          (`commit.sequence < heard.sequence` and `commit.version >= turn.publicationVersion`), fires at most once per
@@ -731,11 +755,12 @@ invariants
 
     I36  Local `PropsChanged` from a rendered view runs only inside a `Commit` layout effect (never on attach commit, 
          equal props, or a discarded transition) and before any passive-effect `Turn` in that commit; `SelectorThrow`
-        runs each selector at most once per snapshot object; every `useNow` read in a `Commit` equals that commit's
-        virtual clock `now`. [@R31]
+        runs each selector identity at most once per snapshot object; every `useNow` read in a `Commit` equals that
+        commit's virtual clock `now`. [@R31]
 
-    I37  Every React commit records `TraceRecord.Commit`, `flow trace` renders commits beside their turns, and `Heard` 
-         payloads redact through `emitAt`. [@R31]
+    I37  Every React commit records `TraceRecord.Commit`, `flow trace` renders commits beside their turns in text and 
+         JSON, `StepData.render` redacts/exports as pure JSON metadata, and `Heard` payloads redact through `emitAt`.
+        [@R31]
 
 composition
     flow
@@ -905,9 +930,14 @@ tests
              checkpoint; `trace <artifact> --attempt/--read/--entity --sequence` answer from the file alone, and an
              unknown selector is UnknownSelector. [@I33]
     T27  `render` in Stories: synthetic wrong endings break each of the four React run rules in `runRules`; Story 
-         render scripts and wrong-ending checks across `kanban`, `number-input`, `search` and `sign-in` prove emits
-             after commit (`Heard` with `turn` & `commit`), discarded/layout `props`, cached `useView` selector errors 
-                 and
-             virtual `useNow`, zero host timers and equal replays, `renderToString` control, `flow trace` commit lines
-             beside turns, two-sided PT7 pins for `render` and `Heard`, and happy-dom unit suites skipped behind
-             `FLOW_REACT_DOM_TESTS`. [@I34, @I35, @I36, @I37]
+         render scripts across `kanban`, `number-input`, `search`, `sign-in` and `command-palette` plus wrong-ending
+            verdict checks prove emits after commit (`Heard` with numeric `handler`, `turn` and `commit`), pre-attach/
+            discarded/committed-transition/layout/relay/`PropsRefused` `props`, stable and inline `useView` selector
+            errors, virtual `useNow` (`ResendCountdown`, zero extra `run.frames` under `I24`), 
+                `closeTab`/`disposeRuntime`/
+            unmount/fault teardown with zero host timers and isolated tabs, `renderToString` control over 
+                `<FlowProvider>`,
+            `emitAt` redaction and JSON-pure `StepData.render`, `flow trace` text/JSON commit lines beside turns, 
+                two-sided
+            PT4/PT7/PT8 pins on public routes (`Story.render`, `Heard`, `TraceViewEvent`), and `FLOW_REACT_DOM_TESTS`
+            switch behavior across `{props,emits,views}.test.ts`. [@I34, @I35, @I36, @I37]

@@ -1229,3 +1229,8 @@ note 2026-12-01T09:43:59Z
     @spec.Stories.R31 (@task.V3.T177): Story/MachineStory render in happy-dom over frame Surface, Heard evidence
     (handler, turn, commit), Commit & SelectorThrow trace records, flow trace commit lines, four React run rules,
     I34-I37, S10-S12.
+
+note 2026-12-01T10:09:56Z
+    @spec.Stories.R31 revision (@task.V3.T177): S12 uses live surfaceOf(tab.runtime) with FrameContext=null (keeping I32
+    on StoryFrame), numeric Heard.handler, Option<number> Commit.frame, act/tab isolation/fault teardown, JSON Step
+    projection.

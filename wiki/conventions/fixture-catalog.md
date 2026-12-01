@@ -1260,7 +1260,10 @@ An editor's command palette, grown with a workbench around it. Source: ui-sdk's 
   - **step 5:** `props`, `onProps` (`Palette/Menu`'s commands and settings, with defaults); `createActor`,
     `disposeActor` (a local menu per view).
   - **step 18:** `useActor` (React) (Strict Mode): `CommandMenu` (`fixtures/command-palette/menu-view.tsx`)
-    passes the editor's commands as props and hears `Chose` by `useOnEmit` (@task.V3.T30).
+    passes the editor's commands as props and hears `Chose` by `useOnEmit` (@task.V3.T30). In Story renders
+    (@task.V3.T177; red at requirements, `fixtures/command-palette/pending/menu-harness.tsx`,
+    `tests/pending/react-rules/apps.test.ts`), Strict Mode frame highlights, closed `Focus`, turn-ordered emits,
+    handler name changes, and throwing handler fault isolation run under `runRules`.
 - **Scenarios:**
   - **Emits and props (@task.V3.T127, @task.V3.T76; red at requirements, `tests/pending/command-palette/`):**
     - [x] Usual: a run tells once at its start, in turn order; a page, a disabled run and a running one tell
