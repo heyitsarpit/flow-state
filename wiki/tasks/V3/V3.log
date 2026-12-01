@@ -295,3 +295,7 @@ note 2026-12-01T09:09:20Z
 
 note 2026-12-01T09:09:24Z
     T176 started: rename InvalidProps to PropsRefused across code, tests, docs, and pages.
+
+note 2026-12-01T09:27:37Z
+    T176 closed: InvalidProps renamed to PropsRefused everywhere, rg gate 0 matches, PT7 pins and docs green; page
+    T176-props-refused. Next: T177 requirements.

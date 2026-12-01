@@ -1646,7 +1646,7 @@ tasks
 
     T176
         title       Rename InvalidProps to PropsRefused
-        status      review
+        status      done
         priority    low
         blocked_by  [@T108]
 
@@ -1665,20 +1665,6 @@ tasks
               tests, type pins, `CATALOG`, the message table and generated docs say `PropsRefused`.
             - Types: `PropsRefused` replaces `InvalidProps` in the `SchemaValidation` reason union, pinned two-sided.
             - The full suite, `nub run check` and `nub run docs:build` pass.
-        comment     2026-12-01T09:22:17Z
-            HEAD: 554ff8b39f8bf4c7285d4d17e419010f074d6b5a (red->green: 7dc66f291 -> 554ff8b39). Renamed `InvalidProps`
-            to `PropsRefused` in `CATALOG.SchemaValidation`, `INPUTS` message table,
-            code:packages/flow-state-v3/src/host/actor-handle.ts, code:packages/flow-state-v3/src/host/react-local.ts,
-            tests, `apps/docs/generated/errors.md`, `T30-react-bindings.md`, and @convention.fixture-catalog. Type pin:
-            code:packages/flow-state-v3/tests/types/diagnostics.test-d.ts (lines 30, 50-90; PT7 two-sided positive,
-            negative, and zero-annotation helper; 0 `limit:` pins). rg gate: `rg InvalidProps packages/flow-state-v3
-            apps/docs wiki/plans/flow/references/pages` -> exit 1 (0 matches); red run failed 4/4 props refusal tests on
-            `InvalidProps` vs `PropsRefused`. Gates: `nub run check` pass (0 errors, 0 warnings); `nub run build` pass
-            (6 routes + packed `flow check` 16 apps, 0 errors); `nub run docs:build` pass (26 pages);
-            `TERM=xterm-256color nub run test` exit 0 (passed=28781 failed=0 skipped=16 slow=47); `wk check` valid.
-            Review: verify `SchemaValidation` reason union and message entry, two-sided pins at
-            `diagnostics.test-d.ts:30,50-90`, generated `errors.md`, `T30-react-bindings.md` resolved bullet removal,
-            and `rg InvalidProps` returning 0 matches.
     T177
         title       A React render step in Stories
         status      draft
