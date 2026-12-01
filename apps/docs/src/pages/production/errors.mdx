@@ -1,0 +1,63 @@
+# Errors & Diagnostics
+
+Flow State distinguishes between two kinds of problems:
+
+- **Expected domain failures** (like a declined card or offline server) — handled as typed `Outcome` values inside your machines.
+- **Boundary and configuration failures** (like sending a malformed event payload or failing to construct a Runtime service layer) — reported as typed **`FlowError`** values carrying structured **`Diagnostic`** entries.
+
+In this guide, you will learn:
+
+- How `FlowError` and `Diagnostic` expose machine-readable `code` and `classification` fields.
+- How to catch boundary failures at construction and boot time.
+- How `render` and `renderAll` print diagnostics safely without leaking sensitive values.
+
+## Catching a `FlowError` at construction time
+
+Every event constructor validates its payload against the Effect `Schema` you declared on the machine's `definition`. If bad data arrives from an untyped boundary, Flow State raises a `FlowError` containing typed `Diagnostic` entries:
+
+```ts
+import assert from "node:assert/strict";
+import { Result } from "effect";
+import { Diagnostic, FlowError, renderAll } from "flow-state";
+
+const refused = Result.try(() => Counter.E.Add({ by: "two" as never }));
+
+if (Result.isFailure(refused) && refused.failure instanceof FlowError) {
+  console.log(refused.failure.code); // [!code hl]
+  console.log(renderAll(refused.failure, "terse")); // [!code hl]
+}
+```
+
+## Catching a failure at Runtime boot
+
+If an Effect `Layer` fails while constructing your Runtime — for example, a required service cannot initialize — `runtime.ready()` fails in Effect's error channel with a `FlowError`:
+
+```ts
+import { Effect, Layer } from "effect";
+import { FlowError, render, runtimeSetup } from "flow-state";
+
+export const bootFails = Effect.gen(function* () {
+  const setup = runtimeSetup({
+    app: app({ id: "counter", machines: { counter: CounterMachine } }),
+    services: Layer.effectDiscard(Effect.fail("no database")),
+  });
+
+  const error = yield* Effect.flip(setup.construct().ready()); // [!code hl]
+
+  assert.ok(error instanceof FlowError);
+  assert.equal(error.code, "Defect");
+  assert.equal(error.diagnostics[0].classification, "Defect");
+  console.log(render(error.diagnostics[0], "terse"));
+});
+```
+
+## Safe rendering and the Error Code Catalog
+
+Always format diagnostics with **`render(diagnostic, "terse")`** or **`renderAll(error, "terse")`** instead of dumping raw objects to logs or Sentry. `render` and `renderAll` automatically respect `Schema.Redacted` and `{ sensitive: true }` annotations so user secrets never escape in error reports.
+
+For every error code, its classification, and how to fix it, see the complete [Error codes](/errors) catalog — or run `npx flow explain <Code>` right from your terminal.
+
+## Next up
+
+- [Error codes](/errors) — browse all 74 Flow State error codes and explanations.
+- [Static Analysis, Inspection & the CLI](/tooling/inspection-and-cli) — learn about `Schema.Redacted`, `flow check`, and `flow explain`.

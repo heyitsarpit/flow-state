@@ -1,0 +1,110 @@
+# Server Rendering & Lazy Features
+
+Production React apps care about two things at startup: rendering real data on the very first HTML byte (SSR), and keeping rarely used features out of the initial JavaScript bundle (code splitting).
+
+In this guide, you will learn:
+
+- How `dehydrate` captures a request's state on the server and `<Hydrate>` restores it in React.
+- How Flow State automatically strips `Flow.private` and sensitive fields from SSR payloads.
+- How to test SSR hydration deterministically in Stories with `.dehydrate(...)` and `.hydrate(...)`.
+- How `{ id, load }` code-splits heavy machines while keeping them visible to `flow check`.
+
+## Server rendering with `dehydrate` and `<Hydrate>`
+
+On the server, call **`dehydrate(setup, seed, { within })`** from `flow-state/server`. It boots a short-lived Runtime for that request, runs your seeding function, waits for in-flight reads to finish within your budget, and returns a JSON-serializable payload:
+
+```ts
+import { dehydrate } from "flow-state/server";
+
+export const payload = await dehydrate(
+  counterSetup,
+  (runtime) => {
+    runtime.ensureActor(counter).send(Counter.E.Add({ by: 2 })); // [!code hl]
+  },
+  { within: "1 second" },
+);
+```
+
+On the client (for example, inside a Next.js App Router client boundary), wrap your tree in `<Hydrate payload={payload}>` inside `<FlowProvider>`:
+
+```tsx
+import { FlowProvider, Hydrate, useActorByRef, useView } from "flow-state/react";
+
+function Total() {
+  const actor = useActorByRef(counter, {});
+  const total = useView(actor, (snapshot) => snapshot.memory.total);
+
+  return <button onClick={() => actor.send(Counter.E.Add({ by: 1 }))}>{total}</button>;
+}
+
+export function Page({ payload }: { readonly payload: DehydratedPayload }) {
+  return (
+    <FlowProvider setup={counterSetup}>
+      <Hydrate payload={payload}>
+        {" "}
+        {/* [!code hl] */}
+        <Total />
+      </Hydrate>
+    </FlowProvider>
+  );
+}
+```
+
+On the very first render, `<Total />` displays `"2"` immediately with zero flash of loading state, and clicking it increments straight to `"3"`.
+
+> **Security by default:** Any memory field wrapped in `Flow.private(...)` is stripped from `payload` automatically during `dehydrate`, so server-only secrets never get serialized into HTML.
+
+## Testing SSR hydration in Stories
+
+You can test the full server-render → client-hydrate handoff inside a Story without spinning up a web server. Call `.dehydrate("page", { within })` on a server Story, then pass it to `.hydrate(rendered, "page")` on a client Story whose network layer is offline:
+
+```ts
+export const rendered = Story.app(serverSetup, {
+  id: "search/server-render",
+  fixtures: [CatalogLive],
+  runRules: [],
+})
+  .ensure(box)
+  .send(box, SearchBox.E.Type({ text: "sh" }))
+  .dehydrate("page", { within: "1 second" }); // [!code hl]
+
+export const opened = Story.app(clientSetup, {
+  id: "search/hydrated",
+  fixtures: [CatalogOffline],
+  runRules: [],
+})
+  .hydrate(rendered, "page") // [!code hl]
+  .ensure(box)
+  .send(box, SearchBox.E.Type({ text: "sh" }))
+  .checkpoint("opened");
+```
+
+Even though `CatalogOffline` never answers on the client, `opened` immediately serves `["shoes", "shorts"]` from the hydrated cache.
+
+## Code-splitting with lazy machines
+
+Large features — like a settings modal, a rich editor, or an admin panel — don't need to ship in your initial bundle. Register them in `app(...)` with **`{ id, load }`** instead of importing the machine eagerly:
+
+```ts
+import { app, runtimeSetup } from "flow-state";
+
+export const boardApp = app({
+  id: "board",
+  machines: {
+    board: BoardMachine,
+    panel: {
+      id: "Docs/Panel", // [!code hl]
+      load: () => import("./panel-machine").then((module) => module.PanelMachine), // [!code hl]
+    },
+  },
+});
+
+export const boardSetup = runtimeSetup({ app: boardApp });
+```
+
+Flow State downloads `panel-machine` the first time any component mounts `useActorByRef(panel, {})` or a Story calls `.ensure(panel)` — while `flow check` still sees `Docs/Panel` in your static app graph.
+
+## Next up
+
+- [Persistence, Reload & Second Tabs](/production/persistence) — opt into durable browser storage with `persist: true`.
+- [Errors & Diagnostics](/production/errors) — catch and format boundary errors safely.

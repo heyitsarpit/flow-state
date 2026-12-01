@@ -8,27 +8,7 @@ import { routes } from "./reference.ts";
 
 export const pagesRoot = join(docsRoot, "src", "pages");
 
-const pagePath = (page: Page) => `${page.section}/${page.slug}.md`;
-
 const pageLink = (page: Page) => `/${page.section}/${page.slug}`;
-
-const pageMarkdown = (page: Page) => {
-  const lang = page.file.endsWith(".tsx") ? "tsx" : "ts";
-
-  return (
-    [
-      `# ${page.title}`,
-      "",
-      ...page.blocks.flatMap((block) =>
-        block.kind === "prose"
-          ? [`*Prose: ${block.text}*`, ""]
-          : [`## ${block.name}`, "", `\`\`\`${lang}`, block.code, "```", ""],
-      ),
-    ]
-      .join("\n")
-      .trimEnd() + "\n"
-  );
-};
 
 // Escapes MDX-significant characters (`{`, `}`, `<`) in prose while leaving fenced code blocks and
 // inline code spans untouched, so plain generated Markdown compiles cleanly under Vocs's MDX parser.
@@ -63,12 +43,10 @@ const mdxSafe = (markdown: string): string => {
   return out.join("\n");
 };
 
-// Every Vocs page path under src/pages/ and its Markdown content.
+// Every generated Vocs page path under src/pages/ and its Markdown content.
+// Hand-authored guides live as *.mdx files under src/pages/ and are preserved untouched.
 export const siteFiles = (): ReadonlyMap<string, string> => {
-  const pages = pagesOf();
   const files = new Map<string, string>();
-
-  for (const page of pages) files.set(pagePath(page), pageMarkdown(page));
 
   for (const route of routes)
     files.set(
@@ -79,6 +57,7 @@ export const siteFiles = (): ReadonlyMap<string, string> => {
   files.set("errors.md", mdxSafe(readFileSync(join(generatedRoot, "errors.md"), "utf8")));
 
   if (!existsSync(join(pagesRoot, "index.mdx"))) {
+    const pages = pagesOf();
     const groups = [...new Set(pages.map((page) => sectionTitle(page.section)))];
     const sections = groups.flatMap((group) => [
       `## ${group}`,

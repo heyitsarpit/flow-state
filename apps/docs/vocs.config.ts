@@ -29,26 +29,18 @@ const config: Config = defineConfig({
     {
       text: "Verification & Tooling",
       items: [
-        { text: "Stories & fakes", link: "/08-testing/01-stories-and-fakes" },
-        { text: "Reloads, hydration & tabs", link: "/08-testing/02-reloads-hydration-and-tabs" },
-        {
-          text: "Rules, property tests & traces",
-          link: "/08-testing/03-rules-generated-runs-and-traces",
-        },
-        {
-          text: "Inspection & sensitive values",
-          link: "/09-inspect/01-inspect-and-sensitive-values",
-        },
-        { text: "The flow CLI", link: "/09-inspect/02-command-line" },
+        { text: "Stories & Fakes", link: "/tooling/stories-and-fakes" },
+        { text: "Testing, Rules & Property Runs", link: "/tooling/testing-and-invariants" },
+        { text: "Presentations & the UI Bridge", link: "/tooling/presentations" },
+        { text: "Static Analysis, Inspection & the CLI", link: "/tooling/inspection-and-cli" },
       ],
     },
     {
       text: "Production & Operations",
       items: [
-        { text: "Persist, restore & forget", link: "/05-persistence/01-persist-and-restore" },
-        { text: "SSR dehydrate & hydrate", link: "/06-server/01-dehydrate-and-hydrate" },
-        { text: "Lazy machines", link: "/06-server/02-lazy-machines" },
-        { text: "FlowError & Diagnostic", link: "/10-errors/01-flow-errors-and-diagnostics" },
+        { text: "Persistence, Reload & Second Tabs", link: "/production/persistence" },
+        { text: "Server Rendering & Lazy Features", link: "/production/ssr-and-lazy" },
+        { text: "Errors & Diagnostics", link: "/production/errors" },
         { text: "Error codes", link: "/errors" },
       ],
     },
