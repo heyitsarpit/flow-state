@@ -667,7 +667,7 @@ tasks
 
     T31
         title       CLI outputs designed for people
-        status      review
+        status      done
         priority    medium
         blocked_by  [@task.V3.T22, @T29, @T49, @T106]
         satisfies   [@plan.CommandLine.O1]
@@ -748,73 +748,6 @@ tasks
               builds: ids print as `hmac:` plus 40 digits; `NoDigestKey` prints on every run; `trace --issues` shows no
               row for a broken rule; JSON `summary.issues` disagrees with the text; `NotLoaded` hides its cause;
               `--actor 'Cart[owner=main]'` matches nothing; Mermaid draws guard polarity backwards.
-        comment     2026-11-28T20:40:23Z
-            [decided: user 2026-11-29] "trace and graph should have all the features that current cli has after T170":
-            the redesigned trace and graph views keep every flag, mode and piece of information the CLI shows after T170
-            (--step, --actor, --issues, --all, --full, --format json, traceView, the verdict, step grouping, tab
-            labels); new defaults may move detail behind an existing flag, never drop it. Why: no regression. Reverse:
-            allow drops.
-        comment     2026-11-28T20:58:00Z
-            [decided: user 2026-11-29] "i do not want noise in the cli outputs ... the format and readability needs to
-            be paramount": default trace output carries no evidence numbers, rule paths, minted or call ids, or raw JSON
-            keys; time only when it moves; one footer summary; readable actor names in every mode; detail lives behind
-            --all and --full, never lost. Why: readability first. Reverse: today's denser default.
-        comment     2026-12-01T14:23:45Z
-            Ready for review on HEAD 2af16c0e7fc1d02ade8cd2fe4c0393b0c1abc3b2 (red b68805960 -> green 6f43f37da,
-            299d7406d, 48cf5f35b, 2af16c0e7). Implemented mockups 00-13, Q1-Q9 A, section 8 matrix (trace
-            prose/cuts/diffs, check, explain, graph/Mermaid, story list/coverage/describe/run, plain errors). 7
-            output-review bugs fixed & tested (cli-formats.test.ts, digest-key.test.ts, mermaid-pele.test.ts): (1) #xxxx
-            terminal redaction + Flow.private terminal learning, (2) NoDigestKey once in check, (3) trace --issues
-            broken-rule row + located lines, (4) trace/story-run/JSON unknown-ending parity, (5) NotLoaded cause, (6)
-            readable --actor match, (7) Mermaid unless-denies polarity. pele: mermaid-pele.test.ts 4/4 passed (CLI +
-            Model diagrams >20 each, 0 PeleError; signals.test.ts 130/143 passed; types/trace.test-d.ts passed). Gates:
-            vp check --fix & vp check packages/flow-state-v3 apps/docs (0 err, 0 warn in 1694 files), check:effect,
-            check:docs, check:references passed. nub run build passed (5 non-react + CLI routes ok without react; 6 with
-            react). Default suite (TERM=xterm-256color nub run test -- --maxWorkers=4): exit 0, passed=28802 failed=0
-            skipped=41 (FLOW_STRESS). Note: check:plans & wk check fail only on unrelated parallel multitab/entity-store
-            wiki files untouched here; P5.task alone is valid. Reviewer focus: trace-redact.ts Q4 A + Flow.private
-            terminal learning, trace-meta-collect/trace-default-rows/steps, locate.ts byId, check-text.ts
-            vs outputs.test.ts.
-        comment     2026-12-01T14:32:20Z
-            Close review (2af16c0e7): ISSUES (6 verified findings). 1) --view story TTY blanking (ANSI paint breaks
-            startsWith('step ')) & reloadProse drops. 2) summary.issues / story run / trace parity (shop/usual prints 3
-            issues vs 0 in JSON/story run; --issues drops denied when unknowns>0). 3) Flow.private over-redaction (glued
-            bounds corrupt IDLE -> #fc71), cut schema loss on copies, schedules[].key skipped. 4) Non-timeout
-            Ended(unknown, Restored) labeled 'timed out'. 5) --actor + --issues leaks healthy empty steps. 6) Fold-ins:
-            story-refusal hmac:64 leak, check-text NoDigestKey vs 0 warnings, verdict-text fragment rules/broken-step
-            marker, graph-mermaid compound subroutines. Routed to Building Lead.
-        comment     2026-12-01T15:11:34Z
-            Ready for re-review on HEAD 7cddb67f8be3b8ba031500b60e38adf2167eafd1 (red c2e1e5e82 -> green 7cddb67f8).
-            Fixed all 6 close-review findings: (1) --view story passes plainPaint into compactStepUnits (color TTY
-            preserved) & keeps non-incarnation reload prose/unknown endings; (2) unified isCountedIssue in
-            trace-filters.ts across traceView, story run, trace, and JSON + added unknowns to storyRunData + kept
-            denials with unknowns under --issues; (3) learnPrivateMemory uses word-bound learnAll with keep (IDLE safe),
-            redact.ts skips keep in note(), redactedCut/cliRedactedCut read prepared schemas & propagate across copies,
-            rowAt redacts schedules[].key; (4) Ended(unknown) prints restored/disposed/abandoned vs timed out; (5)
-            issuesOnly checks matchedSteps before actorHint; (6) story-refusal cliSummary uses cliRedactorOf (#xxxx),
-            check counts unkeyedWarning consistently across text/JSON/allDiagnostics & --app, verdict-text traverses
-            compiled.slots + supports --view story & --limit broken-step retention, graph-mermaid includes
-            compound-state subroutines & omits self-crossing root arrows. Gates: vp check packages/flow-state-v3 (0
-            err/0 warn in 1660 files), nub run check:effect (exit 0), nub run build (exit 0; 5 non-react+CLI ok without
-            react, 6 with react), TERM=xterm-256color nub run test -- --maxWorkers=4 (exit 0, passed=28813 failed=0
-            skipped=41). Reviewer focus: trace-text.ts limitedDocument/omittedBrokenUnits, trace-story-text.ts
-            reloadProse/plainPaint, trace-view.ts pushEvent & step filter, trace-redact.ts copy schema propagation,
-            verdict-text.ts collectPlacedFragments.
-        comment     2026-12-01T15:23:06Z
-            Close re-review (7cddb67f8): ISSUES (3 surgical items; all 6 prior findings verified fixed). 1)
-            trace-story-text.ts:401 uses unfiltered view.summary.issues on --view story --step 1. 2)
-            trace-story-text.ts:234-246 isOriginLine rejects multi-tab [tab:open] prefixes, duplicating restored actors
-            in shop/three-tabs-checkout --view story. 3) redact.ts:237-242 noteForm lets word bound overwrite number
-            bound (digest(4242) -> digest('4242') and leaks 'user4242'). Routed to Building Lead.
-        comment     2026-12-01T15:28:58Z
-            Ready for final review on HEAD f0c90f91c5dad9e36ddc76f9a7b96291cb68caf0 (fix commit f0c90f91c on top of
-            c2e1e5e82 -> 7cddb67f8). Fixed the 3 remaining items with red->green tests: (1) trace-story-text.ts:406 uses
-            filtered events.filter(isCountedIssue).length so --view story --step matches trace counts; (2)
-            trace-story-text.ts:234 strips [tab:open] prefix and checks also back: in isOriginLine so multi-tab reloads
-            do not duplicate restored actors (shop/three-tabs-checkout); (3) redact.ts BOUND_RANK prevents learnAll word
-            entries from overwriting stronger number entries. Gates: vp check packages/flow-state-v3 (0 err/0 warn in
-            1660 files), nub run check:effect (exit 0), nub run build (exit 0; 5 non-react+CLI ok without react, 6 with
-            react), TERM=xterm-256color nub run test -- --maxWorkers=4 (exit 0, passed=28817 failed=0 skipped=41).
     T30
         title       React and Next.js bindings
         status      done

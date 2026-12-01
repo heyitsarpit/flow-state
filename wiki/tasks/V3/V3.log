@@ -1,51 +1,5 @@
 log V3
 
-note 2026-11-28T12:51:12Z
-    Plan-delivery audit routed: claims named in 7 open Tasks' acceptance, entity claims into deferred @task.V3.T171, new
-    T172 (Operations), T173 (runtime and boot guards), T174 (code triage). Plan edits (D3-D9, Effect 4.1.4) await the
-    user.
-
-note 2026-11-28T12:52:22Z
-    Evicted 4 notes older than 2026-11-25 (naive eviction, the user, 2026-11-26); commit
-    ffb6afea4 holds them.
-
-note 2026-11-28T12:52:23Z
-    @task.V3.T28 done: close re-review PASS (ffb6afea4), Chrome and Safari 58/58; page T28-host-adapters, eviction run.
-    Next slice: @task.V3.T48 lazy features (entity-domain lazy adoption moved to T171).
-
-note 2026-11-28T13:08:19Z
-    User approved two more Plan edits: LaneRekeyed removed (no build re-keys by identity version), and Persistence O5
-    carries a lane boot cannot address (removed operation, renamed contract, undecodable key) instead of quarantining
-    it.
-
-note 2026-11-28T13:33:56Z
-    @task.V3.T48 requirements committed (5234eefd3): Lazy Q7 decided (adoption is a driver step), Host R20/R21, 52 named
-    claims, 38 reds. Orchestrator ruled LazyEntry, RuntimeCut.lazyEntries and the claim moves; review follows.
-
-note 2026-11-28T13:45:41Z
-    @task.V3.T48 requirements review ISSUES (58eef60d6): 4 unreached lost or doubled endings around adoption and saved
-    records, 2 Spec fixes. Fix round sent to the requirements lead.
-
-note 2026-11-28T13:54:00Z
-    @task.V3.T48 requirements PASS (a048e6bfa; build must replace the 50 ms sleep with a Deferred). Building lead
-    started.
-
-note 2026-11-28T14:38:46Z
-    Checked the queue against deferred @task.V3.T115: only T30 and T49 touched hydration; those parts moved to
-    @task.V3.T116. No queued Task is blocked by T115, T116 or T171.
-
-note 2026-11-28T14:57:41Z
-    @task.V3.T48 close review ISSUES (e3afd5a3f): a restored consumer's saved override naming a lazy provider stays
-    unbound after adoption. Fix round sent to the builder with three required record fixes.
-
-note 2026-11-28T15:13:51Z
-    Evicted 2 notes older than 2026-11-25 (naive eviction, the user, 2026-11-26); commit
-    a7ddf8b19 holds them.
-
-note 2026-11-28T15:13:52Z
-    @task.V3.T48 done: close re-review PASS (a7ddf8b19); page T48-lazy-features. Next slice: @task.V3.T172 (Operations
-    claims).
-
 note 2026-11-28T16:31:45Z
     @task.V3.T172 requirements committed (d3ba01e47): Operations R16-R19, 15 claims, 20 reds; a stale give-up cancels
     the next push today. Orchestrator ruled 5 calls on T172; handler/guard design-or-cut goes to the user. Review
@@ -278,3 +232,16 @@ note 2026-12-01T12:45:21Z
 note 2026-12-01T12:51:10Z
     [decided: user 2026-12-01] "i'm working on docs myself, so ignore that" and "bring up Package routes and installed
     form ahead then benchmarks". Scope: loop order after T31 is @task.V3.T50, then @task.V3.T35 (P8), skipping P7 docs.
+
+note 2026-12-01T13:45:53Z
+    [decided: user 2026-12-01] Delegated one overseeing design lead (with sub-leads + Hydrogen sidecars, up to 4 review
+    rounds) to finalize proposals + .spec + deep algorithm designs for Multi-tab (@task.V3.T27) and Entity Store
+    Redesign (@task.V3.T171) autonomously; public API changes written to a summary file.
+
+note 2026-12-01T15:31:47Z
+    T31 closed: CLI 00-13 outputs, 7 output-review bugs fixed, pele Mermaid check, SIGINT/SIGTERM 130/143; page
+    T31-cli-outputs. Next: T50 (per user order).
+
+note 2026-12-01T15:31:47Z
+    Evicted 11 notes older than 2026-11-28 (naive eviction, the user, 2026-11-26); commit
+    c4c8eb0ac holds them.
