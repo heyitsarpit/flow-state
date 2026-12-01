@@ -6,37 +6,38 @@ import { Effect, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import * as React from "react";
 import { renderToString } from "react-dom/server";
-import { ChecklistBar } from "../../../fixtures/kanban/board-view.tsx";
-import { Board } from "../../../fixtures/kanban/machines/board.ts";
-import { SuspendedChecklist } from "../../../fixtures/kanban/pending/bar-harness.tsx";
-import { kanbanToldSetup, roadmap } from "../../../fixtures/kanban/told-app.ts";
-import { toldFilled } from "../../../fixtures/kanban/stories/told.ts";
-import { runRules } from "../../../fixtures/rules.ts";
-import { SearchPage } from "../../../fixtures/search/machines/search-page.ts";
-import { PageBoundary } from "../../../fixtures/search/pending/page-boundary.tsx";
-import { page, searchResultsSetup } from "../../../fixtures/search/results-app.ts";
-import { SearchFake } from "../../../fixtures/search/server/layer.ts";
-import { trace } from "../../../src/host/inspect.ts";
-import { Evidence } from "../../../src/host/internals.ts";
-import { Story, StoryFailed, Tab, traceView } from "../../../src/host/testing/index.ts";
-import { render as renderTrace } from "../../../src/host/trace.ts";
-import { actorRef, app, definition, machine, runtimeSetup } from "../../../src/index.ts";
-import { FlowProvider, useActorByRef, useOnEmit } from "../../../src/react/index.ts";
-import { cli } from "../../cli/run.ts";
-import { countingHostTimers } from "../../stories/timers.ts";
-import {
-  heardOf,
-  renderStep,
-  selectorThrowsOf,
-  traceHasKind,
-} from "../react-rules/story-render.ts";
+import { ChecklistBar } from "../../fixtures/kanban/board-view.tsx";
+import { Board } from "../../fixtures/kanban/machines/board.ts";
+import { SuspendedChecklist } from "../../fixtures/kanban/bar-harness.tsx";
+import { kanbanToldSetup, roadmap } from "../../fixtures/kanban/told-app.ts";
+import { toldFilled } from "../../fixtures/kanban/stories/told.ts";
+import { runRules } from "../../fixtures/rules.ts";
+import { SearchPage } from "../../fixtures/search/machines/search-page.ts";
+import { PageBoundary } from "../../fixtures/search/page-boundary.tsx";
+import { page, searchResultsSetup } from "../../fixtures/search/results-app.ts";
+import { SearchFake } from "../../fixtures/search/server/layer.ts";
+import { trace } from "../../src/host/inspect.ts";
+import { Evidence } from "../../src/host/internals.ts";
+import { Story, StoryFailed, type StoryRun, Tab, traceView } from "../../src/host/testing/index.ts";
+import { render as renderTrace, TraceRecord } from "../../src/host/trace.ts";
+import { actorRef, app, definition, machine, runtimeSetup } from "../../src/index.ts";
+import { FlowProvider, useActorByRef, useOnEmit } from "../../src/react/index.ts";
+import { cli } from "../cli/run.ts";
+import { countingHostTimers } from "./timers.ts";
 
 // Story render step over live Surface (`FrameContext = null`), Heard evidence, cleanup across
 // reload/closeTab/disposeRuntime/faults, emitAt redaction, SelectorThrow trace projection, and
 // flow trace text/JSON commit lines (Stories R31, I34, I35, I37).
 
-const projectRoot = fileURLToPath(new URL("../../..", import.meta.url));
+const projectRoot = fileURLToPath(new URL("../..", import.meta.url));
 const at = ["--project-root", projectRoot];
+
+const heardOf = (run: StoryRun) => run.evidence.filter(Evidence.$is("Heard"));
+
+const selectorThrowsOf = (run: StoryRun) =>
+  run.trace.events.flatMap((event) =>
+    TraceRecord.$is("SelectorThrow")(event.record) ? [event.record] : [],
+  );
 
 describe("Story.render step lifecycle, trace, and redaction (Stories R31, I34, I35, I37)", () => {
   it("Stories R31, I37: mounts in happy-dom over live Surface, records numeric handler Heard, and prints commit beside turn in text, JSON, and flow trace CLI", async () => {
@@ -46,8 +47,7 @@ describe("Story.render step lifecycle, trace, and redaction (Stories R31, I34, I
       received.push({ text, keys });
     };
 
-    const base = renderStep(
-      toldFilled("pending/bar-checked"),
+    const base = toldFilled("kanban/bar-checked").render(
       React.createElement(SuspendedChecklist, {
         open: true,
         showBar: true,
@@ -72,10 +72,10 @@ describe("Story.render step lifecycle, trace, and redaction (Stories R31, I34, I
     expect(heard[0]?.name).toBe("Checked");
     expect(heard[0]?.address).toBe("lanes[doing]/stack[c3]/checklist[i1]");
     expect(heard[0]?.handler).toBeGreaterThanOrEqual(1);
-    expect((heard[0]?.turn ?? 0) > 0).toBe(true);
-    expect((heard[0]?.commit ?? 0) > (heard[0]?.turn ?? 0)).toBe(true);
-    expect(traceHasKind(view, "commit")).toBe(true);
-    expect(traceHasKind(view, "heard")).toBe(true);
+    expect(heard[0] && heard[0].turn > 0).toBe(true);
+    expect(heard[0] && heard[0].commit > heard[0].turn).toBe(true);
+    expect(view.events.some((e) => e.kind === "commit")).toBe(true);
+    expect(view.events.some((e) => e.kind === "heard")).toBe(true);
     expect(/turn[\s\S]*commit[\s\S]*heard/u.test(traceText)).toBe(true);
     expect(traceJson).toContain('"kind":"commit"');
     expect(traceJson).toContain('"kind":"heard"');
@@ -99,9 +99,8 @@ describe("Story.render step lifecycle, trace, and redaction (Stories R31, I34, I
     const noop = () => undefined;
 
     const make = () =>
-      renderStep(
-        renderStep(
-          toldFilled("pending/bar-strict-reload"),
+      toldFilled("kanban/bar-strict-reload")
+        .render(
           React.createElement(SuspendedChecklist, {
             open: true,
             showBar: true,
@@ -110,16 +109,18 @@ describe("Story.render step lifecycle, trace, and redaction (Stories R31, I34, I
             onChecked: noop,
           }),
         )
-          .send(roadmap, Board.E.CheckAll({ card: "c3" }))
-          .reload(),
-        React.createElement(SuspendedChecklist, {
-          open: true,
-          showBar: false,
-          strict: true,
-          cards: ["c1", "c3"],
-          onChecked: noop,
-        }),
-      ).send(roadmap, Board.E.CheckAll({ card: "c1" }));
+        .send(roadmap, Board.E.CheckAll({ card: "c3" }))
+        .reload()
+        .render(
+          React.createElement(SuspendedChecklist, {
+            open: true,
+            showBar: false,
+            strict: true,
+            cards: ["c1", "c3"],
+            onChecked: noop,
+          }),
+        )
+        .send(roadmap, Board.E.CheckAll({ card: "c1" }));
 
     const { result, calls } = await countingHostTimers(async () => {
       const first = await make().run();
@@ -139,8 +140,7 @@ describe("Story.render step lifecycle, trace, and redaction (Stories R31, I34, I
       throw new Error("render boom");
     };
 
-    const faultRun = renderStep(
-      toldFilled("pending/bar-fault-teardown"),
+    const faultRun = toldFilled("kanban/bar-fault-teardown").render(
       React.createElement(BrokenOnRender),
     );
 
@@ -184,15 +184,16 @@ describe("Story.render step lifecycle, trace, and redaction (Stories R31, I34, I
       await Effect.runPromise(rt.dispose());
     }
 
-    const mounted = renderStep(
-      toldFilled("pending/bar-client-control"),
-      React.createElement(ChecklistBar, {
-        cards: ["c3"],
-        onChecked: (text) => {
-          mountedHeard.push(text);
-        },
-      }),
-    ).send(roadmap, Board.E.CheckAll({ card: "c3" }));
+    const mounted = toldFilled("kanban/bar-client-control")
+      .render(
+        React.createElement(ChecklistBar, {
+          cards: ["c3"],
+          onChecked: (text) => {
+            mountedHeard.push(text);
+          },
+        }),
+      )
+      .send(roadmap, Board.E.CheckAll({ card: "c3" }));
 
     const run = await mounted.run();
 
@@ -209,10 +210,9 @@ describe("Story.render step lifecycle, trace, and redaction (Stories R31, I34, I
     // 1. closeTab isolates tabs & tears down tab "second" without touching "main".
     const secondTab = Tab("second");
 
-    const multiTab = renderStep(
-      toldFilled("pending/bar-tabs").openTab(secondTab, (tab) =>
-        renderStep(
-          tab,
+    const multiTab = toldFilled("kanban/bar-tabs")
+      .openTab(secondTab, (tab) =>
+        tab.render(
           React.createElement(ChecklistBar, {
             cards: ["c3"],
             onChecked: (text) => {
@@ -220,14 +220,15 @@ describe("Story.render step lifecycle, trace, and redaction (Stories R31, I34, I
             },
           }),
         ),
-      ),
-      React.createElement(ChecklistBar, {
-        cards: ["c1"],
-        onChecked: (text) => {
-          mainHeard.push(text);
-        },
-      }),
-    )
+      )
+      .render(
+        React.createElement(ChecklistBar, {
+          cards: ["c1"],
+          onChecked: (text) => {
+            mainHeard.push(text);
+          },
+        }),
+      )
       .closeTab(secondTab)
       .send(roadmap, Board.E.CheckAll({ card: "c1" }))
       .send(roadmap, Board.E.CheckAll({ card: "c3" }));
@@ -236,14 +237,12 @@ describe("Story.render step lifecycle, trace, and redaction (Stories R31, I34, I
 
     expect(tabCalls).toEqual({ timeout: 0, interval: 0, immediate: 0 });
     expect(tabTwoHeard).toEqual([]);
-    expect(mainHeard).toEqual(["Draft", "Review", "Publish"]);
-    expect(heardOf(tabRun)).toHaveLength(3);
+    expect(mainHeard).toEqual(["Draft", "Review", "Publish", "Bisect"]);
+    expect(heardOf(tabRun)).toHaveLength(4);
 
     // 2. disposeRuntime tears down mount and prevents any post-disposal Heard.
-    const disposed = await renderStep(
-      toldFilled("pending/bar-disposed"),
-      React.createElement(ChecklistBar, { cards: ["c3"], onChecked: () => undefined }),
-    )
+    const disposed = await toldFilled("kanban/bar-disposed")
+      .render(React.createElement(ChecklistBar, { cards: ["c3"], onChecked: () => undefined }))
       .disposeRuntime()
       .run();
 
@@ -252,9 +251,8 @@ describe("Story.render step lifecycle, trace, and redaction (Stories R31, I34, I
     // 3. Unmount (showBar: false) delivers zero Heard for subsequent emits.
     const unmountedHeard: Array<string> = [];
 
-    const unmounted = renderStep(
-      renderStep(
-        toldFilled("pending/bar-unmounted"),
+    const unmounted = toldFilled("kanban/bar-unmounted")
+      .render(
         React.createElement(SuspendedChecklist, {
           open: true,
           showBar: true,
@@ -264,17 +262,19 @@ describe("Story.render step lifecycle, trace, and redaction (Stories R31, I34, I
             unmountedHeard.push(text);
           },
         }),
-      ),
-      React.createElement(SuspendedChecklist, {
-        open: true,
-        showBar: false,
-        strict: false,
-        cards: ["c3"],
-        onChecked: (text) => {
-          unmountedHeard.push(text);
-        },
-      }),
-    ).send(roadmap, Board.E.CheckAll({ card: "c3" }));
+      )
+      .render(
+        React.createElement(SuspendedChecklist, {
+          open: true,
+          showBar: false,
+          strict: false,
+          cards: ["c3"],
+          onChecked: (text) => {
+            unmountedHeard.push(text);
+          },
+        }),
+      )
+      .send(roadmap, Board.E.CheckAll({ card: "c3" }));
 
     const unmountedRun = await unmounted.run();
 
@@ -311,12 +311,9 @@ describe("Story.render step lifecycle, trace, and redaction (Stories R31, I34, I
       return React.createElement("span", null, "vault");
     };
 
-    const vaultRun = await renderStep(
-      Story.app(vaultSetup, { id: "pending/vault-redacted", fixtures: [], runRules }).ensure(
-        vaultRef,
-      ),
-      React.createElement(VaultListener),
-    )
+    const vaultRun = await Story.app(vaultSetup, { id: "vault/redacted", fixtures: [], runRules })
+      .ensure(vaultRef)
+      .render(React.createElement(VaultListener))
       .send(vaultRef, Vault.E.Issue())
       .run();
 
@@ -330,20 +327,25 @@ describe("Story.render step lifecycle, trace, and redaction (Stories R31, I34, I
     expect(StoryFailed).toBeDefined();
 
     // SelectorThrow appears in `all: true` traceView without leaking raw exception message text.
-    const selectorRun = await renderStep(
-      Story.app(searchResultsSetup, {
-        id: "pending/selector-trace-view",
-        fixtures: [SearchFake],
-        runRules,
-      }).ensure(page),
-      React.createElement(PageBoundary, { resetKey: 0 }),
-    )
+    const selectorRun = await Story.app(searchResultsSetup, {
+      id: "search/selector-trace-view",
+      fixtures: [SearchFake],
+      runRules,
+    })
+      .ensure(page)
+      .render(React.createElement(PageBoundary, { resetKey: 0 }))
       .send(page, SearchPage.E.Search({ q: "flow" }))
       .send(page, SearchPage.E.Page({ page: 3 }))
       .run();
 
-    expect(selectorThrowsOf(selectorRun)).toHaveLength(1);
-    expect(traceHasKind(traceView(selectorRun, { all: true }), "selectorThrow")).toBe(true);
+    const selectorThrows = selectorThrowsOf(selectorRun);
+
+    expect(selectorThrows.length).toBeGreaterThanOrEqual(1);
+    expect(selectorThrows[0]?.cached).toBe(false);
+    expect(selectorThrows.some((t) => t.cached)).toBe(true);
+    expect(
+      traceView(selectorRun, { all: true }).events.some((e) => e.kind === "selectorThrow"),
+    ).toBe(true);
     expect(renderTrace(selectorRun.trace, "text")).not.toContain("Page 3 unavailable");
   });
 });

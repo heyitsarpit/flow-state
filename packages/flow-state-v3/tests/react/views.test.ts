@@ -2,6 +2,7 @@ import { Effect, Layer } from "effect";
 import * as React from "react";
 import { act } from "react";
 import { describe, expect, it } from "vite-plus/test";
+import { switchedOn } from "../switches.ts";
 import { Pager, PagerMachine } from "../../fixtures/search/machines/pager.ts";
 import { SignInScreen } from "../../fixtures/sign-in/sign-in-view.tsx";
 import { SignInMachine } from "../../fixtures/sign-in/machines/sign-in.ts";
@@ -14,6 +15,8 @@ import { Caught, onTestClock, provided } from "./harness.ts";
 
 // Views (React O4, O5): a selector's exception is cached beside the snapshot it read and rethrown
 // unchanged until that actor publishes again; time is read through the Runtime Clock.
+
+const suite = describe.skipIf(!switchedOn("FLOW_REACT_DOM_TESTS"));
 
 const runs = { count: 0 };
 
@@ -36,7 +39,7 @@ const PageNumber = ({ pager }: { readonly pager: Actor<typeof Pager> }) =>
     String(useView(pager, (s) => s.memory.page)),
   );
 
-describe("a selector's exception is cached beside the snapshot it read (React O5)", () => {
+suite("a selector's exception is cached beside the snapshot it read (React O5)", () => {
   it("React O5 (Story of the wrong ending): the label's selector runs once for the page it cannot name, the boundary gets that error, a reset over the same page or after another pager's move rethrows it unrun, and the next move of this pager retries", async () => {
     const runtime = runtimeSetup({
       app: app({ id: "search", machines: { pager: PagerMachine } }),
@@ -97,7 +100,7 @@ describe("a selector's exception is cached beside the snapshot it read (React O5
   });
 });
 
-describe("an inline selector is a new key each render (React O5)", () => {
+suite("an inline selector is a new key each render (React O5)", () => {
   it("React O5: an inline label selector that fails is not cached across a boundary reset: the reset re-runs it, and the boundary gets a new error", async () => {
     const runtime = runtimeSetup({
       app: app({ id: "search", machines: { pager: PagerMachine } }),
@@ -144,7 +147,7 @@ describe("an inline selector is a new key each render (React O5)", () => {
   });
 });
 
-describe("time is read through the Runtime Clock (React O4)", () => {
+suite("time is read through the Runtime Clock (React O4)", () => {
   const signInClock = () =>
     onTestClock(
       app({ id: "auth", machines: { signIn: SignInMachine } }),

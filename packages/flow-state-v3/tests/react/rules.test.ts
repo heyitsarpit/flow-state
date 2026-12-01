@@ -1,24 +1,211 @@
-import { Option } from "effect";
+import { Data, Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { runRules } from "../../../fixtures/rules.ts";
-import { buildRunIndex, type Rule } from "../../../src/host/testing/index.ts";
-import type { TraceEvent } from "../../../src/host/trace.ts";
+import { runRules } from "../../fixtures/rules.ts";
+import type { EvidenceOf } from "../../src/host/inspect.ts";
+import { Evidence } from "../../src/host/internals.ts";
 import {
-  commitEvent,
-  emittedEvent,
-  finishedEvent,
-  heardEvent,
-  incarnatedEvent,
-  makeSyntheticRun,
-  propsEvent,
-  publishedEvent,
-  selectorThrowEvent,
-  stepEvent,
-  turnEvent,
-} from "./story-render.ts";
+  buildRunIndex,
+  type Rule,
+  Step,
+  type StoryRun,
+  type TabOpen,
+} from "../../src/host/testing/index.ts";
+import { type TraceEvent, TraceRecord } from "../../src/host/trace.ts";
+import { loose } from "../../src/test/loose.ts";
 
 // Synthetic wrong-ending unit tests for all four React run rules in `fixtures/rules.ts`
 // (React O2-O5; Host R3, I4; Changes R19, R20, I5, I16; Stories R31, I35, I36).
+
+type Who = { readonly machine: string; readonly name: string };
+
+const TAB: TabOpen = { name: "main", open: 1 };
+
+const PartCauseEnum = Data.taggedEnum<EvidenceOf<"Turn">["parts"][number]["cause"]>();
+
+// RETURN_TYPE: centralizes TraceEvent wrapper so test builders avoid repeated explicit TraceEvent annotations.
+const eventAt = (sequence: number, step: number, record: TraceRecord, now = 0): TraceEvent => ({
+  sequence,
+  step,
+  now,
+  tab: TAB,
+  record,
+});
+
+const stepEvent = (sequence: number, step: number, now: number) =>
+  eventAt(
+    sequence,
+    step,
+    TraceRecord.Step({ index: step, step: Step.advance({ duration: 0 }) }),
+    now,
+  );
+
+const turnEvent = (
+  sequence: number,
+  step: number,
+  actor: Who,
+  emits: ReadonlyArray<string>,
+  now = 0,
+) =>
+  eventAt(
+    sequence,
+    step,
+    TraceRecord.Runtime({
+      evidence: Evidence.Turn({
+        actor,
+        event: "Go",
+        from: "READY",
+        to: "READY",
+        parts: [
+          {
+            at: "",
+            node: "root",
+            target: "self",
+            address: "",
+            cause: PartCauseEnum.Source(),
+            emits,
+          },
+        ],
+        steps: [],
+        skipped: [],
+        members: [],
+      }),
+    }),
+    now,
+  );
+
+const publishedEvent = (
+  sequence: number,
+  step: number,
+  actor: Who,
+  why: EvidenceOf<"Published">["why"] = "Turn",
+  now = 0,
+  state = "READY",
+) =>
+  eventAt(
+    sequence,
+    step,
+    TraceRecord.Runtime({
+      evidence: Evidence.Published({
+        actor,
+        incarnation: "i1",
+        why,
+        state,
+        memory: {},
+        instances: [],
+      }),
+    }),
+    now,
+  );
+
+const emittedEvent = (sequence: number, step: number, actor: Who, name: string) =>
+  eventAt(
+    sequence,
+    step,
+    TraceRecord.Runtime({
+      evidence: Evidence.Emitted({ actor, address: "", name, payload: { text: name } }),
+    }),
+  );
+
+const commitEvent = (
+  sequence: number,
+  step: number,
+  now: number,
+  version: number,
+  frame: Option.Option<number>,
+  cause: number,
+  nowReads: ReadonlyArray<number> = [],
+) => eventAt(sequence, step, TraceRecord.Commit({ version, frame, cause, nowReads }), now);
+
+const heardEvent = (
+  sequence: number,
+  step: number,
+  actor: Who,
+  name: string,
+  handler: number,
+  turn: number,
+  commit: number,
+) =>
+  eventAt(
+    sequence,
+    step,
+    TraceRecord.Runtime({
+      evidence: Evidence.Heard({
+        actor,
+        address: "",
+        name,
+        payload: { text: name },
+        handler,
+        turn,
+        commit,
+      }),
+    }),
+  );
+
+const selectorThrowEvent = (
+  sequence: number,
+  step: number,
+  actor: Who,
+  selector: number,
+  snapshot: number,
+  cached: boolean,
+) => eventAt(sequence, step, TraceRecord.SelectorThrow({ actor, selector, snapshot, cached }));
+
+const propsEvent = (sequence: number, step: number, actor: Who, max: number) =>
+  eventAt(
+    sequence,
+    step,
+    TraceRecord.Runtime({
+      evidence: Evidence.PropsChanged({ actor, props: { value: 1, max } }),
+    }),
+  );
+
+const incarnatedEvent = (sequence: number, step: number, actor: Who) =>
+  eventAt(sequence, step, TraceRecord.Runtime({ evidence: Evidence.Incarnated({ actor }) }));
+
+const finishedEvent = (sequence: number, step: number, actor: Who) =>
+  eventAt(sequence, step, TraceRecord.Runtime({ evidence: Evidence.Finished({ actor }) }));
+
+// RETURN_TYPE: typed StoryRun contract over synthetic TraceEvent slices for Rule.broken checks.
+const makeSyntheticRun = (events: ReadonlyArray<TraceEvent>): StoryRun => {
+  const evidence = events.flatMap((e) =>
+    TraceRecord.$is("Runtime")(e.record) ? [e.record.evidence] : [],
+  );
+
+  return loose({
+    steps: [],
+    evidence,
+    checkpoints: {},
+    end: {
+      now: 0,
+      inspection: {
+        app: "synthetic",
+        actors: [],
+        writes: [],
+        streams: [],
+        diagnostics: [],
+        issues: [],
+        life: "Open",
+        store: { pending: false },
+      },
+      read: () => undefined,
+    },
+    frames: [],
+    tabs: [TAB],
+    trace: {
+      app: "synthetic",
+      story: "synthetic",
+      fingerprint: "f",
+      seed: Option.none(),
+      events,
+      end: Option.none(),
+      failure: Option.none(),
+      cleanup: true,
+    },
+    disposals: [],
+    reports: [],
+    payloads: {},
+  });
+};
 
 const board = { machine: "Kanban/Board", name: "roadmap" };
 
@@ -73,9 +260,9 @@ describe("React O2-O5 run rules in fixtures/rules.ts (Stories R31, I35, I36)", (
     expect(
       checkRule(rule, [
         stepEvent(1, 0, 0),
-        publishedEvent(2, 0, board, "Begin"),
+        publishedEvent(2, 0, board, "Begin", 0, "INIT"),
         turnEvent(3, 0, board, ["A"]),
-        publishedEvent(4, 0, board),
+        publishedEvent(4, 0, board, "Turn", 0, "READY"),
         emittedEvent(5, 0, board, "A"),
         commitEvent(6, 0, 0, 1, Option.some(0), 2),
         heardEvent(7, 0, board, "A", 1, 3, 6),

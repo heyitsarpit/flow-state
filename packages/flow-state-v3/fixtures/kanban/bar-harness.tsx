@@ -1,7 +1,7 @@
 import { StrictMode, Suspense, useEffect, useRef, useState } from "react";
-import { useActor, useOnEmit, useView } from "../../../src/react/index.ts";
-import { ChecklistBar } from "../board-view.tsx";
-import { CardMenu, CardMenuMachine } from "../machines/card-menu.ts";
+import { useActor, useOnEmit, useView } from "../../src/react/index.ts";
+import { ChecklistBar } from "./board-view.tsx";
+import { CardMenu, CardMenuMachine } from "./machines/card-menu.ts";
 
 // A suspended Thenable held once so React Suspense commits fallback cleanly while `open` is false.
 // oxlint-disable-next-line unicorn/no-thenable -- React Suspense requires a thenable to suspend rendering
@@ -80,7 +80,10 @@ export function CardMenuPriorityHarness({
   });
 
   useEffect(() => {
-    if (stepPhase === 1 || stepPhase === 2) {
+    if (stepPhase === 1) {
+      menu.send(CardMenu.E.Open({ trigger: "menu-btn" }));
+      menu.send(CardMenu.E.Priority({ level: "high" }));
+    } else if (stepPhase === 2) {
       menu.send(CardMenu.E.Priority({ level: "high" }));
     }
   }, [menu, stepPhase]);

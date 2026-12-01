@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
-import { CommandMenu } from "../menu-view.tsx";
-import type { Menu } from "../machines/menu.ts";
+import { CommandMenu } from "./menu-view.tsx";
+import type { Menu } from "./machines/menu.ts";
 
 /**
  * Mounts {@link CommandMenu} inside React `StrictMode` so Story renders prove the first frame

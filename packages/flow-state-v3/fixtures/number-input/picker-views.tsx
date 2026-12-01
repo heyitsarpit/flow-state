@@ -1,10 +1,10 @@
 import { Option } from "effect";
 import { memo, startTransition, StrictMode, Suspense, useEffect, useRef, useState } from "react";
-import type { LocalActor } from "../../../src/index.ts";
-import { useActor, useActorByRef, useView } from "../../../src/react/index.ts";
-import { OrderLines, QuantityPicker } from "../line-stepper.tsx";
-import { Stepper, StepperMachine } from "../machines/stepper.ts";
-import { basket } from "../order-app.ts";
+import type { LocalActor } from "../../src/index.ts";
+import { useActor, useActorByRef, useView } from "../../src/react/index.ts";
+import { OrderLines, QuantityPicker } from "./line-stepper.tsx";
+import { Stepper, StepperMachine } from "./machines/stepper.ts";
+import { basket } from "./order-app.ts";
 
 // React Suspense sentinel that stays pending until superseded or resolved explicitly by test control.
 // oxlint-disable-next-line unicorn/no-thenable -- React Suspense requires a thenable to suspend rendering

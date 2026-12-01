@@ -1,10 +1,10 @@
 import { Option } from "effect";
 import { Component, type ReactNode, useEffect } from "react";
-import type { Snapshot } from "../../../src/index.ts";
-import { useActor, useActorByRef, useOnEmit, useView } from "../../../src/react/index.ts";
-import { Pager, PagerMachine } from "../machines/pager.ts";
-import type { SearchPage } from "../machines/search-page.ts";
-import { page } from "../results-app.ts";
+import type { Snapshot } from "../../src/index.ts";
+import { useActor, useActorByRef, useOnEmit, useView } from "../../src/react/index.ts";
+import { Pager, PagerMachine } from "./machines/pager.ts";
+import type { SearchPage } from "./machines/search-page.ts";
+import { page } from "./results-app.ts";
 
 // Module-level selector identity reused across renders so `WeakMap` caches failure per snapshot.
 const pageTitleOrFail = (snap: Snapshot<typeof SearchPage>) => {

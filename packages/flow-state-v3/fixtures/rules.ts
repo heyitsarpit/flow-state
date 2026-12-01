@@ -9,6 +9,12 @@ import {
   type StoryRun,
   type TabOpen,
 } from "../src/host/testing/index.ts";
+import {
+  emitsAfterCommit,
+  propsFromRender,
+  selectorFailureCached,
+  useNowVirtualClock,
+} from "./react-rules.ts";
 
 const DEFAULT_TAB: TabOpen = { name: "main", open: 1 };
 
@@ -355,4 +361,8 @@ export const runRules: ReadonlyArray<Rule> = [
   answersInOrder,
   oneIdOneInput,
   oneStart,
+  emitsAfterCommit,
+  propsFromRender,
+  selectorFailureCached,
+  useNowVirtualClock,
 ];

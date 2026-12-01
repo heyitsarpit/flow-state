@@ -1,8 +1,8 @@
 import { StrictMode, useEffect, useRef } from "react";
-import { useActor, useActorByRef, useOnEmit, useView } from "../../../src/react/index.ts";
-import { SignIn, SignInMachine } from "../machines/sign-in.ts";
-import { ResendCountdown } from "../sign-in-view.tsx";
-import { screen } from "../told-app.ts";
+import { useActor, useActorByRef, useOnEmit, useView } from "../../src/react/index.ts";
+import { SignIn, SignInMachine } from "./machines/sign-in.ts";
+import { ResendCountdown } from "./sign-in-view.tsx";
+import { screen } from "./told-app.ts";
 
 /**
  * Reads the shared `screen` actor's cooldown schedule and renders {@link ResendCountdown}
@@ -25,13 +25,33 @@ export function CooldownView({ onShown }: { readonly onShown: (resendIn: string)
   });
 
   useEffect(() => {
-    const shown =
-      rootRef.current?.querySelector("[data-resend-in]")?.getAttribute("data-resend-in") ?? null;
+    const root = rootRef.current;
 
-    if (shown !== null) {
-      onShown(shown);
-    }
-  });
+    if (root === null) return;
+
+    let last = "";
+
+    const report = () => {
+      const shown = root.querySelector("[data-resend-in]")?.getAttribute("data-resend-in") ?? null;
+
+      if (shown !== null && shown !== last) {
+        last = shown;
+        onShown(shown);
+      }
+    };
+
+    report();
+
+    const observer = new MutationObserver(report);
+    observer.observe(root, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["data-resend-in"],
+    });
+
+    return () => observer.disconnect();
+  }, [onShown]);
 
   return (
     <div ref={rootRef} data-sign-in-state={state}>

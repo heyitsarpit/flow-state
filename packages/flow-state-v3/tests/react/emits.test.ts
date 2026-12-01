@@ -2,6 +2,7 @@ import { Deferred, Effect, Layer } from "effect";
 import * as React from "react";
 import { act, Suspense } from "react";
 import { describe, expect, it } from "vite-plus/test";
+import { switchedOn } from "../switches.ts";
 import { ChecklistBar } from "../../fixtures/kanban/board-view.tsx";
 import { CardMenuButton } from "../../fixtures/kanban/card-menu-view.tsx";
 import { Board } from "../../fixtures/kanban/machines/board.ts";
@@ -25,6 +26,8 @@ import { cardMenuRuntime, roadmapWithItems } from "./kanban.ts";
 // never from a render React discards; a fragment's emits come under its instance name and a
 // copy's handler hears its keys.
 
+const suite = describe.skipIf(!switchedOn("FLOW_REACT_DOM_TESTS"));
+
 type Heard = { readonly calls: Array<string> };
 
 const menuFor = (heard: Heard, tag: string) =>
@@ -40,7 +43,7 @@ const menuFor = (heard: Heard, tag: string) =>
       void heard.calls.push(`focus with the menu ${menuShown ? "shown" : "gone"}`),
   });
 
-describe("a handler runs after the commit that shows its turn (React O3; Host R3, I4)", () => {
+suite("a handler runs after the commit that shows its turn (React O3; Host R3, I4)", () => {
   it("Host I4; React O3: Escape's Focus runs once the render showing the menu closed has committed: the items are gone and the button takes focus", async () => {
     const runtime = await cardMenuRuntime();
     const heard: Heard = { calls: [] };
@@ -106,7 +109,7 @@ describe("a handler runs after the commit that shows its turn (React O3; Host R3
   });
 });
 
-describe("handlers that name other emits keep what is owed (React O3)", () => {
+suite("handlers that name other emits keep what is owed (React O3)", () => {
   it("React O3 (Story of the wrong ending): a menu whose handlers name one more emit once it closes still hears Rename's Chose and Focus, by the render that shows it closed", async () => {
     const runtime = await cardMenuRuntime();
     const heard: Array<string> = [];
@@ -161,7 +164,7 @@ describe("handlers that name other emits keep what is owed (React O3)", () => {
   });
 });
 
-describe("a copy's handler hears its keys (React O3; Changes R19)", () => {
+suite("a copy's handler hears its keys (React O3; Changes R19)", () => {
   it("React O3: checking all on two cards tells the bar each item's text with the column, card and item keys, outermost first; after unmount nothing more is heard", async () => {
     const { runtime, board } = await roadmapWithItems();
     const heard: Array<readonly [string, ReadonlyArray<string>]> = [];
@@ -196,7 +199,7 @@ describe("a copy's handler hears its keys (React O3; Changes R19)", () => {
   });
 });
 
-describe("a render React discards delivers nothing (React O3)", () => {
+suite("a render React discards delivers nothing (React O3)", () => {
   it("React O3 (Story of the wrong ending): an emit before the hook's first commit is never heard: a check while the bar's first render is suspended; once it commits, the next check tells each item once", async () => {
     const { runtime, board } = await roadmapWithItems();
     const gate = Effect.runSync(Deferred.make<void>());
@@ -269,7 +272,7 @@ describe("a render React discards delivers nothing (React O3)", () => {
   });
 });
 
-describe("handlers are guarded and fragments heard by slot (Changes R19; React O3)", () => {
+suite("handlers are guarded and fragments heard by slot (Changes R19; React O3)", () => {
   it("Changes R19: a Chose handler that throws is reported, and the turn's Focus still runs", async () => {
     const runtime = await cardMenuRuntime();
     const reports: Array<string> = [];
