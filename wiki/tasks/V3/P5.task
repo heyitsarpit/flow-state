@@ -1676,7 +1676,7 @@ tasks
             - The full suite, `nub run check` and `nub run docs:build` pass.
     T177
         title       A React render step in Stories
-        status      in_progress
+        status      review
         priority    medium
         blocked_by  [@T108]
         description
@@ -1845,6 +1845,19 @@ tasks
         comment     2026-12-01T10:37:21Z
             Requirements review (3b1c3f876): PASS. All 6 re-review items verified; 15/15 FLOW_PENDING=1 reds, vp lint
             0/0, wk check valid. Starting fresh Building Lead.
+        comment     2026-12-01T11:42:53Z
+            Build complete at HEAD 42ee28f4f (red 513766738 / 3b1c3f876 -> green bf2dc8414, 42ee28f4f). Gates: check 0
+            errors/0 warnings (1665 files, tsgo, docs, plans); build + packed consumer ok; test 28774 passed, 0 failed,
+            41 skipped (exit 0); FLOW_REACT_DOM_TESTS=1 props/emits/views 25 passed; wk check valid. Built: render(el,
+            opts?) on Story/MachineStory/TabScope over live Surface (FrameContext=null) in per-open happy-dom under
+            React.act + driver drain and pre-finish unmount/close; Evidence.Heard & TraceRecord.{Commit, SelectorThrow}
+            with emitAt redaction & flow trace; happy-dom dep/react-dom peer; React O2-O5 rules in
+            fixtures/react-rules.ts; 57 limit: pins removed; DOM suites behind FLOW_REACT_DOM_TESTS. Promoted: 5
+            fixtures (menu-harness, bar-harness, picker-views, page-boundary, countdown-view) and
+            tests/{stories/render-step,react/{rules,apps,switch}}.test.ts; pending/ React render files deleted. Focus:
+            src/host/testing/render-mount.ts (withActScope DOM globals & pre-finish unmount), src/host/testing/run.ts
+            (settleDrainingInAct & focusOpen), src/host/react-trace.ts, and fixtures/react-rules.ts (snapshot-change
+            pubVersion matching publication.ts & iterative samePlainProps for 100k-deep runs).
 
     T178
         title       Publication tells a listener before every snapshot is new
