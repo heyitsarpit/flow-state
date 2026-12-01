@@ -1,9 +1,11 @@
+import type { HeardContract } from "../pending/react-rules/story-render.ts";
 import { Effect, type Option, Schema } from "effect";
 import { describe, expectTypeOf, it } from "vite-plus/test";
 import type {
   ActorKey,
   AttemptId,
   Channel,
+  Evidence as EvidenceRecord,
   EvidenceOf,
   LaneFact,
   PhaseTag,
@@ -283,5 +285,60 @@ describe("Stories R10, R13: the testing tooling's own names are closed", () => {
 describe("Stories R11: a put's key stays raw text", () => {
   it("a key no key builder makes is the point of a put", () => {
     expectTypeOf<Parameters<typeof Fake.storage.put>[0]>().toEqualTypeOf<string>();
+  });
+});
+
+const Bell = definition({
+  id: "types/evidence/Bell",
+  states: ["READY"],
+  events: { Ring: { label: Schema.String } },
+  emits: { Chime: { label: Schema.String }, Echo: { label: Schema.String } },
+});
+
+const BellMachine = machine(Bell, ({ S, emits }) => ({
+  default: S.READY,
+  on: { Ring: { emit: [emits.Chime.from(({ event }) => ({ label: event.label }))] } },
+}));
+
+type BellRun = StoryRun<never, typeof Bell>;
+
+declare const bellRun: BellRun;
+declare const bellHeard: ReadonlyArray<HeardContract<"Chime" | "Echo", { readonly label: string }>>;
+
+void BellMachine;
+
+describe("Stories R31: Heard evidence narrows emit names and records turn and commit", () => {
+  it("narrows Heard on typed StoryRun and EvidenceOf without annotations, and refuses typos", () => {
+    const first = bellHeard[0];
+
+    expectTypeOf(first?.name).toEqualTypeOf<"Chime" | "Echo" | undefined>();
+    expectTypeOf(first?.turn).toEqualTypeOf<number | undefined>();
+    expectTypeOf(first?.commit).toEqualTypeOf<number | undefined>();
+    expectTypeOf(first?.handler).toEqualTypeOf<string | undefined>();
+    expectTypeOf(bellHeard.filter((e) => e.name === "Chime")).toEqualTypeOf<
+      Array<HeardContract<"Chime" | "Echo", { readonly label: string }>>
+    >();
+
+    // @ts-expect-error Stories R31: Chmee is no emit of Bell
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- the wrong line typed emit names refuse
+    bellHeard.filter((e) => e.name === "Chmee");
+    // @ts-expect-error Stories R31: committ is no field of Heard
+    bellHeard.filter((e) => e.committ === 1);
+
+    // Real-route limit pins (delete when Evidence.Heard exists on Evidence and EvidenceIn).
+    type EmittedBell = Extract<(typeof bellRun)["evidence"][number], { readonly _tag: "Emitted" }>;
+
+    type HeardBell = Extract<(typeof bellRun)["evidence"][number], { readonly _tag: "Heard" }>;
+
+    expectTypeOf<Parameters<typeof Evidence.$is>[0]>().toEqualTypeOf<EvidenceRecord["_tag"]>();
+    // @ts-expect-error Stories R31: Heerd is no evidence tag
+    void Evidence.$is("Heerd");
+    // @ts-expect-error Stories R31 limit: Heard in Evidence.$is; delete this line when it types
+    expectTypeOf(Evidence.$is("Heard")).toBeFunction();
+    // @ts-expect-error Stories R31 limit: Heard in EvidenceOf; delete this line when it types
+    expectTypeOf<EvidenceOf<"Heard">["turn"]>().toEqualTypeOf<number>();
+    expectTypeOf<EmittedBell["name"]>().toEqualTypeOf<"Chime" | "Echo">();
+    // @ts-expect-error Stories R31 limit: Heard narrowed on StoryRun; delete this line when it types
+    expectTypeOf<HeardBell["name"]>().toEqualTypeOf<"Chime" | "Echo">();
   });
 });

@@ -1,5 +1,8 @@
 import { Duration, Option } from "effect";
+import * as React from "react";
 import { describe, expectTypeOf, it } from "vite-plus/test";
+import { ChecklistBar } from "../../fixtures/kanban/board-view.tsx";
+import type { RenderWord } from "../pending/react-rules/story-render.ts";
 import { kanbanUiSetup, toaster } from "../../fixtures/kanban/ui-app.ts";
 import { Toast } from "../../fixtures/kanban/machines/toast.ts";
 import { PreferencesMachine } from "../../fixtures/kanban/machines/preferences.ts";
@@ -275,5 +278,59 @@ describe("StoryFrame and the Runtime's test options (Stories R27, R29)", () => {
 
     // @ts-expect-error Stories R29: repairSlots is a number
     void runtimeSetup({ app: plain, repairSlots: "2" });
+  });
+});
+
+const makeRoomStory = () =>
+  Story.machine(RoomMachine, {
+    id: "types/room-render",
+    runRules,
+    input: { room: "lounge" },
+    context: { mode: "HOME" },
+  });
+
+type RoomRenderStory = ReturnType<typeof makeRoomStory>;
+
+declare const storyContract: typeof kanbanStory & RenderWord<typeof kanbanStory>;
+
+declare const roomStoryContract: RoomRenderStory & RenderWord<RoomRenderStory>;
+
+describe("render step on Story and MachineStory (Stories R31; PT7)", () => {
+  it("accepts a ReactElement with optional transition, preserves checkpoint names, and refuses non-elements and FragmentStory", () => {
+    const view = React.createElement(ChecklistBar, {
+      cards: ["c1"],
+      onChecked: () => undefined,
+    });
+
+    const roomStory = makeRoomStory();
+
+    const sub = Story.fragment(ThreeDSecure, { id: "types/3ds-render", runRules: [] });
+
+    expectTypeOf(storyContract.render(view)).toEqualTypeOf<typeof kanbanStory>();
+    expectTypeOf(storyContract.render(view, { transition: true })).toEqualTypeOf<
+      typeof kanbanStory
+    >();
+    expectTypeOf(roomStoryContract.render(view)).toEqualTypeOf<typeof roomStory>();
+    expectTypeOf(sub).not.toHaveProperty("render");
+    expectTypeOf(kanbanStory.ensure).toBeFunction();
+
+    // @ts-expect-error Stories R31: a primitive string is not a ReactElement
+    void storyContract.render("not-an-element");
+    // @ts-expect-error Stories R31: null is not a ReactElement
+    void storyContract.render(null);
+    // @ts-expect-error Stories R31: transition is true when given, never false
+    void storyContract.render(view, { transition: false });
+
+    // Real-route limit pins (delete when Story.render and MachineStory.render exist on the route).
+    // @ts-expect-error Stories R31 limit: render on Story; delete this line when it types
+    expectTypeOf(kanbanStory.render).toEqualTypeOf<RenderWord<typeof kanbanStory>["render"]>();
+    // @ts-expect-error Stories R31 limit: render on MachineStory; delete this line when it types
+    expectTypeOf(roomStory.render).toEqualTypeOf<RenderWord<typeof roomStory>["render"]>();
+
+    expectTypeOf(shopStory.together((inputs) => inputs.advance("1 second"))).toEqualTypeOf<
+      typeof shopStory
+    >();
+    // @ts-expect-error Stories R20: render is not an input of together
+    void shopStory.together((inputs) => inputs.render(view));
   });
 });

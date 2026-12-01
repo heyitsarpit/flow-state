@@ -12,6 +12,7 @@ import {
   traceView,
 } from "../../src/host/testing/index.ts";
 import { render, type Trace } from "../../src/host/trace.ts";
+import type { RenderTraceViewContract } from "../pending/react-rules/story-render.ts";
 
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
@@ -166,5 +167,32 @@ describe("traceView public type surface (PT1-PT8)", () => {
     );
 
     expectTypeOf(req?.input).toEqualTypeOf<JsonValue | undefined>();
+  });
+
+  it("exposes Commit and Heard trace view events for Stories R31", () => {
+    const view = traceView(payRun);
+
+    type ContractCommit = Extract<RenderTraceViewContract, { readonly kind: "commit" }>;
+
+    type ContractHeard = Extract<RenderTraceViewContract, { readonly kind: "heard" }>;
+
+    type CommitView = Extract<(typeof view)["events"][number], { readonly kind: "commit" }>;
+
+    type HeardView = Extract<(typeof view)["events"][number], { readonly kind: "heard" }>;
+
+    expectTypeOf<ContractCommit["frame"]>().toEqualTypeOf<number>();
+    expectTypeOf<ContractCommit["version"]>().toEqualTypeOf<number>();
+    expectTypeOf<ContractHeard["turn"]>().toEqualTypeOf<number>();
+    expectTypeOf<ContractHeard["commit"]>().toEqualTypeOf<number>();
+
+    // Real-route limit pins (delete when Commit and Heard TraceViewEvent variants are built).
+    // @ts-expect-error Stories R31 limit: CommitView frame in TraceViewEvent; delete this line when it types
+    expectTypeOf<CommitView["frame"]>().toEqualTypeOf<number>();
+    // @ts-expect-error Stories R31 limit: CommitView version in TraceViewEvent; delete this line when it types
+    expectTypeOf<CommitView["version"]>().toEqualTypeOf<number>();
+    // @ts-expect-error Stories R31 limit: HeardView turn in TraceViewEvent; delete this line when it types
+    expectTypeOf<HeardView["turn"]>().toEqualTypeOf<number>();
+    // @ts-expect-error Stories R31 limit: HeardView commit in TraceViewEvent; delete this line when it types
+    expectTypeOf<HeardView["commit"]>().toEqualTypeOf<number>();
   });
 });
