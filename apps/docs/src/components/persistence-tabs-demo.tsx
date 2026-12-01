@@ -1,173 +1,423 @@
 "use client";
 
-import { useState } from "react";
+import { Exit, Option } from "effect";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { type Runtime, runtimeSetup } from "flow-state";
+import { FlowProvider } from "flow-state/react";
+import { CodeStrip, DiagramCard, EventButton, StateTile, useHydrated } from "./diagram-kit";
+import { TabActorView } from "./persistence-tab-view";
+import {
+  Cart,
+  cartRef,
+  createObservableStoreLayer,
+  hasNavigatorLocks,
+  PERSISTENCE_CODE,
+  runBoundaryExit,
+  Search,
+  searchRef,
+  shopApp,
+  type StoreSnapshot,
+} from "./persistence-shop";
 
-export function PersistenceTabsDemo() {
-  const [storedCart, setStoredCart] = useState<ReadonlyArray<string>>(["tea"]);
-  const [tab1Cart, setTab1Cart] = useState<ReadonlyArray<string>>(["tea"]);
-  const [tab1Search, setTab1Search] = useState("matcha");
-  const [tab2Open, setTab2Open] = useState(false);
-  const [tab2Cart, setTab2Cart] = useState<ReadonlyArray<string>>([]);
+type LastAction = "boot" | "add" | "reload" | "forget" | "tab2";
 
-  const [note, setNote] = useState(
-    "Cart has persist: true (saved to IndexedDB). Search is ephemeral.",
+const statusOfAction = (lastAction: LastAction, booted: boolean) => {
+  if (lastAction === "forget") return "warn" as const;
+
+  if (lastAction === "reload") return "done" as const;
+
+  return booted ? ("running" as const) : ("idle" as const);
+};
+
+const activeCodeOfAction = (lastAction: LastAction) => {
+  if (lastAction === "forget") return ["forget"];
+
+  if (lastAction === "reload") return ["persist", "ephemeral"];
+
+  if (lastAction === "tab2") return ["setup"];
+
+  return ["persist"];
+};
+
+type ShopRuntime = Runtime<never, typeof shopApp>;
+
+function LivePersistenceTabsDemo() {
+  const [storeSnap, setStoreSnap] = useState<StoreSnapshot>({ keys: [], rawPreview: "[]" });
+
+  const [statusNote, setStatusNote] = useState(
+    'Tab 1 booted with persist: true on Cart. Try adding "jam" and typing in Search, then Reload.',
   );
 
-  const addItem = (sku: string) => {
-    const next = [...tab1Cart, sku];
-    setTab1Cart(next);
-    setStoredCart(next);
-    setNote(`Added "${sku}" → flushed to IndexedDB scope "shop".`);
+  const [lastAction, setLastAction] = useState<LastAction>("boot");
+  const [busy, setBusy] = useState(false);
+
+  const storeLayer = useMemo(() => createObservableStoreLayer(setStoreSnap), []);
+
+  const persistedSetup = useMemo(
+    () =>
+      runtimeSetup({
+        app: shopApp,
+        scope: "shop",
+        persistence: { captureMs: 0 },
+        services: storeLayer,
+      }),
+    [storeLayer],
+  );
+
+  const isolatedFallbackSetup = useMemo(
+    () =>
+      runtimeSetup({
+        app: shopApp,
+      }),
+    [],
+  );
+
+  const [tab1Runtime, setTab1Runtime] = useState<ShopRuntime | undefined>(undefined);
+  const [tab2Runtime, setTab2Runtime] = useState<ShopRuntime | undefined>(undefined);
+
+  const mountedRef = useRef(true);
+  const tab1Ref = useRef<ShopRuntime | undefined>(undefined);
+  const tab2Ref = useRef<ShopRuntime | undefined>(undefined);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    let active = true;
+
+    const bootInitial = async () => {
+      const rt = persistedSetup.construct();
+      tab1Ref.current = rt;
+
+      await runBoundaryExit(rt.ready());
+
+      if (!active || !mountedRef.current) {
+        if (tab1Ref.current === rt) tab1Ref.current = undefined;
+
+        await runBoundaryExit(rt.dispose());
+
+        return;
+      }
+
+      const cart = rt.ensureActor(cartRef);
+      const search = rt.ensureActor(searchRef);
+      const cartSnap = cart.getSnapshot();
+
+      if (Option.isNone(cartSnap) || cartSnap.value.memory.skus.length === 0) {
+        cart.send(Cart.E.Add({ sku: "tea" }));
+      }
+
+      search.send(Search.E.Type({ text: "matcha" }));
+      setTab1Runtime(rt);
+    };
+
+    void bootInitial();
+
+    return () => {
+      active = false;
+      mountedRef.current = false;
+
+      if (tab2Ref.current !== undefined) {
+        void runBoundaryExit(tab2Ref.current.dispose());
+        tab2Ref.current = undefined;
+      }
+
+      if (tab1Ref.current !== undefined) {
+        void runBoundaryExit(tab1Ref.current.dispose());
+        tab1Ref.current = undefined;
+      }
+    };
+  }, [persistedSetup]);
+
+  const isUnmounted = () => !mountedRef.current;
+
+  const rebootTab1 = async (forget: boolean) => {
+    if (busy || tab1Ref.current === undefined) return;
+
+    setBusy(true);
+
+    try {
+      await runBoundaryExit(tab1Ref.current.dispose(forget ? { forget: true } : undefined));
+
+      if (isUnmounted()) {
+        tab1Ref.current = undefined;
+
+        return;
+      }
+
+      const nextRt = persistedSetup.construct();
+      tab1Ref.current = nextRt;
+      const exit = await runBoundaryExit(nextRt.ready());
+
+      if (isUnmounted()) {
+        tab1Ref.current = undefined;
+        await runBoundaryExit(nextRt.dispose());
+
+        return;
+      }
+
+      if (Exit.isSuccess(exit)) {
+        setTab1Runtime(nextRt);
+        setLastAction(forget ? "forget" : "reload");
+        setStatusNote(
+          forget
+            ? 'dispose({ forget: true }) cleared Store scope "shop" and rebooted Cart to [].'
+            : 'Reloaded Tab 1: Cart restored its saved skus from Store; ephemeral Search reset to "".',
+        );
+      } else {
+        tab1Ref.current = undefined;
+        await runBoundaryExit(nextRt.dispose());
+        setTab1Runtime(undefined);
+        setStatusNote(
+          forget
+            ? "Forget reboot aborted before Tab 1 reached ready()."
+            : "Reload aborted before Tab 1 reached ready().",
+        );
+      }
+    } finally {
+      if (!isUnmounted()) setBusy(false);
+    }
   };
 
-  const reloadTab1 = () => {
-    setTab1Cart([...storedCart]);
-    setTab1Search("");
-    setNote('Reloaded Tab 1: Cart restored from IndexedDB, Search reset to "".');
+  const toggleTab2 = async () => {
+    if (busy) return;
+
+    setBusy(true);
+
+    try {
+      if (tab2Ref.current !== undefined) {
+        const closing = tab2Ref.current;
+        tab2Ref.current = undefined;
+        await runBoundaryExit(closing.dispose());
+
+        if (isUnmounted()) return;
+
+        setTab2Runtime(undefined);
+        setLastAction("boot");
+        setStatusNote("Closed Tab 2.");
+
+        return;
+      }
+
+      const rt2 = hasNavigatorLocks()
+        ? persistedSetup.construct()
+        : isolatedFallbackSetup.construct();
+
+      tab2Ref.current = rt2;
+      const exit = await runBoundaryExit(rt2.ready());
+
+      if (isUnmounted()) {
+        tab2Ref.current = undefined;
+        await runBoundaryExit(rt2.dispose());
+
+        return;
+      }
+
+      if (Exit.isSuccess(exit)) {
+        setTab2Runtime(rt2);
+        setLastAction("tab2");
+        setStatusNote(
+          "Opened Tab 2 while Tab 1 holds the ScopeLock — Tab 2 runs isolated without overwriting Tab 1's Store.",
+        );
+      } else {
+        tab2Ref.current = undefined;
+        await runBoundaryExit(rt2.dispose());
+        setTab2Runtime(undefined);
+      }
+    } finally {
+      if (!isUnmounted()) setBusy(false);
+    }
   };
 
-  const forgetLogout = () => {
-    setStoredCart([]);
-    setTab1Cart([]);
-    setTab1Search("");
-    setNote('dispose({ forget: true }) wiped IndexedDB scope "shop".');
+  const sendTab1AddJam = () => {
+    const rt = tab1Ref.current;
+
+    if (rt === undefined) return;
+
+    rt.ensureActor(cartRef).send(Cart.E.Add({ sku: "jam" }));
+    setLastAction("add");
+    setStatusNote('Added "jam" → persisted to Store scope "shop".');
   };
+
+  const sendTab1SearchMatcha = () => {
+    const rt = tab1Ref.current;
+
+    if (rt === undefined) return;
+
+    rt.ensureActor(searchRef).send(Search.E.Type({ text: "matcha" }));
+  };
+
+  const cardStatus = statusOfAction(lastAction, tab1Runtime !== undefined);
+  const activeCode = activeCodeOfAction(lastAction);
+  const hasTab1 = tab1Runtime !== undefined;
+  const hasTab2 = tab2Runtime !== undefined;
 
   return (
-    <figure className="fs-figure">
-      <div className="fs-demo-head">
-        <span className="fs-demo-title">Persistence, Reload & Second-Tab Isolation</span>
-        <div className="fs-demo-row">
+    <DiagramCard
+      status={cardStatus}
+      title="Persistence, Reload & Second-Tab Isolation"
+      summary={statusNote}
+      headerRight={
+        <>
           <button
             type="button"
             className="fs-btn"
-            data-active={tab2Open}
-            onClick={() => {
-              setTab2Open((open) => !open);
-              setTab2Cart([]);
-              setNote("Opened Tab 2 via .openTab(): isolated so it cannot corrupt Tab 1's store.");
-            }}
+            data-active={hasTab2 ? "true" : undefined}
+            disabled={busy || !hasTab1}
+            onClick={() => void toggleTab2()}
           >
-            {tab2Open ? "Close Tab 2" : "+ Open Tab 2"}
+            {hasTab2 ? "Close Tab 2" : "+ Open Tab 2"}
           </button>
+          <button
+            type="button"
+            className="fs-btn"
+            disabled={busy || !hasTab1}
+            onClick={() => void rebootTab1(false)}
+          >
+            Reload Tab 1
+          </button>
+          <button
+            type="button"
+            className="fs-btn"
+            disabled={busy || !hasTab1}
+            onClick={() => void rebootTab1(true)}
+          >
+            dispose(&#123; forget: true &#125;)
+          </button>
+        </>
+      }
+      controls={
+        <div className="fs-kcard-row">
+          <span className="fs-control-label">Send to Tab 1:</span>
+          <EventButton
+            label='Cart.E.Add("jam")'
+            disabled={busy || !hasTab1}
+            onClick={sendTab1AddJam}
+          />
+          <EventButton
+            label='Search.E.Type("matcha")'
+            disabled={busy || !hasTab1}
+            onClick={sendTab1SearchMatcha}
+          />
         </div>
-      </div>
-
+      }
+      code={
+        <CodeStrip
+          title="Cart (persisted) + Search (ephemeral)"
+          lines={PERSISTENCE_CODE}
+          activeIds={activeCode}
+        />
+      }
+      caption={
+        <>
+          <b>Try it:</b> add <code>&quot;jam&quot;</code>, click <code>Reload Tab 1</code> to see
+          real <code>CartMachine</code> restore from <code>Store</code> while{" "}
+          <code>SearchMachine</code> resets, or open <code>Tab 2</code> to test second-tab
+          isolation.
+        </>
+      }
+    >
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
           gap: "0.85rem",
         }}
       >
-        <div
-          style={{
-            border: "1px solid var(--fs-mark)",
-            background: "var(--fs-paper)",
-            padding: "0.75rem",
-          }}
-        >
-          <div
-            className="fs-demo-title"
-            style={{ marginBottom: "0.45rem", color: "var(--fs-mark)" }}
-          >
-            Tab 1 (Primary Owner)
+        {tab1Runtime !== undefined ? (
+          <FlowProvider runtime={tab1Runtime}>
+            <TabActorView label="Tab 1 (Primary Scope Owner)" tone="mark" note="saved via Store" />
+          </FlowProvider>
+        ) : (
+          <div style={{ padding: "0.8rem", border: "1px solid var(--fs-rule)" }}>
+            Booting Tab 1 Runtime...
           </div>
-          <div
-            style={{
-              fontFamily: "var(--fs-mono)",
-              fontSize: "0.75rem",
-              display: "grid",
-              gap: "0.35rem",
-            }}
-          >
-            <div>
-              Cart{" "}
-              <span className="fs-badge" data-tone="ok">
-                persist: true
-              </span>
-              : <strong>[{tab1Cart.join(", ")}]</strong>
-            </div>
-            <div>
-              Search <span className="fs-badge">ephemeral</span>:{" "}
-              <strong>&quot;{tab1Search}&quot;</strong>
-            </div>
-          </div>
-        </div>
+        )}
 
-        {tab2Open && (
-          <div
-            style={{
-              border: "1px dashed var(--fs-rule-strong)",
-              background: "var(--fs-paper)",
-              padding: "0.75rem",
-            }}
-          >
-            <div className="fs-demo-title" style={{ marginBottom: "0.45rem" }}>
-              Tab 2 (Isolated Secondary)
-            </div>
-            <div
-              style={{
-                fontFamily: "var(--fs-mono)",
-                fontSize: "0.75rem",
-                display: "grid",
-                gap: "0.35rem",
-              }}
-            >
-              <div>
-                Cart{" "}
-                <span className="fs-badge" data-tone="warn">
-                  isolated
-                </span>
-                : <strong>[{tab2Cart.join(", ")}]</strong>
-              </div>
-              <div style={{ color: "var(--fs-ink-muted)" }}>
-                Cannot overwrite Tab 1&apos;s IndexedDB claim.
-              </div>
-            </div>
-          </div>
+        {tab2Runtime !== undefined && (
+          <FlowProvider runtime={tab2Runtime}>
+            <TabActorView
+              label="Tab 2 (Isolated Second Tab)"
+              tone="warn"
+              note="SecondTabNoPersistence"
+              interactive
+            />
+          </FlowProvider>
         )}
       </div>
 
-      <div
-        style={{
-          marginTop: "0.75rem",
-          padding: "0.6rem 0.85rem",
-          border: "1px solid var(--fs-ok)",
-          background: "var(--fs-ok-wash)",
-          fontFamily: "var(--fs-mono)",
-          fontSize: "0.76rem",
-          color: "var(--fs-ok)",
-        }}
-      >
-        IndexedDB (scope: &quot;shop&quot;) → cart.skus = [{storedCart.join(", ")}]
+      <div className="fs-tile-grid" style={{ marginTop: "0.85rem" }}>
+        <StateTile
+          kicker='Store (scope: "shop")'
+          value={`cart.skus = ${storeSnap.rawPreview}`}
+          tone={storeSnap.keys.length > 0 ? "ok" : "warn"}
+          sub={
+            storeSnap.keys.length > 0
+              ? `${storeSnap.keys.length} persisted key(s) stored`
+              : "store empty (cleared or fresh)"
+          }
+        />
       </div>
-
-      <div className="fs-machine-events">
-        <span className="fs-control-label">Send event:</span>
-        <button
-          type="button"
-          className="fs-btn"
-          data-variant="event"
-          onClick={() => addItem("jam")}
-        >
-          ⚡ Cart.E.Add(&quot;jam&quot;)
-        </button>
-        <button type="button" className="fs-btn" onClick={reloadTab1}>
-          Reload Tab 1
-        </button>
-        <button type="button" className="fs-btn" onClick={forgetLogout}>
-          dispose(&#123; forget: true &#125;)
-        </button>
-      </div>
-
-      <div className="fs-machine-log">{note}</div>
-
-      <figcaption>
-        <b>Try it:</b> add <code>&quot;jam&quot;</code>, then click <code>Reload Tab 1</code> to see{" "}
-        <code>Cart</code> restore from IndexedDB while <code>Search</code> resets cleanly. Click{" "}
-        <code>dispose(&#123; forget: true &#125;)</code> to wipe storage on logout.
-      </figcaption>
-    </figure>
+    </DiagramCard>
   );
+}
+
+export function PersistenceTabsDemo() {
+  const hydrated = useHydrated();
+
+  if (!hydrated) {
+    return (
+      <DiagramCard
+        status="idle"
+        title="Persistence, Reload & Second-Tab Isolation"
+        summary="Cart has persist: true (saved to Store). Search is ephemeral."
+        headerRight={
+          <>
+            <button type="button" className="fs-btn" disabled>
+              + Open Tab 2
+            </button>
+            <button type="button" className="fs-btn" disabled>
+              Reload Tab 1
+            </button>
+            <button type="button" className="fs-btn" disabled>
+              dispose(&#123; forget: true &#125;)
+            </button>
+          </>
+        }
+        controls={
+          <div className="fs-kcard-row">
+            <span className="fs-control-label">Send to Tab 1:</span>
+            <EventButton label='Cart.E.Add("jam")' disabled onClick={() => {}} />
+            <EventButton label='Search.E.Type("matcha")' disabled onClick={() => {}} />
+          </div>
+        }
+        code={
+          <CodeStrip
+            title="Cart (persisted) + Search (ephemeral)"
+            lines={PERSISTENCE_CODE}
+            activeIds={["persist"]}
+          />
+        }
+        caption={
+          <>
+            <b>Try it:</b> add <code>&quot;jam&quot;</code>, click <code>Reload Tab 1</code> to see
+            real <code>CartMachine</code> restore from <code>Store</code> while{" "}
+            <code>SearchMachine</code> resets, or open <code>Tab 2</code> to test second-tab
+            isolation.
+          </>
+        }
+      >
+        <div className="fs-tile-grid">
+          <StateTile kicker="Cart (persist: true)" value="[tea]" tone="ok" sub="saved via Store" />
+          <StateTile
+            kicker="Search (ephemeral)"
+            value='"matcha"'
+            tone="mark"
+            sub="never persisted"
+          />
+          <StateTile kicker='Store (scope: "shop")' value="cart.skus = [tea]" tone="ok" />
+        </div>
+      </DiagramCard>
+    );
+  }
+
+  return <LivePersistenceTabsDemo />;
 }

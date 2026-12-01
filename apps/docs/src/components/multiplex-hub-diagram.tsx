@@ -1,54 +1,143 @@
 "use client";
 
-import { useId, useState } from "react";
-import { DiagramBox, DiagramLegend, SignalEdge, SvgMarkers } from "./diagram-kit";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { FlowProvider, useActorByRef, useView } from "flow-state/react";
+import {
+  type CardStatus,
+  CodeStrip,
+  DiagramBox,
+  DiagramCard,
+  DiagramLegend,
+  EventButton,
+  SignalEdge,
+  StateTile,
+  SvgMarkers,
+  useHydrated,
+} from "./diagram-kit";
+import { createMarketSetup, MULTIPLEX_CODE, type SymbolCode } from "./multiplex-machine";
 
-type Watcher = { readonly id: string; readonly symbol: "TEA" | "OAT"; readonly watching: boolean };
+type WatcherView = {
+  readonly id: string;
+  readonly symbol: SymbolCode;
+  readonly watching: boolean;
+  readonly cents: number;
+  readonly quotes: number;
+  readonly connection: string;
+  readonly toggle: () => void;
+};
 
-const INITIAL: ReadonlyArray<Watcher> = [
-  { id: "Ticker A", symbol: "TEA", watching: true },
-  { id: "Ticker B", symbol: "TEA", watching: false },
-  { id: "Ticker C", symbol: "OAT", watching: false },
-];
+type ShellProps = {
+  readonly uid: string;
+  readonly socketOpen: boolean;
+  readonly socketDropped: boolean;
+  readonly activeSymbols: ReadonlyArray<string>;
+  readonly connections: number;
+  readonly watchers: ReadonlyArray<WatcherView>;
+  readonly onEmitTick: () => void;
+  readonly onDropSocket: () => void;
+};
 
-export function MultiplexHubDiagram() {
-  const uid = useId().replaceAll(":", "");
-  const [watchers, setWatchers] = useState<ReadonlyArray<Watcher>>(INITIAL);
+function MultiplexShell({
+  uid,
+  socketOpen,
+  socketDropped,
+  activeSymbols,
+  connections,
+  watchers,
+  onEmitTick,
+  onDropSocket,
+}: ShellProps) {
+  let status: CardStatus = "idle";
 
-  const [prices, setPrices] = useState<{ readonly TEA: number; readonly OAT: number }>({
-    TEA: 410,
-    OAT: 285,
-  });
+  if (socketOpen) status = "running";
+  else if (socketDropped) status = "err";
 
-  const toggle = (id: string) => {
-    setWatchers((current) =>
-      current.map((w) => (w.id === id ? { ...w, watching: !w.watching } : w)),
-    );
-  };
+  let activeLines: Array<string> = ["linger"];
 
-  const emitTick = () => {
-    setPrices((current) => ({ TEA: current.TEA + 5, OAT: current.OAT + 3 }));
-  };
+  if (socketOpen) activeLines = ["connect", "sub", "linger"];
+  else if (socketDropped) activeLines = ["fail", "linger"];
 
-  const activeCount = watchers.filter((w) => w.watching).length;
-  const activeSymbols = [...new Set(watchers.filter((w) => w.watching).map((w) => w.symbol))];
-  const socketOpen = activeCount > 0;
+  let summary = "All Ticker actors OFFLINE — hub closed automatically (linger: 0).";
+
+  if (socketOpen) {
+    summary = `1 open hub multiplexing [${activeSymbols.join(", ")}] across ${watchers.filter((w) => w.watching).length} Ticker actors.`;
+  } else if (socketDropped) {
+    summary = "MarketDown → Lost dropped the shared hub — all Ticker actors returned to OFFLINE.";
+  }
 
   return (
-    <figure className="fs-figure">
-      <div className="fs-demo-head">
-        <span className="fs-demo-title">Shared WebSocket · Feed.multiplex</span>
-        <div className="fs-demo-row">
+    <DiagramCard
+      status={status}
+      title="Shared WebSocket · Feed.multiplex"
+      summary={summary}
+      headerRight={
+        <>
           <button
             type="button"
             className="fs-btn"
             data-variant="primary"
             disabled={!socketOpen}
-            onClick={emitTick}
+            onClick={onEmitTick}
           >
-            Emit market tick
+            Emit tick
           </button>
+          <button type="button" className="fs-btn" disabled={!socketOpen} onClick={onDropSocket}>
+            Drop socket
+          </button>
+        </>
+      }
+      controls={
+        <div className="fs-kcard-row">
+          <span className="fs-control-label">Send event:</span>
+          {watchers.map((watcher) => (
+            <EventButton
+              key={watcher.id}
+              label={`${watcher.id}: ${watcher.watching ? "Stop()" : `Watch("${watcher.symbol}")`}`}
+              active={watcher.watching}
+              onClick={watcher.toggle}
+            />
+          ))}
         </div>
+      }
+      code={
+        <CodeStrip
+          title="Feed.multiplex + TickerMachine"
+          lines={MULTIPLEX_CODE}
+          activeIds={activeLines}
+        />
+      }
+      caption={
+        <>
+          <b>Try it:</b> toggle <code>Ticker B (TEA)</code> and <code>Ticker C (OAT)</code> to see
+          real <code>Feed.multiplex</code> share one socket across both <code>TEA</code> actors,
+          emit live ticks, or close automatically when all three stop watching.
+        </>
+      }
+    >
+      <div className="fs-tile-grid" style={{ marginBottom: "0.85rem" }}>
+        <StateTile
+          kicker="Market Hub (Feed.multiplex)"
+          value={socketOpen ? "OPEN" : "CLOSED"}
+          tone={socketOpen ? "ok" : "neutral"}
+          sub={
+            socketOpen
+              ? `activeKeys: [${activeSymbols.join(", ")}] · connects: ${connections}`
+              : `linger: 0 · connects: ${connections}`
+          }
+        />
+        {watchers.map((watcher) => (
+          <StateTile
+            key={watcher.id}
+            kicker={`${watcher.id} · ${watcher.symbol}`}
+            value={watcher.watching ? `$${(watcher.cents / 100).toFixed(2)}` : "OFFLINE"}
+            tone={watcher.watching ? "mark" : "neutral"}
+            sub={
+              watcher.watching
+                ? `${watcher.connection} · ${watcher.quotes} quote(s)`
+                : "stream unsubscribed"
+            }
+          />
+        ))}
       </div>
 
       <DiagramLegend />
@@ -78,7 +167,6 @@ export function MultiplexHubDiagram() {
         {watchers.map((watcher, i) => {
           const y = 12 + i * 64;
           const midY = y + 26;
-          const price = prices[watcher.symbol];
 
           return (
             <g key={watcher.id}>
@@ -98,7 +186,9 @@ export function MultiplexHubDiagram() {
                 width={222}
                 height={52}
                 kicker={`${watcher.id} · ${watcher.symbol}`}
-                title={watcher.watching ? `WATCHING · $${(price / 100).toFixed(2)}` : "OFFLINE"}
+                title={
+                  watcher.watching ? `WATCHING · $${(watcher.cents / 100).toFixed(2)}` : "OFFLINE"
+                }
                 tone={watcher.watching ? "mark" : "neutral"}
                 dashed={!watcher.watching}
               />
@@ -106,27 +196,171 @@ export function MultiplexHubDiagram() {
           );
         })}
       </svg>
-
-      <div className="fs-machine-events">
-        <span className="fs-control-label">Send event:</span>
-        {watchers.map((watcher) => (
-          <button
-            key={watcher.id}
-            type="button"
-            className="fs-btn"
-            data-variant="event"
-            onClick={() => toggle(watcher.id)}
-          >
-            ⚡ {watcher.id}: {watcher.watching ? "Stop()" : "Watch()"}
-          </button>
-        ))}
-      </div>
-
-      <figcaption>
-        <b>Try it:</b> toggle <code>Ticker B (TEA)</code> and <code>Ticker C (OAT)</code> to watch{" "}
-        <code>Feed.multiplex</code> reuse the same socket for both <code>TEA</code> actors and close
-        automatically when all three leave <code>WATCHING</code>.
-      </figcaption>
-    </figure>
+    </DiagramCard>
   );
+}
+
+function LiveMultiplexHub({
+  uid,
+  system,
+  tick,
+}: {
+  readonly uid: string;
+  readonly system: ReturnType<typeof createMarketSetup>;
+  readonly tick: number;
+}) {
+  const actorA = useActorByRef(system.tickerARef, {});
+  const actorB = useActorByRef(system.tickerBRef, {});
+  const actorC = useActorByRef(system.tickerCRef, {});
+
+  const startedRef = useRef(false);
+
+  useEffect(() => {
+    if (startedRef.current) return;
+
+    startedRef.current = true;
+    actorA.send(system.Ticker.E.Watch({ symbol: "TEA" }));
+  }, [actorA, system.Ticker.E]);
+
+  const snapA = useView(actorA, (s) => ({
+    state: s.state,
+    cents: s.memory.cents,
+    quotes: s.memory.quotes,
+    row: [...s.operations.price.values()][0],
+  }));
+
+  const snapB = useView(actorB, (s) => ({
+    state: s.state,
+    cents: s.memory.cents,
+    quotes: s.memory.quotes,
+    row: [...s.operations.price.values()][0],
+  }));
+
+  const snapC = useView(actorC, (s) => ({
+    state: s.state,
+    cents: s.memory.cents,
+    quotes: s.memory.quotes,
+    row: [...s.operations.price.values()][0],
+  }));
+
+  void tick;
+
+  const watchers: ReadonlyArray<WatcherView> = [
+    {
+      id: "Ticker A",
+      symbol: "TEA",
+      watching: snapA.state === "WATCHING",
+      cents: snapA.cents,
+      quotes: snapA.quotes,
+      connection: snapA.row?.connection ?? "Connecting",
+      toggle: () =>
+        actorA.send(
+          snapA.state === "WATCHING"
+            ? system.Ticker.E.Stop()
+            : system.Ticker.E.Watch({ symbol: "TEA" }),
+        ),
+    },
+    {
+      id: "Ticker B",
+      symbol: "TEA",
+      watching: snapB.state === "WATCHING",
+      cents: snapB.cents,
+      quotes: snapB.quotes,
+      connection: snapB.row?.connection ?? "Connecting",
+      toggle: () =>
+        actorB.send(
+          snapB.state === "WATCHING"
+            ? system.Ticker.E.Stop()
+            : system.Ticker.E.Watch({ symbol: "TEA" }),
+        ),
+    },
+    {
+      id: "Ticker C",
+      symbol: "OAT",
+      watching: snapC.state === "WATCHING",
+      cents: snapC.cents,
+      quotes: snapC.quotes,
+      connection: snapC.row?.connection ?? "Connecting",
+      toggle: () =>
+        actorC.send(
+          snapC.state === "WATCHING"
+            ? system.Ticker.E.Stop()
+            : system.Ticker.E.Watch({ symbol: "OAT" }),
+        ),
+    },
+  ];
+
+  return (
+    <MultiplexShell
+      uid={uid}
+      socketOpen={system.controller.open}
+      socketDropped={system.controller.dropped}
+      activeSymbols={system.controller.activeSymbols}
+      connections={system.controller.connections}
+      watchers={watchers}
+      onEmitTick={system.controller.pushTick}
+      onDropSocket={system.controller.dropSocket}
+    />
+  );
+}
+
+function LiveMultiplexHost({ uid }: { readonly uid: string }) {
+  const [tick, setTick] = useState(0);
+  const system = useMemo(() => createMarketSetup(() => setTick((n) => n + 1)), []);
+
+  return (
+    <FlowProvider setup={system.setup}>
+      <LiveMultiplexHub uid={uid} system={system} tick={tick} />
+    </FlowProvider>
+  );
+}
+
+export function MultiplexHubDiagram() {
+  const uid = useId().replaceAll(":", "");
+  const hydrated = useHydrated();
+
+  if (!hydrated) {
+    return (
+      <MultiplexShell
+        uid={uid}
+        socketOpen
+        socketDropped={false}
+        activeSymbols={["TEA"]}
+        connections={1}
+        watchers={[
+          {
+            id: "Ticker A",
+            symbol: "TEA",
+            watching: true,
+            cents: 410,
+            quotes: 0,
+            connection: "Live",
+            toggle: () => undefined,
+          },
+          {
+            id: "Ticker B",
+            symbol: "TEA",
+            watching: false,
+            cents: 410,
+            quotes: 0,
+            connection: "Offline",
+            toggle: () => undefined,
+          },
+          {
+            id: "Ticker C",
+            symbol: "OAT",
+            watching: false,
+            cents: 285,
+            quotes: 0,
+            connection: "Offline",
+            toggle: () => undefined,
+          },
+        ]}
+        onEmitTick={() => undefined}
+        onDropSocket={() => undefined}
+      />
+    );
+  }
+
+  return <LiveMultiplexHost uid={uid} />;
 }

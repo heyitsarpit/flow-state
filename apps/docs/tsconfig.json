@@ -15,5 +15,13 @@
       "vite-plus/test": ["../../types/vite-plus-test.d.ts"]
     }
   },
-  "include": ["scripts/**/*.ts", "prove/**/*.ts"]
+  "include": [
+    "scripts/**/*.ts",
+    "prove/**/*.ts",
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "vocs.config.ts",
+    "code-themes.ts",
+    "vite.config.ts"
+  ]
 }

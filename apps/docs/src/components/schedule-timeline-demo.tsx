@@ -1,198 +1,439 @@
 "use client";
 
-import { useState } from "react";
+import { Option } from "effect";
+import { useMemo, useState } from "react";
+import { app, check, GuardOutcome, runtimeSetup } from "flow-state";
+import { FlowProvider, useActorByRef, useNow, useView } from "flow-state/react";
+import {
+  CodeStrip,
+  DiagramCard,
+  EventButton,
+  ModeSegmented,
+  StateTile,
+  useHydrated,
+} from "./diagram-kit";
+import { ScheduleGridTimeline } from "./schedule-grid-timeline";
+import {
+  COOLDOWN_CODE,
+  COOLDOWN_WINDOW_MS,
+  cooldownCardStatus,
+  cooldownCodeLines,
+  cooldownSummary,
+  cooldownRef,
+  DEBOUNCE_CODE,
+  DEBOUNCE_WINDOW_MS,
+  debounceCardStatus,
+  debounceCodeLines,
+  debounceSummary,
+  Debounce,
+  DebounceMachine,
+  debounceRef,
+  dueAtOf,
+  type PillRun,
+  RetryCooldown,
+  RetryCooldownMachine,
+  type ScheduleMode,
+} from "./schedule-machines";
 
-type Mode = "debounce" | "cooldown";
+const debounceWaitTileTone = (isArmed: boolean, hasRestarted: boolean, runCount: number) => {
+  if (isArmed) return hasRestarted ? ("warn" as const) : ("mark" as const);
 
-export function ScheduleTimelineDemo() {
-  const [mode, setMode] = useState<Mode>("debounce");
-  const [nowMs, setNowMs] = useState(0);
-  const [armAt, setArmAt] = useState<number | null>(null);
-  const [settled, setSettled] = useState("");
-  const [draft, setDraft] = useState("");
-  const [log, setLog] = useState("Click Input() to start a 300ms restartOn debounce timer.");
+  return runCount > 0 ? ("ok" as const) : ("neutral" as const);
+};
 
-  const windowMs = mode === "debounce" ? 300 : 5000;
-  const maxMs = mode === "debounce" ? 1000 : 8000;
-  const stepMs = mode === "debounce" ? 150 : 2500;
-  const fireAt = armAt === null ? null : armAt + windowMs;
-  const active = fireAt !== null && nowMs < fireAt;
+const debounceWaitTitle = (isArmed: boolean, runCount: number) => {
+  if (isArmed) return "ARMED (1200ms)";
 
-  const switchMode = (next: Mode) => {
-    setMode(next);
-    setNowMs(0);
-    setArmAt(null);
-    setSettled("");
-    setDraft("");
-    setLog(
-      next === "debounce"
-        ? "Click Input() to start a 300ms restartOn debounce timer."
-        : "Click Failed() to arm the 5s retry cooldown, then try Retry().",
+  return runCount > 0 ? "SETTLED" : "IDLE";
+};
+
+const cooldownTileTone = (cooling: boolean, hasDenied: boolean, state: string) => {
+  if (hasDenied && cooling) return "err" as const;
+
+  return state === "SENDING" ? ("ok" as const) : ("neutral" as const);
+};
+
+const remainingFrom = (dueAt: Option.Option<number>, now: Option.Option<number>) =>
+  Option.isSome(dueAt) && Option.isSome(now) ? Math.max(0, Math.round(dueAt.value - now.value)) : 0;
+
+const firesAtLabel = (dueAt: Option.Option<number>, originMs: Option.Option<number>) =>
+  Option.isSome(dueAt) && Option.isSome(originMs)
+    ? `fires at +${Math.round(dueAt.value - originMs.value)}ms`
+    : "no active timer";
+
+const quoteText = (text: string) => (text === "" ? '""' : `"${text}"`);
+
+const MODE_OPTIONS = [
+  { value: "debounce", label: "Debounce (restartOn)" },
+  { value: "cooldown", label: "RetryCooldown (armOn)" },
+] as const;
+
+function DebounceTileHost({
+  mode,
+  onSelectMode,
+  onReset,
+}: {
+  readonly mode: ScheduleMode;
+  readonly onSelectMode: (mode: ScheduleMode) => void;
+  readonly onReset: () => void;
+}) {
+  const actor = useActorByRef(debounceRef, {});
+
+  const snap = useView(actor, (s) => ({
+    draft: s.memory.draft,
+    value: s.memory.value,
+    wait: s.schedules.wait,
+  }));
+
+  const [originMs, setOriginMs] = useState<number | undefined>(undefined);
+  const [runs, setRuns] = useState<ReadonlyArray<PillRun>>([]);
+  const [seq, setSeq] = useState(0);
+
+  const dueAt = dueAtOf(Option.fromUndefinedOr(snap.wait));
+  const isArmed = dueAt !== undefined;
+  const now = useNow("40 millis");
+
+  const syncedRuns = useMemo(() => {
+    if (isArmed) return runs;
+
+    return runs.map((run) =>
+      run.status === "armed" ? { ...run, status: "settled" as const } : run,
     );
+  }, [isArmed, runs]);
+
+  const sendInput = () => {
+    const t = now ?? Date.now();
+    const base = originMs ?? t;
+
+    if (originMs === undefined) setOriginMs(base);
+
+    const nextId = seq + 1;
+    setSeq(nextId);
+
+    setRuns((prev) => [
+      ...prev.map((run) =>
+        run.status === "armed"
+          ? { ...run, status: "restarted" as const, endMs: Math.max(run.startMs + 60, t - base) }
+          : run,
+      ),
+      { id: nextId, startMs: t - base, endMs: t - base + DEBOUNCE_WINDOW_MS, status: "armed" },
+    ]);
+
+    actor.send(Debounce.E.Input({ value: `${snap.draft}a` }));
   };
 
-  const triggerEvent = () => {
-    if (mode === "debounce") {
-      const nextDraft = `${draft}a`;
-      setDraft(nextDraft);
-      setArmAt(nowMs);
-      setLog(
-        `Input("${nextDraft}") at ${nowMs}ms → restartOn resets timer to fire at ${nowMs + 300}ms.`,
-      );
-
-      return;
-    }
-
-    setArmAt(nowMs);
-    setLog(`Failed() at ${nowMs}ms → armOn starts 5000ms cooldown (cooling = true).`);
-  };
-
-  const tryRetry = () => {
-    if (active) {
-      setLog(`Retry() at ${nowMs}ms → refused: deny("CoolingDown") (${fireAt - nowMs}ms left).`);
-
-      return;
-    }
-
-    setLog(`Retry() at ${nowMs}ms → guard passed! Transitioning to SENDING.`);
-  };
-
-  const advance = () => {
-    const nextNow = Math.min(maxMs, nowMs + stepMs);
-    setNowMs(nextNow);
-
-    if (fireAt !== null && nowMs < fireAt && nextNow >= fireAt) {
-      setArmAt(null);
-
-      if (mode === "debounce") {
-        setSettled(draft);
-        setLog(`Virtual clock reached ${fireAt}ms → E.Settle fired! value = "${draft}".`);
-      } else {
-        setLog(`Virtual clock reached ${fireAt}ms → E.Cooled fired! cooling = false.`);
-      }
-
-      return;
-    }
-
-    setLog(`Advanced virtual clock to ${nextNow}ms.`);
-  };
-
-  const pct = (ms: number) => `${Math.min(100, (ms / maxMs) * 100)}%`;
+  const hasRestarted = syncedRuns.some((r) => r.status === "restarted");
+  const leftMs = remainingFrom(Option.fromUndefinedOr(dueAt), Option.fromNullishOr(now));
+  const firesSub = firesAtLabel(Option.fromUndefinedOr(dueAt), Option.fromUndefinedOr(originMs));
+  const settledValueTone = snap.value !== "" && !isArmed ? ("ok" as const) : ("neutral" as const);
+  const settledValueSub = snap.value !== "" ? "Settle fired ✓" : "updates only after quiet window";
 
   return (
-    <figure className="fs-figure">
-      <div className="fs-demo-head">
-        <span className="fs-demo-title">Virtual-Clock Schedules & Guards</span>
-        <div className="fs-demo-row">
-          <button
-            type="button"
-            className="fs-btn"
-            data-active={mode === "debounce"}
-            onClick={() => switchMode("debounce")}
-          >
-            Debounce (restartOn)
-          </button>
-          <button
-            type="button"
-            className="fs-btn"
-            data-active={mode === "cooldown"}
-            onClick={() => switchMode("cooldown")}
-          >
-            RetryCooldown (armOn)
-          </button>
-        </div>
-      </div>
-
-      {/* Clean Drafting-Sheet Timeline */}
-      <div style={{ padding: "0.75rem 0.25rem" }}>
-        <div
-          style={{
-            position: "relative",
-            height: "36px",
-            border: "1px solid var(--fs-rule)",
-            background: "var(--fs-paper)",
+    <DiagramCard
+      status={debounceCardStatus(isArmed, hasRestarted, snap.value)}
+      title="Schedules & Guards · Debounce (restartOn)"
+      summary={debounceSummary(isArmed, leftMs, snap.value)}
+      headerRight={
+        <button
+          type="button"
+          className="fs-btn"
+          onClick={() => {
+            actor.send(Debounce.E.Reset());
+            setOriginMs(undefined);
+            setRuns([]);
+            onReset();
           }}
         >
-          {armAt !== null && fireAt !== null && (
-            <div
-              style={{
-                position: "absolute",
-                top: "4px",
-                bottom: "4px",
-                left: pct(armAt),
-                width: pct(Math.min(windowMs, maxMs - armAt)),
-                background: active ? "var(--fs-mark-wash)" : "var(--fs-ok-wash)",
-                border: `1px solid ${active ? "var(--fs-mark)" : "var(--fs-ok)"}`,
-                transition: "left 180ms ease, width 180ms ease",
-              }}
-            />
-          )}
-          <div
-            style={{
-              position: "absolute",
-              top: 0,
-              bottom: 0,
-              left: pct(nowMs),
-              width: "2px",
-              background: "var(--fs-ink)",
-              transition: "left 180ms ease",
-            }}
-          />
-        </div>
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            marginTop: "0.35rem",
-            fontFamily: "var(--fs-mono)",
-            fontSize: "0.72rem",
-            color: "var(--fs-ink-muted)",
-          }}
-        >
-          <span>0ms</span>
-          <span>clock: {nowMs}ms</span>
-          <span>{maxMs}ms</span>
-        </div>
-      </div>
-
-      <div className="fs-machine-events">
-        <span className="fs-control-label">Send event:</span>
-        <button type="button" className="fs-btn" data-variant="event" onClick={triggerEvent}>
-          ⚡ {mode === "debounce" ? `Input("${draft}a")` : "Failed()"}
-        </button>
-        {mode === "cooldown" && (
-          <button type="button" className="fs-btn" data-variant="event" onClick={tryRetry}>
-            ⚡ Retry()
-          </button>
-        )}
-        <button type="button" className="fs-btn" disabled={nowMs >= maxMs} onClick={advance}>
-          advance(&quot;{stepMs}ms&quot;)
-        </button>
-        <button type="button" className="fs-btn" onClick={() => switchMode(mode)}>
           Reset
         </button>
+      }
+      controls={
+        <>
+          <ModeSegmented label="Mode" value={mode} options={MODE_OPTIONS} onChange={onSelectMode} />
+          <div className="fs-kcard-row">
+            <span className="fs-control-label">Send event:</span>
+            <EventButton label={`Input("${snap.draft}a")`} onClick={sendInput} />
+          </div>
+        </>
+      }
+      code={
+        <CodeStrip
+          title="Debounce schedule"
+          lines={DEBOUNCE_CODE}
+          activeIds={debounceCodeLines(isArmed, hasRestarted, snap.value)}
+        />
+      }
+      caption={
+        <>
+          <b>Try it:</b> click <code>Input(...)</code> twice within a second to watch{" "}
+          <code>restartOn</code> cancel the old 1200ms pill and start a new one, then wait for{" "}
+          <code>E.Settle</code> to commit <code>value</code>.
+        </>
+      }
+    >
+      <div className="fs-tile-grid">
+        <StateTile
+          kicker="memory.draft"
+          value={quoteText(snap.draft)}
+          tone={isArmed ? "mark" : "neutral"}
+          sub={isArmed ? `${leftMs}ms remaining` : "waiting for Input()"}
+        />
+        <StateTile
+          kicker="schedules.wait"
+          value={debounceWaitTitle(isArmed, syncedRuns.length)}
+          tone={debounceWaitTileTone(isArmed, hasRestarted, syncedRuns.length)}
+          sub={firesSub}
+          reason={isArmed && hasRestarted ? "restartOn slid window" : undefined}
+          reasonTone="warn"
+        />
+        <StateTile
+          kicker="memory.value (settled)"
+          value={quoteText(snap.value)}
+          tone={settledValueTone}
+          sub={settledValueSub}
+        />
       </div>
 
-      <div className="fs-machine-log">
-        <div className="fs-demo-row" style={{ marginBottom: "0.3rem" }}>
-          <span className="fs-badge" data-tone={active ? "mark" : "ok"}>
-            {active ? `timer armed → ${fireAt}ms` : "timer idle"}
-          </span>
-          {mode === "debounce" && (
-            <span className="fs-badge">
-              draft: &quot;{draft}&quot; · value: &quot;{settled}&quot;
-            </span>
-          )}
-        </div>
-        <div>{log}</div>
-      </div>
-
-      <figcaption>
-        <b>Try it:</b> in <code>Debounce</code>, advance 150ms and click <code>Input</code> again to
-        watch <code>restartOn</code> slide the 300ms window forward. In <code>RetryCooldown</code>,
-        click <code>Failed()</code> then <code>Retry()</code> to see{" "}
-        <code>deny(&quot;CoolingDown&quot;)</code> until the clock passes 5000ms.
-      </figcaption>
-    </figure>
+      <ScheduleGridTimeline
+        mode="debounce"
+        runs={syncedRuns}
+        originMs={originMs ?? 0}
+        isArmed={isArmed}
+      />
+    </DiagramCard>
   );
+}
+
+function LiveCooldownDemo({
+  mode,
+  onSelectMode,
+  onReset,
+}: {
+  readonly mode: ScheduleMode;
+  readonly onSelectMode: (mode: ScheduleMode) => void;
+  readonly onReset: () => void;
+}) {
+  const actor = useActorByRef(cooldownRef, {});
+  const snap = useView(actor, (s) => s);
+  const now = useNow("40 millis");
+
+  const [originMs, setOriginMs] = useState<number | undefined>(undefined);
+  const [runs, setRuns] = useState<ReadonlyArray<PillRun>>([]);
+  const [seq, setSeq] = useState(0);
+  const [deniedCode, setDeniedCode] = useState<string | undefined>(undefined);
+
+  const dueAt = dueAtOf(Option.fromUndefinedOr(snap.schedules.cooldown));
+  const isArmed = dueAt !== undefined;
+  const leftMs = remainingFrom(Option.fromUndefinedOr(dueAt), Option.fromNullishOr(now));
+
+  const syncedRuns = useMemo(() => {
+    if (isArmed) return runs;
+
+    return runs.map((run) =>
+      run.status === "armed" ? { ...run, status: "settled" as const } : run,
+    );
+  }, [isArmed, runs]);
+
+  const sendFailed = () => {
+    const t = now ?? Date.now();
+    const base = originMs ?? t;
+
+    if (originMs === undefined) setOriginMs(base);
+
+    const nextId = seq + 1;
+    setSeq(nextId);
+    setDeniedCode(undefined);
+
+    setRuns((prev) => [
+      ...prev.map((run) =>
+        run.status === "armed"
+          ? { ...run, status: "restarted" as const, endMs: Math.max(run.startMs + 60, t - base) }
+          : run,
+      ),
+      { id: nextId, startMs: t - base, endMs: t - base + COOLDOWN_WINDOW_MS, status: "armed" },
+    ]);
+
+    actor.send(RetryCooldown.E.Failed());
+  };
+
+  const sendRetry = () => {
+    const guardCheck = check(snap, RetryCooldown.E.Retry());
+
+    if (GuardOutcome.$is("Denied")(guardCheck)) {
+      setDeniedCode(guardCheck.reasons[0]?.code ?? "CoolingDown");
+      actor.send(RetryCooldown.E.Retry());
+
+      return;
+    }
+
+    setDeniedCode(undefined);
+    actor.send(RetryCooldown.E.Retry());
+  };
+
+  const hasDenied = deniedCode !== undefined;
+
+  return (
+    <DiagramCard
+      status={cooldownCardStatus(snap.memory.cooling, hasDenied, snap.state)}
+      title="Schedules & Guards · RetryCooldown (armOn)"
+      summary={cooldownSummary(snap.memory.cooling, leftMs, snap.state)}
+      headerRight={
+        <button
+          type="button"
+          className="fs-btn"
+          onClick={() => {
+            actor.send(RetryCooldown.E.Reset());
+            setOriginMs(undefined);
+            setRuns([]);
+            setDeniedCode(undefined);
+            onReset();
+          }}
+        >
+          Reset
+        </button>
+      }
+      controls={
+        <>
+          <ModeSegmented label="Mode" value={mode} options={MODE_OPTIONS} onChange={onSelectMode} />
+          <div className="fs-kcard-row">
+            <span className="fs-control-label">Send event:</span>
+            <EventButton label="Failed()" onClick={sendFailed} />
+            <EventButton label="Retry()" disabled={snap.state === "SENDING"} onClick={sendRetry} />
+          </div>
+        </>
+      }
+      code={
+        <CodeStrip
+          title="RetryCooldown + deny()"
+          lines={COOLDOWN_CODE}
+          activeIds={cooldownCodeLines(snap.memory.cooling, hasDenied, snap.state)}
+        />
+      }
+      caption={
+        <>
+          <b>Try it:</b> click <code>Failed()</code> then immediately click <code>Retry()</code> to
+          see real guard refusal <code>deny(&quot;CoolingDown&quot;)</code> until the 3000ms timer
+          fires <code>E.Cooled</code>.
+        </>
+      }
+    >
+      <div className="fs-tile-grid">
+        <StateTile
+          kicker="RetryCooldown.state"
+          value={snap.state}
+          tone={cooldownTileTone(snap.memory.cooling, hasDenied, snap.state)}
+          sub={`attempts: ${snap.memory.attempts}`}
+          reason={
+            deniedCode !== undefined && snap.memory.cooling
+              ? `deny("${deniedCode}") · ${leftMs}ms left`
+              : undefined
+          }
+          reasonTone="err"
+        />
+        <StateTile
+          kicker="memory.cooling"
+          value={String(snap.memory.cooling)}
+          tone={snap.memory.cooling ? "warn" : "ok"}
+          sub={isArmed ? `${leftMs}ms until E.Cooled` : "guard allows Retry()"}
+        />
+      </div>
+
+      <ScheduleGridTimeline
+        mode="cooldown"
+        runs={syncedRuns}
+        originMs={originMs ?? 0}
+        isArmed={isArmed}
+      />
+    </DiagramCard>
+  );
+}
+
+function LiveScheduleHost() {
+  const [mode, setMode] = useState<ScheduleMode>("debounce");
+  const [runVersion, setRunVersion] = useState(0);
+
+  const setup = useMemo(
+    () =>
+      runtimeSetup({
+        app: app({
+          id: `docs-schedules-${mode}-${runVersion}`,
+          machines: { debounce: DebounceMachine, cooldown: RetryCooldownMachine },
+        }),
+      }),
+    [mode, runVersion],
+  );
+
+  return (
+    <FlowProvider key={`${mode}-${runVersion}`} setup={setup}>
+      {mode === "debounce" ? (
+        <DebounceTileHost
+          mode={mode}
+          onSelectMode={(next) => {
+            setMode(next);
+            setRunVersion((v) => v + 1);
+          }}
+          onReset={() => setRunVersion((v) => v + 1)}
+        />
+      ) : (
+        <LiveCooldownDemo
+          mode={mode}
+          onSelectMode={(next) => {
+            setMode(next);
+            setRunVersion((v) => v + 1);
+          }}
+          onReset={() => setRunVersion((v) => v + 1)}
+        />
+      )}
+    </FlowProvider>
+  );
+}
+
+export function ScheduleTimelineDemo() {
+  const hydrated = useHydrated();
+
+  if (!hydrated) {
+    return (
+      <DiagramCard
+        status="idle"
+        title="Schedules & Guards · Debounce (restartOn)"
+        summary="Send Input() to arm a real 1200ms restartOn schedule on Flow State's clock."
+        headerRight={
+          <button type="button" className="fs-btn" disabled>
+            Reset
+          </button>
+        }
+        controls={
+          <>
+            <ModeSegmented
+              label="Mode"
+              value="debounce"
+              options={MODE_OPTIONS}
+              onChange={() => {}}
+            />
+            <div className="fs-kcard-row">
+              <span className="fs-control-label">Send event:</span>
+              <EventButton label='Input("a")' disabled onClick={() => {}} />
+            </div>
+          </>
+        }
+        code={<CodeStrip title="Debounce schedule" lines={DEBOUNCE_CODE} activeIds={["head"]} />}
+        caption={
+          <>
+            <b>Try it:</b> click <code>Input(...)</code> twice within a second to watch{" "}
+            <code>restartOn</code> cancel the old 1200ms pill and start a new one, then wait for{" "}
+            <code>E.Settle</code> to commit <code>value</code>.
+          </>
+        }
+      >
+        <div className="fs-tile-grid">
+          <StateTile kicker="memory.draft" value='""' sub="waiting for Input()" />
+          <StateTile kicker="schedules.wait" value="IDLE" sub="no active timer" />
+          <StateTile kicker="memory.value (settled)" value='""' sub="updates after quiet window" />
+        </div>
+        <ScheduleGridTimeline mode="debounce" runs={[]} originMs={0} isArmed={false} />
+      </DiagramCard>
+    );
+  }
+
+  return <LiveScheduleHost />;
 }

@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "generate": "node ./scripts/generate.ts",
-    "build": "node ./scripts/build.ts && vocs build",
-    "dev": "node ./scripts/site.ts && vocs dev --host 127.0.0.1",
+    "build": "node ./scripts/build.ts && node ./scripts/vocs.ts build",
+    "dev": "node ./scripts/site.ts && node ./scripts/vocs.ts dev --host 127.0.0.1",
     "preview": "vocs preview --host 127.0.0.1",
     "prove:packed": "node ./prove/packed.ts"
   },

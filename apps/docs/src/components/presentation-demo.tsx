@@ -1,233 +1,454 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { type ComponentProps, useEffect, useMemo, useRef, useState } from "react";
+import { actorRef, app, definition, machine, runtimeSetup } from "flow-state";
+import { FlowProvider, handle, useActorByRef, useView } from "flow-state/react";
+import { type CodeLine, CodeStrip, DiagramCard, EventButton, useHydrated } from "./diagram-kit";
 
-const SCENES = [
+const Switch = definition({
+  id: "DocsDemo/PresentationSwitch",
+  states: ["OFF", "ON"],
+  events: { Flip: {}, Reset: {} },
+  memory: {},
+});
+
+const SwitchMachine = machine(Switch, ({ S }) => ({
+  default: S.OFF,
+  states: {
+    OFF: { on: { Flip: S.ON } },
+    ON: { on: { Flip: S.OFF, Reset: S.OFF } },
+  },
+}));
+
+const switchRef = actorRef(SwitchMachine, "main");
+
+const STORY_LINES = [
+  ".ensure(switchActor)",
+  ".send(switchActor, Switch.E.Flip())",
+  '.checkpoint("on")',
+  ".send(switchActor, Switch.E.Reset())",
+  '.checkpoint("reset")',
+] as const;
+
+type Scene = {
+  readonly at: "start" | "on" | "reset";
+  readonly storyLine: number;
+  readonly expectedState: "OFF" | "ON";
+  readonly spotlight: "button" | "badge";
+  readonly caption: string;
+};
+
+const SCENES: ReadonlyArray<Scene> = [
   {
     at: "start",
     storyLine: 0,
-    state: "READY",
-    serverBalance: "$0.00",
-    buttonLabel: "Deposit $5",
-    buttonDisabled: false,
-    spotlight: "button" as const,
-    caption: "User starts on the deposit screen before sending.",
+    expectedState: "OFF",
+    spotlight: "button",
+    caption: "Initial boot: .ensure(switchActor) mounts OFF; handle spotlights Flip trigger.",
   },
   {
-    at: "waiting",
+    at: "on",
     storyLine: 2,
-    state: "SENDING",
-    serverBalance: "$0.00",
-    buttonLabel: "Sending...",
-    buttonDisabled: true,
-    spotlight: "button" as const,
-    caption: "Story sends Deposit({ cents: 500 }); BankServer holds the response.",
+    expectedState: "ON",
+    spotlight: "button",
+    caption: 'Checkpoint "on": Story sends Switch.E.Flip(); UI and actor both show ON.',
   },
   {
-    at: "unsure",
-    storyLine: 3,
-    state: "CHECKING",
-    serverBalance: "$5.00",
-    buttonLabel: "Deposit $5",
-    buttonDisabled: true,
-    spotlight: "status" as const,
+    at: "reset",
+    storyLine: 4,
+    expectedState: "OFF",
+    spotlight: "badge",
     caption:
-      "Connection drops after the bank accepts — handle.declare highlights the CHECKING badge.",
+      'Checkpoint "reset": Switch.E.Reset() returns to OFF; handle.declare spotlights badge.',
   },
-] as const;
+];
 
-const STORY_LINES = [
-  ".ensure(depositActor)",
-  '.world(BankServer.deposit.drop({ at: "response" }))',
-  ".send(depositActor, Deposit.E.Send({ cents: 500 }))",
-  '.checkpoint("unsure")',
-] as const;
+const CODE_LINES: ReadonlyArray<CodeLine> = [
+  { id: "hook", code: "const state = useView(actor, (snapshot) => snapshot.state);" },
+  {
+    id: "flip",
+    code: "const flipProps = handle(actor, { onClick: Switch.E.Flip() });",
+    tone: "mark",
+    note: "spotlight on Flip control",
+  },
+  {
+    id: "declare",
+    code: "const badgeProps = handle.declare(actor, Switch.E.Reset());",
+    tone: "ok",
+    note: "spotlight on Reset badge",
+  },
+  {
+    id: "pres",
+    code: 'export const switchTour = definePresentation(flipsOn, { scenes: [{ at: "on" }, { at: "reset" }] });',
+    tone: "warn",
+    note: "Story checkpoints drive real UI",
+  },
+];
 
-export function PresentationDemo() {
-  const [index, setIndex] = useState(0);
-  const [playing, setPlaying] = useState(false);
-  const scene = SCENES[index] ?? SCENES[0];
+const cardStatusOf = (playing: boolean, state: string, index: number) => {
+  if (playing || state === "ON") return "running" as const;
 
-  useEffect(() => {
-    if (!playing) return;
+  if (index === SCENES.length - 1) return "done" as const;
 
-    const timer = window.setTimeout(() => {
-      setIndex((current) => {
-        if (current + 1 >= SCENES.length) {
-          setPlaying(false);
+  return "idle" as const;
+};
 
-          return current;
-        }
+const activeCodeOf = (spotlight: "button" | "badge", index: number) => {
+  if (spotlight === "badge") return ["declare", "pres"];
 
-        return current + 1;
-      });
-    }, 1500);
+  return index > 0 ? ["flip", "pres"] : ["flip"];
+};
 
-    return () => window.clearTimeout(timer);
-  }, [playing, index]);
-
-  const togglePlay = () => {
-    if (!playing && index >= SCENES.length - 1) setIndex(0);
-    setPlaying((current) => !current);
-  };
-
+function StoryPane({ activeLine }: { readonly activeLine: number }) {
   return (
-    <figure className="fs-figure">
-      <div className="fs-demo-head">
-        <span className="fs-demo-title">Live Presentation Stage · depositTour</span>
-        <div className="fs-demo-row">
-          <button type="button" className="fs-btn" data-variant="primary" onClick={togglePlay}>
-            {playing ? "❚❚ Pause" : "▶ Play scenes"}
-          </button>
-          <button
-            type="button"
-            className="fs-btn"
-            disabled={index === 0}
-            onClick={() => {
-              setPlaying(false);
-              setIndex((current) => Math.max(0, current - 1));
+    <div
+      style={{
+        minWidth: 0,
+        border: "1px solid var(--fs-rule)",
+        background: "var(--fs-paper)",
+        padding: "0.85rem",
+      }}
+    >
+      <div className="fs-demo-title" style={{ marginBottom: "0.55rem" }}>
+        1. Inert Story
+      </div>
+      <div
+        style={{
+          fontFamily: "var(--fs-mono)",
+          fontSize: "0.73rem",
+          lineHeight: 1.6,
+          overflowWrap: "anywhere",
+          whiteSpace: "pre-wrap",
+        }}
+      >
+        {STORY_LINES.map((line, i) => (
+          <div
+            key={line}
+            style={{
+              padding: "0.14rem 0.45rem",
+              borderLeft: i === activeLine ? "2px solid var(--fs-mark)" : "2px solid transparent",
+              background: i === activeLine ? "var(--fs-mark-wash)" : "transparent",
+              color: i === activeLine ? "var(--fs-ink)" : "var(--fs-ink-muted)",
             }}
           >
+            {line}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+type HandleSpread = ReturnType<typeof handle>;
+
+function UiBridgePane({
+  state,
+  spotlight,
+  flipProps,
+  badgeProps,
+}: {
+  readonly state: string;
+  readonly spotlight: "button" | "badge";
+  readonly flipProps: Partial<ComponentProps<"button">>;
+  readonly badgeProps: Partial<ComponentProps<"span">>;
+}) {
+  return (
+    <div
+      style={{
+        minWidth: 0,
+        border: "1px solid var(--fs-rule)",
+        background: "var(--fs-paper)",
+        padding: "0.85rem",
+      }}
+    >
+      <div className="fs-demo-title" style={{ marginBottom: "0.65rem" }}>
+        2. React UI + handle
+      </div>
+      <div style={{ display: "grid", gap: "0.85rem", justifyItems: "start", padding: "0.35rem" }}>
+        <button
+          type="button"
+          {...flipProps}
+          className={`fs-btn${spotlight === "button" ? " fs-spotlight" : ""}`}
+          data-variant="primary"
+        >
+          Flip switch ({state})
+        </button>
+        <span
+          {...badgeProps}
+          className={`fs-badge${spotlight === "badge" ? " fs-spotlight" : ""}`}
+          data-tone={state === "ON" ? "ok" : "neutral"}
+        >
+          Status: {state}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function TruthPane({
+  state,
+  lifecycle,
+  checkpoint,
+}: {
+  readonly state: string;
+  readonly lifecycle: string;
+  readonly checkpoint: string;
+}) {
+  return (
+    <div
+      style={{
+        minWidth: 0,
+        border: "1px solid var(--fs-rule)",
+        background: "var(--fs-paper)",
+        padding: "0.85rem",
+      }}
+    >
+      <div className="fs-demo-title" style={{ marginBottom: "0.65rem" }}>
+        3. Synced Truth
+      </div>
+      <div
+        style={{
+          display: "grid",
+          gap: "0.45rem",
+          fontFamily: "var(--fs-mono)",
+          fontSize: "0.75rem",
+          overflowWrap: "anywhere",
+        }}
+      >
+        <div>
+          actor.state:{" "}
+          <span className="fs-badge" data-tone={state === "ON" ? "ok" : "mark"}>
+            {state}
+          </span>
+        </div>
+        <div>
+          lifecycle: <span className="fs-badge">{lifecycle}</span>
+        </div>
+        <div style={{ color: "var(--fs-ink-muted)" }}>checkpoint: {checkpoint}</div>
+      </div>
+    </div>
+  );
+}
+
+type ShellProps = {
+  readonly index: number;
+  readonly playing: boolean;
+  readonly state: string;
+  readonly lifecycle: string;
+  readonly flipProps: Partial<HandleSpread>;
+  readonly badgeProps: Partial<HandleSpread>;
+  readonly onTogglePlay: () => void;
+  readonly onPrev: () => void;
+  readonly onNext: () => void;
+  readonly onManualReset: () => void;
+};
+
+function PresentationShell({
+  index,
+  playing,
+  state,
+  lifecycle,
+  flipProps,
+  badgeProps,
+  onTogglePlay,
+  onPrev,
+  onNext,
+  onManualReset,
+}: ShellProps) {
+  const scene = SCENES[index] ?? SCENES[0];
+  const spotlight = scene?.spotlight ?? "button";
+
+  return (
+    <DiagramCard
+      status={cardStatusOf(playing, state, index)}
+      title="Presentations & handle · SwitchMachine"
+      summary={scene?.caption ?? ""}
+      headerRight={
+        <>
+          <button type="button" className="fs-btn" data-variant="primary" onClick={onTogglePlay}>
+            {playing ? "❚❚ Pause" : "▶ Play scenes"}
+          </button>
+          <button type="button" className="fs-btn" disabled={index === 0} onClick={onPrev}>
             ← Prev
           </button>
           <button
             type="button"
             className="fs-btn"
             disabled={index === SCENES.length - 1}
-            onClick={() => {
-              setPlaying(false);
-              setIndex((current) => Math.min(SCENES.length - 1, current + 1));
-            }}
+            onClick={onNext}
           >
             Next →
           </button>
+        </>
+      }
+      controls={
+        <div className="fs-kcard-row">
+          <span className="fs-control-label">Checkpoint:</span>
+          <span className="fs-badge" data-tone="mark">
+            {scene?.at ?? "start"}
+          </span>
+          <EventButton label="Reset()" disabled={state === "OFF"} onClick={onManualReset} />
         </div>
-      </div>
-
+      }
+      code={
+        <CodeStrip
+          title="SwitchPanel + handle"
+          lines={CODE_LINES}
+          activeIds={activeCodeOf(spotlight, index)}
+        />
+      }
+      caption={
+        <>
+          <b>Interactive preview:</b> click <code>▶ Play scenes</code> (or click the live{" "}
+          <code>Switch</code> button in Pane 2 directly) to see real <code>handle</code> +{" "}
+          <code>handle.declare</code> keep UI controls, spotlight, and <code>SwitchMachine</code>{" "}
+          truth synchronized.
+        </>
+      }
+    >
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
           gap: "0.85rem",
         }}
       >
-        {/* Pane 1: Story Script */}
-        <div
-          style={{
-            border: "1px solid var(--fs-rule)",
-            background: "var(--fs-paper)",
-            padding: "0.75rem",
-          }}
-        >
-          <div className="fs-demo-title" style={{ marginBottom: "0.5rem" }}>
-            1. Inert Story
-          </div>
-          <div
-            style={{
-              fontFamily: "var(--fs-mono)",
-              fontSize: "0.72rem",
-              lineHeight: 1.65,
-              overflowWrap: "anywhere",
-            }}
-          >
-            {STORY_LINES.map((line, i) => (
-              <div
-                key={line}
-                style={{
-                  padding: "0.1rem 0.35rem",
-                  borderLeft:
-                    i === scene.storyLine ? "2px solid var(--fs-mark)" : "2px solid transparent",
-                  background: i === scene.storyLine ? "var(--fs-mark-wash)" : "transparent",
-                  color: i === scene.storyLine ? "var(--fs-ink)" : "var(--fs-ink-muted)",
-                }}
-              >
-                {line}
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Pane 2: Real React UI with handle spotlight */}
-        <div
-          style={{
-            border: "1px solid var(--fs-rule)",
-            background: "var(--fs-paper)",
-            padding: "0.75rem",
-          }}
-        >
-          <div className="fs-demo-title" style={{ marginBottom: "0.5rem" }}>
-            2. React UI + handle
-          </div>
-          <div style={{ display: "grid", gap: "0.65rem", justifyItems: "start" }}>
-            <button
-              type="button"
-              className={`fs-btn${scene.spotlight === "button" ? " fs-spotlight" : ""}`}
-              data-variant="primary"
-              disabled={scene.buttonDisabled}
-              style={{ pointerEvents: "none" }}
-            >
-              {scene.buttonLabel}
-            </button>
-            <span
-              className={`fs-badge${scene.spotlight === "status" ? " fs-spotlight" : ""}`}
-              data-tone={scene.state === "CHECKING" ? "warn" : "mark"}
-            >
-              {scene.state === "CHECKING" ? "Checking bank status..." : `Status: ${scene.state}`}
-            </span>
-          </div>
-        </div>
-
-        {/* Pane 3: Synced Actor + Server Truth */}
-        <div
-          style={{
-            border: "1px solid var(--fs-rule)",
-            background: "var(--fs-paper)",
-            padding: "0.75rem",
-          }}
-        >
-          <div className="fs-demo-title" style={{ marginBottom: "0.5rem" }}>
-            3. Synced Truth
-          </div>
-          <div
-            style={{
-              display: "grid",
-              gap: "0.4rem",
-              fontFamily: "var(--fs-mono)",
-              fontSize: "0.75rem",
-            }}
-          >
-            <div>
-              actor.state:{" "}
-              <span className="fs-badge" data-tone={scene.state === "CHECKING" ? "warn" : "mark"}>
-                {scene.state}
-              </span>
-            </div>
-            <div>
-              BankServer.truth:{" "}
-              <span
-                className="fs-badge"
-                data-tone={scene.serverBalance === "$5.00" ? "ok" : undefined}
-              >
-                {scene.serverBalance}
-              </span>
-            </div>
-            <div style={{ color: "var(--fs-ink-muted)" }}>checkpoint: {scene.at}</div>
-          </div>
-        </div>
+        <StoryPane activeLine={scene?.storyLine ?? 0} />
+        <UiBridgePane
+          state={state}
+          spotlight={spotlight}
+          flipProps={flipProps}
+          badgeProps={badgeProps}
+        />
+        <TruthPane state={state} lifecycle={lifecycle} checkpoint={scene?.at ?? "start"} />
       </div>
-
-      <div className="fs-machine-log">
-        <strong>
-          Scene {index + 1}/{SCENES.length}:
-        </strong>{" "}
-        {scene.caption}
-      </div>
-
-      <figcaption>
-        <b>Interactive preview:</b> click <code>▶ Play scenes</code> to watch the inert Story drive
-        the React UI, move the <code>handle</code> spotlight, and keep fake server truth in
-        lockstep.
-      </figcaption>
-    </figure>
+    </DiagramCard>
   );
+}
+
+function LivePresentationDemo() {
+  const actor = useActorByRef(switchRef, {});
+  const snap = useView(actor, (s) => ({ state: s.state, lifecycle: s.lifecycle }));
+  const [index, setIndex] = useState(0);
+  const [playing, setPlaying] = useState(false);
+
+  const baseFlipProps = handle(actor, { onClick: Switch.E.Flip() });
+  const badgeProps = handle.declare(actor, Switch.E.Reset());
+
+  const flipProps: Partial<HandleSpread> = {
+    ...baseFlipProps,
+    onClick: (event) => {
+      baseFlipProps.onClick?.(event);
+      setPlaying(false);
+      setIndex(snap.state === "OFF" ? 1 : 2);
+    },
+  };
+
+  const applySceneIndex = (nextIndex: number) => {
+    const target = SCENES[nextIndex];
+
+    if (target === undefined) return;
+
+    setIndex(nextIndex);
+
+    if (target.expectedState === "ON" && snap.state === "OFF") {
+      actor.send(Switch.E.Flip());
+    } else if (target.expectedState === "OFF" && snap.state === "ON") {
+      actor.send(Switch.E.Reset());
+    }
+  };
+
+  const applyRef = useRef(applySceneIndex);
+  applyRef.current = applySceneIndex;
+
+  useEffect(() => {
+    if (!playing) return;
+
+    const timer = window.setTimeout(() => {
+      if (index + 1 >= SCENES.length) {
+        setPlaying(false);
+
+        return;
+      }
+
+      applyRef.current(index + 1);
+    }, 1500);
+
+    return () => window.clearTimeout(timer);
+  }, [playing, index]);
+
+  const togglePlay = () => {
+    if (!playing && index >= SCENES.length - 1) {
+      applySceneIndex(0);
+      setPlaying(true);
+
+      return;
+    }
+
+    setPlaying((current) => !current);
+  };
+
+  return (
+    <PresentationShell
+      index={index}
+      playing={playing}
+      state={snap.state}
+      lifecycle={snap.lifecycle}
+      flipProps={flipProps}
+      badgeProps={badgeProps}
+      onTogglePlay={togglePlay}
+      onPrev={() => {
+        setPlaying(false);
+        applySceneIndex(Math.max(0, index - 1));
+      }}
+      onNext={() => {
+        setPlaying(false);
+        applySceneIndex(Math.min(SCENES.length - 1, index + 1));
+      }}
+      onManualReset={() => {
+        setPlaying(false);
+        actor.send(Switch.E.Reset());
+        setIndex(2);
+      }}
+    />
+  );
+}
+
+function LivePresentationHost() {
+  const setup = useMemo(
+    () =>
+      runtimeSetup({
+        app: app({ id: "docs-presentation", machines: { switch: SwitchMachine } }),
+      }),
+    [],
+  );
+
+  return (
+    <FlowProvider setup={setup}>
+      <LivePresentationDemo />
+    </FlowProvider>
+  );
+}
+
+export function PresentationDemo() {
+  const hydrated = useHydrated();
+
+  if (!hydrated) {
+    return (
+      <PresentationShell
+        index={0}
+        playing={false}
+        state="OFF"
+        lifecycle="active"
+        flipProps={{}}
+        badgeProps={{}}
+        onTogglePlay={() => undefined}
+        onPrev={() => undefined}
+        onNext={() => undefined}
+        onManualReset={() => undefined}
+      />
+    );
+  }
+
+  return <LivePresentationHost />;
 }
