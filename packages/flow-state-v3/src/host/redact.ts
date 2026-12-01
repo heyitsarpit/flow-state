@@ -57,6 +57,8 @@ const BOUNDS = {
   number: ["(?<![0-9])", "(?![0-9])"],
 } as const satisfies Record<Bound, readonly [string, string]>;
 
+const BOUND_RANK = { word: 1, number: 2, glued: 3 } as const satisfies Record<Bound, number>;
+
 const sourceOf = (form: string, bound: Bound) => {
   const [before, after] = BOUNDS[bound];
 
@@ -235,10 +237,14 @@ export const makeRedactor = (
   let found = Option.none<{ readonly pattern: RegExp; readonly long: ReadonlyArray<string> }>();
 
   const noteForm = (form: string, digested: string, bound: Bound) => {
-    if (form.length > 1 && !isDigest(form) && forms.get(form)?.bound !== "glued") {
-      forms.set(form, { digested, bound });
-      found = Option.none();
-    }
+    if (form.length <= 1 || isDigest(form)) return;
+
+    const current = forms.get(form);
+
+    if (current !== undefined && BOUND_RANK[bound] <= BOUND_RANK[current.bound]) return;
+
+    forms.set(form, { digested, bound });
+    found = Option.none();
   };
 
   // Learns a sensitive leaf: a string in its raw and JSON forms, a number by its digits, and every

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { definition, Flow, machine } from "../index.ts";
 import { Story } from "./testing/index.ts";
 import { cliRedactedCut, cliRedactedOf, redactedCut, redactedOf } from "./trace-redact.ts";
+import { makeRedactor } from "./redact.ts";
 
 describe("trace-redact copied trace cuts and schedule keys", () => {
   it("redacts sensitive memory, props, and schedules[].key on copied traces", async () => {
@@ -57,5 +58,16 @@ describe("trace-redact copied trace cuts and schedule keys", () => {
     expect(/"holder":"#[0-9a-f]{4}"/u.test(cliText)).toBe(true);
     expect(/"apiKey":"#[0-9a-f]{4}"/u.test(cliText)).toBe(true);
     expect(/"secretKey":"#[0-9a-f]{4}"/u.test(cliText)).toBe(true);
+  });
+
+  it("never weakens a sensitive number bound when learnAll observes the same digits as a word", () => {
+    const redactor = makeRedactor(new Uint8Array(32).fill(7));
+    const numDigest = redactor.digest(4242);
+
+    redactor.at(Schema.Number.annotate({ sensitive: true }).ast, 4242);
+    redactor.learnAll({ code: "4242" }, new Set());
+
+    expect(redactor.text("user4242")).toBe(`user${numDigest}`);
+    expect(redactor.text("code 4242")).toBe(`code ${numDigest}`);
   });
 });

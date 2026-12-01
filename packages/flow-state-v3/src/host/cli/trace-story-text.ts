@@ -1,6 +1,6 @@
 import type { AnyDefinition } from "../../definition.ts";
 import { compactStepUnits } from "../trace-default-steps.ts";
-import { actorDisplayName } from "../trace-filters.ts";
+import { actorDisplayName, isCountedIssue } from "../trace-filters.ts";
 import { type TraceMeta, traceMetaOf } from "../trace-meta.ts";
 import type { TraceView, TraceViewEvent, TraceViewStep } from "../trace-view.ts";
 import type { TraceTextOptions } from "../trace-text.ts";
@@ -231,8 +231,13 @@ const reloadOrigins = (
   return { fresh, restored };
 };
 
-const isOriginLine = (clean: string) =>
-  !clean.includes(":") && !clean.includes("·") && /\s+(?:fresh|restored)$/u.test(clean);
+const isOriginLine = (clean: string) => {
+  const body = clean.replace(/^\[[^\]]+\]\s+/u, "");
+
+  if (body.startsWith("also back:")) return true;
+
+  return !body.includes(":") && !body.includes("·") && /\s+(?:fresh|restored)$/u.test(body);
+};
 
 const reloadFollowupSentences = (
   steps: ReadonlyArray<TraceViewStep>,
@@ -398,7 +403,7 @@ export const traceStoryDocument = (
   const events = view.events.filter((e) => e.kind !== "step");
   const turns = events.filter((e) => e.kind === "turn").length;
   const denials = events.filter((e) => e.kind === "denied").length;
-  const endingParts = endingSummaryParts(events, view.summary.issues);
+  const endingParts = endingSummaryParts(events, events.filter(isCountedIssue).length);
 
   const summary = `passed · ${[counted(turns, "turn"), counted(denials, "denial"), ...endingParts].join(" · ")}`;
 

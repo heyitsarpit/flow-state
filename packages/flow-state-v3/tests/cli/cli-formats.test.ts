@@ -823,4 +823,22 @@ describe("trace prose, summary parity, ending reasons, filtering, verdict cards,
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("counts filtered issues in --view story --step and deduplicates multi-tab reload restored actors", async () => {
+    const [stepOneStory, threeTabsStory] = await Promise.all([
+      cli(["trace", "shop/usual", "--view", "story", "--step", "1", ...at(projectRoot)]),
+      cli(["trace", "shop/three-tabs-checkout", "--view", "story", ...at(projectRoot)]),
+    ]);
+
+    expect([stepOneStory.code, threeTabsStory.code]).toEqual([0, 0]);
+    expect(stepOneStory.stdout).toContain("0 issues");
+    expect(stepOneStory.stdout).not.toContain("3 issues");
+
+    expect(threeTabsStory.stdout).not.toContain(
+      "[second:2] Shop/CheckoutFlow[cartId=main] restored",
+    );
+    const section8 = threeTabsStory.stdout.split("\n\n").find((b) => b.includes("step 9 · reload"));
+    expect(section8).toBeDefined();
+    expect((section8 ?? "").split("Shop/CheckoutFlow[cartId=main]").length - 1).toBe(1);
+  });
 });
