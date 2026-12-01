@@ -1,0 +1,120 @@
+# Static Analysis, Inspection & the CLI
+
+Because every Flow State machine, operation, and context link is declared as typed data, you can inspect your entire application **without running it** — and inspect live Runtimes with built-in protection for sensitive values.
+
+In this guide, you will learn:
+
+- How `inspect(app)` reads your static graph and renders text or Mermaid diagrams.
+- How `attachInspector(runtime)` records live execution evidence.
+- How `Schema.Redacted` and `{ sensitive: true }` keep secrets out of traces and logs.
+- How to configure `flow.config.ts` and use every `flow` CLI command (including `--format json` for CI and AI agents).
+
+## Inspect your app statically with `inspect(app)`
+
+`inspect(app)` builds a complete model of every machine, state, transition, operation, and context wire in your app without executing a single effect. Render it as plain text or Mermaid with `render`:
+
+```ts
+import { inspect, render } from "flow-state/inspect";
+
+const model = await inspect(cardApp); // [!code hl]
+
+console.log(render(model, "text"));
+console.log(render(model, "mermaid"));
+```
+
+## Inspect a live Runtime with `attachInspector`
+
+At runtime, pass a running `Runtime` to `inspect(runtime)` for a point-in-time snapshot of every live actor, or attach a bounded ring buffer with `attachInspector(runtime, { capacity: 100 })` to capture live evidence:
+
+```ts
+import { Effect } from "effect";
+import { attachInspector, inspect } from "flow-state/inspect";
+
+export const live = Effect.gen(function* () {
+  const runtime = cardSetup.construct();
+  const buffer = attachInspector(runtime, { capacity: 100 }); // [!code hl]
+
+  yield* runtime.ready();
+  runtime.ensureActor(card).send(entered);
+
+  const cut = inspect(runtime);
+  console.log(cut.actors[0]?.snapshot.state); // "ENTERED"
+
+  yield* runtime.dispose();
+});
+```
+
+## Keeping sensitive values out of traces
+
+Never worry about accidentally logging credit card numbers, passwords, or session tokens in traces or bug reports. Mark sensitive schemas with Effect's **`Schema.Redacted(...)`** or **`.annotate({ sensitive: true })`**:
+
+```ts
+import { Redacted, Schema } from "effect";
+import { definition, Flow } from "flow-state";
+
+export const CardEntry = definition({
+  id: "Docs/CardEntry",
+  states: ["EMPTY", "ENTERED"],
+  events: {
+    Enter: {
+      cardNumber: Schema.Redacted(Schema.String), // [!code hl]
+      holder: Schema.String.annotate({ sensitive: true }), // [!code hl]
+    },
+    Clear: {},
+  },
+  memory: {
+    cardNumber: Flow.initial(Schema.Redacted(Schema.String), Redacted.make("")),
+    holder: Flow.initial(Schema.String.annotate({ sensitive: true }), ""),
+  },
+});
+```
+
+Inside your machine, you still have full typed access to the values. The moment anything leaves the process — in `traceView`, `attachInspector`, or `flow trace` — Flow State automatically replaces them with keyed `hmac:` digests so neither `"4242 4242..."` nor `"Ada Lovelace"` ever appears in logs.
+
+## Configuring `flow.config.ts`
+
+Point the `flow` CLI at your apps and Stories with `defineConfig` from `flow-state/testing`:
+
+```ts
+import { defineConfig } from "flow-state/testing";
+import { counterApp } from "./src/counter";
+
+export default defineConfig({
+  apps: [{ app: counterApp, stories: ["stories/*.ts"] }], // [!code hl]
+});
+```
+
+## CLI reference
+
+Every command supports `--format json` for CI pipelines and AI agents, and clean grouped text output for humans:
+
+```sh
+# Validate every app in flow.config.ts (unreachable states, missing outcomes, broken wiring)
+flow check
+flow check --app counter --format json
+
+# Explain an error code, a machine, or how a state handles an event
+flow explain SchemaValidation
+flow explain Docs/CliCounter
+flow explain Docs/CliCounter IDLE Add
+
+# Print an app's static graph as text, JSON, or Mermaid
+flow graph --app counter
+flow graph --app counter --format mermaid
+
+# List, describe, and run Stories from the terminal
+flow story list
+flow story describe counter/adds-up
+flow story run counter/adds-up
+
+# Inspect a Story's trace, narrowed to a step, actor, or only issues
+flow trace counter/adds-up
+flow trace counter/adds-up --step 2
+flow trace counter/adds-up --actor counter --format json
+flow trace counter/adds-up --issues
+```
+
+## Next up
+
+- [Stories & Fakes](/tooling/stories-and-fakes) — write the Stories that `flow story` and `flow trace` run.
+- [Testing, Rules & Property Runs](/tooling/testing-and-invariants) — run invariants and seeded property tests in your test suite.

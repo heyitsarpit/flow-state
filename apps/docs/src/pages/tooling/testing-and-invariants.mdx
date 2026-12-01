@@ -1,0 +1,99 @@
+# Testing, Rules & Property Runs
+
+Once you have Stories and `.rules(...)` on your machines, Flow State turns every Story run into an automatic invariant check — and lets you generate hundreds of randomized scenarios from a seed to uncover edge cases you never thought to script by hand.
+
+In this guide, you will learn:
+
+- How Stories enforce `.rules(...)` automatically and how `expectBroken` tests negative cases.
+- How `ruleCoverage` measures which invariants your Stories actually exercised.
+- How `samplesOf`, `propertyTest`, and `print` find failing seeds and turn them into pasteable Stories.
+- How `traceView` lets you inspect execution traces as structured data.
+
+## Automatic rule enforcement and `expectBroken`
+
+Whenever a Story runs, Flow State evaluates every invariant and turn rule declared on your machines after every transition. If any rule returns `false`, `story.run()` rejects with `StoryFailed`.
+
+When you intentionally want to test a scenario that breaks a rule, declare it with `.rules({ expectBroken: [...] })`:
+
+```ts
+import assert from "node:assert/strict";
+import { StoryFailed } from "flow-state/testing";
+
+const drops = meterStory("meter/drops").send(meter, Meter.E.Drop());
+
+export const dropsExpected = meterStory("meter/drops-expected")
+  .rules({ expectBroken: [MeterMachine.rules.NeverNegative] }) // [!code hl]
+  .send(meter, Meter.E.Drop());
+
+await assert.rejects(drops.run(), StoryFailed);
+await dropsExpected.run(); // passes because the break was expected
+```
+
+## Measuring rule coverage
+
+Writing invariants only helps if your Stories actually exercise them. Pass your finished runs to **`ruleCoverage`** to verify that every rule was checked:
+
+```ts
+import { ruleCoverage } from "flow-state/testing";
+
+const ticked = await ticks.run();
+const coverage = ruleCoverage([ticked]); // [!code hl]
+
+assert.equal(coverage.exercised, coverage.total);
+assert.ok(coverage.total > 0);
+```
+
+## Seeded property tests with `samplesOf` and `propertyTest`
+
+Hand-written Stories cover the paths you already expect. Property tests explore the interleavings you _didn't_ expect — double clicks, out-of-order events, and network failures — deterministically by seed.
+
+Describe the actors and steps a user can perform with `samplesOf`, then run `propertyTest` across a list of seeds:
+
+```ts
+import { print, propertyTest, samplesOf } from "flow-state/testing";
+
+export const samples = samplesOf({
+  id: "meter",
+  story: Story.app(meterSetup, { id: "meter/samples", fixtures: [], runRules: [] }),
+  names: { setup: "meterSetup", fixtures: [] },
+  actors: { meter },
+  servers: {},
+  failures: [],
+  landedFailures: [],
+  controls: [],
+  values: { tick: Meter.E.Tick() },
+  steps: (story) => story.ensure(meter).send(meter, Meter.E.Tick()),
+});
+
+const generated = await propertyTest(samples, {
+  profile: "usual",
+  properties: [],
+  seeds: [1, 2, 3], // [!code hl]
+});
+
+assert.equal(generated.completedRuns, 3);
+```
+
+When a seed fails, `print(samples, "meter/printed", steps)` formats the failing sequence back into clean, copy-pasteable `Story.app(...)` TypeScript code so you can lock it in as a permanent regression test:
+
+```ts
+const printed = print(samples, "meter/printed", ticks.steps); // [!code hl]
+```
+
+## Reading traces as data with `traceView`
+
+Every finished Story run carries a complete, deterministic trace of every event sent, guard evaluated, transition taken, and operation resolved. Pass the run to **`traceView(run)`** to inspect it programmatically:
+
+```ts
+import { traceView } from "flow-state/testing";
+
+const view = traceView(ticked);
+assert.ok(view.events.some((event) => event.kind === "published")); // [!code hl]
+```
+
+You can inspect the exact same trace from your terminal using `flow trace <story-id>` — see [Static Analysis, Inspection & the CLI](/tooling/inspection-and-cli).
+
+## Next up
+
+- [Presentations & the UI Bridge](/tooling/presentations) — replay Stories interactively over your real React UI.
+- [Stories & Fakes](/tooling/stories-and-fakes) — review `Story.app`, `Fake.server`, and `Fake.stream`.

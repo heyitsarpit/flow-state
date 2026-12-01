@@ -1,0 +1,126 @@
+# Stories & Fakes
+
+Testing asynchronous UI flows is usually painful: you mock `fetch`, fight `jest.useFakeTimers()`, and still miss dropped-connection bugs.
+
+In Flow State, a **Story** is a plain, **inert** description of what happens in your app — actors created, events sent, network faults injected, time advanced, and checkpoints named. Because a Story is just data, the exact same script powers unit tests, `flow trace` CLI debugging, and interactive UI presentations.
+
+In this guide, you will learn:
+
+- How to write an inert Story with `Story.app(...)` and step methods (`ensure`, `send`, `advance`, `checkpoint`).
+- How to build a typed in-memory `Fake.server` with real state (`truth`) and fault injection (`.world(...)`).
+- How to test live streams deterministically with `Fake.stream`.
+
+## Why Stories are inert
+
+When you write `Story.app(...)`, nothing executes yet. You get a pure value describing a scenario:
+
+```ts
+import { Story } from "flow-state/testing";
+
+export const held = Story.app(bankSetup, {
+  id: "bank/held",
+  fixtures: [BankFake],
+  runRules: [],
+})
+  .ensure(account)
+  .world(Bank.deposit.hold()) // [!code hl]
+  .send(account, Account.E.Deposit({ cents: 500 }))
+  .checkpoint("waiting") // [!code hl]
+  .world(Bank.deposit.release())
+  .checkpoint("landed");
+```
+
+Nothing runs until a test calls `await held.run()`, the CLI runs `flow story run bank/held`, or a presentation plays it over your React UI.
+
+## Core Story steps
+
+- **`.ensure(actorRef)`** — creates the actor if it does not exist yet.
+- **`.send(actorRef, event)`** — delivers a typed event to that actor.
+- **`.advance("5 seconds")`** — moves the Runtime's deterministic virtual clock forward without waiting in real time.
+- **`.world(fault)`** — controls a fake server or fake stream (hold a request, release it, fail it, drop the response, or emit a stream frame).
+- **`.checkpoint("name")`** — captures a named snapshot of every actor and every fake server's `truth` so you can assert on intermediate states.
+
+## Building a `Fake.server`
+
+Instead of stubbing raw HTTP responses, `Fake.server` models your backend's actual state (**`truth`**) in memory. Every endpoint receives the current `truth` and returns the next `truth` alongside an Effect `Exit`:
+
+```ts
+import { Effect, Exit, Layer, Schema } from "effect";
+import { Fake } from "flow-state/testing";
+
+export const Bank = Fake.server("Bank", {
+  truth: Schema.Struct({ balance: Schema.Number }), // [!code hl]
+  initial: { balance: 0 },
+  endpoints: {
+    deposit: Fake.call({
+      request: { cents: Schema.Number },
+      success: Schema.Struct({ balance: Schema.Number }),
+      failure: Schema.Never,
+      handle: (truth, { cents }) => {
+        const balance = truth.balance + cents;
+        return { truth: { balance }, exit: Exit.succeed({ balance }) };
+      },
+    }),
+  },
+  lost: () => new NoResponse({ why: "lost" }),
+});
+```
+
+Wire `Bank` into your Effect service layer in two lines — your machine never knows it's talking to a fake:
+
+```ts
+export const BankFake = Layer.effect(
+  BankApi,
+  Effect.map(Bank, (bank) => BankApi.of({ deposit: bank.deposit })),
+);
+```
+
+### Injecting network faults with `.world(...)`
+
+Now you can test the exact failure modes that break production apps — like holding a response in flight, or dropping the response _after_ the server already updated its balance:
+
+```ts
+export const lost = Story.app(bankSetup, {
+  id: "bank/lost",
+  fixtures: [BankFake],
+  runRules: [],
+})
+  .ensure(account)
+  .world(Bank.deposit.drop({ at: "response" })) // [!code hl]
+  .send(account, Account.E.Deposit({ cents: 500 }))
+  .checkpoint("unsure");
+
+const lostRun = await lost.run();
+assert.equal(lostRun.checkpoints.unsure.read(Bank).balance, 500); // server DID take it
+assert.equal(lostRun.checkpoints.unsure.read(account)?.state, "CHECKING"); // UI stays honest
+```
+
+Notice how `lostRun.checkpoints.unsure.read(Bank)` reads the fake server's `truth`, while `.read(account)` reads the actor's snapshot — both at the exact same checkpoint.
+
+## Faking live feeds with `Fake.stream`
+
+For `stream` operations, `Fake.stream(op)` gives you a matching Effect layer plus `.world(...)` helpers to mark a stream live, push frames, and simulate disconnects:
+
+```ts
+export const fakePrice = Fake.stream(price);
+
+export const watches = Story.app(tickerSetup, {
+  id: "ticker/watches",
+  fixtures: [fakePrice.layer(Market)],
+  runRules: [],
+})
+  .ensure(ticker)
+  .send(ticker, Ticker.E.Watch())
+  .world(fakePrice.live({ symbol: "TEA" }, { proof: "connected" }))
+  .world(fakePrice.emit({ symbol: "TEA" }, { symbol: "TEA", cents: 410 })) // [!code hl]
+  .checkpoint("first")
+  .world(fakePrice.fail({ symbol: "TEA" }, new MarketDown({ why: "closed" })))
+  .checkpoint("lost");
+```
+
+> **Note:** Testing browser reloads (`.reload()`), SSR hydration (`.hydrate()`), and second tabs (`.openTab()`) uses the same Story API — see [Persistence, Reload & Second Tabs](/production/persistence) and [Server Rendering & Lazy Features](/production/ssr-and-lazy).
+
+## Next up
+
+- [Testing, Rules & Property Runs](/tooling/testing-and-invariants) — assert checkpoints, check rule coverage, and run seeded property tests.
+- [Presentations & the UI Bridge](/tooling/presentations) — replay your Stories directly over your real React UI.
