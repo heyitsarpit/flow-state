@@ -292,3 +292,6 @@ note 2026-12-01T09:09:20Z
 note 2026-12-01T09:09:20Z
     Evicted 3 notes older than 2026-11-28 (naive eviction, the user, 2026-11-26); commit
     78d52421f holds them.
+
+note 2026-12-01T09:09:24Z
+    T176 started: rename InvalidProps to PropsRefused across code, tests, docs, and pages.
