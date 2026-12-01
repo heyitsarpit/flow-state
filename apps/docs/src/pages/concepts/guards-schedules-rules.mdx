@@ -1,3 +1,5 @@
+import { ScheduleTimelineDemo } from "../../components/schedule-timeline-demo";
+
 # Guards, Schedules & Invariants
 
 Real apps don't just react to clicks — they refuse invalid input with clear reasons, run timers that reset while the user types, and enforce business rules across every possible sequence of events.
@@ -125,6 +127,8 @@ schedules: {
 ```
 
 In tests, schedules run on the Runtime's virtual clock — so `.advance("3 seconds")` fires `Toast`'s timer deterministically in less than a millisecond.
+
+<ScheduleTimelineDemo />
 
 ## Invariants and turn rules
 

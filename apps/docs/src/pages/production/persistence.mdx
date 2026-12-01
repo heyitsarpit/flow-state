@@ -1,3 +1,5 @@
+import { PersistenceTabsDemo } from "../../components/persistence-tabs-demo";
+
 # Persistence, Reload & Second Tabs
 
 Most state in a web app — search input text, open modals, hover state — should disappear when the user reloads the page. A small subset — a shopping cart, an unsent draft, or an in-flight payment — should survive a reload cleanly.
@@ -107,6 +109,8 @@ export const twoTabs = Story.app(testSetup, { id: "shop/two-tabs", fixtures: [],
 ```
 
 The primary tab holds `["tea", "jam"]`, while the second tab stays isolated without corrupting the primary store.
+
+<PersistenceTabsDemo />
 
 ## Custom `Store` and `storeContract`
 

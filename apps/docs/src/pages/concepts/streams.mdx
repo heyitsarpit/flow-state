@@ -1,3 +1,5 @@
+import { MultiplexHubDiagram } from "../../components/multiplex-hub-diagram";
+
 # Streams & Shared Sockets
 
 Live data — stock prices, chat messages, presence indicators, job progress — doesn't arrive as a single request and response. It arrives continuously while the user is looking at a screen, and it must stop the moment they leave.
@@ -169,6 +171,8 @@ const MarketLive = (url: string) =>
 ```
 
 Calling `emit.live({ proof: "connected" })` confirms to Flow State that the socket handshake succeeded (so reconnect backoff resets cleanly).
+
+<MultiplexHubDiagram />
 
 ## Testing streams without a socket
 

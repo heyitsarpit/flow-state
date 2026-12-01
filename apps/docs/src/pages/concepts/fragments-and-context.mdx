@@ -1,5 +1,6 @@
 import { FragmentsDiagram } from "../../components/fragments-diagram";
 import { RecursiveFragmentsDiagram } from "../../components/recursive-fragments-diagram";
+import { ThemeContextDemo } from "../../components/theme-context-demo";
 
 # Composition: Fragments & Context
 
@@ -171,6 +172,8 @@ export const bankApp = app({
 ```
 
 Inside `DepositMachine`, `context.mode` and `context.isDark` are always up to date in guards and transitions — no duplicated state, no manual subscriptions, and `flow check` verifies every context wire before your app runs.
+
+<ThemeContextDemo />
 
 ## Next up
 
