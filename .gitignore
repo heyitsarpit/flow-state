@@ -12,6 +12,8 @@ coverage/
 playwright-report/
 test-results/
 *.tsbuildinfo
+apps/docs/src/pages.gen.ts
+apps/docs/src/pages/**/*.md
 
 # Local planning and reference material.
 /docs/
