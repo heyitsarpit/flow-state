@@ -1680,7 +1680,7 @@ tasks
             - The full suite, `nub run check` and `nub run docs:build` pass.
     T177
         title       A React render step in Stories
-        status      in_progress
+        status      review
         priority    medium
         blocked_by  [@T108]
         description
@@ -1870,6 +1870,20 @@ tasks
             without own.unmount(), throwing ReferenceError: window is not defined in Scheduler. 4) Concurrent multi-tab
             globalThis leak in render-mount.ts:193-216 (withActScope only installs activeSession.window). Routed to
             Building Lead for fix round.
+        comment     2026-12-01T12:25:56Z
+            Fix round complete at HEAD 8e42eb630 (repro -> fix 8e42eb630). Gates: check 0 errors/0 warnings (1666 files,
+            tsgo, docs, plans); build + no-react packed consumer ok (5 non-react routes + CLI without react, 6 routes
+            with react); test -- --maxWorkers=4 28776 passed, 0 failed, 41 skipped (exit 0; bare test hit load-26
+            timeouts on unrelated files that passed 23/23 and 2/2 solo); FLOW_REACT_DOM_TESTS=1 props/emits/views 25
+            passed; wk check valid. Fixes: (1) useLayoutEffect([driver, shown]) in now.ts + stepStartNow tick-boundary
+            O4 check in react-rules.ts (plus 500ms+Email & 1500ms tick Story/unit regressions); (2) zero-import $$typeof
+            check in steps.ts + lazy react-peer.ts for StoryFrame/StoryPlayer, zero static react imports in
+            dist/inspect-* and non-react routes, ./inspect trace/TraceSummary pin in trace.test-d.ts; (3) own.unmount()
+            before own.finish() in forkReloads (+ cleanup Story test); (4) tab-keyed runOpenInAct/hasMount in
+            render-mount.ts + per-page clock/drain loops in run.ts (+ concurrent multi-tab advance Story test). Nits:
+            Heard rejected after RuntimeDisposed (Incarnated carries { actor } only so initial props cannot be seeded
+            from Incarnated); SelectorThrow added to trace.summary.actors; DOM data-highlighted/alert assertions added
+            in apps.test.ts.
 
     T178
         title       Publication tells a listener before every snapshot is new
