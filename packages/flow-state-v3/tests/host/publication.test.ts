@@ -1,4 +1,4 @@
-import { Deferred, Effect, Layer, Option } from "effect";
+import { Context, Effect, Exit, Layer, Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { mainSession, wallAvatar, wallBadge, workspaceGrown } from "../../fixtures/session/app.ts";
 import { Badge } from "../../fixtures/session/machines/badge.ts";
@@ -6,7 +6,6 @@ import { Session } from "../../fixtures/session/machines/session.ts";
 import { IdentityFake, WorkspaceFake } from "../../fixtures/session/server/layer.ts";
 import * as Internals from "../../src/host/internals.ts";
 import { Fake } from "../../src/host/testing/index.ts";
-import { runtimeSetup } from "../../src/index.ts";
 
 // The publication (Host R1 to R4, R15; I1 to I7, I24): a reader sees only published worlds, read
 // from the memo; a snapshot listener is told once per publication and only when its actor's
@@ -19,52 +18,53 @@ const services = Layer.provide(
   Fake.world,
 );
 
-const workspace = (persisted: boolean) =>
-  persisted
-    ? runtimeSetup({
-        app: workspaceGrown,
-        services,
-        scope: "workspace",
-        persistence: { captureMs: 0 },
-      }).construct()
-    : runtimeSetup({ app: workspaceGrown, services }).construct();
+type Config = Parameters<typeof Internals.buildRuntime>[0];
 
-const ready = async (persisted = false) => {
-  const runtime = workspace(persisted);
-  await Effect.runPromise(runtime.ready());
+// Run on a tabClock so TestClock holds at 0 across settles: unheld shared actors arm
+// RuntimeDefaults.freeGrace (100ms), which wall clock crosses under full-suite CPU load.
+const boot = (config: Config) => {
+  const tab = Internals.tabClock(
+    Context.get(Internals.browserPlatform(), Internals.Host),
+    0,
+    () => {
+      throw new Error("the tab loop did not settle");
+    },
+  );
 
-  return runtime;
+  const { runtime } = Internals.buildRuntime(config, tab.platform, () => undefined, Option.none());
+  tab.perform(runtime.ready());
+
+  return { runtime, tab };
 };
 
-// Lets the driver's tasks run: a send is served in a later task.
-const settleTask = Effect.sleep("1 millis");
-const settle = () => Effect.runPromise(settleTask);
-
-// Resolves once `done` holds, checked after each host task; fails after 10 seconds on the
-// Effect clock, however many tasks ran.
-const until = (done: () => boolean) =>
-  Effect.runPromise(
-    Effect.repeat(Effect.andThen(settleTask, Effect.sync(done)), { until: (held) => held }).pipe(
-      Effect.timeout("10 seconds"),
-    ),
+const ready = (persisted = false) =>
+  boot(
+    persisted
+      ? {
+          app: workspaceGrown,
+          services,
+          scope: "workspace",
+          persistence: { captureMs: 0 },
+        }
+      : { app: workspaceGrown, services },
   );
 
 describe("getSnapshot reads the memo (Host R2, I2)", () => {
-  it("Host I2: two reads with no publication between return the same object", async () => {
-    const runtime = await ready();
+  it("Host I2: two reads with no publication between return the same object", () => {
+    const { runtime } = ready();
     const badge = runtime.ensureActor(wallBadge(0));
 
     expect(badge.getSnapshot()).toBe(badge.getSnapshot());
   });
 
-  it("Host R2: a turn on one actor gives it a new snapshot and leaves another's the same object", async () => {
-    const runtime = await ready();
+  it("Host R2: a turn on one actor gives it a new snapshot and leaves another's the same object", () => {
+    const { runtime, tab } = ready();
     const pinged = runtime.ensureActor(wallBadge(0));
     const other = runtime.ensureActor(wallBadge(1));
-    await settle();
+    tab.settle();
     const [before, otherBefore] = [pinged.getSnapshot(), other.getSnapshot()];
     pinged.send(Badge.E.Ping());
-    await settle();
+    tab.settle();
 
     expect(pinged.getSnapshot()).not.toBe(before);
     expect(other.getSnapshot()).toBe(otherBefore);
@@ -72,94 +72,90 @@ describe("getSnapshot reads the memo (Host R2, I2)", () => {
 });
 
 describe("snapshot listeners (Host R2, I3)", () => {
-  it("Host I3: a listener of the changed actor is told once per publication; another actor's listener is not told", async () => {
-    const runtime = await ready();
+  it("Host I3: a listener of the changed actor is told once per publication; another actor's listener is not told", () => {
+    const { runtime, tab } = ready();
     const pinged = runtime.ensureActor(wallBadge(0));
     const other = runtime.ensureActor(wallBadge(1));
-    await settle();
+    tab.settle();
     const told = { pinged: 0, other: 0 };
     pinged.subscribe(() => void (told.pinged += 1));
     other.subscribe(() => void (told.other += 1));
     pinged.send(Badge.E.Ping());
-    await settle();
+    tab.settle();
 
     expect(told).toEqual({ pinged: 1, other: 0 });
   });
 
-  it("Host I3: a turn that leaves the snapshot equal tells no listener", async () => {
-    const runtime = await ready();
+  it("Host I3: a turn that leaves the snapshot equal tells no listener", () => {
+    const { runtime, tab } = ready();
     const session = runtime.ensureActor(mainSession);
-    await settle();
+    tab.settle();
     let told = 0;
     session.subscribe(() => void (told += 1));
     session.send(Session.E.GiveUp());
-    await settle();
+    tab.settle();
 
     expect(told).toBe(0);
   });
 
-  it("Host R1 (T6's fan-out over the session's avatars, the app's widest provider): a sign-in heard by 150 avatars tells the first and last avatars' listeners once each, when every avatar's snapshot is already new", async () => {
-    const runtime = await ready(true);
+  it("Host R1 (T6's fan-out over the session's avatars, the app's widest provider): a sign-in heard by 150 avatars tells the first and last avatars' listeners once each, when every avatar's snapshot is already new", () => {
+    const { runtime, tab } = ready(true);
     const avatars = Array.from({ length: 150 }, (_, n) => runtime.ensureActor(wallAvatar(n)));
     const session = runtime.ensureActor(mainSession);
 
-    // Every avatar started and its restore published before the listeners are added: the wait
-    // ends when the driver is idle, no write is out and every avatar shows a snapshot, checked
-    // each host task and bounded by time, never by a count of tasks.
+    // Every avatar started and its restore published before the listeners are added: driver idle,
+    // no write out and every avatar live before listeners attach.
     const read = () => avatars.map((a) => a.getSnapshot());
+    tab.settle();
 
-    await until(
-      () =>
-        Internals.driverIdle(runtime) &&
-        runtime.unsettledWrites().length === 0 &&
-        read().every(Option.isSome),
-    );
+    expect(Internals.driverIdle(runtime)).toBe(true);
+    expect(runtime.unsettledWrites()).toEqual([]);
+    expect(read().every(Option.isSome)).toBe(true);
 
     const before = read();
     const seen: Array<number> = [];
-    const told = Effect.runSync(Deferred.make<void>());
 
     // The first avatar and the last: a publication with mail owed would tell the first early.
     for (const avatar of [avatars[0], avatars[149]])
       avatar?.subscribe(() => {
         seen.push(avatars.filter((a, n) => a.getSnapshot() === before[n]).length);
-
-        if (seen.length >= 2) Effect.runSync(Deferred.succeed(told, undefined));
       });
     session.send(Session.E.SignIn({ user: "ada" }));
+    tab.settle();
 
-    // Both listeners' tells are the event waited on, bounded by time.
-    await Effect.runPromise(Effect.timeout(Deferred.await(told), "10 seconds"));
-
+    expect(Internals.driverIdle(runtime)).toBe(true);
     expect(seen).toEqual([0, 0]);
+    expect(Option.map(avatars[0]?.getSnapshot() ?? Option.none(), (s) => s.context.user)).toEqual(
+      Option.some("ada"),
+    );
   });
 });
 
 describe("the end of a Runtime and of an actor (Host R4, I5, R15, I24)", () => {
-  it("Host R4: a stopped listener is not told again; the other listener of the actor still is", async () => {
-    const runtime = await ready();
+  it("Host R4: a stopped listener is not told again; the other listener of the actor still is", () => {
+    const { runtime, tab } = ready();
     const badge = runtime.ensureActor(wallBadge(0));
-    await settle();
+    tab.settle();
     const told = { stopped: 0, kept: 0 };
     const stop = badge.subscribe(() => void (told.stopped += 1));
     badge.subscribe(() => void (told.kept += 1));
     stop();
     stop();
     runtime.disposeActor(wallBadge(0));
-    await settle();
+    tab.settle();
 
     expect(told).toEqual({ stopped: 0, kept: 1 });
   });
 
-  it("Host I5: dispose tells every listener exactly once, and none again", async () => {
-    const runtime = await ready();
+  it("Host I5: dispose tells every listener exactly once, and none again", () => {
+    const { runtime, tab } = ready();
     const badges = [runtime.ensureActor(wallBadge(0)), runtime.ensureActor(wallBadge(1))];
-    await settle();
+    tab.settle();
     const told = [0, 0];
 
     for (const [n, b] of badges.entries()) b.subscribe(() => void (told[n] = (told[n] ?? 0) + 1));
-    await Effect.runPromise(runtime.dispose());
-    await settle();
+    tab.perform(runtime.dispose());
+    tab.settle();
 
     expect(told).toEqual([1, 1]);
     expect(Option.map(badges[0]?.getSnapshot() ?? Option.none(), (s) => s.lifecycle)).toEqual(
@@ -167,7 +163,7 @@ describe("the end of a Runtime and of an actor (Host R4, I5, R15, I24)", () => {
     );
   });
 
-  it("Host I5: a listener that throws at dispose is reported once, as the page reports an error, and dispose ends, once and again", async () => {
+  it("Host I5: a listener that throws at dispose is reported once, as the page reports an error, and dispose ends, once and again", () => {
     // The page's own reportError, recorded: the report never reaches the test runner as uncaught.
     const reported: Array<string> = [];
 
@@ -176,22 +172,20 @@ describe("the end of a Runtime and of an actor (Host R4, I5, R15, I24)", () => {
       configurable: true,
     });
 
-    const runtime = await ready();
+    const { runtime, tab } = ready();
     const badges = [runtime.ensureActor(wallBadge(0)), runtime.ensureActor(wallBadge(1))];
-    await settle();
+    tab.settle();
     let told = 0;
     badges[0]?.subscribe(() => {
       throw new Error("a listener's own bug");
     });
     badges[1]?.subscribe(() => void (told += 1));
 
-    const ended = await Effect.runPromise(
-      Effect.exit(Effect.andThen(runtime.dispose(), runtime.dispose())).pipe(
-        Effect.timeoutOption("2 seconds"),
-      ),
-    );
+    const ended = tab.perform(Effect.exit(Effect.andThen(runtime.dispose(), runtime.dispose())));
 
-    expect(Option.map(ended, (exit) => exit._tag)).toEqual(Option.some("Success"));
+    expect(
+      Option.map(ended, (exit) => (Exit.isSuccess(exit) ? exit.value._tag : exit._tag)),
+    ).toEqual(Option.some("Success"));
     expect(told).toBe(1);
     Reflect.deleteProperty(globalThis, "reportError");
 
@@ -199,25 +193,25 @@ describe("the end of a Runtime and of an actor (Host R4, I5, R15, I24)", () => {
     expect(reported[0]).toContain("subscribe");
   });
 
-  it("Host R4: subscribe after the final publication never calls its listener", async () => {
-    const runtime = await ready();
+  it("Host R4: subscribe after the final publication never calls its listener", () => {
+    const { runtime, tab } = ready();
     const badge = runtime.ensureActor(wallBadge(0));
-    await Effect.runPromise(runtime.dispose());
+    tab.perform(runtime.dispose());
     let told = 0;
     badge.subscribe(() => void (told += 1));
-    await settle();
+    tab.settle();
 
     expect(told).toBe(0);
   });
 
-  it("Host R4, R15: a disposed actor tells its listener once, and its snapshot then reads disposed, never none", async () => {
-    const runtime = await ready();
+  it("Host R4, R15: a disposed actor tells its listener once, and its snapshot then reads disposed, never none", () => {
+    const { runtime, tab } = ready();
     const badge = runtime.ensureActor(wallBadge(0));
-    await settle();
+    tab.settle();
     let told = 0;
     badge.subscribe(() => void (told += 1));
     runtime.disposeActor(wallBadge(0));
-    await settle();
+    tab.settle();
 
     expect(told).toBe(1);
     expect(Option.map(badge.getSnapshot(), (s) => s.lifecycle)).toEqual(Option.some("disposed"));
@@ -230,14 +224,13 @@ describe("emits are delivered after the publication that holds their turn (Host 
     const { PagerMachine, Pager } = await import("../../fixtures/search/machines/pager.ts");
     const { SearchFake } = await import("../../fixtures/search/server/layer.ts");
 
-    const runtime = runtimeSetup({
+    const { runtime, tab } = boot({
       app: searchPaged,
       services: Layer.provide(SearchFake, Fake.world),
-    }).construct();
+    });
 
-    await Effect.runPromise(runtime.ready());
     const pager = runtime.createActor(PagerMachine, { input: {}, props: { total: 95, size: 20 } });
-    await settle();
+    tab.settle();
     const order: Array<string> = [];
 
     pager.subscribe(() => void order.push("snapshot"));
@@ -248,7 +241,7 @@ describe("emits are delivered after the publication that holds their turn (Host 
         ),
     });
     pager.send(Pager.E.Go({ page: 4 }));
-    await settle();
+    tab.settle();
 
     expect(order).toEqual(["snapshot", "emit 4 read 4"]);
   });
@@ -260,15 +253,14 @@ describe("an emit is delivered even when no snapshot changed (Host R3)", () => {
     const { PagerMachine, Pager } = await import("../../fixtures/search/machines/pager.ts");
     const { SearchFake } = await import("../../fixtures/search/server/layer.ts");
 
-    const runtime = runtimeSetup({
+    const { runtime, tab } = boot({
       app: searchPaged,
       services: Layer.provide(SearchFake, Fake.world),
-    }).construct();
+    });
 
-    await Effect.runPromise(runtime.ready());
     const pager = runtime.createActor(PagerMachine, { input: {}, props: { total: 95, size: 20 } });
     pager.send(Pager.E.Go({ page: 2 }));
-    await settle();
+    tab.settle();
     const before = pager.getSnapshot();
     const emits: Array<number> = [];
     const told = { snapshot: 0, emits };
@@ -276,7 +268,7 @@ describe("an emit is delivered even when no snapshot changed (Host R3)", () => {
     pager.subscribe(() => void (told.snapshot += 1));
     pager.onEmit({ PageChanged: ({ page }) => void told.emits.push(page) });
     pager.send(Pager.E.Announce());
-    await settle();
+    tab.settle();
 
     expect(told).toEqual({ snapshot: 0, emits: [2] });
     expect(pager.getSnapshot()).toBe(before);

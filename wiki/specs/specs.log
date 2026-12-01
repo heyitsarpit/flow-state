@@ -1220,3 +1220,7 @@ note 2026-11-29T18:43:52Z
 note 2026-11-29T19:16:35Z
     @spec.Presentation fix round (T108): Origin also goes to live traces as an Origin inspector record; no tab option; a
     non-positive speed is refused; a failed run shows on the overlay; callbacks drop on a frame change.
+
+note 2026-12-01T08:44:23Z
+    @spec.Host.R1 (@task.V3.T178): publication tests use tabClock at t=0; ensureActor holds no use, so 100ms freeGrace
+    raced wall clock under load.

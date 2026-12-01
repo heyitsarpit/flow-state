@@ -36,6 +36,12 @@ requirements
                 captures nothing. Snapshots are read from the memo only, never from the world. A capture (save, wake,
                 hide) takes a `Quiescent`, and a hide drains the owed mail synchronously first. At stop, readers get
                 the last publication marked stopped.
+                **Publication tests hold TestClock at zero across settles** [decided: agent builder 2026-12-01] Why:
+                `ensureActor` holds no use (@spec.Actors.R7), so idle shared actors arm `RuntimeDefaults.freeGrace`
+                (100ms, @spec.Actors.R8); on wall clock under full-suite load, persisted actors in
+                code:packages/flow-state-v3/tests/host/publication.test.ts expire via `Grace` during setup or
+                mid-fan-out while keeping resting records in the memo, dropping out of the live fan-out or firing
+                extra publications. Reverse: attach a `Use` per actor or restore wall-clock waits.
 
     R2  A screen re-renders only when what it reads changed
         source  @plan.React.O2.
