@@ -379,6 +379,31 @@ export type TraceViewEvent<
         readonly payload: JsonValue;
       }
     | {
+        readonly kind: "heard";
+        readonly actor: string;
+        readonly address: string;
+        readonly name: string;
+        readonly payload: JsonValue;
+        readonly handler: number;
+        readonly turn: number;
+        readonly commit: number;
+      }
+    | {
+        readonly kind: "commit";
+        readonly version: number;
+        // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- plain-JS JSON protocol emits null rather than Option.none
+        readonly frame: number | null;
+        readonly cause: number;
+        readonly nowReads: ReadonlyArray<number>;
+      }
+    | {
+        readonly kind: "selectorThrow";
+        readonly actor: string;
+        readonly selector: number;
+        readonly snapshot: number;
+        readonly cached: boolean;
+      }
+    | {
         readonly kind: "discardedOnRelease";
         readonly actor: string;
         readonly op: string;

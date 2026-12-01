@@ -22,6 +22,7 @@ import {
 import type { EmitHandlers } from "./emits.ts";
 import { BootWord } from "./boot-queue.ts";
 import { isEntryOpen, type ProviderEntry } from "./owners/react-pool.ts";
+import { renderObserverOf } from "./react-trace.ts";
 import {
   AttachPhase,
   bridgeAttach,
@@ -315,8 +316,14 @@ export const createLocalBridge = <D extends AnyDefinition>(
         props.slot = next;
         notifyAll();
       },
-      Attached: ({ live }) => live.handle.setProps(next),
-      Ended: ({ live }) => live.handle.setProps(next),
+      Attached: ({ live }) => {
+        renderObserverOf(driver)?.ensureCommit();
+        live.handle.setProps(next);
+      },
+      Ended: ({ live }) => {
+        renderObserverOf(driver)?.ensureCommit();
+        live.handle.setProps(next);
+      },
     });
   };
 

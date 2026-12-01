@@ -89,6 +89,7 @@ export type {
   ControlWord,
   Inflight,
   PageTransition,
+  RenderOptions,
   StreamWord,
   TabOpen,
   WorldWord,

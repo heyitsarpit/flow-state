@@ -583,6 +583,7 @@ const handleRuntimeEvidence = (
     Incarnated: ignore,
     RuntimeDisposed: ignore,
     Emitted: ignore,
+    Heard: ignore,
     PropsChanged: ignore,
     Reported: ignore,
     HoldForgotten: ignore,
@@ -630,6 +631,8 @@ export const judgeMachineRules = (options: {
     TraceRecord.$match(event.record, {
       Step: () => flushAllPending(env, byOpen),
       Runtime: ({ evidence }) => handleRuntimeEvidence(env, byOpen, event, evidence),
+      Commit: ignore,
+      SelectorThrow: ignore,
       Request: ignore,
       Write: ignore,
       Task: ignore,

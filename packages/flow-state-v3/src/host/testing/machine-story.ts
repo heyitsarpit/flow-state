@@ -1,4 +1,5 @@
 import { Option } from "effect";
+import type { ReactElement } from "react";
 import type { Values } from "../../core/compiled.ts";
 import { LOCAL_PREFIX } from "../../core/identity.ts";
 import type { AnyDefinition, ContextOf, Machine } from "../../definition.ts";
@@ -11,7 +12,14 @@ import type { PropsPatchOf } from "../actor-handle.ts";
 import { app, configOf, runtimeSetup } from "../runtime.ts";
 import type { Snapshot } from "../snapshot.ts";
 import { type Cut, type RuleSwitch, run, type StoryRun, type Subject } from "./run.ts";
-import { Step, StepData, type StreamWord, type WorldWord } from "./steps.ts";
+import {
+  type RenderOptions,
+  renderStepOf,
+  Step,
+  StepData,
+  type StreamWord,
+  type WorldWord,
+} from "./steps.ts";
 import {
   type Fixture,
   type ListedEmit,
@@ -58,6 +66,8 @@ export type MachineStory<
     duration: Parameters<typeof StepData.advance>[0]["duration"],
   ): MachineStory<Names, D, RuleIds>;
   reload(): MachineStory<Names, D, RuleIds>;
+  render(element: ReactElement): MachineStory<Names, D, RuleIds>;
+  render(element: ReactElement, options: RenderOptions): MachineStory<Names, D, RuleIds>;
   checkpoint<N extends string>(name: N & NewName<N, Names>): MachineStory<Names | N, D, RuleIds>;
   readonly run: {
     (): Promise<MachineStoryRun<Names, D>>;
@@ -195,6 +205,11 @@ export const machineStory = entry(
         advance: entry("Story.machine.advance", (duration) => next(StepData.advance({ duration }))),
         reload: entry("Story.machine.reload", () =>
           next(Step.reload({ reattach: true, inflight: "abort" })),
+        ),
+        render: entry(
+          "Story.machine.render",
+          // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- omitted option defaults to synchronous commit
+          (element: ReactElement, options?: RenderOptions) => next(renderStepOf(element, options)),
         ),
         checkpoint: entry("Story.machine.checkpoint", (name) =>
           chain([...steps, StepData.checkpoint({ name })], activeSubject, activeSwitch),

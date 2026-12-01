@@ -119,6 +119,7 @@ const SECTION_OF = {
   RuntimeDisposed: "lifecycle",
   Published: "lifecycle",
   Emitted: "emits",
+  Heard: "emits",
   PropsChanged: "transitions",
   Reported: "restore",
   HoldForgotten: "restore",

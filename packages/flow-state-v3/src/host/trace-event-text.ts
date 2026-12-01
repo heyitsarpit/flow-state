@@ -167,6 +167,16 @@ const formatEventWith = ({ all }: TextFormatContext) =>
 
         return `emitted ${e.name}${address}  ${compactTextValue(e.payload)}  at ${actorDisplayName(e.actor, all)}`;
       },
+      heard: (e) => {
+        const address = e.address === "" ? "" : ` of ${e.address}`;
+
+        return `heard ${e.name}${address}  ${compactTextValue(e.payload)}  #${e.handler} turn=#${e.turn} commit=#${e.commit} at ${actorDisplayName(e.actor, all)}`;
+      },
+      commit: (e) =>
+        // oxlint-disable-next-line flow-state/owners-only -- Commit.cause is the causing Turn trace sequence number, not an Owner Task Cause
+        `commit v${e.version}${e.frame === null ? "" : ` frame=${e.frame}`}${e.cause > 0 ? ` cause=#${e.cause}` : ""}${e.nowReads.length === 0 ? "" : ` now=[${e.nowReads.join(",")}]`}`,
+      selectorThrow: (e) =>
+        `selectorThrow at ${actorDisplayName(e.actor, all)} selector=#${e.selector} snapshot=#${e.snapshot}${e.cached ? " (cached)" : ""}`,
       discardedOnRelease: (e) =>
         `discarded ${e.count} chunk(s) of ${e.op} at ${actorDisplayName(e.actor, all)} on release`,
       deliveryDenied: (e) =>

@@ -1,4 +1,5 @@
 import { Data, Option, Predicate, Result, Schema, type Duration } from "effect";
+import { isValidElement, type ReactElement } from "react";
 import { intakeWithCause, readShallowFields } from "../../core/intake.ts";
 import type { StorageReason } from "../../core/catalog.ts";
 import { type Finding, invalid, refuseWithCause } from "../../error.ts";
@@ -228,6 +229,8 @@ export type Step = Data.TaggedEnum<{
       readonly address: string;
     }>;
   };
+  // Mounts or updates a React element tree in happy-dom over the tab's live Surface.
+  render: { component: string; transition: boolean };
 }>;
 
 /**
@@ -332,7 +335,8 @@ type StepOfDef<D extends AnyDefinition> =
           | "show"
           | "freeze"
           | "resume"
-          | "checkpoint";
+          | "checkpoint"
+          | "render";
       }
     >;
 
@@ -408,6 +412,107 @@ const reloadStepOf = (
     ? StepData.reload(base)
     : StepData.reload({ ...base, lostAcked: safe.lostAcked });
 };
+
+/**
+ * Options for {@link Story.render} steps: pass `{ transition: true }` to schedule the render
+ * inside React `startTransition` rather than committing synchronously.
+ */
+export type RenderOptions = {
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- omitted transition defaults to synchronous commit
+  readonly transition?: true;
+};
+
+const RenderStepSchema = Schema.Struct({
+  transition: Schema.optionalKey(Schema.Literal(true)),
+});
+
+const renderElements = new WeakMap<Step, ReactElement>();
+
+// FLOW_STATE_ALLOW_UNKNOWN: extracts a human component label from React element.type without relying on private symbols.
+const namedProperty = (target: unknown, key: string) =>
+  Predicate.isObject(target) &&
+  Predicate.hasProperty(target, key) &&
+  Predicate.isString(target[key]) &&
+  target[key] !== ""
+    ? Option.some(target[key])
+    : Option.none<string>();
+
+// FLOW_STATE_ALLOW_UNKNOWN: inspects React element.type across function, symbol, memo/forwardRef objects, and tag strings.
+const elementComponentName = (element: ReactElement) => {
+  const type: unknown = element.type;
+
+  if (Predicate.isString(type)) return type;
+
+  if (Predicate.isSymbol(type)) return type.description ?? "Symbol";
+
+  if (Predicate.isFunction(type)) {
+    return Option.getOrElse(
+      Option.orElse(namedProperty(type, "displayName"), () => namedProperty(type, "name")),
+      () => "Component",
+    );
+  }
+
+  if (Predicate.isObject(type)) {
+    const display = namedProperty(type, "displayName");
+
+    if (Option.isSome(display)) return display.value;
+
+    if (Predicate.hasProperty(type, "render") && Predicate.isFunction(type.render))
+      return Option.getOrElse(namedProperty(type.render, "name"), () => "Component");
+  }
+
+  return "Element";
+};
+
+/**
+ * Builds a pure {@link Step} descriptor for a Story `render` step and retains the live
+ * `ReactElement` out-of-band in memory for runner execution.
+ */
+export const renderStepOf = (
+  // FLOW_STATE_ALLOW_UNKNOWN: validates React element at boundary before storing live element.
+  element: unknown,
+  // FLOW_STATE_ALLOW_UNKNOWN: validates optional transition flag through Schema intake.
+  // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- omitted option defaults to synchronous commit
+  options?: unknown,
+) => {
+  if (!isValidElement(element))
+    return refuseWithCause(
+      [invalid(["render"], "WrongKind", { about: "configuration" })],
+      Option.none(),
+    );
+
+  let transition = false;
+
+  if (options !== undefined) {
+    const read = readShallowFields(options, ["render"]);
+
+    if (Result.isFailure(read)) return refuseWithCause([read.failure.finding], read.failure.thrown);
+
+    const parsed = intakeWithCause(
+      RenderStepSchema,
+      Object.fromEntries(read.success.entries()),
+      ["render"],
+      "configuration",
+    );
+
+    if (Result.isFailure(parsed))
+      return refuseWithCause(parsed.failure.findings, parsed.failure.thrown);
+
+    transition = parsed.success.value.transition === true;
+  }
+
+  const built = StepData.render({ component: elementComponentName(element), transition });
+
+  renderElements.set(built, element);
+
+  return built;
+};
+
+/**
+ * Returns the live `ReactElement` registered for a `render` step created in this process.
+ */
+export const renderElementOf = (step: Step) =>
+  renderElements.get(step) ?? scriptFault("render step has no ReactElement to mount");
 
 /**
  * The step words a script writes by hand, with the matchers for {@link Step}.

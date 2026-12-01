@@ -385,6 +385,8 @@ const printStep = (samples: Samples, step: Step): string =>
         actor,
         literal(emits.map((e) => (e.address === "" ? { name: e.name, payload: e.payload } : e))),
       ),
+    render: ({ component, transition }) =>
+      `.render(${component}${transition ? ", { transition: true }" : ""})`,
   });
 
 /**

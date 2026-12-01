@@ -1,6 +1,7 @@
 import { isImported, redactedCut, redactedOf, redactorOf } from "./trace-redact.ts";
 import { Option, Predicate } from "effect";
 import { Evidence } from "../core/evidence.ts";
+import { actorKey } from "../core/world.ts";
 import type { AnyDefinition } from "../definition.ts";
 import { door } from "../entry.ts";
 import { escaped } from "../render.ts";
@@ -183,6 +184,7 @@ const stepKindCount = (evidence: Evidence) => {
     Called: () => "other" as const,
     PropsChanged: () => "other" as const,
     Emitted: () => "other" as const,
+    Heard: () => "other" as const,
     DiscardedOnRelease: () => "other" as const,
     DeliveryDenied: () => "other" as const,
     Stale: () => "other" as const,
@@ -395,6 +397,29 @@ export const traceViewOfTrace = (
         );
 
         allEvents.push(projected);
+      },
+      Commit: (c) => {
+        allEvents.push({
+          ...base,
+          kind: "commit",
+          version: c.version,
+          frame: Option.getOrNull(c.frame),
+          // oxlint-disable-next-line flow-state/owners-only -- Commit.cause is the causing Turn trace sequence number, not an Owner Task Cause
+          cause: c.cause,
+          nowReads: c.nowReads,
+        });
+      },
+      SelectorThrow: ({ actor, selector, snapshot, cached }) => {
+        if (!includeAll) return;
+
+        allEvents.push({
+          ...base,
+          kind: "selectorThrow",
+          actor: escaped(actorKey(actor)),
+          selector,
+          snapshot,
+          cached,
+        });
       },
     });
   }

@@ -83,6 +83,7 @@ export const buildAliases = (events: ReadonlyArray<TraceEvent>, includeAll: bool
       RuntimeDisposed: () => undefined,
       Published: () => undefined,
       Emitted: () => undefined,
+      Heard: () => undefined,
       PropsChanged: () => undefined,
       Reported: () => undefined,
       HoldForgotten: () => undefined,
@@ -264,6 +265,8 @@ export const sanitizedStepLabel = (
     hydrate: ({ from }) => `hydrate ${escaped(hydrateText(from))}`,
     emits: ({ actor, emits }) =>
       `emits ${actorDisplayName(actorKey(actor), includeAll)} ${compactTextValue(toJsonValue(emits, mapString))}`,
+    render: ({ component, transition }) =>
+      `render ${escaped(component)}${transition ? " (transition)" : ""}`,
   });
 
 /**
@@ -278,6 +281,7 @@ export const eventActorHint = (step: Step) =>
     send: ({ actor }) => escaped(actorKey(actor)),
     dispose: ({ actor }) => escaped(actorKey(actor)),
     emits: ({ actor }) => escaped(actorKey(actor)),
+    render: () => "",
     disposeRuntime: () => "",
     world: () => "",
     advance: () => "",

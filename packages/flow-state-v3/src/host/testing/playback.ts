@@ -137,6 +137,7 @@ export const checkpointNames = (steps: ReadonlyArray<Step>): ReadonlyArray<strin
       dehydrate: () => [],
       hydrate: () => [],
       emits: () => [],
+      render: () => [],
     }),
   );
 

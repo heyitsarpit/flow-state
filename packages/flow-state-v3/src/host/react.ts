@@ -2,6 +2,7 @@ import { Cause, type Duration, Effect, Option, Predicate, Result, Schedule } fro
 import { compiledOf } from "../compiled-of.ts";
 import type { Values } from "../core/compiled.ts";
 import { defect } from "../core/defect.ts";
+import type { EvidenceOf } from "../core/evidence.ts";
 import { inputOfName } from "../core/identity.ts";
 import { actorLifecycleOf } from "../core/life.ts";
 import { sameValue } from "../core/same.ts";
@@ -19,6 +20,7 @@ import {
   registerBridge,
   registerListen,
 } from "./actor-handle.ts";
+import { actorIdForHandle, deliveringEmitOf, renderObserverOf } from "./react-trace.ts";
 import type { EmitHandlers } from "./emits.ts";
 import { BootWord } from "./boot-queue.ts";
 import { isEntryOpen, type ProviderEntry, type ReadyFailure } from "./owners/react-pool.ts";
@@ -269,40 +271,6 @@ export const createSharedBridge = <D extends AnyDefinition>(
   return { handle, attach: attachment.mount };
 };
 
-// Each selector's failure beside the snapshot object it read, collected with it.
-// FLOW_STATE_ALLOW_UNKNOWN: a selector throws whatever it throws.
-const selectorFailures = new WeakMap<WeakKey, Map<WeakKey, unknown>>();
-
-/**
- * Runs `select` over `snapshot`, or rethrows the error it threw over that same snapshot object
- * before, unrun: a failure is cached beside the snapshot, keyed by the selector, so a
- * boundary reset over unchanged data rethrows it and a new snapshot retries.
- *
- * **Gotchas**
- *
- * - An inline selector is a new key each render, so after a reset it runs again.
- */
-export const selectOnce = <S extends WeakKey, U>(snapshot: S, select: (snapshot: S) => U) => {
-  const failures = selectorFailures.get(snapshot);
-
-  if (failures !== undefined && failures.has(select))
-    // oxlint-disable-next-line lint-bomb/no-throw-in-core -- React ErrorBoundary requires the selector's own error thrown during render
-    throw failures.get(select);
-
-  const ran = Result.try({ try: () => select(snapshot), catch: (cause) => cause });
-
-  if (Result.isSuccess(ran)) return ran.success;
-
-  // FLOW_STATE_ALLOW_UNKNOWN: a selector throws whatever it throws.
-  const kept = failures ?? new Map<WeakKey, unknown>();
-
-  kept.set(select, ran.failure);
-  selectorFailures.set(snapshot, kept);
-
-  // oxlint-disable-next-line lint-bomb/no-throw-in-core -- React ErrorBoundary requires the selector's own error thrown during render
-  throw ran.failure;
-};
-
 // FLOW_STATE_ALLOW_UNKNOWN: an authored handler record's value: a function or a slot's record.
 type HandlerTree = Readonly<Record<string, unknown>>;
 
@@ -355,6 +323,11 @@ type Owed = {
   // FLOW_STATE_ALLOW_UNKNOWN: the arguments an emit's handler is called with.
   readonly args: ReadonlyArray<unknown>;
   readonly stamp: number;
+  readonly actor: ActorId;
+  readonly address: string;
+  readonly name: string;
+  readonly payload: EvidenceOf<"Emitted">["payload"];
+  readonly turn: number;
 };
 
 // FLOW_STATE_ALLOW_UNKNOWN: a recording handler or a slot's record, as the handlers hold them.
@@ -401,19 +374,63 @@ export const owedEmits = (entry: ProviderEntry) => {
   const { driver } = entry.internals;
   const owed: Array<Owed> = [];
 
+  const queueFor = <D extends AnyDefinition>(actor: Actor<D>) => {
+    const observer = renderObserverOf(driver);
+
+    observer?.handlerOrdinal(owed);
+
+    // FLOW_STATE_ALLOW_UNKNOWN: the arguments an emit's handler is called with.
+    return (path: ReadonlyArray<string>, args: ReadonlyArray<unknown>) => {
+      const delivering = deliveringEmitOf(driver);
+
+      const emittedActor = Option.match(delivering, {
+        onNone: () => actorIdForHandle(actor),
+        onSome: (e) => e.actor,
+      });
+
+      const address = Option.match(delivering, { onNone: () => "", onSome: (e) => e.address });
+
+      const name = Option.match(delivering, {
+        onNone: () => path.at(-1) ?? "",
+        onSome: (e) => e.name,
+      });
+
+      const payload = Option.match(delivering, {
+        onNone: () => ({}),
+        onSome: (e) => e.payload,
+      });
+
+      const turn = observer?.turnForEmit(emittedActor, address, name) ?? 0;
+
+      owed.push({
+        path,
+        args,
+        stamp: driver.publication.version(),
+        actor: emittedActor,
+        address,
+        name,
+        payload,
+        turn,
+      });
+    };
+  };
+
   return {
     listen: <D extends AnyDefinition>(
       actor: Actor<D>,
       handlers: EmitHandlersOf<D>,
       ask: () => void,
-    ) =>
-      listenErased(
+    ) => {
+      const enqueue = queueFor(actor);
+
+      return listenErased(
         actor,
         recorderOf(handlers, [], (path, args) => {
-          owed.push({ path, args, stamp: driver.publication.version() });
+          enqueue(path, args);
           ask();
         }),
-      ),
+      );
+    },
     clear: () => {
       owed.length = 0;
     },
@@ -425,13 +442,23 @@ export const owedEmits = (entry: ProviderEntry) => {
       }
 
       const due = owed.findIndex((o) => o.stamp > seen);
+      const ready = owed.splice(0, due < 0 ? owed.length : due);
+      const active: Array<{ readonly o: Owed; readonly run: Handler }> = [];
 
-      for (const o of owed.splice(0, due < 0 ? owed.length : due)) {
+      for (const o of ready) {
         const handler = handlerAt(latest, o.path);
 
-        if (Option.isNone(handler)) continue;
+        if (Option.isSome(handler)) active.push({ o, run: handler.value });
+      }
 
-        const run = handler.value;
+      if (active.length === 0) return;
+
+      const observer = renderObserverOf(driver);
+      const ordinal = observer?.handlerOrdinal(owed) ?? 1;
+      const commit = observer?.ensureCommit() ?? 0;
+
+      for (const { o, run } of active) {
+        observer?.heard(o.actor, o.address, o.name, o.payload, ordinal, o.turn, commit);
         const ran = Result.try({ try: () => run(...o.args), catch: (cause) => cause });
 
         if (Result.isFailure(ran))
@@ -476,6 +503,9 @@ export const ticksOn = (entry: ProviderEntry, every: Duration.Duration, tick: ()
   return () => work.cancel(key);
 };
 
+const foreignRef = (path: ReadonlyArray<string>) =>
+  raise(flowError([{ code: "ForeignActorRef", path, details: { reason: "OtherRuntime" } }]));
+
 /**
  * Verifies that `actor` belongs to the active `<FlowProvider>` Runtime before `useView` reads or
  * subscribes to it; rejects foreign handles with `ForeignActorRef`.
@@ -484,37 +514,15 @@ export const assertOwnActor = <D extends AnyDefinition>(entry: ProviderEntry, ac
   const machineId = compiledOf(actor.machine).id;
   const bridged = bridgeOwners.get(actor);
 
-  if (bridged !== undefined) {
-    if (bridged === entry) return;
+  if (bridged !== undefined) return bridged === entry ? undefined : foreignRef([machineId]);
 
-    return raise(
-      flowError([
-        { code: "ForeignActorRef", path: [machineId], details: { reason: "OtherRuntime" } },
-      ]),
-    );
-  }
+  if (!isHandle(actor)) return foreignRef([machineId]);
 
-  if (isHandle(actor)) {
-    const link = linkOf(actor);
+  const link = linkOf(actor);
 
-    if (link.runtime === entry.internals.driver) return;
-
-    return raise(
-      flowError([
-        {
-          code: "ForeignActorRef",
-          path: [link.actor.machine, link.actor.name],
-          details: { reason: "OtherRuntime" },
-        },
-      ]),
-    );
-  }
-
-  return raise(
-    flowError([
-      { code: "ForeignActorRef", path: [machineId], details: { reason: "OtherRuntime" } },
-    ]),
-  );
+  return link.runtime === entry.internals.driver
+    ? undefined
+    : foreignRef([link.actor.machine, link.actor.name]);
 };
 
 /**

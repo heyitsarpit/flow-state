@@ -133,6 +133,7 @@ const handlerAt = (handlers: EmitHandlers, address: string, name: string) =>
 // FLOW_STATE_ALLOW_UNKNOWN: a listener throws whatever it throws, kept whole as the report's cause.
 export const makeEmits = (report: (cause: Cause.Cause<unknown>) => void) => {
   const sets = new Map<string, ReadonlyArray<Listener>>();
+  let current = Option.none<EvidenceOf<"Emitted">>();
 
   const listen = (actor: ActorId, handlers: EmitHandlers) => {
     const listener: Listener = { handlers: admitEmitHandlers(actor, handlers) };
@@ -154,10 +155,15 @@ export const makeEmits = (report: (cause: Cause.Cause<unknown>) => void) => {
     if (Option.isSome(found)) {
       const entry = found.value;
       const { handler } = entry;
+      const prev = current;
+
+      current = Option.some(e);
 
       const ran = Result.try(() =>
         entry.root ? handler(e.payload) : handler(e.payload, entry.heard),
       );
+
+      current = prev;
 
       if (Result.isFailure(ran))
         report(
@@ -190,7 +196,7 @@ export const makeEmits = (report: (cause: Cause.Cause<unknown>) => void) => {
       if (actor.name.startsWith(LOCAL_PREFIX)) sets.delete(actorKey(actor));
   };
 
-  return { listen, deliver, clear: () => sets.clear() };
+  return { listen, deliver, clear: () => sets.clear(), current: () => current };
 };
 
 /**

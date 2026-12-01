@@ -2,7 +2,7 @@ import { entityDetail } from "../core/evidence.ts";
 import { Data, Duration, Option } from "effect";
 import type { StorageReason } from "../core/catalog.ts";
 import type { Values } from "../core/compiled.ts";
-import { Evidence, type Member, MemberTarget, type Part } from "../core/evidence.ts";
+import { Evidence, type Member, MemberTarget, type Part, type Who } from "../core/evidence.ts";
 import { actorKey } from "../core/world.ts";
 import type { Purpose } from "./host.ts";
 import { OwnerRecord } from "./owners/owners.ts";
@@ -64,6 +64,18 @@ export type TraceRecord = Data.TaggedEnum<{
     reason: Option.Option<StorageReason>;
   };
   Runtime: { evidence: Evidence };
+  Commit: {
+    version: number;
+    frame: Option.Option<number>;
+    cause: number;
+    nowReads: ReadonlyArray<number>;
+  };
+  SelectorThrow: {
+    actor: Who;
+    selector: number;
+    snapshot: number;
+    cached: boolean;
+  };
   Task: OwnerFields<"Task">;
   Report: OwnerFields<"Report">;
 }>;
@@ -202,6 +214,8 @@ export const stepText = (step: Step): string =>
     checkpoint: ({ name, settled }) =>
       `checkpoint ${name}${settled === undefined ? "" : ` at ${settled.machine}.${settled.operation} settled`}`,
     emits: ({ actor, emits }) => `emits ${actorKey(actor)} ${json(emits)}`,
+    render: ({ component, transition }) =>
+      `render ${component}${transition ? " (transition)" : ""}`,
     dehydrate: ({ label }) => `dehydrate ${label}`,
     hydrate: ({ from }) => `hydrate ${hydrateText(from)}`,
   });
@@ -293,6 +307,8 @@ const evidenceText = (evidence: Evidence) =>
     PropsChanged: ({ actor, props }) => `props of ${actorKey(actor)} ${json(props)}`,
     Emitted: ({ actor, address, name, payload }) =>
       `emitted ${name}${address === "" ? "" : ` of ${address}`} at ${actorKey(actor)} ${json(payload)}`,
+    Heard: ({ actor, address, name, payload, handler, turn, commit }) =>
+      `heard ${name}${address === "" ? "" : ` of ${address}`} at ${actorKey(actor)} #${handler} (turn #${turn}, commit #${commit}) ${json(payload)}`,
     DiscardedOnRelease: ({ actor, store, operation, count }) =>
       `discarded ${count} chunk(s) of ${operation} at ${Option.getOrElse(store, () => actorKey(actor))} on release`,
     DeliveryDenied: ({ actor, operation, event }) =>
@@ -318,6 +334,11 @@ const recordText = (record: TraceRecord) =>
     Write: ({ purpose, keys, acknowledges, status, reason }) =>
       `write ${purpose} [${keys.join(", ")}]${listText("acknowledges", acknowledges)} ${status}${Option.match(reason, { onNone: () => "", onSome: (r) => ` (${r})` })}`,
     Runtime: ({ evidence }) => evidenceText(evidence),
+    Commit: (c) =>
+      // oxlint-disable-next-line flow-state/owners-only -- Commit.cause is the causing Turn trace sequence number, not an Owner Task Cause
+      `commit v${c.version}${Option.match(c.frame, { onNone: () => "", onSome: (f) => ` frame=${f}` })}${c.cause > 0 ? ` cause=#${c.cause}` : ""}${c.nowReads.length === 0 ? "" : ` now=[${c.nowReads.join(",")}]`}`,
+    SelectorThrow: ({ actor, selector, snapshot, cached }) =>
+      `selectorThrow at ${actorKey(actor)} selector=#${selector} snapshot=#${snapshot}${cached ? " (cached)" : ""}`,
     Task: ({ owner, task, key, phase, failed }) =>
       `task ${owner}#${task} ${key} ${phase}${failed ? ", cleanup failed" : ""}`,
     Report: ({ owner, heardBy, causes }) => `report ${owner} to its ${heardBy}: ${causes} causes`,

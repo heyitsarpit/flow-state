@@ -114,6 +114,7 @@ export const evidenceAt = (redactor: Redactor, schemas: Schemas, evidence: Evide
   return Evidence.$match(evidence, {
     Published: (e) => ({ ...e, memory: memoryAt(redactor, schemas, e.actor.machine, e.memory) }),
     Emitted: (e) => ({ ...e, payload: emitAt(redactor, schemas, e.actor, e.name, e.payload) }),
+    Heard: (e) => ({ ...e, payload: emitAt(redactor, schemas, e.actor, e.name, e.payload) }),
     Minted: (e) => ({
       ...e,
       key: through(

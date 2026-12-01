@@ -229,6 +229,7 @@ const CARRIES_JUDGE_META = {
   Issue: false,
   RuntimeDisposed: false,
   Emitted: false,
+  Heard: false,
   PropsChanged: false,
   Reported: false,
   HoldForgotten: false,

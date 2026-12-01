@@ -318,38 +318,24 @@ describe("Stories R31: Heard evidence narrows emit names and records turn, commi
     expectTypeOf<EmittedBell["name"]>().toEqualTypeOf<"Chime" | "Echo">();
     expectTypeOf(Evidence.Emitted).toBeFunction();
 
-    // Exact positive pins on real Evidence & StoryRun routes under `limit:` (delete when Heard exists).
-    // @ts-expect-error Stories R31 limit: Evidence.Heard constructor; delete when it types
     expectTypeOf(Evidence.Heard).toBeFunction();
-    // @ts-expect-error Stories R31 limit: Evidence.$is("Heard"); delete when it types
     expectTypeOf(Evidence.$is("Heard")(someEv)).toEqualTypeOf<boolean>();
-    // @ts-expect-error Stories R31 limit: EvidenceOf<"Heard"> turn; delete when it types
     expectTypeOf<EvidenceOf<"Heard">["turn"]>().toEqualTypeOf<number>();
-    // @ts-expect-error Stories R31 limit: EvidenceOf<"Heard"> commit; delete when it types
     expectTypeOf<EvidenceOf<"Heard">["commit"]>().toEqualTypeOf<number>();
-    // @ts-expect-error Stories R31 limit: EvidenceOf<"Heard"> handler; delete when it types
     expectTypeOf<EvidenceOf<"Heard">["handler"]>().toEqualTypeOf<number>();
 
     type EmittedPayload = EvidenceOf<"Emitted">["payload"];
 
-    // @ts-expect-error Stories R31 limit: EvidenceOf<"Heard"> payload; delete when it types
     expectTypeOf<EvidenceOf<"Heard">["payload"]>().toEqualTypeOf<EmittedPayload>();
 
-    // @ts-expect-error Stories R31 limit: HeardBell name narrowed on StoryRun; delete when it types
     expectTypeOf<HeardBell["name"]>().toEqualTypeOf<"Chime" | "Echo">();
-    // @ts-expect-error Stories R31 limit: HeardBell payload narrowed on StoryRun; delete when it types
     expectTypeOf<HeardBell["payload"]>().toEqualTypeOf<{ readonly label: string }>();
-    // @ts-expect-error Stories R31 limit: HeardBell turn on StoryRun; delete when it types
     expectTypeOf<HeardBell["turn"]>().toEqualTypeOf<number>();
-    // @ts-expect-error Stories R31 limit: HeardBell commit on StoryRun; delete when it types
     expectTypeOf<HeardBell["commit"]>().toEqualTypeOf<number>();
-    // @ts-expect-error Stories R31 limit: HeardBell handler ordinal on StoryRun; delete when it types
     expectTypeOf<HeardBell["handler"]>().toEqualTypeOf<number>();
 
     // PT4 widening on erased StoryRun.
-    // @ts-expect-error Stories R31 limit: ErasedHeard name on erased StoryRun; delete when it types
     expectTypeOf<ErasedHeard["name"]>().toEqualTypeOf<string>();
-    // @ts-expect-error Stories R31 limit: ErasedHeard turn on erased StoryRun; delete when it types
     expectTypeOf<ErasedHeard["turn"]>().toEqualTypeOf<number>();
 
     // PT7 no-annotation user snippet reading Heard directly from `run.evidence`.
@@ -357,16 +343,13 @@ describe("Stories R31: Heard evidence narrows emit names and records turn, commi
       bellRun.evidence.flatMap((e) => (Evidence.$is("Emitted")(e) ? [e.name] : [])),
     ).toEqualTypeOf<Array<"Chime" | "Echo">>();
 
-    // @ts-expect-error Stories R31 limit: PT7 no-annotation Heard turn; delete when it types
     const heardT = bellRun.evidence.flatMap((e) => (Evidence.$is("Heard")(e) ? [`${e.turn}`] : []));
     expectTypeOf(heardT).toEqualTypeOf<Array<string>>();
 
-    // @ts-expect-error Stories R31 limit: PT7 no-annotation Heard commit; delete when it types
     const c = bellRun.evidence.flatMap((e) => (Evidence.$is("Heard")(e) ? [`${e.commit}`] : []));
 
     expectTypeOf(c).toEqualTypeOf<Array<string>>();
 
-    // @ts-expect-error Stories R31 limit: PT7 no-annotation Heard handler; delete when it types
     const h = bellRun.evidence.flatMap((e) => (Evidence.$is("Heard")(e) ? [`${e.handler}`] : []));
 
     expectTypeOf(h).toEqualTypeOf<Array<string>>();

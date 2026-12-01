@@ -37,6 +37,7 @@ const OPTIONS: { readonly [T in Evidence["_tag"]]: ReadonlyArray<OptionKeys<Evid
   RuntimeDisposed: [],
   Published: [],
   Emitted: [],
+  Heard: [],
   PropsChanged: [],
   Reported: ["record"],
   HoldForgotten: [],
@@ -194,12 +195,23 @@ const recordOf = (value: JsonObject) => {
 
   if (tag === "Write") return { ...value, reason: optional(field(value, "reason")) };
 
+  if (tag === "Commit") return { ...value, frame: optional(field(value, "frame")) };
+
   if (tag === "Report") return { ...value, parent: optional(field(value, "parent")) };
 
   return value;
 };
 
-const RECORDS = new Set(["Step", "Request", "Write", "Runtime", "Task", "Report"]);
+const RECORDS = new Set([
+  "Step",
+  "Request",
+  "Write",
+  "Runtime",
+  "Commit",
+  "SelectorThrow",
+  "Task",
+  "Report",
+]);
 
 /**
  * An exported Trace's events as typed records again, for the printers a run's Trace goes

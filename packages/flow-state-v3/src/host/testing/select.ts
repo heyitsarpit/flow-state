@@ -69,6 +69,17 @@ type EmittedRecordsOf<D extends AnyDefinition> = {
   };
 }[keyof Parts<D>["Emits"] & string];
 
+type HeardRecordsOf<D extends AnyDefinition> = {
+  readonly [K in keyof Parts<D>["Emits"] & string]: Omit<
+    EvidenceOf<"Heard">,
+    "actor" | "name" | "payload"
+  > & {
+    readonly actor: { readonly machine: D["id"]; readonly name: string };
+    readonly name: K;
+    readonly payload: Schema.Struct<Parts<D>["Emits"][K]>["Type"];
+  };
+}[keyof Parts<D>["Emits"] & string];
+
 type PropsChangedRecordOf<D extends AnyDefinition> = Omit<
   EvidenceOf<"PropsChanged">,
   "actor" | "props"
@@ -149,10 +160,11 @@ type MintedRecordsOf<D extends AnyDefinition> = MintedFrom<D, AllWritePairs<D>>;
 type NarrowedEvidenceOf<D extends AnyDefinition> =
   | Exclude<
       Evidence,
-      { readonly _tag: "Schedule" | "Published" | "Emitted" | "PropsChanged" | "Minted" }
+      { readonly _tag: "Schedule" | "Published" | "Emitted" | "Heard" | "PropsChanged" | "Minted" }
     >
   | PublishedOf<D>
   | EmittedRecordsOf<D>
+  | HeardRecordsOf<D>
   | PropsChangedRecordOf<D>
   | MintedRecordsOf<D>
   | ScheduleRecordsOf<D>;
@@ -323,6 +335,7 @@ const NAMES_EVENT = {
   Exited: false,
   Called: false,
   Emitted: false,
+  Heard: false,
   PropsChanged: false,
   DiscardedOnRelease: false,
   DeliveryDenied: true,

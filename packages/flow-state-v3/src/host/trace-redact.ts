@@ -147,6 +147,7 @@ const stepAt = (
           payload: emitAt(redactor, schemas, s.actor, emit.name, emit.payload),
         })),
       }),
+    render: () => step,
   });
 };
 
@@ -172,6 +173,8 @@ const recordAt = (
     },
     Write: () => record,
     Runtime: (r) => TraceRecord.Runtime({ evidence: evidenceAt(redactor, schemas, r.evidence) }),
+    Commit: () => record,
+    SelectorThrow: () => record,
     Task: () => record,
     Report: () => record,
   });

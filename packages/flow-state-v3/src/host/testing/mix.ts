@@ -142,6 +142,9 @@ export const sharedOf = (run: StoryRun, parts: ReadonlyArray<Samples>) => {
         "actor" in evidence
           ? Option.toArray(Option.fromUndefinedOr(byMachine.get(evidence.actor.machine)))
           : [],
+      Commit: () => [],
+      SelectorThrow: ({ actor }) =>
+        Option.toArray(Option.fromUndefinedOr(byMachine.get(actor.machine))),
       // An Owner's task names its key, never the fixture that forked it.
       Task: () => [],
       Report: () => [],

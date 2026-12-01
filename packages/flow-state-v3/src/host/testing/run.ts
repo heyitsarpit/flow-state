@@ -117,6 +117,7 @@ import {
 } from "./fake-store.ts";
 import { digestOf, imageOf, isImageKey } from "./image.ts";
 import { summaryText } from "./summary.ts";
+import { makeRenderMounts, type OpenRenderLedger } from "./render-mount.ts";
 import { EdgePhase, type Waiting } from "../edge-table.ts";
 import {
   ambiguousRead,
@@ -130,6 +131,7 @@ import {
   isStoryFault,
   isStreamWord,
   placed,
+  renderElementOf,
   scriptFault,
   type InvalidCommandReason,
   type SettledOperation,
@@ -963,6 +965,7 @@ type Page = {
   locals: number;
   readonly uses: Map<string, Use>;
   readonly remade: Array<Remade>;
+  readonly ledger: OpenRenderLedger;
 };
 
 class LimitReached {
@@ -1575,6 +1578,51 @@ export const startRun = <Names extends string>(
     if (!closingAfterFinish) noted.push(event);
   };
 
+  const pageTime = (tab: TabOpen) => {
+    const page = pages.get(tab.name);
+
+    return page !== undefined && page.open === tab.open ? page.opened.now() : clockNow;
+  };
+
+  const mounts = makeRenderMounts({
+    recordNow: (tab) => {
+      const nowAt = pageTime(tab);
+
+      clockNow = nowAt;
+
+      return nowAt;
+    },
+    noteCommit: (tab, record) => {
+      const nowAt = pageTime(tab);
+
+      clockNow = nowAt;
+      note({ kind: "record", step: stepAt, now: nowAt, tab, record });
+
+      return noted.length;
+    },
+    noteHeard: (tab, ev) => {
+      if (closingAfterFinish) return;
+
+      const nowAt = pageTime(tab);
+
+      clockNow = nowAt;
+      evidence.push(ev);
+      note({
+        kind: "record",
+        step: stepAt,
+        now: nowAt,
+        tab,
+        record: TraceRecord.Runtime({ evidence: ev }),
+      });
+    },
+    noteSelectorThrow: (tab, record) => {
+      const nowAt = pageTime(tab);
+
+      clockNow = nowAt;
+      note({ kind: "record", step: stepAt, now: nowAt, tab, record });
+    },
+  });
+
   const privateFields: Readonly<Record<string, ReadonlyArray<string>>> = Object.fromEntries(
     storyMachinesOf(subject.config.app).map((m) => {
       const compiled = compiledOf(m);
@@ -1970,10 +2018,13 @@ export const startRun = <Names extends string>(
     };
 
     const revisions = revisionLogOf(opened);
+    const lastTurnByActor = new Map<string, number>();
+    let frameIndex = 0;
+    let pendingFrame = Option.none<{ readonly frame: number; readonly cause: number }>();
 
     // The frame of the turns since the last one, when any ran.
     const framed = () => {
-      if (!options.frames || Option.isNone(unpublished.cause)) return;
+      if (Option.isNone(unpublished.cause)) return;
 
       const cause = unpublished.cause.value;
       unpublished.cause = Option.none();
@@ -1983,8 +2034,14 @@ export const startRun = <Names extends string>(
         !closingAfterFinish &&
         alive(opening) &&
         !dyingTabs.has(`${opening.name}:${opening.open}`)
-      )
-        frames.push(recordFrame(opened, revisions, opening, cause, settled));
+      ) {
+        const index = options.frames ? frames.length : frameIndex;
+
+        frameIndex += 1;
+        pendingFrame = Option.some({ frame: index, cause });
+
+        if (options.frames) frames.push(recordFrame(opened, revisions, opening, cause, settled));
+      }
     };
 
     // A publication whose turns showed no snapshot change still commits one frame.
@@ -2007,6 +2064,8 @@ export const startRun = <Names extends string>(
         tab: opening,
         record: TraceRecord.Runtime({ evidence: e }),
       });
+
+      if (Evidence.$is("Turn")(e)) lastTurnByActor.set(actorKey(e.actor), noted.length);
 
       if (FRAMED.has(e._tag) && Option.isNone(unpublished.cause))
         unpublished.cause = Option.some(noted.length);
@@ -2040,7 +2099,19 @@ export const startRun = <Names extends string>(
         )}`,
       );
 
-    return opened;
+    return {
+      opened,
+      ledger: {
+        turnForEmit: (actor) => lastTurnByActor.get(actorKey(actor)) ?? 0,
+        takePendingFrame: () => {
+          const current = pendingFrame;
+
+          pendingFrame = Option.none();
+
+          return current;
+        },
+      } satisfies OpenRenderLedger,
+    };
   };
 
   // A tab's next open, shown, at the world's instant: the page's listeners are its own, and it
@@ -2057,21 +2128,33 @@ export const startRun = <Names extends string>(
     const onlineListeners = new Set<() => void>();
     const showListeners = new Set<() => void>();
     booting = Option.some({ name: tab.name, open });
-    const opened = boot(tab, open, now, listeners, onlineListeners, showListeners, setup, leading);
+
+    const bootedOpen = boot(
+      tab,
+      open,
+      now,
+      listeners,
+      onlineListeners,
+      showListeners,
+      setup,
+      leading,
+    );
+
     booting = Option.none();
 
     const page: Page = {
       tab,
       life: "Shown",
       open,
-      opened,
-      checks: makeChecks(opened),
+      opened: bootedOpen.opened,
+      checks: makeChecks(bootedOpen.opened),
       listeners,
       onlineListeners,
       showListeners,
       locals: 0,
       uses: kept.uses,
       remade: kept.remade,
+      ledger: bootedOpen.ledger,
     };
 
     pages.set(tab.name, page);
@@ -2268,6 +2351,7 @@ export const startRun = <Names extends string>(
     page.onlineListeners.clear();
     release(open);
     setLife(page.tab.name, "Gone");
+    mounts.teardownOpenSync(open);
   };
 
   // The next open of a tab: every actor the Story still uses there is ensured again, and every
@@ -2733,6 +2817,7 @@ export const startRun = <Names extends string>(
       resume: notAnInput,
       checkpoint: notAnInput,
       emits: notAnInput,
+      render: notAnInput,
       dehydrate: notAnInput,
       hydrate: notAnInput,
     });
@@ -2794,6 +2879,7 @@ export const startRun = <Names extends string>(
 
   // One actor word or read on a page: the words a scope may hold.
   const act = (page: Page, n: number, next: Step) => {
+    mounts.focusOpen(tabOf(page));
     const tab = page.opened;
 
     StepData.$match(next, {
@@ -2913,6 +2999,17 @@ export const startRun = <Names extends string>(
             `step ${n}: the emits of ${actor.name} were ${Formatter.formatJson(heard)}, not ${Formatter.formatJson(emits)}`,
           );
       },
+      render: () => {
+        live(page, "render");
+        mounts.render(
+          tabOf(page),
+          tab.built.driver,
+          tab.built.runtime,
+          page.ledger,
+          renderElementOf(next),
+          StepData.$is("render")(next) ? next.transition : false,
+        );
+      },
       disposeRuntime: () => scriptFault("a scope holds no disposeRuntime"),
       world: () => scriptFault("a scope holds no world word"),
       advance: () => scriptFault("a scope moves no clock"),
@@ -2993,6 +3090,7 @@ export const startRun = <Names extends string>(
         send: () => act(page, stepAt, inner),
         dispose: () => act(page, stepAt, inner),
         emits: () => act(page, stepAt, inner),
+        render: () => refused("render"),
         world: () => refused("world"),
         disposeRuntime: () => refused("disposeRuntime"),
         advanceTo: () => refused("advanceTo"),
@@ -3085,11 +3183,13 @@ export const startRun = <Names extends string>(
       send: onDefault,
       dispose: onDefault,
       emits: onDefault,
+      render: onDefault,
       checkpoint: onDefault,
       disposeRuntime: ({ forget }) => {
         const page = pageAt("inTab", DEFAULT_TAB);
         const slot = disposals.push(Option.none()) - 1;
 
+        mounts.teardownOpenSync(tabOf(page));
         disposalSteps[slot] = n;
         disposalOpened[slot] = page.opened;
 
@@ -3256,11 +3356,73 @@ export const startRun = <Names extends string>(
     return { tasks, moved: tasks > 0 || noted.length !== before };
   };
 
+  // RETURN_TYPE: recursive across openTab and inTab inner steps.
+  const containsRenderStep = (next: Step): boolean =>
+    StepData.$match(next, {
+      render: () => true,
+      openTab: (s) => s.steps.some(containsRenderStep),
+      inTab: (s) => s.steps.some(containsRenderStep),
+      ensure: () => false,
+      create: () => false,
+      props: () => false,
+      detach: () => false,
+      send: () => false,
+      dispose: () => false,
+      disposeRuntime: () => false,
+      world: () => false,
+      advance: () => false,
+      advanceTo: () => false,
+      advanceNext: () => false,
+      together: () => false,
+      setContext: () => false,
+      reload: () => false,
+      closeTab: () => false,
+      hide: () => false,
+      show: () => false,
+      freeze: () => false,
+      resume: () => false,
+      checkpoint: () => false,
+      dehydrate: () => false,
+      hydrate: () => false,
+      emits: () => false,
+    });
+
+  const reactScopeRunner = (next: Step) =>
+    StepData.$match(next, {
+      openTab: (s) => Option.some(() => runScopeDraining(s)),
+      inTab: (s) => Option.some(() => runScopeDraining(s)),
+      render: () => Option.none(),
+      ensure: () => Option.none(),
+      create: () => Option.none(),
+      props: () => Option.none(),
+      detach: () => Option.none(),
+      send: () => Option.none(),
+      dispose: () => Option.none(),
+      disposeRuntime: () => Option.none(),
+      world: () => Option.none(),
+      advance: () => Option.none(),
+      advanceTo: () => Option.none(),
+      advanceNext: () => Option.none(),
+      together: () => Option.none(),
+      setContext: () => Option.none(),
+      reload: () => Option.none(),
+      closeTab: () => Option.none(),
+      hide: () => Option.none(),
+      show: () => Option.none(),
+      freeze: () => Option.none(),
+      resume: () => Option.none(),
+      checkpoint: () => Option.none(),
+      dehydrate: () => Option.none(),
+      hydrate: () => Option.none(),
+      emits: () => Option.none(),
+    });
+
   // Gives the microtask queue its turns, settling after each, until QUIET_HOPS hops in a row move
   // nothing. Its tasks and hops share the settle cap: past it the run ends unfinished with reason
   // Settle. No macrotask is awaited.
   const drained = async () => {
     let spent = 0;
+    let anyMoved = false;
 
     for (let quiet = 0; quiet < QUIET_HOPS && Option.isNone(unfinished);) {
       await microtaskTurn();
@@ -3275,19 +3437,14 @@ export const startRun = <Names extends string>(
         return ran.moved;
       });
 
-      quiet = Option.exists(settled, (moved) => moved) ? 0 : quiet + 1;
+      const moved = Option.exists(settled, (value) => value);
+
+      if (moved) anyMoved = true;
+
+      quiet = moved ? 0 : quiet + 1;
     }
-  };
 
-  // A step that drains microtasks too: a fiber a Promise resumes within the drain ends inside the
-  // step that made the Promise; a later one ends in the next step's drain.
-  const runStepDraining = async (next: Step) => {
-    const n = guarded(() => step(next));
-
-    if (Option.isNone(n)) return;
-
-    await drained();
-    guarded(() => close(n.value, next));
+    return anyMoved;
   };
 
   // Whether a live, unfrozen open has a task queued: read without settling, once per hop.
@@ -3298,24 +3455,117 @@ export const startRun = <Names extends string>(
     return false;
   };
 
+  const settleDrainingInAct = async () => {
+    for (let cycle = 0; cycle < SETTLE_CAP && Option.isNone(unfinished); cycle += 1) {
+      const beforeNoted = noted.length;
+      const moved = await mounts.runInAct(drained);
+
+      if (!moved && noted.length === beforeNoted && !queued()) break;
+    }
+  };
+
+  const openScopeForDraining = (next: Extract<Step, { readonly _tag: "openTab" | "inTab" }>) =>
+    guarded(() => {
+      const n = begin(next, {
+        name: DEFAULT_TAB.name,
+        open: pages.get(DEFAULT_TAB.name)?.open ?? 1,
+      });
+
+      if (StepData.$is("openTab")(next)) {
+        const old = rowAt("openTab", next.tab);
+
+        return {
+          n,
+          page: openOf(
+            next.tab,
+            Option.match(old, { onNone: () => 1, onSome: (p) => p.open + 1 }),
+            { uses: new Map(), remade: [] },
+          ),
+          steps: next.steps,
+        };
+      }
+
+      return { n, page: pageAt("inTab", next.tab), steps: next.steps };
+    });
+
+  const runScopeDraining = async (next: Extract<Step, { readonly _tag: "openTab" | "inTab" }>) => {
+    const opened = openScopeForDraining(next);
+
+    if (Option.isNone(opened)) return;
+
+    const { n, page, steps: innerSteps } = opened.value;
+
+    for (const inner of innerSteps) {
+      if (Option.isSome(unfinished)) break;
+
+      await mounts.runInAct(async () => guarded(() => act(page, n, inner)));
+      await settleDrainingInAct();
+    }
+
+    await mounts.closeDisposedWindows();
+    guarded(() => close(n, next));
+  };
+
+  // A step that drains microtasks too: a fiber a Promise resumes within the drain ends inside the
+  // step that made the Promise; a later one ends in the next step's drain.
+  const runStepDraining = async (next: Step) => {
+    if (containsRenderStep(next)) await mounts.prepare();
+
+    const reactActive = mounts.hasActiveMounts() || containsRenderStep(next);
+
+    if (reactActive) {
+      const scope = reactScopeRunner(next);
+
+      if (Option.isSome(scope)) return await scope.value();
+
+      const n = await mounts.runInAct(async () => guarded(() => step(next)));
+
+      await settleDrainingInAct();
+      await mounts.closeDisposedWindows();
+
+      if (Option.isSome(n)) guarded(() => close(n.value, next));
+
+      return;
+    }
+
+    const n = guarded(() => step(next));
+
+    if (Option.isNone(n)) return;
+
+    await drained();
+    guarded(() => close(n.value, next));
+  };
+
   // After the last step, a Promise still pending gets the settle cap's hops to end; the first
   // record it leaves is kept, and the run reports it, never drops it.
   const drainedAtEnd = async () => {
     if (Option.isSome(unfinished)) return;
 
-    const at = noted.length;
-    let moved = false;
+    const drainEndOnce = async () => {
+      const at = noted.length;
+      let moved = false;
 
-    for (let hop = 0; hop < SETTLE_CAP && Option.isNone(unfinished); hop += 1) {
-      await microtaskTurn();
+      for (let hop = 0; hop < SETTLE_CAP && Option.isNone(unfinished); hop += 1) {
+        await microtaskTurn();
 
-      if (noted.length !== at || queued()) {
-        moved = true;
-        guarded(settleAll);
+        if (noted.length !== at || queued()) {
+          moved = true;
+          guarded(settleAll);
+        }
       }
-    }
 
-    if (moved) lateAtEnd = Option.some(at);
+      if (moved) lateAtEnd = Option.some(at);
+
+      return moved;
+    };
+
+    if (!mounts.hasActiveMounts()) return void (await drainEndOnce());
+
+    for (let cycle = 0; cycle < SETTLE_CAP && Option.isNone(unfinished); cycle += 1) {
+      const moved = await mounts.runInAct(drainEndOnce);
+
+      if (!moved && !queued()) break;
+    }
   };
 
   // RETURN_TYPE: the exported Saved contract a fork starts from.
@@ -3471,6 +3721,7 @@ export const startRun = <Names extends string>(
     const boundMs = Duration.toMillis(RuntimeDefaults.disposalBound);
 
     for (const page of livePages()) {
+      mounts.teardownOpenSync(tabOf(page));
       disposeLiveTabForCleanup(page, lastStep, traceTail, boundMs, into);
     }
 
@@ -3564,6 +3815,8 @@ export const startRun = <Names extends string>(
     view,
     save: () => withTraceContext(save),
     finish: () => withTraceContext(finish),
+    unmount: () => mounts.unmountAll(),
+    teardown: () => mounts.teardownAll(),
   };
 };
 
@@ -3744,14 +3997,19 @@ export const drainedSteps = async <Names extends string>(
   started: ReturnType<typeof startRun<Names>>,
   steps: ReadonlyArray<Step>,
 ) => {
-  for (const next of steps) {
-    if (started.stopped()) break;
-    await started.stepDraining(next);
+  try {
+    for (const next of steps) {
+      if (started.stopped()) break;
+      await started.stepDraining(next);
+    }
+
+    await started.drainedAtEnd();
+    await started.unmount();
+
+    return started.finish().run;
+  } finally {
+    await started.teardown();
   }
-
-  await started.drainedAtEnd();
-
-  return started.finish().run;
 };
 
 /**

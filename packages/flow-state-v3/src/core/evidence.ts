@@ -241,6 +241,15 @@ export type Evidence = Data.TaggedEnum<{
     instances: ReadonlyArray<Shown>;
   };
   Emitted: { actor: Who; address: string; name: string; payload: Values };
+  Heard: {
+    actor: Who;
+    address: string;
+    name: string;
+    payload: Values;
+    handler: number;
+    turn: number;
+    commit: number;
+  };
   PropsChanged: { actor: Who; props: Values };
   Reported: Reported;
   HoldForgotten: { actor: Who; operation: string; record: string };

@@ -14,6 +14,7 @@ import type { EmitHandlersOf } from "../emit-types.ts";
 import { entry } from "../entry.ts";
 import type { Driver } from "./driver.ts";
 import type { EmitHandlers, Emits } from "./emits.ts";
+import { registerEmitSource } from "./react-trace.ts";
 import { actorIdOf, type ActorRef, refOf } from "./refs.ts";
 import { project, type Snapshot } from "./snapshot.ts";
 
@@ -176,6 +177,8 @@ export const linkOf = (handle: Actor) =>
  * local actor's also sets its props.
  */
 export const makeHandles = (driver: Driver, emits: Emits, hold: (machine: Machine) => void) => {
+  registerEmitSource(driver, emits.current);
+
   let locals = 0;
 
   const register = <H extends Actor>(handle: H, actor: ActorId) => {

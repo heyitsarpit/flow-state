@@ -315,36 +315,26 @@ describe("render step on Story and MachineStory (Stories R31; PT4, PT7, PT8)", (
 
     const afterCheckpoint = kanbanStory.checkpoint("a");
 
-    // @ts-expect-error Stories R31 limit: render on Story with no-annotation snippet; delete when it types
     expectTypeOf(kanbanStory.render(barView)).toEqualTypeOf<typeof kanbanStory>();
-    // @ts-expect-error Stories R31 limit: checkpoint("a").render keeps "a" in Names; delete when it types
     expectTypeOf(afterCheckpoint.render(view)).toEqualTypeOf<typeof afterCheckpoint>();
-    // @ts-expect-error Stories R31 limit: render transition option on Story; delete when it types
     expectTypeOf(kanbanStory.render(view, { transition: true })).toEqualTypeOf<
       typeof kanbanStory
     >();
-    // @ts-expect-error Stories R31 limit: render on MachineStory; delete when it types
     expectTypeOf(roomStory.render(view)).toEqualTypeOf<typeof roomStory>();
-    // @ts-expect-error Stories R31 limit: render transition option on MachineStory; delete when it types
     expectTypeOf(roomStory.render(view, { transition: true })).toEqualTypeOf<typeof roomStory>();
     expectTypeOf(
       kanbanStory.openTab(Tab("second"), (tab) => {
         const tabCheck = tab.checkpoint("t");
 
-        // @ts-expect-error Stories R31 limit: TabScope.render on live tab; delete when it types
         expectTypeOf(tab.render(view)).toEqualTypeOf<typeof tab>();
-        // @ts-expect-error Stories R31 limit: TabScope.render transition option; delete when it types
         expectTypeOf(tab.render(view, { transition: true })).toEqualTypeOf<typeof tab>();
-        // @ts-expect-error Stories R31 limit: TabScope checkpoint.render preserves "t"; delete when it types
         expectTypeOf(tabCheck.render(view)).toEqualTypeOf<typeof tabCheck>();
 
         return tab;
       }),
     ).toEqualTypeOf<typeof kanbanStory>();
-    // @ts-expect-error Stories R31 limit: PT4 widening on Story.render; delete when it types
     expectTypeOf(erasedStory.render(view)).toEqualTypeOf<Story>();
 
-    /* oxlint-disable flow-state/paired-refusals -- paired with the Stories R31 limit: positives above; remove once built */
     // @ts-expect-error Stories R31: a primitive string is not a ReactElement
     void kanbanStory.render("not-an-element");
     // @ts-expect-error Stories R31: null is not a ReactElement
@@ -363,14 +353,15 @@ describe("render step on Story and MachineStory (Stories R31; PT4, PT7, PT8)", (
 
       return tab;
     });
+    /* oxlint-disable flow-state/paired-refusals -- sub is a FragmentStory with no render property (asserted by expectTypeOf(sub).not.toHaveProperty("render") above) */
     // @ts-expect-error Stories R31: a fragment Story has no render step
     void sub.render(view);
+    /* oxlint-enable flow-state/paired-refusals */
 
     expectTypeOf(shopStory.together((inputs) => inputs.advance("1 second"))).toEqualTypeOf<
       typeof shopStory
     >();
     // @ts-expect-error Stories R20: render is not an input of together
     void shopStory.together((inputs) => inputs.render(view));
-    /* oxlint-enable flow-state/paired-refusals */
   });
 });

@@ -42,6 +42,8 @@ const shown = (e: TraceEvent) =>
       Evidence.$is("Ended")(evidence)
         ? [[e.tab.open, "ending", evidence.operation, evidence.channel, evidence.reason]]
         : [],
+    Commit: () => [],
+    SelectorThrow: () => [],
     Task: () => [],
     Report: () => [],
   });

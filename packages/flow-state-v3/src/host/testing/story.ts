@@ -1,5 +1,6 @@
 import { processKey } from "../redact.ts";
 import { type Duration, Effect, type Layer, Option, Predicate, Result } from "effect";
+import type { ReactElement } from "react";
 import { readShallowFields } from "../../core/intake.ts";
 import { defect } from "../../core/defect.ts";
 import type { AnyDefinition, Machine } from "../../definition.ts";
@@ -45,6 +46,8 @@ import {
   isTab,
   type PageTransition,
   persistedOf,
+  type RenderOptions,
+  renderStepOf,
   scriptFault,
   type SettledOperation,
   Step,
@@ -168,6 +171,8 @@ export interface TabScope<
 > extends ActorWords<TabScope<Names, Ds>, Ds> {
   readonly steps: ReadonlyArray<Step>;
   readonly checkpoint: <N extends string>(name: N) => TabScope<Names | N, Ds>;
+  render(element: ReactElement): TabScope<Names, Ds>;
+  render(element: ReactElement, options: RenderOptions): TabScope<Names, Ds>;
 }
 
 // A hide or show that changes visibility only.
@@ -592,6 +597,8 @@ export interface Story<
     tab: Tab,
     build: (scope: TabScope<never, Ds>) => TabScope<N, Ds>,
   ) => Story<Names | N, Ds, RuleIds>;
+  render(element: ReactElement): Story<Names, Ds, RuleIds>;
+  render(element: ReactElement, options: RenderOptions): Story<Names, Ds, RuleIds>;
   checkpoint<N extends string>(
     name: N & NewName<N, Names>,
     // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the Plan's public word: a checkpoint names its step's cut unless it names a settlement
@@ -844,6 +851,12 @@ export const storyOf = <Ds extends AnyDefinition = AnyDefinition, RuleIds extend
     checkpoint: entry("Story.checkpoint", (name) =>
       scope([...steps, StepData.checkpoint({ name })]),
     ),
+    render: entry(
+      "Story.render",
+      // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- omitted option defaults to synchronous commit
+      (element: ReactElement, options?: RenderOptions) =>
+        scope([...steps, renderStepOf(element, options)]),
+    ),
   });
 
   // The steps a scope's build gives.
@@ -962,6 +975,11 @@ export const storyOf = <Ds extends AnyDefinition = AnyDefinition, RuleIds extend
           activeSubject,
           activeSwitch,
         ),
+      ),
+      render: entry(
+        "Story.render",
+        // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- omitted option defaults to synchronous commit
+        (element: ReactElement, options?: RenderOptions) => next(renderStepOf(element, options)),
       ),
       checkpoint: entry("Story.checkpoint", (name, options) =>
         chain(
@@ -1136,15 +1154,34 @@ export const forkReloads = entry(
       );
     };
 
-    for (const [at, step] of story.steps.entries()) {
-      yield* forkAt(at);
-      yield* attemptDraining(() => own.stepDraining(step));
-    }
+    const ownRun = yield* Effect.ensuring(
+      Effect.gen(function* () {
+        for (const [at, step] of story.steps.entries()) {
+          yield* forkAt(at);
+          yield* attemptDraining(() => own.stepDraining(step));
+        }
 
-    yield* forkAt(story.steps.length);
-    yield* attemptDraining(() => own.drainedAtEnd());
+        yield* forkAt(story.steps.length);
+        yield* attemptDraining(() => own.drainedAtEnd());
 
-    const ownRun = yield* attempt(() => ranBy<Names, Ds>(own.finish().run));
+        return yield* attempt(() => ranBy<Names, Ds>(own.finish().run));
+      }),
+      // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: awaits happy-dom window teardown asynchronously in finally cleanup
+      Effect.tryPromise({
+        try: () => own.teardown(),
+        catch: (cause) =>
+          flowErrorOf(
+            [
+              {
+                code: "Defect",
+                path: ["forkReloads"],
+                details: { reason: "CallFailed", name: "teardown" },
+              },
+            ],
+            cause,
+          ),
+      }).pipe(Effect.orDie),
+    );
 
     const ownSwitch = storySwitches.get(story) ?? {
       expectBroken: [],

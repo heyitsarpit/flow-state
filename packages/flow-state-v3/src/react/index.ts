@@ -63,10 +63,10 @@ import {
   owedEmits,
   missingProvider,
   namedActorOf,
-  selectOnce,
   slicesEqual,
   throwReadyFailure,
 } from "../host/react.ts";
+import { selectOnce, selectViewOnce } from "../host/react-trace.ts";
 
 type EmptyOptions = Record<string, never>;
 
@@ -473,7 +473,11 @@ export function useView<D extends AnyDefinition, U>(
 
   // The slice `select` takes of `snapOption`, as `cached` holds it when nothing it read changed or
   // the new slice equals it: the same value for the same inputs, as React requires of a snapshot.
-  const selectedFrom = (cached: Cache, snapOption: Option.Option<Snapshot<D, "outside">>) => {
+  const selectedFrom = (
+    cached: Cache,
+    snapOption: Option.Option<Snapshot<D, "outside">>,
+    reportThrow: boolean,
+  ) => {
     const lifecycle = entryLifecycle(entry);
 
     if (
@@ -486,7 +490,10 @@ export function useView<D extends AnyDefinition, U>(
       return cached.value;
 
     const snapshot = Option.getOrElse(snapOption, () => emptyFallbackSnapshot(entry, actor));
-    const next = selectOnce(snapshot, select);
+
+    const next = reportThrow
+      ? selectViewOnce(entry, actor, snapshot, select)
+      : selectOnce(snapshot, select);
 
     const value =
       Option.isSome(cached) && slicesEqual(next, cached.value.value) ? cached.value.value : next;
@@ -499,7 +506,12 @@ export function useView<D extends AnyDefinition, U>(
       Option.flatMap(named, (a) => clientView(overlays, compiled, a, appliedIn(entry))),
     );
 
-    const kept = selectedFrom(cacheRef.current, Option.isSome(shown) ? shown : actor.getSnapshot());
+    const kept = selectedFrom(
+      cacheRef.current,
+      Option.isSome(shown) ? shown : actor.getSnapshot(),
+      true,
+    );
+
     cacheRef.current = Option.some(kept);
 
     return kept.value;
@@ -507,7 +519,13 @@ export function useView<D extends AnyDefinition, U>(
 
   const getServerSelected = () => {
     const shown = project<D>(Option.flatMap(named, (a) => serverView(overlays, compiled, a)));
-    const kept = selectedFrom(serverCacheRef.current, Option.isSome(shown) ? shown : initial);
+
+    const kept = selectedFrom(
+      serverCacheRef.current,
+      Option.isSome(shown) ? shown : initial,
+      false,
+    );
+
     serverCacheRef.current = Option.some(kept);
 
     return kept.value;

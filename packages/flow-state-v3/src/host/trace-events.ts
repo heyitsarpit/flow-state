@@ -389,6 +389,17 @@ export const buildEvidenceEvent = (
       name: escaped(name),
       payload: toJsonValue(payload, mapStr),
     }),
+    Heard: ({ actor, address, name, payload, handler, turn, commit }) => ({
+      ...base,
+      kind: "heard" as const,
+      actor: escaped(actorKey(actor)),
+      address: escaped(address),
+      name: escaped(name),
+      payload: toJsonValue(payload, mapStr),
+      handler,
+      turn,
+      commit,
+    }),
     DiscardedOnRelease: ({ actor, store, operation, count }) => ({
       ...base,
       kind: "discardedOnRelease" as const,

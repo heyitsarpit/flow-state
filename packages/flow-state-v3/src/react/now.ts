@@ -1,7 +1,15 @@
 import { Duration, Option } from "effect";
-import { useContext, useEffect, useState, useSyncExternalStore } from "react";
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { flowError, invalid, raise } from "../error.ts";
 import { ticksOn } from "../host/react.ts";
+import { renderObserverOf } from "../host/react-trace.ts";
 import { capturedAtOf } from "../host/react-overlay.ts";
 import { OverlayContext, useProviderEntry } from "./contexts.ts";
 import { FrameContext } from "./frame.ts";
@@ -52,8 +60,13 @@ export function useNow(every: Duration.Input): number | null {
   const period = everyOf(every);
   const server = Option.getOrNull(capturedAtOf(useContext(OverlayContext)));
   const [shown, setShown] = useState(() => ({ driver, now: driver.now() }));
+  const slotRef = useRef<WeakKey>({});
 
   if (shown.driver !== driver) setShown({ driver, now: driver.now() });
+
+  useLayoutEffect(() => {
+    renderObserverOf(driver)?.recordNowRead(slotRef.current, shown.now);
+  });
 
   useEffect(
     () => ticksOn(entry, Duration.millis(period), () => setShown({ driver, now: driver.now() })),

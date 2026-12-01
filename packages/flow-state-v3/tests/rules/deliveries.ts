@@ -346,6 +346,7 @@ const follow = (ledger: Ledger, e: Evidence, at: number) =>
     TurnStorm: nothing,
     EndedWithWork: nothing,
     Emitted: nothing,
+    Heard: nothing,
     PropsChanged: nothing,
     DiscardedOnRelease: nothing,
     DeliveryDenied: nothing,
