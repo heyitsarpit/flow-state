@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Option, Result, Schema } from "effect";
 import { PeleError, render as peleRender } from "pele";
@@ -133,5 +136,61 @@ describe("Mermaid guard polarity, fragment wording, and app send edges (Inspecti
     expect(shopMermaid.stdout).toContain("BROWSING");
     expect(lazyMermaid.stdout).toContain("lazy");
     expect(lazyText.stdout).toContain("lazy");
+  });
+
+  it("renders compound-state subroutines and root transitions targeting nested substates cleanly with pele", async () => {
+    const root = mkdtempSync(join(tmpdir(), "flow-compound-sub-mermaid-"));
+
+    try {
+      const testingUrl = new URL("../../src/host/testing/index.ts", import.meta.url).href;
+      const rootUrl = new URL("../../src/index.ts", import.meta.url).href;
+
+      writeFileSync(join(root, "package.json"), '{ "type": "module" }');
+      writeFileSync(
+        join(root, "app.ts"),
+        [
+          `import { app, definition, Flow, machine, subroutine } from "${rootUrl}";`,
+          `export const InnerSub = subroutine(`,
+          `  { id: "CompSub/InnerSub", states: [{ INNER: ["S1", "S2"] }], hostEvents: {}, exits: { Done: Flow.exit({}) } },`,
+          `  ({ S }) => ({ default: S.INNER, states: { INNER: { default: S.INNER.S1 } } }),`,
+          `);`,
+          `export const Host = definition({`,
+          `  id: "CompSub/Host",`,
+          `  states: ["IDLE", { WORK: [{ SUB: InnerSub }, "LEAF"] }],`,
+          `  events: { Begin: {}, JumpA: {} },`,
+          `});`,
+          `export const HostMachine = machine(Host, ({ S }) => ({`,
+          `  default: S.IDLE,`,
+          `  on: { JumpA: S.WORK.LEAF },`,
+          `  states: {`,
+          `    IDLE: { on: { Begin: S.WORK } },`,
+          `    WORK: { default: S.WORK.LEAF, states: { SUB: { exits: { Done: S.IDLE } } } },`,
+          `  },`,
+          `}));`,
+          `export const compApp = app({ id: "comp-sub", machines: { host: HostMachine } });`,
+        ].join("\n"),
+      );
+      writeFileSync(
+        join(root, "flow.config.ts"),
+        `import { defineConfig } from "${testingUrl}";\nimport { compApp } from "./app.ts";\nexport default defineConfig({ apps: [{ app: compApp, stories: [] }] });`,
+      );
+
+      const [hostOut, subOut] = await Promise.all([
+        cli(["graph", "CompSub/Host", "--format", "mermaid", ...at(root)]),
+        cli(["graph", "CompSub/InnerSub", "--format", "mermaid", ...at(root)]),
+      ]);
+
+      expect([hostOut.code, subOut.code]).toEqual([0, 0]);
+      const blocks = [...diagramsOf(hostOut.stdout), ...diagramsOf(subOut.stdout)];
+      expect(blocks.length).toBe(2);
+      expect(hostOut.stdout).toContain('state "CompSub/InnerSub"');
+      expect(hostOut.stdout).not.toContain("WORK --> WORK_LEAF");
+
+      for (const block of blocks) {
+        expect(Result.getOrThrow(peleCheck(block.heading, block.body))).toBe("");
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

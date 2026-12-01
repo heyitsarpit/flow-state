@@ -3,7 +3,12 @@ import { describe, expect, it } from "vite-plus/test";
 import { attachInspector, inspect, trace } from "../../src/host/inspect.ts";
 import { render, TraceRecord } from "../../src/host/trace.ts";
 import { fileURLToPath } from "node:url";
-import { traceView } from "../../src/host/testing/index.ts";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Schema } from "effect";
+import { Story, traceView } from "../../src/host/testing/index.ts";
+import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../src/index.ts";
 import { cli } from "../cli/run.ts";
 import {
   CARD_NUMBER,
@@ -271,5 +276,127 @@ describe("Error messages and pretty Causes are digested on every print (Inspecti
     expect(leaksIn(`${run.stdout}${run.stderr}`)).toEqual([]);
     expect(leaksIn(`${traced.stdout}${traced.stderr}`)).toEqual([]);
     expect(traced.stdout.match(DIGEST)?.length).toBeGreaterThan(0);
+  });
+});
+
+describe("Flow.private word boundaries and copied-trace cut redaction", () => {
+  it("does not redact state names or kept structural tokens when a Flow.private field equals IDLE", async () => {
+    const PrivState = definition({
+      id: "Redact/PrivState",
+      states: ["IDLE", "ACTIVE"],
+      events: { Start: {} },
+      memory: {
+        secretState: Flow.private(Flow.initial(Schema.String, "IDLE")),
+      },
+    });
+
+    const PrivStateMachine = machine(PrivState, ({ S }) => ({
+      default: S.IDLE,
+      on: {
+        Start: { target: S.ACTIVE, updateMemory: () => ({ secretState: "priv-token-99" }) },
+      },
+    }));
+
+    const pApp = app({ id: "priv-state", machines: { p: PrivStateMachine } });
+    const pRef = actorRef(PrivStateMachine, "p1");
+
+    const run = await Story.app(runtimeSetup({ app: pApp }), {
+      id: "redact/priv-idle",
+      fixtures: [],
+      runRules: [],
+    })
+      .ensure(pRef)
+      .send(pRef, PrivState.E.Start({}))
+      .run();
+
+    const text = render(run.trace, "text");
+
+    expect(text).toContain("ensure Redact/PrivState[p1] -> IDLE");
+    expect(text).toContain("in IDLE");
+    expect(text).not.toContain("-> #");
+    expect(text).not.toContain("priv-token-99");
+  });
+
+  it("redacts sensitive memory and keyed schedules in checkpoints and cut views through CLI copied traces", async () => {
+    const root = mkdtempSync(join(tmpdir(), "flow-redact-cut-cli-"));
+
+    try {
+      const testingUrl = new URL("../../src/host/testing/index.ts", import.meta.url).href;
+      const rootUrl = new URL("../../src/index.ts", import.meta.url).href;
+
+      writeFileSync(join(root, "package.json"), '{ "type": "module" }');
+      writeFileSync(
+        join(root, "app.ts"),
+        [
+          `import { Duration, Schema } from "effect";`,
+          `import { actorRef, app, definition, Flow, machine, runtimeSetup } from "${rootUrl}";`,
+          `export const TimedKey = definition({`,
+          `  id: "Redact/TimedKey",`,
+          `  states: ["READY"],`,
+          `  events: { Tick: {} },`,
+          `  memory: {`,
+          `    holder: Flow.initial(Schema.String.annotate({ sensitive: true }), "Grace Hopper"),`,
+          `  },`,
+          `  schedules: {`,
+          `    poll: { key: { zone: Schema.String, secretKey: Schema.String.annotate({ sensitive: true }) } },`,
+          `  },`,
+          `});`,
+          `export const TimedKeyMachine = machine(TimedKey, ({ S, E }) => ({`,
+          `  default: S.READY,`,
+          `  states: {`,
+          `    READY: {`,
+          `      schedules: {`,
+          `        poll: {`,
+          `          keys: () => [{ zone: "eu", secretKey: "READY" }],`,
+          `          schedule: Duration.seconds(10),`,
+          `          send: E.Tick,`,
+          `        },`,
+          `      },`,
+          `    },`,
+          `  },`,
+          `}));`,
+          `export const tkRef = actorRef(TimedKeyMachine, "actor1");`,
+          `export const tkApp = app({ id: "timed-key", machines: { tk: TimedKeyMachine } });`,
+          `export const setup = runtimeSetup({ app: tkApp });`,
+        ].join("\n"),
+      );
+      writeFileSync(
+        join(root, "t.stories.ts"),
+        [
+          `import { Story } from "${testingUrl}";`,
+          `import { setup, tkRef } from "./app.ts";`,
+          `export const cutStory = Story.app(setup, { id: "redact/timed-cut", fixtures: [], runRules: [] })`,
+          `  .ensure(tkRef)`,
+          `  .checkpoint("armed");`,
+        ].join("\n"),
+      );
+      writeFileSync(
+        join(root, "flow.config.ts"),
+        `import { defineConfig } from "${testingUrl}";\nimport { tkApp } from "./app.ts";\nexport default defineConfig({ apps: [{ app: tkApp, stories: ["t.stories.ts"] }] });`,
+      );
+
+      const [runJson, cutText, cutJson] = await Promise.all([
+        cli(["story", "run", "redact/timed-cut", "--format", "json", "--project-root", root]),
+        cli(["trace", "redact/timed-cut", "--at", "armed", "--project-root", root]),
+        cli([
+          "trace",
+          "redact/timed-cut",
+          "--at",
+          "armed",
+          "--format",
+          "json",
+          "--project-root",
+          root,
+        ]),
+      ]);
+
+      expect([runJson.code, cutText.code, cutJson.code]).toEqual([0, 0, 0]);
+      expect(runJson.stdout).not.toContain("Grace Hopper");
+      expect(cutJson.stdout).not.toContain("Grace Hopper");
+      expect(/"secretKey":"hmac:[0-9a-f]{64}"/u.test(cutJson.stdout)).toBe(true);
+      expect(cutText.stdout).toContain('timer  poll[zone="eu", secretKey="#');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
 import { Option, Schema } from "effect";
 import { CARD_NUMBER, CARDHOLDER } from "../../fixtures/shop/inspection.ts";
-import { documentOf } from "./output.ts";
+import { documentOf, json } from "./output.ts";
 import { cli } from "./run.ts";
 
 const projectRoot = fileURLToPath(new URL("../..", import.meta.url));
@@ -530,5 +530,301 @@ describe("graph text outputs match the accepted mockups", () => {
     expect(shopOut.stdout).toContain("shared by pay and checkout");
     expect(chatOut.stdout).toContain("stream");
     expect(lazyOut.stdout).toContain("(lazy)");
+  });
+});
+
+describe("close-review regressions: --view story, parity, redaction, endings, filters, verdicts, check", () => {
+  const ansiPattern = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "gu");
+  const stripAnsi = (s: string) => s.replaceAll(ansiPattern, "");
+
+  it("keeps --view story turns/diffs/checkpoints on color TTY and includes reload turns and unknown endings", async () => {
+    const [coloredStory, reloadStory] = await Promise.all([
+      cli(["trace", "shop/pulse-reload-mid-add", "--view", "story", ...at(projectRoot)], {
+        color: true,
+      }),
+      cli(["trace", "transfers/lost-then-reload", "--view", "story", ...at(projectRoot)]),
+    ]);
+
+    expect([coloredStory.code, reloadStory.code]).toEqual([0, 0]);
+    const plain = stripAnsi(coloredStory.stdout);
+    expect(plain).toContain("Shop/Shopper[main] SignIn");
+    expect(plain).toContain("Shop/Cart[owner=main] Add");
+    expect(plain).toContain("At checkpoint settled");
+
+    expect(reloadStory.stdout).toContain("restored, ending unknown");
+    expect(reloadStory.stdout).toContain("Unsure");
+    expect(reloadStory.stdout).toContain("check your statement");
+  });
+
+  it("aligns issue and unknown ending counts across trace, trace --issues, story run, and json", async () => {
+    const [
+      usualTrace,
+      usualIssues,
+      usualRun,
+      usualTraceJson,
+      usualRunJson,
+      tabTrace,
+      tabRun,
+      tabJson,
+      pulseRunJson,
+    ] = await Promise.all([
+      cli(["trace", "shop/usual", ...at(projectRoot)]),
+      cli(["trace", "shop/usual", "--issues", ...at(projectRoot)]),
+      cli(["story", "run", "shop/usual", ...at(projectRoot)]),
+      json(["trace", "shop/usual", "--format", "json", ...at(projectRoot)]),
+      json(["story", "run", "shop/usual", "--format", "json", ...at(projectRoot)]),
+      cli(["trace", "shop/second-tab-looks-again", ...at(projectRoot)]),
+      cli(["story", "run", "shop/second-tab-looks-again", ...at(projectRoot)]),
+      json(["trace", "shop/second-tab-looks-again", "--format", "json", ...at(projectRoot)]),
+      json(["story", "run", "shop/pulse-reload-mid-add", "--format", "json", ...at(projectRoot)]),
+    ]);
+
+    expect(usualTrace.stdout).toContain("3 issues");
+    expect(usualIssues.stdout).toContain("3 matching issue events");
+    expect(usualRun.stdout).toContain("3 issues");
+    expect(usualTraceJson.out).toMatchObject(
+      Option.some({ data: { summary: { issues: 3, unknowns: 0 } } }),
+    );
+    expect(usualRunJson.out).toMatchObject(
+      Option.some({ data: { summary: { issues: 3, unknowns: 0 } } }),
+    );
+
+    expect(tabTrace.stdout).toContain("1 issue");
+    expect(tabRun.stdout).toContain("1 issue");
+    expect(tabJson.out).toMatchObject(
+      Option.some({ data: { summary: { issues: 1, unknowns: 0 } } }),
+    );
+
+    expect(pulseRunJson.out).toMatchObject(
+      Option.some({ data: { summary: { issues: 0, unknowns: 1 } } }),
+    );
+  });
+
+  it("keeps denials in trace --issues footer when unknown endings are also present", async () => {
+    const root = mkdtempSync(join(tmpdir(), "flow-denied-unknown-issues-"));
+
+    try {
+      const testingUrl = new URL("../../src/host/testing/index.ts", import.meta.url).href;
+      const shopAppUrl = new URL("../../fixtures/shop/app.ts", import.meta.url).href;
+
+      const flowMachineUrl = new URL(
+        "../../fixtures/shop/machines/checkout-flow.ts",
+        import.meta.url,
+      ).href;
+
+      const cartMachineUrl = new URL("../../fixtures/shop/machines/cart.ts", import.meta.url).href;
+      const cartsServerUrl = new URL("../../fixtures/shop/server/carts.ts", import.meta.url).href;
+      const cartLayerUrl = new URL("../../fixtures/shop/server/layer.ts", import.meta.url).href;
+
+      const shopLayerUrl = new URL("../../fixtures/services/shop/server/layer.ts", import.meta.url)
+        .href;
+
+      writeFileSync(join(root, "package.json"), '{ "type": "module" }');
+      writeFileSync(
+        join(root, "du.stories.ts"),
+        [
+          `import { Story } from "${testingUrl}";`,
+          `import { mainCart, mainFlow, mainShopper, storeSetup } from "${shopAppUrl}";`,
+          `import { CheckoutFlow } from "${flowMachineUrl}";`,
+          `import { Cart } from "${cartMachineUrl}";`,
+          `import { Carts } from "${cartsServerUrl}";`,
+          `import { CartFake } from "${cartLayerUrl}";`,
+          `import { ShopFake } from "${shopLayerUrl}";`,
+          `export const duStory = Story.app(storeSetup, { id: "den-unk/both", fixtures: [ShopFake, CartFake], runRules: [] })`,
+          `  .ensure(mainShopper)`,
+          `  .ensure(mainCart)`,
+          `  .ensure(mainFlow)`,
+          `  .send(mainFlow, CheckoutFlow.E.Begin())`,
+          `  .world(Carts.addLine.hold({ at: "response" }))`,
+          `  .send(mainCart, Cart.E.Add({ lineId: "l1", variantId: "v1" }))`,
+          `  .reload();`,
+        ].join("\n"),
+      );
+      writeFileSync(
+        join(root, "flow.config.ts"),
+        `import { defineConfig } from "${testingUrl}";\nimport { store } from "${shopAppUrl}";\nexport default defineConfig({ apps: [{ app: store, stories: ["du.stories.ts"] }] });`,
+      );
+
+      const out = await cli(["trace", "den-unk/both", "--issues", ...at(root)]);
+
+      expect(out.code).toBe(0);
+      expect(out.stdout).toContain("Begin denied: EmptyCart");
+      expect(out.stdout).toContain("restored, ending unknown");
+      expect(out.stdout).not.toContain("✓ passed");
+      expect(out.stdout).toContain("matching issue events");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("prints actual unknown ending reason instead of timed out on non-timeout restored endings, and filters --actor + --issues cleanly", async () => {
+    const [reloadOut, actorIssuesOut] = await Promise.all([
+      cli(["trace", "transfers/lost-then-reload", ...at(projectRoot)]),
+      cli([
+        "trace",
+        "shop/pulse-reload-mid-add",
+        "--actor",
+        "Shop/Shopper[main]",
+        "--issues",
+        ...at(projectRoot),
+      ]),
+    ]);
+
+    expect([reloadOut.code, actorIssuesOut.code]).toEqual([0, 0]);
+    expect(reloadOut.stdout).toContain("Bank.transfer restored, ending unknown -> Unsure");
+    expect(reloadOut.stdout).not.toContain("timed out after 5s");
+
+    expect(actorIssuesOut.stdout).toContain("0 matching events");
+    expect(actorIssuesOut.stdout).not.toContain("step 0");
+    expect(actorIssuesOut.stdout).not.toContain("step 3");
+    expect(actorIssuesOut.stdout).not.toContain("SignIn");
+  });
+
+  it("uses #xxxx terminal digests on story fault summaries and enforces NoDigestKey count consistency in flow check", async () => {
+    const root = mkdtempSync(join(tmpdir(), "flow-fault-redact-cli-"));
+
+    try {
+      const testingUrl = new URL("../../src/host/testing/index.ts", import.meta.url).href;
+      const rootUrl = new URL("../../src/index.ts", import.meta.url).href;
+
+      writeFileSync(join(root, "package.json"), '{ "type": "module" }');
+      writeFileSync(
+        join(root, "app.ts"),
+        [
+          `import { Schema } from "effect";`,
+          `import { actorRef, app, definition, Flow, machine, runtimeSetup } from "${rootUrl}";`,
+          `export const Holder = definition({`,
+          `  id: "FaultCli/Holder",`,
+          `  states: ["IDLE"],`,
+          `  events: { Ping: {} },`,
+          `  memory: { holder: Flow.input(Schema.String.annotate({ sensitive: true })) },`,
+          `});`,
+          `export const HolderMachine = machine(Holder, ({ S }) => ({ default: S.IDLE }));`,
+          `export const holderRef = actorRef(HolderMachine, { holder: "Grace Hopper" });`,
+          `export const faultApp = app({ id: "fault-cli", machines: { h: HolderMachine } });`,
+          `export const setup = runtimeSetup({ app: faultApp });`,
+        ].join("\n"),
+      );
+      writeFileSync(
+        join(root, "f.stories.ts"),
+        [
+          `import { Story } from "${testingUrl}";`,
+          `import { Holder, holderRef, setup } from "./app.ts";`,
+          `export const disposedSensitive = Story.app(setup, { id: "cli/disposed-sensitive", fixtures: [], runRules: [] })`,
+          `  .ensure(holderRef)`,
+          `  .disposeRuntime()`,
+          `  .send(holderRef, Holder.E.Ping({}));`,
+        ].join("\n"),
+      );
+      writeFileSync(
+        join(root, "flow.config.ts"),
+        `import { defineConfig } from "${testingUrl}";\nimport { faultApp } from "./app.ts";\nexport default defineConfig({ apps: [{ app: faultApp, stories: ["f.stories.ts"] }] });`,
+      );
+
+      const [faultOut, checkText, checkJson, checkAppText, checkAppJson] = await Promise.all([
+        cli(["story", "run", "cli/disposed-sensitive", ...at(root)]),
+        cli(["check", ...at(cardsRoot)]),
+        json(["check", ...at(cardsRoot)]),
+        cli(["check", "--app", "shop/cards", ...at(cardsRoot)]),
+        json(["check", "--app", "shop/cards", ...at(cardsRoot)]),
+      ]);
+
+      expect(faultOut.code).toBe(2);
+      expect(faultOut.stderr).not.toContain("Grace Hopper");
+      expect(faultOut.stderr).not.toContain("hmac:");
+      expect(faultOut.stderr).toContain("#");
+
+      expect([checkText.code, checkJson.code, checkAppText.code, checkAppJson.code]).toEqual([
+        0, 0, 0, 0,
+      ]);
+      expect(checkText.stdout).toContain("NoDigestKey");
+      expect(checkText.stdout).not.toContain("0 warnings");
+      expect(checkText.stdout).toContain("! 1 app checked · 0 errors, 1 warning");
+      expect(checkJson.out).toMatchObject(Option.some({ data: { summary: { warnings: 1 } } }));
+      expect(checkAppText.stdout).toBe("✓ shop/cards checked · 0 errors, 0 warnings\n");
+      expect(checkAppJson.out).toMatchObject(Option.some({ data: { summary: { warnings: 0 } } }));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("locates placed fragment rules and preserves broken rule verdicts under --view story and --limit", async () => {
+    const root = mkdtempSync(join(tmpdir(), "flow-frag-verdict-cli-"));
+
+    try {
+      const testingUrl = new URL("../../src/host/testing/index.ts", import.meta.url).href;
+      const rootUrl = new URL("../../src/index.ts", import.meta.url).href;
+      const rulesUrl = new URL("../../fixtures/rules.ts", import.meta.url).href;
+
+      writeFileSync(join(root, "package.json"), '{ "type": "module" }');
+      writeFileSync(
+        join(root, "frag.ts"),
+        [
+          `import { Schema } from "effect";`,
+          `import { Flow, trait } from "${rootUrl}";`,
+          `export const Frag = trait({`,
+          `  id: "FragCli/Frag",`,
+          `  hostEvents: { Flip: {} },`,
+          `  memory: { ok: Flow.initial(Schema.Boolean, true) },`,
+          `}, () => ({`,
+          `  on: { Flip: { updateMemory: () => ({ ok: false }) } },`,
+          `})).rules(() => ({ invariants: { StayGood: ({ memory }) => memory.ok } }));`,
+        ].join("\n"),
+      );
+      writeFileSync(
+        join(root, "app.ts"),
+        [
+          `import { actorRef, app, definition, machine, runtimeSetup } from "${rootUrl}";`,
+          `import { Frag } from "./frag.ts";`,
+          `export const Host = definition({`,
+          `  id: "FragCli/Host",`,
+          `  states: ["ON"],`,
+          `  events: { BreakFrag: {} },`,
+          `  traits: { frag: Frag },`,
+          `});`,
+          `export const HostMachine = machine(Host, ({ S, E }) => ({`,
+          `  default: S.ON,`,
+          `  on: { BreakFrag: { raise: [E.frag.Flip] } },`,
+          `}));`,
+          `export const hostRef = actorRef(HostMachine, "h1");`,
+          `export const fragApp = app({ id: "frag-cli", machines: { host: HostMachine } });`,
+          `export const setup = runtimeSetup({ app: fragApp });`,
+        ].join("\n"),
+      );
+      writeFileSync(
+        join(root, "f.stories.ts"),
+        [
+          `import { Story } from "${testingUrl}";`,
+          `import { runRules } from "${rulesUrl}";`,
+          `import { Host, hostRef, setup } from "./app.ts";`,
+          `export const fragBreak = Story.app(setup, { id: "frag/break", fixtures: [], runRules })`,
+          `  .ensure(hostRef)`,
+          `  .checkpoint("before")`,
+          `  .send(hostRef, Host.E.BreakFrag({}));`,
+        ].join("\n"),
+      );
+      writeFileSync(
+        join(root, "flow.config.ts"),
+        `import { defineConfig } from "${testingUrl}";\nimport { fragApp } from "./app.ts";\nexport default defineConfig({ apps: [{ app: fragApp, stories: ["f.stories.ts"] }] });`,
+      );
+
+      const [runOut, storyViewOut, limitedOut] = await Promise.all([
+        cli(["story", "run", "frag/break", ...at(root)]),
+        cli(["trace", "frag/break", "--view", "story", ...at(root)]),
+        cli(["trace", "frag/break", "--limit", "1", ...at(root)]),
+      ]);
+
+      expect([runOut.code, storyViewOut.code, limitedOut.code]).toEqual([1, 1, 1]);
+      expect(runOut.stdout).toContain("frag.ts:9");
+      expect(runOut.stdout).toContain("StayGood:");
+
+      expect(storyViewOut.stdout).toContain("1  step 0");
+      expect(storyViewOut.stdout).toContain("StayGood");
+      expect(storyViewOut.stdout).toContain("1 broken rule in your program");
+
+      expect(limitedOut.stdout).toContain("× rule StayGood broke here");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
