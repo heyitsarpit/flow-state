@@ -1234,3 +1234,11 @@ note 2026-12-01T10:09:56Z
     @spec.Stories.R31 revision (@task.V3.T177): S12 uses live surfaceOf(tab.runtime) with FrameContext=null (keeping I32
     on StoryFrame), numeric Heard.handler, Option<number> Commit.frame, act/tab isolation/fault teardown, JSON Step
     projection.
+
+note 2026-12-01T10:28:00Z
+    @spec.Inspection R10, Q4, Q15 (@task.V3.T31, user 2026-12-01): CLI terminal text digests only Schema-sensitive
+    fields as `#xxxx` (4 hex) and prints non-sensitive request inputs and fake truths plain (exported artifacts keep
+    blanket request/fake digests); `NoDigestKey` warns once in `flow check`, not on `story run`/`trace`/`graph` stderr.
+
+note 2026-12-01T10:33:08Z
+    Added TabScope.render to @spec.Stories.R31 so openTab and inTab render over live Surface (@task.V3.T177).

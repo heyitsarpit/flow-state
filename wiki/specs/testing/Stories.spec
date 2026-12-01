@@ -482,9 +482,9 @@ requirements
         source  @proposal.react-story-tier, @plan.React.O2, @plan.React.O3, @plan.React.O4, @plan.React.O5,
                 @spec.Host.R2, @spec.Host.R3, @spec.Host.R4, @spec.Host.R15, @spec.Changes.R19, @spec.Changes.R20,
                 @spec.Stories.R27.
-        must    `Story` (`Story.app`) and `MachineStory` (`Story.machine`) expose `render(element, options?)`, where
-                `element` is a `ReactElement` and `options` may pass `{ transition: true }` (`FragmentStory` and
-                `together` expose none):
+        must    `Story` (`Story.app`), `MachineStory` (`Story.machine`) and `TabScope` (`openTab` / `inTab`) expose
+                `render(element, options?)`, where `element` is a `ReactElement` and `options` may pass
+                `{ transition: true }` (`FragmentStory` and `together` expose none):
                 - On an open's first `render`, the tab's runner mounts `element` in an isolated per-open `happy-dom`
                     window over a live Story `Surface` wrapping `surfaceOf(tab.runtime)` with `FrameContext === null` 
                         (so
@@ -931,13 +931,13 @@ tests
              unknown selector is UnknownSelector. [@I33]
     T27  `render` in Stories: synthetic wrong endings break each of the four React run rules in `runRules`; Story 
          render scripts across `kanban`, `number-input`, `search`, `sign-in` and `command-palette` plus wrong-ending
-            verdict checks prove emits after commit (`Heard` with numeric `handler`, `turn` and `commit`), pre-attach/
-            discarded/committed-transition/layout/relay/`PropsRefused` `props`, stable and inline `useView` selector
-            errors, virtual `useNow` (`ResendCountdown`, zero extra `run.frames` under `I24`), 
-                `closeTab`/`disposeRuntime`/
-            unmount/fault teardown with zero host timers and isolated tabs, `renderToString` control over 
-                `<FlowProvider>`,
-            `emitAt` redaction and JSON-pure `StepData.render`, `flow trace` text/JSON commit lines beside turns, 
-                two-sided
-            PT4/PT7/PT8 pins on public routes (`Story.render`, `Heard`, `TraceViewEvent`), and `FLOW_REACT_DOM_TESTS`
-            switch behavior across `{props,emits,views}.test.ts`. [@I34, @I35, @I36, @I37]
+             verdict checks prove emits after commit (`Heard` with numeric `handler`, `turn` and `commit`), pre-attach/
+             discarded/committed-transition/layout/relay/`PropsRefused` `props`, stable and inline `useView` selector
+             errors, virtual `useNow` (`ResendCountdown`, zero extra `run.frames` under `I24`), 
+                 `closeTab`/`disposeRuntime`/
+             unmount/fault teardown with zero host timers and isolated tabs, `renderToString` control over 
+                 `<FlowProvider>`,
+             `emitAt` redaction and JSON-pure `StepData.render`, `flow trace` text/JSON commit lines beside turns, 
+                 two-sided
+             PT4/PT7/PT8 pins on public routes (`Story.render`, `Heard`, `TraceViewEvent`), and `FLOW_REACT_DOM_TESTS`
+             switch behavior across `{props,emits,views}.test.ts`. [@I34, @I35, @I36, @I37]
