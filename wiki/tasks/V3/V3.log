@@ -1,51 +1,5 @@
 log V3
 
-note 2026-11-28T09:30:17Z
-    @task.V3.T24 fix round 2 handed over (6c05dc4f0): chat on the domain per ruling A, all duplicate machines merged, a
-    heldElsewhere runtime fix. Re-review started with the same reviewer.
-
-note 2026-11-28T09:40:08Z
-    @task.V3.T24 re-review 2 ISSUES (86befd985): store holds; moved chat tests lost coverage, shadow subscription, leave
-    case reachable. Fix round 3 sent to builder 5, plus the repair-contest Story and the rejoin double-show.
-
-note 2026-11-28T09:56:10Z
-    @task.V3.T24 fix round 3: 4 of 5 done (c6aeced4e); builder 5 rotated. Builder 6 started on the listen batch rule (a
-    refused frame drops its whole batch vs per-frame mapping).
-
-note 2026-11-28T10:20:42Z
-    @task.V3.T24 re-review 3 ISSUES (9d73e541b): one blocker, Streams R12/I8 lost its Story to the listen move; bookmark
-    reason vs code. Small fix round 4 sent to builder 6.
-
-note 2026-11-28T10:41:38Z
-    Evicted 17 notes older than 2026-11-25 (naive eviction, the user, 2026-11-26); commit
-    2c56126f3 holds them.
-
-note 2026-11-28T10:41:48Z
-    @task.V3.T24 slice done: close re-review 4 PASS (2c56126f3); page T24-entity-store, loop findings 28-30 proposed,
-    eviction run. Next slice: @task.V3.T138 (T48 lazy, T115 hydrate), design folded into requirements.
-
-note 2026-11-28T11:19:03Z
-    @task.V3.T28 requirements committed (e2a5e4522; Host R18 boot queue, R19 adapters): 20 requirements, 11 reds. Lead's
-    small calls accepted (test-only pending exclusion, PT8 line to fix). Requirements review started.
-
-note 2026-11-28T11:32:31Z
-    User asked for a Plan-delivery audit after the entity-gaps pass found Plan items missing from shipped code. Opus
-    audit lead started with Haiku waves over all 17 Plans, Specs, Tasks and fixtures; report to
-    the plan-delivery-audit proposal.
-
-note 2026-11-28T11:42:55Z
-    User approved an entity store redesign with the new words it needs (2026-11-28), after the cross-model entity-gaps
-    review confirmed shipped correctness bugs. Opus design lead started; the redesign slice slots after T28, before
-    T138.
-
-note 2026-11-28T11:48:40Z
-    @task.V3.T28 requirements PASS (13b45a18f, Safari D1 case in the browser suite). Plan-delivery audit committed
-    (a86c43e89): 51 unowned claims; entity rows sent to the redesign lead. T28 building lead started.
-
-note 2026-11-28T12:29:16Z
-    @task.V3.T171 Entity store redesign created as a partly accepted, deferred Task (user, 2026-11-28): Q1-Q9 decided,
-    Revision 2 (0f1721cf1) not yet re-reviewed; the re-review was stopped. The user's gaps review committed.
-
 note 2026-11-28T12:51:12Z
     Plan-delivery audit routed: claims named in 7 open Tasks' acceptance, entity claims into deferred @task.V3.T171, new
     T172 (Operations), T173 (runtime and boot guards), T174 (code triage). Plan edits (D3-D9, Effect 4.1.4) await the
@@ -309,3 +263,11 @@ note 2026-12-01T10:37:22Z
 note 2026-12-01T11:09:07Z
     P5 order updated (the user, 2026-12-01): @task.V3.T31 (CLI outputs, open) moved ahead of @task.V3.T27 (multi-tab).
     Next after T177: T31.
+
+note 2026-12-01T12:45:17Z
+    T177 closed: React render step in Stories, Heard/Commit/SelectorThrow, React O2-O5 run rules, zero static react in
+    non-React routes; page T177-react-story-render. Next: T31.
+
+note 2026-12-01T12:45:17Z
+    Evicted 11 notes older than 2026-11-28 (naive eviction, the user, 2026-11-26); commit
+    694cffd2f holds them.
