@@ -775,6 +775,31 @@ tasks
             wiki files untouched here; P5.task alone is valid. Reviewer focus: trace-redact.ts Q4 A + Flow.private
             terminal learning, trace-meta-collect/trace-default-rows/steps, locate.ts byId, check-text.ts
             vs outputs.test.ts.
+        comment     2026-12-01T14:32:20Z
+            Close review (2af16c0e7): ISSUES (6 verified findings). 1) --view story TTY blanking (ANSI paint breaks
+            startsWith('step ')) & reloadProse drops. 2) summary.issues / story run / trace parity (shop/usual prints 3
+            issues vs 0 in JSON/story run; --issues drops denied when unknowns>0). 3) Flow.private over-redaction (glued
+            bounds corrupt IDLE -> #fc71), cut schema loss on copies, schedules[].key skipped. 4) Non-timeout
+            Ended(unknown, Restored) labeled 'timed out'. 5) --actor + --issues leaks healthy empty steps. 6) Fold-ins:
+            story-refusal hmac:64 leak, check-text NoDigestKey vs 0 warnings, verdict-text fragment rules/broken-step
+            marker, graph-mermaid compound subroutines. Routed to Building Lead.
+        comment     2026-12-01T15:11:34Z
+            Ready for re-review on HEAD 7cddb67f8be3b8ba031500b60e38adf2167eafd1 (red c2e1e5e82 -> green 7cddb67f8).
+            Fixed all 6 close-review findings: (1) --view story passes plainPaint into compactStepUnits (color TTY
+            preserved) & keeps non-incarnation reload prose/unknown endings; (2) unified isCountedIssue in
+            trace-filters.ts across traceView, story run, trace, and JSON + added unknowns to storyRunData + kept
+            denials with unknowns under --issues; (3) learnPrivateMemory uses word-bound learnAll with keep (IDLE safe),
+            redact.ts skips keep in note(), redactedCut/cliRedactedCut read prepared schemas & propagate across copies,
+            rowAt redacts schedules[].key; (4) Ended(unknown) prints restored/disposed/abandoned vs timed out; (5)
+            issuesOnly checks matchedSteps before actorHint; (6) story-refusal cliSummary uses cliRedactorOf (#xxxx),
+            check counts unkeyedWarning consistently across text/JSON/allDiagnostics & --app, verdict-text traverses
+            compiled.slots + supports --view story & --limit broken-step retention, graph-mermaid includes
+            compound-state subroutines & omits self-crossing root arrows. Gates: vp check packages/flow-state-v3 (0
+            err/0 warn in 1660 files), nub run check:effect (exit 0), nub run build (exit 0; 5 non-react+CLI ok without
+            react, 6 with react), TERM=xterm-256color nub run test -- --maxWorkers=4 (exit 0, passed=28813 failed=0
+            skipped=41). Reviewer focus: trace-text.ts limitedDocument/omittedBrokenUnits, trace-story-text.ts
+            reloadProse/plainPaint, trace-view.ts pushEvent & step filter, trace-redact.ts copy schema propagation,
+            verdict-text.ts collectPlacedFragments.
     T30
         title       React and Next.js bindings
         status      done
