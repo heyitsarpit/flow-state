@@ -1,18 +1,5 @@
 log V3
 
-note 2026-11-28T08:29:15Z
-    @task.V3.T24 re-review ISSUES (f86bafb38): late unbind and repair flag half fixed (2nd round each), chat merge
-    shaped around old Stories. Ruled: domain is Thread's only history; step-11 duplicate machines merged in the same
-    round.
-
-note 2026-11-28T08:30:27Z
-    @task.V3.T24 builder 4 rotated before fix round 2 (resume 0285b79af, tables proposed). Builder 5 started: tables
-    into the Spec first, then code, chat domain as Thread's only history, step-11 duplicate machines merged.
-
-note 2026-11-28T08:57:49Z
-    @task.V3.T24 fix round 2: yield check and ResponseKindTable built, Board and Hub merged; chat blocked on echo. Ruled
-    A per @plan.EntityDomains (pending creates are memory drafts); builder 5 continues with chat and ThreadWithStreams.
-
 note 2026-11-28T09:30:17Z
     @task.V3.T24 fix round 2 handed over (6c05dc4f0): chat on the domain per ruling A, all duplicate machines merged, a
     heldElsewhere runtime fix. Re-review started with the same reviewer.
@@ -297,3 +284,11 @@ note 2026-12-01T08:19:32Z
 
 note 2026-12-01T08:20:02Z
     T178 started: diagnosing and fixing Host R1 150-avatar publication ordering failure.
+
+note 2026-12-01T09:09:20Z
+    T178 closed: test bug (wall-clock freeGrace expiry on unheld ensureActor); fixed with tabClock, 6/6 faults caught,
+    5x test pass; page T178-publication-clock. Next: T176.
+
+note 2026-12-01T09:09:20Z
+    Evicted 3 notes older than 2026-11-28 (naive eviction, the user, 2026-11-26); commit
+    78d52421f holds them.

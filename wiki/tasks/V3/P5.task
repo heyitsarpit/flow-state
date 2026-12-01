@@ -1689,7 +1689,7 @@ tasks
 
     T178
         title       Publication tells a listener before every snapshot is new
-        status      review
+        status      done
         priority    high
         description
             Find and fix the publication ordering bug: under full-suite load, a sign-in heard by 150 avatars tells a
@@ -1709,17 +1709,3 @@ tasks
             - If a runtime bug: fixed, with a red that reproduces it deterministically (not only under load); if a test
               bug: the test fixed and the reason recorded beside Host R1.
             - `nub run test` passes 5 times in a row with this test included.
-        comment     2026-12-01T08:56:34Z
-            Verdict: test bug (100ms `freeGrace` wall-clock race on unheld `ensureActor` handles); runtime `publish` and
-            `sliceEnd` order correctly (@spec.Host.R1). Trace: `ensureActor` holds no use (@spec.Actors.R7) and arms
-            `Alarm.Grace` at `now + 100ms` (@spec.Actors.R8). Under CPU load, persisted avatars expire via `Grace`
-            during setup or mid-fan-out while keeping resting records in the memo, producing `[k+1, k+1]` (`[3, 3]`,
-            `[19, 19]`, `[60, 60]`; `SignedIn` skips resting avatars then `avatars[149]` hits `Grace`) or `[107, 0]`
-            (`Grace` fires between `before` and `SignIn`). Fix (`c3665761588d4fd1642a3147a0583428d58ebb22`; test bug, no
-            runtime red->green pair): code:packages/flow-state-v3/tests/host/publication.test.ts runs on `tabClock` at
-            `t = 0`; reason recorded beside @spec.Host.R1 and in `wiki/specs/specs.log`. Gates: `nub run check` pass (0
-            errors, 0 warnings); `nub run build` pass; `TERM=xterm-256color nub run test` x5 consecutive runs exit 0
-            (`passed=28780 failed=0 skipped=16` each; `TERM=dumb` fails `tests/cli/prettification.test.ts:900`); planted
-            `publish-ignores-owed-mail` fails as `[51, 0]`. Review: verify `tabClock` preserves coverage of all 6
-            `publication.test.ts` faults in code:packages/flow-state-v3/tests/host-faults.ts and @spec.Host.R1
-            note clarity.
