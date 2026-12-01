@@ -318,6 +318,10 @@ tasks
             [decided: agent orchestrator 2026-11-28] Parked until the user decides multi-tab scope in
             @proposal.tab-takeover; its acceptance then includes inspection (@task.V3.T49) showing a tab's role, since
             T49 now ships first. Why: the user has not read the proposal yet. Reverse: build T27 before T49.
+        comment     2026-12-01T12:17:53Z
+            [deferred: user 2026-12-01] "i don't have time for multi tab, will think of it later". Multi-tab
+            (@proposal.tab-takeover, Q0-Q5) stays deferred; T31 runs next after T177. Reopen if: the user decides
+            multi-tab scope.
     T48
         title       Lazy features
         status      done
@@ -1676,7 +1680,7 @@ tasks
             - The full suite, `nub run check` and `nub run docs:build` pass.
     T177
         title       A React render step in Stories
-        status      review
+        status      in_progress
         priority    medium
         blocked_by  [@T108]
         description
@@ -1858,6 +1862,14 @@ tasks
             src/host/testing/render-mount.ts (withActScope DOM globals & pre-finish unmount), src/host/testing/run.ts
             (settleDrainingInAct & focusOpen), src/host/react-trace.ts, and fixtures/react-rules.ts (snapshot-change
             pubVersion matching publication.ts & iterative samePlainProps for 100k-deep runs).
+        comment     2026-12-01T11:52:55Z
+            Close review (da2a374f0): ISSUES (4 verified blockers). 1) Non-tick useNow commit breaks React O4
+            (now.ts:67-69, react-rules.ts:488; repro advance 500ms + send Email fails O4). 2) Static react import in
+            steps.ts:2 leaks react into dist/inspect-*.mjs, breaking optional peerDep on ./inspect, ./server, ./testing,
+            flow --help (+ pin ./inspect in trace.test-d.ts:15). 3) forkReloads calls own.finish() before own.teardown()
+            without own.unmount(), throwing ReferenceError: window is not defined in Scheduler. 4) Concurrent multi-tab
+            globalThis leak in render-mount.ts:193-216 (withActScope only installs activeSession.window). Routed to
+            Building Lead for fix round.
 
     T178
         title       Publication tells a listener before every snapshot is new
