@@ -11,20 +11,19 @@ const config: Config = defineConfig({
       text: "Start Here",
       items: [
         { text: "What is Flow State?", link: "/" },
-        { text: "Quickstart", link: "/01-start/01-start" },
+        { text: "Getting Started", link: "/getting-started" },
       ],
     },
     {
       text: "Core Concepts",
       items: [
-        { text: "Memory & states", link: "/02-machines/01-memory-and-states" },
+        { text: "Machines", link: "/concepts/machines" },
+        { text: "App & Runtime", link: "/concepts/app-and-runtime" },
+        { text: "React", link: "/concepts/react" },
         { text: "Events, guards & timers", link: "/02-machines/02-events-guards-and-timers" },
         { text: "Context, fragments & rules", link: "/02-machines/03-context-fragments-and-rules" },
         { text: "Reads, writes & honest endings", link: "/04-data/01-reads-and-writes" },
         { text: "Streams & shared sockets", link: "/04-data/02-streams" },
-        { text: "React: provider & views", link: "/07-react/01-provider-and-views" },
-        { text: "React: emits & time", link: "/07-react/02-emits-handles-and-time" },
-        { text: "App & Runtime", link: "/03-runtime/01-app-and-runtime" },
       ],
     },
     {

@@ -1,0 +1,173 @@
+import { MachineStepper } from "../../components/machine-stepper";
+
+# Machines
+
+A **machine** is the heart of every feature in Flow State. Instead of scattering `useState` flags across components and hoping they stay in sync, you name the exact states a feature can be in, the data it remembers, and the events that move it from one state to another.
+
+In this guide, you will learn:
+
+- Why every machine is split into a `definition` (structure) and a `machine` (behavior).
+- How to declare typed memory fields (`initial`, `input`, `optional`, and `private`).
+- How nested states and `history` keep complex UIs flat and readable.
+- How `events`, `internalEvents`, and `emits` separate inputs from outputs.
+- How React components read snapshots cleanly.
+
+## Structure first, behavior second
+
+Every machine starts with `definition(...)`, which is pure data: states, events, and memory schemas. Then `machine(Definition, ...)` compiles the transitions against that definition.
+
+Why two calls instead of one? Because keeping structure as plain data lets Flow State analyze your entire app **before anything runs** — powering `flow check`, static graphs, and cross-machine context without executing your transition functions.
+
+## Typed memory fields
+
+Memory is the typed data a machine carries alongside its current state. Each field uses an Effect `Schema` wrapped in a `Flow.*` helper that tells Flow State where its starting value comes from and who is allowed to see it:
+
+```ts
+import { Schema } from "effect";
+import { definition, Flow, machine } from "flow-state";
+
+export const Device = definition({
+  id: "Docs/Device",
+  states: ["READY"],
+  events: {},
+  memory: {
+    userId: Flow.input(Schema.String), // [!code hl]
+    label: Flow.initial(Schema.String, "laptop"), // [!code hl]
+    token: Flow.private(Flow.initial(Schema.String, "")), // [!code hl]
+  },
+});
+
+export const DeviceMachine = machine(Device, ({ S }) => ({
+  default: S.READY,
+  states: { READY: {} },
+}));
+```
+
+Here is when to use each memory helper:
+
+- **`Flow.initial(schema, value)`** — starts with a known default value when the actor boots.
+- **`Flow.input(schema)`** — must be passed when the actor is created (for example, a `userId` or `orderId`). TypeScript requires it at every call site.
+- **`Flow.optional(schema)`** — starts unset (`Option.none()`) until a transition sets it.
+- **`Flow.private(...)`** — stays inside the machine. It is automatically omitted from SSR snapshots and redacted in traces so secrets like session tokens never leak.
+
+## Nested states and history
+
+Real UIs often have sub-states that share behavior. Consider a media player: whether it is `PLAYING` or `PAUSED`, clicking `Stop` should always turn it `OFF`. And if the user clicks `Resume` from `OFF`, it should remember whether they were playing or paused.
+
+With nested states, you write `{ ON: ["PLAYING", "PAUSED"] }` instead of duplicating `Stop` in every state:
+
+```ts
+export const Player = definition({
+  id: "Docs/Player",
+  states: ["OFF", { ON: ["PLAYING", "PAUSED"] }], // [!code hl]
+  events: { Play: {}, Pause: {}, Resume: {}, Stop: {} },
+  memory: { plays: Flow.initial(Schema.Number, 0) },
+});
+```
+
+Now wire the transitions. Notice two things:
+
+1. Root-level `on: { Stop: S.OFF }` handles `Stop` from _any_ state.
+2. `Resume: S.ON.history` re-enters whichever child state of `ON` was active last.
+
+```ts
+export const PlayerMachine = machine(Player, ({ S }) => ({
+  default: S.OFF,
+  on: { Stop: S.OFF }, // [!code hl]
+  states: {
+    OFF: {
+      on: {
+        Play: S.ON,
+        Resume: S.ON.history, // [!code hl]
+      },
+    },
+    ON: {
+      default: S.ON.PLAYING,
+      states: {
+        PLAYING: { on: { Pause: S.ON.PAUSED } },
+        PAUSED: { on: { Resume: S.ON.PLAYING } },
+      },
+    },
+  },
+}));
+```
+
+Try it yourself right here — click `Play()`, `Pause()`, `Stop()`, and then `Resume()` to see `S.ON.history` jump straight back into `ON.PAUSED`:
+
+<MachineStepper />
+
+> **Pitfall:** A nested parent state like `ON` must declare a `default` child (`default: S.ON.PLAYING`). That is where transitions targeting `S.ON` land, and where `S.ON.history` lands the very first time before `ON` has ever been entered.
+
+## Events, internal events, and emits
+
+Flow State separates the three kinds of messages a machine deals with so the boundary between your UI and your machine stays crystal clear:
+
+- **`events`** — what callers (buttons, forms, tests) can send into the machine via `actor.send(Cart.E.Add({ ... }))`.
+- **`internalEvents`** — events only the machine itself can trigger (from timers, operations, or `raise`). UI code cannot send them by accident.
+- **`emits`** — one-shot notifications the machine fires outward (like _"order placed"_ or _"toast this message"_) that React listens to with `useOnEmit`.
+
+Here is a shopping cart that accepts `Add` and `CheckOut` events and emits a one-shot `Ordered` notification when checkout completes:
+
+```ts
+export const Cart = definition({
+  id: "Docs/Cart",
+  states: ["OPEN", "CHECKED_OUT"],
+  events: {
+    Add: { sku: Schema.String, qty: Schema.Number },
+    CheckOut: {},
+  },
+  memory: { items: Flow.initial(Schema.Number, 0) },
+  emits: { Ordered: { items: Schema.Number } }, // [!code hl]
+});
+
+export const CartMachine = machine(Cart, ({ S, emits }) => ({
+  default: S.OPEN,
+  states: {
+    OPEN: {
+      on: {
+        Add: { updateMemory: ({ memory, event }) => ({ items: memory.items + event.qty }) },
+        CheckOut: {
+          target: S.CHECKED_OUT,
+          emit: [emits.Ordered.from(({ memory }) => ({ items: memory.items }))], // [!code hl]
+        },
+      },
+    },
+    CHECKED_OUT: {},
+  },
+}));
+```
+
+Notice how `emits.Ordered.from(({ memory }) => ...)` builds the payload from the machine's current memory during the transition. Unlike state, an emit is a pulse — it fires once and is never re-delivered on re-renders.
+
+## Reading snapshots in React
+
+At runtime, an actor exposes an immutable **`Snapshot`** with its current `state` (such as `"ON.PLAYING"`) and `memory`. In React, you read it with `useView` so your component only re-renders when the slice you selected actually changes:
+
+```tsx
+import { useActorByRef, useView } from "flow-state/react";
+
+function PlayerControls() {
+  const actor = useActorByRef(player, {});
+  const state = useView(actor, (snapshot) => snapshot.state); // [!code hl]
+
+  return (
+    <div>
+      <span>{state}</span>
+      {state === "OFF" && <button onClick={() => actor.send(Player.E.Play({}))}>Play</button>}
+      {state === "ON.PLAYING" && (
+        <button onClick={() => actor.send(Player.E.Pause({}))}>Pause</button>
+      )}
+      {state === "ON.PAUSED" && (
+        <button onClick={() => actor.send(Player.E.Resume({}))}>Resume</button>
+      )}
+    </div>
+  );
+}
+```
+
+Outside React (for example in a server handler or test), you can read the same snapshot synchronously with `actor.getSnapshot()`, which returns an Effect `Option<Snapshot>`.
+
+## Next up
+
+- [App & Runtime](/concepts/app-and-runtime) — wire machines into one static app graph and provide Effect services.
+- [React](/concepts/react) — use `FlowProvider`, component-local actors with `props`, `useOnEmit`, and `useNow`.

@@ -1,0 +1,144 @@
+# App & Runtime
+
+A single machine describes one feature. A real application has several machines — some shared across the whole page, some keyed per room or item, and many talking to real APIs.
+
+In this guide, you will learn:
+
+- How `app(...)` compiles your machines into one inspectable graph before anything runs.
+- How `runtimeSetup(...)` connects your operations to Effect `Layer` services.
+- How `actorRef(...)` addresses shared and keyed actors safely.
+- How a Runtime starts, reports unsettled work, and disposes cleanly.
+
+## Compile your machines into an `app`
+
+An `app` registers every machine your application uses under a stable key. Because Flow State compiles the whole app up front, it can verify cross-machine context wiring, check that every operation has a service, and generate static graphs before a single line of UI mounts.
+
+```ts
+import { actorRef, app, definition, Flow, machine, runtimeSetup } from "flow-state";
+import { Schema } from "effect";
+
+export const Room = definition({
+  id: "Docs/Room",
+  states: ["QUIET", "BUSY"],
+  events: { Enter: {}, Leave: {} },
+  memory: {
+    name: Flow.input(Schema.String),
+    people: Flow.initial(Schema.Number, 0),
+  },
+});
+
+export const RoomMachine = machine(Room, ({ S }) => ({
+  default: S.QUIET,
+  on: {
+    Enter: { target: S.BUSY, updateMemory: ({ memory }) => ({ people: memory.people + 1 }) },
+    Leave: {
+      target: S.QUIET,
+      updateMemory: ({ memory }) => ({ people: Math.max(0, memory.people - 1) }),
+    },
+  },
+}));
+
+export const roomsApp = app({ id: "rooms", machines: { room: RoomMachine } }); // [!code hl]
+```
+
+## Provide services with `runtimeSetup` and Effect Layers
+
+Whenever a machine uses a `resource`, `transaction`, or `stream`, that operation declares the Effect services it needs in `services: [Mailer]`. You don't hardcode `fetch` inside your machine — you pass a `Layer` once in `runtimeSetup`:
+
+```ts
+import { Context, Effect, Layer } from "effect";
+import { transaction } from "flow-state";
+
+export class Mailer extends Context.Service<
+  Mailer,
+  { readonly send: (to: string) => Effect.Effect<void> }
+>()("Docs/Mailer") {}
+
+export const MailerLive = Layer.succeed(Mailer, { send: () => Effect.void });
+
+export const welcome = transaction({
+  id: "Docs/welcome",
+  input: { to: Schema.String },
+  key: ["to"],
+  concurrency: "reject",
+  services: [Mailer], // [!code hl]
+  commit: (input) => Mailer.use((mailer) => mailer.send(input.to)),
+});
+```
+
+Then attach that layer to your app with `runtimeSetup`:
+
+```ts
+export const signupApp = app({ id: "signup", machines: { signup: SignupMachine } });
+
+export const signupSetup = runtimeSetup({
+  app: signupApp,
+  services: MailerLive, // [!code hl]
+});
+```
+
+If you forget to provide a service that one of your operations depends on, `runtimeSetup` catches it at compile time and boot time — never halfway through a user click in production. And in tests, swapping `MailerLive` for a fake layer takes one line.
+
+## Address actors with `actorRef`
+
+A **machine** is a blueprint. An **actor** is a live running instance of that blueprint inside a Runtime.
+
+When you want multiple components (or a test and a component) to talk to the _same_ actor, create a typed **`actorRef`**. If the machine declares `Flow.input(...)` fields — like `Room`'s `name` — you pass the input object right in `actorRef`:
+
+```ts
+export const kitchen = actorRef(RoomMachine, { name: "kitchen" }); // [!code hl]
+export const lounge = actorRef(RoomMachine, { name: "lounge" }); // [!code hl]
+```
+
+`kitchen` and `lounge` are completely independent actors backed by the same `RoomMachine` blueprint. Sending `Room.E.Enter()` to `kitchen` never touches `lounge`.
+
+In React, you pass these refs directly to `useActorByRef(kitchen, {})`. Notice how the component doesn't need to know any string keys or internal IDs:
+
+```tsx
+import { useActorByRef, useView } from "flow-state/react";
+
+function RoomCard({ room }: { readonly room: typeof kitchen }) {
+  const actor = useActorByRef(room, {});
+  const { state, people } = useView(actor, (snapshot) => ({
+    state: snapshot.state,
+    people: snapshot.memory.people,
+  }));
+
+  return (
+    <button onClick={() => actor.send(Room.E.Enter())}>
+      {state} ({people})
+    </button>
+  );
+}
+```
+
+## Runtime lifecycle and unsettled work
+
+Inside React, `<FlowProvider setup={roomsSetup}>` constructs, boots, and disposes the Runtime for you automatically.
+
+When you run Flow State outside React — in a server route, background worker, or script — you drive the Runtime directly with Effect:
+
+```ts
+import { Effect, Option } from "effect";
+
+export const roomsSetup = runtimeSetup({ app: roomsApp });
+
+export const enters = Effect.gen(function* () {
+  const runtime = roomsSetup.construct();
+
+  yield* runtime.ready(); // [!code hl]
+  runtime.ensureActor(kitchen).send(Room.E.Enter());
+
+  const snapshot = Option.getOrThrow(runtime.ensureActor(kitchen).getSnapshot());
+  console.log(snapshot.state, snapshot.memory.people); // "BUSY", 1
+
+  yield* runtime.dispose(); // [!code hl]
+});
+```
+
+Before tearing down a Runtime (for example, on page unload or logout), you can ask `runtime.unsettledWrites()` whether any `transaction` writes are still in flight so you can warn the user or wait for them to settle cleanly.
+
+## Next up
+
+- [React](/concepts/react) — host your `runtimeSetup` in `<FlowProvider>`, spawn component-local actors, and subscribe with `useView`.
+- [Machines](/concepts/machines) — review definitions, typed memory, nested states, and emits.

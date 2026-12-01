@@ -1,0 +1,157 @@
+# React
+
+Flow State is built for React first. Components stay thin and declarative: they read a slice of state, render it, and send typed events when the user clicks or types. No `useEffect` chains, no stale closures, and no loading-flag drift.
+
+In this guide, you will learn:
+
+- How `<FlowProvider>` hosts one Runtime across your React tree.
+- When to use `useActorByRef` (shared actors) vs. `useActor` (component-local actors with reactive `props`).
+- How `useView` keeps derived reads atomic and tear-free.
+- How `useOnEmit` handles one-shot events and `useNow` reads the Runtime's clock.
+
+## Host one Runtime with `<FlowProvider>`
+
+Wrap the root of your app (or a feature subtree) in `<FlowProvider setup={...}>`. It constructs your Runtime once, waits for it to be ready, and disposes it when the provider unmounts.
+
+```tsx
+import { FlowProvider, useActorByRef, useView } from "flow-state/react";
+
+function Total() {
+  const actor = useActorByRef(counter, {});
+  const total = useView(actor, (snapshot) => snapshot.memory.total); // [!code hl]
+
+  return <button onClick={() => actor.send(Counter.E.Add({ by: 1 }))}>{total}</button>;
+}
+
+export function App() {
+  return (
+    <FlowProvider setup={counterSetup}>
+      <Total />
+    </FlowProvider>
+  );
+}
+```
+
+## Shared actors vs. component-local actors
+
+Flow State gives you two hooks for getting an actor handle. Pick the one that matches the actor's lifetime:
+
+- **`useActorByRef(ref, input)`** — connects to a **shared** actor that lives in the Runtime. Multiple components can read and send to the same actor, and its state survives when a component unmounts and remounts.
+- **`useActor(Machine, options)`** — spawns a **component-local** actor tied to that component instance's mount/unmount lifecycle. Perfect for widgets rendered inside `.map(...)`.
+
+### Passing reactive `props` into a local actor
+
+Imagine a list of quick-amount preset buttons (`$5`, `$10`, `$25`) where each button requires two clicks — _"click to arm, click again to confirm"_ — and disables itself while a deposit is in flight.
+
+Declare `props` and `emits` on the machine, then pass React props directly into `useActor`:
+
+```tsx
+export const QuickPreset = definition({
+  id: "Bank/QuickPreset",
+  states: ["IDLE", "ARMED"],
+  events: { Click: {} },
+  props: {
+    cents: Schema.Number.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
+    disabled: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+  },
+  emits: { Picked: { cents: Schema.Number } },
+  memory: {},
+});
+```
+
+Now render a list of `<PresetButton />` components inside `.map(...)`. Each button gets its own independent `IDLE` / `ARMED` actor, receives fresh `cents` and `disabled` props automatically, and notifies its parent via `useOnEmit`:
+
+```tsx
+import { useActor, useOnEmit, useView } from "flow-state/react";
+
+type PresetProps = {
+  readonly cents: number;
+  readonly disabled: boolean;
+  readonly onPick: (cents: number) => void;
+};
+
+function PresetButton({ cents, disabled, onPick }: PresetProps) {
+  const preset = useActor(QuickPresetMachine, { props: { cents, disabled } }); // [!code hl]
+  const state = useView(preset, (snapshot) => snapshot.state);
+
+  useOnEmit(preset, { Picked: ({ cents: picked }) => onPick(picked) }); // [!code hl]
+
+  return (
+    <button disabled={disabled} onClick={() => preset.send(QuickPreset.E.Click())}>
+      {state === "ARMED" ? `Confirm $${cents / 100}?` : `$${cents / 100}`}
+    </button>
+  );
+}
+```
+
+And in the parent component:
+
+```tsx
+{
+  [500, 1000, 2500].map((cents) => (
+    <PresetButton
+      key={cents}
+      cents={cents}
+      disabled={state === "SENDING"}
+      onPick={(amount) => deposit.send(Deposit.E.Review({ cents: amount }))}
+    />
+  ));
+}
+```
+
+> **Pitfall:** Remember to register local machines like `QuickPresetMachine` in your `app({ machines: { ... } })` definition. Flow State rejects unregistered machines at runtime so every actor in your tree stays visible to static analysis and `flow check`.
+
+## Atomic views with `useView`
+
+`useView(actor, selector)` subscribes to an actor and returns the selected value. It uses React's `useSyncExternalStore` under the hood, so every component in your tree sees the exact same snapshot on any render — no tearing between sibling components.
+
+```tsx
+const state = useView(actor, (snapshot) => snapshot.state);
+const total = useView(actor, (snapshot) => snapshot.memory.total);
+```
+
+Keep selectors small and focused on what the component actually renders. When `state` stays `"OPEN.EDITING"`, a component selecting only `snapshot.state` won't re-render when unrelated memory fields update.
+
+## One-shot notifications with `useOnEmit`
+
+State is for _what is true right now_. Emits are for _something that just happened once_ — like showing a toast, focusing an input, or telling a parent component that a preset was picked.
+
+```tsx
+const Quantity = () => {
+  const [quantity, setQuantity] = useState(1);
+  const picker = useActor(PickerMachine);
+
+  useOnEmit(picker, {
+    Change: ({ by }) => setQuantity((current) => current + by), // [!code hl]
+  });
+
+  return (
+    <button onClick={() => picker.send(Picker.E.Press())}>
+      <output>{quantity}</output>
+    </button>
+  );
+};
+```
+
+Because `useOnEmit` subscribes directly to the actor's emit stream, it fires once per transition and never replays on re-renders — eliminating the classic `useEffect` boolean-flag dance.
+
+## Reading synced time with `useNow`
+
+If your UI displays a countdown or elapsed time, avoid `setInterval` + `Date.now()` inside components. Use `useNow(interval)` instead:
+
+```tsx
+import { useNow } from "flow-state/react";
+
+function Clock() {
+  const now = useNow("20 millis"); // [!code hl]
+
+  return <time>{now ?? 0}</time>;
+}
+```
+
+`useNow` reads the Runtime's own clock — so in real browsers it ticks normally, and in deterministic Story tests it advances in lockstep with `.advance(...)`.
+
+## Next up
+
+- [App & Runtime](/concepts/app-and-runtime) — review `app`, `runtimeSetup`, and Effect service layers.
+- [Machines](/concepts/machines) — dive deeper into definitions, nested states, and emits.
