@@ -1,0 +1,435 @@
+# What is Flow State?
+
+Flow State solves the problem of syncing the outcomes of network events with the state management logic of web apps. It
+brings statechart actors and keyed network requests into one TypeScript runtime, with React bindings, SSR / Next.js
+support, and lazy loading built in.
+
+In most web apps, UI state and network logic drift apart. A button click kicks off a fetch, another click arrives before
+the first finishes, a response drops on the wire, and suddenly three boolean flags disagree about what happened.
+
+Flow State replaces ad-hoc flags and `useEffect` glue with four ideas:
+
+- **One compiled graph for static analysis.** Your machines and app wiring compile into a single inspectable structure.
+  The runtime, static checks, diagrams, and tests all read from that same compiled graph.
+- **Composition without losing features.** Complex workflows split into reusable fragments while keeping every state,
+  guard, timer, network call, and rule visible to your tools.
+- **Invariant-driven development.** You declare what must always stay true right on a machine, and every test run
+  verifies those rules automatically.
+- **One script for tests, CLI, and UI.** A Story is a declarative script of user and network steps—the same script runs
+  as a deterministic test, prints filterable terminal traces, and plays live over your real React UI.
+
+## Start with a machine and a view
+
+Instead of scattering `useState` flags across components, you declare the states a feature can be in and the events it
+accepts. Flow State uses [Effect](https://effect.website) `Schema` to validate event payloads and memory fields at the
+boundary.
+
+```ts
+import { Schema } from "effect";
+import { definition, Flow, machine } from "flow-state";
+
+// 1. Declare what states, events, and memory exist
+const Deposit = definition({
+  id: "App/Deposit",
+  states: ["READY", "DONE"],
+  events: { Send: { cents: Schema.Number }, Reset: {} },
+  memory: { lastCents: Flow.initial(Schema.Number, 0) },
+});
+
+// 2. Define how events move between states (`S` holds the declared states)
+const DepositMachine = machine(Deposit, ({ S }) => ({
+  default: S.READY,
+  states: {
+    READY: {
+      on: {
+        Send: { target: S.DONE, updateMemory: ({ event }) => ({ lastCents: event.cents }) },
+      },
+    },
+    DONE: { on: { Reset: S.READY } },
+  },
+}));
+```
+
+Next, assemble the machine into an app and connect it to React. An **actor** is a running instance of a machine;
+components read from one atomic snapshot and send typed events (`Deposit.E.Send(...)`) instead of mutating state.
+
+```tsx
+import { actorRef, app, runtimeSetup } from "flow-state";
+import { FlowProvider, useActorByRef, useView } from "flow-state/react";
+
+const depositActor = actorRef(DepositMachine, "main");
+const bankApp = app({ id: "bank", machines: { deposit: DepositMachine } });
+const bankSetup = runtimeSetup({ app: bankApp });
+
+function DepositButton() {
+  const actor = useActorByRef(depositActor, {});
+  // Re-renders only when `state` changes, always from one consistent snapshot
+  const state = useView(actor, (snapshot) => snapshot.state);
+
+  return (
+    <button onClick={() => actor.send(Deposit.E.Send({ cents: 500 }))}>
+      {state === "DONE" ? "Deposited $5" : "Deposit $5"}
+    </button>
+  );
+}
+```
+
+Mount `<FlowProvider setup={bankSetup}>` near the root of your React tree so every component shares the same runtime:
+
+```tsx
+export function Page() {
+  return (
+    <FlowProvider setup={bankSetup}>
+      <DepositButton />
+    </FlowProvider>
+  );
+}
+```
+
+## Syncing network outcomes with UI state
+
+The hardest bugs in web apps happen at the boundary between user clicks and the network. Two clicks overlap, a request
+is declined, or the connection drops _after_ the server already processed the write.
+
+In Flow State, every server write declares its own concurrency rule—queue in order, cancel the older call, or reject
+overlapping clicks—and treats a lost response honestly as **unknown** rather than pretending it failed cleanly.
+
+```ts
+import { Effect, Schema } from "effect";
+import { Outcome, transaction } from "flow-state";
+import { Bank } from "./bank-service"; // Effect service wrapping your fetch call
+
+// Reject overlapping deposits for the same account; mark lost answers as unknown
+const deposit = transaction({
+  id: "App/deposit",
+  input: { account: Schema.String, cents: Schema.Number },
+  key: ["account"],
+  concurrency: "reject",
+  services: [Bank],
+  commit: (input) =>
+    Bank.use((bank) => bank.deposit(input.cents)).pipe(
+      Effect.catchTag("NoResponse", (error) => Outcome.unknown(error)),
+    ),
+});
+```
+
+Bind that write to your definition so every possible ending—success, a known refusal, or an uncertain drop—maps to an
+event your machine must handle.
+
+```ts
+const Deposit = definition({
+  id: "App/Deposit",
+  states: ["READY", "SENDING", "DONE", "REFUSED", "CHECKING"],
+  events: { Send: { cents: Schema.Number } },
+  internalEvents: { Done: {}, Refused: { code: Schema.String }, Unsure: Flow.uncertain({}) },
+  memory: { lastCents: Flow.initial(Schema.Number, 0) },
+  operations: ({ E }) => ({
+    deposit: deposit.outcomes({
+      success: E.Done,
+      failure: { Declined: E.Refused.from((error) => ({ code: error.code })) },
+      unknown: E.Unsure, // forces the machine to handle lost responses explicitly
+    }),
+  }),
+});
+```
+
+Now wire the transitions. `O` gives you typed actions to start or cancel the bound network call, and top-level `on`
+handlers catch its outcomes from any state.
+
+```ts
+const DepositMachine = machine(Deposit, ({ S, O }) => ({
+  default: S.READY,
+  on: {
+    Done: S.DONE,
+    Refused: S.REFUSED,
+    Unsure: { target: S.CHECKING, actions: [O.deposit.cancel] }, // stop waiting, reconcile
+  },
+  states: {
+    READY: {
+      on: {
+        Send: {
+          target: S.SENDING,
+          actions: [O.deposit.commit(({ event }) => ({ account: "main", cents: event.cents }))],
+        },
+      },
+    },
+    SENDING: {},
+    DONE: {},
+    REFUSED: {},
+    CHECKING: {},
+  },
+}));
+```
+
+In React, the component renders every outcome directly—the UI can never display "Deposited" when the server's answer
+was lost.
+
+```tsx
+function DepositButton() {
+  const actor = useActorByRef(depositActor, {});
+  const state = useView(actor, (snapshot) => snapshot.state);
+
+  if (state === "DONE") return <p>Deposited $5.</p>;
+  if (state === "REFUSED") return <p>Deposit declined.</p>;
+  if (state === "CHECKING") return <p>Connection dropped — checking your balance…</p>;
+
+  return (
+    <button
+      disabled={state === "SENDING"}
+      onClick={() => actor.send(Deposit.E.Send({ cents: 500 }))}
+    >
+      {state === "SENDING" ? "Sending…" : "Deposit $5"}
+    </button>
+  );
+}
+```
+
+Cached reads and live feeds follow the same pattern: a read declares its key and cache lifetime, and a live stream
+declares its reconnect policy (and can share one socket across many views).
+
+## Guards, timers, and invariants
+
+As a feature grows, three things usually become messy: refusing invalid actions, cleaning up timers, and making sure
+subtle rules never break. Flow State keeps all three inside the machine.
+
+- **Guards** reject invalid transitions with a named reason instead of silently doing nothing.
+- **Timers** attach to a state—they start on entry, cancel automatically on exit, and advance instantly in tests.
+
+```ts
+import { Duration } from "effect";
+import { deny, machine } from "flow-state";
+
+const GuardedDeposit = machine(Deposit, ({ S, E, O }) => ({
+  default: S.READY,
+  states: {
+    READY: {
+      on: {
+        Send: {
+          guard: [({ event }) => event.cents > 0 || deny("NonPositiveAmount")], // named refusal
+          target: S.SENDING,
+          actions: [O.deposit.commit(({ event }) => ({ account: "main", cents: event.cents }))],
+        },
+      },
+    },
+    DONE: {
+      // Auto-reset back to READY after 5 seconds; cancelled if the user leaves DONE early
+      schedules: { reset: { schedule: Duration.seconds(5), send: E.Reset } },
+      on: { Reset: S.READY },
+    },
+  },
+}));
+```
+
+- **Rules** declare invariants that must stay true after every turn. Every test run checks them automatically.
+
+```ts
+export const CheckedDeposit = GuardedDeposit.rules(() => ({
+  invariants: {
+    AmountNeverNegative: ({ memory }) => memory.lastCents >= 0,
+  },
+  turns: {},
+}));
+```
+
+## Composing with fragments
+
+Big machines should not turn into giant files, and extracting plain JavaScript helpers hides behavior from static
+analysis. **Fragments** let you break a machine into composable, reusable islands of logic without losing any machine
+features—every state, timer, guard, network call, and rule still compiles into one graph.
+
+- A **trait** mixes reusable memory and event handling into a host machine (like a counter, cooldown, or validation).
+- A **subroutine** embeds a multi-step flow that a host machine enters as a state and leaves through typed exits (like
+  a confirmation step before sending money).
+
+```ts
+import { Schema } from "effect";
+import { Flow, subroutine } from "flow-state";
+
+// Reusable confirmation flow with two typed exits
+const Confirm = subroutine(
+  {
+    id: "App/Confirm",
+    states: ["ASKING"],
+    default: "ASKING",
+    hostEvents: { Approve: {}, Cancel: {} },
+    exits: { Approved: Flow.exit({}), Cancelled: Flow.exit({}) },
+    memory: {},
+  },
+  ({ exits }) => ({
+    on: { Approve: exits.Approved, Cancel: exits.Cancelled },
+  }),
+);
+```
+
+Mount the subroutine inside a host state and wire its exits to the host's next states:
+
+```ts
+const ConfirmedDeposit = definition({
+  id: "App/ConfirmedDeposit",
+  states: ["READY", { CONFIRMING: Confirm }, "SENDING"], // subroutine becomes the CONFIRMING state
+  events: { Request: {}, Approve: {}, Cancel: {} },
+  memory: {},
+});
+
+const ConfirmedDepositMachine = machine(ConfirmedDeposit, ({ S, E }) => ({
+  default: S.READY,
+  states: {
+    READY: { on: { Request: S.CONFIRMING } },
+    CONFIRMING: {
+      exits: { Approved: S.SENDING, Cancelled: S.READY },
+      on: { Approve: { raise: [E.CONFIRMING.Approve] } }, // forward host event into the subroutine
+    },
+    SENDING: {},
+  },
+}));
+```
+
+## More in React: one-shot events and time
+
+Beyond reading views with `useView`, two hooks keep side effects out of `useEffect`:
+
+- **`useOnEmit`** listens for one-shot notifications emitted by a machine (toasts, analytics, focus shifts) without
+  storing transient UI flags in state.
+- **`useNow`** subscribes to Flow State's clock so countdowns and timestamps stay in sync—even under fast-forwarded
+  test clocks.
+
+```tsx
+import { useState } from "react";
+import { useActorByRef, useNow, useOnEmit } from "flow-state/react";
+
+function DepositBanner() {
+  const [notice, setNotice] = useState("");
+  const actor = useActorByRef(depositActor, {});
+  const now = useNow("1 second");
+
+  // React to a one-shot emit without putting toast state inside the machine
+  useOnEmit(actor, { Deposited: ({ cents }) => setNotice(`Deposited $${cents / 100}`) });
+
+  return (
+    <aside>
+      <span>{notice}</span>
+      {now !== null && <time>{new Date(now).toLocaleTimeString()}</time>}
+    </aside>
+  );
+}
+```
+
+## Stories: one script for tests, CLI, and UI
+
+A **Story** is an inert, declarative script of steps over your real app—sending events, advancing time, taking named
+checkpoints, or reloading the page. Because a Story does not run when you declare it, the same script serves three
+purposes:
+
+1. **Automated tests** that execute deterministically in milliseconds.
+2. **CLI traces** you can inspect and filter from the terminal.
+3. **Live UI presentations** that walk your real React screens step by step.
+
+To test network edge cases without flaky mocks, Stories swap in a **Fake** server or stream. Your real machines,
+concurrency rules, and invariants run unchanged while the Story decides when a response arrives or disappears.
+
+```ts
+import { Story } from "flow-state/testing";
+import { BankFake, BankFakeServer } from "./bank-fake"; // Fake.server standing in for Bank
+
+// Inert script: declares what happens without running it yet
+export const lostDeposit = Story.app(bankSetup, {
+  id: "bank/lost-deposit",
+  fixtures: [BankFake],
+  runRules: [],
+})
+  .ensure(depositActor)
+  .world(BankFakeServer.deposit.drop({ at: "response" })) // drop the answer after the bank accepts it
+  .send(depositActor, Deposit.E.Send({ cents: 500 }))
+  .checkpoint("unsure");
+```
+
+## Testing and verification
+
+Running a Story executes every step deterministically, checks every machine rule automatically, and returns your named
+checkpoints alongside the fake server's final state.
+
+```ts
+import assert from "node:assert/strict";
+import { ruleCoverage } from "flow-state/testing";
+
+const run = await lostDeposit.run();
+
+// The bank received the money, and the UI honestly reports uncertainty
+assert.equal(run.checkpoints.unsure.read(BankFakeServer).balance, 500);
+assert.equal(run.checkpoints.unsure.read(depositActor)?.state, "CHECKING");
+
+// See which machine invariants your Stories actually exercised
+const coverage = ruleCoverage([run]);
+```
+
+When you want to test beyond hand-written scenarios, seeded property tests draw random action sequences from your app,
+check every invariant across seeds, and print any failing seed as pasteable Story code.
+
+## Presentations and the UI bridge
+
+Once you have Stories, you can play them over your real React components. Spreading `handle(...)` onto an element wires
+a DOM event to send a typed machine event and lets Stories highlight and click that element on screen.
+
+```tsx
+import { handle, useActorByRef, useView } from "flow-state/react";
+
+function DepositButton() {
+  const actor = useActorByRef(depositActor, {});
+  const state = useView(actor, (snapshot) => snapshot.state);
+
+  // Maps clicks to Deposit.E.Send and exposes the button to Story playback
+  return (
+    <button {...handle(actor, { onClick: Deposit.E.Send({ cents: 500 }) })}>
+      {state === "SENDING" ? "Sending…" : "Deposit $5"}
+    </button>
+  );
+}
+```
+
+Then wrap any existing Story in `definePresentation` to walk it live over your rendered UI:
+
+```ts
+import { definePresentation } from "flow-state/testing";
+
+export const depositTour = definePresentation(lostDeposit, {
+  scenes: [{ at: "unsure", caption: "Connection drops after the bank accepts the deposit" }],
+});
+```
+
+## Static analysis and the CLI
+
+Because your app compiles into one graph, tools can check it, draw it, and explain it without running a browser—a major
+advantage for both developers and AI coding agents.
+
+```sh
+flow check                              # validate every app in your project config
+flow explain App/Deposit READY Send     # explain how a state handles an event
+flow graph --app bank --format mermaid  # render the compiled state graph
+flow story run bank/lost-deposit        # run a Story from the shell
+flow trace bank/lost-deposit --issues   # inspect a run's trace and issues
+```
+
+Sensitive fields (such as credit card numbers or personal data) are marked once in their schema; they stay usable in
+memory and local storage, but are automatically stripped from SSR payloads and redacted in traces and diagnostics.
+
+## Also included
+
+When you are ready to ship, the same runtime covers production concerns without changing how you write machines:
+
+- **Persistence and reload.** Opt any machine into persistence backed by IndexedDB, memory, or a custom store. Reloads
+  restore saved state and recover in-flight writes honestly, while a second browser tab stays isolated.
+- **Server rendering and lazy features.** Render on the server and hydrate in React (including Next.js App Router) with
+  per-request isolation, or split heavy machines into lazy loaders that still appear in the compiled app graph.
+- **Actionable diagnostics.** Invalid machine definitions and runtime inputs fail immediately with a typed `FlowError`,
+  sensitive fields automatically redacted, and a lookup code in the [Error codes](/errors) catalog.
+
+## Where to go next
+
+- **Start hands-on:** [Quickstart](/01-start/01-start)
+- **Core guides:** [Machines](/02-machines/01-memory-and-states),
+  [Syncing data](/04-data/01-reads-and-writes), [React](/07-react/01-provider-and-views),
+  [Testing & Stories](/08-testing/01-stories-and-fakes), [Inspect & CLI](/09-inspect/01-inspect-and-sensitive-values),
+  [Persistence](/05-persistence/01-persist-and-restore)
+- **Reference:** [Core](/reference/core), [React](/reference/react), [Testing](/reference/testing),
+  [Inspect](/reference/inspect), [Persistence](/reference/persistence), [Server](/reference/server),
+  [Error codes](/errors)
