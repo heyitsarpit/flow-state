@@ -144,13 +144,14 @@ export function PersistenceTabsDemo() {
       </div>
 
       <div className="fs-machine-events">
+        <span className="fs-control-label">Send event:</span>
         <button
           type="button"
           className="fs-btn"
-          data-variant="primary"
+          data-variant="event"
           onClick={() => addItem("jam")}
         >
-          Cart.E.Add(&quot;jam&quot;)
+          ⚡ Cart.E.Add(&quot;jam&quot;)
         </button>
         <button type="button" className="fs-btn" onClick={reloadTab1}>
           Reload Tab 1

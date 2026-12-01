@@ -156,12 +156,13 @@ export function ScheduleTimelineDemo() {
       </div>
 
       <div className="fs-machine-events">
-        <button type="button" className="fs-btn" data-variant="primary" onClick={triggerEvent}>
-          {mode === "debounce" ? `Input("${draft}a")` : "Failed()"}
+        <span className="fs-control-label">Send event:</span>
+        <button type="button" className="fs-btn" data-variant="event" onClick={triggerEvent}>
+          ⚡ {mode === "debounce" ? `Input("${draft}a")` : "Failed()"}
         </button>
         {mode === "cooldown" && (
-          <button type="button" className="fs-btn" onClick={tryRetry}>
-            Retry()
+          <button type="button" className="fs-btn" data-variant="event" onClick={tryRetry}>
+            ⚡ Retry()
           </button>
         )}
         <button type="button" className="fs-btn" disabled={nowMs >= maxMs} onClick={advance}>

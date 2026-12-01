@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { DiagramBox, SignalEdge, SvgMarkers } from "./diagram-kit";
+import { DiagramBox, DiagramLegend, SignalEdge, SvgMarkers } from "./diagram-kit";
 
 type ThemeState = "AUTO" | "LIGHT" | "DARK";
 
@@ -18,27 +18,31 @@ export function ThemeContextDemo() {
       <div className="fs-demo-head">
         <span className="fs-demo-title">Machine Hierarchy · Flow.context</span>
         <div className="fs-demo-row">
+          <span className="fs-control-label">Send event to Theme:</span>
           {(["AUTO", "LIGHT", "DARK"] as const).map((option) => (
             <button
               key={option}
               type="button"
               className="fs-btn"
+              data-variant="event"
               data-active={mode === option}
               onClick={() => setMode(option)}
             >
-              {option}
+              ⚡ Choose(&quot;{option.toLowerCase()}&quot;)
             </button>
           ))}
           <button
             type="button"
             className="fs-btn"
-            data-active={system === "dark"}
+            data-variant="event"
             onClick={() => setSystem((current) => (current === "light" ? "dark" : "light"))}
           >
-            OS: {system}
+            ⚡ SystemChanged(&quot;{system === "light" ? "dark" : "light"}&quot;)
           </button>
         </div>
       </div>
+
+      <DiagramLegend />
 
       <svg
         viewBox="0 0 660 194"
@@ -79,19 +83,54 @@ export function ThemeContextDemo() {
           labelY={102}
         />
 
-        <DiagramBox
-          x={108}
-          y={122}
-          width={444}
-          height={62}
-          kicker="Child · DepositMachine (reads context)"
-          title={
-            isDark ? "Renders dark chalkboard surface" : "Renders light drafting-paper surface"
-          }
-          subtitle={`select: state === "DARK" || (state === "AUTO" && system === "dark") → ${String(isDark)}`}
-          inverted={isDark}
-          tone={isDark ? "neutral" : "ok"}
-        />
+        <g>
+          <rect
+            x={80}
+            y={122}
+            width={500}
+            height={64}
+            fill={isDark ? "#1c2420" : "#f2f3ec"}
+            stroke={isDark ? "#e6d88b" : "#2d5bb9"}
+            strokeWidth="1.6"
+          />
+          <text
+            x={94}
+            y={140}
+            style={{
+              fontFamily: "var(--fs-mono)",
+              fontSize: "9.5px",
+              letterSpacing: "0.05em",
+              textTransform: "uppercase",
+              fill: isDark ? "#a7b5ac" : "#5a665f",
+            }}
+          >
+            Child · DepositMachine (reads context)
+          </text>
+          <text
+            x={94}
+            y={161}
+            style={{
+              fontFamily: "var(--fs-mono)",
+              fontSize: "13.5px",
+              fontWeight: 700,
+              fill: isDark ? "#f0f2ea" : "#222925",
+            }}
+          >
+            {isDark ? "Dark surface active (isDark: true)" : "Light surface active (isDark: false)"}
+          </text>
+          <text
+            x={94}
+            y={178}
+            style={{
+              fontFamily: "var(--fs-mono)",
+              fontSize: "10px",
+              fill: isDark ? "#a7b5ac" : "#5a665f",
+            }}
+          >
+            select(&#123; state: &quot;{mode}&quot;, system: &quot;{system}&quot; &#125;) →{" "}
+            {String(isDark)}
+          </text>
+        </g>
       </svg>
 
       <figcaption>

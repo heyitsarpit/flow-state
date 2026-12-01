@@ -2,6 +2,22 @@
 
 export type Tone = "neutral" | "mark" | "ok" | "warn" | "err";
 
+export function DiagramLegend() {
+  return (
+    <div className="fs-legend" aria-label="Diagram legend">
+      <span className="fs-legend-item">
+        <span className="fs-swatch-state" /> Active state
+      </span>
+      <span className="fs-legend-item">
+        <span className="fs-swatch-idle" /> State
+      </span>
+      <span className="fs-legend-item">
+        <span className="fs-swatch-event" /> Event (click to send)
+      </span>
+    </div>
+  );
+}
+
 const TONE_STROKE: Record<Tone, string> = {
   neutral: "var(--fs-rule-strong)",
   mark: "var(--fs-mark)",

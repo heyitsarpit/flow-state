@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { DiagramBox, SignalEdge, SvgMarkers } from "./diagram-kit";
+import { DiagramBox, DiagramLegend, SignalEdge, SvgMarkers } from "./diagram-kit";
 
 type Watcher = { readonly id: string; readonly symbol: "TEA" | "OAT"; readonly watching: boolean };
 
@@ -50,6 +50,8 @@ export function MultiplexHubDiagram() {
           </button>
         </div>
       </div>
+
+      <DiagramLegend />
 
       <svg
         viewBox="0 0 660 200"
@@ -106,15 +108,16 @@ export function MultiplexHubDiagram() {
       </svg>
 
       <div className="fs-machine-events">
+        <span className="fs-control-label">Send event:</span>
         {watchers.map((watcher) => (
           <button
             key={watcher.id}
             type="button"
             className="fs-btn"
-            data-active={watcher.watching}
+            data-variant="event"
             onClick={() => toggle(watcher.id)}
           >
-            {watcher.id} ({watcher.symbol}): {watcher.watching ? "Leave" : "Watch"}
+            ⚡ {watcher.id}: {watcher.watching ? "Stop()" : "Watch()"}
           </button>
         ))}
       </div>

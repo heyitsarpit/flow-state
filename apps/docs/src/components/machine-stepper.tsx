@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
+import { DiagramLegend } from "./diagram-kit";
 
 type PlayerState = "OFF" | "ON.PLAYING" | "ON.PAUSED";
 
@@ -153,6 +154,8 @@ export function MachineStepper() {
         </div>
       </div>
 
+      <DiagramLegend />
+
       <svg
         viewBox="0 0 660 220"
         width="100%"
@@ -304,6 +307,7 @@ export function MachineStepper() {
       </svg>
 
       <div className="fs-machine-events" aria-label="Send event to Player">
+        <span className="fs-control-label">Send event:</span>
         {EVENTS.map((event) => {
           const allowed = step(state, history, event).ok;
 
@@ -312,10 +316,11 @@ export function MachineStepper() {
               key={event}
               type="button"
               className="fs-btn"
+              data-variant="event"
               disabled={!allowed || walkIndex >= 0}
               onClick={() => send(event)}
             >
-              {event}()
+              ⚡ {event}()
             </button>
           );
         })}

@@ -122,7 +122,14 @@ export function PresentationDemo() {
           <div className="fs-demo-title" style={{ marginBottom: "0.5rem" }}>
             1. Inert Story
           </div>
-          <div style={{ fontFamily: "var(--fs-mono)", fontSize: "0.72rem", lineHeight: 1.65 }}>
+          <div
+            style={{
+              fontFamily: "var(--fs-mono)",
+              fontSize: "0.72rem",
+              lineHeight: 1.65,
+              overflowWrap: "anywhere",
+            }}
+          >
             {STORY_LINES.map((line, i) => (
               <div
                 key={line}
@@ -218,7 +225,7 @@ export function PresentationDemo() {
 
       <figcaption>
         <b>Interactive preview:</b> click <code>▶ Play scenes</code> to watch the inert Story drive
-        the React UI, move the cobalt <code>handle</code> spotlight, and keep fake server truth in
+        the React UI, move the <code>handle</code> spotlight, and keep fake server truth in
         lockstep.
       </figcaption>
     </figure>

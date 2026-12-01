@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { DiagramBox, SignalEdge, SvgMarkers } from "./diagram-kit";
+import { DiagramBox, DiagramLegend, SignalEdge, SvgMarkers } from "./diagram-kit";
 
 type Lane = "reject" | "serialize" | "cancel";
 
@@ -141,6 +141,8 @@ export function ConcurrencyDemo() {
         </div>
       </div>
 
+      <DiagramLegend />
+
       <svg
         viewBox="0 0 660 148"
         width="100%"
@@ -199,7 +201,7 @@ export function ConcurrencyDemo() {
         {isDropped ? (
           <g>
             <path
-              d="M 470 84 L 350 84"
+              d="M 560 112 L 560 126 L 350 126"
               fill="none"
               stroke="var(--fs-warn)"
               strokeWidth="1.75"
@@ -207,7 +209,7 @@ export function ConcurrencyDemo() {
             />
             <text
               x="330"
-              y="134"
+              y="142"
               textAnchor="middle"
               style={{
                 fontFamily: "var(--fs-mono)",
@@ -221,20 +223,21 @@ export function ConcurrencyDemo() {
           </g>
         ) : (
           <path
-            d="M 470 84 L 418 84"
+            d="M 560 112 L 560 126 L 100 126 L 100 112"
             fill="none"
-            stroke="var(--fs-rule-strong)"
+            stroke="var(--fs-rule)"
             strokeWidth="1.2"
           />
         )}
       </svg>
 
       <div className="fs-machine-events">
-        <button type="button" className="fs-btn" data-variant="primary" onClick={sendClick}>
-          Send deposit #{nextId} ($5)
+        <span className="fs-control-label">Send event:</span>
+        <button type="button" className="fs-btn" data-variant="event" onClick={sendClick}>
+          ⚡ Send(&#123; cents: 500 &#125;) #{nextId}
         </button>
         <button type="button" className="fs-btn" disabled={!inFlight} onClick={resolveInFlight}>
-          {dropResponse ? "Drop response mid-flight" : "Server responds 200 OK"}
+          {dropResponse ? "Simulate dropped response" : "Simulate 200 OK"}
         </button>
         <button
           type="button"
