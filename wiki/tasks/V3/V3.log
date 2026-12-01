@@ -294,3 +294,6 @@ note 2026-12-01T08:19:26Z
 note 2026-12-01T08:19:32Z
     Evicted 97 notes older than 2026-11-28 (naive eviction, the user, 2026-11-26); commit
     543c3e063 holds them.
+
+note 2026-12-01T08:20:02Z
+    T178 started: diagnosing and fixing Host R1 150-avatar publication ordering failure.
