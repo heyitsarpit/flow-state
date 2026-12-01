@@ -302,3 +302,10 @@ note 2026-12-01T09:27:37Z
 
 note 2026-12-01T09:27:40Z
     T177 started: requirements phase for React render step in Stories (render, Heard evidence, run rules, flow trace).
+
+note 2026-12-01T10:37:22Z
+    T177 requirements PASS (3b1c3f876): 15 reds + PT7 pins verified; fresh Building Lead started.
+
+note 2026-12-01T11:09:07Z
+    P5 order updated (the user, 2026-12-01): @task.V3.T31 (CLI outputs, open) moved ahead of @task.V3.T27 (multi-tab).
+    Next after T177: T31.
