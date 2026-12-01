@@ -1884,6 +1884,21 @@ tasks
             Heard rejected after RuntimeDisposed (Incarnated carries { actor } only so initial props cannot be seeded
             from Incarnated); SelectorThrow added to trace.summary.actors; DOM data-highlighted/alert assertions added
             in apps.test.ts.
+        comment     2026-12-01T12:31:59Z
+            Close re-review (adbc96a1b): ISSUES (1 new surgical blocker; all 4 prior blockers verified fixed).
+            Non-default tab mid-step useNow falsely fails React O4 (fixtures/react-rules.ts:475-491, run.ts:3476,3796):
+            Step carries DEFAULT_TAB so stepNowByOpen is undefined on tab2 and falls back to ev.now (repros: openTab +
+            CooldownView + advance 1500ms, and openTab + hide/freeze/advance 1500ms/resume). Routed to Building Lead.
+        comment     2026-12-01T12:43:05Z
+            Surgical fix complete at HEAD 38f32031e (repro -> fix 38f32031e). Gates: check 0 errors/0 warnings (1668
+            files, tsgo, docs, plans, references); build + no-react packed consumer ok; test -- --maxWorkers=4 28776
+            passed, 0 failed, 41 skipped (exit 0); FLOW_REACT_DOM_TESTS=1 props/emits/views 25 passed; wk check valid.
+            Fixes: (1) moved React O4/O5 rules into fixtures/react-view-rules.ts (<= 500 non-comment lines in
+            react-rules.ts) with syncTabClocksAtStep tracking per-tab step-start clocks and frozen tabs across
+            openTab/reload/closeTab/freeze/resume, plus both non-default tab & freeze/resume 1500ms+CooldownView tests
+            in apps.test.ts and synthetic second-tab checks in rules.test.ts; (2) removed redundant pre-teardown
+            clearActWindow from render-mount.ts teardownOpenSync so session.teardown unmounts cleanly before
+            withActScope finally restores DOM globals.
 
     T178
         title       Publication tells a listener before every snapshot is new
