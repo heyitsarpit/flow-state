@@ -8,7 +8,7 @@ import {
   traceOfOwner,
 } from "./trace-record.ts";
 import { encodeJson } from "./trace-sanitize.ts";
-import { redactedOf } from "./trace-redact.ts";
+import { cliRedactedOf, redactedOf } from "./trace-redact.ts";
 import { renderTraceText, type TraceTextOptions } from "./trace-text.ts";
 import { traceViewOfTrace } from "./trace-view.ts";
 
@@ -23,7 +23,7 @@ export type TraceFormat = "text" | "raw" | "json";
 
 const renderers = {
   text: (trace: Trace, options: TraceTextOptions = {}) =>
-    renderTraceText(redactedOf(trace), options),
+    renderTraceText(cliRedactedOf(trace), options),
   raw: (trace: Trace) => rawRender(redactedOf(trace)),
   json: (trace: Trace, options: TraceTextOptions = {}) =>
     encodeJson(traceViewOfTrace(trace, {}, options)),

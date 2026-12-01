@@ -2,7 +2,8 @@ import { Option } from "effect";
 import type { AnyDefinition } from "../definition.ts";
 import { escaped } from "../render.ts";
 import { formatTraceEventBody } from "./trace-event-text.ts";
-import { actorDisplayName, encodeJson } from "./trace-sanitize.ts";
+import { encodeJson } from "./trace-sanitize.ts";
+import { actorDisplayName, isIssueEvent } from "./trace-filters.ts";
 import {
   type TraceView,
   type TraceViewEvent,
@@ -10,7 +11,6 @@ import {
   traceViewOfTrace,
 } from "./trace-view.ts";
 import type { Trace } from "./trace-record.ts";
-import { isIssueEvent } from "./trace-filters.ts";
 import {
   counted,
   chunked,
@@ -89,6 +89,7 @@ type Row = {
   readonly tab: string;
   readonly body: string;
   readonly memory: Option.Option<string>;
+  readonly ruleBreak: boolean;
 };
 
 const LEAD = 5;
@@ -96,6 +97,17 @@ const SEQ = 6;
 
 // An event's lines: its mark or rail glyph, its sequence, its wrapped body and its memory.
 const rowLines = (row: Row, last: boolean, paint: Paint) => {
+  if (row.ruleBreak) {
+    const rail = paint.dim(last ? "  ╰─ " : "  │  ");
+
+    const mark = Option.match(row.mark, {
+      onNone: () => "",
+      onSome: (m) => `${markOf(m, paint)} `,
+    });
+
+    return [`${rail}${mark}${row.body}`];
+  }
+
   const seq = row.tab === "" ? `#${row.seq}`.padEnd(SEQ) : `#${row.seq} [${row.tab}]  `;
   const restWidth = WIDTH - LEAD - SEQ;
   const [first = "", ...rest] = packSegments(row.body, WIDTH - LEAD - seq.length, restWidth);
@@ -122,6 +134,7 @@ const beginRow = (event: AnyEvent, tab: string, actor: string, state: string, al
   tab,
   body: `incarnated ${actorDisplayName(actor, all)} -> ${state}`,
   memory: Option.none<string>(),
+  ruleBreak: false,
 });
 
 const memoryOf = (event: AnyEvent, shown: boolean) =>
@@ -135,7 +148,25 @@ const eventRow = (event: AnyEvent, tab: string, all: boolean, full: boolean) => 
   tab,
   body: formatTraceEventBody(event, { all }),
   memory: memoryOf(event, all || full),
+  ruleBreak: false,
 });
+
+const shortRule = (rule: string) => {
+  const slash = rule.indexOf("/");
+  const dot = slash >= 0 ? rule.indexOf(".", slash) : rule.indexOf(".");
+
+  return dot >= 0 ? rule.slice(dot + 1) : rule;
+};
+
+const brokenRowsForStep = (rules: ReadonlyArray<string>) =>
+  rules.map((rule) => ({
+    mark: Option.some<Mark>("error"),
+    seq: 0,
+    tab: "",
+    body: `rule ${escaped(shortRule(rule))} broke here`,
+    memory: Option.none<string>(),
+    ruleBreak: true,
+  }));
 
 const groupRows = (
   events: ReadonlyArray<AnyEvent>,
@@ -176,7 +207,13 @@ type View = TraceView<string, AnyDefinition, boolean, boolean>;
 
 type Unit = ReadonlyArray<string>;
 
-const stepUnits = (view: View, includeAll: boolean, includeFull: boolean, paint: Paint) => {
+const stepUnits = (
+  view: View,
+  includeAll: boolean,
+  includeFull: boolean,
+  paint: Paint,
+  brokenByStep: ReadonlyMap<number, ReadonlyArray<string>>,
+) => {
   const multiTab = view.summary.tabs.length > 1;
   const childEvents = view.events.filter((event) => event.kind !== "step");
   const firstTab = view.summary.tabs[0] ?? "";
@@ -209,12 +246,13 @@ const stepUnits = (view: View, includeAll: boolean, includeFull: boolean, paint:
     units.push([
       `${paint.bold(`step ${s.step}`)}${paint.dim(` · @${s.now}ms · `)}${tab}${s.label}`,
     ]);
-    units.push(
-      ...groupUnits(
-        groupRows(eventsByStep.get(s.step) ?? [], s.tab, multiTab, includeAll, includeFull),
-        paint,
-      ),
-    );
+
+    const rows = [
+      ...groupRows(eventsByStep.get(s.step) ?? [], s.tab, multiTab, includeAll, includeFull),
+      ...brokenRowsForStep(brokenByStep.get(s.step) ?? []),
+    ];
+
+    units.push(...groupUnits(rows, paint));
   }
 
   return units;
@@ -258,23 +296,55 @@ const stepSpan = (view: View) => {
   return [first.step === last.step ? `step ${first.step}` : `steps ${first.step}..${last.step}`];
 };
 
+const isCountedIssue = (event: AnyEvent) =>
+  isIssueEvent(event) &&
+  event.kind !== "denied" &&
+  !(event.kind === "ended" && event.channel === "unknown") &&
+  !(event.kind === "request" && event.status !== "answered");
+
+const unknownText = (unknowns: ReadonlyArray<Extract<AnyEvent, { readonly kind: "ended" }>>) => {
+  if (unknowns.length === 0) return "";
+
+  if (unknowns.length === 1 && unknowns[0] !== undefined)
+    return `1 unknown ending (step ${unknowns[0].step}, ${unknowns[0].op})`;
+
+  return `${unknowns.length} unknown endings`;
+};
+
 const summaryOf = (view: View, options: TraceTextOptions) => {
   const events = view.events.filter((event) => event.kind !== "step");
   const story = view.summary.story;
 
+  const unknowns = events.filter(
+    (e): e is Extract<AnyEvent, { readonly kind: "ended" }> =>
+      e.kind === "ended" && e.channel === "unknown",
+  );
+
+  const issuesCount = events.filter(isCountedIssue).length;
+
   if (options.issues === true) {
-    return events.length === 0
-      ? { mark: "ok" as const, text: `${story} · 0 matching events` }
-      : {
-          mark: "warn" as const,
-          text: `${story} · ${counted(events.length, "matching issue event")} across ${counted(view.steps.length, "step")}`,
-        };
+    if (events.length === 0) return { mark: "ok" as const, text: `${story} · 0 matching events` };
+
+    if (issuesCount === 0 && unknowns.length > 0 && events.every((e) => !isCountedIssue(e)))
+      return { mark: "warn" as const, text: `passed · ${unknownText(unknowns)}` };
+
+    return {
+      mark: "warn" as const,
+      text: `${story} · ${counted(events.length, "matching issue event")} across ${counted(view.steps.length, "step")}`,
+    };
   }
+
+  const issuePart = issuesCount === 0 ? "" : counted(issuesCount, "issue");
+
+  const issueParts =
+    unknowns.length > 0
+      ? present([issuePart, unknownText(unknowns)])
+      : [counted(issuesCount, "issue")];
 
   const tally = [
     counted(events.filter((e) => e.kind === "turn").length, "turn"),
     counted(events.filter((e) => e.kind === "denied").length, "denial"),
-    counted(events.filter(isIssueEvent).length, "issue"),
+    ...issueParts,
   ].join(", ");
 
   const hint = options.all === true ? "" : "  (pass --all for plumbing)";
@@ -285,10 +355,15 @@ const summaryOf = (view: View, options: TraceTextOptions) => {
 /**
  * A trace's text document in parts: its header and step-grouped body, and its footer line.
  */
-export const traceDocument = (view: View, options: TraceTextOptions, paint: Paint) => {
+export const traceDocument = (
+  view: View,
+  options: TraceTextOptions,
+  paint: Paint,
+  brokenByStep: ReadonlyMap<number, ReadonlyArray<string>> = new Map(),
+) => {
   const limit = options.limit ?? DEFAULT_TEXT_LIMIT;
   const header = headerOf(view, options, paint);
-  const units = stepUnits(view, options.all ?? false, options.full ?? false, paint);
+  const units = stepUnits(view, options.all ?? false, options.full ?? false, paint, brokenByStep);
 
   if (units.length === 0) {
     const empty =

@@ -1,7 +1,7 @@
 import { Option } from "effect";
 import { escaped } from "../../render.ts";
 import type { StoryRun } from "../testing/run.ts";
-import { actorDisplayName } from "../trace-sanitize.ts";
+import { actorDisplayName } from "../trace-filters.ts";
 import { traceViewOfTrace } from "../trace-view.ts";
 import {
   counted,

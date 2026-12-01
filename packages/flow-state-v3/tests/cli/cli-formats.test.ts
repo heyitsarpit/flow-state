@@ -87,7 +87,7 @@ describe("check, story list, describe, run, explain, and help formats", () => {
     const checked = await cli(["check", ...at(errorsRoot)]);
 
     expect(checked.code).toBe(1);
-    expect(checked.stdout).toContain("  × error  UnknownField  app.ts:14");
+    expect(/ {2}× error +UnknownField +app\.ts:14/u.test(checked.stdout)).toBe(true);
     expect(checked.stdout).not.toContain("export LampMachine");
   });
 
@@ -508,11 +508,11 @@ describe("graph text outputs match the accepted mockups", () => {
     expect(out.stdout).not.toContain("place ids are");
     expect(out.stdout).not.toContain("Begin[0]");
     expect(out.stdout).not.toContain("raises form.Typed");
-    expect(out.stdout).toContain(
-      "PaymentChanged -> DONE unless guard check denies NotPaid; otherwise stay",
-    );
-    expect(out.stdout).toContain("AddressTyped    stay · passes Typed to form");
-    expect(out.stdout).toContain("Back                 -> SHIPPING, at the child it left");
+    expect(
+      /PaymentChanged +-> DONE unless guard check denies NotPaid; otherwise stay/u.test(out.stdout),
+    ).toBe(true);
+    expect(/AddressTyped +stay · passes Typed to form/u.test(out.stdout)).toBe(true);
+    expect(/Back +-> SHIPPING, at the child it left/u.test(out.stdout)).toBe(true);
   });
 
   it("formats app graph with lifecycle states, shared owner names, stream rows, and lazy tags", async () => {

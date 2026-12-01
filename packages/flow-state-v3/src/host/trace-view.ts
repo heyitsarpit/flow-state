@@ -1,4 +1,13 @@
-import { isImported, redactedCut, redactedOf, redactorOf } from "./trace-redact.ts";
+import {
+  cliRedactedCut,
+  cliRedactedOf,
+  cliRedactorOf,
+  isImported,
+  isTerminalTrace,
+  redactedCut,
+  redactedOf,
+  redactorOf,
+} from "./trace-redact.ts";
 import { Option, Predicate } from "effect";
 import { Evidence } from "../core/evidence.ts";
 import { actorKey } from "../core/world.ts";
@@ -15,7 +24,7 @@ import {
   toJsonValue,
 } from "./trace-sanitize.ts";
 import { buildAliases, eventActorHint, sanitizedStepLabel } from "./trace-labels.ts";
-import { actorOfEvent, isIssueEvent } from "./trace-filters.ts";
+import { actorOfEvent, isIssueEvent, matchesActor } from "./trace-filters.ts";
 import {
   buildEvidenceEvent,
   type JsonRecord,
@@ -213,14 +222,18 @@ const machineOfActorKey = (actorKeyStr: string) => {
 const redactedCheckpoints = (trace: Trace, checkpoints: Readonly<Record<string, Cut>>) => {
   if (isImported(trace)) return checkpoints;
 
+  const terminal = isTerminalTrace(trace);
+  const cutFn = terminal ? cliRedactedCut : redactedCut;
+  const textRedactor = terminal ? cliRedactorOf(trace) : redactorOf(trace);
+
   const digested = Object.fromEntries(
     Object.entries(checkpoints).map(([name, cut]) => [
       name,
-      { ...cut, inspection: redactedCut(trace, cut.inspection) },
+      { ...cut, inspection: cutFn(trace, cut.inspection) },
     ]),
   );
 
-  return redactorOf(trace).value(digested);
+  return textRedactor.value(digested);
 };
 
 export const traceViewOfTrace = (
@@ -229,7 +242,7 @@ export const traceViewOfTrace = (
   options: TraceViewOptions = {},
 ) => {
   const checkpoints = redactedCheckpoints(raw, cuts);
-  const trace = redactedOf(raw);
+  const trace = isTerminalTrace(raw) ? cliRedactedOf(raw) : redactedOf(raw);
   const includeAll = options.all ?? false;
   const includeFull = options.full ?? false;
   const includePrivate = options.includePrivate ?? false;
@@ -436,7 +449,7 @@ export const traceViewOfTrace = (
     if (actorQuery !== undefined) {
       const actor = actorOfEvent(event);
 
-      if (Option.isNone(actor) || !actor.value.includes(actorQuery)) return false;
+      if (Option.isNone(actor) || !matchesActor(actor.value, actorQuery)) return false;
     }
 
     if (issuesOnly && !isIssueEvent(event)) return false;
@@ -451,7 +464,9 @@ export const traceViewOfTrace = (
       if (!inStepRange(s.step)) return false;
 
       if (actorQuery !== undefined)
-        return matchedSteps.has(s.step) || s.actorHint.includes(actorQuery);
+        return (
+          matchedSteps.has(s.step) || (s.actorHint !== "" && matchesActor(s.actorHint, actorQuery))
+        );
 
       if (issuesOnly) return matchedSteps.has(s.step);
 

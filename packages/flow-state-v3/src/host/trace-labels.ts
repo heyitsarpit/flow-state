@@ -5,8 +5,8 @@ import { escaped } from "../render.ts";
 import { isStreamWord, StepData, type Step, StreamWord, WorldWord } from "./testing/steps.ts";
 import { hydrateText } from "./trace-record.ts";
 import { matchText, TraceRecord, type TraceEvent } from "./trace-record.ts";
+import { actorDisplayName } from "./trace-filters.ts";
 import {
-  actorDisplayName,
   compactTextValue,
   isInternalRecordKey,
   toJsonRecord,

@@ -1,6 +1,5 @@
 import { makeRedactor, processKey } from "./redact.ts";
 import { Cause, Formatter, Option, Predicate, Redactable, Redacted } from "effect";
-import { LOCAL_PREFIX } from "../core/identity.ts";
 import type { Values } from "../core/compiled.ts";
 import { escaped } from "../render.ts";
 
@@ -36,8 +35,6 @@ const CLOSURE_SUFFIX =
 
 const INTERNAL_KEY = /^(?:actor|work|lane|owed|entry)\/[A-Z]/u;
 
-const LOCAL_SUFFIX = new RegExp(`${LOCAL_PREFIX}(\\d+)$`, "u");
-
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/u;
 
 const identity = (text: string) => text;
@@ -70,13 +67,6 @@ export const stripClosureSuffix = (slot: string) => {
  * `entry/...`).
  */
 export const isInternalRecordKey = (key: string) => INTERNAL_KEY.test(key);
-
-/**
- * Formats an actor key for display: hides internal `~1` local prefixes in default text mode (`#1`)
- * and escapes unsafe characters.
- */
-export const actorDisplayName = (key: string, all: boolean) =>
-  escaped(all ? key : key.replace(LOCAL_SUFFIX, "#$1"));
 
 /**
  * Removes a machine's `Flow.private` memory fields unless `includePrivate` is `true`.

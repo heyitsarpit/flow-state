@@ -1,6 +1,7 @@
 import { Match, Option } from "effect";
 import type { AnyDefinition } from "../definition.ts";
-import { actorDisplayName, compactTextValue, type JsonValue } from "./trace-sanitize.ts";
+import { actorDisplayName } from "./trace-filters.ts";
+import { compactTextValue, type JsonValue } from "./trace-sanitize.ts";
 import type { TraceViewDiff, TraceViewEvent } from "./trace-view.ts";
 
 type AnyEvent = TraceViewEvent<AnyDefinition, boolean, boolean>;

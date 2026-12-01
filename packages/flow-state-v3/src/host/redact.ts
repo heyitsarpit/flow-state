@@ -201,16 +201,26 @@ const declarationAt = (
 };
 
 /**
+ * What how a redactor formats digests: full `hmac:` 64-hex for exports, JSON and errors, or
+ * short `#xxxx` 4-hex for interactive CLI terminal text.
+ */
+export type DigestMode = "digest" | "terminal";
+
+/**
  * A redactor over a key: Story runs share one per run, a live Runtime holds its own.
  */
 // RETURN_TYPE: the Redactor protocol the trace, the sinks and the CLI share.
-export const makeRedactor = (key: Uint8Array): Redactor => {
+export const makeRedactor = (key: Uint8Array, digestMode: DigestMode = "digest"): Redactor => {
   const digest = (value: Value) => {
     const raw = Redacted.isRedacted(value) ? Redacted.value(value) : value;
 
     return Result.match(writeCanonical(raw, "zero"), {
       onFailure: () => "unencodable",
-      onSuccess: (canonical) => `hmac:${Hex.encode(hmacSha256(key, encoder.encode(canonical)))}`,
+      onSuccess: (canonical) => {
+        const hex = Hex.encode(hmacSha256(key, encoder.encode(canonical)));
+
+        return digestMode === "terminal" ? `#${hex.slice(0, 4)}` : `hmac:${hex}`;
+      },
     });
   };
 
@@ -459,6 +469,12 @@ export const copiedAs = <A>(value: A, copy: (value: Value) => Value) =>
   // SAFETY: the copy has the value's every field; a sensitive leaf becomes its digest text.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a redacted copy, printed only
   copy(value) as A;
+
+/**
+ * Rewrites every string inside `value` through `mapText`, preserving containers and prototypes.
+ */
+export const rewriteText = <A>(value: A, mapText: (text: string) => string) =>
+  copiedAs(value, (held) => copied(held, { digest: String, text: mapText }));
 
 // A container rebuilt from its children's copies.
 const rebuilt = (value: Value, copy: (child: Value) => Value, ways: Ways) => {

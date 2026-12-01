@@ -8,6 +8,7 @@ import {
   type Program,
 } from "oxc-parser";
 import { isMade } from "../../made.ts";
+import { compiledOption } from "../../compiled-of.ts";
 import { insideRoot, load } from "./discover.ts";
 
 /**
@@ -18,6 +19,15 @@ export type Location = {
   readonly file: string;
   readonly export: string;
   readonly line: Option.Option<number>;
+};
+
+/**
+ * Located source position and 1–2 source lines of a machine or fragment rule.
+ */
+export type RuleLocation = {
+  readonly file: string;
+  readonly line: number;
+  readonly snippet: ReadonlyArray<{ readonly number: number; readonly text: string }>;
 };
 
 export type Segment = string | number;
@@ -260,13 +270,20 @@ const writtenIn = Effect.fn("writtenIn")(function* (
 // The Flow id of a value a definition names by id alone: a trait's, a subroutine's or a
 // contract's.
 // FLOW_STATE_ALLOW_UNKNOWN: a value a module exports.
-const namedId = (value: unknown) =>
-  Predicate.isObject(value) &&
-  (isMade("fragment")(value) || isMade("contract")(value)) &&
-  Predicate.hasProperty(value, "id") &&
-  Predicate.isString(value.id)
-    ? Option.some(value.id)
-    : Option.none<string>();
+const namedId = (value: unknown) => {
+  if (
+    Predicate.isObject(value) &&
+    (isMade("fragment")(value) || isMade("contract")(value)) &&
+    Predicate.hasProperty(value, "id") &&
+    Predicate.isString(value.id)
+  )
+    return Option.some(value.id);
+
+  if (Predicate.isObject(value) && isMade("machine")(value))
+    return Option.map(compiledOption(value), (c) => c.id);
+
+  return Option.none<string>();
+};
 
 // Every project module the config reaches through value imports inside the root, parsed, in the
 // order they are read.
@@ -351,11 +368,51 @@ export const locator = Effect.fn("locator")(function* (root: string, entry: stri
       ),
     }) satisfies Location;
 
+  const ruleOf = (w: Written, ruleName: string) => {
+    const found = Option.firstSomeOf(
+      rootsOf(w.init).flatMap((from) => [
+        follow(from, ["invariants", ruleName], w.consts),
+        follow(from, ["turns", ruleName], w.consts),
+      ]),
+    );
+
+    return Option.map(found, ({ value, start }) => {
+      const line = lineAt(w.text, start);
+      const endOffset = value.end > start ? value.end - 1 : value.end;
+      const endLine = lineAt(w.text, endOffset);
+      const lines = w.text.split("\n");
+      const lastLine = Math.min(lines.length, Math.max(line, Math.min(endLine, line + 1)));
+      const rawSlice = lines.slice(line - 1, lastLine);
+
+      const indent = rawSlice.reduce((min, text) => {
+        const trimmed = text.trimStart();
+
+        return trimmed === "" ? min : Math.min(min, text.length - trimmed.length);
+      }, Infinity);
+
+      const strip = Number.isFinite(indent) ? indent : 0;
+
+      return {
+        file: w.file,
+        line,
+        snippet: rawSlice.map((text, offset) => ({
+          number: line + offset,
+          text: text.slice(strip),
+        })),
+      };
+    });
+  };
+
   return {
     // FLOW_STATE_ALLOW_UNKNOWN: a value a module exports, found by identity.
     of: (value: unknown, at: ReadonlyArray<Segment>) =>
       Option.map(Option.fromUndefinedOr(written.get(value)), (w) => locationOf(w, at)),
     named: (id: string, at: ReadonlyArray<Segment>) =>
       Option.map(Option.fromUndefinedOr(byId.get(id)), (w) => locationOf(w, at)),
+    // FLOW_STATE_ALLOW_UNKNOWN: a value a module exports, found by identity.
+    rule: (value: unknown, ruleName: string) =>
+      Option.flatMap(Option.fromUndefinedOr(written.get(value)), (w) => ruleOf(w, ruleName)),
+    ruleNamed: (id: string, ruleName: string) =>
+      Option.flatMap(Option.fromUndefinedOr(byId.get(id)), (w) => ruleOf(w, ruleName)),
   };
 });

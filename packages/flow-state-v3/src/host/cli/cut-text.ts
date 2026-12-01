@@ -1,9 +1,9 @@
 import { escaped } from "../../render.ts";
 import type { Cut } from "../testing/run.ts";
 import type { Trace } from "../trace-record.ts";
-import { redactedCut, redactorOf } from "../trace-redact.ts";
+import { cliRedactedCut, cliRedactorOf } from "../trace-redact.ts";
 import { counted, footer, type Paint, railList, sectionHeader, widthOf } from "../text-layout.ts";
-import { actorDisplayName } from "../trace-sanitize.ts";
+import { actorDisplayName } from "../trace-filters.ts";
 
 // `trace --at`'s cut: the sections a checkpoint's cut prints, after the run up to it.
 
@@ -156,11 +156,11 @@ export const cutText = (id: string, name: string, step: number, cut: Cut, paint:
  */
 // RETURN_TYPE: the Cut contract; the redactor's copy would name the app's definitions' types.
 export const shownCut = (run: Trace, cut: Cut): Cut => {
-  const redactor = redactorOf(run);
+  const redactor = cliRedactorOf(run);
 
   return redactor.value({
     ...cut,
-    inspection: redactedCut(run, cut.inspection),
+    inspection: cliRedactedCut(run, cut.inspection),
     records: { ...cut.records, stored: new Map(redactor.value([...cut.records.stored])) },
   });
 };

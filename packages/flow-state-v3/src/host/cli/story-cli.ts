@@ -1,20 +1,19 @@
 // @effect-diagnostics unstableApiUsage:off -- the CLI is built on effect/cli and its Path service, which Effect marks unstable; chosen over parsing argv by hand.
-import { redactorOf } from "../trace-redact.ts";
-import { Console, Data, Effect, Option, Path, Result } from "effect";
+import { cliRedactedOf } from "../trace-redact.ts";
+import { Console, Effect, Option, Path, Result } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
-import { type FlowError, flowError } from "../../error.ts";
+import { flowError } from "../../error.ts";
 import { escaped } from "../../render.ts";
-import { type RunFault, runFaultDetails } from "../testing/run.ts";
+import { runFaultDetails } from "../testing/run.ts";
 import { StoryFailed } from "../testing/verdict.ts";
-import { recentTraceLines, traceDocument } from "../trace-text.ts";
-import type { Paint } from "../text-layout.ts";
-import type { JsonValue } from "../trace-sanitize.ts";
+import { traceDocument } from "../trace-text.ts";
 import { type StepRange, traceViewOfTrace, type TraceViewOptions } from "../trace-view.ts";
 
-import { discover, type Found } from "./discover.ts";
-import { emitStoryVerdictFailure, emitTraceVerdictFailure, storyRunData } from "./explain.ts";
+import { discover } from "./discover.ts";
+import { buildStoryRunRefusal, runOnce, storyRunData } from "./story-refusal.ts";
+import { emitStoryVerdictFailure, emitTraceVerdictFailure } from "./verdict-text.ts";
 import { writeJsonOut } from "./envelope.ts";
-import { refusalText, storyListText, storyRunPassText } from "./story-text.ts";
+import { storyListText, storyRunPassText } from "./story-text.ts";
 import {
   checkpointAt,
   checkpointsOf,
@@ -47,22 +46,11 @@ import {
   stepFlag,
 } from "./flags.ts";
 
-class StoryRunRefused extends Data.TaggedError("StoryRunRefused")<{
-  readonly command: string;
-  readonly error: FlowError;
-  readonly data: JsonValue;
-  readonly text: (paint: Paint) => string;
-}> {}
-
 // A Story id no Story of the config has.
 const unknownStory = (id: string) =>
   flowError([
     { code: "InvalidUsage", path: ["story", id], details: { reason: "UnknownStory", name: id } },
   ]);
-
-// A run the Story rejected: the run's own failure diagnostic (its rich report is rendered beside it).
-const runRejected = (id: string) =>
-  flowError([{ code: "RunFailed", path: ["story", id], details: {} }]);
 
 const storyId = Argument.String("story-id").pipe(Argument.withDescription("The Story's own id"));
 
@@ -183,78 +171,6 @@ const buildTextOptions = (viewOpts: TraceViewOptions, limit: number) => ({
   limit,
 });
 
-const buildStoryRunRefusal = (
-  command: "story run" | "trace",
-  story: Found,
-  fault: RunFault,
-  includePartialData: boolean,
-) => {
-  const raw = runFaultDetails(fault);
-
-  // A failure's summary leaves with every secret its run learned as a digest.
-  const details = {
-    ...raw,
-    summary: Option.match(raw.trace, {
-      onNone: () => raw.summary,
-      onSome: (t) => redactorOf(t).text(raw.summary),
-    }),
-  };
-
-  const step = Option.getOrElse(details.step, () => null);
-  const now = Option.getOrElse(details.now, () => null);
-  const view = Option.map(details.trace, (t) => traceViewOfTrace(t, {}));
-
-  const recentEvents = Option.match(view, {
-    onNone: () => [],
-    onSome: (v) => {
-      const nonStep = v.events.filter((e) => e.kind !== "step").slice(-10);
-
-      return nonStep.length > 0 ? nonStep : v.events.slice(-10);
-    },
-  });
-
-  const text = (paint: Paint) =>
-    refusalText(
-      story.id,
-      { code: details.code, summary: details.summary, step: details.step, now: details.now },
-      Option.match(details.trace, { onNone: () => [], onSome: (t) => recentTraceLines(t, 10) }),
-      paint,
-    );
-
-  const data: JsonValue = includePartialData
-    ? {
-        story: escaped(story.id),
-        status: "failed",
-        steps: Option.match(view, { onNone: () => 0, onSome: (v) => v.summary.steps }),
-        turns: Option.match(view, { onNone: () => 0, onSome: (v) => v.summary.turns }),
-        denials: Option.match(view, { onNone: () => 0, onSome: (v) => v.summary.denials }),
-        issues: Option.match(view, { onNone: () => 0, onSome: (v) => v.summary.issues }),
-        checkpoints: [],
-        failure: {
-          step,
-          now,
-          code: details.code,
-          summary: escaped(details.summary),
-          recentEvents,
-        },
-      }
-    : null;
-
-  return new StoryRunRefused({
-    command,
-    error: runRejected(story.id),
-    data,
-    text,
-  });
-};
-
-const runOnce = (command: "story run" | "trace", story: Found, includePartialData: boolean) =>
-  Effect.mapError(story.run, (fault) =>
-    fault instanceof StoryFailed
-      ? fault
-      : buildStoryRunRefusal(command, story, fault, includePartialData),
-  );
-
 const list = Command.make(
   "list",
   { projectRoot, app: appFlag, format: formatFlag, coverage: coverageFlag },
@@ -319,7 +235,7 @@ const run = Command.make(
 
       if (Result.isFailure(outcome)) {
         if (outcome.failure instanceof StoryFailed) {
-          return yield* emitStoryVerdictFailure(story, outcome.failure, format);
+          return yield* emitStoryVerdictFailure(projectRoot, story, outcome.failure, format);
         }
 
         return yield* Effect.fail(buildStoryRunRefusal("story run", story, outcome.failure, true));
@@ -418,7 +334,7 @@ const trace = Command.make(
         const textOptions = { ...buildTextOptions(viewOptions, validLimit), ...scope };
 
         const { body, footer: end } = traceDocument(
-          traceViewOfTrace(selected.trace, {}, textOptions),
+          traceViewOfTrace(cliRedactedOf(selected.trace), {}, textOptions),
           textOptions,
           yield* currentPaint,
         );
@@ -442,7 +358,14 @@ const trace = Command.make(
 
       if (Result.isFailure(outcome)) {
         if (outcome.failure instanceof StoryFailed) {
-          return yield* emitTraceVerdictFailure(outcome.failure, viewOptions, validLimit, format);
+          return yield* emitTraceVerdictFailure(
+            projectRoot,
+            story,
+            outcome.failure,
+            viewOptions,
+            validLimit,
+            format,
+          );
         }
 
         return yield* Effect.fail(outcome.failure);
@@ -465,7 +388,7 @@ const trace = Command.make(
       const paint = yield* currentPaint;
 
       const { body, footer: end } = traceDocument(
-        traceViewOfTrace(ran.trace, {}, textOptions),
+        traceViewOfTrace(cliRedactedOf(ran.trace), {}, textOptions),
         textOptions,
         paint,
       );
