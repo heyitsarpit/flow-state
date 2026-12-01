@@ -220,9 +220,9 @@ export const toolingFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/cli/story-cli.ts",
-        find: "        traceViewOfTrace(ran.trace, {}, textOptions),",
+        find: "      const traceView = traceViewOfTrace(cliTrace, {}, textOptions);",
         replace:
-          "        traceViewOfTrace({ ...ran.trace, events: ran.trace.events.slice(0, -1) }, {}, textOptions),",
+          "      const traceView = traceViewOfTrace({ ...cliTrace, events: cliTrace.events.slice(0, -1) }, {}, textOptions);",
       },
     ],
   },

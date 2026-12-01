@@ -32,6 +32,7 @@ const HIDDEN_COMPACT = new Set([
   "recorded",
   "lane",
   "emitted",
+  "commit",
   "exited",
   "called",
   "heard",

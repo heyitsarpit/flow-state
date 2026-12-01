@@ -72,7 +72,7 @@ describe("Story.render step lifecycle, trace, and redaction (Stories R31, I34, I
 
     const heard = heardOf(run);
     const view = traceView(run);
-    const traceText = renderTrace(run.trace, "text");
+    const traceAllText = renderTrace(run.trace, "text", { all: true, limit: 0 });
     const traceJson = renderTrace(run.trace, "json");
 
     expect(received).toEqual([{ text: "Bisect", keys: ["doing", "c3", "i1"] }]);
@@ -84,7 +84,7 @@ describe("Story.render step lifecycle, trace, and redaction (Stories R31, I34, I
     expect(heard[0] && heard[0].commit > heard[0].turn).toBe(true);
     expect(view.events.some((e) => e.kind === "commit")).toBe(true);
     expect(view.events.some((e) => e.kind === "heard")).toBe(true);
-    expect(/turn[\s\S]*commit[\s\S]*heard/u.test(traceText)).toBe(true);
+    expect(/turn[\s\S]*commit[\s\S]*heard/u.test(traceAllText)).toBe(true);
     expect(traceJson).toContain('"kind":"commit"');
     expect(traceJson).toContain('"kind":"heard"');
 
@@ -92,13 +92,16 @@ describe("Story.render step lifecycle, trace, and redaction (Stories R31, I34, I
     const artifact = join(mkdtempSync(join(tmpdir(), "flow-render-trace-")), "bar.flowtrace");
     writeFileSync(artifact, trace.export(run.trace));
 
-    const [cliText, cliJson] = await Promise.all([
+    const [cliText, cliAllText, cliJson] = await Promise.all([
       cli(["trace", artifact, ...at]),
+      cli(["trace", artifact, "--all", "--limit", "0", ...at]),
       cli(["trace", artifact, "--format", "json", ...at]),
     ]);
 
     expect(cliText.code).toBe(0);
-    expect(/turn[\s\S]*commit/u.test(cliText.stdout)).toBe(true);
+    expect(cliText.stdout).toContain("CheckAll");
+    expect(cliAllText.code).toBe(0);
+    expect(/turn[\s\S]*commit/u.test(cliAllText.stdout)).toBe(true);
     expect(cliJson.code).toBe(0);
     expect(cliJson.stdout).toContain('"commit"');
   });

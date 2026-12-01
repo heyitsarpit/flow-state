@@ -46,10 +46,10 @@ export const checkFaults: ReadonlyArray<Fault> = [
     rule: "Diagnostics O4",
     edits: [
       {
-        file: "src/host/cli/check.ts",
-        find: "      escaped(Option.match(line, { onNone: () => file, onSome: (n) => `${file}:${n}` })),",
+        file: "src/host/cli/check-text.ts",
+        find: "      Option.match(line, {\n        onNone: () => `${escaped(file)}${paint.dim(` · export ${escaped(exported)}`)}`,\n        onSome: (n) => escaped(`${file}:${n}`),\n      }),",
         replace:
-          "      escaped(Option.match(line, { onNone: () => `${file}:1`, onSome: (n) => `${file}:${n}` })),",
+          "      Option.match(line, {\n        onNone: () => `${escaped(`${file}:1`)}${paint.dim(` · export ${escaped(exported)}`)}`,\n        onSome: (n) => escaped(`${file}:${n}`),\n      }),",
       },
     ],
   },
@@ -87,9 +87,9 @@ export const checkFaults: ReadonlyArray<Fault> = [
     rule: "CommandLine O5",
     edits: [
       {
-        file: "src/host/cli/check.ts",
-        find: '    found.filter(({ finding }) => findingSeverity(finding) === "error").length;',
-        replace: "    found.length;",
+        file: "src/host/cli/check-text.ts",
+        find: '  found.filter(({ finding }) => findingSeverity(finding) === "error").length;',
+        replace: "  found.length;",
       },
     ],
   },

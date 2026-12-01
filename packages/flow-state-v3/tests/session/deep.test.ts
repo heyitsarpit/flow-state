@@ -61,7 +61,7 @@ describe("values of any depth (Codec R1, R4, R6; Actors R18, R19)", () => {
         expect(run.checkpoints.pinned.records.stored.get(VIEW)).toBeDefined();
         expect(unencodable(run)).toEqual([]);
         expect(run.evidence.filter(Evidence.$is("Issue"))).toEqual([]);
-        expect(render(run.trace, "text")).toContain("send Workspace/Nests/main Import");
+        expect(render(run.trace, "text")).toContain("send Workspace/Nests[main] Import");
       },
       DEEP_TIMEOUT,
     );

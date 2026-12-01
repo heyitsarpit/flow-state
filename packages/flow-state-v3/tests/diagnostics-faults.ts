@@ -273,7 +273,7 @@ export const diagnosticsFaults: ReadonlyArray<Fault> = [
     rule: "Diagnostics O2",
     edits: [
       {
-        file: "src/messages.ts",
+        file: "src/cli-messages.ts",
         find: 'said(`the project root has no ${name ?? "flow.config.ts"}`, FROM_ROOT)',
         replace:
           'said(`the project root has no ${name === undefined ? "flow.config.ts" : "flow.config.ts"}`, FROM_ROOT)',
@@ -374,9 +374,10 @@ export const diagnosticsFaults: ReadonlyArray<Fault> = [
     rule: "Diagnostics O2",
     edits: [
       {
-        file: "src/messages.ts",
-        find: "    other === undefined\n",
-        replace: "    other === undefined || other.length >= 0\n",
+        file: "src/cli-messages.ts",
+        find: "  GlobUnreadable: (_, { name, other }) =>\n    other === undefined\n",
+        replace:
+          "  GlobUnreadable: (_, { name, other }) =>\n    other === undefined || other.length >= 0\n",
       },
     ],
   },
