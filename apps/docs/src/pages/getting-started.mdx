@@ -1,8 +1,8 @@
 # Getting Started
 
-In this guide, you will build a small React bookmark button that talks to a backend API, handles dropped connections honestly, and runs in a deterministic test with zero real HTTP calls.
+In this guide, you will build a React bookmark button that talks to a backend API, handles dropped connections honestly, and runs in a deterministic test with zero real HTTP calls.
 
-> **Before you start:** Flow State is built on [Effect](https://effect.website) (`Schema`, `Effect`, `Layer`). You don't need to be an Effect expert, but knowing how `Schema` defines shapes and how `Layer` provides services will make every line below click.
+> **Before you start:** Flow State is built on [Effect](https://effect.website) (`Schema`, `Effect`, `Layer`). You don't need to be an Effect expert, but knowing how `Schema` describes data shapes and how `Layer` provides services will make every step below click.
 
 ## Install
 
@@ -14,7 +14,7 @@ npm install flow-state effect react react-dom
 
 ## Step 1: Describe the API and the operation
 
-Start at the edge where data enters your app. In Flow State, a network write is a **`transaction`** that runs an Effect service and translates every result into one of three honest **`Outcome`** values: `success`, `failure`, or `unknown`.
+Start at the edge where your app talks to the network. Rather than calling `fetch` directly inside a component or machine, declare an Effect service (`BookmarkApi`) so your live browser code and your tests can swap implementations cleanly:
 
 ```tsx
 import { Context, Effect, Schema } from "effect";
@@ -35,16 +35,20 @@ export class BookmarkApi extends Context.Service<
       readonly url: string;
     }) => Effect.Effect<{ readonly savedAt: number }, SaveFailed | NetworkDropped>;
   }
->()("GettingStarted/BookmarkApi") {}
+>()("Bookmarks/Api") {}
 ```
 
-Now wrap that service call in a `transaction`. Notice `concurrency: "reject"` — if the user double-clicks while a save is in flight, Flow State won't send a duplicate request.
+Next, wrap that call in a **`transaction`**. A `transaction` tracks concurrent writes per `key` (`["url"]`, so saving one URL never blocks another) and translates every result into an honest **`Outcome`**:
+
+- `Outcome.success(value)` — the server confirmed the write.
+- `Outcome.failure(error)` — the server definitely refused it (`SaveFailed`).
+- `Outcome.unknown(error)` — the connection dropped mid-flight (`NetworkDropped`), so the client genuinely doesn't know whether the server saved it or not.
 
 ```tsx
 export const saveBookmark = transaction({
-  id: "GettingStarted/saveBookmark",
+  id: "Bookmarks/save",
   input: { url: Schema.String },
-  key: ["url"],
+  key: ["url"], // concurrency is tracked per URL
   concurrency: "reject", // [!code hl]
   services: [BookmarkApi],
   commit: (input) =>
@@ -56,20 +60,22 @@ export const saveBookmark = transaction({
 });
 ```
 
-Notice what `NetworkDropped` returns: `Outcome.unknown(error)`. When a connection drops mid-request, your client genuinely doesn't know whether the server saved the bookmark or not. Returning `Outcome.unknown` lets your UI say _"Checking..."_ instead of lying with _"Failed — try again."_
+Because `concurrency` is `"reject"`, a double-click while a save is already in flight never hits the server — Flow State automatically delivers a fourth outcome, `notSent`, back to your machine.
 
 ## Step 2: Define the machine
 
-A Flow State machine has two halves:
+Every machine is split into two halves:
 
-1. **`definition`** — pure data declaring the states, events, memory, and how operation outcomes map back to internal events.
+1. **`definition`** — pure data describing states, memory, and events. Keeping structure as data lets Flow State check your whole app statically before anything runs.
 2. **`machine`** — the transitions between those states.
+
+Notice that `events` are what UI code can send (`Save`, `Reset`), while `internalEvents` (`Saved`, `Failed`, `Busy`, `Unsure`) can only come from operations or timers — a button can never forge `Saved` by mistake.
 
 ```tsx
 import { definition, Flow, machine } from "flow-state";
 
 export const Bookmark = definition({
-  id: "GettingStarted/Bookmark",
+  id: "Bookmarks/Bookmark",
   states: ["IDLE", "SAVING", "SAVED", "FAILED", "CHECKING"],
   events: { Save: { url: Schema.String }, Reset: {} },
   internalEvents: {
@@ -90,13 +96,18 @@ export const Bookmark = definition({
 });
 ```
 
-Now wire the transitions. When `Save` fires in `IDLE`, the machine moves to `SAVING` and returns `O.save.commit(...)` as an **action**. Flow State runs the operation in the background and delivers its outcome back as one of the internal events you just mapped.
+Marking `Unsure` with `Flow.uncertain({})` tells Flow State that a dropped connection must be handled explicitly as an uncertain state (`CHECKING`) rather than pretending the save failed.
+
+Next, wire the transitions. When `Save` fires in `IDLE` or `FAILED`, the machine moves to `SAVING` and returns `O.save.commit(...)` as an **action**. Root-level `on` handlers catch the operation's outcomes regardless of which state was active:
 
 ```tsx
 export const BookmarkMachine = machine(Bookmark, ({ S, O }) => ({
   default: S.IDLE,
   on: {
-    Saved: { target: S.SAVED, updateMemory: ({ event }) => ({ lastSavedAt: event.savedAt }) },
+    Saved: {
+      target: S.SAVED,
+      updateMemory: ({ event }) => ({ lastSavedAt: event.savedAt }),
+    },
     Failed: S.FAILED,
     Busy: S.SAVING,
     Unsure: S.CHECKING,
@@ -115,7 +126,10 @@ export const BookmarkMachine = machine(Bookmark, ({ S, O }) => ({
     SAVED: {},
     FAILED: {
       on: {
-        Save: { target: S.SAVING, actions: [O.save.commit(({ event }) => ({ url: event.url }))] },
+        Save: {
+          target: S.SAVING,
+          actions: [O.save.commit(({ event }) => ({ url: event.url }))],
+        },
       },
     },
     CHECKING: {},
@@ -125,11 +139,10 @@ export const BookmarkMachine = machine(Bookmark, ({ S, O }) => ({
 
 ## Step 3: Wire the app and render it in React
 
-Bundle your machines with `app`, attach your live `BookmarkApi` layer with `runtimeSetup`, and create a typed handle (`actorRef`) for the bookmark actor.
+Connect your live `fetch` implementation as an Effect `Layer`:
 
 ```tsx
 import { Layer } from "effect";
-import { actorRef, app, runtimeSetup } from "flow-state";
 
 export const BookmarkLive = Layer.succeed(BookmarkApi, {
   save: ({ url }) =>
@@ -145,13 +158,19 @@ export const BookmarkLive = Layer.succeed(BookmarkApi, {
       catch: (error) => new NetworkDropped({ why: String(error) }),
     }),
 });
+```
+
+Register your machines with `app`, attach `BookmarkLive` with `runtimeSetup`, and create a typed handle (`actorRef`) named `"main"` so components and tests can address the same actor:
+
+```tsx
+import { actorRef, app, runtimeSetup } from "flow-state";
 
 export const bookmarkActor = actorRef(BookmarkMachine, "main");
 export const bookmarkApp = app({ id: "bookmark", machines: { bookmark: BookmarkMachine } });
 export const bookmarkSetup = runtimeSetup({ app: bookmarkApp, services: BookmarkLive }); // [!code hl]
 ```
 
-Now wrap your tree in `<FlowProvider>` and read the actor's state with `useActorByRef` and `useView`. No `useEffect`, no manual loading booleans, and no race conditions:
+Wrap your React tree in `<FlowProvider>`. Inside `<BookmarkButton />`, `useActorByRef(bookmarkActor, {})` connects to the shared actor (the `{}` is for machines that take `Flow.input` fields; ours doesn't), and `useView` subscribes only to `snapshot.state`:
 
 ```tsx
 import { FlowProvider, useActorByRef, useView } from "flow-state/react";
@@ -181,14 +200,14 @@ export function App() {
 
 ## Step 4: Test the dropped-connection case with a Story
 
-Because `BookmarkApi` is an Effect service, you can swap it for a typed in-memory `Fake.server` in tests — without changing a single line of your machine.
+Because `BookmarkApi` is an Effect service, you can replace it in tests with a **`Fake.server`**. Unlike a mocked `fetch`, a fake server keeps typed in-memory **`truth`** (here, the list of saved URLs) and defines what error a dropped connection produces (`lost`):
 
 ```tsx
 import { Exit } from "effect";
 import { Fake, Story } from "flow-state/testing";
 
 export const BookmarkServer = Fake.server("BookmarkServer", {
-  truth: Schema.Struct({ saved: Schema.Array(Schema.String) }),
+  truth: Schema.Struct({ saved: Schema.Array(Schema.String) }), // [!code hl]
   initial: { saved: [] },
   endpoints: {
     save: Fake.call({
@@ -201,7 +220,7 @@ export const BookmarkServer = Fake.server("BookmarkServer", {
       }),
     }),
   },
-  lost: () => new NetworkDropped({ why: "connection dropped" }),
+  lost: () => new NetworkDropped({ why: "connection dropped" }), // [!code hl]
 });
 
 export const BookmarkFake = Layer.effect(
@@ -210,11 +229,9 @@ export const BookmarkFake = Layer.effect(
 );
 ```
 
-Now write a **Story** that drops the HTTP response _after_ the fake server saves the bookmark, and assert that both the server truth and your machine's `CHECKING` state match reality:
+Now write a **Story** that drops the HTTP response _after_ the server saves the bookmark. `.ensure(bookmarkActor)` boots the actor, `.world(...)` injects the fault, and `.checkpoint("unsure")` records both the actor's snapshot and the fake server's `truth`:
 
 ```tsx
-import assert from "node:assert/strict";
-
 export const dropsResponse = Story.app(bookmarkSetup, {
   id: "bookmark/drops-response",
   fixtures: [BookmarkFake],
@@ -226,15 +243,16 @@ export const dropsResponse = Story.app(bookmarkSetup, {
   .checkpoint("unsure");
 
 const run = await dropsResponse.run();
-assert.equal(run.checkpoints.unsure.read(bookmarkActor)?.state, "CHECKING");
-assert.deepEqual(run.checkpoints.unsure.read(BookmarkServer).saved, ["https://flow-state.dev"]);
+// Server saved it, and the UI honestly entered CHECKING instead of FAILED:
+run.checkpoints.unsure.read(bookmarkActor)?.state; // "CHECKING"
+run.checkpoints.unsure.read(BookmarkServer).saved; // ["https://flow-state.dev"]
 ```
 
-That Story runs in milliseconds with no real network, no flaky timers, and no mocked `fetch`.
+That Story runs in milliseconds with no real network and no flaky timers.
 
 ## Step 5: Check your app from the CLI
 
-Create a `flow.config.ts` at your project root so the `flow` CLI can find your app and Stories:
+Add a `flow.config.ts` at your project root so the `flow` CLI can discover your apps and Stories:
 
 ```ts
 import { defineConfig } from "flow-state/testing";
@@ -251,23 +269,12 @@ Then run static verification from your terminal:
 npx flow check
 ```
 
-`flow check` compiles your app's static graph without executing a single effect, catching unreachable states, missing operation outcomes, and broken service wiring before your app ever boots.
+`flow check` compiles your app's static graph without executing a single effect — catching unreachable states, missing operation outcomes, and broken service wiring before your app ever boots.
 
-## Package entry points
-
-As your app grows, Flow State splits its API into six focused entry points so test and server code never leaks into your browser bundle:
-
-| Import path              | What lives here                                                                                            |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| `flow-state`             | `definition`, `machine`, `trait`, `subroutine`, `resource`, `transaction`, `stream`, `app`, `runtimeSetup` |
-| `flow-state/react`       | `FlowProvider`, `useActorByRef`, `useActor`, `useView`, `useOnEmit`, `useNow`, `handle`                    |
-| `flow-state/testing`     | `Story`, `Fake`, `definePresentation`, `ruleCoverage`, `propertyTest`, `traceView`                         |
-| `flow-state/inspect`     | `inspect`, `attachInspector`, `defineConfig`                                                               |
-| `flow-state/persistence` | `layerIndexedDb`, `layerMemory`, `storeContract`                                                           |
-| `flow-state/server`      | `dehydrate`, `Hydrate`                                                                                     |
+> **Package layout:** Core primitives live in `flow-state`, React hooks and `<Hydrate>` in `flow-state/react`, Stories/Fakes/`defineConfig`/`storeContract` in `flow-state/testing`, inspection in `flow-state/inspect`, browser storage in `flow-state/persistence`, and `dehydrate` in `flow-state/server`. See the [API Reference](/reference/core) for every export.
 
 ## Next up
 
-- [Machines](/concepts/machines) — dive deeper into typed memory, nested states, history, and emits.
-- [App & Runtime](/concepts/app-and-runtime) — learn how `app`, `runtimeSetup`, and Effect layers compose.
-- [React](/concepts/react) — use `FlowProvider`, component-local actors with `props`, `useOnEmit`, and `useNow`.
+- [Machines](/concepts/machines) — typed memory, nested states, history, and emits.
+- [App & Runtime](/concepts/app-and-runtime) — wire multiple machines, keyed actors, and Effect layers.
+- [Syncing Network Data](/concepts/operations) — cached reads (`resource`), concurrency lanes, and honest endings.

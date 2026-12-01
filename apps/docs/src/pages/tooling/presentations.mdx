@@ -6,9 +6,9 @@ Because Stories are inert data, you don't just run them headlessly in CI. You ca
 
 In this guide, you will learn:
 
-- How `definePresentation` attaches captions and scenes to an existing Story.
-- How `handle(actor, { onClick: ... })` connects DOM controls to typed events and makes them discoverable during playback.
-- How `handle.declare` registers custom or display-only elements for playback without adding DOM listeners.
+- How to attach scenes and captions to an existing Story for interactive playback.
+- How `handle` wires React controls to typed events while keeping them discoverable by a player.
+- How `handle.declare` registers display or shortcut-driven elements without attaching DOM listeners.
 
 ## Attach scenes to a Story with `definePresentation`
 
@@ -25,7 +25,7 @@ export const switchTour = definePresentation(flipsOn, {
 });
 ```
 
-Step through what playback looks like below — notice how UI state, highlighted controls, and fake server truth stay perfectly synchronized at every checkpoint:
+Step through what playback looks like below — notice how UI state, highlighted controls, and fake server truth stay synchronized at every checkpoint:
 
 <PresentationDemo />
 
@@ -39,7 +39,11 @@ import { handle, useActorByRef, useView } from "flow-state/react";
 function SwitchPanel() {
   const actor = useActorByRef(switchActor, {});
   const state = useView(actor, (snapshot) => snapshot.state);
-  const flipProps = handle(actor, { onClick: Switch.E.Flip() }); // [!code hl]
+  const flipProps = handle(
+    actor,
+    { onClick: Switch.E.Flip() }, // [!code hl]
+    { onClick: () => console.log("clicked") }, // optional user props run first
+  );
 
   return <button {...flipProps}>{state}</button>;
 }
@@ -47,7 +51,7 @@ function SwitchPanel() {
 
 `handle` does two things at once:
 
-1. Wires `onClick` so clicking the button sends `Switch.E.Flip()` to `actor` (preserving any user `onClick` handler you pass as a third argument).
+1. Wires each event prop (you can map multiple props on one element, such as `{ onClick: ..., onKeyDown: ... }`) so interacting with the element sends the typed event to `actor`, running any user handler you pass in the third argument first.
 2. Attaches a `ref` that registers the DOM element with the Runtime, so a player knows _which_ button sends `Switch.E.Flip()`.
 
 ## Non-listening targets with `handle.declare`

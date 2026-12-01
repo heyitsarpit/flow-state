@@ -1,61 +1,62 @@
 # Errors & Diagnostics
 
-Flow State distinguishes between two kinds of problems:
+Flow State draws a clear line between two kinds of problems:
 
 - **Expected domain failures** (like a declined card or offline server) — handled as typed `Outcome` values inside your machines.
-- **Boundary and configuration failures** (like sending a malformed event payload or failing to construct a Runtime service layer) — reported as typed **`FlowError`** values carrying structured **`Diagnostic`** entries.
+- **Boundary and configuration failures** (like malformed JSON hitting an event constructor or a service layer failing at boot) — reported as typed **`FlowError`** values carrying structured **`Diagnostic`** entries.
 
 In this guide, you will learn:
 
-- How `FlowError` and `Diagnostic` expose machine-readable `code` and `classification` fields.
-- How to catch boundary failures at construction and boot time.
-- How `render` and `renderAll` print diagnostics safely without leaking sensitive values.
+- How to catch and format boundary validation errors cleanly.
+- How to handle Runtime boot failures in Effect's error channel.
+- How to look up every error code in the catalog or from the CLI.
 
-## Catching a `FlowError` at construction time
+## Catching a `FlowError` at an untyped boundary
 
-Every event constructor validates its payload against the Effect `Schema` you declared on the machine's `definition`. If bad data arrives from an untyped boundary, Flow State raises a `FlowError` containing typed `Diagnostic` entries:
+Every event constructor validates its payload against the Effect `Schema` declared on the machine's `definition`. If untrusted data — such as a parsed URL parameter or webhook payload — fails validation, Flow State raises a `FlowError` containing structured diagnostics:
 
 ```ts
-import assert from "node:assert/strict";
 import { Result } from "effect";
-import { Diagnostic, FlowError, renderAll } from "flow-state";
+import { FlowError, renderAll } from "flow-state";
 
-const refused = Result.try(() => Counter.E.Add({ by: "two" as never }));
+function sendFromQuery(rawAmount: unknown) {
+  const result = Result.try(() => Counter.E.Add({ by: rawAmount as number }));
 
-if (Result.isFailure(refused) && refused.failure instanceof FlowError) {
-  console.log(refused.failure.code); // [!code hl]
-  console.log(renderAll(refused.failure, "terse")); // [!code hl]
+  if (Result.isFailure(result) && result.failure instanceof FlowError) {
+    console.error(result.failure.code); // e.g. "SchemaValidation" // [!code hl]
+    console.error(renderAll(result.failure, "terse")); // [!code hl]
+  }
 }
 ```
 
-## Catching a failure at Runtime boot
+## Handling a Runtime boot failure
 
-If an Effect `Layer` fails while constructing your Runtime — for example, a required service cannot initialize — `runtime.ready()` fails in Effect's error channel with a `FlowError`:
+If an Effect `Layer` fails while constructing your Runtime — for example, a database or config layer fails to initialize — `runtime.ready()` fails in Effect's error channel with a `FlowError`:
 
 ```ts
 import { Effect, Layer } from "effect";
-import { FlowError, render, runtimeSetup } from "flow-state";
+import { app, FlowError, render, runtimeSetup } from "flow-state";
 
-export const bootFails = Effect.gen(function* () {
+export const bootApp = Effect.gen(function* () {
   const setup = runtimeSetup({
     app: app({ id: "counter", machines: { counter: CounterMachine } }),
-    services: Layer.effectDiscard(Effect.fail("no database")),
+    services: Layer.effectDiscard(Effect.fail("missing config")),
   });
 
   const error = yield* Effect.flip(setup.construct().ready()); // [!code hl]
 
-  assert.ok(error instanceof FlowError);
-  assert.equal(error.code, "Defect");
-  assert.equal(error.diagnostics[0].classification, "Defect");
-  console.log(render(error.diagnostics[0], "terse"));
+  if (error instanceof FlowError) {
+    console.error(error.code, error.diagnostics[0]?.classification); // "Defect", "Defect"
+    console.error(render(error.diagnostics[0], "terse"));
+  }
 });
 ```
 
-## Safe rendering and the Error Code Catalog
+## Safe formatting and the Error Code Catalog
 
-Always format diagnostics with **`render(diagnostic, "terse")`** or **`renderAll(error, "terse")`** instead of dumping raw objects to logs or Sentry. `render` and `renderAll` automatically respect `Schema.Redacted` and `{ sensitive: true }` annotations so user secrets never escape in error reports.
+Use **`render(diagnostic, "terse")`** or **`renderAll(error, "terse")`** when printing diagnostics to terminals or logs. They escape unsafe control and bidi characters and omit raw `FlowError.cause` internals so log lines stay clean and predictable. _(For keeping user secrets out of traces and SSR payloads, mark fields with `Schema.Redacted` or `{ sensitive: true }` — see [Static Analysis, Inspection & the CLI](/tooling/inspection-and-cli).)_
 
-For every error code, its classification, and how to fix it, see the complete [Error codes](/errors) catalog — or run `npx flow explain <Code>` right from your terminal.
+For every error code, its classification, and how to fix it, browse the complete [Error codes](/errors) catalog — or run `npx flow explain <Code>` right from your terminal.
 
 ## Next up
 

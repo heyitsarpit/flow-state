@@ -4,14 +4,14 @@ Production React apps care about two things at startup: rendering real data on t
 
 In this guide, you will learn:
 
-- How `dehydrate` captures a request's state on the server and `<Hydrate>` restores it in React.
-- How Flow State automatically strips `Flow.private` and sensitive fields from SSR payloads.
-- How to test SSR hydration deterministically in Stories with `.dehydrate(...)` and `.hydrate(...)`.
-- How `{ id, load }` code-splits heavy machines while keeping them visible to `flow check`.
+- How to capture a request's state on the server and hydrate it in React with zero loading flash.
+- How Flow State keeps sensitive actors out of SSR payloads automatically.
+- How to test server-render → client-hydrate flows deterministically in a Story.
+- How to code-split heavy machines while keeping them visible to static analysis.
 
 ## Server rendering with `dehydrate` and `<Hydrate>`
 
-On the server, call **`dehydrate(setup, seed, { within })`** from `flow-state/server`. It boots a short-lived Runtime for that request, runs your seeding function, waits for in-flight reads to finish within your budget, and returns a JSON-serializable payload:
+On the server, call **`dehydrate(setup, seed, { within })`** from `flow-state/server`. It boots an isolated Runtime for that request, runs your seeding function, waits up to `within` for in-flight reads to settle (returning whatever completed in time if the budget expires), and produces a JSON-serializable `Hydration` payload:
 
 ```ts
 import { dehydrate } from "flow-state/server";
@@ -28,6 +28,7 @@ export const payload = await dehydrate(
 On the client (for example, inside a Next.js App Router client boundary), wrap your tree in `<Hydrate payload={payload}>` inside `<FlowProvider>`:
 
 ```tsx
+import type { Hydration } from "flow-state/server";
 import { FlowProvider, Hydrate, useActorByRef, useView } from "flow-state/react";
 
 function Total() {
@@ -37,28 +38,30 @@ function Total() {
   return <button onClick={() => actor.send(Counter.E.Add({ by: 1 }))}>{total}</button>;
 }
 
-export function Page({ payload }: { readonly payload: DehydratedPayload }) {
+export function Page({ payload }: { readonly payload: Hydration<typeof counterApp> }) {
   return (
     <FlowProvider setup={counterSetup}>
+      {/* [!code hl:start] */}
       <Hydrate payload={payload}>
-        {" "}
-        {/* [!code hl] */}
         <Total />
       </Hydrate>
+      {/* [!code hl:end] */}
     </FlowProvider>
   );
 }
 ```
 
-On the very first render, `<Total />` displays `"2"` immediately with zero flash of loading state, and clicking it increments straight to `"3"`.
+On the very first render, `<Total />` displays `"2"` immediately with zero loading flash, and clicking it increments straight to `"3"`.
 
-> **Security by default:** Any memory field wrapped in `Flow.private(...)` is stripped from `payload` automatically during `dehydrate`, so server-only secrets never get serialized into HTML.
+> **Security by default:** If an actor holds any `Schema.Redacted` or `{ sensitive: true }` fields, `dehydrate` omits that actor from the serialized payload automatically (recording it under `payload.omitted`) so secrets never end up in HTML.
 
 ## Testing SSR hydration in Stories
 
-You can test the full server-render → client-hydrate handoff inside a Story without spinning up a web server. Call `.dehydrate("page", { within })` on a server Story, then pass it to `.hydrate(rendered, "page")` on a client Story whose network layer is offline:
+You can test the full server-render → client-hydrate handoff inside a Story without spinning up a web server. Because `dehydrate` snapshots both machine memory and cached `resource` results, a hydrated client can serve server-fetched data even if its own network layer is offline:
 
 ```ts
+import { Story } from "flow-state/testing";
+
 export const rendered = Story.app(serverSetup, {
   id: "search/server-render",
   fixtures: [CatalogLive],
@@ -93,7 +96,7 @@ export const boardApp = app({
   machines: {
     board: BoardMachine,
     panel: {
-      id: "Docs/Panel", // [!code hl]
+      id: "board/Panel", // [!code hl]
       load: () => import("./panel-machine").then((module) => module.PanelMachine), // [!code hl]
     },
   },
@@ -102,7 +105,7 @@ export const boardApp = app({
 export const boardSetup = runtimeSetup({ app: boardApp });
 ```
 
-Flow State downloads `panel-machine` the first time any component mounts `useActorByRef(panel, {})` or a Story calls `.ensure(panel)` — while `flow check` still sees `Docs/Panel` in your static app graph.
+Flow State downloads `panel-machine` the first time any component mounts `useActorByRef(panel, {})` or a Story calls `.ensure(panel)` — while `flow check` still sees `board/Panel` in your static app graph.
 
 ## Next up
 

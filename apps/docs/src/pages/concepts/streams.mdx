@@ -4,23 +4,41 @@ Live data — stock prices, chat messages, presence indicators, job progress —
 
 In this guide, you will learn:
 
-- How `stream` declares a live feed and maps each incoming value to an internal event.
-- How `activities: [O.x.subscribe(...)]` ties a subscription's lifetime to a state.
-- How `delivers: "latest"` vs. `"every"` controls backpressure.
-- How `Feed.multiplex` shares one WebSocket across many actors.
+- How `stream` declares a live feed and chooses between latest-only and every-frame delivery.
+- How `activities` tie a subscription's lifetime to a state automatically.
+- How `Feed.multiplex` shares one WebSocket across many actors by key.
+- How to test live feeds deterministically without opening a real socket.
 
-## Declare a `stream` operation
+## Share one socket with a `Feed.MultiplexHub` service
 
-A **`stream`** is the live-data counterpart to `resource` and `transaction`. You declare its input key, output schema, delivery mode (`"latest"` or `"every"`), and the Effect `Stream` that produces values:
+Before declaring a stream, define the Effect service that owns the underlying connection. Using **`Feed.MultiplexHub`** lets one WebSocket serve every subscribed actor by key (here, `{ symbol }`):
 
 ```ts
-import { Schema, Stream } from "effect";
-import { stream } from "flow-state";
+import { Context, Schema } from "effect";
+import { Feed } from "flow-state";
 
 export const Quote = Schema.Struct({ symbol: Schema.String, cents: Schema.Number });
 
+export class MarketDown extends Schema.TaggedError<MarketDown>()("MarketDown", {
+  why: Schema.String,
+}) {}
+
+export class Market extends Context.Service<
+  Market,
+  Feed.MultiplexHub<{ readonly symbol: string }, typeof Quote.Type, MarketDown> // [!code hl]
+>()("market/Feed") {}
+```
+
+## Declare a `stream` operation
+
+A **`stream`** is the live-data counterpart to `resource` and `transaction`. Declare its input key, output schema, delivery mode, and how to subscribe via your `Market` service:
+
+```ts
+import { Stream } from "effect";
+import { stream } from "flow-state";
+
 export const price = stream({
-  id: "Docs/price",
+  id: "market/price",
   input: { symbol: Schema.String },
   output: Quote,
   key: ["symbol"],
@@ -40,11 +58,11 @@ Choose `delivers` based on what your UI cares about:
 
 ## Bind a stream to a state with `activities`
 
-Map the stream's `value` and `failure` endings in your `definition`:
+Map the stream's `value` and failure endings in your `definition`. In addition to your typed `MarketDown` error, Flow State names stream lifecycle failures (`Closed`, `Silent` when heartbeats stop, `Flapping` on repeated reconnects, `Defect`, and `Interrupted`) so your UI handles disconnects cleanly:
 
 ```ts
 export const Ticker = definition({
-  id: "Docs/Ticker",
+  id: "market/Ticker",
   states: ["OFFLINE", "WATCHING"],
   events: { Watch: {} },
   internalEvents: { Priced: { cents: Schema.Number }, Lost: {} },
@@ -68,14 +86,17 @@ export const Ticker = definition({
 });
 ```
 
-Now attach `O.price.subscribe(...)` to the `WATCHING` state's **`activities`** array:
+Attach `O.price.subscribe(...)` to `WATCHING`'s **`activities`** array:
 
 ```ts
 export const TickerMachine = machine(Ticker, ({ S, O }) => ({
   default: S.OFFLINE,
   on: {
     Priced: {
-      updateMemory: ({ memory, event }) => ({ cents: event.cents, quotes: memory.quotes + 1 }),
+      updateMemory: ({ memory, event }) => ({
+        cents: event.cents,
+        quotes: memory.quotes + 1,
+      }),
     },
     Lost: S.OFFLINE,
   },
@@ -88,14 +109,17 @@ export const TickerMachine = machine(Ticker, ({ S, O }) => ({
 }));
 ```
 
-Entering `WATCHING` starts the subscription automatically. Leaving `WATCHING` (whether the user navigates away or the stream fails and transitions to `OFFLINE`) unsubscribes automatically. You never write a manual `unsubscribe()` cleanup in `useEffect`.
+Entering `WATCHING` starts the subscription automatically. Leaving `WATCHING` (whether the user navigates away or the stream fails and transitions to `OFFLINE`) unsubscribes automatically — zero manual `unsubscribe()` cleanup in `useEffect`.
 
-In React, your component just renders `state` and `cents`:
+In React, create a `ticker` ref and render the live price:
 
 ```tsx
+export const ticker = actorRef(TickerMachine, "tea");
+
 function TickerBadge() {
   const actor = useActorByRef(ticker, {});
-  const { state, cents } = useView(actor, (s) => ({ state: s.state, cents: s.memory.cents }));
+  const state = useView(actor, (s) => s.state);
+  const cents = useView(actor, (s) => s.memory.cents);
 
   if (state === "OFFLINE") {
     return <button onClick={() => actor.send(Ticker.E.Watch())}>Watch TEA</button>;
@@ -105,27 +129,13 @@ function TickerBadge() {
 }
 ```
 
-## Share one WebSocket with `Feed.multiplex`
+## Wiring one WebSocket with `Feed.multiplex`
 
-Opening a separate WebSocket for every ticker badge on a dashboard doesn't scale. `Feed.multiplex` lets you wrap **one** WebSocket in a `Feed.MultiplexHub` Effect service and fan frames out to every subscribed actor by key:
-
-```ts
-import { Context, Effect, Layer } from "effect";
-import { Feed } from "flow-state";
-
-export class MarketDown extends Schema.TaggedError<MarketDown>()("MarketDown", {
-  why: Schema.String,
-}) {}
-
-export class Market extends Context.Service<
-  Market,
-  Feed.MultiplexHub<{ readonly symbol: string }, typeof Quote.Type, MarketDown>
->()("Docs/Market") {}
-```
-
-Inside `Feed.multiplex`, you acquire the socket with `Effect.acquireRelease`, send `sub` / `unsub` commands when actors join or leave, and route incoming messages with `emit.to(key, value)`:
+Implement `MarketLive` using `Feed.multiplex`. It opens **one** WebSocket via `Effect.acquireRelease`, sends `sub` / `unsub` commands as actors enter or leave `WATCHING`, and routes incoming frames to the right subscribers with `emit.to(key, value)`. Setting `linger: 0` closes the socket immediately when the last subscriber leaves:
 
 ```ts
+import { Effect, Layer } from "effect";
+
 const MarketLive = (url: string) =>
   Layer.effect(
     Market,
@@ -141,7 +151,7 @@ const MarketLive = (url: string) =>
 
           socket.onopen = () => {
             for (const key of activeKeys()) socket.send(`sub ${key.symbol}`);
-            emit.live({ proof: "connected" });
+            emit.live({ proof: "connected" }); // [!code hl]
           };
           socket.onmessage = (message) => {
             const [symbol = "", cents = "0"] = String(message.data).split(" ");
@@ -158,11 +168,11 @@ const MarketLive = (url: string) =>
   );
 ```
 
-When the first `Ticker` actor enters `WATCHING`, `Feed.multiplex` opens the socket and sends `sub TEA`. When a second actor watches `COFFEE`, it reuses the same socket and sends `sub COFFEE`. When the last actor leaves, `Effect.acquireRelease` closes the socket cleanly.
+Calling `emit.live({ proof: "connected" })` confirms to Flow State that the socket handshake succeeded (so reconnect backoff resets cleanly).
 
 ## Testing streams without a socket
 
-In tests, `Fake.stream(price)` lets you push frames and failures deterministically in a Story:
+In tests, `Fake.stream(price)` gives you an Effect layer and `.world(...)` controls to mark a stream live, push quotes, and simulate disconnects deterministically:
 
 ```ts
 import { Fake, Story } from "flow-state/testing";
@@ -181,9 +191,13 @@ export const watches = Story.app(tickerSetup, {
   .checkpoint("priced")
   .world(fakePrice.fail({ symbol: "TEA" }, new MarketDown({ why: "closed" })))
   .checkpoint("lost");
+
+const run = await watches.run();
+run.checkpoints.priced.read(ticker)?.memory.cents; // 415
+run.checkpoints.lost.read(ticker)?.state; // "OFFLINE"
 ```
 
 ## Next up
 
+- [Guards, Schedules & Invariants](/concepts/guards-schedules-rules) — refuse invalid events with reasons, add timers, and check invariants.
 - [Syncing Network Data](/concepts/operations) — review `resource` reads, `transaction` concurrency lanes, and honest endings.
-- [App & Runtime](/concepts/app-and-runtime) — wire `MarketLive` into `runtimeSetup`.

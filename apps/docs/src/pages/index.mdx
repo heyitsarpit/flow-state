@@ -596,7 +596,7 @@ export const autoResets = Story.app(bankSetup, {
 })
   .ensure(themeActor)
   .ensure(depositActor)
-  .send(themeActor, Theme.E.Toggle())
+  .send(themeActor, Theme.E.Choose({ mode: "dark" }))
   .send(depositActor, Deposit.E.Send({ cents: 500 }))
   .checkpoint("deposited")
   .advance("4999 millis") // [!code hl]

@@ -4,22 +4,21 @@ Most state in a web app — search input text, open modals, hover state — shou
 
 In this guide, you will learn:
 
-- How `persist: true` makes durability opt-in per machine.
-- How `layerIndexedDb()` (browsers) and `layerMemory()` (tests) plug into `runtimeSetup`.
-- How to clear persisted state on logout with `dispose({ forget: true })`.
-- How to implement a custom `Store` and verify it against `storeContract`.
-- How second-tab isolation and Story `.reload()` / `.openTab()` work.
+- How to opt individual machines into browser persistence while keeping others ephemeral.
+- How to wipe persisted data cleanly when a user signs out.
+- How reloads recover in-flight writes honestly and why a second browser tab stays isolated.
+- How to plug in a custom storage backend and verify it with the built-in contract suite.
 
 ## Opt-in durability with `persist: true`
 
-Add **`persist: true`** to any machine definition whose state and memory should survive reloads. Machines without it reset cleanly on every load:
+Add **`persist: true`** to any machine whose state and memory should survive reloads. Machines without it reset cleanly on every page load:
 
 ```ts
 import { Schema } from "effect";
-import { definition, Flow, machine } from "flow-state";
+import { definition, Flow } from "flow-state";
 
 export const Cart = definition({
-  id: "Docs/Cart",
+  id: "shop/Cart",
   persist: true, // [!code hl]
   states: ["OPEN"],
   events: { Add: { sku: Schema.String } },
@@ -27,15 +26,15 @@ export const Cart = definition({
 });
 
 export const Search = definition({
-  id: "Docs/Search",
-  // No persist: true — resets to "" on reload
+  id: "shop/Search",
+  // Ephemeral — resets to "" on every reload
   states: ["OPEN"],
   events: { Type: { text: Schema.String } },
   memory: { text: Flow.initial(Schema.String, "") },
 });
 ```
 
-Now attach a store layer and a `scope` (for example, the signed-in user's ID or workspace name) to `runtimeSetup`:
+Next, attach a store layer and a **`scope`** (such as the signed-in user's ID or workspace name, isolating one user's saved data from another's) to `runtimeSetup`:
 
 ```ts
 import { app, runtimeSetup } from "flow-state";
@@ -48,10 +47,9 @@ export const browserSetup = runtimeSetup({
   app: shopApp,
   services: layerIndexedDb(), // [!code hl]
   scope: "shop",
-  persistence: { captureMs: 0 },
 });
 
-// In tests:
+// In deterministic tests (captureMs: 0 flushes writes immediately):
 export const testSetup = runtimeSetup({
   app: shopApp,
   services: layerMemory(), // [!code hl]
@@ -60,13 +58,22 @@ export const testSetup = runtimeSetup({
 });
 ```
 
-When the page reloads, `Cart` comes back with `["tea"]` intact, while `Search` starts fresh with `""`.
+When the page reloads, `Cart` comes back with its saved items intact, while `Search` starts fresh with `""`.
 
-## Clearing saved state on logout (`forget: true`)
+## Clearing saved state on logout
 
-When a user signs out, you want persisted data wiped cleanly so the next person on the device never sees it. Pass `{ forget: true }` when disposing the Runtime:
+When a user signs out, pass `{ forget: true }` when disposing the Runtime so persisted storage for that scope is wiped cleanly:
 
 ```ts
+// In your app's logout handler:
+yield * runtime.dispose({ forget: true }); // [!code hl]
+```
+
+You can test the exact same logout flow inside a Story with `.disposeRuntime({ forget: true })` followed by `.reload()`:
+
+```ts
+import { Story } from "flow-state/testing";
+
 export const forgets = Story.app(testSetup, { id: "shop/forgets", fixtures: [], runRules: [] })
   .ensure(cart)
   .send(cart, Cart.E.Add({ sku: "tea" }))
@@ -79,12 +86,12 @@ export const forgets = Story.app(testSetup, { id: "shop/forgets", fixtures: [], 
 
 At `"saved"`, `cart.memory.skus` is `["tea"]`. After `disposeRuntime({ forget: true })` and another `.reload()`, `cart.memory.skus` is `[]`.
 
-## Testing reloads and second tabs in Stories
+## Reloading with in-flight writes and second tabs
 
-Flow State Stories include built-in steps for browser lifecycle events — no headless browser required:
+Two tricky browser scenarios come up in every production app:
 
-- **`.reload()`** — tears down the current Runtime and boots a fresh one against the same persisted store.
-- **`.openTab(tab, fn)`** — opens a second isolated browser tab so you can verify that a second tab never corrupts the primary tab's durable state:
+1. **Reloading while a write is still in flight.** If the user refreshes mid-deposit, Flow State records the owed ending and delivers an honest outcome on restore rather than silently dropping it. In Stories, simulate this with `.reload({ inflight: "abort" })` or `.reload({ inflight: "land" })` — and use `Fake.storage.hold()` when you want to test storage write failures.
+2. **Opening the app in a second tab.** Rather than letting two tabs race and overwrite each other's durable state, Flow State isolates secondary tabs from overwriting the primary tab's store. Test it directly in a Story with `.openTab(...)`:
 
 ```ts
 import { Story, Tab } from "flow-state/testing";
@@ -99,11 +106,13 @@ export const twoTabs = Story.app(testSetup, { id: "shop/two-tabs", fixtures: [],
   .checkpoint("first");
 ```
 
-The primary tab holds `["tea", "jam"]`, while the second tab starts isolated without overwriting the primary tab's store.
+The primary tab holds `["tea", "jam"]`, while the second tab stays isolated without corrupting the primary store.
 
 ## Custom `Store` and `storeContract`
 
-If you need a custom persistence backend — such as SQLite in Electron, React Native AsyncStorage, or a custom encrypted store — implement the Effect `Store` service (`load`, `write`, `clear`) and verify it against Flow State's built-in **`storeContract`** test suite:
+If you need a custom persistence backend — such as SQLite in Electron or AsyncStorage in React Native — implement the Effect `Store` service (`load`, `write`, `clear`), reading the current app and scope from `StoreScope`.
+
+Then verify your implementation against Flow State's built-in **`storeContract`** test suite:
 
 ```ts
 import { storeContract } from "flow-state/testing";
@@ -114,7 +123,7 @@ storeContract("my custom store", myStoreLayer, {
 });
 ```
 
-`storeContract` automatically tests load/write round-trips, deletions, fencing claims across reloads, and closed-store error handling so your custom backend behaves identically to `layerIndexedDb()`.
+`storeContract` automatically verifies load/write round-trips, deletions, stale-writer protection across reloads, and closed-store error handling so your backend behaves identically to `layerIndexedDb()`.
 
 ## Next up
 

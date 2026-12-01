@@ -4,25 +4,25 @@ import { ConcurrencyDemo } from "../../components/concurrency-demo";
 
 Most frontend bugs happen in the gap between a user clicking a button and a network request coming back. A user double-clicks _"Pay"_, a search response arrives out of order, or the Wi-Fi drops right after the server already accepted the write.
 
-Flow State solves this with **four concepts** that keep network work cleanly separated from state logic:
+Flow State keeps network work cleanly separated from state logic using **four concepts**:
 
-1. **Operations** (`resource`, `transaction`, `stream`) — declared _outside_ the machine. They describe how to talk to an Effect service, what key identifies the work, and how concurrent calls behave.
-2. **Outcomes** (`Outcome.success`, `Outcome.failure`, `Outcome.unknown`, and automatic `notSent`) — the typed result of an operation, mapped in the machine's `definition` to internal events.
-3. **Actions** (`actions: [O.x.lookup(...)]`, `actions: [O.x.commit(...)]`) — one-shot commands a transition returns so the Runtime executes the operation.
-4. **Activities** (`activities: [O.x.subscribe(...)]`) — ongoing subscriptions tied to a state's lifetime (covered in [Streams & Shared Sockets](/concepts/streams)).
+1. **Operations** — declared _outside_ your machines. They describe how to call an Effect service, what key identifies the work, and how concurrent requests behave (reads, writes, or live streams).
+2. **Outcomes** — the honest result of an operation (succeeded, refused by the server, lost mid-flight, or skipped by a concurrency lane), mapped back to internal events on your machine.
+3. **Actions** — one-shot commands a transition returns so the Runtime kicks off a read or write.
+4. **Activities** — ongoing subscriptions tied to a state's lifetime (covered in [Streams & Shared Sockets](/concepts/streams)).
 
 In this guide, you will learn:
 
-- How to cache and run keyed reads with `resource`.
-- How `transaction` concurrency lanes (`reject`, `serialize`, `cancel`) prevent race conditions.
-- How `Outcome.unknown` and `Flow.uncertain` handle dropped connections honestly.
+- How to cache and deduplicate keyed reads with `resource`.
+- How `transaction` concurrency lanes prevent double-submits and stale overwrites.
+- How honest uncertain endings handle dropped connections without lying to the user.
 
 ## Reads with `resource`
 
-A **`resource`** is a keyed, cached read. Declare the input schema, which fields form the cache key, and the Effect that fetches the data:
+A **`resource`** is a keyed, cached read. Declare its input schema, which fields form the cache key (`key: ["q"]`, so typing `"sh"` caches and deduplicates per query), and the Effect that fetches the data:
 
 ```ts
-import { Context, Effect, Layer, Schema } from "effect";
+import { Context, Effect, Schema } from "effect";
 import { resource } from "flow-state";
 
 export class NoResponse extends Schema.TaggedError<NoResponse>()("NoResponse", {}) {}
@@ -30,10 +30,10 @@ export class NoResponse extends Schema.TaggedError<NoResponse>()("NoResponse", {
 export class Catalog extends Context.Service<
   Catalog,
   { readonly suggest: (q: string) => Effect.Effect<ReadonlyArray<string>, NoResponse> }
->()("Docs/Catalog") {}
+>()("catalog/Api") {}
 
 export const suggestions = resource({
-  id: "Docs/suggestions",
+  id: "catalog/suggestions",
   input: { q: Schema.String },
   key: ["q"], // [!code hl]
   services: [Catalog],
@@ -44,11 +44,11 @@ export const suggestions = resource({
 });
 ```
 
-Now wire the resource's outcomes into a `SearchBox` machine. Every possible ending — `success`, typed `NoResponse`, `Defect`, and `Interrupted` — maps to an internal event:
+Wire the resource's outcomes into a `SearchBox` definition. In addition to your typed `NoResponse` error, Flow State asks you to map `Defect` (an unexpected crash) and `Interrupted` (a superseded lookup cancelled when the user typed again) so no ending is ever silently dropped:
 
 ```ts
 export const SearchBox = definition({
-  id: "Docs/SearchBox",
+  id: "catalog/SearchBox",
   states: ["IDLE", "ASKING"],
   events: { Type: { text: Schema.String } },
   internalEvents: {
@@ -69,7 +69,7 @@ export const SearchBox = definition({
 });
 ```
 
-When the user types, the machine moves to `ASKING` and returns `O.suggestions.lookup(...)` as an action. When the result arrives, `Suggested` updates memory and returns to `IDLE`:
+When the user types, the machine transitions to `ASKING` and returns `O.suggestions.lookup(...)` as an **action**. When the result arrives, `Suggested` updates memory and returns to `IDLE`:
 
 ```ts
 export const SearchBoxMachine = machine(SearchBox, ({ S, O }) => ({
@@ -89,33 +89,33 @@ export const SearchBoxMachine = machine(SearchBox, ({ S, O }) => ({
 }));
 ```
 
-In React, the input just sends `SearchBox.E.Type({ text })` and reads `snapshot.state` and `snapshot.memory.suggestions` with `useView` — no `useEffect`, no manual `AbortController`, and no stale-response checks.
+In React, the input sends `SearchBox.E.Type({ text })` and renders `snapshot.memory.suggestions` with `useView` — no `useEffect` and no manual `AbortController`.
 
 ## Writes and concurrency lanes with `transaction`
 
-Reads can be cached and retried freely. **Writes** change real server state, so concurrent calls on the same key need an explicit policy. Every `transaction` chooses one of three **concurrency lanes**:
+Reads can be cached and retried freely. **Writes** change real server state, so concurrent calls on the same key need an explicit policy. Every `transaction` picks one of three **concurrency lanes**:
 
-- **`"reject"`** — while one write is in flight for a key, a second call is refused immediately and delivered back as **`notSent`** (ideal for payments, deposits, and submit buttons).
+- **`"reject"`** — while a write is in flight for a key, a second call is refused immediately and delivered back as **`notSent`** (ideal for payments, deposits, and submit buttons).
 - **`"serialize"`** — queues calls for the same key and runs them one after another in order (ideal for file uploads or ordered mutations).
 - **`"cancel"`** — cancels the in-flight write and starts the new one (ideal for autosave or renaming a title).
 
 ```ts
-export const upload = transaction({
-  id: "Docs/upload",
+export const uploadFile = transaction({
+  id: "library/upload",
   input: { folder: Schema.String, name: Schema.String },
   key: ["folder"],
   concurrency: "serialize", // [!code hl]
-  services: [],
-  commit: (input) => Effect.sleep("1 second").pipe(Effect.as({ name: input.name })),
+  services: [LibraryApi],
+  commit: (input) => LibraryApi.use((api) => api.upload(input)),
 });
 
-export const rename = transaction({
-  id: "Docs/rename",
+export const renameDoc = transaction({
+  id: "library/rename",
   input: { id: Schema.String, title: Schema.String },
   key: ["id"],
   concurrency: "cancel", // [!code hl]
-  services: [],
-  commit: (input) => Effect.sleep("1 second").pipe(Effect.as({ title: input.title })),
+  services: [LibraryApi],
+  commit: (input) => LibraryApi.use((api) => api.rename(input)),
 });
 ```
 
@@ -130,27 +130,27 @@ Most HTTP clients lump a `422 Declined` and a dropped TCP socket into the same `
 - **`Outcome.failure(error)`** means the server definitely said **no** (for example, `Declined`). It is safe to let the user fix the form and try again.
 - **`Outcome.unknown(error)`** means the client **does not know** whether the server committed the write or not (for example, `NoResponse` or a timeout).
 
-Translate each error honestly in `commit`:
+In `commit`, plain Effect successes and typed failures are automatically lifted to `Outcome.success` and `Outcome.failure`, so you only need to catch uncertain transport errors with `Outcome.unknown` (or return all three `Outcome.*` values explicitly):
 
 ```ts
 export const deposit = transaction({
-  id: "Docs/deposit",
-  input: { cents: Schema.Number },
-  key: ["cents"],
+  id: "bank/deposit",
+  input: { account: Schema.String, cents: Schema.Number },
+  key: ["account"], // one deposit per account at a time
   concurrency: "reject",
-  services: [Bank],
+  services: [BankApi],
   commit: (input) =>
-    Bank.use((bank) => bank.deposit(input.cents)).pipe(
+    BankApi.use((bank) => bank.deposit(input)).pipe(
       Effect.catchTag("NoResponse", (error) => Outcome.unknown(error)), // [!code hl]
     ),
 });
 ```
 
-Then mark the corresponding internal event with **`Flow.uncertain({})`** so Flow State verifies that your machine handles uncertainty explicitly — moving to `CHECKING` instead of pretending the deposit failed:
+Mark the corresponding internal event with **`Flow.uncertain({})`** so Flow State verifies that your machine handles uncertainty explicitly — moving to `CHECKING` instead of pretending the deposit failed:
 
 ```ts
 export const Deposit = definition({
-  id: "Docs/Deposit",
+  id: "bank/Deposit",
   states: ["READY", "SENDING", "DONE", "REFUSED", "CHECKING"],
   events: { Send: { cents: Schema.Number } },
   internalEvents: {
@@ -169,9 +169,15 @@ export const Deposit = definition({
 });
 ```
 
-> **Why this matters:** When you write `Unsure: { target: S.CHECKING, actions: [O.deposit.cancel] }`, both your UI and your tests treat dropped connections as a first-class state — never silently double-charging a user.
+When `Unsure` arrives in `DepositMachine`, move to `CHECKING` and include `O.deposit.cancel` to release any held lane once you've reconciled:
+
+```ts
+Unsure: { target: S.CHECKING, actions: [O.deposit.cancel] },
+```
+
+> **Why this matters:** Both your React UI and your tests treat dropped connections as a first-class state — showing _"Checking status..."_ instead of letting the user double-charge themselves.
 
 ## Next up
 
-- [Streams & Shared Sockets](/concepts/streams) — attach live feeds to state lifetimes with `activities` and share one WebSocket across many actors with `MultiplexHub`.
-- [React](/concepts/react) — render operation states cleanly with `useView` and `useOnEmit`.
+- [Streams & Shared Sockets](/concepts/streams) — attach live feeds to state lifetimes with `activities` and share one WebSocket across many actors.
+- [Guards, Schedules & Invariants](/concepts/guards-schedules-rules) — refuse invalid events with reasons, add timers, and check invariants.

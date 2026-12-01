@@ -5,16 +5,17 @@ Flow State is built for React first. Components stay thin and declarative: they 
 In this guide, you will learn:
 
 - How `<FlowProvider>` hosts one Runtime across your React tree.
-- When to use `useActorByRef` (shared actors) vs. `useActor` (component-local actors with reactive `props`).
-- How `useView` keeps derived reads atomic and tear-free.
-- How `useOnEmit` handles one-shot events and `useNow` reads the Runtime's clock.
+- When to share an actor (`useActorByRef`) vs. spawn a component-local actor (`useActor`) with reactive `props`.
+- How `useView` keeps reads atomic and prevents unnecessary re-renders.
+- How `useOnEmit` handles one-shot events and `useNow` stays in sync with the Runtime's clock.
 
 ## Host one Runtime with `<FlowProvider>`
 
-Wrap the root of your app (or a feature subtree) in `<FlowProvider setup={...}>`. It constructs your Runtime once, waits for it to be ready, and disposes it when the provider unmounts.
+Wrap the root of your app (or a feature subtree) in `<FlowProvider setup={...}>`. It constructs your Runtime once, waits for it to boot, and disposes it cleanly when the provider unmounts.
 
 ```tsx
 import { FlowProvider, useActorByRef, useView } from "flow-state/react";
+import { Counter, counter, counterSetup } from "./counter";
 
 function Total() {
   const actor = useActorByRef(counter, {});
@@ -36,30 +37,56 @@ export function App() {
 
 Flow State gives you two hooks for getting an actor handle. Pick the one that matches the actor's lifetime:
 
-- **`useActorByRef(ref, input)`** — connects to a **shared** actor that lives in the Runtime. Multiple components can read and send to the same actor, and its state survives when a component unmounts and remounts.
-- **`useActor(Machine, options)`** — spawns a **component-local** actor tied to that component instance's mount/unmount lifecycle. Perfect for widgets rendered inside `.map(...)`.
+- **`useActorByRef(ref, {})`** — connects to a **shared** actor that lives in the Runtime. Multiple components can read and send to the same actor, and its state survives when a component unmounts and remounts. (Pass `{}` when `ref` already carries its input or the machine has no `Flow.input` fields.)
+- **`useActor(Machine, options)`** — spawns a **component-local** actor tied to that component instance's mount/unmount lifecycle. Ideal for interactive widgets rendered inside `.map(...)`.
 
 ### Passing reactive `props` into a local actor
 
-Imagine a list of quick-amount preset buttons (`$5`, `$10`, `$25`) where each button requires two clicks — _"click to arm, click again to confirm"_ — and disables itself while a deposit is in flight.
+Imagine a row of quick-amount preset buttons (`$5`, `$10`, `$25`) where each button requires two clicks — _"click once to arm, click again to confirm"_ — and disables itself while a deposit is in flight.
 
-Declare `props` and `emits` on the machine, then pass React props directly into `useActor`:
+Declare `props` (with Schema defaults) and `emits` on the machine, then read `props` inside its guards and transitions:
 
 ```tsx
+import { Effect, Schema } from "effect";
+import { definition, deny, machine } from "flow-state";
+
 export const QuickPreset = definition({
-  id: "Bank/QuickPreset",
+  id: "bank/QuickPreset",
   states: ["IDLE", "ARMED"],
   events: { Click: {} },
   props: {
+    // [!code hl]
     cents: Schema.Number.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
     disabled: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
   },
-  emits: { Picked: { cents: Schema.Number } },
+  emits: { Picked: { cents: Schema.Number } }, // [!code hl]
   memory: {},
 });
+
+export const QuickPresetMachine = machine(QuickPreset, ({ S, emits }) => ({
+  default: S.IDLE,
+  states: {
+    IDLE: {
+      on: {
+        Click: {
+          guard: [({ props }) => !props.disabled || deny("Disabled")], // [!code hl]
+          target: S.ARMED,
+        },
+      },
+    },
+    ARMED: {
+      on: {
+        Click: {
+          target: S.IDLE,
+          emit: [emits.Picked.from(({ props }) => ({ cents: props.cents }))],
+        },
+      },
+    },
+  },
+}));
 ```
 
-Now render a list of `<PresetButton />` components inside `.map(...)`. Each button gets its own independent `IDLE` / `ARMED` actor, receives fresh `cents` and `disabled` props automatically, and notifies its parent via `useOnEmit`:
+Now render `<PresetButton />` inside `.map(...)`. Each button owns its own `IDLE` / `ARMED` actor, receives fresh `cents` and `disabled` props automatically, and notifies its parent via `useOnEmit`:
 
 ```tsx
 import { useActor, useOnEmit, useView } from "flow-state/react";
@@ -87,15 +114,20 @@ function PresetButton({ cents, disabled, onPick }: PresetProps) {
 And in the parent component:
 
 ```tsx
-{
-  [500, 1000, 2500].map((cents) => (
-    <PresetButton
-      key={cents}
-      cents={cents}
-      disabled={state === "SENDING"}
-      onPick={(amount) => deposit.send(Deposit.E.Review({ cents: amount }))}
-    />
-  ));
+function PresetRow({
+  sending,
+  onPick,
+}: {
+  readonly sending: boolean;
+  readonly onPick: (cents: number) => void;
+}) {
+  return (
+    <div>
+      {[500, 1000, 2500].map((cents) => (
+        <PresetButton key={cents} cents={cents} disabled={sending} onPick={onPick} />
+      ))}
+    </div>
+  );
 }
 ```
 
@@ -103,55 +135,54 @@ And in the parent component:
 
 ## Atomic views with `useView`
 
-`useView(actor, selector)` subscribes to an actor and returns the selected value. It uses React's `useSyncExternalStore` under the hood, so every component in your tree sees the exact same snapshot on any render — no tearing between sibling components.
+`useView(actor, selector)` subscribes to an actor using React's `useSyncExternalStore`, so sibling components always see the exact same snapshot on any render — no tearing.
+
+Prefer small, primitive selectors (`snapshot.state`, `snapshot.memory.total`) over returning a fresh object literal on every render:
 
 ```tsx
 const state = useView(actor, (snapshot) => snapshot.state);
 const total = useView(actor, (snapshot) => snapshot.memory.total);
 ```
 
-Keep selectors small and focused on what the component actually renders. When `state` stays `"OPEN.EDITING"`, a component selecting only `snapshot.state` won't re-render when unrelated memory fields update.
+When `state` stays unchanged, a component selecting only `snapshot.state` skips re-rendering even if unrelated memory fields update.
 
 ## One-shot notifications with `useOnEmit`
 
-State is for _what is true right now_. Emits are for _something that just happened once_ — like showing a toast, focusing an input, or telling a parent component that a preset was picked.
+State is for _what is true right now_. Emits are for _something that just happened once_ — like triggering a toast, focusing an input, or telling a parent actor to handle a selection:
 
 ```tsx
-const Quantity = () => {
-  const [quantity, setQuantity] = useState(1);
-  const picker = useActor(PickerMachine);
+import { useActor, useOnEmit } from "flow-state/react";
 
-  useOnEmit(picker, {
-    Change: ({ by }) => setQuantity((current) => current + by), // [!code hl]
+function OrderActions({ onOrder }: { readonly onOrder: (items: number) => void }) {
+  const cart = useActor(CartMachine);
+
+  useOnEmit(cart, {
+    Ordered: ({ items }) => onOrder(items), // [!code hl]
   });
 
-  return (
-    <button onClick={() => picker.send(Picker.E.Press())}>
-      <output>{quantity}</output>
-    </button>
-  );
-};
+  return <button onClick={() => cart.send(Cart.E.CheckOut())}>Place order</button>;
+}
 ```
 
 Because `useOnEmit` subscribes directly to the actor's emit stream, it fires once per transition and never replays on re-renders — eliminating the classic `useEffect` boolean-flag dance.
 
 ## Reading synced time with `useNow`
 
-If your UI displays a countdown or elapsed time, avoid `setInterval` + `Date.now()` inside components. Use `useNow(interval)` instead:
+If your UI displays a countdown or elapsed time, avoid `setInterval` + `Date.now()` inside components. Use `useNow(interval)` instead (accepting any Effect `DurationInput` string like `"1 second"` or `"20 millis"`):
 
 ```tsx
 import { useNow } from "flow-state/react";
 
 function Clock() {
-  const now = useNow("20 millis"); // [!code hl]
+  const now = useNow("1 second"); // [!code hl]
 
   return <time>{now ?? 0}</time>;
 }
 ```
 
-`useNow` reads the Runtime's own clock — so in real browsers it ticks normally, and in deterministic Story tests it advances in lockstep with `.advance(...)`.
+`now` can briefly be `undefined` before the Runtime finishes booting (hence `now ?? 0`). Once running, `useNow` reads the Runtime's own clock — ticking normally in browsers and advancing deterministically in Story tests.
 
 ## Next up
 
-- [App & Runtime](/concepts/app-and-runtime) — review `app`, `runtimeSetup`, and Effect service layers.
-- [Machines](/concepts/machines) — dive deeper into definitions, nested states, and emits.
+- [Syncing Network Data](/concepts/operations) — cache reads with `resource`, prevent duplicate writes with `transaction`, and handle dropped connections honestly.
+- [Streams & Shared Sockets](/concepts/streams) — attach live feeds to state lifetimes with `activities`.
