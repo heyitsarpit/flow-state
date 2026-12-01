@@ -271,3 +271,10 @@ note 2026-12-01T12:45:17Z
 note 2026-12-01T12:45:17Z
     Evicted 11 notes older than 2026-11-28 (naive eviction, the user, 2026-11-26); commit
     694cffd2f holds them.
+
+note 2026-12-01T12:45:21Z
+    T31 started: building accepted CLI text outputs (00-13), 7 output-review bug fixes, and pele Mermaid render check.
+
+note 2026-12-01T12:51:10Z
+    [decided: user 2026-12-01] "i'm working on docs myself, so ignore that" and "bring up Package routes and installed
+    form ahead then benchmarks". Scope: loop order after T31 is @task.V3.T50, then @task.V3.T35 (P8), skipping P7 docs.
