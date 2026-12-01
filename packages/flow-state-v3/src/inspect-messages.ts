@@ -77,7 +77,7 @@ export const INSPECTION_MESSAGES: { readonly [C in InspectionCode]: Wording<C> }
     ),
   NoDigestKey: () =>
     said(
-      "no digestKey is set, so sensitive digests will not repeat across runs",
-      "Set digestKey in flow.config.ts from an environment variable.",
+      "no digestKey is set, so sensitive values print as #xxxx digests that differ from run to run",
+      "Set digestKey in defineConfig to make digests repeat across runs.",
     ),
 };

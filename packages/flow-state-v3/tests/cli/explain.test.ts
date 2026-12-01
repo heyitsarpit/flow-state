@@ -97,8 +97,9 @@ describe("every line says something about the machine (CommandLine O1)", () => {
     // The fixed lines of the accepted layout (mockup 05): a section's title, an empty terminal
     // list or rule list, and the footer's divider.
     const LAYOUT = [
-      /^(?:schedules|emits|props reactions|internal events and who sends them|raises a copy skips)$/u,
-      /^ {2}╰─ terminals {2}none$/u,
+      /^(?:schedules|emits|props reactions|internal events and who sends them)$/u,
+      /^events raised when another machine's data changes \(context\)$/u,
+      /^ {2}╰─ terminals? +none$/u,
       /^ {2}╰─ no invariants, turn rules, or terminals declared$/u,
       /^─+$/u,
     ];
@@ -173,16 +174,15 @@ describe("what a state does with an event (CommandLine O1)", () => {
     expect([on !== undefined, /unhandled/iu.test(on ?? "")]).toEqual([true, false]);
   });
 
-  it("CommandLine O1: a raise names each state of the placed fragment that skips it: Wizard/Quote's Licence into MAIN_DRIVER is skipped in CLAIMS", async () => {
-    const explained = await cli(["explain", "Wizard/Quote", ...at(projectRoot)]);
+  it("CommandLine O1: a machine explain omits raises-a-copy-skips by default and still shows raises in graph", async () => {
+    const [explained, graphed] = await Promise.all([
+      cli(["explain", "Wizard/Quote", ...at(projectRoot)]),
+      cli(["graph", "Wizard/Quote", ...at(projectRoot)]),
+    ]);
 
-    expect(explained.code).toBe(0);
-    expect(
-      lineWith(explained.stdout, ["Licence", "MAIN_DRIVER", "CLAIMS", "skipped"], ["LICENCE"]),
-    ).toBeDefined();
-    expect(
-      lineWith(explained.stdout, ["Licence", "MAIN_DRIVER", "LICENCE", "skipped"]),
-    ).toBeUndefined();
+    expect([explained.code, graphed.code]).toEqual([0, 0]);
+    expect(explained.stdout).not.toContain("raises a copy skips");
+    expect(graphed.stdout).toContain("MAIN_DRIVER");
   });
 });
 

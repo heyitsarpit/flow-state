@@ -1,24 +1,15 @@
-import { readdirSync } from "node:fs";
-import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Result } from "effect";
+import { Option, Result, Schema } from "effect";
 import { PeleError, render as peleRender } from "pele";
 import { describe, expect, it } from "vite-plus/test";
-import { manifests } from "../../fixtures/index.ts";
-import { render as renderModel } from "../../src/host/inspect.ts";
-import { inspectWith, typeFactsOf } from "../../src/host/internals.ts";
-import { diagramsOf } from "./output.ts";
+import { Model, render as renderModel } from "../../src/host/inspect.ts";
+import { diagramsOf, documentOf } from "./output.ts";
 import { cli } from "./run.ts";
 
 const projectRoot = fileURLToPath(new URL("../..", import.meta.url));
-const fixturesDir = fileURLToPath(new URL("../../fixtures", import.meta.url));
 const walkRoot = fileURLToPath(new URL("./projects/walk", import.meta.url));
 const lazyRoot = fileURLToPath(new URL("./projects/lazy-clean", import.meta.url));
 const at = (root: string) => ["--project-root", root];
-
-const fixtureSources = readdirSync(fixturesDir, { recursive: true, encoding: "utf8" })
-  .filter((file) => (file.endsWith(".ts") || file.endsWith(".tsx")) && !file.endsWith(".d.ts"))
-  .map((file) => join(fixturesDir, file));
 
 // Splits render(model, "mermaid") into its individual diagram blocks: each starts at
 // `stateDiagram-v2` or `flowchart ...`.
@@ -72,8 +63,15 @@ describe("Mermaid output renders cleanly with pele (Inspection O6)", () => {
   }, 30_000);
 
   it("renders every machine diagram and app flowchart produced by render(model, 'mermaid') without PeleError", async () => {
-    const facts = await typeFactsOf(fixtureSources);
-    const models = await Promise.all(manifests.map((m) => inspectWith(m.app, facts)));
+    const graphJson = await cli(["graph", "--format", "json", ...at(projectRoot)]);
+
+    expect(graphJson.code).toBe(0);
+
+    const doc = Option.getOrThrow(documentOf(graphJson.stdout));
+
+    const models = Schema.decodeUnknownSync(Schema.Struct({ models: Schema.Array(Model) }))(
+      doc.data,
+    ).models;
 
     const blocks = models.flatMap((model) =>
       modelDiagramsOf(renderModel(model, "mermaid")).map((body, index) => ({

@@ -15,6 +15,7 @@ import {
   type Wording,
 } from "./check-messages.ts";
 import { SUBJECT_HELP } from "./check-subjects.ts";
+import { CLI_USAGE_MESSAGES, CONFIG_LOAD_MESSAGES } from "./cli-messages.ts";
 import { INSPECTION_MESSAGES } from "./inspect-messages.ts";
 import { HYDRATION_MESSAGES } from "./hydration-messages.ts";
 
@@ -200,70 +201,6 @@ const FOREIGN = {
     ),
 } as const satisfies Record<DetailsOf<"ForeignActorRef">["reason"], Wording<"ForeignActorRef">>;
 
-const USAGE = {
-  UnknownStory: (_, { name }) =>
-    said(`no Story has the id ${name ?? ""}`, "Name a Story flow story list names."),
-  UnknownMachine: (_, { name }) =>
-    said(`no machine has the id ${name ?? ""}`, "Name a machine of the config's apps."),
-  AmbiguousMachine: (_, { name, other }) =>
-    said(
-      `the machine id ${name ?? ""} is in more than one app: ${other ?? ""}`,
-      "Pass --app with one of those apps.",
-    ),
-  Arguments: () =>
-    said(
-      "the command's arguments are not valid",
-      "Run flow --help for the commands and their flags.",
-    ),
-  UnknownCheckpoint: (_, { name, other }) =>
-    said(
-      `the Story has no checkpoint named "${name ?? ""}"; it has: ${other ?? "none"}`,
-      "Pass one of the Story's checkpoint names to --at.",
-    ),
-  TraceOutput: (_, { name }) =>
-    said(
-      name ?? "the trace output is refused",
-      "Give --trace-output a file, --overwrite beside it.",
-    ),
-} as const satisfies Record<DetailsOf<"InvalidUsage">["reason"], Wording<"InvalidUsage">>;
-
-const FROM_ROOT = "Run the CLI from the project's root, or give --project-root.";
-
-const CONFIG_LOAD = {
-  Missing: (_, { name }) => said(`the project root has no ${name ?? "flow.config.ts"}`, FROM_ROOT),
-  NotLoaded: (_, { name }) =>
-    said(`${name ?? "a module"} did not load`, "Fix the module so it imports on its own."),
-  NotAConfig: () =>
-    said(
-      "flow.config.ts does not export a defineConfig result as its default",
-      "Export defineConfig({ apps, stories }) as the default.",
-    ),
-  Unreadable: () =>
-    said("flow.config.ts could not be read", "Make the config's apps and stories plain values."),
-  GlobUnreadable: (_, { name, other }) =>
-    other === undefined
-      ? said(`the glob ${name ?? ""} could not be read`, "List globs of readable folders.")
-      : said(
-          `${name ?? "a path"} could not be read while matching the glob ${other}`,
-          "Make the project root and every file a glob matches readable, links included.",
-        ),
-  GlobEmpty: (_, { name }) =>
-    said(`the glob ${name ?? ""} matches no file`, "List globs that match Story files."),
-  OutsideRoot: (_, { name }) =>
-    said(
-      `${name ?? "a file"} is outside the project root`,
-      "List only files under the project root.",
-    ),
-  ForeignStory: (_, { name }) =>
-    said(
-      `the Story ${name ?? ""} is listed under an app it does not run`,
-      "List each Story under the app it runs.",
-    ),
-  DuplicateStory: (_, { name }) =>
-    said(`two Stories have the id ${name ?? ""}`, "Give every Story its own id."),
-  NoStory: () => said("flow.config.ts lists no Story", "List the Story files of each app."),
-} as const satisfies Record<DetailsOf<"ConfigLoadFailed">["reason"], Wording<"ConfigLoadFailed">>;
-
 /**
  * Flow's one message table: how each code's diagnostics read, from their path and details alone.
  *
@@ -410,10 +347,10 @@ export const MESSAGES: { readonly [C in Code]: Wording<C> } = {
           "Make the read's lookup stop when interrupted; the issue clears when the call ends.",
         ),
   StorageFailure: storage,
-  InvalidUsage: (path, details) => USAGE[details.reason](path, details),
+  InvalidUsage: (path, details) => CLI_USAGE_MESSAGES[details.reason](path, details),
   InvalidArtifactOperand: (_, { name, other }) =>
     said(`the artifact has no ${other ?? "selection"} ${name ?? ""}`, "Pick one its trace names."),
-  ConfigLoadFailed: (path, details) => CONFIG_LOAD[details.reason](path, details),
+  ConfigLoadFailed: (path, details) => CONFIG_LOAD_MESSAGES[details.reason](path, details),
   OutputFailed: () => said("the CLI could not write its output", "Check that stdout is open."),
   RunFailed: (path) =>
     path[0] === "story"

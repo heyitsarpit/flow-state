@@ -118,7 +118,7 @@ const rulesLines = (machine: MachineModel, paint: Paint) => {
                 : `${paint.bold(row.name.padEnd(width))}${paint.dim(row.scope)}`
             }`,
         ),
-        `${paint.cyan("terminals".padEnd(11))}${terminals.length === 0 ? "none" : terminals.join(", ")}`,
+        `${paint.cyan((terminals.length === 1 ? "terminal" : "terminals").padEnd(10))}${terminals.length === 0 ? "none" : terminals.join(", ")}`,
       ],
       paint,
     ),
@@ -179,39 +179,42 @@ export const machineExplained = (machine: MachineModel, paint: Paint) => {
 
   const props = machine.propReactions.map((r) => [r.prop, `on change -> ${r.event}`] as const);
 
-  const sent = internal.map((event) => {
-    const by = producers.filter((p) => p.event === event).map((p) => p.by);
+  const contextEvents = new Set(
+    machine.contextReads.flatMap((c) => (c.onChange === null ? [] : [c.onChange])),
+  );
+
+  const contextSent = machine.contextReads.flatMap((c) => {
+    if (c.onChange === null) return [];
+
+    const event = c.onChange;
+    const suffix = heard.has(event) ? "" : " · unhandled: no state handles it";
 
     return [
-      event,
-      joined([
-        by.length === 0 ? "sent by nothing" : `<- ${by.join(", ")}`,
-        heard.has(event) ? "" : "unhandled: no state handles it",
-      ]),
-    ] as const;
+      [event, `<- context ${c.slot} (${c.machine} ${c.fields.join(", ")})${suffix}`] as const,
+    ];
   });
 
-  const skipped = machine.transitions.flatMap((t) =>
-    [...new Set(t.copies.map((c) => c.raise))].flatMap((raise) => {
-      const states = t.copies
-        .filter((c) => c.raise === raise && c.outcome === "skipped")
-        .map((c) => (c.state === "" ? "its root" : c.state));
+  const sent = internal
+    .filter((event) => !contextEvents.has(event))
+    .map((event) => {
+      const by = producers.filter((p) => p.event === event).map((p) => p.by);
 
-      const [slot = "", event = ""] = raise.split(".");
-
-      return states.length === 0
-        ? []
-        : [[`${event} into ${slot}`, `at ${t.place} · skipped in ${states.join(", ")}`] as const];
-    }),
-  );
+      return [
+        event,
+        joined([
+          by.length === 0 ? "sent by nothing" : `<- ${by.join(", ")}`,
+          heard.has(event) ? "" : "unhandled: no state handles it",
+        ]),
+      ] as const;
+    });
 
   return [
     ...rulesLines(machine, paint),
     ...section("schedules", schedules, paint),
     ...section("emits", emits, paint),
     ...section("props reactions", props, paint),
+    ...section("events raised when another machine's data changes (context)", contextSent, paint),
     ...section("internal events and who sends them", sent, paint),
-    ...section("raises a copy skips", skipped, paint),
     "",
     ...footer("ok", `explained ${escaped(machine.id)}`, paint),
   ];

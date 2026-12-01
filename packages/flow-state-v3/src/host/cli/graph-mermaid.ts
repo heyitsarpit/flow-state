@@ -1,7 +1,7 @@
 import { Option } from "effect";
 import type { Model } from "../inspect-model.ts";
 import { present } from "../text-layout.ts";
-import { isExit, listed, only, portOf } from "./graph-parts.ts";
+import { isExit, only, passesText, portOf } from "./graph-parts.ts";
 
 type MachineModel = Model["machines"][number];
 
@@ -76,11 +76,12 @@ const guardLabel = (guard: Transition["guards"][number]) =>
 
 const edgeLabel = (t: Transition) => {
   const codes = t.guards.flatMap((g) => (g.kind === "Check" ? g.denyCodes : []));
+  const unless = codes.length === 0 ? "" : `unless ${codes.join(" or ")} denies`;
 
   return plain(
     present([
       isExit(t) ? `exit ${portOf(t)}` : t.event,
-      listed("denied by", codes).replaceAll(", ", " or "),
+      unless,
       ...t.guards.map(guardLabel),
       t.history ? "by history" : "",
     ]).join(", "),
@@ -156,11 +157,9 @@ export const stateDiagram = (machine: MachineModel) => {
 
     const lines = [
       ...traits.map((f) => `trait ${f.name} is ${f.id}`),
+      ...own.flatMap((t) => (t.raises.length === 0 ? [] : [`${t.event} ${passesText(t.raises)}`])),
       ...own.flatMap((t) =>
-        t.raises.length === 0 ? [] : [`${t.event} raises ${t.raises.join(", ")}`],
-      ),
-      ...own.flatMap((t) =>
-        t.sends === 0 ? [] : [`${t.event} sends ${t.sends}, each target chosen at run time`],
+        t.sends === 0 ? [] : [`${t.event} sends ${t.sends} to a target chosen when it runs`],
       ),
     ];
 
@@ -183,25 +182,35 @@ export const stateDiagram = (machine: MachineModel) => {
 
 const domainOf = (id: string) => (id.includes("/") ? id.slice(0, id.indexOf("/")) : id);
 
-const statesLabel = (machine: MachineModel) => {
+const machineStatesRange = (machine: MachineModel) => {
   const tops = machine.states.filter((s) => s.parent === null).map((s) => s.path);
 
-  return tops.length <= 3 ? tops.join(", ") : `${tops[0] ?? ""} ... ${tops.at(-1) ?? ""}`;
+  if (tops.length <= 3) return tops.join(", ");
+
+  const end = machine.rules.terminals.at(-1) ?? tops.at(-1) ?? "";
+
+  return `${tops[0] ?? ""} ... ${end}`;
+};
+
+const statesLabel = (machine: MachineModel, isLazy: boolean) => {
+  const states = machineStatesRange(machine);
+
+  return isLazy ? `${states} (lazy)` : states;
 };
 
 /**
  * An app as a Mermaid flowchart: its machines grouped by the domain their ids start with, its
- * operation contracts, a dotted arrow from each context provider to its reader, a thick arrow for
- * each send (to the one machine that takes its events, or to a node for targets chosen at run
- * time), and a plain arrow from each machine to the contracts it commits or reads.
+ * operation contracts, a dotted arrow from each context provider to its reader, and a plain arrow
+ * from each machine to the contracts it commits or reads. Sends have runtime-chosen targets and
+ * are not drawn as edges.
  */
 export const flowchart = (model: Model) => {
   const contracts = [...new Set(model.operations.map((o) => o.contract))];
   const machineIds = model.machines.map((m) => m.id);
+  const lazySet = new Set(model.entries.filter((e) => e.loading === "lazy").map((e) => e.id));
   const ids = idsOf([...machineIds, ...contracts.map((c) => `op ${c}`)]);
   const domains = [...new Set(machineIds.map(domainOf))];
-  const groups = idsOf([...domains, "Operations", "unseen"], new Set(ids.values()));
-  const unseen = groups.get("unseen") ?? "unseen";
+  const groups = idsOf([...domains, "Operations"], new Set(ids.values()));
   const idOf = (name: string) => ids.get(name) ?? plainId(name);
 
   const reads = model.machines.flatMap((m) =>
@@ -209,33 +218,6 @@ export const flowchart = (model: Model) => {
       (c) =>
         `${indent(1)}${idOf(c.machine)} -. "${quoted(`context ${c.slot}: ${c.fields.join(", ")}`)}" .-> ${idOf(m.id)}`,
     ),
-  );
-
-  // A send's target is chosen when its turn runs: it is drawn to the one other machine that takes
-  // every event the source names, else to the app's node for targets chosen at run time.
-  const sends = model.sends.map((s) => {
-    const named = (s.note ?? "").replace(/^sends /u, "");
-    const events = [...new Set(named.split(", ").filter((e) => e !== ""))];
-
-    const takers = model.machines.filter(
-      (m) =>
-        m.id !== s.from &&
-        events.length > 0 &&
-        events.every((e) => m.events.some((ev) => ev.public && ev.name === e)),
-    );
-
-    const [only, ...more] = takers;
-    const target = only === undefined || more.length > 0 ? unseen : idOf(only.id);
-
-    const label =
-      events.length === 0 ? `${s.event} sends ${s.count}` : `sends ${events.join(", ")}`;
-
-    return { target, line: `${indent(1)}${idOf(s.from)} == "${quoted(label)}" ==> ${target}` };
-  });
-
-  const unseenNode = only(
-    sends.some((s) => s.target === unseen),
-    [`${indent(1)}${unseen}["a target chosen when a turn runs"]`],
   );
 
   const uses = model.operations.map((o) => {
@@ -255,7 +237,10 @@ export const flowchart = (model: Model) => {
       `${indent(1)}subgraph ${groups.get(domain) ?? plainId(domain)}`,
       ...model.machines
         .filter((m) => domainOf(m.id) === domain)
-        .map((m) => `${indent(2)}${idOf(m.id)}["${m.id}<br/>${plain(statesLabel(m))}"]`),
+        .map(
+          (m) =>
+            `${indent(2)}${idOf(m.id)}["${m.id}<br/>${plain(statesLabel(m, lazySet.has(m.id)))}"]`,
+        ),
       `${indent(1)}end`,
     ]),
     ...only(contracts.length > 0, [
@@ -263,9 +248,7 @@ export const flowchart = (model: Model) => {
       ...contracts.map((c) => `${indent(2)}${idOf(`op ${c}`)}[["${c}"]]`),
       `${indent(1)}end`,
     ]),
-    ...unseenNode,
     ...reads,
-    ...sends.map((s) => s.line),
     ...uses,
   ];
 };

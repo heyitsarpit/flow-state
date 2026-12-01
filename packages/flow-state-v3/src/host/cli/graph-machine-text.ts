@@ -11,19 +11,27 @@ import {
 } from "../text-layout.ts";
 import {
   alternativeText,
+  altSignature,
+  contextRows,
   eventsText,
+  formatPortList,
   isExit,
   isFilling,
+  isTrivialStay,
   joined,
   leafOf,
   listed,
   type MachineModel,
   only,
+  opBlockLines,
   packed,
+  placementRows,
   portOf,
+  rulesLines,
+  scheduleRows,
+  sentTextFor,
   titled,
   type Transition,
-  verbOf,
   warningLines,
   warningsFor,
 } from "./graph-parts.ts";
@@ -60,26 +68,41 @@ const LABEL_MAX = 34;
 
 const text = (value: string) => ({ kind: "text" as const, text: value });
 
-const indexOf = (t: Transition) => /\[(\d+)\]$/u.exec(t.place)?.[1] ?? "0";
-
 const labelOf = (t: Transition) => {
-  if (!isFilling(t)) return `${t.event}[${indexOf(t)}]`;
+  if (!isFilling(t)) return t.event;
 
   return `${isExit(t) ? "exit" : "callback"} ${portOf(t)}`;
 };
 
-// Handlers of one event at one level: the first with its label, the rest after it on its line.
-const eventRow = (publicEvents: ReadonlySet<string>, alternatives: ReadonlyArray<Transition>) =>
-  alternatives.slice(0, 1).map((first) => ({
-    lead: "",
-    under: "",
-    label: labelOf(first),
-    text: [
-      alternativeText(first),
-      ...alternatives.slice(1).map((t) => `[${indexOf(t)}] ${alternativeText(t)}`),
-    ].join("; "),
-    tag: isFilling(first) || publicEvents.has(first.event) ? "" : "internal",
-  }));
+// Handlers of one event at one level: the first with its label, subsequent alternatives as
+// `; otherwise ...` (when earlier had guards) or `; else ...`.
+const eventRow = (model: Model, machine: MachineModel, alternatives: ReadonlyArray<Transition>) =>
+  alternatives.slice(0, 1).map((first) => {
+    const parts = [alternativeText(first, sentTextFor(model, machine, first))];
+
+    for (let i = 1; i < alternatives.length; i += 1) {
+      const current = alternatives[i];
+      const prev = alternatives[i - 1];
+
+      if (current === undefined) continue;
+
+      const connector = prev !== undefined && prev.guards.length > 0 ? "otherwise" : "else";
+
+      const desc = isTrivialStay(current)
+        ? "stay"
+        : alternativeText(current, sentTextFor(model, machine, current));
+
+      parts.push(`${connector} ${desc}`);
+    }
+
+    return {
+      lead: "",
+      under: "",
+      label: labelOf(first),
+      text: parts.join("; "),
+      tag: "",
+    };
+  });
 
 // A handler that only forwards one raise: no target, guard, update, action, emit or filling.
 const forwards = (alternatives: ReadonlyArray<Transition>) =>
@@ -100,15 +123,16 @@ const slotOf = (raise: string) => raise.slice(0, raise.indexOf("."));
 const raiseOf = (group: ReadonlyArray<Transition>) => group[0]?.raises[0] ?? "";
 
 // Three or more forwarding handlers into one slot, as one row naming every event.
-const forwardRow = (run: ReadonlyArray<ReadonlyArray<Transition>>) => {
-  const raises = run.map(raiseOf);
-  const slot = slotOf(raises[0] ?? "");
+const forwardRow = (machine: MachineModel, run: ReadonlyArray<ReadonlyArray<Transition>>) => {
+  const slot = slotOf(raiseOf(run[0] ?? []));
+  const fragment = machine.fragments.find((f) => f.name === slot);
+  const target = fragment?.kind === "subroutine" ? "the subroutine" : slot;
 
   return {
     lead: "",
     under: "",
     label: run.map((group) => group[0]?.event ?? "").join(", "),
-    text: `stay · raise ${raises.map((raise, i) => (i === 0 ? raise : raise.slice(slot.length))).join(", ")}`,
+    text: `stay · passed to ${target}`,
     tag: "",
   };
 };
@@ -135,22 +159,85 @@ const runsOf = (groups: ReadonlyArray<ReadonlyArray<Transition>>) => {
   return runs;
 };
 
+const singleExit = (
+  rawRuns: ReadonlyArray<ReadonlyArray<ReadonlyArray<Transition>>>,
+  index: number,
+) => {
+  const run = rawRuns[index];
+  const firstGroup = run?.length === 1 ? run[0] : undefined;
+  const head = firstGroup?.length === 1 ? firstGroup[0] : undefined;
+
+  return head !== undefined && isExit(head) ? head : undefined;
+};
+
+const collectExitGroup = (
+  rawRuns: ReadonlyArray<ReadonlyArray<ReadonlyArray<Transition>>>,
+  start: number,
+) => {
+  const head = singleExit(rawRuns, start);
+  const emptyExits: ReadonlyArray<Transition> = [];
+
+  if (head === undefined) return { exits: emptyExits, lastIndex: start };
+
+  const exits = [head];
+  const sig = altSignature(head);
+  let lastIndex = start;
+
+  while (lastIndex + 1 < rawRuns.length) {
+    const next = singleExit(rawRuns, lastIndex + 1);
+
+    if (next === undefined || altSignature(next) !== sig) break;
+
+    exits.push(next);
+    lastIndex += 1;
+  }
+
+  return { exits, lastIndex };
+};
+
 // A level's handlers, grouped by event in order; three or more events that each only forward a
-// raise into one slot print as one row.
-const levelRows = (machine: MachineModel, level: ReadonlyArray<Transition>) => {
-  const publicEvents = new Set(machine.events.filter((e) => e.public).map((e) => e.name));
+// raise into one slot print as one row, and identical exits on the same state group onto one row.
+const levelRows = (model: Model, machine: MachineModel, level: ReadonlyArray<Transition>) => {
   const events = [...new Set(level.map((t) => t.event))];
   const groups = events.map((event) => level.filter((t) => t.event === event));
+  const rawRuns = runsOf(groups);
+  const grouped: Array<Row> = [];
 
-  return runsOf(groups).flatMap((run) =>
-    run.length >= 3 ? [forwardRow(run)] : run.flatMap((group) => eventRow(publicEvents, group)),
-  );
+  for (let i = 0; i < rawRuns.length; i += 1) {
+    const run = rawRuns[i];
+
+    if (run === undefined) continue;
+
+    if (run.length >= 3) {
+      grouped.push(forwardRow(machine, run));
+      continue;
+    }
+
+    const { exits, lastIndex } = collectExitGroup(rawRuns, i);
+    const head = exits[0];
+
+    if (exits.length > 1 && head !== undefined) {
+      grouped.push({
+        lead: "",
+        under: "",
+        label: `exit ${formatPortList(exits.map(portOf))}`,
+        text: `${alternativeText(head, sentTextFor(model, machine, head))} (a separate handler for each exit)`,
+        tag: "",
+      });
+      i = lastIndex;
+      continue;
+    }
+
+    grouped.push(...run.flatMap((group) => eventRow(model, machine, group)));
+  }
+
+  return grouped;
 };
 
 const fragmentNote = (f: Fragment) => {
   if (f.kind === "trait") return `trait ${f.name} ${f.id}`;
 
-  return `subroutine ${f.id}${f.exits.length === 0 ? "" : ` (exits ${f.exits.join(", ")})`}`;
+  return `subroutine ${f.id}${f.exits.length === 0 ? "" : ` · exits ${f.exits.join(", ")}`}`;
 };
 
 const initialOf = (machine: MachineModel, state: StateModel) => {
@@ -158,7 +245,7 @@ const initialOf = (machine: MachineModel, state: StateModel) => {
 
   const parent = machine.states.find((s) => s.path === state.parent);
 
-  return parent?.default === state.path ? `initial of ${leafOf(parent.path)}` : "";
+  return parent?.default === state.path ? "initial" : "";
 };
 
 const terminalNote = (state: StateModel, handlers: number) => {
@@ -184,16 +271,25 @@ const stateHead = (machine: MachineModel, state: StateModel, paint: Paint) => {
 };
 
 // RETURN_TYPE: a recursive block states its shape.
-const stateBlock = (machine: MachineModel, state: StateModel, paint: Paint): Block => ({
+const stateBlock = (
+  model: Model,
+  machine: MachineModel,
+  state: StateModel,
+  paint: Paint,
+): Block => ({
   head: stateHead(machine, state, paint),
   items: [
     ...levelRows(
+      model,
       machine,
       machine.transitions.filter((t) => t.from === state.path),
     ).map((row) => ({ kind: "row" as const, row })),
     ...machine.states
       .filter((s) => s.parent === state.path)
-      .map((child) => ({ kind: "child" as const, block: stateBlock(machine, child, paint) })),
+      .map((child) => ({
+        kind: "child" as const,
+        block: stateBlock(model, machine, child, paint),
+      })),
   ],
 });
 
@@ -266,132 +362,14 @@ const columns = (lines: ReadonlyArray<Line>) => {
   return lines.flatMap((line) => (line.kind === "text" ? [line.text] : rowLines(line, width)));
 };
 
-const outcomeText = (machine: MachineModel, operation: string) => {
-  const outcomes = machine.outcomes.filter((o) => o.operation === operation);
-  const failure = "failure ";
-
-  return [
-    ...outcomes.filter((o) => !o.outcome.startsWith(failure)).map((o) => `${o.outcome} ${o.event}`),
-    listed(
-      "failure",
-      outcomes
-        .filter((o) => o.outcome.startsWith(failure))
-        .map((o) => `${o.outcome.slice(failure.length)} -> ${o.event}`),
-    ),
-  ];
-};
-
-const opText = (machine: MachineModel, op: Model["operations"][number]) =>
-  joined([
-    `${verbOf(op.verb)} ${op.contract}`,
-    listed("key", op.keyFields),
-    listed("input", op.inputFields),
-    op.concurrency,
-    op.verb === "write" && op.idempotency === "attempt" ? "idempotent by attempt" : "",
-    op.verb === "write" && op.idempotency !== "attempt"
-      ? listed("idempotent by", op.idempotency)
-      : "",
-    ...outcomeText(machine, op.name),
-    ...machine.fragments
-      .filter((f) => op.name.startsWith(`${f.name}.`))
-      .map((f) => `(the events are those of ${f.kind} ${f.name}, ${f.id})`),
-  ]);
-
-const contextRows = (machine: MachineModel) => {
-  const reads = machine.contextReads.map((c) => `<- ${c.machine} ${c.fields.join(", ")}`);
-  const width = Math.max(0, ...reads.map(widthOf)) + 2;
-
-  return machine.contextReads.map((c, i) => {
-    const read = reads[i] ?? "";
-
-    return [
-      c.slot,
-      c.onChange === null ? read : `${read.padEnd(width)}on change -> ${c.onChange}`,
-    ] as const;
-  });
-};
-
-const eachText = (f: Fragment) => {
-  if (f.each === null) return "";
-
-  return `each of ${f.each.of}${f.each.max === null ? "" : `, max ${f.each.max}`}`;
-};
-
-const slotRows = (machine: MachineModel) =>
-  machine.fragments.map(
-    (f) =>
-      [
-        f.name,
-        joined([
-          `${f.kind} ${f.id}${f.at === "" ? ", at the root" : ` at ${f.at}`}`,
-          eachText(f),
-          listed("callback", f.callbacks),
-          listed("fills guard", f.guards),
-        ]),
-      ] as const,
-  );
-
-const scheduleRows = (machine: MachineModel) =>
-  machine.schedules.map(
-    (s) =>
-      [
-        s.name,
-        joined([
-          s.state === "" ? "at the root" : `in ${s.state}`,
-          `sends ${s.send}`,
-          listed("armed on", [...only(s.onEntry, ["entry"]), ...s.armOn]),
-          listed("disarmed by", s.disarmOn),
-          listed("paused", s.pauseReasons),
-          listed(
-            "key",
-            (s.key ?? []).map((f) => f.name),
-          ),
-          s.restartOn ? "restartOn" : "",
-        ]),
-      ] as const,
-  );
-
-const placementRows = (machine: MachineModel) =>
-  machine.placements.map(
-    (p) =>
-      [
-        p.operation,
-        joined([p.state === "" ? "at the root" : `while ${p.state}`, p.each ? "each" : ""]),
-      ] as const,
-  );
-
-const plural = (count: number, word: string) => (count === 1 ? word : `${word}s`);
-
-const rulesLines = (machine: MachineModel) => {
-  const { invariants, turns, terminals } = machine.rules;
-
-  const parts = present([
-    listed(
-      plural(invariants.length, "invariant"),
-      invariants.map((i) => (i.state === null ? i.name : `${i.name} in ${i.state}`)),
-    ),
-    listed(
-      plural(turns.length, "turn"),
-      turns.map((t) => t.name),
-    ),
-    listed(plural(terminals.length, "terminal"), terminals),
-  ]);
-
-  const [first = "", ...rest] = packed(["rules", ...parts], WIDTH - 8);
-
-  return parts.length === 0
-    ? ["rules none"]
-    : [first, ...rest.map((line) => `${" ".repeat(8)}${line}`)];
-};
-
-const handlerLines = (machine: MachineModel, paint: Paint) => {
+const handlerLines = (model: Model, machine: MachineModel, paint: Paint) => {
   const root = machine.transitions.filter((t) => t.from === "");
 
   const rootBlock = only(root.length > 0, [
     [
-      text(sectionHeader("any state", "root handlers", paint)),
+      text(paint.bold("any state")),
       ...laid(
-        levelRows(machine, root).map((row) => ({ kind: "row" as const, row })),
+        levelRows(model, machine, root).map((row) => ({ kind: "row" as const, row })),
         paint,
       ),
     ],
@@ -400,7 +378,7 @@ const handlerLines = (machine: MachineModel, paint: Paint) => {
   const stateBlocks = machine.states
     .filter((s) => s.parent === null)
     .map((state) => {
-      const block = stateBlock(machine, state, paint);
+      const block = stateBlock(model, machine, state, paint);
 
       return [text(block.head), ...laid(block.items, paint)];
     });
@@ -408,55 +386,65 @@ const handlerLines = (machine: MachineModel, paint: Paint) => {
   return columns([...rootBlock, ...stateBlocks].flatMap((lines) => [...lines, text("")]));
 };
 
+const spacedSection = (lines: ReadonlyArray<string>) => only(lines.length > 0, ["", ...lines]);
+
 const tailLines = (model: Model, machine: MachineModel, paint: Paint) => {
   const ops = model.operations.filter((o) => o.machine === machine.id);
-  const bare = machine.placements.length === 0 && machine.schedules.length === 0;
+  const rules = rulesLines(machine);
+  const opLines: Array<string> = [];
 
-  return [
-    ...titled(
-      "operations",
-      ops.map((op) => [op.name, opText(machine, op)] as const),
-      paint,
+  for (const [i, op] of ops.entries()) {
+    if (i > 0) opLines.push("");
+
+    opLines.push(...opBlockLines(machine, op, paint));
+  }
+
+  const lines = [
+    ...opLines,
+    ...spacedSection(
+      titled("reads from other machines (the event a change raises)", contextRows(machine), paint),
     ),
-    ...titled("context", contextRows(machine), paint),
-    ...titled("slots", slotRows(machine), paint),
-    ...titled("schedules", scheduleRows(machine), paint),
-    ...titled("placements", placementRows(machine), paint),
-    ...titled(
-      "props",
-      machine.propReactions.map((r) => [r.prop, `on change -> ${r.event}`] as const),
-      paint,
-    ),
-    ...titled(
-      "emits",
-      machine.emits.map(
-        (e) =>
-          [
-            e.name,
-            listed(
-              "fields",
-              e.fields.map((f) => f.name),
-            ),
-          ] as const,
+    ...spacedSection(titled("schedules", scheduleRows(machine), paint)),
+    ...spacedSection(titled("placements", placementRows(machine), paint)),
+    ...spacedSection(
+      titled(
+        "props",
+        machine.propReactions.map((r) => [r.prop, `on change -> ${r.event}`] as const),
+        paint,
       ),
-      paint,
     ),
-    ...rulesLines(machine),
-    ...only(bare, ["placements none · schedules none"]),
+    ...spacedSection(
+      titled(
+        "emits",
+        machine.emits.map(
+          (e) =>
+            [
+              e.name,
+              listed(
+                "fields",
+                e.fields.map((f) => f.name),
+              ),
+            ] as const,
+        ),
+        paint,
+      ),
+    ),
   ];
+
+  if (rules[0] !== "rules none") lines.push("", ...rules);
+
+  return lines;
 };
 
 /**
  * One machine of a Model as `flow graph <machine>` prints it: its states as sections, nested
  * states under their parent, each handler a row under the state it is written on, then its
- * operations, context reads, slots, schedules, placements and rules, and a footer of counts and
+ * operations, context reads, schedules, placements and rules, and a footer of counts and
  * the check's warnings.
  */
 export const machineText = (model: Model, machine: MachineModel, paint: Paint) => {
   const warnings = warningsFor(model, machine);
-  const guards = machine.transitions.reduce((n, t) => n + t.guards.length, 0);
   const handlers = machine.transitions.length;
-  const targeted = machine.transitions.filter((t) => t.target !== null).length;
   const ops = model.operations.filter((o) => o.machine === machine.id).length;
 
   return [
@@ -465,16 +453,12 @@ export const machineText = (model: Model, machine: MachineModel, paint: Paint) =
       joined([
         machine.persisted ? "persisted" : "not persisted",
         counted(machine.states.length, "state"),
-        counted(handlers, "handler"),
         eventsText(machine),
       ]),
       paint,
     ),
-    paint.dim(
-      "place ids are states.<STATE>.on.<Event>[i] (root: on.<Event>[i]), as the trace prints them",
-    ),
     "",
-    ...handlerLines(machine, paint),
+    ...handlerLines(model, machine, paint),
     ...tailLines(model, machine, paint),
     "",
     ...footer(
@@ -482,10 +466,9 @@ export const machineText = (model: Model, machine: MachineModel, paint: Paint) =
       joined([
         escaped(machine.id),
         counted(machine.states.length, "state"),
-        `${counted(handlers, "handler")}, ${targeted} targeted`,
-        counted(guards, "guard"),
-        counted(ops, "op"),
-        counted(machine.fragments.length, "slot"),
+        counted(handlers, "handler"),
+        counted(ops, "operation"),
+        counted(machine.fragments.length, "fragment"),
       ]),
       paint,
     ),

@@ -136,8 +136,19 @@ const parseStepRange = (raw: Option.Option<string>) => {
     const from = Number(range[1]);
     const to = Number(range[2]);
 
-    if (Number.isSafeInteger(from) && Number.isSafeInteger(to) && from <= to)
-      return Effect.succeed(Option.some<StepRange>({ from, to }));
+    if (Number.isSafeInteger(from) && Number.isSafeInteger(to)) {
+      if (from <= to) return Effect.succeed(Option.some<StepRange>({ from, to }));
+
+      return Effect.fail(
+        flowError([
+          {
+            code: "InvalidUsage",
+            path: ["trace", "--step"],
+            details: { reason: "Arguments", name: text, other: "step-range" },
+          },
+        ]),
+      );
+    }
   }
 
   return Effect.fail(invalidArgs(raw.value));
@@ -237,29 +248,11 @@ const buildStoryRunRefusal = (
   });
 };
 
-// Whether this process warned that the project gives no digest key: it warns once.
-let warnedNoDigestKey = false;
-
-// The warning that digests will not repeat across runs, once per process.
-const noDigestKey = (story: Found) => {
-  if (story.keyed || warnedNoDigestKey) return Effect.void;
-
-  // oxlint-disable-next-line lint-bomb/no-module-level-mutable-state -- the Spec's rule is once per process, so its one mark lives as long as the process
-  warnedNoDigestKey = true;
-
-  return Console.error(
-    `warning ${flowError([{ code: "NoDigestKey", path: [], details: {} }]).message}`,
-  );
-};
-
 const runOnce = (command: "story run" | "trace", story: Found, includePartialData: boolean) =>
-  Effect.andThen(
-    noDigestKey(story),
-    Effect.mapError(story.run, (fault) =>
-      fault instanceof StoryFailed
-        ? fault
-        : buildStoryRunRefusal(command, story, fault, includePartialData),
-    ),
+  Effect.mapError(story.run, (fault) =>
+    fault instanceof StoryFailed
+      ? fault
+      : buildStoryRunRefusal(command, story, fault, includePartialData),
   );
 
 const list = Command.make(
@@ -306,7 +299,7 @@ const run = Command.make(
     Effect.gen(function* () {
       const destination = yield* destinationChecked(traceOutput, overwrite);
       const story = yield* find(projectRoot, storyId);
-      const outcome = yield* Effect.result(Effect.andThen(noDigestKey(story), story.run));
+      const outcome = yield* Effect.result(story.run);
 
       // The artifact is written even after an execution failure, which stays the primary result.
       const traced = Result.match(outcome, {

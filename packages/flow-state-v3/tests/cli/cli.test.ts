@@ -9,6 +9,7 @@ import type { Step, StoryRun } from "../../src/host/testing/index.ts";
 import { render } from "../../src/host/trace.ts";
 import * as root from "../../src/index.ts";
 import { switchedOn } from "../switches.ts";
+import { json } from "./output.ts";
 import { cli, withoutKeyWarning } from "./run.ts";
 
 type Listed = {
@@ -166,38 +167,48 @@ describe("unknown operands", () => {
 
     expect(printed.code).toBe(2);
     expect(printed.stdout).toBe("");
-    expect(printed.stderr).toContain("flow.config.ts");
+    expect(printed.stderr).toContain("package.json");
   });
 });
 
 const project = (name: string) => fileURLToPath(new URL(`./projects/${name}`, import.meta.url));
 
 describe("configuration discovery (CommandLine O6)", () => {
-  it("CommandLine O6: a lookalike with only the brand is not a config: ConfigLoadFailed, exit 2, no defect", async () => {
-    const printed = await cli(["check", "--project-root", project("brand-only")]);
+  it("CommandLine O6: a lookalike with only the brand is not a config: NotAConfig in JSON, plain explanation in text, exit 2, no defect", async () => {
+    const [printed, printedJson] = await Promise.all([
+      cli(["check", "--project-root", project("brand-only")]),
+      json(["check", "--project-root", project("brand-only")]),
+    ]);
 
-    expect(printed.code).toBe(2);
+    expect([printed.code, printedJson.code]).toEqual([2, 2]);
     expect(printed.stdout).toBe("");
-    expect(printed.stderr).toContain("NotAConfig");
-    expect(printed.stderr).not.toContain("Defect");
+    expect(printed.stderr).toContain("does not export a defineConfig result");
+    expect(printedJson.stderr).toContain("NotAConfig");
+    expect(printed.stderr + printedJson.stderr).not.toContain("Defect");
   });
 
   it("CommandLine O6: a root with no package.json is not a project, though it holds flow.config.ts", async () => {
-    const printed = await cli(["check", "--project-root", project("unmarked")]);
+    const [printed, printedJson] = await Promise.all([
+      cli(["check", "--project-root", project("unmarked")]),
+      json(["check", "--project-root", project("unmarked")]),
+    ]);
 
-    expect(printed.code).toBe(2);
-    expect(printed.stderr).toContain("ConfigLoadFailed");
+    expect([printed.code, printedJson.code]).toEqual([2, 2]);
+    expect(printedJson.stderr).toContain("ConfigLoadFailed");
     expect(printed.stderr).toContain("package.json");
     expect(printed.stderr).not.toContain("no flow.config.ts");
     expect(printed.stdout).not.toContain("Errors/Lamp");
   });
 
   it("CommandLine O6: two Stories with one id fail the command before any runs", async () => {
-    const printed = await cli(["story", "list", "--project-root", project("duplicate")]);
+    const [printed, printedJson] = await Promise.all([
+      cli(["story", "list", "--project-root", project("duplicate")]),
+      json(["story", "list", "--project-root", project("duplicate")]),
+    ]);
 
-    expect(printed.code).toBe(2);
+    expect([printed.code, printedJson.code]).toEqual([2, 2]);
     expect(printed.stdout).toBe("");
-    expect(printed.stderr).toContain("DuplicateStory");
+    expect(printedJson.stderr).toContain("DuplicateStory");
     expect(printed.stderr).toContain("errors/twice");
   });
 
@@ -218,10 +229,14 @@ describe("configuration discovery (CommandLine O6)", () => {
       );
       symlinkSync(project("errors/stories.ts"), join(root, "linked.ts"));
 
-      const printed = await cli(["story", "list", "--project-root", root]);
+      const [printed, printedJson] = await Promise.all([
+        cli(["story", "list", "--project-root", root]),
+        json(["story", "list", "--project-root", root]),
+      ]);
 
-      expect(printed.code).toBe(2);
-      expect(printed.stderr).toContain("OutsideRoot");
+      expect([printed.code, printedJson.code]).toEqual([2, 2]);
+      expect(printed.stderr).toContain("outside the project root");
+      expect(printedJson.stderr).toContain("OutsideRoot");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -244,11 +259,14 @@ describe("configuration discovery (CommandLine O6)", () => {
       );
       symlinkSync(join(root, "nowhere.ts"), join(root, "gone.stories.ts"));
 
-      const printed = await cli(["story", "list", "--project-root", root]);
+      const [printed, printedJson] = await Promise.all([
+        cli(["story", "list", "--project-root", root]),
+        json(["story", "list", "--project-root", root]),
+      ]);
 
-      expect(printed.code).toBe(2);
+      expect([printed.code, printedJson.code]).toEqual([2, 2]);
       expect([
-        printed.stderr.includes("GlobUnreadable"),
+        printedJson.stderr.includes("GlobUnreadable"),
         printed.stderr.includes("gone.stories.ts could not be read"),
         printed.stderr.includes("the glob gone.stories.ts"),
       ]).toEqual([true, true, false]);

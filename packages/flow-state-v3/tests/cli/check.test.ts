@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import { Predicate } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { manifests } from "../../fixtures/index.ts";
-import { entriesOf } from "./output.ts";
+import { entriesOf, json } from "./output.ts";
 import { cli } from "./run.ts";
 
 // `flow check` (CommandLine O1, O3, O5, O6; Types R4, R5, R11, I6,
@@ -90,24 +90,24 @@ describe("findings reported whole (Types R4, R11, I6; CommandLine O5)", () => {
 });
 
 describe("a finding says where (Types R5, Q7; Diagnostics O4)", () => {
-  it("Types Q7: the source adapter names the file, the export and the line it reads along the definition path", async () => {
+  it("Types Q7: the source adapter names the file and the line it reads along the definition path", async () => {
     const checked = await cli(["check", ...at(project("located"))]);
 
     expect(checked.code).toBe(1);
-    expect(lineWith(checked.stdout, [/lamp\.ts:13\b/u, "LampMachine", "colour"])).toBeDefined();
+    expect(lineWith(checked.stdout, [/lamp\.ts:13\b/u, "Located/Lamp", "colour"])).toBeDefined();
   });
 
   it("Types Q7: a key written again in a later machine is read at that machine's line, not the first `colour` in the file", async () => {
     const checked = await cli(["check", ...at(project("located"))]);
 
-    expect(lineWith(checked.stdout, [/lamp\.ts:29\b/u, "ShadeMachine", "colour"])).toBeDefined();
+    expect(lineWith(checked.stdout, [/lamp\.ts:29\b/u, "Located/Shade", "colour"])).toBeDefined();
   });
 
   it("Types Q7: a finding about an exported subroutine is read where the subroutine is written, not at a machine that places it", async () => {
     const checked = await cli(["check", ...at(project("warnings"))]);
 
     expect(
-      lineWith(checked.stdout, ["ExitUnreachable", /app\.ts:108\b/u, /\bexport Confirm\b/u]),
+      lineWith(checked.stdout, ["ExitUnreachable", /app\.ts:108\b/u, "Warnings/Confirm"]),
     ).toBeDefined();
   });
 
@@ -182,22 +182,32 @@ describe("what is not a warning (CommandLine O5)", () => {
 });
 
 describe("the CLI prints Diagnostics, never a Cause (Diagnostics O3, O4; CommandLine O3)", () => {
-  it("Diagnostics O3: a defect while listing Stories prints a rendered Diagnostic with no stack, fiber id or thrown message, exit 2", async () => {
-    const listed = await cli(["story", "list", ...at(project("dies"))]);
+  it("Diagnostics O3: a defect while listing Stories prints a plain message in text and Defect in JSON with no stack or thrown message, exit 2", async () => {
+    const [listed, listedJson] = await Promise.all([
+      cli(["story", "list", ...at(project("dies"))]),
+      json(["story", "list", ...at(project("dies"))]),
+    ]);
 
-    expect(listed.code).toBe(2);
+    expect([listed.code, listedJson.code]).toEqual([2, 2]);
     expect(listed.stdout).toBe("");
-    expect(listed.stderr).toContain("Defect");
+    expect(listed.stderr).toContain("defect");
     expect(listed.stderr).not.toContain("SECRET-thrown-while-listing");
+    expect(listedJson.stderr).toContain("Defect");
 
     expect(LEAKS.filter((leak) => leak.test(listed.stderr))).toEqual([]);
   });
 
-  it("CommandLine O6: a root with no flow.config.ts prints ConfigLoadFailed as a Diagnostic, exit 2", async () => {
-    const listed = await cli(["check", ...at(fileURLToPath(new URL(".", import.meta.url)))]);
+  it("CommandLine O6: a root with no package.json explains why in text and reports ConfigLoadFailed in JSON, exit 2", async () => {
+    const root = fileURLToPath(new URL(".", import.meta.url));
 
-    expect(listed.code).toBe(2);
+    const [listed, listedJson] = await Promise.all([
+      cli(["check", ...at(root)]),
+      json(["check", ...at(root)]),
+    ]);
+
+    expect([listed.code, listedJson.code]).toEqual([2, 2]);
     expect(listed.stdout).toBe("");
-    expect(listed.stderr).toContain("ConfigLoadFailed");
+    expect(listed.stderr).toContain("package.json");
+    expect(listedJson.stderr).toContain("ConfigLoadFailed");
   });
 });

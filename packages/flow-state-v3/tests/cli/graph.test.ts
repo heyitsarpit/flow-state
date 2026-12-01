@@ -205,29 +205,28 @@ describe(
         return start < 0 ? [] : rowsUnder(block.slice(start + 1), firstColumn(block[start] ?? ""));
       };
 
-      // Whether a row prints an edge: its label (`Event[i]`, or `exit Port` / `callback port` for a
+      // Whether a row prints an edge: its label (`Event`, or `exit Port` / `callback port` for a
       // filling, or one of several forwarding events), and, for a targeted edge, `-> target` as that
-      // alternative's (after `[i]` for an alternative behind the first).
+      // alternative's (split by `; otherwise ` or `; else `).
       const prints = (row: string, e: Readonly<Record<string, unknown>>) => {
         const event = String(e["event"]);
         const port = event.includes(".") ? event.slice(event.indexOf(".") + 1) : event;
-        const index = /\[(\d+)\]$/u.exec(String(e["at"]))?.[1] ?? "0";
+        const index = Number(/\[(\d+)\]$/u.exec(String(e["at"]))?.[1] ?? "0");
         const target = e["target"];
 
         if (!(row.includes(`${event}[`) || named(row, port) || named(row, event))) return false;
 
         if (!Predicate.hasProperty(target, "path")) return true;
 
-        const segment =
-          index === "0" ? row.split("; [")[0] : row.split(`[${index}] `)[1]?.split("; [")[0];
-
+        const segments = row.split(/; (?:otherwise|else) /u);
+        const segment = segments[index] ?? "";
         const history = Predicate.hasProperty(target, "history") && target.history === true;
         const arrow = `-> ${String(target.path)}`.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 
         return new RegExp(
-          `(?:^|\\s)${arrow}${history ? " by history" : "(?! by history)"}(?:$|[ ;])`,
+          `(?:^|\\s)${arrow}${history ? ", at the child it left" : "(?!, at the child it left)"}(?:$|[, ;])`,
           "u",
-        ).test(segment ?? "");
+        ).test(segment);
       };
 
       const unmatched = edges.filter(
@@ -245,8 +244,18 @@ describe(
     it("CommandLine O1: every line of the text names a fact of a fixture machine (its id, a state, an event, a schedule, an operation or an edge's place): nothing else is printed", async () => {
       const text = await cli(["graph", ...at(projectRoot)]);
 
+      // RETURN_TYPE: a recursive walk collects every placed fragment's facts at any depth.
+      const allFacts = (compiled: Compiled): ReadonlyArray<string> => [
+        ...factsOf(compiled),
+        ...compiled.slots.flatMap((slot) => [
+          ...slot.exits.keys(),
+          ...slot.callbacks.keys(),
+          ...allFacts(slot.fragment),
+        ]),
+      ];
+
       const facts = [
-        ...fixtureMachines.flatMap(({ compiled }) => factsOf(compiled)),
+        ...fixtureMachines.flatMap(({ compiled }) => allFacts(compiled)),
         ...fixtureMachines.flatMap(({ compiled }) =>
           [...compiled.operations.values()].map((op) => op.contract),
         ),
@@ -255,27 +264,23 @@ describe(
         ...fixtureMachines.flatMap(({ compiled }) =>
           [...compiled.states.keys()].map((path) => path.slice(path.lastIndexOf(".") + 1)),
         ),
-        // A filling's row names its slot's port: `exit Passed`, `callback onDraft`.
-        ...fixtureMachines.flatMap(({ compiled }) =>
-          compiled.slots.flatMap((slot) => [...slot.exits.keys(), ...slot.callbacks.keys()]),
-        ),
       ];
 
-      // The fixed lines of the accepted layouts (mockups 11 and 12): section titles, the place-id
-      // note, the footer's divider, and the lines that say a section is empty.
+      // The fixed lines of the accepted layouts (mockups 11 and 12): section titles,
+      // the footer's divider, and the lines that say a section is empty.
       const LAYOUT = [
         /^(?:machines|operations|context|slots|schedules|placements|props|emits|fragments placed)$/u,
-        /^context reads \(slot <- provider/u,
-        /^operations \(contract, then who/u,
-        /^place ids are /u,
-        /^any state · root handlers$/u,
+        /^reads \(a machine reads fields of another/u,
+        /^reads from other machines \(the event a change raises\)$/u,
+        /^operations \(who commits or reads each\)$/u,
+        /^any state$/u,
         // A row's text wrapped under its column, the rail running beside it; a footer or sends
         // line wrapped under its own start.
         /^ {2}(?:│| ) {6,}\S/u,
         /^ {2}[^ │╰├]/u,
         /^ {8}(?:invariants?|turns?|terminals?) /u,
         /^─+$/u,
-        /^(?:placements none · schedules none|rules none)$/u,
+        /^rules none$/u,
       ];
 
       expect(text.code).toBe(0);

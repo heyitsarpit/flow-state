@@ -161,10 +161,17 @@ export const graph = Effect.fn("graph")(function* (options: GraphOptions) {
   }
 
   if (options.format === "mermaid") {
+    const legend = [
+      "Legend: dotted arrow is a context read (reader on the arrowhead), plain arrow is a commit, double box is an operation.",
+      "No arrow is drawn for a send: its target is chosen when a turn runs, so the chart cannot know it.",
+      "",
+    ];
+
     const lines = Option.match(one, {
       onNone: () =>
         models.flatMap((model) => [
           ...fenced(`app ${model.appId}`, flowchart(model)),
+          ...(model.sends.length > 0 || models.length === 1 ? legend : []),
           ...(Option.isSome(options.app)
             ? []
             : model.machines.flatMap((m) => fenced(m.id, stateDiagram(m)))),

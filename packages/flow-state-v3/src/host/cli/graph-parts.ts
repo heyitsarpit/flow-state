@@ -1,3 +1,4 @@
+import { Formatter } from "effect";
 import type { Model } from "../inspect-model.ts";
 import {
   chunked,
@@ -80,36 +81,76 @@ export const isExit = (t: Transition) => EXIT.test(t.place);
  */
 export const portOf = (t: Transition) => t.event.slice(t.event.indexOf(".") + 1);
 
-const GUARD_WORDS = {
-  State: "in",
-  Check: "check",
-  Idle: "idle",
-  Retryable: "retryable",
-  Port: "port",
-} as const satisfies Record<Guard["kind"], string>;
+const NON_CHECK = {
+  State: (subject: string) => `only in ${subject}`,
+  Idle: (subject: string) => `when ${subject} is idle`,
+  Retryable: (subject: string) => `when ${subject} can retry`,
+  Port: (subject: string) => `when ${subject} allows`,
+  Check: () => "",
+} as const satisfies Record<Guard["kind"], (subject: string) => string>;
 
-const guardText = (guard: Guard) =>
-  present([GUARD_WORDS[guard.kind], guard.subject ?? "", listed("denies", guard.denyCodes)]).join(
-    " ",
-  );
+const nonCheckText = (guard: Guard) => NON_CHECK[guard.kind](guard.subject ?? "");
 
 const targetText = (t: Transition) => {
   if (t.target === null) return "stay";
 
-  return `-> ${t.target}${t.history ? " by history" : ""}`;
+  return `-> ${t.target}${t.history ? ", at the child it left" : ""}`;
 };
 
-const guardsText = (t: Transition) =>
-  listed(t.guards.length === 1 ? "guard" : "guards", t.guards.map(guardText));
+const unlessText = (t: Transition) => {
+  const codes = t.guards.flatMap((g) => (g.kind === "Check" ? g.denyCodes : []));
+
+  if (codes.length > 0) return `unless guard check denies ${codes.join(" or ")}`;
+
+  if (t.guards.some((g) => g.kind === "Check")) return "unless guard check denies";
+
+  return "";
+};
+
+const guardPhrase = (t: Transition) => {
+  const others = present(t.guards.map(nonCheckText));
+
+  return present([targetText(t), ...others, unlessText(t)]).join(" ");
+};
+
+const sendsPhrase = (t: Transition, sendText: string) => {
+  if (t.sends === 0) return "";
+
+  if (sendText !== "") return sendText;
+
+  return `sends ${t.sends} (targets chosen at run time)`;
+};
+
+/**
+ * Formats fragment raises as `passes Event to slot`.
+ */
+export const passesText = (raises: ReadonlyArray<string>) => {
+  if (raises.length === 0) return "";
+
+  const bySlot = new Map<string, Array<string>>();
+
+  for (const r of raises) {
+    const dot = r.indexOf(".");
+
+    if (dot < 0) return listed("passes", raises);
+
+    const slot = r.slice(0, dot);
+    const event = r.slice(dot + 1);
+    bySlot.set(slot, [...(bySlot.get(slot) ?? []), event]);
+  }
+
+  return [...bySlot.entries()]
+    .map(([slot, events]) => `passes ${events.join(", ")} to ${slot}`)
+    .join(" · ");
+};
 
 /**
  * What one alternative does, as graph and explain print it: its target, what decides it, what it
  * changes, the operations it runs, what it raises, sends and emits, and its walk markers.
  */
-export const alternativeText = (t: Transition) =>
+export const alternativeText = (t: Transition, sendText = "") =>
   joined([
-    targetText(t),
-    guardsText(t),
+    guardPhrase(t),
     t.updatesMemory ? "updates memory" : "",
     listed(
       "runs",
@@ -117,8 +158,8 @@ export const alternativeText = (t: Transition) =>
         a.operation === null ? [] : [`${a.kind.toLowerCase()} ${a.operation}`],
       ),
     ),
-    listed("raises", t.raises),
-    t.sends === 0 ? "" : `sends ${t.sends} (targets chosen at run time)`,
+    passesText(t.raises),
+    sendsPhrase(t, sendText),
     listed("emits", t.emits),
     listed("marked", t.markers),
   ]);
@@ -179,6 +220,199 @@ export const warningsFor = (model: Model, machine: MachineModel) => {
 
   return model.warnings.filter((w) => w.subjects.some((s) => about.has(s)));
 };
+
+const VERB_WORDS = { write: "writes", stream: "streams", read: "reads" } as const;
+
+/**
+ * Formats a machine operation block with its outcome routes and failure mapping lines.
+ */
+export const opBlockLines = (
+  machine: MachineModel,
+  op: Model["operations"][number],
+  paint: Paint,
+) => {
+  const slot = op.name.includes(".")
+    ? machine.fragments.find((f) => op.name.startsWith(`${f.name}.`))
+    : undefined;
+
+  const ownerNote = slot === undefined ? "" : `(${slot.kind} ${slot.name})`;
+
+  const head = joined([
+    `operation ${op.name}${ownerNote === "" ? "" : ` ${ownerNote}`}`,
+    `${VERB_WORDS[verbOf(op.verb)]} ${op.contract}`,
+    op.concurrency === "" ? "" : `concurrency ${op.concurrency}`,
+    op.verb === "write" && op.idempotency === "attempt" ? "idempotency by attempt" : "",
+    op.verb === "write" && op.idempotency !== "attempt"
+      ? listed("idempotency by", op.idempotency)
+      : "",
+  ]);
+
+  const outcomes = machine.outcomes.filter((o) => o.operation === op.name);
+  const nonFailure = outcomes.filter((o) => !o.outcome.startsWith("failure "));
+
+  const failureItems = outcomes
+    .filter((o) => o.outcome.startsWith("failure "))
+    .map((o) => `${o.outcome.slice("failure ".length)} -> ${o.event}`);
+
+  const subrows = present([
+    joined(nonFailure.map((o) => `${o.outcome} ${o.event}`)),
+    failureItems.length === 0 ? "" : `failure: ${failureItems.join(", ")}`,
+  ]);
+
+  return [
+    paint.bold(head),
+    ...subrows.map((row, i) => `${paint.dim(i === subrows.length - 1 ? "  ╰─ " : "  │ ")}${row}`),
+  ];
+};
+
+/**
+ * Formats a machine's context-read rows for `flow graph <machine>`.
+ */
+export const contextRows = (machine: MachineModel) =>
+  machine.contextReads.map(
+    (c) =>
+      [
+        `${c.machine} ${c.fields.join(", ")}`,
+        c.onChange === null ? "(no event)" : `-> ${c.onChange}`,
+      ] as const,
+  );
+
+/**
+ * Formats a machine's schedule rows for `flow graph <machine>`.
+ */
+export const scheduleRows = (machine: MachineModel) =>
+  machine.schedules.map(
+    (s) =>
+      [
+        s.name,
+        joined([
+          s.state === "" ? "at the root" : `in ${s.state}`,
+          `sends ${s.send}`,
+          listed("armed on", [...only(s.onEntry, ["entry"]), ...s.armOn]),
+          listed("disarmed by", s.disarmOn),
+          listed("paused", s.pauseReasons),
+          listed(
+            "key",
+            (s.key ?? []).map((f) => f.name),
+          ),
+          s.restartOn ? "restartOn" : "",
+        ]),
+      ] as const,
+  );
+
+/**
+ * Formats a machine's placement rows for `flow graph <machine>`.
+ */
+export const placementRows = (machine: MachineModel) =>
+  machine.placements.map(
+    (p) =>
+      [
+        p.operation,
+        joined([p.state === "" ? "at the root" : `while ${p.state}`, p.each ? "each" : ""]),
+      ] as const,
+  );
+
+const plural = (count: number, word: string) => (count === 1 ? word : `${word}s`);
+
+/**
+ * Formats a machine's declared rules line for `flow graph <machine>`.
+ */
+export const rulesLines = (machine: MachineModel) => {
+  const { invariants, turns, terminals } = machine.rules;
+
+  const parts = present([
+    listed(
+      plural(invariants.length, "invariant"),
+      invariants.map((i) => (i.state === null ? i.name : `${i.name} in ${i.state}`)),
+    ),
+    listed(
+      plural(turns.length, "turn"),
+      turns.map((t) => t.name),
+    ),
+    listed(plural(terminals.length, "terminal"), terminals),
+  ]);
+
+  const [first = "", ...rest] = packed(["rules", ...parts], WIDTH - 8);
+
+  return parts.length === 0
+    ? ["rules none"]
+    : [first, ...rest.map((line) => `${" ".repeat(8)}${line}`)];
+};
+
+/**
+ * Whether a transition alternative is an unguarded `stay` with no side effects.
+ */
+export const isTrivialStay = (t: Transition) =>
+  t.target === null &&
+  t.guards.length === 0 &&
+  !t.updatesMemory &&
+  t.actions.length === 0 &&
+  t.raises.length === 0 &&
+  t.sends === 0 &&
+  t.emits.length === 0;
+
+/**
+ * Formats a transition's dynamic send summary from the app Model.
+ */
+export const sentTextFor = (model: Model, machine: MachineModel, t: Transition) => {
+  if (t.sends === 0) return "";
+
+  const found = model.sends.find(
+    (s) => s.from === machine.id && s.place === t.place && s.event === t.event,
+  );
+
+  if (found === undefined || found.note === null) return "";
+
+  const events = [
+    ...new Set(
+      found.note
+        .replace(/^sends /u, "")
+        .split(", ")
+        .filter((e) => e !== ""),
+    ),
+  ];
+
+  if (events.length === 0) return "";
+
+  const takers = model.machines.filter(
+    (other) =>
+      other.id !== machine.id &&
+      events.some((event) => other.events.some((e) => e.public && e.name === event)),
+  );
+
+  const [onlyTaker, ...moreTakers] = takers;
+  const target = onlyTaker !== undefined && moreTakers.length === 0 ? onlyTaker.id : "a target";
+  const sorted = events.toSorted();
+
+  const eventPhrase =
+    sorted.length <= 1
+      ? sorted.join("")
+      : `${sorted.slice(0, -1).join(", ")} and ${sorted.at(-1) ?? ""}`;
+
+  return `sends ${eventPhrase} to ${target} chosen when it runs`;
+};
+
+/**
+ * Canonical signature comparing two transition alternatives for exit grouping.
+ */
+export const altSignature = (t: Transition) =>
+  Formatter.formatJson({
+    target: t.target,
+    history: t.history,
+    guards: t.guards,
+    updatesMemory: t.updatesMemory,
+    actions: t.actions,
+    raises: t.raises,
+    sends: t.sends,
+    emits: t.emits,
+    markers: t.markers,
+  });
+
+/**
+ * Formats port names with `or` before the last port.
+ */
+export const formatPortList = (ports: ReadonlyArray<string>) =>
+  ports.length <= 1 ? ports.join("") : `${ports.slice(0, -1).join(", ")} or ${ports.at(-1) ?? ""}`;
 
 /**
  * The footer's check line, when there are warnings: each warning's code and what it names.

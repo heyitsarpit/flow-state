@@ -59,29 +59,25 @@ const detailOf = (diagnostic: Diagnostic, key: string) =>
   );
 
 /**
- * One Diagnostic framed for people: `× code  reason  path`, its summary on the rail and its help.
+ * One Diagnostic framed for people: `× <message>` and its help line.
  */
 export const diagnosticBlock = (diagnostic: Diagnostic, paint: Paint) => {
   const summary = escaped(diagnostic.summary);
-  const reason = detailOf(diagnostic, "reason");
+  const suppressName = Option.contains(detailOf(diagnostic, "other"), "step-range");
 
   const named = Option.match(detailOf(diagnostic, "name"), {
     onNone: () => summary,
-    onSome: (name) => (summary.includes(name) ? summary : `${summary} (${name})`),
+    onSome: (name) => (suppressName || summary.includes(name) ? summary : `${summary} (${name})`),
   });
 
-  const place =
-    diagnostic.path.length === 0
-      ? "(root)"
-      : diagnostic.path.map((segment) => escaped(String(segment))).join(".");
+  const [head = "", ...rest] = wrapWords(named, WIDTH - 4);
 
-  const anchor = [
-    `  ${markOf("error", paint)} ${paint.bold(diagnostic.code)}`,
-    ...Option.toArray(reason),
-    place,
-  ].join("  ");
-
-  return framed(anchor, [named], { label: "help", text: escaped(diagnostic.help) }, paint);
+  return framed(
+    `  ${markOf("error", paint)} ${head}`,
+    rest,
+    { label: "help", text: escaped(diagnostic.help) },
+    paint,
+  );
 };
 
 /**
@@ -92,13 +88,21 @@ export const diagnosticBlocks = (error: FlowError, paint: Paint) =>
 
 const INVOCATION_HELP = "Run flow --help for the commands and their flags.";
 
-// An invocation effect/cli refused, framed like a Diagnostic: its own message on the rail.
+// An invocation effect/cli refused, framed in plain words with its help line.
 const invocationBlock = (message: string, paint: Paint) => {
   const firstLine = message.split("\n")[0] ?? "";
+  const lowered = firstLine.charAt(0).toLowerCase() + firstLine.slice(1);
+
+  const shown =
+    lowered.startsWith("unknown subcommand ") && !lowered.includes(" for ")
+      ? `${lowered} for flow`
+      : lowered;
+
+  const [head = "", ...rest] = wrapWords(escaped(shown), WIDTH - 4);
 
   return framed(
-    `  ${markOf("error", paint)} ${paint.bold("InvalidUsage")}  Arguments  cli`,
-    [escaped(firstLine.charAt(0).toLowerCase() + firstLine.slice(1))],
+    `  ${markOf("error", paint)} ${head}`,
+    rest,
     { label: "help", text: INVOCATION_HELP },
     paint,
   ).join("\n");

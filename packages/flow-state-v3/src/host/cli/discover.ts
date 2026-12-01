@@ -51,18 +51,26 @@ type Module = Readonly<Record<string, unknown>>;
 type LoadReason = DetailsOf<"ConfigLoadFailed">["reason"];
 
 // The project's `flow.config.ts` is missing, does not load, or lists Stories it cannot have: what
-// failed and the name it names, never what a module threw.
-const failed = (reason: LoadReason, name = "", glob: Option.Option<string> = Option.none()) =>
+// failed and the name it names, with an import cause when a module threw.
+const failed = (reason: LoadReason, name = "", other: Option.Option<string> = Option.none()) =>
   flowError([
     {
       code: "ConfigLoadFailed",
       path: ["flow.config.ts"],
-      details: Option.match(glob, {
+      details: Option.match(other, {
         onNone: () => ({ reason, name }),
-        onSome: (other) => ({ reason, name, other }),
+        onSome: (detail) => ({ reason, name, other: detail }),
       }),
     },
   ]);
+
+// FLOW_STATE_ALLOW_UNKNOWN: dynamic import rejects with whatever the module loader threw.
+const loadCause = (error: unknown) => {
+  const raw = Predicate.isError(error) ? error.message : String(error);
+  const firstLine = (raw.split("\n")[0] ?? raw).trim();
+
+  return firstLine.replaceAll(/file:\/\/[^\s'"]+\//gu, "");
+};
 
 /**
  * Whether a path is the root or below it.
@@ -78,12 +86,15 @@ export const insideRoot = (path: Path.Path, root: string, file: string) => {
  */
 export const load = Effect.fn("load")(function* (file: string, what: string) {
   const path = yield* Path.Path;
-  const url = yield* Effect.mapError(path.toFileUrl(file), (_error) => failed("NotLoaded", what));
+
+  const url = yield* Effect.mapError(path.toFileUrl(file), (error) =>
+    failed("NotLoaded", what, Option.some(loadCause(error))),
+  );
 
   // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: loading a project's own module is a dynamic import, a Promise.
   return yield* Effect.tryPromise<Module, FlowError>({
     try: () => import(url.href),
-    catch: (_error) => failed("NotLoaded", what),
+    catch: (error) => failed("NotLoaded", what, Option.some(loadCause(error))),
   });
 });
 
