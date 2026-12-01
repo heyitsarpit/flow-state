@@ -667,7 +667,7 @@ tasks
 
     T31
         title       CLI outputs designed for people
-        status      draft
+        status      open
         priority    medium
         blocked_by  [@task.V3.T22, @T29, @T49, @T106]
         satisfies   [@plan.CommandLine.O1]
