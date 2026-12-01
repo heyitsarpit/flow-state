@@ -96,9 +96,12 @@ requirements
                 `owed` endings; `releasing` calls, each with its operation, key and `age` (now minus release), and
                 `overdue` exactly while @spec.Operations.I11 says so; `resources` (entry key, state, holds);
                 `streams` (per session: operation, key, state, drop, proof, losses, bookmark, filled, counters and
-                `flags`, R14); `domains` (per domain: answers with frontier and stale causes, predictions, queues,
-                uncertain records); `persistence` (`Persisted`, `NoPersistence` or `SecondTabNoPersistence`);
-                `timers`; `lazyEntries`. Hydration provenance is @task.V3.T116's.
+                `flags`, R14); `domains` (per entity: `confirmedFields`, `unconfirmedFields`, `contestedFields`,
+                `existence`, `activeClaims`, `queuedWrites`, `marks`, `forcedRepair`; per domain read answer: `state`
+                `Pending | Landed | Gone | Denied`, `tag?`, `stale`, `staleAfter`, `landedAt`, `hasMore`, `error?`,
+                `pages`, `run`, `placedBy`; `listen` pending echoes — fixing `entity/` prefix split); `persistence`
+                (`Persisted`, `NoPersistence`, `SecondTabNoPersistence`, or `OwnershipLost`); `timers`; `lazyEntries`.
+                Hydration provenance is @task.V3.T116's.
                 Case: transfers mid-checkout with a transfer held and a released call past its bound: the cut lists the
                 lane `Held`, the releasing call with its age and `overdue: true`; the wrong ending is a cut that
                 omits the released call because no snapshot shows it.
@@ -263,9 +266,8 @@ requirements
         source  @plan.Inspection.O1; @plan.Diagnostics.O2.
         must    The cut's stream session row lists `flags`, the Plan's nine: the six below and the built
                 `ReleaseOverdue`, `DeliveryDenied` and `FillsOtherKey`, each set once when its condition first holds
-                and kept for the session's life, with one `StreamFlagged { flag, operation, key }` record when set; no 
-                flag changes a session's state or
-                any ending. `ValuesWhileDown`: a value arrived while the session was down or reconnecting.
+                and kept for the session's life, with one `StreamFlagged { flag, operation, key }` record when set;
+                no flag changes a session's state or any ending. `ValuesWhileDown`: a value arrived while the session
                 `RegistrationChurn`: the session reopened while its own previous call was still releasing (it
                 entered waiting). `ProofWithoutPosition`: a live proof on a positioned `"every"` stream named no
                 position. `PingsWithoutLive`: a ping arrived on a connection that never went live. `IdleWithoutPing`:
@@ -278,9 +280,8 @@ requirements
     R15  Inspection stays out of production bundles
         source  @plan.Inspection.C2.
         must    `src/index.ts`, `src/react/index.ts` and `src/host/persistence.ts` reach, through their static and
-                dynamic and bare (`import "x"`) imports, no module of the inspect route (`src/host/inspect*.ts`), the 
-                trace records and
-                printers (`src/host/trace*.ts`), the type-facts reader (`oxc-parser`) or the CLI (`src/host/cli/`).
+                dynamic and bare (`import "x"`) imports, no module of the inspect route (`src/host/inspect*.ts`), the
+                trace records and printers (`src/host/trace*.ts`), the type-facts reader (`oxc-parser`) or the CLI
                 The shared codec (`src/core/codec.ts`, @spec.Codec) is not an inspection module.
                 Case: a root import that pulls `host/inspect.ts` through the testing route: the check names the chain.
 
@@ -302,9 +303,8 @@ open
 
     Q2  Sink records carry `{ sequence, evidence }` [decided: agent requirements 2026-11-29] Evidence has no sequence 
         today; a sink record is `InspectorRecord`, tagged `Evidence { sequence, evidence }`,
-        `Missed { through }`, `Snapshot { sequence, cut }` or `SinkFailed { after, diagnostic }`. `evidence` and `cut` 
-            are
-        their digested JSON forms (`DigestedEvidence`, `Digested`); `Snapshot.sequence` equals `Missed.through`.
+        `Missed { through }`, `Snapshot { sequence, cut }` or `SinkFailed { after, diagnostic }`. `evidence` and
+        `cut` are their digested JSON forms (`DigestedEvidence`, `Digested`); `Snapshot.sequence` equals
         Why: R7 needs one sequence on every record and R9 needs the two late-attach records; a field on every core
         evidence variant would touch every writer. Reverse: add `sequence` to each `Evidence` variant.
 
@@ -353,12 +353,12 @@ open
         Story's inputs raw, so the printed Story replays. Why: it is the developer's own test data written back to
         their repository; a digest would not replay. Reverse: print sensitive inputs as a named placeholder.
 
-    Q12  What this build's cut leaves out [decided: agent orchestrator 2026-11-29] Lanes carry no binding or
-        releasing mark; stream rows carry no losses, bookmark, filled or counters; `domains` lists each entity's
-        record and queue counts, not answers with frontier, stale causes, predictions or uncertain records; `work`
-        names writes, reads, streams and released calls. The stream rows' members are @spec.Hydration.R14, built by
-        @task.V3.T115; the domain members are @task.V3.T171's. Why: mockups 07-13 print none of
-        them. Reverse: a reader needs one before its owner lands.
+    Q12  Resolved for `persistence` and `domains` (`T27`, `T171`) [decided: agent design-lead 2026-12-01]:
+        `RuntimeCut.persistence` widens to `PersistenceStatus` (`"Persisted" | "SecondTabNoPersistence" |
+        "OwnershipLost" | "NoPersistence"`), derived from `world.ownership` (eliminating `evidence.secondTab()`).
+        `RuntimeCut.domains` exposes full `{ entities, answers, listen }` (fixing the `"entity/"` prefix bug in
+        `inspect-cut.ts:501`); stream members remain `@spec.Hydration.R14`. Why: operators and React views need live
+        fencing and entity/answer visibility without private internals. Reverse: keep aggregate counts only.
 
     Q13  A Trace's fingerprint reads no source and loads nothing [decided: agent builder 2026-11-29] It is the
         fingerprint of the Model of the eager machines, each lazy entry by its id, deny codes left out; it equals
@@ -466,7 +466,7 @@ coverage
     @R7    enforced_by [@I6]         proven_by [@T3]
     @R8    enforced_by [@I6, @I7]    proven_by [@T4]
     @R9    enforced_by [@I6]         proven_by [@T4]
-    @R10   enforced_by [@I8]         proven_by [@T5]
+    @R10   enforced_by [@I8]         proven_by [@T5, @T10]
     @R11   enforced_by [@I9]         proven_by [@T6]
     @R12   enforced_by [@I2]         proven_by [@T7]
     @R13   enforced_by [@I9]         proven_by [@T7]

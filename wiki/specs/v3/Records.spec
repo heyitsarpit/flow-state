@@ -287,8 +287,11 @@ model
             encoder, cancel, forget. Re-emitted in place.
         S6  marks: keys to write. Owner `persist.ts`. Writers setters, the turn's `apply`, `install`. Reader capture.
             Not saved.
-        S7 `FORMAT`: 8 (stream bookmarks, @spec.Streams R11). Owner `record-format.ts`. Writer a build. Readers 
-            envelope codec, steps. In every envelope.
+        S7 `FORMAT`: 10 (Format 6-8 positions/work/bookmarks, Format 9 entity claims, Format 10 normalized answers and
+            confirmed Absent fields, @proposal.entity-store-rev3) [decided: agent design-lead 2026-12-01]. Why: unified
+            envelope format over live FORMAT = 9 in `record-shape.ts`. Reverse: keep format 9 without SavedAnswer.
+            Owner `core/record-shape.ts` (imported by `entity-record.ts`). Writer a build. Readers codec, steps.
+            In every envelope.
         S8  shape stamp: text per machine. Owner `core/stamp.ts` (`stampOf`). Writer compile. Readers envelope encoder,
             report code, hydrate's refusal. In every envelope.
         S9  a head's unknown: absent or `{ ending, kept }`. Owner the ledger (`Operations`). Writers boot derivation,
@@ -315,13 +318,16 @@ model
         entry store's check when `install` hands it the entry.
 
     Types = Existing/new/changed are marked.
-        // NEW: core/record-key.ts. The only reader and writer of key text. Definition-free.
+        // `RecordKey` owns actors and work (`owner`); `CacheKey` separates data-layer cache records.
         type RecordKey = Data.TaggedEnum<{
             Actor: { owner: OwnerText };                       // actor/<machine>/<escaped name>
-            Work: { owner: OwnerText };                        // work/<machine>/<escaped name>     NEW kind
-            Entry: { contract: string; keyText: string };      // entry/<contract>|<key text>       NEW kind
-            Entity: { entity: string; keyText: string };       // entity/<entity>|<key text>        NEW kind
+            Work: { owner: OwnerText };                        // work/<machine>/<escaped name>
             Legacy: { kind: "lane" | "owed"; owner: OwnerText; tail: string };   // read by step 5 only
+        }>;
+        type CacheKey = Data.TaggedEnum<{
+            Entry: { contract: string; keyText: string };      // entry/<contract>|<key text> (resource rows)
+            Entity: { entity: string; keyText: string };       // entity/<entity>|<key text>
+            Answer: { domain: string; entry: string; keyText: string }; // answer/<domain>|<entry>|<key text> (NEW)
         }>;
         // A name escapes "%", "/" and "|" (`world.ts:49-60`); a machine id does not. So: cut a legacy lane key at
         // its first "|" (the tail follows), then split the owner at its last "/".
@@ -388,7 +394,10 @@ model
             unknown?: { ending: Json; kept: boolean }; // the one unknown this head still owes; absent: none owed
             claims: ReadonlyArray<ClaimShape>;                 // keys and field names, never a value
         };
-        type ClaimShape = { entity: string; keyText: string; fields: ReadonlyArray<string>; basedOn?: Json };
+        type ClaimShape = {
+            entity: string; keyText: string; kind: "Patch" | "Delete"; fields: ReadonlyArray<string>; basedOn?: Json
+        }; // `kind` stays backward-compatible with FORMAT = 9; `basedOn` uses `meta.version` JSON codec
+            // (`Date`/`bigint` intact); `kind === "Patch" => fields.length > 0`
         type RowShape = {
             subject: string;
             contract: string;
@@ -398,10 +407,25 @@ model
             ending: Json;                                      // `Operations`' `SavedEnding` of the contract
             kept: boolean;
         };
+        type SavedEntityField =
+            | { value: Json; version?: Json }
+            | { absent: true; version?: Json };                // confirms optional Absent field without losing presence
         type CacheShape =
-            | { _tag: "Entry"; data: Json; at: number }
-            | { _tag: "Held"; fields: { [name: string]: { value: Json; version?: Json } } }
-            | { _tag: "Tombstone"; version?: Json };
+            | { _tag: "Entry"; data: Json; at: number }        // plain `resource` cached read
+            | { _tag: "Held"; fields: { [name: string]: SavedEntityField } }
+            | { _tag: "Tombstone"; version: Json }             // versioned tombstones only; versionless stay RAM-only
+            | {
+                _tag: "Answer";
+                state: "Landed" | "Gone" | "Denied";
+                tag?: string;
+                pages: ReadonlyArray<{
+                    cursor: Json | null;
+                    next: Json | null;
+                    hasMore?: boolean;
+                    parts: { [entityId: string]: ReadonlyArray<string> };
+                }>;
+                at: number;
+                };                                               // normalized domain read cache; Pending never persists
 
         // NEW: the typed side. Brands have one constructor each: a Schema decode built from Compiled, or the mint.
         type ActorRef = { machine: MachineId; name: ActorName };
@@ -430,7 +454,12 @@ model
         `World.kept` is Live, and Discard is the entry store's. Why: no state holds either (store facts only).
         Reverse: the five-member union.
         type Source = Data.TaggedEnum<{
-            Boot: {}; Adopt: { entries: ReadonlyArray<EntryId> }; Hydrate: { token: Token } }>;
+            Boot: {};
+            SecondReadOnly: {};                                    // NEW: read-only peer load (`@spec.Host`)
+            Promote: { entries: ReadonlyArray<EntryId> };          // NEW: Second -> Owner clean promotion
+            Adopt: { entries: ReadonlyArray<EntryId> };
+            Hydrate: { token: Token };
+        }>;
 
         `ending` is saved by a codec per contract that is the union of exactly the endings a writer emits. That
         union is `Operations`'; this Spec requires only that it exists and is one Schema.
@@ -616,8 +645,8 @@ algorithm
         1  the key decodes by `RecordKey` and encodes back to the same text                  fails as Kept(Foreign)
         2  the text is canonical JSON (`codec.ts:328` `decodeCanonical`: no BOM, no duplicate key, byte-equal back)
             fails as fail(side)
-        3  `format` is an integer from 1 to `FORMAT`; a `work` key is 6; a legacy key is 1 to 5
-            above FORMAT: Kept(Newer); else fail(side)
+        3  `format` is an integer from 1 to `FORMAT`; a `work` or `position` key is in `[6..FORMAT]` (`[1..5]`
+            legacy steps via `OlderFormat`)                         above FORMAT: Kept(Newer); else fail(side)
         Per group (one owner's keys), after every key has passed or failed rows 1 to 3:
         4  no key of the group is Kept(Newer)                              fails as every key of the group Kept(Newer)
         5  the work side is whole: every work-side key passed rows 1 to 3, and the group does not hold both a `work`
@@ -631,11 +660,20 @@ algorithm
         identity is owed, so nothing of it is read. Row 8 is the only relation in the format; it sits inside one
         record.
 
-    Format plan. One number, `FORMAT = 8`, for every kind. One table, total by type:
+    Format plan. One number, `FORMAT = 10` (stepped from production `FORMAT = 9` after `EntityStore` Rev 3), for every
+        kind. `envelopeOf` accepts `[6, 7, 8, 9, 10]`; cache envelopes (`Entry`, `Entity`, `Answer`) accept `[9, 10]`.
+        One table, total by type:
         // CHANGED: was `stepsTo`, a switch for actor records only (`actor-record.ts:348-370`).
         type RawGroup = { position?: Json; work?: Json; lanes: ReadonlyMap<string, Json>; owed?: Json };
         type GroupStep = (g: RawGroup, owner: OwnerText) => Result.Result<RawGroup, "Position" | "Work">;
         const steps: { readonly [N in OlderFormat]: GroupStep };   // OlderFormat = 1 | 2 | 3 | 4 | 5
+        - Format `9 -> 10` compatibility & cleanup (`EntityStore` Rev 3): keeping `SavedClaim.kind` (`"Patch" |
+            "Delete"`) and required `Tombstone.version` preserves every valid `FORMAT = 9` `work/*` and `entity/*`
+            record verbatim under `onExcessProperty: "error"` with zero data loss! Existing `FORMAT = 9` array-blob
+            domain read caches in `entry/*` matching a registered OR lazily adopted domain read contract classify
+            `Discard` (both eager at `Boot` AND lazy inside `Adopt` on `world.dormantCache`) so normalized `answer/*`
+            `SavedAnswer` cache records rebuild cleanly while plain `resource` `entry/*` records stay valid. Unloaded
+            lazy `entity/*` and `answer/*` records stay verbatim in `world.dormantCache` until `Adopt` (@spec.Host.R20).
         - A step reads no definition, but for step 5 to 6's schedule row, which files each saved timer under the
             state on the record's chain that declares it (a format-5 timer names no state), as step 4 to 5 already
             reads it. What it cannot derive it leaves absent; the reference table's "the record lacks
@@ -687,7 +725,7 @@ algorithm
             has no record, so a send drops `NoRecord`; Reverse: keep the bytes, against R20); forget.
         Kept(Newer)  When: any key of the group has a format above `FORMAT`. Bytes: kept. Capture: withheld; each key
             reported `RecordKept` at each boot. Ensure, send, wake: the actor runs unsaved; nothing owed is delivered;
-            a send that needs an acknowledgement ends `notSent StorageRefused`; a plain dispose and a later ensure keep
+            a send that needs an acknowledgement ends `notSent StorageFailure`; a plain dispose and a later ensure keep
             the fate. Leaves by: a build that reads it; forget.
         Kept(Structure)  When: the work side fails stage 1. Bytes: kept. Capture: withheld. Ensure, send, wake: the
             position is judged on its own; nothing owed is delivered; sends as for `Newer`. Leaves by: forget.
@@ -764,11 +802,17 @@ algorithm
         a row's subject, contract: that row Carried / that row Carried / Never / Never.
         a row's key text, `rest`, `ending`: that row Carried / Never / `keyText` or `rest` absent: that row Carried /
             Never.
-        `claims` entity, key, field, `basedOn`: that claim Dropped / Dropped / Never / Never.
+        work `claims` `entity`, `keyText`: that claim Dropped / Dropped / Never / Dormant.
+        work `claims` `kind`, `fields`: that claim Dropped / Dropped / Never / Never (`Patch` stripping `lacksName`
+            fields to empty drops that claim).
+        work `claims` `basedOn`: that claim Dropped / Dropped / Starts (`None`) / Never
+            (`basedOn` decodes/encodes via `meta.version` JSON codec preserving `Date` and `bigint`).
         Cache:
         entry contract, key text, `data`: Discard / Discard / Never / Dormant.
         entity name, key text: Discard / Discard / Never / Dormant.
-        entity field: that field Dropped / Dropped / Starts: absent / Never.
+        entity field: that field Dropped / Dropped / Starts: absent (`Keep` on unspecified Pick) / Never.
+        entity `Tombstone` version: Discard / Discard / Discard / Dormant.
+        answer domain, entry, key text, `pages`: Discard / Discard / Never / Dormant.
         `Schedules`' decode rows 8 to 10 (an edited `restartOn`, a saved `firing`, `Refused`) need no row: those
         fields are structure and are kept as saved. Rows 11 and 12 are `wake`'s. A name saved as evidence (a
         failure's `{ code, slot }`) is text and is never looked up.
@@ -862,18 +906,19 @@ algorithm
 
     Data layer records.
         - Entry (`persist: true` requires `output`): `entry/<contract>|<keyText>`, body `{ data, at }`. `data` is by
-            the contract's `output` codec. @task.V3.T92 owns the kind and codec; the entry store owns `at`, age and
-            `gcTime`.
-        - Entity record: `entity/<entity>|<keyText>`, body `Held` or `Tombstone` (`CacheShape`). No position is saved
-            (the mint restarts). No claim value and no prediction is saved.
-        - Claims are in the head that made them (`ClaimShape`): entity, key text, field names and `basedOn`. `sent`
-            is the head's `hold`. They are readable in stage 1 without the machine, so `World.dormant` shows a dormant
-            **identity's claims to the entity store** [decided: agent orchestrator 2026-11-22]. The order of Attempts 
-                on one
-            entity record across identities is not saved (companion, open holes).
-            Why: each B fails its trace in the companion (Q6). Reverse: the companion's B for that item.
+            the contract's `output` codec (`resource` cached reads).
+        - Answer (`persist: true`): `answer/<domain>|<entry>|<keyText>`, `SavedAnswer` body `{ state: "Landed" | "Gone"
+            | "Denied", tag?, pages, at }`; `Pending` never persists (`@proposal.entity-store-rev3`).
+        - Entity record: `entity/<entity>|<keyText>`, body `Held` (`SavedEntityField`: `{ value, version? } | {
+            absent: true, version? }`) or `Tombstone` (`{ version }`, persisted iff versioned). No position is saved;
+            no claim value or prediction is saved.
+        - Claims live in the head that made them (`ClaimShape`): `entity`, `keyText`, `kind` (`"Patch" | "Delete"`),
+            `fields`, and `basedOn` encoded/decoded via `meta.version` JSON codec (`Date`/`bigint` preserved);
+            `kind === "Patch" => fields.length > 0`. Read in stage 1 without the machine so `Dormant` records mark
+            loaded entities `uncertain: true` without blocking queues or asking repairs (`@spec.EntityStore`).
         - Bookmarks are the position's map of stream positions by operation and key text (@spec.Streams R11, Q3).
-        - A cache record carries no obligation: every failure is `Discard`.
+        - A cache record (`Entry`, `Entity`, `Answer`) carries no obligation: every decode failure is `Discard`, while
+            unloaded lazy records classify `Dormant` (`world.dormantCache`).
 
     The definition fingerprint. One function, three uses. The stamp never admits anything; decode does.
         // NEW: core/stamp.ts (`stampOf`: lint refuses "shape" in a symbol's name)

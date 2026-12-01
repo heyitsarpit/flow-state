@@ -119,9 +119,11 @@ requirements
         source  @plan.ServerRendering.O3.
         must    `digest` is the SHA-256 of the loaded App's signature, the same way on both sides: machine ids, state
                 trees, event, input and memory Schemas (by `codecSig`, @spec.Records), operation and entity ids of
-                eager entries, each stream position field's Schema, and lazy entry ids. It leaves out deny codes,
-                props and emits Schemas and lazy code. A build that changes only props or emits accepts; a changed
-                memory Schema is `HydrationIncompatible`.
+                eager entries, each stream position field's Schema, every eager entity declaration (id, `primaryKey`,
+                `version` + `codecSig`, fields + optional + `sensitive` + `codecSig`) and domain read (id, target entity
+                or `Pick`, `.carries` targets, kind, `pagedBy`, `.staleOnChange`, `.gone`, `.denied`), and lazy entry
+                ids. It leaves out deny codes, props and emits Schemas and lazy code. A build that changes only props
+                or emits accepts; a changed memory or entity Schema is `HydrationIncompatible`.
                 **One app digest** [decided: agent requirements 2026-11-29] Why: the Plan's digest covers events
                 and lazy ids, which `stampOf` leaves out, so the per-machine stamps cannot serve. Reverse: the
                 digest of the payload's `(machine id, stamp)` pairs.
@@ -222,11 +224,13 @@ requirements
                 after a later payload commits, the host calls each staged entry's `load` in parallel, each bounded
                 by `RuntimeDefaults.lazyLoadTimeout`; `ready` never waits for them. A load adopts nothing: it warms
                 the code and checks it. A load that rejects or times out reports `EntryLoadFailed` with its cause;
-                the entry stays `Inactive`, its piece staged and its saved data dormant, and the next holding call
-                adopts. A load that settles after its entry was adopted, or after a reload or disposal, changes
-                nothing, a failure included; one whose machine is another object than the bound one reports
-                `EntryMismatch`. A Story
-                never calls `load`. Two payloads staging one key keep the first.
+                entry is `Inactive`, its piece staged and its saved data dormant, and the next holding call adopts. A
+                load that settles after its entry was adopted, or after a reload or disposal, changes nothing, a
+                failure included; one whose machine is another object than the bound one reports `EntryMismatch`. A
+                Story never calls `load`. `hydration-gate.ts` (`lazyOf`, `malformed`, `adopting`, `replayOf`) extends
+                across staged `entity/*` & `answer/*` records (rejecting `HydrationMalformed` at `Adopt`), and later
+                payloads for an already-staged unloaded lazy `entity/*` or `answer/*` key update it when newer rather
+                than locking stale first-wins data.
                 **The holding call adopts** [decided: agent requirements 2026-11-29] Why: a ref carries its code
                 (@plan.LazyFeatures.O1), so an attach waiting for a load would drop the user's sends meanwhile and
                 need the loading lifecycle O1 forbids. Reverse: adopt at the later of load and attach. The user
@@ -260,16 +264,37 @@ requirements
                 draft meets a payload, and the Plan's leading hydrate named only the run's start. Reverse: leading
                 only as a Story's first step.
 
-    R13  Entity rows, written here and built by @task.V3.T171
-        source  @plan.ServerRendering.O3; @plan.ServerRendering.O5; @plan.EntityDomains.O1.
-        must    Transfer confirmed entity data, loaded pages and `hasMore`, staleness; never claims, predictions,
-                tombstones, uncertain marks or sensitive fields. Merge: per field the greater version wins by the
-                internal comparator (@spec.EntityStore.R11); equal versions and unversioned fields keep the client's
-                value, and a differing value starts contested-field repair; absent fields fill. An existing answer
-                wins but turns stale with cause `hydrate` when its references differ. A new answer is fresh unless
-                the client accepted an entity change, prediction, uncertain mark or queued write since readiness,
-                then stale with cause `hydrate`. Client predictions stay applied over the merged base. No red in
-                @task.V3.T115; @task.V3.T171 writes them on its answer shape.
+    R13  Entity rows, converged under @task.V3.T171
+        source  @plan.ServerRendering.O3; @plan.ServerRendering.O5; @plan.EntityDomains.O1; @proposal.entity-store-rev3.
+        must    [decided: agent design-lead 2026-12-01] Why: SSR payloads transfer normalized entity fields and
+                answers safely across client mutations, clock skew, and lazy boundaries. Reverse: keep raw list blobs.
+                Never transfer claims, predictions, tombstones, uncertain marks, unconfirmed sets, contests, `Pending`
+                answers, Schema-`sensitive` fields, `sensitive`-PK entities, or `Answer`s whose inputs or carried
+                entities use `sensitive` keys (eliminating PK leaks inside `SavedAnswer.pages[].parts`; `@R4` / gate
+                rejects leaked markers as `HydrationMalformed`). `world.entityHydrateDirty` resets at `Boot` and flips
+                true on any post-ready entity delta, claim, mark, or queued write.
+                Merge (`MergeTable`):
+                - Entity fields (`inF` vs `stF`): absent `stF` installs `inF` (leaving `settled` so live predictions
+                    replay). Against client `Tombstone(version: None)` keeps `Tombstone`; against `Tombstone(version:
+                    Some(v))` installs iff `compareEntityVersion(inVer, v) === "Greater"`, else keeps `Tombstone`.
+                    Against `Present`: `Greater` installs `inF` and closes open `ContestedField` on that field; `Lower`
+                    keeps `stF`; `Equal` keeps `stF` and opens/absorbs `ContestedField` when differing; `Incomparable`
+                    keeps `stF` (marking unversioned mismatch stale).
+                - Normalized `Answer`: `landedAt = now - (max(0, capturedAt - savedAnswer.at) + max(0, now -
+                    capturedAt))`. If client already holds `Answer(aid)` as `Landed | Gone | Denied`, keep client pages
+                    and mark `staleAfter = Marked("hydrate")` if incoming `parts`/cursors/`hasMore`/state differ. If
+                    client holds `Pending`, install incoming SSR `Landed` pages/state right away and mark `staleAfter =
+                    Marked("hydrate")` when `world.entityHydrateDirty` or covering any claim/unconfirmed record so 
+                        client
+                    renders SSR immediately while background request completes. Otherwise install with `landedAt` and 
+                        set
+                    `staleAfter = Marked("hydrate")` when `world.entityHydrateDirty` or covering claimed/uncertain
+                    records, else `At(landedAt + staleTime)`.
+                - Lazy pieces for unloaded entities/domains stage in `world.staged` (entities + answers) and merge
+                    identically inside `Adopt`. React `react-overlay.ts` `Overlay` overlays decoded SSR `entities` and
+                    `answers` alongside `actors` during server render & pre-apply client render so `Entity.get` /
+                    `Domain.entry.get` show SSR truth seamlessly with zero hydration flash. Client predictions stay
+                    applied over the merged base.
 
     R14  The stream rows' cut members
         source  @spec.Inspection.Q12; @plan.Inspection.O1.
@@ -416,9 +441,9 @@ model
             the gate. Reader the gate (R6). Not saved; ignored once ready.
         S3  Staged payloads: decoded, gated payloads waiting for the `Boot` step. Owner the host's gate. Writer
             a hydrate before ready; consumed by `Boot`; dropped when ready fails or disposal starts. Not saved.
-        S4  Staged lazy pieces: per record key of an entry not `Adopted` (its positions, and the resource
-            entries of contracts only it declares), the first hydrated piece and its payload's `capturedAt`. Owner the 
-                merge table module. Writers `Hydrate`, `Boot`; consumed by `Adopt`.
+        S4  Staged lazy pieces: per record key of an entry not `Adopted` (its positions, plain read entries, plus
+            unloaded lazy `entity/*` and `answer/*` records), the first hydrated piece and its payload's `capturedAt`.
+            Owner the merge table module (`core/hydrate-merge.ts`). Writers `Hydrate`, `Boot`; consumed by `Adopt`.
             Readers `Adopt`, inspection, checkpoints. Not saved.
         S5  Load attempts: per staged entry, `Idle | Loading | Failed(cause)`. Owner the host's loader. Writer the
             loader. Reader the `EntryLoadFailed` report. Not saved; dies with the Runtime.
@@ -426,11 +451,14 @@ model
         S7  Hydrate uses: `hydrate` entries in the World's `uses`, one per mount holding an actor. Owner the use table
             (`core/incarnations.ts`), the one owner of liveness and grace. Writers the hold step a mount offers, the
             claim, the unmount's release, an end. Readers the grace (`graces`), inspection.
-        S8  Overlay, per boundary render: the decoded payload, cached by payload object. Owner the React binding.
-            Writer render; never in the World, never saved.
+        S8  Overlay, per boundary render: the decoded payload (`actors`, `entities`, `answers`), cached by payload
+            object. Owner `react-overlay.ts`. Writer render; never in the World, never saved.
         S9  A mount's taken holds: the payload id its hold step held, whose actors' holds its cleanup gives
             back. Owner that mount's effect. Not shared. The id names the actors exactly: once the boot is over
             a payload's inserted set only shrinks, and each actor is inserted by one payload.
+        S10 Entity hydrate dirty bit: `world.entityHydrateDirty: boolean`, reset at `Boot`, set on any post-ready
+            entity delta, claim, uncertain mark, or queued write. Owner `core/entity-store.ts` (read by merge).
+            Not saved.
         Facts the table reads and does not own: the World's incarnations, records and fates (@spec.Records S2-S5),
         entries and their pending writes and lookups (@spec.Operations), lazy entry states (@spec.Host S20).
 
@@ -448,7 +476,13 @@ model
             first two columns as eager ones do.
         prediction:   never in a payload; the client's stay applied.
         work:         impossible: a payload has no work kind (type).
-        entity field: R13 (@task.V3.T171).
+        answer:       keep client pages/state, mark `Marked("hydrate")` when parts/cursors/`hasMore`/state differ or
+            client is `Pending` / keep saved if `Live`, else install with clock-skew `landedAt` (`Marked("hydrate")` if
+            `entityHydrateDirty` or touching claimed/uncertain record) / stage in `S4`, merged at `Adopt` / install
+            fresh (`At(landedAt + staleTime)` or `Marked("hydrate")` if `entityHydrateDirty`).
+        entity field: R13 comparator: `Tombstone(version: None)` stays deleted; `Tombstone(version: Some)` resurrects
+            iff `Greater`; `Present` takes `Greater` (closing contest), keeps `Lower`/`Incomparable`, and opens
+            `ContestedField` on differing `Equal`; missing fields install while keeping predictions over merged base.
 
     HoldTable = S1's claim mark and S7 for one inserted actor, which R15 and R17 write; each line is a word,
         then from state to state and the work.

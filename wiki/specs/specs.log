@@ -1242,3 +1242,13 @@ note 2026-12-01T10:28:00Z
 
 note 2026-12-01T10:33:08Z
     Added TabScope.render to @spec.Stories.R31 so openTab and inTab render over live Surface (@task.V3.T177).
+
+note 2026-12-01T14:26:41Z
+    @spec.Host & @spec.Operations (@task.V3.T27, @proposal.multitab-coherent-handover): coordinated single-writer tabs
+    via TabChannel, visible-only Web Locks, read-only Second boot (Cmd+Click safe), cooperative foreground yield,
+    terminal OwnershipLost fence (Bug 2A/2B/2C & T115 fixed), Safari/freeze hygiene, PersistenceStatus.
+
+note 2026-12-01T14:26:47Z
+    @spec.EntityStore, @spec.Records, @spec.Hydration & @spec.Operations (@task.V3.T171, @task.V3.T172): FORMAT 10,
+    Answer Gone|Denied, .pick/.fields/.where/.carries/.alsoChanges/invalidateAll, T172 StillUnknown & Bug 5C,
+    O(affected) SnapshotDeps, R13 MergeTable, Dormant Retain.

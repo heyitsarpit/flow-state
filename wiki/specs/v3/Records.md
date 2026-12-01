@@ -8,6 +8,13 @@ analysis, best-guess guidance, revisable whenever building shows it wrong; each 
 Terms (`Fate`, `Carried`, `Starts`, the `Shape` types, `RefRows`) are the Spec's `model` and `algorithm`.
 Other Specs are named in backticks: `Schedules`, `Changes` (the turn walk), `Operations`, `Types`, `Host`.
 
+Today's production code sits at `FORMAT = 9` (`packages/flow-state-v3/src/core/record-shape.ts:10`) with
+`SavedEntity` (`Held` | `Tombstone`), `SavedClaim`, and plain `SavedEntry`. Under @proposal.entity-store-rev3 and
+@proposal.multitab-coherent-handover, `Records` steps cleanly to `FORMAT = 10`, separating `RecordKey` (`actor/`,
+`work/`) from `CacheKey` (`entry/`, `entity/`, `answer/`), adding `SavedAnswer` (`Landed | Gone | Denied`),
+`SavedEntityField` `{ absent: true }`, `SavedClaim` `Date`/`bigint` JSON encoding via `meta.version`, `Source`
+`SecondReadOnly`, dormant cache retention (`world.dormantCache`), and Boot `Incarnated` -> `Ended(Restored)` order.
+
 ## 1. Walkthrough: a payment saved mid-flight, reloaded under a new build
 
 Build A of the shop fixture is paying: `Checkout/Pay` `checkout-1` is in `PAYING`, its `pay` Attempt is out, and

@@ -5,11 +5,15 @@
 `Head.claims`-owned optimistic marks (`H8`), and total `SavedEntity` / `SavedClaim` admission (`H12` +
 @spec.Records.R15).
 
-Today's `packages/flow-state-v3/src/` sits at `FORMAT = 7` (`src/core/record-shape.ts:9`) with `Head.claims` pinned to
-`Schema.Tuple([])` (`:209`), `RecordKey` owning `.owner` (`core/record-key.ts:12-17`), `SavedEntry` carrying
-`{ data, at }` (`:354`), `Streams.spec` proposing `FORMAT = 8` (`Bookmark` + `StreamTarget.StoreListen`), and no
-`src/entity.ts` or `src/domain.ts`. `EntityStore` steps persistence cleanly to `FORMAT = 9`, widens `envelopeOf` to
-`[6, 7, 8, 9]`, and records user decisions `Q1`–`Q6` (`[decided: user 2026-11-27]`).
+Today's `packages/flow-state-v3/src/` sits at `FORMAT = 9` (`src/core/record-shape.ts:10`,
+`src/core/entity-record.ts:287`) with `Head.claims`, `RecordKey` vs `CacheKey`, and `SavedEntity`. Under
+@proposal.entity-store-rev3 and @proposal.multitab-coherent-handover (@task.V3.T171, @task.V3.T172,
+@task.V3.T27), `EntityStore` steps cleanly to `FORMAT = 10`, normalizes `Answer`s (`Pending | Landed | Gone |
+Denied`, zero circular anchor holds, derived `stale`), adds `.pick`, `.fields`, `Entity.where`, `.carries`,
+`.alsoChanges`, `.staleOnChange()`, `.denied`, plural `.gone`, `O.Domain.invalidateAll`, `AnswerView.error`,
+`Hydration.spec` `R13` `MergeTable`, `Dormant` `Adopt` entity/answer retention, T172 `StillUnknown` + `Bug 5C`
+carrier/queue fixes, `SnapshotDeps` `O(affected)` reactivity, expanded `RuntimeCut.domains`, and Multi-Tab
+`TabChannel` coherence.
 
 ---
 
@@ -77,7 +81,7 @@ Note the real `contract.ts` / `definition.ts` extensions explicit here:
 // NEW: entity, domain, read, write, listen, and, eq, Entity.order, Entity.get, Domain.entry.get,
 //      EntitySnapshot, Domain.outcomes, .confirms, Transaction.{output, guarded, basedOn}
 // user-defined: KanbanApi, KanbanStream, Card, cardOrder, KanbanDomain, AuthDomain, pingTx, DragCardDef, DragCard
-import { Schema } from "effect";
+import { Option, Schema, Stream } from "effect";
 import { and, definition, domain, entity, eq, Flow, listen, machine, read, resource, stream, transaction, write }
   from "flow-state";
 
@@ -148,7 +152,9 @@ const moveCardTx = transaction({
   guarded: true,                                                 // NEW: supplies basedOn version for server compare
   services: [KanbanApi],
   commit: (input, { attempt, basedOn }) =>
-    KanbanApi.use((api) => api.moveCard(input, { idempotencyKey: attempt.id, ifMatch: basedOn })),
+    KanbanApi.use((api) =>
+      api.moveCard(input, { idempotencyKey: attempt.id, ifMatch: Option.getOrUndefined(basedOn) }),
+    ),
 });
 
 const deleteCardTx = transaction({
@@ -160,7 +166,9 @@ const deleteCardTx = transaction({
   guarded: true,
   services: [KanbanApi],
   commit: (input, { attempt, basedOn }) =>
-    KanbanApi.use((api) => api.deleteCard(input, { idempotencyKey: attempt.id, ifMatch: basedOn })),
+    KanbanApi.use((api) =>
+      api.deleteCard(input, { idempotencyKey: attempt.id, ifMatch: Option.getOrUndefined(basedOn) }),
+    ),
 });
 
 const boardStream = stream({
@@ -173,31 +181,36 @@ const boardStream = stream({
   key: ["boardId"],
   services: [KanbanStream],
   delivers: "every",                                             // existing (@spec.Streams): "every" | "latest"
-  subscribe: (input) => KanbanStream.use((s) => s.subscribeBoard(input)),
+  subscribe: (input) => Stream.unwrap(KanbanStream.use((s) => s.subscribeBoard(input))),
 });
+
+const columnCountRead = read(columnCountRes)
+  .derivedFrom(Card, ["boardId", "columnId"])
+  .where(({ record, input }) =>
+    and(eq(record.boardId, input.boardId), eq(record.columnId, input.columnId)),
+  );
 
 export const KanbanDomain = domain("Kanban", {                   // NEW: shared declarative domain
   cardById: read(cardByIdRes)
     .one(Card)
     .byKey(({ input }) => ({ id: input.id }))
-    .gone("NotFound"),
+    .gone(["NotFound"])
+    .denied(["Forbidden"]),
   boardCards: read(boardCardsRes)
     .list(Card, ({ output }) => output.cards)
     .where(({ record, input }) =>
       and(eq(record.boardId, input.boardId), eq(record.columnId, input.columnId)),
     )
     .orderBy(cardOrder)
-    .pagedBy("cursor", ({ output }) => output.nextCursor),
-  columnCount: read(columnCountRes)
-    .derivedFrom(Card, ["boardId", "columnId"])
-    .where(({ record, input }) =>
-      and(eq(record.boardId, input.boardId), eq(record.columnId, input.columnId)),
-    ),
+    .pagedBy("cursor", ({ output }) => output.nextCursor)
+    .denied(["Forbidden"]),
+  columnCount: columnCountRead,
   moveCard: write(moveCardTx)
     .one(Card)
     .predicts(({ input }) =>
       Card.patch({ id: input.id }, { columnId: input.columnId, position: input.position }),
-    ),
+    )
+    .alsoChanges(({ output }) => [columnCountRead.where({ boardId: output.boardId })]),
   deleteCard: write(deleteCardTx)
     .predicts(({ input }) => Card.delete({ id: input.id }))
     .confirms(({ input, output }) =>                             // NEW: extracts versioned Tombstone revision on settle
@@ -239,7 +252,11 @@ const DragCardDef = definition({
   },
   operations: ({ E }) => ({                                      // NEW (Q5): mixes Bound ops + Domain bindings cleanly
     Kanban: KanbanDomain.outcomes({
-      cardById: { value: E.CardLoaded.from((c) => ({ title: c.title })), failure: { NotFound: E.CardMissing } },
+      cardById: {
+        value: E.CardLoaded.from((c) => ({ title: c.title })),
+        failure: { NotFound: E.CardMissing, Forbidden: Flow.ignore },
+      },
+      boardCards: { failure: { Forbidden: Flow.ignore } },
       moveCard: {
         success: E.Moved.from((c) => ({ columnId: c.columnId, position: c.position })),
         failure: { Conflict: E.MoveConflict },
@@ -280,30 +297,32 @@ const readBoardList = (snap: EntitySnapshot) =>
 ### Added vs Dropped
 
 - **Authoring builders**
-  - *Added:* `entity`, `domain`, `Domain.outcomes`, `read` (`.one` / `.list` / `.byKey` / `.gone` / `.where` /
-    `.orderBy` / `.pagedBy` / `.derivedFrom` / `.ignoring` / `.unaffectedBy`), `write` (`.one` / `.list` / `.predicts`
-    / `.confirms` / `.alsoChanges`), `listen` (`.as` / `.covers`), query AST (`and` / `or` / `not` / `eq` / `oneOf` /
-    `contains` / `between` / `overlaps` / `gt` / `gte` / `lt` / `lte` / `isNull` / `serverMatches`), ordering (`asc` /
-    `desc` / `Entity.order`), `Entity.all` / `Entity.where` / `Entity.fields`, `Transaction` (`output?`, `guarded?`,
-    `basedOn`), `operations: ({ E }) => ...` accepting `Bound | Domain`.
-  - *Dropped / Forbidden:* `entity({ gcTime? })` (Q1); call-site `.optimistic`, `O.x.setData`, and `O.x.clear` on domain
-    operations; `concurrency: "cancel"` on predicting domain writes.
+  - *Added:* `entity`, `entity.pick`, `entity.where`, `domain`, `Domain.outcomes` (with read/listen defaults),
+    `read` (`.one(Entity | Pick, extractor?)` / `.list` / `.byKey` / `.carries` / `.gone` / `.denied` / `.where` /
+    `.orderBy` / `.pagedBy` / `.unordered()` / `.derivedFrom` / `.staleOnChange()` / `.ignoring` / `.unaffectedBy`),
+    `write` (`.one` / `.list` / `.fields` / `.predicts` / `.confirms` / `.alsoChanges`), `listen` (`.as` /
+    `.covers`), `O.<Domain>.invalidateAll`, query AST (`and` / `or` / `not` / `eq` / `oneOf` / `contains` / `between`
+    / `overlaps` / `gt` / `gte` / `lt` / `lte` / `isNull` / `serverMatches(input, fields)`), `asc` / `desc` /
+    `Entity.order`, `Transaction` (`output?`, `guarded?`, `basedOn`), `operations: ({ E }) => ...` accepting
+    `Bound | Domain`.
+  - *Dropped / Forbidden:* `entity({ gcTime? })` (Q1); `AlsoChanged` duplicate mark; call-site `.optimistic`,
+    `O.x.setData`, and `O.x.clear` on domain operations; `concurrency: "cancel"` on predicting domain writes.
 - **Snapshot & Testing**
   - *Added:* `Entity.get(snapshot, key, pick?)`, `Domain.entry.get(snapshot, input)`, `EntitySnapshot`, `EntityView`
-    (with `missing` / `predicted`), `EntityDeleted`, `cp.entity`, `domainPropertyOptions`.
+    (`missing` omits confirmed `Absent` fields / `predicted`), `AnswerView` (`Pending | Landed | Gone | Denied`,
+    `stale`, `items`, `hasMore`, `error?`), `EntityDeleted`, `cp.entity`, `domainPropertyOptions`.
   - *Dropped / Forbidden:* `compareEntityVersion` on public `Entity` face and `provides` (kept internal inside
     `src/core/entity-version.ts` for @task.V3.T115); `EntityStoreTypes`; importing `src/host/snapshot-types.ts` from
-    `src/entity.ts` / `src/domain.ts` (`hostFromCore`); copying entity fields into actor `memory`; duplicating entity
-    blobs inside Read `Entry` cache entries.
+    `src/entity.ts` / `src/domain.ts` (`hostFromCore`); duplicating entity fields across normalized `Answer` caches.
 - **Persistence Shapes & Core**
-  - *Added:* `CacheKey` (`Entry | Entity`), `SavedEntity` (`Held { fields }` | `Tombstone { version }` without `at`),
+  - *Added:* `CacheKey` (`Entry | Entity | Answer`), `SavedEntityField` (`{ value, version? } | { absent: true,
+    version? }`), `SavedEntity` (`Held { fields }` | `Tombstone { version? }` without `at`), `SavedAnswer`,
     `SavedClaim` (`Patch` | `Delete` in `Head.claims`), `WaitRecord` non-head `Lane` encoding, `EntityRefRows`,
-    `Mark.Entity`, `"ModuleDisabled"` in `Decline`, `EntityDiscarded` in `CATALOG`, `Act.InvalidUpdate` & `CleanupOf`
-    widened for `StoreListen` without `ActorId`.
-  - *Dropped / Forbidden:* `DisplacedAttempt.claims` (Q2); persisted `at` on `Held`/`Tombstone` (Q1); adding
-    `_tag: "Entry"` to `SavedEntry` (`record-shape.ts:354`); altering `RecordKey.owner`; `*Shape` TypeScript
-    identifiers (`pickKey` only); delimited template `BucketKey` strings; invented `UserClosure` / `StorageRefused`
-    codes.
+    `Mark.Entity`, `Mark.Answer`, `"ModuleDisabled"` in `Decline`, `EntityDiscarded` in `CATALOG`,
+    `Act.InvalidUpdate` & `CleanupOf` widened for `StoreListen` without `ActorId`.
+  - *Dropped / Forbidden:* `DisplacedAttempt.claims` (Q2); persisted `at` on `Held`/`Tombstone` (Q1); old `FORMAT = 9`
+    array-blob domain caches inside `entry/*` (discarded at Boot and Adopt); breaking `SavedClaim.kind` rename; `*Shape`
+    TypeScript identifiers (`pickKey` only); delimited template `BucketKey` strings; invented `StorageRefused` codes.
 
 ---
 
@@ -323,8 +342,12 @@ The order of writes within one step is @spec.EntityStore `EntityStepOrder`; the 
 - **`world.marksByRecord`** (`Map<EntityKey, EntityMark[]>`, owner: `entity-store.ts`, `Held` rebuilt from `Head`):
   mutated by `markUncertain`, `demoteQuiet`, `clearAttemptMark`, `proveGuarded`, `retargetHeldLane`, `forgetActor`,
   `disposal.ts#end()`.
-- **`world.forcedRepairs`** (`Map<EntityKey, ForcedRepairState>`, owner: `entity-store.ts`, re-queued on boot if
-  `Held`): mutated by `requestForcedRepair`, `onForcedRepairResult`, `clearForcedRepair`, `disposal.ts#end()`.
+- **`world.forcedRepairs`, `world.confirming`** (`Map<EntityKey, RepairAsk>` owned by `entity-marks.ts`,
+  `Map<EntityKey, ConfirmingTracker>` owned by `entity-marks.ts`): orthogonal `Asking`/`Overdue` executor and partial
+  `Entity.fields` `Confirming` tracker (`World` + `Boot` restore).
+- **`world.entityAnswers`** (`Map<AnswerId, AnswerRecord>` owned by `entity-answers.ts`): normalized `Pending |
+  Landed | Gone | Denied` answers with derived `answer.stale` (`FreshnessTable`), `minAsked`, and transient
+  `lastError`.
 - **`world.answersByRecord`, `world.answersByEntity` (nested `eqBuckets` + `broadAnswers` + `allAnswers`),
   `world.derivedByEntity`** (inverted lookup indexes, owner: `entity-store.ts`): mutated by `attachAnswer`,
   `detachAnswer`, `confirmEntity`, `disposal.ts#end()`.
@@ -334,64 +357,66 @@ The order of writes within one step is @spec.EntityStore `EntityStepOrder`; the 
   `recordWriteDispatch`, `settleWrite` (all endings), `onListenFrame`, `applyReadResponse`, `collectDue`,
   `disposal.ts#end()`.
 - **`world.dormantCache`, `world.dormantClaims`** (`Map<EntityKey, DormantCacheEntry>`, `Map<EntityKey,
-  DormantClaim[]>`, owners: `entity-record.ts` + `admit.ts`): mutated by `boot`, `adoptDomainFragment`, `forgetActor`,
-  `disposal.ts#end()`.
+  DormantClaim[]>`, owner: `core/fate.ts`, `@spec.Records S4`): mutated by `boot`, `adoptDomainFragment`,
+  `forgetActor`, `disposal.ts#end()`.
 - **`world.nextMintSeq`, `world.storeDisabled`**: monotonic `mintSeq` counter (`UnechoedWrite.writeSeq` uses
   `tx.mintPosition()` on shared `world.counter` alongside `askedAtSeq`) and session disable lock, owned by
   `entity-store.ts`.
 
 ---
 
-## 3. Resolving Hole H12 (@task.V3.T125) — `CacheKey`, `EntityRefRows`, GC & Internal Comparator
+## 3. Resolving Hole H12 (@task.V3.T125) — `CacheKey`, `EntityRefRows`, GC & Internal Comparator (`FORMAT = 10`)
 
 ### 3.1 `CacheKey` Separation & Normal Form (`Records.spec I8`)
 
-- **Preserving `RecordKey.owner` (`record-key.ts:12-17`):** Every existing `RecordKey` variant (`Actor | Work | Lane |
-  Owed`) carries `owner: Owner`, and all 6 `parseKey` callers (`admit.ts:91,247`, `persist.ts:48`,
-  `record-structure.ts:99`, `incarnations.ts:308`, `record-key.ts`) rely on `.owner`. Extracting **`CacheKey`** (`Entry`
-  | `Entity`) with `parseCacheKey` leaves `RecordKey` completely intact while unifying `entry-store.ts` and
-  `entity-store.ts` inside `record-structure.ts` (`Structured.cache`) and `admit.ts`. `CacheKey.Entity` encodes
-  `entity/<escapedEntityId>|<keyText>` (escaping `%`, `/`, `|`).
-- **Keeping `SavedEntry` Intact (`FORMAT = 9`):** Existing `SavedEntry = Schema.Struct({ data: Schema.Json, at:
-  Schema.Finite })` (`record-shape.ts:354`) stays untouched inside `EntryRecord = envelopeOf(SavedEntry)` so pre-v9
-  `entry/` records are never discarded. `SavedEntity = Held | Tombstone` (NO `at`, per Q1) uses its own `EntityRecord =
-  envelopeOf(SavedEntity)` added to `bodiesDigest()` (`core/record-format.test.ts:10`). Persistence advances cleanly
-  to `FORMAT = 9` (after `Streams` `8`), widening `envelopeOf` (`record-shape.ts:337`) to `[6, 7, 8, 9]`, adding
-  `Mark.Entity` to `world.ts` and `persist.ts` (`rank`, `actorOf`, `groupOf`, `writeOf`), constructing `Fate.Dormant`
-  in `record-structure.ts` / `admit.ts`, and registering `EntityDiscarded` (`report: true`) in `catalog.ts`.
-- **Normal Form (`Records.spec I8` & `I4`):** Primary-key fields NEVER repeat inside `Held.fields` (`keyText` decodes
-  via `entity.Key`). `Held.fields: {}` is valid **iff** the entity declares `0` non-primary-key fields, and `Discard`s
-  (`EmptyHeld`) iff the entity declares `>= 1` non-PK field. Persisted `Tombstone` requires `version` (Q1, `R4`).
+- **Preserving `RecordKey.owner` (`record-key.ts:12-17`):** Extracting **`CacheKey`** (`Entry | Entity | Answer`)
+  with `parseCacheKey` leaves `RecordKey.owner` intact while unifying `entry-store.ts`, `entity-store.ts`, and
+  `entity-answers.ts` inside `record-structure.ts` (`Structured.cache`) and `admit.ts`. `CacheKey.Entity` encodes
+  `entity/<escapedEntityId>|<keyText>` and `CacheKey.Answer` encodes `answer/<domain>|<entry>|<keyText>`.
+- **Unified `FORMAT = 10` & Backward-Compatible Upgrade from Live `FORMAT = 9`:** `record-shape.ts:10` and
+  `entity-record.ts:247` step from live `FORMAT = 9` to `FORMAT = 10`; `envelopeOf` widens to `[6..10]`, cache
+  envelopes (`Entry`, `Entity`, `Answer`) accept `[9, 10]`. Keeping `SavedClaim.kind: "Patch" | "Delete"` and optional
+  `Tombstone.version?` preserves every `FORMAT = 9` `work/*` and `entity/*` record verbatim under `onExcessProperty:
+  "error"`. Old `FORMAT = 9` array-blob domain read caches inside `entry/*` classify `Discard` cleanly both at `Boot`
+  AND at lazy `Adopt` (populating fresh normalized `answer/*` records while keeping plain `resource` `entry/*`
+  intact). Unloaded lazy `entity/*` and `answer/*` bytes stay untouched inside `world.dormantCache`.
+- **Normal Form (`Records.spec I8` & `I4`):** Primary-key fields NEVER repeat inside `Held.fields`. `SavedEntityField`
+  unifies `{ value, version? } | { absent: true, version? }`, and `Held.fields: {}` is valid even on optional-only
+  records (fixing the false `EmptyHeld` discard). Persisted `Tombstone` carries `{ version }` on versioned entities;
+  unversioned `Tombstone`s stay RAM-only (`asked <= pos` where `pos = landedPos`, held ONLY by `oldestRunning <= pos`,
+  never pinned past `entityGcTime` by plain `Landed` answers).
 - **Envelope Independence:** Entity records validate solely against each entity's `fields`, `primaryKey`, and
   `version?` schemas — editing machine states or memory never wipes valid cached entity records.
 
 ### 3.2 Complete `EntityRefRows` Table (@spec.EntityStore.I3, `Records.spec R15`)
 
-Every persisted field of `SavedEntity` (`EntityRecord`) and `SavedClaim` maps strictly over `Records.spec:652`
-`Cell = Dropped | Carried | Starts | ResetRecord | Waits | Discard | Never` across `(doesNotRead | lacksName |
-recordLacks | notLoaded)`:
+Every persisted field of `SavedEntity`, `SavedAnswer`, and `SavedClaim` maps strictly over `Records.spec`
+`Cell = Dropped | Carried | Starts | ResetRecord | Discard | Dormant | Never` (no `Waits` cell — lazy machines hold
+whole bytes in `Dormant` until adoption!) across `(doesNotRead | lacksName | recordLacks | notLoaded)`:
 
-- **1. `cache.Entry.{contract, key, data, at}`** -> `Discard | Discard | Never | Waits`
-  - *Post:* Keeps `{ data, at }` (`SavedEntry`); expires on `now - at >= gcTime -> Discard`, else `Starts` stale.
-- **2. `cache.Entity.{entity, keyText}`** -> `Discard | Discard | Never | Waits`
+- **1. `cache.Entry.{contract, key, data, at}`** -> `Discard | Discard | Never | Dormant`
+  - *Post:* Domain array blobs with `format < 10` discard at `Boot` & `Adopt`; plain reads expire on `now - at >=
+    gcTime -> Discard`, else `Starts` stale.
+- **2. `cache.Entity.{entity, keyText}`** -> `Discard | Discard | Never | Dormant`
   - *Post:* Bad key / PK failure -> `Discard`; `notLoaded` stashes `Dormant` bytes in `world.dormantCache`; zero user
     callbacks (`I8`).
-- **3. `cache.Entity.Held.fields[f].value`** -> `Dropped | Dropped | Starts | Never`
-  - *Post:* PK in `Held.fields` -> `Discard` whole record. Unheld boot sets `unheldSince := now` (Q1). Empty remaining
-    `fields` -> valid iff 0 non-PK fields declared, else `EmptyHeld -> Discard` + `EntityDiscarded`.
+- **3. `cache.Entity.Held.fields[f].{value|absent}`** -> `Dropped | Dropped | Starts | Never`
+  - *Post:* PK in `Held.fields` -> `Discard` whole record. Confirmed `{ absent: true }` omits `Value`; `Held.fields:
+    {}` stays valid across all-optional records (`Starts: absent`). Unheld boot sets `unheldSince := now` (`Q1`).
 - **4. `cache.Entity.Held.fields[f].version`** -> `Dropped | Dropped | Starts | Never`
-  - *Post:* `lacksName` clears version to `None` (stale); `recordLacks` sets `None` if declared, ensuring incomparable
-    versions never falsely win `compareEntityVersion`.
-- **5. `cache.Entity.Tombstone.version`** -> `Discard | Discard | Discard | Waits`
+  - *Post:* `lacksName` clears version to `None` (stale); `recordLacks` sets `None` if declared.
+- **5. `cache.Entity.Tombstone.version`** -> `Discard | Discard | Discard | Dormant`
   - *Post:* Unversioned entities NEVER persist tombstones (`recordLacks` always `Discard`).
-- **6. `work.claims[i].{entity, keyText}`** -> `Dropped | Dropped | Never | Waits`
-  - *Post:* `notLoaded` stores full `DormantClaim { owner, attempt, mintSeq, claim }` in `world.dormantClaims` (amending
-    `Records.spec:694` from `Never` to `Waits`).
-- **7. `work.claims[i].{kind, fields[f]}`** -> `Dropped | Dropped | Never | Never`
-  - *Post:* `SavedClaim` is a union (`Patch` with `NonEmptyArray<string>` vs `Delete` with `[]`); stripping `lacksName`
-    fields down to empty on `Patch` drops that claim cleanly (amending `Records.spec:334` to carry `kind`).
-- **8. `work.claims[i].basedOn`** -> `Dropped | Dropped | Starts | Never`
-  - *Post:* Forced repair still repairs target record cleanly; `basedOn: None` conservatively keeps `Quiet` un-provable.
+- **6. `cache.Answer.{domain, entry, keyText, pages}`** -> `Discard | Discard | Never | Dormant`
+  - *Post:* Expired `now - at >= gcTime` -> `Discard`; zero circular anchor `pages[0]` holds (`AnswerTable`).
+- **7. `work.claims[i].{entity, keyText}`** -> `Dropped | Dropped | Never | Dormant`
+  - *Post:* `notLoaded` stores full `DormantClaim { owner, attempt, mintSeq, claim }` in `world.dormantClaims`
+    (marking loaded entities `uncertain: true` and preventing GC without entering `RecordQueue`!).
+- **8. `work.claims[i].{kind, fields[f]}`** -> `Dropped | Dropped | Never | Never`
+  - *Post:* `SavedClaim` preserves `kind: "Patch" | "Delete"`; stripping `lacksName` fields to empty on `"Patch"` drops
+    that claim cleanly.
+- **9. `work.claims[i].basedOn`** -> `Dropped | Dropped | Starts | Never`
+  - *Post:* `basedOn` encodes/decodes via `meta.version` JSON codec (preserving `Date` and `bigint`); corrupt -> `None`.
 
 Type-level totality over `RefMapsOf` fails compilation if any persisted field lacks a cell; a runtime alphabet mutation
 test flips every field and confirms exact `Fate` / `Discard` / `Dropped` behavior.
@@ -497,7 +522,7 @@ Per Q2 (`[decided: user 2026-11-27]`), `core/cells.ts:285,287` never moves `Canc
                           └─ subscribed answers -> RepairHeap (repairSlots=4); unsubscribed -> stale
 ```
 
-- **Catalog & Target Alignment:** Drop invented `UserClosure` code; report whole-batch mapper failures via `Defect`
+- **Catalog & Target Alignment:** Report whole-batch mapper failures via `Defect` (`ListenerThrew`) +
   (`ListenerThrew`) + `Act.InvalidUpdate` and drop only offending versionless `Entity.delta` frames via runtime
   `CATALOG` `VersionRequiredOnDelta` + `Act.InvalidUpdate` (widening `Act.InvalidUpdate` & `CleanupOf` to accept
   `StoreListen` without `ActorId`). `listen(stream)` requires `delivers: "every"` (`ListenRequiresEvery` in `CHECKS`);
@@ -553,19 +578,12 @@ export type Entity<
   readonly patch: <K extends ExactEntityKey<F, PK> | ReadonlyArray<ExactEntityKey<F, PK>>>(
     key: K,
     fields: ValidPatch<F, V>,
-  ) => PatchInstruction<Id>;
+  ) => PatchInstruction<Id, unknown>;
   readonly delete: <K extends ExactEntityKey<F, PK>>(
     key: K,
     options?: { readonly version?: V extends keyof F ? F[V]["Type"] : never },
   ) => DeleteInstruction<Id>;
-  readonly all: AlsoTarget<Id>;
-  readonly where: (
-    predicate: (record: FilterRecordProxy<F, V>) => WhereExpr<Id>,
-  ) => AlsoTarget<Id>;
-  readonly fields: <K extends ExactEntityKey<F, PK>>(
-    key: K,
-    fields: ReadonlyArray<Exclude<keyof F & string, PK[number] | Exclude<V, undefined>>>,
-  ) => AlsoFieldsTarget<Id>;
+  readonly where: (predicate: (record: RecordRefs<F>) => WhereExpr<never>) => EntityPredicate<Id>;
   readonly delta: V extends keyof F & string
     ? <K extends ExactEntityKey<F, PK>>(
         key: K,
@@ -573,13 +591,19 @@ export type Entity<
       ) => ListenInstruction<Id>
     : never;
   readonly row: (record: Schema.Struct<F>["Type"]) => ListenInstruction<Id>;
-  readonly pick: <const Ks extends ReadonlyArray<keyof F & string>>(fields: Ks) => EntityPick<Id, F, Ks>;
+  readonly pick: <const Ks extends ReadonlyArray<keyof F & string>>(...fields: Ks) => EntityPick<Id, F, Ks>;
   readonly get: <const S extends ReadonlyArray<keyof F & string> = ReadonlyArray<keyof F & string>>(
     snapshot: EntitySnapshot,
     key: ExactEntityKey<F, PK>,
     pick?: S,
   ) => EntityView<F, PK, S> | EntityDeleted | undefined;
 };
+
+export type EntityPick<
+  Id extends string,
+  F extends Schema.Struct.Fields,
+  Ks extends ReadonlyArray<keyof F & string>,
+> = Branded<"entityPick"> & { readonly entity: Id; readonly Record: Schema.Struct<Pick<F, Ks[number]>> };
 
 export type EntityView<F extends Schema.Struct.Fields, PK extends ReadonlyArray<keyof F & string>,
   S extends ReadonlyArray<keyof F & string>> = Pick<Schema.Struct<F>["Type"], S[number]> & {
@@ -589,8 +613,25 @@ export type EntityView<F extends Schema.Struct.Fields, PK extends ReadonlyArray<
     readonly predicted: ReadonlySet<S[number]>;
     readonly unconfirmed: ReadonlySet<S[number]>;
     readonly uncomputed: ReadonlySet<S[number]>;
+    readonly contested: ReadonlySet<S[number]>;
   };
 export type EntityDeleted = { readonly _tag: "Deleted"; readonly uncertain: boolean };
+export type AnswerView<R> =
+  | { readonly state: "Pending"; readonly stale: false; readonly error?: unknown }
+  | {
+      readonly state: "Landed";
+      readonly stale: boolean;
+      readonly items: ReadonlyArray<R>;
+      readonly hasMore: boolean;
+      readonly error?: unknown;
+    }
+  | {
+      readonly state: "Gone";
+      readonly stale: boolean;
+      readonly error: string;
+      readonly items?: ReadonlyArray<R>;
+    }
+  | { readonly state: "Denied"; readonly stale: boolean; readonly error: string };
 ```
 
 - **`hostFromCore` Boundary (`vite.config.ts:375-382`):** `src/entity.ts` and `src/domain.ts` sit outside `src/host/`,
@@ -649,7 +690,7 @@ const validRead = read(boardCardsRes)
   .orderBy(cardOrder)
   .pagedBy("cursor", ({ output }) => output.nextCursor);
 expectTypeOf(validRead).toEqualTypeOf<
-  DomainReadEntry<"Kanban/boardCards", "Kanban/Card", typeof boardCardsRes, "pagedList">
+  DomainReadEntry<"Kanban/boardCards", Card, typeof boardCardsRes, "orderedList", "cursor">
 >();
 domain("BadKanban", {
   // @ts-expect-error UncoveredReadInput: `columnId` missing from where/orderBy/pagedBy/ignoring/serverMatches
@@ -683,19 +724,19 @@ machine(DragCardDef, ({ S, O }) => ({
 ### 7.1 Index & Memoization Mechanics Grounded in Codebase
 
 1. **Nested Equality-Bucket Answer Index (`answersByEntity`):** Parses top-level `and(...)` conjuncts into nested
-   `Map<FieldName, Map<CanonicalKey, ReadonlySet<AnswerKey>>>` (no delimited `BucketKey` template strings, obeying
+   `Map<FieldName, Map<CanonicalKey, ReadonlySet<AnswerId>>>` (no delimited `BucketKey` template strings, obeying
    `flow-state/no-id-text`). When a partial `Entity.delta` omits an indexed field whose before/after value is unknown,
    `eqBuckets[field]` plus `broadAnswers` alone can miss a bucketed `eq(field, v)` answer that evaluates to `Maybe`, so
    matching falls back to scanning `allAnswers(entityId)` not ruled out by known fields (`O(A_entity * E_ast)` worst
    case).
 2. **Derived Claim & Mark Lists (`claimsByRecord`, `marksByRecord`):** Keyed by `EntityKey` (`O(C_k)`, `O(M_k)`).
-3. **`tx.ts` Single-Step Copy, `Tx.Touched`, & `publication.ts` Reactivity:** `tx.ts:217-224` (`draft(field)`) copies
-   `new Map(map)` only on first write per step, so `1,024`-card `.list` install batches in ONE `Tx` step (`1` shallow
-   copy, zero `O(|entities|^2)` blowup). `Tx.Touched` tracks actor/scope keys, `addTouchedReaders` scans
-   `world.incarnations`, and `host/publication.ts:53-61,111-133` checks entity/store revision alongside `sameValue` in
-   `reuse` (or `Snapshot` exposes `entityRev`) so `Entity.get` updates are never swallowed by `sameValue` ignoring
-   `WeakMap`/symbol backing. `Entity.get` memoizes by `(entityRev, claimsRev, pickKey)` (advancing `entityRev` on both
-   `Present` and `Tombstone` transitions plus `world.claimsRev`). `RepairHeap` gives `O(log Q)` push/pop.
+3. **`tx.ts` Single-Step Copy, `SnapshotDeps` (`O(affected + expired)`), & `publication.ts` Reactivity:** `tx.ts`
+   `draft(field)` copies `new Map(map)` only on first write per step, and `tx.setEntityStore` collects touched
+   `{ entities, answers }` without setting `touchedAll = true`! `host/snapshot.ts#entityReaderAt(world, machines, now,
+   tracker)` records each computed actor's read `(EntityKey, AnswerId, earliestStaleAt)` pairs and swaps that actor's
+   `SnapshotDeps` entry only after `snapshotIn` returns. `host/publication.ts` evaluates `pending.touched` union
+   tracked dependents union `placingActors` union `earliestStaleAt <= now` at cut `now`, preventing `PublicationDrift`
+   on stale boundary expiry (@spec.Host.R25) while keeping untouched components referentially identical (`reuse`).
 
 ### 7.2 Honest Time & Space Complexity
 
@@ -726,11 +767,14 @@ restored/dormant claims across `H_tot`.
 ## 8. Implementation Map, Step-12 Parity & Confirmed Decisions (`Q1`–`Q6`)
 
 - **`core/record-key.ts` & `entry-store.ts`:** Extract `CacheKey` (`Entry | Entity`) keeping `RecordKey.owner` intact.
-- **`core/record-shape.ts` & `record-format.test.ts`:** `FORMAT = 9`, `envelopeOf` `[6, 7, 8, 9]`, `SavedEntity` without
-  `at`, `SavedClaim` in `Head.claims` (no `DisplacedAttempt.claims`), `WaitRecord` non-head `Lane`, `bodiesDigest()`,
-  amending `Records.spec:265-266, 334, 344-347, 694, 697-698`.
-- **`core/admit.ts`, `admit-work.ts`, `fate.ts`, `world.ts`, `persist.ts`:** `EntityRefRows`, `Dormant` construction,
-  already-heard `Held` without `Restored`, `Mark.Entity`, `Alarm.CollectEntity` + `alarm-drift.ts` parity.
+- **`core/record-shape.ts` & `record-format.test.ts`:** `FORMAT = 10` (from live `FORMAT = 9`), `envelopeOf` `[6..10]`,
+  cache `[9, 10]` (discarding old `FORMAT = 9` domain `entry/*` array blobs cleanly on `Boot` and `Adopt`),
+  `SavedEntity` (`{ value | absent: true }`, optional `Tombstone.version`) without `at`, `SavedAnswer`, `SavedClaim`
+  `kind` in `Head.claims` (no `DisplacedAttempt.claims`), `WaitRecord` non-head `Lane`, `bodiesDigest()`.
+- **`core/admit.ts`, `admit-work.ts`, `incarnations.ts`, `lanes.ts`, `entity-*.ts`:** `EntityRefRows`, `Dormant`
+  `world.dormantCache` + `Adopt` collision check, `T172` displaced settles passing `cells.ts` `delivered` outcome,
+  `Bug 5C` key-only `carrierOf` + `queues.releaseHeld` on any queue index, `Confirming` orthogonal state, and
+  `TabChannel` `BatchLanded`/`ReadObserved`/`AnswerInvalidated`/`WorkAdvisory`.
 - **`core/cells.ts`, `lanes.ts`, `lane-moves.ts`, `lane-adopt.ts`, `incarnations.ts`, `disposal.ts`, `vocabulary.ts`:**
   `WaitRecord` `started = None` + `sendPromoted` guard, atomic queue pops on supersede/cancel/leave/dispose,
   `Forget(actor)` cleanup, `retargetHeldLane` re-owner, `disposal.ts#started()` vs `end()` (`Life.Disposing` repair
@@ -749,11 +793,11 @@ restored/dormant claims across `H_tot`.
   - `chat`: `history` resource (`messages` domain with `pagedBy`/`more`, `.byKey`), `send` (`serialize`, `idempotency:
     ["clientId"]`), `deleteMessage`, `.gone` tombstones, `guarded` edit.
 
-| Question | Confirmed Decision (`[decided: user 2026-11-27]`)        | Impact                                                |
-| -------- | -------------------------------------------------------- | ----------------------------------------------------- |
-| `Q1`     | **B**: Drop `entity({ gcTime? })` & persisted `at`       | One `entityGcTime`; no `at` on `Records.spec:346-347` |
-| `Q2`     | **B (`FORMAT = 9`)**: Drop `DisplacedAttempt.claims`     | Claims in `Head.claims`; `envelopeOf` `[6, 7, 8, 9]`  |
-| `Q3`     | **A**: Restored `Held` shows base + `uncertain: true`    | Zero callbacks on boot/`retry` (`Records.spec I14`)   |
-| `Q4`     | **A**: `Entity.order` + `typeof Entity.Order.Type`       | Zero-annotation shared `.orderBy` helpers             |
-| `Q5`     | **A**: `operations: ({ E }) =>` accepts `Bound`/`Domain` | `Domain.outcomes` binds `E.*`; bare read allowed      |
-| `Q6`     | **A**: `repairSlots = 4`, `forcedRepairMaxAsks = 3`      | Bench-calibrated defaults on step-12 fixtures         |
+| Q    | Confirmed Decision                                  | Impact                                             |
+| ---- | --------------------------------------------------- | -------------------------------------------------- |
+| `Q1` | **B**: Drop `entity.gcTime` & `at` (`2026-11-27`)   | One `entityGcTime`; no `at` on `SavedEntity`       |
+| `Q2` | **B**: No `DisplacedAttempt.claims`; `FORMAT = 10`  | Superseded `9` -> `10` for `SavedAnswer` (`Rev 3`) |
+| `Q3` | **A**: Restored `Held` shows base + `uncertain`     | Zero callbacks on boot/`retry` (`Records I14`)     |
+| `Q4` | **A**: `Entity.order` + `Entity.Order.Type`         | Zero-annotation shared `.orderBy` helpers          |
+| `Q5` | **A**: `operations` takes `Bound` & `Domain`        | `Domain.outcomes` binds `E.*`; bare read ok        |
+| `Q6` | **A**: `repairSlots = 4`, `forcedRepairMaxAsks = 3` | Bench defaults on step-12 fixtures                 |

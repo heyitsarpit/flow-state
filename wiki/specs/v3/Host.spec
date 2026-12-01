@@ -76,11 +76,40 @@ requirements
                 time or the end of the flying batch). A hidden page skips the backoff at most once per run of
                 refusals.
 
-    R7  Two tabs of one app never both write the store
-        source  @plan.Testing.O3, @plan.Runtime.O7.
-        must    At most one live open of an app and scope holds the lock; a second open boots `Second` and makes no
-                store call. A Story opens, closes and addresses tabs by name; a step on a gone or unopened tab is a
-                script fault.
+    R7  Two tabs of one app coordinate persistence cleanly without background theft or split-brain
+        source  @plan.Testing.O3, @plan.Runtime.O7, @proposal.multitab-coherent-handover, @proposal.entity-store-rev3.
+        must    [decided: agent design-lead 2026-12-01] Why: naive single-tab strand (`Second` never recovers) loses
+                user edits after Tab 1 closes, while `steal: true` hijacks foreground tabs on `Cmd+Click` and ephemeral
+                `persist: true` HTTP calls lose `/pay` durability. Reverse: permanent `Second` latch or naive steal.
+                At most one live open of an app and scope holds `"Owner"` (`OwnershipPhase.Owner`).
+                - Background opens (`hidden === true`, e.g. `Cmd+Click`) never acquire `ScopeLock` or increment `claim`.
+                    Reloading an `Owner` (`pagehide(persisted=false)`) keeps `RELOAD_GRACE_MS` (`300 ms`) keyed by
+                    `sessionStorage` `tabId` (reused ONLY when `PerformanceNavigationTiming.type === "reload"`, so 
+                        Chrome
+                    Duplicate Tab mints a fresh `tabId`): existing `Second` tabs hold off reclaiming for `300 ms` after
+                    unexpected owner close (zero wait on `OwnerReleased("yield")`), while a fresh visible navigation
+                    (e.g. single-tab MPA `<a href>`) acquires free `ScopeLock` immediately in `0 ms` with no 
+                        `OwnerAlive`.
+                - A non-owner (`Second`) reads confirmed `entity/*`, valid-`gcTime` `answer/*`, and initial read-only
+                    `actor/*` via `Store.loadReadOnly` (optional custom `Store` omitting `loadReadOnly` starts empty so
+                    `Second` never fences `Owner`); receives live `TabChannel` `BatchLanded` / `AnswerInvalidated` /
+                    `WorkAdvisory` / `ScopeCleared`; shares clean network `Read` results back to `Owner` via
+                    `ReadObserved` (or carries `ramOnlySinceLoad` forward cleanly on `Promote`); runs non-domain
+                    `persist: false` actors normally; and declines both `persist: true` commits AND shared Domain writes
+                    (when app configures multi-tab persistence) as `NotSent { NoPersistence }`.
+                - Cooperative foreground handover: when a visible focused `Second` posts `RequestYield`, an `Owner` that
+                    is `!focused` sets `yieldPending = true` (flushing `Marked` debounce at once if needed) and steps
+                    down once `Quiet && inFlightPersistedWrites === 0 && mail.size === 0` in strict order:
+                    `Input.StepDownSecond` -> `Edge.pauseToInactive` -> `Store.close` -> async `lock.release` -> post
+                    `OwnerReleased("yield")`. On `Promote`, `Store.load` reconciles live read-only `persist: true`
+                    incarnations atomically to authoritative disk state (`ledger.start` for owed rows, keeping React
+                    handles and all `persist: false` actors intact). Side-by-side visible `Second` tabs promote when
+                    locked owner yields/closes; `Unavailable` locks use `TabChannel` `WhoIsOwner`/`OwnerAlive` discovery
+                    before calling `Store.load`.
+                - Terminal fence: once `Owner` hits IDB `"fenced"`, `Claimed(c2 > claim)`, unexpected lock loss,
+                    `closed`, or failed resume verification, it enters terminal `Fenced` (`"OwnershipLost"`),
+                    never re-promotes in-place, and declines initial sends + `Acknowledging` transitions (`!sentBefore`)
+                    as `NotSent { NoPersistence }` while keeping `Held` retries honest (`@spec.Operations` `Bug 2C`).
 
     R8  No Story route skips the verdict
         source  @plan.Testing.O1, @plan.Rules.O4.
@@ -150,38 +179,39 @@ requirements
                 piece. Reverse: lookups read live incarnations only.
 
     R16  The saved scope is one owner's committed prefix
-        source  @plan.Persistence.O7, @plan.Persistence.O5, @plan.Persistence.O1.
-        must    A `Store` build's `load` claims its app and scope; once a later build loaded, every `write` and `clear`
-                of the earlier build is refused `fenced` and lands nothing. A build whose connection closed (its
-                services released, a version change, a wipe) refuses every later call `closed`, for good; a batch
-                already held still takes its own answer. A forget is one `clear`: every record of the scope removed
-                in one atomic batch, with no load first, after which the clearing build's own writes are `fenced`.
-                Every readwrite batch asks strict durability. Where the platform has no lock, every open owns and
-                the last opener's load fences the others. A batch issued behind flying ones carries their marks too,
-                so a refused head never leaves the store holding a later cut's keys without its own. While the
-                head is out, at most one batch is out behind it: a later issue waits, its marks joined to what
-                waits, and goes behind the batch left when the head lands, carrying every earlier mark; only a
-                pagehide issues past it, once. [decided: user 2026-11-25] Why: a transaction that never completes
-                must not grow memory until the tab crashes (3,029 batches, about 8.7 GB). Reverse: issue every
-                batch, unbounded.
-                [decided: agent requirements 2026-11-25] Why: the accepted store fence, atomic clear and durability
-                of the host foundations consult (Q2, Q6, Q7, Q10) had no Spec home. Reverse: the per-route rules.
+        source  @plan.Persistence.O7, @plan.Persistence.O5, @plan.Persistence.O1, @proposal.multitab-coherent-handover.
+        must    A `Store` build's `load` claims its app and scope (`OpenOwner(claim)`); once a later build loaded, every
+                `write` and `clear` of the earlier build is refused `fenced` and lands nothing, and any pending ticket
+                fires `StoreLost` in the same step (`Bug 2B`). `Store` also provides `loadReadOnly` (`OpenReadOnly`:
+                `readonly` TX + `tx.commit()`, never bumping `claim` and never fencing `Owner`), `suspend` (closes
+                idle IDB connection cleanly on `bfcache` / `freeze` into `Suspended(claim)` without setting terminal
+                `Closed`), `verifyClaim` (reopens from `Suspended` on visible `resume` verifying stored claim equality),
+                and `close` (closes IDB into terminal `Closed` on yield / `Fenced` / disposal without disposing `Store`
+                Layer). A connection reaching terminal `Closed` refuses every later call `closed` unless freshly
+                reopened through `load`/`loadReadOnly` on clean `Promote`. A forget is one `clear`: every record of the
+                scope removed in one atomic batch, with no load first, after which the clearing build's own writes are
+                `fenced` and `TabMessage.ScopeCleared` notifies peers. Every readwrite batch asks strict durability
+                and calls `tx.commit()`, verifying `counts.succeeded === counts.made`. Where `navigator.locks` is
+                unavailable (Android WebView / lockless / `Fake.locks.absent()`), a visible opener probes
+                `TabChannel.WhoIsOwner` (`50 ms` wait): if a live `OwnerAlive` arrives, it stays `Second` (posting
+                `RequestYield` if focused) rather than fencing the foreground `Owner`. Batch pipelining rules (head +
+                at most one waiting batch carrying earlier marks, `pagehide` behind flying) hold; `afterRefusal` never
+                skips backoff on `"quota"` or `"failed"` (`Bug 2A`), and `close(forget: true)` clears pending retries.
 
-    R17  A Story page freezes, resumes and is addressed by its declared name
-        source  @plan.Testing.O6, @plan.Testing.O7.
-        must    A tab freezes only while Hidden. A frozen tab runs no step and no task, hears no page word, and its
-                clock stands still; `resume` leaves it Hidden and its due timers fire then. A frozen tab's death,
-                and its reload (a death, then a boot), hear no `pagehide`. The host listens to no freeze or resume
-                event. A tab is a value, `Tab(name)`; the root chain is the default tab. `hide`, `show`, `reload`,
-                `freeze`, `resume`, `closeTab` and `Fake.locks.lose` take an optional Tab (none: the default tab);
-                `openTab(tab, build)` and `inTab(tab, build)` run build's words on that tab: the actor words `ensure`,
-                `create`, `detach`, `send`, `dispose`, `props`, and the reads `checkpoint` and `emits`; a scope has
-                no page, world or clock word and opens or enters no other tab. A declared `Tab("main")` names the
-                default tab again. A tab used before its open or after its close, and two Tabs of one name, are
-                script faults.
-                [decided: agent requirements 2026-11-25] Why: a browser freezes only a hidden or cached page, and a
-                frozen page runs no task; the user's final tab design (2026-11-25, on @task.V3.T112). Reverse: Story
-                pages with no freeze, as before.
+    R17  A Story page freezes, focuses, bfcache-hides, resumes, and is addressed by name
+        source  @plan.Testing.O6, @plan.Testing.O7, @proposal.multitab-coherent-handover.
+        must    A tab freezes only while Hidden; `freeze` and `hide({ persisted: true })` transition `Edge` ->
+                `Suspended` first, call `Store.suspend()`, close `TabChannel`, abort queued lock watchers, release
+                `ScopeLock`, and issue zero new IDB batches inside `bfcache` `pagehide(persisted=true)` (`Safari 12/12`
+                bug). `show({ persisted: true })` / `Pageshow(persisted=true)` reloads (`location.reload()` in browser)
+                when `wasOwner: true`, whereas `Second` (`wasOwner: false`) stays alive and syncs via `TabChannel`
+                preserving tab-local `persist: false` state. On Chrome `resume`: while `hidden()` (`I42`), ex-`Owner`
+                uses `Store.loadReadOnly()` without `ScopeLock` (entering `Fenced` if `claim` changed, else stepping
+                down cleanly to `Second`); once `!hidden()` (`Visible`), verifies `ScopeLock` + `verifyClaim`, marks
+                placed answers `Marked("resume")`, and reopens streams if still `Owner`, else `Fenced`. A tab is
+                `Tab(name)` (`Tab("main")` default). `hide`, `show`, `focus`, `reload`, `freeze`, `resume`, `closeTab`,
+                `Fake.locks.{lose,silentLose,reject,absent}`, `Fake.storage.failComplete`, and
+                `claimPersistence(tab?, options?)` extend Stories; `openTab` / `inTab` keep isolation cleanly.
 
     R18  Words made before ready keep their order
         source  @plan.Runtime.O2, @plan.Persistence.O5, @plan.React.O2.
@@ -279,8 +309,10 @@ requirements
                 otherwise the code construction would give), every entry of the closure stays `Inactive`, its
                 dormant groups keep their bytes, no actor exists, and a later holding call tries again. A check that
                 passes binds S20 at once and offers one driver step, `Adopt`, which cannot fail: it adds the
-                closure's compiled machines to the World, calls `admit(Source.Adopt)` and `install` on the closure's
-                dormant groups (Records), which add to the World and wake each owed identity, all in one step, so
+                closure's compiled machines to the World, installs `dormantCache` `entity/*` and `answer/*` records
+                (`EntityStore`), then calls `admit(Source.Adopt)` and `install` on the closure's dormant groups
+                (Records), emitting `Incarnated` strictly before any restored `Ended`, promoting dormant claims into
+                `RecordQueue` and `ForcedRepair`, and merging staged hydration entities/answers, all in one step, so
                 no reader sees part of a closure; the call's own word runs next, and its ensure finds a woken
                 identity live and only attaches. Holding an `Adopted` entry's own object again is
                 no step. Disposing or forgetting every actor of an entry leaves it `Adopted`; forgetting the scope
@@ -381,6 +413,29 @@ requirements
                 A read whose ending is already queued is mail, served before the end, so it is not live work; one
                 settled after the end step was stopped by it. No warning for an end that stops nothing out, for
                 `disposeActor`, or for Runtime disposal. It decides nothing: the end runs as before.
+
+    R24  Persistence ownership is inspectable, reactive in React, and rejects invalid persistence config
+        source  @proposal.multitab-coherent-handover, @plan.Runtime.O7.
+        must    [decided: agent design-lead 2026-12-01] `PersistenceStatus` (`"Persisted" | "SecondTabNoPersistence" |
+                "OwnershipLost" | "NoPersistence"`) derives from `world.ownership` (removing the write-once
+                `evidence-log.secondTab` latch) and surfaces via `runtime.persistenceStatus()`, `inspect(runtime)`,
+                `subscribePersistence` internal port, and React `usePersistenceStatus()` + `useClaimPersistence()`,
+                never importing inspect code (`@spec.Inspection.R15`). `runtime.claimPersistence(options?)` (`steal`
+                defaults to `false`) returns `Effect<PersistenceStatus, StorageFailure>` requesting yield or steal
+                (never failing on refusal, failing `StorageFailure` on IDB I/O error); `runtimeSetup` and internal
+                `buildRuntime` reject `persistence` without `scope` (`InvalidConfiguration`). Custom `Store` adapters
+                may omit `loadReadOnly`, `suspend`, `verifyClaim`, and `close` (with safe non-fencing fallbacks). Why:
+                apps need live ownership control with zero accidental eviction. Reverse: write-once `secondTab` latch.
+
+    R25  Entity and answer snapshot reads track per-actor dependencies and stale deadlines in `O(affected)`
+        source  @proposal.entity-store-rev3, @spec.Host.R2.
+        must    [decided: agent design-lead 2026-12-01] `tx.setEntityStore` never sets `touchedAll = true`; steps
+                collect touched `{ entities, answers }`. `snapshot.ts#entityReaderAt` receives deterministic cut `now`
+                and records read `(EntityKey, AnswerId, earliestStaleAt)` per computed actor snapshot; only after
+                `snapshotIn` returns does `publication.ts` swap that actor's `SnapshotDeps` entry (preserving last deps
+                on skipped renders and storing `earliestStaleAt > now` in a min-heap woken by one host `staleTimer`
+                driving `publish` even when `S3` is empty). Why: eliminates `PublicationDrift` on stale expiry and
+                updates views in `O(affected + expired)`. Reverse: `touchedAll = true` or post-expiry stale drift.
 
 open
     Q1  Nothing is built, and the package sequences of `tests` are not written. The executable model checked the tables 
@@ -513,44 +568,44 @@ model
         S5  Snapshot listeners: `Map<ActorKey, Set<() => void>>`. Owner `subscribe` and its unsubscribe. Reader
             `publish`. Not saved.
         S6  Emit listeners: sets per actor. Owner `host/emits.ts`. Reader `emits.deliver`. Not saved.
-        S7  Edge phase: `EdgePhase`, its pending inside the phase. Owner `host/edge.ts` `transition`. Readers
-            `settled`, inspection. Not saved (the marks are).
+        S7  Edge phase: `EdgePhase` (`Inactive | Quiet | Marked | Out | Backoff | Suspended | Closed`), holding its
+            pending inside the phase (`Suspended` retains `deferredAnswers` and `needsRetryFlush`). Owner
+            `host/edge.ts` `transition`. Readers `settled`, inspection, `OwnershipCoordinator`. Not saved.
         S8  (cut) The judge's last incarnations, `Map<ActorKey, Incarnation>`, owner `host/judge.ts`. Superseded by the
             user's 2026-11-22 decision (@proposal.external-rules): `verdictOf` folds the run's evidence with a local
             `last`, so no state outlives the pass.
-        S9  Tab, per Story tab: `TabLife` with its open number. Owner `testing/run.ts` `tabs`. Readers the fake
-            store, servers, locks. Not saved.
+        S9  Tab, per Story tab: `TabLife` with its open number and `focused: boolean`. Owner `testing/run.ts` `tabs`.
+            Readers the fake store, servers, locks, handover tests. Not saved.
         S10 Batch, per fake store write: `Held | Landed | Refused | Aborted | Unheard`. Owner `platform/memory.ts`
             via the fake. Readers `left`, rules, `inflight`. Saved: the records it landed.
-        S11 Lock, per app and scope: `Free | Held(tab, open)` in the fake `Locks`. Owner the fake `Locks`. Reader
-            Runtime boot (`Ownership`). Not saved.
+        S11 Lock, per app and scope: `Free | Held(tab, open, queue)` in the fake `Locks`. Owner the fake `Locks`. Reader
+            Runtime boot and `OwnershipCoordinator`. Not saved.
         S12 Sweep run phase: `CellRun`. Owner `testing/sweep.ts` `tryCell`. Reader `cellOf`. Not saved.
         S13 Draw cursor: `{ position; left; queue; waiting: Option<Wait> }`. Owner `testing/generate.ts` `sourceOf`.
             Reader the generated Story. Not saved (the Story text is).
         S14 Fake world counters: per endpoint call count, per store batch index. Owner `testing/fake.ts`, where
             `log.push` is. Readers the generator, rules, `View`. Not saved.
         S15 A run's rule sets and its values with no rules, on the `StoryRun`: Owner `storyCompiled`. Readers
-            `verdictOf`, `ruleCoverage` (exported from `flow-state/testing`, the Story route's package export). Not 
-                saved.
+            `verdictOf`, `ruleCoverage` (exported from `flow-state/testing`, the Story route's package export).
+            Not saved.
         S16 Proved terminals, per ruled value: a memo. Owner `storyCompiled`. Reader `storyCompiled`. Not saved.
         S17 Boot queue, per Runtime: `Gathering(entries) | Drained | Dropped`, entries `Attach | Send` in arrival
             order (a local handle's props are one patch on its bridge, which its attach carries). Owner `boot-queue.ts`,
             one per Runtime in its internals, written by the React bridges and a booting tab's Story words. Reader
             its drain. Not saved.
-        S18 Store connection, per store build: `Unopened | Opening | Open(claim: Option<number>) | Unavailable |
-            Closed`. Owner `platform/indexeddb.ts` (all five), `platform/memory.ts` (`Open`, `Closed`). Readers the 
-                build's
-            calls. Not saved (IndexedDB saves the claim count and mark beside the records).
+        S18 Store connection, per store build: `Unopened | Opening | OpenReadOnly(claim) | OpenOwner(claim) |
+            Suspended(expectedClaim) | Unavailable | Closed`. Owner `platform/indexeddb.ts` (all seven),
+            `platform/memory.ts` (`Open*`, `Suspended`, `Closed`). Readers `load`, `loadReadOnly`, `suspend`,
+            `verifyClaim`, `write`, `clear`, `close`. Not saved.
         S19 Transaction, per IndexedDB load, batch or clear: `Making | Committed | Answered`. Owner
             `platform/indexeddb.ts` `transact`. Reader the call's fiber. Not saved.
         S20 Lazy entry, per lazy entry per Runtime: `Inactive | Adopted(machine)`. Owner the Runtime's entry table
             (`host/entries.ts`), which binds the machine object to its id, written only at construction (a closure
             eager wiring holds) and by a holding call whose check passed, by the table in `algorithm`, Lazy entry;
             `Adopted` is read from the core's catalog of compiled machines, which the `Adopt` step that call
-            offers fills, and which holds an eager-held closure from construction. Readers the send table 
-                (`NotAdopted`, from the World's
-            catalog), admission (`admit` treats an `Adopted` machine as loaded), `inspect(runtime)`, hydration's
-            transfer (@task.V3.T115). Not saved: every Runtime starts `Inactive`.
+            offers fills, and which holds an eager-held closure from construction. Readers the send table
+            (`NotAdopted`, from the World's catalog), admission (`admit` treats an `Adopted` machine as loaded),
+            `inspect(runtime)`, hydration's transfer (@task.V3.T115). Not saved: every Runtime starts `Inactive`.
         S21 React bridge attach, per `useActor` or ensuring `useActorByRef` handle: `Unattached(previous) | Queued |
             Attached(live) | Ended(live, last)`. Owner `react-bridge.ts` `bridgeAttach`, written by mount, the
             drain, unmount and the publication that shows the attached actor gone (`watchLive`); no read writes
@@ -568,8 +623,21 @@ model
                 phase in an Option reconciled
             inside reads beside an enum (two sources of truth), and emits, failures and time had no owner.
             Reverse: per-read reconciliation of `attached`.
-        Not state: the verdict (derived from the finished run), the outcome table, `left` (a read of S9 to S11 and the
-        Owners at the end), the Model and the `Turn` (`Changes`').
+        S25 Ownership phase (`host/ownership.ts`), per persisted Runtime: `Disabled | Claiming | Owner(claim, lock,
+            yieldPending) | Second(bootClaim) | SteppingDown(reclaim) | Frozen(wasOwner, claim) | Fenced | Closing`.
+            Owner `OwnershipCoordinator` (`host/ownership.ts`). Drives `world.ownership` and `subscribePersistence`.
+            Not saved.
+        S26 Cross-tab coordination channel (`host/tab-channel.ts`), per `(app, scope)`: `Open(BroadcastChannel) |
+            Closed`. Owner `TabChannel` (`host/tab-channel.ts`). Delivers `Claimed`, `RequestYield`, `OwnerReleased`,
+            `WhoIsOwner`, `OwnerAlive`, `BatchLanded`, `ReadObserved`, `AnswerInvalidated`, `WorkAdvisory`,
+            `SyncRequest`, `ScopeCleared`. Closed synchronously on `freeze` / `pagehide`. Not saved.
+        S27 Snapshot dependency index (`host/publication.ts`): per tracked actor `{ entities, answers, earliestStaleAt
+            }` + min-heap of `earliestStaleAt > now` deadlines woken by one host `staleTimer`. Owner
+            `publication.ts` (`host/publication.ts`), populated by `entityReaderAt` and swapped atomically post-render.
+            Not saved.
+        Not state: `PersistenceStatus` (`@R24`, derived from `world.ownership`), the verdict (derived from the finished
+        run), the outcome table, `left` (a read of S9 to S11 and the Owners at the end), the Model and the `Turn`
+        (`Changes`').
 
     CallbackInputs = No callback here reads a clock directly; `Published.at` is the slice's `env.now`, the time every
         snapshot of that version was derived at (`Operations`' overdue and age views read it through the core).
@@ -602,32 +670,38 @@ model
         // final(q: Quiescent, p: Unpublished): Published    -- stop and dispose; compares every memo entry
         // finalFromMemo(lifecycle): Published               -- stop, when the world owes mail
 
-        // src/core/world.ts (CHANGED: `Out` gains touched and lifeChanged; `tx.ts` imports it)
+        // src/core/world.ts (CHANGED: `Out` gains touched, lifeChanged, and entity/answer deltas; zero touchedAll)
         export type Out = {
             world; evidence; commands; readonly touched: ReadonlySet<ActorKey>; readonly lifeChanged: boolean
+            readonly touchedEntities: ReadonlySet<EntityKey>; readonly touchedAnswers: ReadonlySet<AnswerId>
         }
 
-        // src/host/edge.ts (CHANGED: flags to one phase; each phase owns its pending, so Quiet holds none)
+        // src/host/edge.ts (CHANGED: adds Inactive & full Suspended; Closed terminal only on Fenced / Dispose)
         export type Waiting = {                            // never empty: a mark, a ticket or keys to retry
             readonly marked: boolean; readonly tickets: ReadonlyArray<Ticket>; readonly again: Marks
         }
         export type EdgePhase = Data.TaggedEnum<{
+            Inactive: {}                                   // Second tab: accepts nothing, ready for Promote -> Quiet
             Quiet: {}
             Marked: { readonly at: number; readonly waiting: Waiting }            // `at` is the one due time
             Out: { readonly flying: NonEmptyReadonlyArray<Carried>; readonly waiting: Option.Option<Waiting>
                 readonly at: Option.Option<number>; readonly hiddenRetried: boolean }
-                // NEW `hiddenRetried`: the flag has a home while a batch flies; flying is in issue order
             Backoff: { readonly until: number; readonly waiting: Waiting; readonly hiddenRetried: boolean }
+            Suspended: {                                   // freeze / bfcache: defers answers until Resume
+                readonly waiting: Option.Option<Waiting>; readonly flying: ReadonlyArray<Carried>;
+                readonly hiddenRetried: boolean; readonly deferredAnswers: ReadonlyArray<readonly [Ticket, boolean]>;
+                readonly needsRetryFlush: boolean;
+            }
             Closed: {}
         }>
-        export type Carried = { readonly tickets: ReadonlyArray<Ticket>; readonly marks: Marks } // keys the capture 
-            wrote
+        export type Carried = { readonly tickets: ReadonlyArray<Ticket>; readonly marks: Marks } // keys captured
 
-        // src/host/testing/steps.ts (CHANGED: Tab is named by the Story; the reload fate is one word)
+        // src/host/testing/steps.ts & fake.ts (CHANGED: Tab handles, focus, hidden openTab, lock/storage fault words)
         export type Tab<T extends string = "main"> = { readonly name: T; readonly open: number }
         export type Inflight = "abort" | "land"
-        // Step gains: closeTab { tab; inflight }, openTab { tab }; every actor step carries { tab }; reload keeps
-        // { reattach; inflight } with heldWrites renamed.
+        // Story/Fake additions: openTab(tab, { hidden? }), closeTab(tab), focus(tab), hide(tab?, { persisted? }),
+        // show(tab?, { persisted? }), freeze(tab?), resume(tab?), claimPersistence(tab?, { steal? }),
+        // Fake.locks.{ silentLose(tab?), reject(tab?) }, Fake.storage.failComplete().
 
         // src/host/testing/verdict.ts (NEW). R: the union of rule ids, typed from the run rules' literals and the
         // rule tokens of the values (`<definition id>.<Name>`).
@@ -716,8 +790,9 @@ invariants
 
     I11  A batch of a dead open is `Landed` or `Aborted` by the fate word and never answered to the dead page. [@R5]
 
-    I12  At most one live open of an app and scope holds the lock; a `Second` open's edge is `Closed`: no store call.
-        [@R7]
+    I12  At most one live open of an app and scope holds `OwnershipPhase.Owner`; a `Second` open's edge stays
+        `Inactive` (no IDB writes, only `loadReadOnly` at boot), promoting cleanly to `Quiet` on `Promote` without
+        losing local actors. [@R7, @R16]
 
     I13  `verdictOf` is a pure function of `(run, rules, switch)`; an `off` rule's check is never called. [@R8]
 
@@ -745,14 +820,6 @@ invariants
         `threw: true`, reported as `RuleThrew`". Why: the `RuleBroken` record is gone with the live judge. Reverse:
         restore the record.
 
-    I25  Every Story route starts through `storyCompiled`: a run holding two values of one id with different rules is
-        refused before its first step, and each ruled value's terminals are proved once. [@R8]
-        [proposed] I25 and I26 are the specs lead's rows for the user's Story-only judging and terminals at Story
-        start; Why: each turns one decided rule into a checkable fact. Reverse: drop the rows.
-
-    I26  Judging reads the finished evidence only: no Runtime, driver or `app()` holds or reads a rule, a `last` map or
-        a `RuleBroken` record. [@R8, @R12]
-
     I22  The CLI's exit code and JSON `status` are a function of the verdict and the run's end alone. [@R13]
 
     I23  `run()` resolves iff the verdict is passed; every other end rejects `StoryFailed { verdict, run }` or, for a
@@ -761,13 +828,26 @@ invariants
     I24  The memo's key set equals the set of identities `snapshotIn` returns `some` for; `getSnapshot` of any other
         identity is `none`, but a lazy identity's transferred view read by a handle of its machine (R15). [@R15]
 
+    I25  Every Story route starts through `storyCompiled`: a run holding two values of one id with different rules is
+        refused before its first step, and each ruled value's terminals are proved once. [@R8]
+        [proposed] I25 and I26 are the specs lead's rows for the user's Story-only judging and terminals at Story
+        start; Why: each turns one decided rule into a checkable fact. Reverse: drop the rows.
+
+    I26  Judging reads the finished evidence only: no Runtime, driver or `app()` holds or reads a rule, a `last` map or
+        a `RuleBroken` record. [@R8, @R12]
+
     I27  At most one open's batches land: a batch or a clear of a build a later load claimed is refused `fenced`; a
         closed build lands nothing more. [@R16, @R7]
 
     I28  At every instant the store's records are the image of one committed cut: no landed batch leaves a mark of an
         earlier cut out. [@R16, @R6]
 
-    I29  A frozen tab runs nothing until it resumes or dies, and its death issues no batch. [@R17]
+    I29  A frozen or `bfcache`-suspended tab transitions `Edge` to `Suspended` first, calls `Store.suspend()` (closing
+        any idle `IDBDatabase` without permanently setting `Closed` and issuing zero new IDB writes inside
+        `pagehide(persisted=true)`), closes `TabChannel`, releases `ScopeLock`, and on return either reloads on
+        `pageshow(persisted=true)` when `wasOwner: true` (`Second` syncs via `TabChannel` preserving local state), or
+        on Chrome `resume` checks claim cleanly (`Store.loadReadOnly()` while `hidden()` under `I42`; `ScopeLock` +
+        `Store.verifyClaim()` once visible) draining parked calls on both `Owner`/`Second` and `Fenced`. [@R17, @R7]
 
     I30  The words the drain offers to the driver are the queued words, each once, in the order made across every
         handle of the Runtime: none is offered before the Boot step, and none after a word made once ready
@@ -810,6 +890,45 @@ invariants
 
     I41  Told once. Per Runtime, at most one `EndedWithWork` per machine and kind; each follows an end step that
         stopped a read out or an open session of that machine. [@R23]
+
+    I42  No background hijack (`Cmd+Click`). A tab with `visibilityState === "hidden"` never acquires `ScopeLock`, never
+        calls `Store.load` or `Store.verifyClaim`, never increments IDB `claim`, and holds zero queued lock watchers
+        across `hidden` / `freeze` / `pagehide` (frozen `resume` while `hidden()` uses `Store.loadReadOnly`). [@R7]
+
+    I43  Reload priority without MPA stalls. Unexpected owner `pagehide(persisted=false)` holds existing `Second`
+        peers back for `RELOAD_GRACE_MS` (`300 ms`) via explicit grace timer BEFORE calling `ScopeLock.acquire` /
+        `watchFree`, keyed by `sessionStorage` `tabId` (minted fresh on non-`"reload"` `PerformanceNavigationTiming`
+        entries, defeating Duplicate Tab); fresh visible navigation (`Claiming` with free lock) and cooperative yield
+        (`OwnerReleased("yield")`) promote immediately in `0 ms`. [@R7]
+
+    I44  Honest `Second` and zero split-brain conflict. A `Second` tab executes non-domain `persist: false` actors
+        and reads normally, syncs `BatchLanded` / `AnswerInvalidated` / `WorkAdvisory` from `Owner`, shares clean
+        network reads via `ReadObserved` (`afterBatchSeq` / `afterInvalidationEpoch` monotonic checks; clearing
+        `ramOnly*` on `Promote` when disk `claim > bootClaim`), declines `persist: true` commits AND multi-tab shared
+        Domain writes `NotSent { NoPersistence }`, and reconciles `persist: true` incarnations on `Promote`. [@R7]
+
+    I45  Cooperative yield vs terminal `Fenced`. `RequestYield` on `!focused` sets `yieldPending = true`, flushes
+        `Marked` or `Backoff` retry immediately, and yields cleanly once `Quiet && inFlightPersistedWrites === 0 &&
+        mail.size === 0` (`StepDownSecond` BEFORE `pauseToInactive` and `lock.release`); unexpected fencing enters
+        terminal `Fenced` (`"OwnershipLost"`, setting `Input.StoreLost` BEFORE `Edge.close`!), never re-promotes
+        in-place, never fires `Acknowledging` calls, and keeps `Held` retries honest (`Bug 2B`, `Bug 2C`). [@R7, @R16]
+
+    I46  Safari & Chrome persistence hygiene. Every IDB transaction calls `tx.commit()` and requires
+        `counts.succeeded === counts.made` (`Safari D1`), issues zero IDB batches inside `pagehide(persisted=true)`,
+        and clears retries cleanly on `afterRefusal` backoff (`Bug 2A`) and `close(forget)` disposal. [@R16, @R19]
+
+    I47  Reactive status & setup strictness. `PersistenceStatus` derives from `world.ownership` (zero `secondTab` latch)
+        and drives `runtime.persistenceStatus()`, `inspect(runtime).persistence`, `subscribePersistence`, and React
+        `usePersistenceStatus()`; `runtimeSetup` and `buildRuntime` reject `persistence` without `scope`. [@R24]
+
+    I48  O(affected + expired) snapshot deps. `tx.setEntityStore` never sets `touchedAll = true`; `publication.ts`
+        evaluates `pending.touched` union `SnapshotDeps` union `placingActors` union `expiredActors(now)` (from S27
+        `At(t > now)` min-heap woken by `staleTimer`) at cut `now`, bypassing `reuse` cache on expired actors and
+        swapping `SnapshotDeps` only after `snapshotIn` finishes (`Bug B7`). [@R25]
+
+    I49  Boot and Promote evidence order (`WriteLanes.I3`). `incarnations.install` populates owed rows silently
+        before `ensure(..., "wake")` (`Incarnated`), then emits derived `Ended(Restored)` + `RowWaits` strictly after
+        `Incarnated` and before `ledger.start` queues retries, tagged so runtime turns never collide. [@R7, @R20]
 
 operations
     publish(q: Quiescent, p: Unpublished) -> Published
@@ -871,9 +990,12 @@ algorithm
             `Serve` scheduled once (one named task).
         slice end: mail owed, life not Open (`Booting`, `Inert`). Open. Nothing; the mail is served once the life
             admits `Serve`.
-        slice end: no mail owed, S3 empty. Open. The edge's deferred capture, if any; in a test run, the drift check.
-        slice end: no mail owed, S3 not empty. Open. `publish`: compare, write, notify, `emits.deliver`; S3 emptied;
-            then the deferred capture.
+        slice end: no mail owed, S3 empty and `expiredActors(now)` empty. Open. The edge's deferred capture, if any;
+            in a test run, the drift check.
+        slice end: no mail owed, S3 not empty or `expiredActors(now)` non-empty. Open. `publish` over `S3 U
+            expiredActors(now)`: compare (`reuse` bypasses cached hit on expired actors so `AnswerView.stale`
+            re-evaluates at cut `now`), write `S2`, swap `SnapshotDeps` (`At(t > now)` min-heap + reschedule
+            `staleTimer`), notify, `emits.deliver`; S3 emptied; then the deferred capture.
         slice end: world life `Disposing` (mail cleared at its start). Open. `publish` as above: every snapshot's
             `lifecycle` changed (`lifeChanged`).
         slice end: world life `Disposed`. Open. `final`: every memo entry compared (`all`), notify, then `Final`;
@@ -992,83 +1114,164 @@ algorithm
     keys `WAKE` and `RETRY` (`edge.ts:27-28`) become this one. `hidden` is the host's `hidden()`, read when a row
 
     asks. With `captureMs: 0`, C is 0, so every `Later` accept is due at once and issues.
-        Phases: Quiet; Marked{at, waiting}; Out{flying, waiting, at, hiddenRetried}; Backoff{until, waiting,
-            hiddenRetried}; Closed.
+        Phases: Inactive; Quiet; Marked{at, waiting}; Out{flying, waiting, at, hiddenRetried}; Backoff{until, waiting,
+            hiddenRetried}; Suspended{waiting, flying, hiddenRetried, deferredAnswers, needsRetryFlush}; Closed.
+        promote (Second -> Owner)
+            Inactive: Quiet (edge active; ready to capture)
+            all other phases: no-op
+        pauseToInactive (Owner -> Second clean yield when Quiet; called ONLY after Input.StepDownSecond)
+            Quiet: Inactive (non-terminal; preserves Runtime for future re-promote)
+            all other phases: unreachable (enforced by coordinator checking `Quiet && inFlight === 0`)
+        suspend (freeze or pagehide persisted=true while Owner; cancels unfired waitingCaptures & runs BEFORE
+            Store.suspend; uncaptured pending folds into waiting)
+            Quiet: Suspended{waiting: None, flying: [], hiddenRetried: false, deferredAnswers: [],
+                needsRetryFlush: false}
+            Marked: Suspended{waiting: Some(waiting), flying: [], hiddenRetried: false, deferredAnswers: [],
+                needsRetryFlush: false}
+            Backoff: Suspended{waiting: Some(waiting), flying: [], hiddenRetried, deferredAnswers: [],
+                needsRetryFlush: false}
+            Out: Suspended{waiting, flying, hiddenRetried, deferredAnswers: [], needsRetryFlush: false}
+            Inactive, Suspended, Closed: unchanged
+        resume (freeze -> resume verified Owner via Store.verifyClaim)
+            Suspended: emit all `deferredAnswers` via `options.answered` FIRST, then:
+                flying non-empty: Out{flying, waiting, at: waiting.isSome ? Some(now) : None, hiddenRetried} (issuing
+                    behind flying at once if `needsRetryFlush && waiting.isSome`)
+                flying empty, waiting Some(w): issue merged batch -> Out (tickets/marks never hang!)
+                flying empty, waiting None: Quiet
+            all other phases: no-op
         accept Later
+            Inactive, Closed: ignored
             Quiet: Marked{now+C}; hidden: issue
             Marked: Marked{min(at, now+C)}; hidden: issue
             Out: waits; `at = min(at, now+C)`; hidden: issue behind `flying` when one is out, else waits
             Backoff: waits; hidden and not `hiddenRetried`: issue
-            Closed: ignored
+            Suspended: fold `{ marked: true }` into `waiting`; stay Suspended
         accept Now (a ticket)
-            Quiet: issue
-            Marked: issue
+            Inactive, Closed: ticket answered false
+            Quiet, Marked, Backoff: issue
             Out: waits; issued when the last flying batch lands
-            Backoff: issue
-            Closed: ticket answered false
+            Suspended: fold `{ tickets: [ticket] }` into `waiting`; stay Suspended (resumes cleanly on Resume)
         `wake` fires
-            Quiet: unreachable
+            Inactive, Quiet, Suspended, Closed: no-op / unreachable
             Marked: issue
-            Out: issue behind `flying` (its `at` passed) when one is out; two out: waits, no wake until the head lands
+            Out: issue behind `flying` (its `at` passed) when one is out; two out: waits, no wake until head lands
             Backoff: issue
-            Closed: unreachable
         hidden
-            Quiet: Quiet
+            Inactive, Quiet, Suspended, Closed: unchanged
             Marked: issue
             Out: `waiting` some: issue behind `flying` at once when one is out, else waits; none: no change
             Backoff: not `hiddenRetried`: issue, `hiddenRetried`
-            Closed: unreachable
         shown: no change in any phase
         head landed
-            Out: head's tickets true; `hiddenRetried` false; others flying: Out with the rest, and a `waiting` due
-                (`at` passed or hidden) issues behind them; none flying: `waiting`
-                none: Quiet; a ticket waits, or `at` passed, or hidden: issue; else Marked{at, waiting}
-            Closed: ignored
-            other phases: unreachable (answers come only from flying batches)
-        head refused
-            Out: head's tickets false; its marks join `again`, and `at` becomes `min(at, now + C)` (`now + C` when
-                none); others flying: Out; none flying: a ticket waits: issue, `hiddenRetried` unchanged; else
-                hidden and not `hiddenRetried`: issue with `hiddenRetried` true; else Backoff{now + C, waiting,
-                hiddenRetried}
-            Out, refused `closed` or `fenced`: Closed; every flying and waiting ticket false; later persisted
-                commits end NotSent NoPersistence [decided: agent requirements 2026-11-25] Why: both refusals are
-                for good, so a retry only parks the tickets. Reverse: retry them as any refusal.
-            Closed: ignored
+            Out: head's tickets true; `hiddenRetried` false; others flying: Out with rest + due waiting issues;
+                none flying: `waiting` none -> Quiet, else due -> issue, else Marked{at, waiting}
+            Suspended{flying non-empty}: buffer `[t, true]` for each head ticket into `deferredAnswers` and pop head
+                (do NOT invoke `options.answered` while `Suspended`!); stay Suspended
+            Closed, Inactive: ignored
             other phases: unreachable
-        pagehide (a death heard by the page)
-            Quiet: Quiet
+        head refused
+            Out (temporary e.g. `quota`, `aborted`, `failed`): head's tickets false; its marks join `again`;
+                `at = min(at, now + C)` (`now + C` when none); others flying: Out; none flying: if hidden and not
+                `hiddenRetried` issue with `hiddenRetried` true; else Backoff{now + C, waiting, hiddenRetried} (even
+                with waiting tickets, fixing Bug 2A backoff bypass!).
+            Out (`closed` or `fenced`): Closed; call `options.lost()` FIRST (`Bug 2B`: sets `Fenced` &
+                `persistence = false` before lane promotions!) then answer every flying and waiting ticket false
+                [decided: agent design-lead 2026-12-01]. Why: prevents promoted waiters from declining `StorageFailure`
+                instead of `NoPersistence`. Reverse: defer `lost`.
+            Suspended (`aborted` | `closed` | `failed` from `Store.suspend`): buffer `[t, false]` in
+                `deferredAnswers`, fold `head.marks` back into `waiting.again`, set `needsRetryFlush = true`, and pop
+                head cleanly without entering `Closed` (`verifyClaim` decides on Resume).
+            Suspended (`fenced`): Closed; call `options.lost()` FIRST, then answer every `deferredAnswers`, `flying`,
+                and `waiting` ticket false.
+            Closed, Inactive: ignored
+            other phases: unreachable
+        pagehide (persisted=false death heard by the page)
+            Quiet, Inactive, Closed: unchanged
             Marked, Out with waiting, Backoff (hiddenRetried or not): issue every waiting mark, behind any flying
             Out with none waiting: no change
-            Closed: unreachable
-            [decided: agent requirements 2026-11-25] Why: a page's death is the last chance to save; a mark waiting
-            in Backoff with its hidden retry spent would be lost under both fates. Reverse: the hidden row at death.
-        close (services end)
-            Quiet: Closed
-            Marked: Closed; tickets false
-            Out: Closed; every flying and waiting ticket false; answers ignored
-            Backoff: Closed; tickets false
+            Suspended: unreachable
+        pagehide (persisted=true bfcache)
+            Owner: `suspend` cleanly BEFORE `Store.suspend()`; zero new IDB TX inside `pagehide(persisted=true)`
+        close (services end / disposal / ownership fence)
+            Inactive, Quiet: Closed
+            Marked, Backoff, Suspended: Closed; every `deferredAnswers`, waiting, and flying ticket answered false
+                (including disposal `close(forget: true)`!)
+            Out: Closed; every flying and waiting ticket false; later answers ignored
             Closed: unreachable
 
-        Several batches in flight: the store contract lands batches in issue order (`store.ts`, case 3 of
-        `storeContract`), so issuing behind a flying batch is safe, and answers come head first. Today's edge holds at
-        most one (`edge.ts:92`); the second one is issued only by a hide or a passed `at`, so the usual case is
-        unchanged. At a death every flying batch takes the fate word in order.
-        Hidden skips the backoff once per run of refusals: a hidden page may freeze within seconds, so a refused
-        batch, or a mark arriving in `Backoff`, is re-issued at once at most one time while hidden (see I10). A shown
-        page waits the interval, as today's retry does (`edge.ts:119`).
-        A `Second` Runtime (`Ownership`) starts `Closed`: the core records no `Persist` for it. A ticket is answered
-        only by the batch that carried it. `Interrupted` (`edge.ts:200`) happens only at close, which is the `close`
-        row. `settled()` is `Quiet`. A batch out past `storageSilent` is a derived inspection row, not a state.
-        A hung store: a batch that never answers keeps `Out`, and disposal's ticket waits behind it; disposal still
-        ends at `disposalBound` (the core's `Timer.Bound`, `core/disposal.ts:89`), and the close row then answers the
-        waiting tickets false, so `dispose()` completes with **the overdue reported.** [decided: agent orchestrator
-        2026-11-22]
-        Departures from today: a `Later` mark during a shown `Backoff` waits for the retry instead of cancelling it
-        (`edge.ts:75-76`); **a hide issues behind a flying batch.** [decided: agent orchestrator 2026-11-22]
-        Why: the store contract orders several flying batches, so issuing behind one is safe. Reverse: a hide waits for
-        the batch in flight.
-        The three changed cells (head landed, head refused, accept Now, all in `Out`) and `hiddenRetried` are one
-        family, "a waiting batch with no way out"; its one point is I20, and the cells are what it forces.
+        Note: `Capturing` / `Captured` inside `Suspended` leave `Suspended` intact (`EdgeCut` reads `Suspended`
+        waiting/flying cleanly without missing switch cases). A `Second` Runtime starts `EdgePhase.Inactive`.
+
+    OwnershipCoordinator (`host/ownership.ts`, S25). Single owner of cross-tab ownership, reload grace, freeze/bfcache
+        hygiene, and `TabChannel` (`S26`) coordination:
+        Claiming + BootReady:
+            (All `localStorage` grace reads/writes wrap in `Result.try` falling back to memory-only on Quota/Private.)
+            hidden (`Cmd+Click`): `Store.loadReadOnly`, open `TabChannel`, `Boot(SecondSnapshot)` -> `Second(c)`.
+            visible: check `ScopeLock.acquire`:
+                `Busy` -> open `TabChannel`, post `WhoIsOwner` / attach `watchFree` (wait `reloadGraceRemaining` via
+                    explicit timer BEFORE acquiring lock; post `RequestYield` if focused and `!owner.focused`),
+                    `Store.loadReadOnly`, `Boot(SecondSnapshot)` -> `Second(c)`.
+                `Acquired`: clear own `tabId` grace (`PerformanceNavigationTiming.type === "reload"`), `Store.load`:
+                    on ok -> `Owner(claim)`, `TabChannel.post(Claimed(claim))`, `Boot(Loaded)`;
+                    on refused (`failed`/`aborted`/`closed`) -> release lock, close channel, `Boot(Refused)` ->
+                        `Disabled`.
+                `Unavailable` (Android WebView / lockless / `Fake.locks.absent()`): probe `WhoIsOwner` (`50 ms` wait);
+                    if `OwnerAlive` arrives -> stay `Second` via `Store.loadReadOnly` (post `RequestYield` if focused
+                    and `!owner.focused`); else -> `Store.load` (on ok -> `Owner(claim)`, on refused -> `Disabled`).
+        Owner + Hidden: sync drain + `Edge.step(Hidden)` (flushes before user switches away).
+        Owner + Pagehide(persisted=false): write grace `{ tabId, scope, until: now + 300 }` (`localStorage`), sync
+            drain + `Edge.step(Pagehide)`, post `OwnerReleased("closing", { until })`, close `TabChannel`,
+            `Store.close()` on flush, release lock -> `Closing`.
+        Owner + Pagehide(persisted=true) / Freeze: `Edge.step(Suspend)` FIRST, `Store.suspend()`, release lock, post
+            `OwnerReleased("bfcache" | "freeze")`, close `TabChannel`, park calls -> `Frozen(wasOwner: true, claim)`.
+        Second + Pagehide(persisted=true) / Freeze: close `TabChannel`, detach `watchFree` -> `Frozen(wasOwner: false)`.
+        Second + (Pagehide(persisted=false) | ScopeCleared): `Pagehide` -> close `TabChannel`, detach `watchFree` ->
+            `Closing`; `ScopeCleared` -> `Edge` clear cache + clear in-memory scope state (`Second` stays `Second`).
+        Owner + RequestYield (or `FlushComplete` when `yieldPending`):
+            if `focused`: set `yieldPending = false` (ignore yield while active user tab focuses this page).
+            else if busy (`!Quiet || inFlightPersistedWrites > 0 || mail.size > 0`): set `yieldPending = true`, call
+                `Edge.flushNow()` immediately on `Marked` OR `Backoff` -> yield automatically when quiet!
+            else (quiet + idle + unfocused): set `yieldPending = false` -> `SteppingDown(reclaim: false)`: call
+                `Input.StepDownSecond()` FIRST (`ownership = "Second"`, `persistence = false`), pause Edge to
+                `Inactive`, `Store.close()`, async `lock.release` -> attach `watchFree` & post `OwnerReleased("yield")`
+                -> `Second` (if `reclaim` became true while `SteppingDown`, trigger handover immediately!).
+        SteppingDown + (Focus | Claimed | LockLost | Pagehide | Freeze):
+            `Focus`: set `reclaim = true` (`Second` reclaims cleanly once `lock.release` finishes).
+            `Claimed(c2 > claim) | LockLost`: abort yield -> terminal `Fenced` (`"OwnershipLost"`).
+            `Pagehide(persisted=false)`: cancel reclaim, close `TabChannel` -> `Closing`.
+            `Freeze | Pagehide(persisted=true)`: close `TabChannel`, set `wasOwner: false` -> `Frozen(wasOwner: false)`.
+        Owner + (`Claimed(c2 > claim)` | `EdgeLost("fenced" | "closed")` | `LockLost`):
+            terminal `Fenced` (`"OwnershipLost"`): **`Input.StoreLost()` FIRST** (`Bug 2B`: sets `world.ownership =
+            "Fenced"` before waiters advance!), then `Edge.close()`, `Store.close()`, release lock, close `TabChannel`,
+            notify `subscribePersistence`.
+        Frozen(wasOwner: true) + Pageshow(persisted=true): `location.reload()` (browser) or teardown + reboot (Story).
+        Frozen(wasOwner: false) + Pageshow(persisted=true): reopen `TabChannel`, post `WhoIsOwner`/`SyncRequest`, mark
+            placed answers `Marked("resume")`, drain parked calls without wiping tab-local `persist: false` state!
+        Frozen(wasOwner: true) + Resume:
+            if `hidden()` (`I42`, zero `ScopeLock`): run `Store.loadReadOnly()`:
+                if `diskClaim !== claim`: close parked `Edge.Suspended` writes, drain parked -> terminal `Fenced`;
+                else: `Edge.close()`, `Input.StepDownSecond()`, sync state -> `Second` (promotes on `Visible`!).
+            if `!hidden()`: `ScopeLock.acquire` + `Store.verifyClaim()` (reopens IDB cleanly from `Suspended`):
+                if `ok`: reopen `TabChannel`, `Edge.resume()`, mark placed `Answer`s `Marked("resume")`, drain parked
+                    calls -> `Owner`.
+                else: close `Edge`, `Input.StoreLost()`, drain parked calls -> terminal `Fenced` (`"OwnershipLost"`).
+        Frozen(wasOwner: false) + Resume: reopen `TabChannel`, post `WhoIsOwner`/`SyncRequest`, evaluate promotion ->
+            `Second` (or promote to `Owner` if visible & lock free).
+        Frozen(wasOwner) + (EdgeLost | Pageshow(persisted=false) | Hide | Visible | ScopeCleared):
+            `EdgeLost("fenced")`: note `wasOwner` fence on return (`Fenced`).
+            `Pageshow(persisted=false)`: ignore (page is already closing or unpersisted nav).
+            `Hide`: no-op. `Visible` before `Resume` (some browsers): promote/verify on `Resume`. `ScopeCleared`: note
+            cleared -> mark cache empty on `Resume`.
+        Second + (`Visible` | `Focus` | `LockFree` | `ReloadGraceExpired` | `OwnerReleased`):
+            if `foreignReloadGraceRemaining > 0`: wait via grace timer (`<= 300 ms`) BEFORE acquiring `ScopeLock` or
+            attaching `watchFree` (`0 ms` on `OwnerReleased("yield")`). Once `visible && grace === 0`: post
+            `RequestYield` if focused and active owner exists; once `ScopeLock` acquired (or lockless `WhoIsOwner`
+            clear) -> `Store.load` -> `Input.Promote({ records, diskClaim })` (reconciling read-only `persist: true`
+            incarnations from IDB, dropping unversioned `ramOnly*` when `diskClaim > bootClaim`, checking
+            `afterBatchSeq`/`afterInvalidationEpoch`, and calling `ledger.start`) -> post `Claimed` -> `Owner`.
+        Fenced + any (`Promote` | `Resume` | `Pagehide` | `Freeze` | `ScopeCleared` | `claimPersistence`):
+            `Promote`/`Resume`/`claimPersistence` -> refused (`"OwnershipLost"`); `Pagehide`/`Freeze` -> close channel
+            & stay `Fenced`/`Closing`; `ScopeCleared` -> ignore.
 
     Tabs, page death and the fate of unanswered writes. The Story's world is one value; each tab is a page with its
 
@@ -1083,24 +1286,34 @@ algorithm
     open's clock; a dead open's clock never moves, so its pending answers never run. `checkpoint` and `read` take a
 
     tab (default `"main"`); checkpoint names are unique across tabs.
-        hide: Shown: Hidden, hide listeners run. Hidden: script fault `AlreadyHidden`. Gone: script fault
-            `TabClosed`. No such tab: script fault.
-        show: Shown: script fault. Hidden: Shown. Gone: script fault `TabClosed`. No such tab: script fault.
+        hide(t, opts?): Shown: Hidden, hide listeners run (with `persisted: true` -> Safari bfcache freeze: `TabChannel`
+            & `Store` closed, lock released, zero new IDB writes). Hidden: script fault `AlreadyHidden`. Gone: script
+            fault `TabClosed`. No such tab: script fault.
+        show(t, opts?): Shown: script fault. Hidden: Shown (with `persisted: true` -> teardown & fresh reboot in
+            Story; `location.reload()` in browser); if visible & focused, tries cooperative handover / `RequestYield`.
+            Gone: script fault `TabClosed`. No such tab: script fault.
+        focus(t): Shown: moves window focus to `t`, clearing prior tab's focus and triggering cooperative `RequestYield`
+            if `t` is `Second`. Hidden/Frozen/Gone: script fault.
         closeTab(t, { inflight, hide, lostAcked }): Shown: Dying, hide listeners run (drain, capture), then the
             pagehide row, then death. Hidden: Dying, the pagehide row (no second visibility change), then death.
             Frozen: death, no listener. `hide: false` runs no listener. Gone: script fault `TabClosed`. No such tab:
             script fault `TabNotOpen`. [decided: agent requirements 2026-11-25] Why: the browser fires `pagehide`
             on a hidden page's death and `browser.ts` hears it; "no second hide" lost a mark waiting in Backoff.
             Reverse: the earlier "Hidden: Dying (no second hide)".
-        freeze(t): Hidden: Frozen. Shown: `NotHidden`. Frozen: `AlreadyFrozen`. Gone: `TabClosed`.
-        resume(t): Frozen: Hidden, due timers fire. Shown or Hidden: `NotFrozen`. Gone: `TabClosed`.
+        freeze(t): Hidden: Frozen; closes `TabChannel` & `Store`, aborts lock watchers, releases `ScopeLock`, parks
+            calls (`EdgePhase.Suspended`). Shown: `NotHidden`. Frozen: `AlreadyFrozen`. Gone: `TabClosed`.
+        resume(t): Frozen: Hidden, due timers fire; re-acquires `ScopeLock` + `Store.verifyClaim()`, marking placed
+            answers stale or entering terminal `Fenced` (`"OwnershipLost"`). Shown or Hidden: `NotFrozen`. Gone:
+            `TabClosed`.
         inTab(t, build): Shown or Hidden: runs. Frozen: `TabFrozen`. Gone: `TabClosed`. No such tab: `TabNotOpen`.
         any page word or actor step on a Frozen tab, but closeTab, reload and resume: `TabFrozen`.
         any step while Dying: not reachable: Dying lasts one step and no task runs in it.
-        reload(t, { reattach, inflight, hide, lostAcked }): Shown, Hidden or Frozen: `closeTab`, then the same
-            name's next open, Shown. Gone: script fault. No such tab: script fault.
-        openTab(t): Shown: script fault `TabOpen`. Hidden: script fault. Gone: the next open, Shown. No such tab:
-            open 1, Shown.
+        reload(t, { reattach, inflight, hide, lostAcked }): Shown, Hidden or Frozen: sets synchronous `reloadGrace`
+            for `Owner`'s `tabId`, runs `closeTab`, then the same name's next open, Shown. Gone: script fault. No
+            such tab: script fault.
+        openTab(t, build?): Shown: script fault `TabOpen`. Hidden: script fault. Gone: the next open, Shown (or `hidden:
+            true` for `Cmd+Click`, skipping lock & bumping zero `claim`). No such tab: open 1, Shown.
+        claimPersistence(t?, options?): invokes explicit `runtime.claimPersistence(options)` (`steal: false` default).
         advance(d): the one clock moves; every live tab's timers fire; a Gone tab's clock never moves.
 
         Death, the one point of handling for family "page death and unanswered writes": inside the Dying window the
@@ -1121,12 +1334,11 @@ algorithm
         **`closeTab(t, { inflight, hide: false })`.** [decided: user 2026-11-22] Why: today's reload is a crash with no
         `pagehide` flush ever exercised. Reverse: keep crash semantics.
 
-        Locks: a fake `Locks` in the world. `openTab` while another live open holds the app's lock boots `Second`: no
-        store call; the death of the holder frees it; a `Second` stays `Second` until its own reload. The browser's
-        bfcache return is a host rule (`pageshow` with `persisted` reloads), proved in the browser tier; the Story
-        has `freeze`, `resume` and a silently lost lock (`Fake.locks.lose(tab?)`), and `Fake.locks.absent()`
-        before the first open makes every open an owner (the host foundations consult, Q8 and Q7, accepted by the
-        user 2026-11-25).
+        Locks: a fake `Locks` queue (`S11`) per `(app, scope)` with `Fake.locks.lose(tab?)`,
+            `Fake.locks.silentLose(tab?)` (Safari bfcache drop without callback), `Fake.locks.reject()` (opaque origin),
+            `Fake.locks.absent()` (lockless / Android WebView), and `Fake.storage.failComplete()` (Safari D1).
+            Background `hidden: true` opens never contend; `Second` peers hold `watchFree` only while visible, honor
+            foreign `reloadGrace`, yield cleanly on `RequestYield`, and promote monotonically on free lock or death.
 
     The verdict. `verdictOf` is the one judge of a run: project run rules, tooling rules and machine rules alike.
         judged  = rules minus sw.off                  -- an off rule's check is never called
@@ -1306,13 +1518,17 @@ algorithm
 
         -- host/publication.ts
         publish(q, p):
-            keys = p.all ? memo.keys() U identityKeys(q.world) : p.touched
+            expired = popExpiredActors(snapshotDepsHeap, q.at)
+            keys = p.all ? memo.keys() U identityKeys(q.world) : p.touched U depsFor(p.touched) U expired
             changed = Result.try(() => keys.flatMap(a => {       -- compare; a throw: stop(defect) and return at once
-                next = Option.map(snapshotIn(q.world, machines, a), s => reuse(memo.get(a), s))
+                next = Option.map(snapshotIn(q.world, machines, a, q.at, track), s =>
+                    expired.has(a) ? s : reuse(memo.get(a), s))
                 return same(next, memo.get(a)) ? [] : [[a, next]] }))
             if changed nonempty:
                 version += 1
                 for [a, next] of changed: next is some ? memo.set(a, next) : memo.delete(a)
+                for [a] of changed: swapSnapshotDeps(a, nextDeps[a])   -- records only At(t > q.at) deadlines
+            scheduleStaleTimer(minDeadline(snapshotDepsHeap))
             for [a] of changed: for tell of [...listeners.get(a)]: Result.try(tell) else report
             emits.deliver(version, p.turns)
             return { version, at: q.at }
@@ -1366,34 +1582,44 @@ algorithm
         carries the boot's records too (R16's cut). A disposal while the load waits interrupts the load's task, and
         ready fails RuntimeDisposed as the life table says.
 
-    Store connection, one table over S18 per build (`layerMemory` starts `Open(none)` at build and has no
-
-    `Unopened`, `Opening` or `Unavailable` row).
+    Store connection, one table over S18 per build (`layerMemory` starts `OpenOwner(none)`/`OpenReadOnly(none)` at
+        build and has no `Unopened`, `Opening` or `Unavailable` row).
         load
             Unopened: Opening (IndexedDB `open(database, 1)`, its store created on first use); the load waits
             Opening: waits for the open's answer
-            Open(_): one transaction claims and reads (Transaction); landed: Open(some(claim)); refused: unchanged,
-                and the Runtime boots without persistence, so it never writes
+            OpenReadOnly(_), OpenOwner(_), Suspended(_): one RW TX claims and reads (`Transaction`); landed:
+                OpenOwner(claim); refused: unchanged
             Unavailable: refused `failed`
             Closed: refused `closed`
+        loadReadOnly
+            Unopened, Opening: open cleanly then `readonly` TX + `tx.commit()`, never bumping claim; landed:
+                OpenReadOnly(claim); refused: unchanged
+            OpenReadOnly(_), Suspended(_): one `readonly` TX + `tx.commit()` -> OpenReadOnly(claim)
+            OpenOwner(_): refused `fenced` (already holding owner TX)
+            Unavailable: refused `failed`; Closed: refused `closed`
+        suspend (on bfcache `pagehide(persisted=true)` or Chrome `freeze`)
+            OpenOwner(claim): closes idle IDB connection cleanly -> `Suspended(claim)` (issues ZERO new TX!)
+            OpenReadOnly(claim): closes idle IDB connection cleanly -> `Suspended(claim)`
+            Unopened, Opening, Suspended(_), Unavailable, Closed: unchanged
+        verifyClaim (after Chrome `resume` while visible; reopens from `Suspended`)
+            Suspended(expected): reopen DB + `readonly` TX reading claim; equal -> `OpenOwner(expected)`, mismatch ->
+                Closed (`fenced`); I/O error -> Closed (`failed`)
+            OpenOwner(c): check equality against stored claim
+            all other states: refused `closed` / `failed`
         open answered
-            Opening, success: Open(none), with its `versionchange` handler set; the waiting load runs
-            Opening, error, version error, or no IndexedDB: Unavailable; the waiting load refused `failed`
-            Opening, `blocked`: Opening; no answer, so the boot reports at `storageSilent` and waits
+            Opening, success: opens RW or RO per pending waiter (`versionchange` handler set)
+            Opening, error, version error, or no IndexedDB: Unavailable; waiters refused `failed`
+            Opening, `blocked`: Opening; waits (reported at `storageSilent`)
         write, clear
-            Unopened, Open(none): refused `fenced` (no claim)
-            Open(some(c)): one transaction, fenced by c (Transaction)
-            Opening: refused `fenced` (no claim; a forget asked by a disposal during a blocked boot fails
-                StorageFailure and never claims a deletion)
+            Unopened, Opening, OpenReadOnly(_), Suspended(_): refused `fenced` (no owner claim)
+            OpenOwner(claim): one RW TX with `tx.commit()` + `counts.succeeded === counts.made`, fenced by `claim`
             Unavailable: refused `failed`
             Closed: refused `closed`
         versionchange (another connection asks to upgrade or delete the database)
-            Open(_): Closed; a transaction already started still answers
-        the browser closes the connection (an eviction)
-            Open(_): Closed; the next call's InvalidStateError is refused `closed`
-        the Layer's scope closes (the Runtime releases its services)
-            Opening: Closed; the load's task is interrupted, and an open answered later is closed at once
-            Open(_): Closed
+            OpenReadOnly(_), OpenOwner(_): Closed; a transaction already started still answers
+        eviction / browser closes connection / `close()` on yield, fence, or Layer scope end
+            Opening, OpenReadOnly(_), OpenOwner(_), Suspended(_): Closed (terminal; next load opens fresh handle only
+                on clean `Promote`)
             Unopened, Unavailable, Closed: Closed
 
     Transaction, one table over S19 per IndexedDB load, batch or clear.
@@ -1562,29 +1788,31 @@ realization typescript
         object per changed actor; nothing per step on the host beyond today's evidence batch.
 
 coverage
-    @R1    enforced_by [@I1, @I7]                        open_by [@Q1, @Q4, @Q11]
-    @R2    enforced_by [@I2, @I3, @I6]                   open_by [@Q1, @Q2]
-    @R3    enforced_by [@I4]                             open_by [@Q1]
-    @R4    enforced_by [@I5]                             open_by [@Q1]
-    @R5    enforced_by [@I11]                            open_by [@Q1, @Q3]
-    @R6    enforced_by [@I8, @I9, @I10, @I19, @I20]      open_by [@Q1, @Q10]
-    @R7    enforced_by [@I12]                            open_by [@Q1, @Q7]
-    @R8    enforced_by [@I13, @I15, @I23, @I25, @I26]    open_by [@Q1]
-    @R9    enforced_by [@I17, @I23]                      open_by [@Q1]
-    @R10   enforced_by [@I18]                            open_by [@Q1]
-    @R11   enforced_by [@I14]                            open_by [@Q1, @Q12]
-    @R12   enforced_by [@I21, @I26]                      open_by [@Q1, @Q13]
-    @R13   enforced_by [@I22]                            open_by [@Q1]
-    @R14   enforced_by [@I16]                            open_by [@Q1, @Q12]
-    @R15   enforced_by [@I24]                            open_by [@Q1, @Q5]
-    @R16   enforced_by [@I27, @I28]                      open_by [@Q1]
-    @R17   enforced_by [@I29]                            open_by [@Q1]
-    @R18   enforced_by [@I30, @I31]                      open_by [@Q1]
-    @R19   enforced_by [@I32, @I33, @I34]                open_by [@Q1]
-    @R20   enforced_by [@I35, @I36, @I37, @I38, @I39]    open_by [@Q1]
-    @R21   enforced_by [@I37]                            open_by [@Q1]
-    @R22   enforced_by [@I40]                            open_by [@Q1]
-    @R23   enforced_by [@I41]                            open_by [@Q1]
+    @R1    enforced_by [@I1, @I7]                              open_by [@Q1, @Q4, @Q11]
+    @R2    enforced_by [@I2, @I3, @I6]                         open_by [@Q1, @Q2]
+    @R3    enforced_by [@I4]                                   open_by [@Q1]
+    @R4    enforced_by [@I5]                                   open_by [@Q1]
+    @R5    enforced_by [@I11]                                  open_by [@Q1, @Q3]
+    @R6    enforced_by [@I8, @I9, @I10, @I19, @I20]            open_by [@Q1, @Q10]
+    @R7    enforced_by [@I12, @I42, @I43, @I44, @I45, @I49]    open_by [@Q1, @Q7]
+    @R8    enforced_by [@I13, @I15, @I23, @I25, @I26]          open_by [@Q1]
+    @R9    enforced_by [@I17, @I23]                            open_by [@Q1]
+    @R10   enforced_by [@I18]                                  open_by [@Q1]
+    @R11   enforced_by [@I14]                                  open_by [@Q1, @Q12]
+    @R12   enforced_by [@I21, @I26]                            open_by [@Q1, @Q13]
+    @R13   enforced_by [@I22]                                  open_by [@Q1]
+    @R14   enforced_by [@I16]                                  open_by [@Q1, @Q12]
+    @R15   enforced_by [@I24]                                  open_by [@Q1, @Q5]
+    @R16   enforced_by [@I27, @I28, @I46]                      open_by [@Q1]
+    @R17   enforced_by [@I29, @I46]                            open_by [@Q1]
+    @R18   enforced_by [@I30, @I31]                            open_by [@Q1]
+    @R19   enforced_by [@I32, @I33, @I34]                      open_by [@Q1]
+    @R20   enforced_by [@I35, @I36, @I37, @I38, @I39, @I49]    open_by [@Q1]
+    @R21   enforced_by [@I37]                                  open_by [@Q1]
+    @R22   enforced_by [@I40]                                  open_by [@Q1]
+    @R23   enforced_by [@I41]                                  open_by [@Q1]
+    @R24   enforced_by [@I47]                                  open_by [@Q1]
+    @R25   enforced_by [@I48]                                  open_by [@Q1]
 
 tests
     T1  Levels. (1) The executable model: the three tables (publication, edge, tabs) as plain functions, every sequence 
@@ -1684,3 +1912,27 @@ tests
     T15  Story `draft/closed-while-loading`: two documents opened while their loads are held, both detached, past the
             grace. Wrong ending: no warning, or one per document; a warning for a document whose load had landed.
             [@I41]
+    T16  Multi-tab coordinated handover (@task.V3.T27): (a) `Cmd+Click` background open (`openTab(bg, { hidden: true
+            })`) reads confirmed `entity/*`/`answer/*` via `Store.loadReadOnly`, receives `TabChannel.BatchLanded`, and
+            claims zero locks (`Owner` keeps lock); (b) simultaneous reload of `Owner` vs existing `Second` honors
+            `300 ms` `reloadGrace` via explicit timer BEFORE lock acquire (Chrome Duplicate Tab mints fresh `tabId`,
+            while fresh visible MPA navigation promotes in `0 ms`); (c) `focus(second)` while `Owner` sits in
+            `Marked` or `Backoff` sets `yieldPending`, flushes immediately, steps `StepDownSecond -> pauseToInactive ->
+            close -> lock.release -> OwnerReleased`, and reconciles `persist: true` incarnations from IDB while
+            keeping `persist: false` actors; (d) `Second` shares `ReadObserved` (`afterBatchSeq` /
+            `afterInvalidationEpoch`), declines `persist: true` + shared Domain writes `NotSent { NoPersistence }`,
+            and guards `ramOnly*` across `Promote`; (e) unexpected fence (`ConstraintError`, `Claimed`, `silentLose`,
+            or `freeze -> resume` conflict) locks terminally into `"OwnershipLost"`, keeps `Held` retries honest
+            (`Bug 2C`), and sets `StoreLost` before closing/waiters (`Bug 2B`); (f) Bug 2A backoff + `T115`
+            `Incarnated -> Ended(Restored)` order. [@I12, @I27, @I28, @I42, @I43, @I44, @I45, @I47, @I49]
+    T17  Browser bfcache, Chrome freeze, & Android lockless path: Safari 26.6 `hide(main, { persisted: true })` enters
+            `EdgePhase.Suspended` (deferring landed/refused answers cleanly until `resume`), calls `Store.suspend()`
+            with zero IDB writes (`Fake.storage.failComplete()` keeps batch recoverable), drops lock cleanly, and
+            `show(main, { persisted: true })` triggers reload for `wasOwner: true` while `Second` (`wasOwner: false`)
+            syncs via `TabChannel` preserving local state; Chrome `freeze -> resume` checks claim (`loadReadOnly`
+            while `hidden`, `verifyClaim` when visible), marks placed answers `Marked("resume")`, and drains parked
+            calls cleanly; `Fake.locks.absent()` + `Fake.locks.reject()` probe `WhoIsOwner` without evicting live
+            owners. [@I29, @I46]
+    T18  `SnapshotDeps` `O(affected + expired)` reactivity (@task.V3.T171 seam): updating `.carries` or `Entity.get`
+            cards OR advancing deterministic `now` past `earliestStaleAt` updates affected/expired snapshots without
+            `PublicationDrift`, leaving unrelated actors' memo entries identical (`reuse`). [@I48]

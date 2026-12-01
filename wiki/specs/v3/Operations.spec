@@ -558,9 +558,11 @@ operations
                   as `Interrupted`).
         ensures   Routes the result by where the call is; this is the one place that decides who hears an answer.
                   In `releasing`: removed from it, its alarm cleared, evidence `Released`. An entry's `Running`
-                  request: that entry's Settled cell. A lane head on the wire, or a displaced head: the lane's rule,
-                  unchanged (`lanes.ts#settle`). Nowhere: `defect`. A released call's answer is dropped; a Fail or Die
-                  its cleanup left is not (the Owner hears it through `judge`).
+                  request: that entry's Settled cell. A lane head on the wire, a displaced head, or a forgotten sent
+                  head: the lane's rule computes the `delivered` outcome (`cells.ts` mapping `Failure` on a
+                  previously-sent Attempt to `unknown StillUnknown`, never leaking raw `"failure"` to `EntityStore`,
+                  fixing @task.V3.T172 displaced-settle seam). Nowhere: `defect`. A released call's answer is dropped;
+                  a Fail or Die its cleanup left is not (the Owner hears it through `judge`).
         fails     `defect`: the host settled a call the core never started, or twice.
 
     lookup(life, operation, input, owner)
@@ -658,7 +660,10 @@ algorithm
     Dispatch of a settled call. `answers.ts#settled` routes it.
         in `releasing`: removed from it; its alarm is cleared; evidence `Released`.
         an entry's `Running` request: that entry's Settled cell.
-        a lane head on the wire, or a displaced head: the lane's rule, unchanged (`lanes.ts#settle`).
+        a lane head on the wire, a displaced head, or a forgotten sent head: compute the `delivered` outcome via
+            `cells.ts` (so a previously-sent Attempt answering `"failure"` becomes `unknown { StillUnknown }` before
+            `EntityStore` hears it); `lanes.ts#settle` and `lane-displaced.ts` pass that `delivered` outcome (`Move`
+            `Answer`) to `store.laneMoved` and `store.forgottenAnswered`.
         nowhere: `defect`: the host settled a call the core never started, or twice.
         A call has one home from its start to its end. Release is the only move from an entry to `releasing`, and it
         makes the entry Idle in the same step, so a late answer cannot find an entry that is not waiting for it. A
@@ -802,10 +807,31 @@ algorithm
         Interrupt moves the head to `Cancelling` and ends nothing: `entries.attemptEnded` runs at the ending.
         Who writes what: the lane by `cells.ts#table` through `lane-moves`; `CancelMissed` by `lanes.ts#cancel`, the 
             one place
-        that compares a handle, and for a definite answer on `Cancelling` by `lanes.ts#settle` and `lane-displaced.ts`; 
-            the handle itself is
-            user memory or an event field, decoded by the
-        contract's `Attempt` Schema.
+        that compares a handle, and for a definite answer on `Cancelling` by `lanes.ts#settle` and `lane-displaced.ts`
+            passing `delivered` (`Move.Answer`) to `EntityStore` (`store.laneMoved` and `store.forgottenAnswered`,
+            fixing @task.V3.T172); the handle itself is user memory or an event field, decoded by the contract's
+            `Attempt` Schema.
+
+        NoPersistence retry, multi-tab domain writes, & fenced acknowledgement (@proposal.multitab-coherent-handover):
+            When `!persisted(actor)` because persistence failed/unconfigured OR `world.ownership` is `"Second"` /
+            `"Fenced"`:
+            - Initial `flush` (`!resend`) and `cells.ts:327` `Acknowledging` `Stored -> Move.Send` on a `persist:
+                true` commit are blocked, routing instead through `Acknowledging` `Refused -> Move.EndUnsent`
+                (`cells.ts:339`) declining `NotSent { NoPersistence }` (`Bug 2C` fixed!).
+            - If `sentBefore === true` (`Held` `O.x.retry()` or `cells.ts:343` `Recapturing` `Refused ->
+                Move.HoldRefused`) when `"Fenced"` or `!persisted`, NEVER emit `NotSent` (would lie about a request
+                already on wire); keep `Held` + settle `Unknown { StorageFailure }` so in-memory ending matches
+                IDB `Restored` (`R2`).
+            - When `world.ownership` is `"Second"` or `"Fenced"` (multi-tab persistence exists on the app), shared
+                `Domain` writes (`operation.domainWrite.isSome()`) also decline `NotSent { NoPersistence }` regardless 
+                    of
+                actor `persist` (`EntityStore.I2`); single-tab `ownership === "SingleTab"` keeps `persist: false` domain
+                writes enabled.
+
+        NoPersistence / Incarnated order at Boot and Promote (`@spec.WriteLanes` / T115): `incarnations.install`
+            populates owed rows silently before `ensure(..., "wake")` (`Incarnated`), then emits derived
+            `Ended(Restored)` and `RowWaits` strictly after `Incarnated` and before `ledger.start` (`RowQueued`),
+            tagged by step origin so same-step `serve.drain()` runtime endings never collide under `atStart`.
 
     Guards read one view. `lanes.viewOf` (`core/lanes.ts:355`) stays the only reader of a lane for a guard, a member
         (`retry`, `cancel`) and `O.x.get`. Its lane is found by the part's subject (`subjectOf` of `Changes`), the
@@ -881,9 +907,14 @@ algorithm
 
         // NEW: every reason an ending can carry that Flow itself writes; the contract's own tags join by type.
         const ENDINGS = {
-            unknown: ["Defect", "Interrupted", "Restored", "StorageFailure", "TimeoutError"],
-            notSent: ["Rejected", "Cancelled", "StorageFailure", "Disposed", "Restored", "Unencodable", 
-                "NoPersistence"],
+            unknown: [
+                "Defect", "Interrupted", "Restored", "StorageFailure", "TimeoutError",
+                "Cancelled", "StillUnknown", "Abandoned",
+            ],
+            notSent: [
+                "Rejected", "Cancelled", "StorageFailure", "Disposed", "Restored", "Unencodable",
+                "NoPersistence", "ModuleDisabled",
+            ],
             failure: ["Defect", "Interrupted"],                                   // a read's ReadFailure
         } as const;
         ```
@@ -1097,9 +1128,8 @@ rules
     RetryInsideCommit  Inside `commit`, `Effect.retry` is immediate only (`times`, `while`): one Attempt and one call.
                        A retry after a delay is a machine schedule that runs `O.x.retry`. No type can check what a
                        commit's Effect does, so this is guidance, not a rule of the core.
-                       **Immediate re-sends only** [decided: user 2026-11-21] answered "A": immediate re-sends only; 
-                       every delay goes to the
-                       machine.
+                       **Immediate re-sends only** [decided: user 2026-11-21] answered "A": immediate re-sends only;
+                       every delay goes to the machine.
     ThrowingRead       The family rule for a user read that throws changes only its own check. (1) Its field is
                        `Failed(f)`, and an issue names its slot. (2) Every decision that needed the value is made as if
                        the read had returned its last clean value; a subject with no clean value yet uses the neutral
@@ -1198,7 +1228,7 @@ coverage
     @R15   enforced_by [@I21]                                    proven_by [@T4, @T5]
     @R16   enforced_by [@I26, @I27, @I28]                        proven_by [@T8]
     @R17   enforced_by [@I29]                                    proven_by [@T9]
-    @R18   enforced_by [@I30]                                    proven_by [@T10]
+    @R18   enforced_by [@I30, @I32, @I33]                        proven_by [@T10, @T12, @T13]
     @R19   enforced_by [@I31]                                    proven_by [@T11]
 
 tests
