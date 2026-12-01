@@ -229,7 +229,8 @@ describe("Story.render step lifecycle, trace, and redaction (Stories R31, I34, I
       }),
     )
       .closeTab(secondTab)
-      .send(roadmap, Board.E.CheckAll({ card: "c1" }));
+      .send(roadmap, Board.E.CheckAll({ card: "c1" }))
+      .send(roadmap, Board.E.CheckAll({ card: "c3" }));
 
     const { result: tabRun, calls: tabCalls } = await countingHostTimers(() => multiTab.run());
 

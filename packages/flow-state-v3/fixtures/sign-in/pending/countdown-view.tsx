@@ -1,4 +1,4 @@
-import { StrictMode, useEffect } from "react";
+import { StrictMode, useEffect, useRef } from "react";
 import { useActor, useActorByRef, useOnEmit, useView } from "../../../src/react/index.ts";
 import { SignIn, SignInMachine } from "../machines/sign-in.ts";
 import { ResendCountdown } from "../sign-in-view.tsx";
@@ -6,13 +6,15 @@ import { screen } from "../told-app.ts";
 
 /**
  * Reads the shared `screen` actor's cooldown schedule and renders {@link ResendCountdown}
- * directly over `useNow("1 second")` on the Story's virtual clock (`React O4`).
+ * directly over `useNow("1 second")` on the Story's virtual clock (`React O4`), reporting each
+ * committed `data-resend-in` attribute via `onShown`.
  *
  * **When to use**
  *
  * In Story `render` steps advancing virtual time while checking `ResendCountdown` updates.
  */
-export function CooldownView() {
+export function CooldownView({ onShown }: { readonly onShown: (resendIn: string) => void }) {
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const actor = useActorByRef(screen, {});
   const state = useView(actor, (s) => s.state);
 
@@ -22,8 +24,17 @@ export function CooldownView() {
     return cooldown !== undefined && "dueAt" in cooldown ? cooldown.dueAt : 0;
   });
 
+  useEffect(() => {
+    const shown =
+      rootRef.current?.querySelector("[data-resend-in]")?.getAttribute("data-resend-in") ?? null;
+
+    if (shown !== null) {
+      onShown(shown);
+    }
+  });
+
   return (
-    <div data-sign-in-state={state}>
+    <div ref={rootRef} data-sign-in-state={state}>
       <ResendCountdown dueAt={dueAt} />
     </div>
   );

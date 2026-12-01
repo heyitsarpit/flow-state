@@ -1,9 +1,10 @@
 import { Option } from "effect";
-import { StrictMode, Suspense, useEffect, useState } from "react";
+import { memo, startTransition, StrictMode, Suspense, useEffect, useRef, useState } from "react";
 import type { LocalActor } from "../../../src/index.ts";
-import { useActor, useView } from "../../../src/react/index.ts";
+import { useActor, useActorByRef, useView } from "../../../src/react/index.ts";
 import { OrderLines, QuantityPicker } from "../line-stepper.tsx";
 import { Stepper, StepperMachine } from "../machines/stepper.ts";
+import { basket } from "../order-app.ts";
 
 // React Suspense sentinel that stays pending until superseded or resolved explicitly by test control.
 // oxlint-disable-next-line unicorn/no-thenable -- React Suspense requires a thenable to suspend rendering
@@ -136,6 +137,68 @@ export function TransitionPicker({
 }
 
 /**
+ * Test control gate passed to {@link ResumableTransitionPicker} so one `Story.render` step suspends
+ * a `startTransition` render and a later step resolves the same promise to resume it.
+ */
+export type TransitionGate = {
+  readonly isDone: () => boolean;
+  readonly wakeable: PromiseLike<void>;
+  readonly resume: () => Promise<void>;
+};
+
+const StableTransitionBody = memo(function StableTransitionBody({
+  suspendNow,
+  gate,
+}: {
+  readonly suspendNow: boolean;
+  readonly gate: TransitionGate;
+}) {
+  const [target, setTarget] = useState({ stock: 3, suspended: false });
+
+  useEffect(() => {
+    if (suspendNow) {
+      startTransition(() => {
+        setTarget({ stock: 1, suspended: true });
+      });
+    }
+  }, [suspendNow]);
+
+  return (
+    <Suspense fallback={<span data-picker="suspended" />}>
+      <QuantityPicker stock={Option.some(target.stock)} />
+      {target.suspended && !gate.isDone() ? (
+        <Suspender suspended={true} wakeable={Option.some(gate.wakeable)} />
+      ) : null}
+    </Suspense>
+  );
+});
+
+/**
+ * Mounts {@link QuantityPicker} inside a memoized transition boundary so `phase: "suspend"` parks
+ * on `gate.wakeable` with zero queued props, and `phase: "resume"` resolves that same promise to
+ * commit `stock: 1` without triggering an urgent re-render (`React O2`).
+ *
+ * **When to use**
+ *
+ * In Story `render` steps verifying suspended transition resumption (`propsChanged` queued once on resume).
+ */
+export function ResumableTransitionPicker({
+  phase,
+  gate,
+}: {
+  readonly phase: "mount" | "suspend" | "resume";
+  readonly gate: TransitionGate;
+}) {
+  useEffect(() => {
+    if (phase === "resume") {
+      void gate.resume();
+    }
+  }, [phase, gate]);
+
+  return <StableTransitionBody suspendNow={phase !== "mount"} gate={gate} />;
+}
+
+/**
  * Mounts a stepper whose optional `max` ceiling is passed or omitted (`null` = unset to default)
  * across successive `render` steps.
  *
@@ -152,33 +215,53 @@ export function DefaultPropsStepper({ max }: { readonly max: Option.Option<numbe
 }
 
 /**
- * Mounts {@link OrderLines} beside a controlled local stepper probe that presses `+` when `stepUp`
- * increments, proving `LineStepper` relays `Change` as `Quantity` onto the shared form (`React O2, O3`).
+ * Mounts {@link OrderLines} and clicks `"more tea"` via DOM `"pointerdown"`/`"pointerup"` when
+ * `stepUp` increments, proving `OrderLine`'s real `useOnEmit` relays `Change` to `basket` as
+ * `Quantity` (`React O2, O3`).
  *
  * **When to use**
  *
- * In Story `render` steps verifying UI-form relay end-to-end.
+ * In Story `render` steps verifying `OrderLines` relay end-to-end.
  */
 export function OrderLinesRelayHarness({
   stepUp,
   onRelayed,
 }: {
   readonly stepUp: number;
-  readonly onRelayed: (product: string, by: number) => void;
+  readonly onRelayed: (linesAttr: string, quantity: number) => void;
 }) {
-  const [relayTarget] = useState("tea");
-  const stepper = useActor(StepperMachine, { props: { value: 1, min: 0, max: 5, step: 1 } });
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  const form = useActorByRef(basket, {});
+
+  const qty = useView(
+    form,
+    (s) => s.memory.lines.find((line) => line.product === "tea")?.quantity ?? -1,
+  );
 
   useEffect(() => {
     if (stepUp > 0) {
-      stepper.send(Stepper.E.Press({ direction: 1, size: "step" }));
-      stepper.send(Stepper.E.Release());
-      onRelayed(relayTarget, 1);
+      const btn = boxRef.current?.querySelector('button[aria-label="more tea"]');
+
+      if (btn !== null && btn !== undefined) {
+        const win = btn.ownerDocument.defaultView;
+
+        if (win !== null) {
+          btn.dispatchEvent(new win.Event("pointerdown", { bubbles: true, cancelable: true }));
+          btn.dispatchEvent(new win.Event("pointerup", { bubbles: true, cancelable: true }));
+        }
+      }
     }
-  }, [stepper, stepUp, onRelayed, relayTarget]);
+  }, [stepUp]);
+
+  useEffect(() => {
+    const linesAttr =
+      boxRef.current?.querySelector("ul[data-lines]")?.getAttribute("data-lines") ?? "";
+
+    onRelayed(linesAttr, qty);
+  }, [qty, onRelayed]);
 
   return (
-    <div>
+    <div ref={boxRef}>
       <OrderLines />
     </div>
   );

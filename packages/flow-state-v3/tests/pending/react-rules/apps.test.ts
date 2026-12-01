@@ -1,9 +1,10 @@
-import { Option } from "effect";
+import { Deferred, Effect, Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import * as React from "react";
 import { StrictCommandMenu } from "../../../fixtures/command-palette/pending/menu-harness.tsx";
-import { MenuMachine } from "../../../fixtures/command-palette/machines/menu.ts";
+import { CommandsFake } from "../../../fixtures/command-palette/server/layer.ts";
 import { menuCommands } from "../../../fixtures/command-palette/stories/told.ts";
+import { paletteToldSetup } from "../../../fixtures/command-palette/told-app.ts";
 import { Board } from "../../../fixtures/kanban/machines/board.ts";
 import { CardMenuMachine } from "../../../fixtures/kanban/machines/card-menu.ts";
 import {
@@ -13,6 +14,7 @@ import {
 } from "../../../fixtures/kanban/pending/bar-harness.tsx";
 import { roadmap } from "../../../fixtures/kanban/told-app.ts";
 import { toldFilled } from "../../../fixtures/kanban/stories/told.ts";
+import { numberSetup } from "../../../fixtures/number-input/app.ts";
 import { QuantityPicker } from "../../../fixtures/number-input/line-stepper.tsx";
 import { OrderForm } from "../../../fixtures/number-input/machines/order-form.ts";
 import { StepperMachine } from "../../../fixtures/number-input/machines/stepper.ts";
@@ -22,6 +24,7 @@ import {
   NudgeStepper,
   OrderLinesRelayHarness,
   PreAttachPicker,
+  ResumableTransitionPicker,
   StrictQuantityPicker,
   TransitionPicker,
 } from "../../../fixtures/number-input/pending/picker-views.tsx";
@@ -29,6 +32,7 @@ import { OrdersFake } from "../../../fixtures/number-input/server/orders.ts";
 import { runRules } from "../../../fixtures/rules.ts";
 import { PagerMachine } from "../../../fixtures/search/machines/pager.ts";
 import { SearchPage } from "../../../fixtures/search/machines/search-page.ts";
+import { searchPagedSetup } from "../../../fixtures/search/paged-app.ts";
 import {
   BadPropsPagerBoundary,
   InlinePageBoundary,
@@ -202,6 +206,10 @@ describe("React rule Stories across five unrelated apps (Stories R31; React O2-O
                 runRules,
                 input: { card: "c1", board: "roadmap", workspace: "ws" },
                 props: { triggers: ["menu-btn"] },
+              }).rules({
+                expectBroken: [
+                  { rule: "CleanupLeft", where: (b) => b.summary.includes("ListenerThrew") },
+                ],
               }),
               emitHarness("idle"),
             ),
@@ -216,16 +224,17 @@ describe("React rule Stories across five unrelated apps (Stories R31; React O2-O
 
     expect(focusChecks[0]).toBe(true);
     expect(menuEvents.slice(-2)).toEqual(["Chose:rename@renamed", "Focus:menu-btn@renamed"]);
-    expect(escapeAndRenameRun.reports.length).toBe(1);
+    // Live-tab `owedEmits` handler throws route through `late` -> `CleanupLeft`, leaving `reports` empty.
+    expect(escapeAndRenameRun.reports).toEqual([]);
     expect(heardOf(escapeAndRenameRun).map((h) => h.name)).toContain("Focus");
   });
 
   it("command-palette (React O2, StrictMode): StrictCommandMenu highlights first enabled command on first frame and creates one Menu", async () => {
     const strictRun = await renderStep(
-      Story.machine(MenuMachine, {
+      Story.app(paletteToldSetup, {
         id: "palette/menu-strict-mount",
+        fixtures: [CommandsFake],
         runRules,
-        props: { commands: menuCommands, open: true },
       }),
       React.createElement(StrictCommandMenu, {
         commands: menuCommands,
@@ -264,10 +273,10 @@ describe("React rule Stories across five unrelated apps (Stories R31; React O2-O
     expect(Option.getOrNull(preAttachReads[0]?.value ?? Option.none())).toBe(1);
 
     const strictStepper = await renderStep(
-      Story.machine(StepperMachine, {
+      Story.app(numberSetup, {
         id: "number-input/picker-strict",
+        fixtures: [],
         runRules,
-        props: { value: 1, max: 3 },
       }),
       React.createElement(StrictQuantityPicker, { stock: Option.some(3) }),
     ).run();
@@ -339,21 +348,52 @@ describe("React rule Stories across five unrelated apps (Stories R31; React O2-O
       ["AtBound"],
     ]);
 
-    // Discarded transition then resumed/committed transition queues once at resume.
+    // Discarded transition then resumed/committed transition resolves the same suspended wakeable.
+    const makeGate = () => {
+      const gate = Effect.runSync(Deferred.make<void>());
+      const wakeable = Effect.runPromise(Deferred.await(gate));
+
+      return {
+        isDone: () => Effect.runSync(Deferred.isDone(gate)),
+        wakeable,
+        resume: async () => {
+          await Effect.runPromise(Deferred.succeed(gate, undefined));
+          await Effect.runPromise(Deferred.await(gate));
+        },
+      };
+    };
+
+    const suspendedGate = makeGate();
+
+    const whileSuspended = await renderStep(
+      renderStep(
+        Story.app(numberSetup, {
+          id: "number-input/picker-transition-suspended",
+          fixtures: [],
+          runRules,
+        }),
+        React.createElement(ResumableTransitionPicker, { phase: "mount", gate: suspendedGate }),
+      ),
+      React.createElement(ResumableTransitionPicker, { phase: "suspend", gate: suspendedGate }),
+    ).run();
+
+    expect(propsChangedOf(whileSuspended)).toEqual([]);
+
+    const resumeGate = makeGate();
+
     const resumedTransition = await renderStep(
       renderStep(
         renderStep(
-          Story.machine(StepperMachine, {
+          Story.app(numberSetup, {
             id: "number-input/picker-transition-resumed",
+            fixtures: [],
             runRules,
-            props: { value: 1, max: 3 },
           }),
-          React.createElement(TransitionPicker, { stock: 3, suspended: false }),
+          React.createElement(ResumableTransitionPicker, { phase: "mount", gate: resumeGate }),
         ),
-        React.createElement(TransitionPicker, { stock: 1, suspended: true }),
-        { transition: true },
+        React.createElement(ResumableTransitionPicker, { phase: "suspend", gate: resumeGate }),
       ),
-      React.createElement(TransitionPicker, { stock: 1, suspended: false }),
+      React.createElement(ResumableTransitionPicker, { phase: "resume", gate: resumeGate }),
     ).run();
 
     expect(propsChangedOf(resumedTransition).map((e) => e.props["max"])).toEqual([1]);
@@ -377,7 +417,7 @@ describe("React rule Stories across five unrelated apps (Stories R31; React O2-O
 
     expect(propsChangedOf(overtakenTransition).map((e) => e.props["max"])).toEqual([4]);
 
-    // OrderLines relay: local Change relayed to basket OrderForm as Quantity.
+    // OrderLines relay: real OrderLine stepper Change triggers useOnEmit relay to basket OrderForm.
     const relayed: Array<readonly [string, number]> = [];
 
     const relayRun = await renderStep(
@@ -391,21 +431,22 @@ describe("React rule Stories across five unrelated apps (Stories R31; React O2-O
           .send(basket, OrderForm.E.Add({ product: "tea" })),
         React.createElement(OrderLinesRelayHarness, {
           stepUp: 0,
-          onRelayed: (product, by) => {
-            relayed.push([product, by]);
+          onRelayed: (linesAttr, qty) => {
+            relayed.push([linesAttr, qty]);
           },
         }),
       ),
       React.createElement(OrderLinesRelayHarness, {
         stepUp: 1,
-        onRelayed: (product, by) => {
-          relayed.push([product, by]);
+        onRelayed: (linesAttr, qty) => {
+          relayed.push([linesAttr, qty]);
         },
       }),
     ).run();
 
-    expect(relayed).toEqual([["tea", 1]]);
-    expect(relayRun.end.read(basket)?.memory.lines.length).toBe(1);
+    expect(relayed.at(-1)).toEqual(["tea:1", 1]);
+    expect(relayRun.end.read(basket)?.memory.lines).toEqual([{ product: "tea", quantity: 1 }]);
+    expect(heardOf(relayRun).map((h) => h.name)).toContain("Change");
   });
 
   it("search (React O5, O2, O3; Host R3): cached stable selector, uncached inline selector, shrink+announce emits, PropsRefused boundary, and wrong ending breaks React O5", async () => {
@@ -528,10 +569,10 @@ describe("React rule Stories across five unrelated apps (Stories R31; React O2-O
 
     // SchemaValidation PropsRefused on size: 0 throws to boundary with zero pager incarnated.
     const badPropsRun = await renderStep(
-      Story.machine(PagerMachine, {
+      Story.app(searchPagedSetup, {
         id: "search/pager-props-refused",
+        fixtures: [SearchFake],
         runRules,
-        props: { total: 10, size: 10 },
       }),
       React.createElement(BadPropsPagerBoundary),
     ).run();
@@ -540,13 +581,19 @@ describe("React rule Stories across five unrelated apps (Stories R31; React O2-O
   });
 
   it("sign-in (React O4, O3): ResendCountdown matches TestClock across all commits with zero extra run.frames (I24), StrictMode SignedIn & ReauthBanner work, and wrong ending breaks React O4", async () => {
+    const shownCountdowns: Array<string> = [];
+
     const countdown = renderStep(
       Story.app(authToldSetup, {
         id: "sign-in/resend-countdown-view",
         fixtures: [AuthFake, ProfileFake],
         runRules,
       }).ensure(screen),
-      React.createElement(CooldownView),
+      React.createElement(CooldownView, {
+        onShown: (left) => {
+          shownCountdowns.push(left);
+        },
+      }),
     )
       .send(screen, SignIn.E.Email({ email: "ada@example.com" }))
       .send(screen, SignIn.E.Resend())
@@ -555,9 +602,14 @@ describe("React rule Stories across five unrelated apps (Stories R31; React O2-O
     const beforeAdvance = await countdown.run();
     const afterAdvance = await countdown.advance("10 seconds").checkpoint("t10").run();
     const allCommits = commitsOf(afterAdvance);
+    const allNowReads = allCommits.flatMap((c) => c.nowReads);
 
     expect(afterAdvance.checkpoints.t0.now).toBe(0);
     expect(afterAdvance.checkpoints.t10.now).toBe(10_000);
+    expect(allNowReads).toContain(0);
+    expect(allNowReads).toContain(10_000);
+    expect(shownCountdowns).toContain("30");
+    expect(shownCountdowns.at(-1)).toBe("20");
     // I24: advancing clock ticks for `useNow` adds zero extra publication rows to `run.frames`.
     expect(afterAdvance.frames.length).toBe(beforeAdvance.frames.length);
     expect(allCommits.length).toBeGreaterThanOrEqual(2);
