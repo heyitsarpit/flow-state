@@ -52,6 +52,11 @@
   --vocs-background-color-surfaceMuted: var(--fs-paper-deep);
   --vocs-background-color-surfaceTint: var(--fs-paper-deep);
   --vocs-background-color-code-block: var(--fs-paper-deep);
+  --vocs-background-color-code-highlighted: light-dark(
+    oklch(0.47 0.13 252 / 14%),
+    oklch(0.89 0.12 95 / 16%)
+  );
+  --vocs-border-color-code-highlighted: var(--fs-mark);
   --vocs-background-color-inline-code: transparent;
   --vocs-background-color-blockquote: transparent;
 
