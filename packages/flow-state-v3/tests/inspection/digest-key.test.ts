@@ -46,18 +46,34 @@ describe("the Story digest key (Inspection R10, Q4)", () => {
     expect(digestsOf(second.stdout).filter((d) => digestsOf(first.stdout).includes(d))).toEqual([]);
   });
 
-  it("Inspection Q4: with no key, one process warns NoDigestKey once, however many runs it prints", async () => {
+  it("Inspection Q4: with no key, story run, trace, and graph print no NoDigestKey warning on stderr, while flow check warns NoDigestKey once", async () => {
     const cli = await freshCli();
-    const first = await cli(traced("cards"));
-    const second = await cli(traced("cards"));
 
-    expect(`${first.stderr}${second.stderr}`.split("NoDigestKey").length - 1).toBe(1);
+    const [traceOut, ran, graphed, checked] = await Promise.all([
+      cli(traced("cards")),
+      cli(["story", "run", "shop/card-redacted", "--project-root", project("cards")]),
+      cli(["graph", "--app", "shop/cards", "--project-root", project("cards")]),
+      cli(["check", "--project-root", project("cards")]),
+    ]);
+
+    expect([traceOut.code, ran.code, graphed.code, checked.code]).toEqual([0, 0, 0, 0]);
+    expect(`${traceOut.stderr}${ran.stderr}${graphed.stderr}`).not.toContain("NoDigestKey");
+    expect(checked.stderr).toBe("");
+    expect(checked.stdout.split("NoDigestKey").length - 1).toBe(1);
+    expect(checked.stdout).toContain("flow.config.ts");
+    expect(checked.stdout).toContain("#xxxx");
   });
 
-  it("Inspection Q4: with the project's key, nothing warns", async () => {
-    const out = await (await freshCli())(traced("cards-keyed"));
+  it("Inspection Q4: with the project's key, flow check and trace emit no NoDigestKey warning", async () => {
+    const cli = await freshCli();
+
+    const [out, checked] = await Promise.all([
+      cli(traced("cards-keyed")),
+      cli(["check", "--project-root", project("cards-keyed")]),
+    ]);
 
     expect(out.stderr.includes("NoDigestKey")).toBe(false);
-    expect(out.code).toBe(0);
+    expect(checked.stdout.includes("NoDigestKey")).toBe(false);
+    expect([out.code, checked.code]).toEqual([0, 0]);
   });
 });
