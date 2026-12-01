@@ -237,11 +237,11 @@ That Story runs in milliseconds with no real network, no flaky timers, and no mo
 Create a `flow.config.ts` at your project root so the `flow` CLI can find your app and Stories:
 
 ```ts
-import { defineConfig } from "flow-state/inspect";
+import { defineConfig } from "flow-state/testing";
+import { bookmarkApp } from "./src/bookmark";
 
 export default defineConfig({
-  apps: [{ id: "bookmark", entry: "./src/bookmark.ts", export: "bookmarkApp" }],
-  stories: ["./src/**/*.stories.ts"],
+  apps: [{ app: bookmarkApp, stories: ["src/**/*.stories.ts"] }],
 });
 ```
 

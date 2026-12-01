@@ -1,0 +1,178 @@
+import { FragmentsDiagram } from "../../components/fragments-diagram";
+import { RecursiveFragmentsDiagram } from "../../components/recursive-fragments-diagram";
+
+# Composition: Fragments & Context
+
+As your app grows, you will hit two different kinds of reuse:
+
+1. **Inside a machine (Fragments):** sharing reusable behavior — like debouncing input, enforcing a retry cooldown, or running a 4-step verification code flow — across many different machines.
+2. **Across machines (Context):** letting one machine read live state or memory from a parent machine (like a global `Theme` or `Account` machine) without duplicating state or wiring manual subscriptions.
+
+In this guide, you will learn:
+
+- How **`trait`** mixes reusable memory, guards, and schedules into any host machine.
+- How **`subroutine`** packages a multi-step sub-flow with typed `Flow.exit(...)` outcomes.
+- How traits and subroutines nest recursively to arbitrary depth while compiling into one graph.
+- How **`Flow.context`** builds a typed machine hierarchy with both direct and derived reads.
+
+<FragmentsDiagram />
+
+## Traits: reusable behavior mixed into a host
+
+A **`trait`** is a self-contained slice of memory, schedules, and event handlers that you plug into any host machine. It doesn't add its own top-level states — it enriches the host.
+
+Here is a reusable `Debounce` trait that waits 300ms after the user stops typing before settling `value`:
+
+```ts
+import { Duration, Schema } from "effect";
+import { Flow, trait } from "flow-state";
+
+export const Debounce = trait(
+  {
+    id: "Common/Debounce",
+    hostEvents: { Input: { value: Schema.String } },
+    internalEvents: { Settle: {} },
+    memory: {
+      draft: Flow.initial(Schema.String, ""),
+      value: Flow.initial(Schema.String, ""),
+    },
+    schedules: { wait: { restartOn: Schema.String } },
+  },
+  ({ E }) => ({
+    schedules: {
+      wait: {
+        schedule: Duration.millis(300),
+        restartOn: ({ memory }) => memory.draft,
+        send: E.Settle,
+      },
+    },
+    on: {
+      Input: { updateMemory: ({ event }) => ({ draft: event.value }) },
+      Settle: { updateMemory: ({ memory }) => ({ value: memory.draft }) },
+    },
+  }),
+);
+```
+
+Plug it into any machine via `traits: { amount: Debounce }` — zero boilerplate, full type safety, and every host machine gets its own isolated `draft` and `value` memory.
+
+## Subroutines: encapsulated multi-step flows
+
+Sometimes you want to reuse a **whole mini-machine** with its own states — like a 4-state `VerifyCode` flow (`SENDING` → `AWAITING` → `CHECKING` → `LOCKED`) that finishes with one of three typed exits: `Verified`, `Cancelled`, or `Locked`.
+
+Declare it with **`subroutine`**:
+
+```ts
+import { deny, subroutine } from "flow-state";
+
+export const VerifyCode = subroutine(
+  {
+    id: "Common/VerifyCode",
+    states: ["SENDING", "AWAITING", "CHECKING", "LOCKED"],
+    default: "SENDING",
+    hostEvents: { Sent: {}, Submit: { code: Schema.String }, Cancel: {} },
+    internalEvents: { Valid: {}, Wrong: {} },
+    exits: {
+      Verified: Flow.exit({}), // [!code hl]
+      Cancelled: Flow.exit({}), // [!code hl]
+      Locked: Flow.exit({}), // [!code hl]
+    },
+    memory: { tries: Flow.initial(Schema.Number, 0) },
+  },
+  ({ S, exits }) => ({
+    states: {
+      SENDING: { on: { Sent: S.AWAITING, Cancel: exits.Cancelled } },
+      AWAITING: { on: { Submit: S.CHECKING, Cancel: exits.Cancelled } },
+      CHECKING: {
+        on: {
+          Valid: exits.Verified,
+          Wrong: [
+            { guard: [({ memory }) => memory.tries >= 4 || deny("TryAgain")], target: S.LOCKED },
+            { target: S.AWAITING, updateMemory: ({ memory }) => ({ tries: memory.tries + 1 }) },
+          ],
+        },
+      },
+      LOCKED: { on: { Cancel: exits.Locked } },
+    },
+  }),
+);
+```
+
+Mount the subroutine as a state in your host machine (`{ VERIFYING: VerifyCode }`), forward host events with `raise`, and map every exit to a host target state:
+
+```ts
+// In host definition:
+states: [{ OPEN: ["EDITING", "REVIEW"] }, { VERIFYING: VerifyCode }, "SENDING"],
+
+// In host machine:
+VERIFYING: {
+  exits: { Verified: S.SENDING, Cancelled: S.OPEN, Locked: S.OPEN }, // [!code hl]
+  on: {
+    Submit: { raise: [E.VERIFYING.Submit.from(({ event }) => event)] },
+    Cancel: { raise: [E.VERIFYING.Cancel] },
+  },
+},
+```
+
+TypeScript requires you to handle _every_ exit the subroutine declares — you can never forget to wire `Locked` or `Cancelled`.
+
+## Recursive composition
+
+Composition doesn't stop at one level. **Traits can embed other traits**, and **subroutines can embed both traits and nested subroutines** as deep as your domain requires. Everything still compiles flat into one static graph so `flow check`, `flow graph`, and traces stay completely transparent:
+
+<RecursiveFragmentsDiagram />
+
+## Machine hierarchy with `Flow.context`
+
+Sometimes a feature needs to read live state from another machine — for example, a `Deposit` screen that adapts to a parent `Theme` machine (`AUTO`, `LIGHT`, or `DARK`, where `AUTO` follows the OS preference stored in `system` memory):
+
+```ts
+export const Theme = definition({
+  id: "Bank/Theme",
+  states: ["AUTO", "LIGHT", "DARK"],
+  events: {
+    Choose: { mode: Schema.Literals(["auto", "light", "dark"]) },
+    SystemChanged: { system: Schema.Literals(["light", "dark"]) },
+  },
+  memory: { system: Flow.initial(Schema.Literals(["light", "dark"]), "light") },
+});
+```
+
+Child machines declare what they read in `context`. Flow State supports **two styles**:
+
+1. **Direct reads** — read a parent's current state (`Flow.context(Theme.state)`) or a single memory field (`Flow.context(Account.M.who)`).
+2. **Derived selectors** — combine multiple parent fields into one typed value (`reads` + `select`).
+
+```ts
+context: {
+  mode: Flow.context(Theme.state), // [!code hl]
+  isDark: Flow.context(Schema.Boolean, {
+    reads: { state: Theme.state, system: Theme.M.system }, // [!code hl]
+    select: ({ state, system }) => state === "DARK" || (state === "AUTO" && system === "dark"),
+  }),
+},
+```
+
+Wire the parent actor once in `app(...)`:
+
+```ts
+export const themeActor = actorRef(ThemeMachine, "main");
+
+export const bankApp = app({
+  id: "bank",
+  machines: {
+    theme: ThemeMachine,
+    deposit: {
+      machine: DepositMachine,
+      context: { mode: themeActor, isDark: themeActor }, // [!code hl]
+    },
+  },
+});
+```
+
+Inside `DepositMachine`, `context.mode` and `context.isDark` are always up to date — no duplicated state, no manual subscriptions, and `flow check` verifies that every context wire matches its schema before your app runs.
+
+## Next up
+
+- [Syncing Network Data](/concepts/operations) — connect machines to reads, writes, and honest endings.
+- [Guards, Schedules & Invariants](/concepts/guards-schedules-rules) — review guards, timers, and `.rules(...)`.

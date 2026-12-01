@@ -1,0 +1,177 @@
+import { ConcurrencyDemo } from "../../components/concurrency-demo";
+
+# Syncing Network Data
+
+Most frontend bugs happen in the gap between a user clicking a button and a network request coming back. A user double-clicks _"Pay"_, a search response arrives out of order, or the Wi-Fi drops right after the server already accepted the write.
+
+Flow State solves this with **four concepts** that keep network work cleanly separated from state logic:
+
+1. **Operations** (`resource`, `transaction`, `stream`) — declared _outside_ the machine. They describe how to talk to an Effect service, what key identifies the work, and how concurrent calls behave.
+2. **Outcomes** (`Outcome.success`, `Outcome.failure`, `Outcome.unknown`, and automatic `notSent`) — the typed result of an operation, mapped in the machine's `definition` to internal events.
+3. **Actions** (`actions: [O.x.lookup(...)]`, `actions: [O.x.commit(...)]`) — one-shot commands a transition returns so the Runtime executes the operation.
+4. **Activities** (`activities: [O.x.subscribe(...)]`) — ongoing subscriptions tied to a state's lifetime (covered in [Streams & Shared Sockets](/concepts/streams)).
+
+In this guide, you will learn:
+
+- How to cache and run keyed reads with `resource`.
+- How `transaction` concurrency lanes (`reject`, `serialize`, `cancel`) prevent race conditions.
+- How `Outcome.unknown` and `Flow.uncertain` handle dropped connections honestly.
+
+## Reads with `resource`
+
+A **`resource`** is a keyed, cached read. Declare the input schema, which fields form the cache key, and the Effect that fetches the data:
+
+```ts
+import { Context, Effect, Layer, Schema } from "effect";
+import { resource } from "flow-state";
+
+export class NoResponse extends Schema.TaggedError<NoResponse>()("NoResponse", {}) {}
+
+export class Catalog extends Context.Service<
+  Catalog,
+  { readonly suggest: (q: string) => Effect.Effect<ReadonlyArray<string>, NoResponse> }
+>()("Docs/Catalog") {}
+
+export const suggestions = resource({
+  id: "Docs/suggestions",
+  input: { q: Schema.String },
+  key: ["q"], // [!code hl]
+  services: [Catalog],
+  lookup: (input) =>
+    Catalog.use((catalog) => catalog.suggest(input.q)).pipe(
+      Effect.map((found) => ({ suggestions: found })),
+    ),
+});
+```
+
+Now wire the resource's outcomes into a `SearchBox` machine. Every possible ending — `success`, typed `NoResponse`, `Defect`, and `Interrupted` — maps to an internal event:
+
+```ts
+export const SearchBox = definition({
+  id: "Docs/SearchBox",
+  states: ["IDLE", "ASKING"],
+  events: { Type: { text: Schema.String } },
+  internalEvents: {
+    Suggested: { suggestions: Schema.Array(Schema.String) },
+    NoSuggestions: {},
+  },
+  memory: { suggestions: Flow.initial(Schema.Array(Schema.String), []) },
+  operations: ({ E }) => ({
+    suggestions: suggestions.outcomes({
+      success: E.Suggested.from((found) => ({ suggestions: found.suggestions })), // [!code hl]
+      failure: {
+        NoResponse: E.NoSuggestions,
+        Defect: E.NoSuggestions,
+        Interrupted: E.NoSuggestions,
+      },
+    }),
+  }),
+});
+```
+
+When the user types, the machine moves to `ASKING` and returns `O.suggestions.lookup(...)` as an action. When the result arrives, `Suggested` updates memory and returns to `IDLE`:
+
+```ts
+export const SearchBoxMachine = machine(SearchBox, ({ S, O }) => ({
+  default: S.IDLE,
+  on: {
+    Type: {
+      target: S.ASKING,
+      actions: [O.suggestions.lookup(({ event }) => ({ q: event.text }))], // [!code hl]
+    },
+    Suggested: {
+      target: S.IDLE,
+      updateMemory: ({ event }) => ({ suggestions: event.suggestions }),
+    },
+    NoSuggestions: { target: S.IDLE, updateMemory: () => ({ suggestions: [] }) },
+  },
+  states: { IDLE: {}, ASKING: {} },
+}));
+```
+
+In React, the input just sends `SearchBox.E.Type({ text })` and reads `snapshot.state` and `snapshot.memory.suggestions` with `useView` — no `useEffect`, no manual `AbortController`, and no stale-response checks.
+
+## Writes and concurrency lanes with `transaction`
+
+Reads can be cached and retried freely. **Writes** change real server state, so concurrent calls on the same key need an explicit policy. Every `transaction` chooses one of three **concurrency lanes**:
+
+- **`"reject"`** — while one write is in flight for a key, a second call is refused immediately and delivered back as **`notSent`** (ideal for payments, deposits, and submit buttons).
+- **`"serialize"`** — queues calls for the same key and runs them one after another in order (ideal for file uploads or ordered mutations).
+- **`"cancel"`** — cancels the in-flight write and starts the new one (ideal for autosave or renaming a title).
+
+```ts
+export const upload = transaction({
+  id: "Docs/upload",
+  input: { folder: Schema.String, name: Schema.String },
+  key: ["folder"],
+  concurrency: "serialize", // [!code hl]
+  services: [],
+  commit: (input) => Effect.sleep("1 second").pipe(Effect.as({ name: input.name })),
+});
+
+export const rename = transaction({
+  id: "Docs/rename",
+  input: { id: Schema.String, title: Schema.String },
+  key: ["id"],
+  concurrency: "cancel", // [!code hl]
+  services: [],
+  commit: (input) => Effect.sleep("1 second").pipe(Effect.as({ title: input.title })),
+});
+```
+
+Play with all three lanes — and see what happens when a response drops mid-flight — in the interactive demo below:
+
+<ConcurrencyDemo />
+
+## Honest endings: `Outcome.unknown` and `Flow.uncertain`
+
+Most HTTP clients lump a `422 Declined` and a dropped TCP socket into the same `catch (err)` block. Those two situations are completely different:
+
+- **`Outcome.failure(error)`** means the server definitely said **no** (for example, `Declined`). It is safe to let the user fix the form and try again.
+- **`Outcome.unknown(error)`** means the client **does not know** whether the server committed the write or not (for example, `NoResponse` or a timeout).
+
+Translate each error honestly in `commit`:
+
+```ts
+export const deposit = transaction({
+  id: "Docs/deposit",
+  input: { cents: Schema.Number },
+  key: ["cents"],
+  concurrency: "reject",
+  services: [Bank],
+  commit: (input) =>
+    Bank.use((bank) => bank.deposit(input.cents)).pipe(
+      Effect.catchTag("NoResponse", (error) => Outcome.unknown(error)), // [!code hl]
+    ),
+});
+```
+
+Then mark the corresponding internal event with **`Flow.uncertain({})`** so Flow State verifies that your machine handles uncertainty explicitly — moving to `CHECKING` instead of pretending the deposit failed:
+
+```ts
+export const Deposit = definition({
+  id: "Docs/Deposit",
+  states: ["READY", "SENDING", "DONE", "REFUSED", "CHECKING"],
+  events: { Send: { cents: Schema.Number } },
+  internalEvents: {
+    Done: {},
+    Refused: { code: Schema.String },
+    Unsure: Flow.uncertain({}), // [!code hl]
+  },
+  memory: {},
+  operations: ({ E }) => ({
+    deposit: deposit.outcomes({
+      success: E.Done,
+      failure: { Declined: E.Refused.from((error) => ({ code: error.code })) },
+      unknown: E.Unsure,
+    }),
+  }),
+});
+```
+
+> **Why this matters:** When you write `Unsure: { target: S.CHECKING, actions: [O.deposit.cancel] }`, both your UI and your tests treat dropped connections as a first-class state — never silently double-charging a user.
+
+## Next up
+
+- [Streams & Shared Sockets](/concepts/streams) — attach live feeds to state lifetimes with `activities` and share one WebSocket across many actors with `MultiplexHub`.
+- [React](/concepts/react) — render operation states cleanly with `useView` and `useOnEmit`.

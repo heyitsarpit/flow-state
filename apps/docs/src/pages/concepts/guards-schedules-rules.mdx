@@ -1,0 +1,155 @@
+# Guards, Schedules & Invariants
+
+Real apps don't just react to clicks — they refuse invalid input with clear reasons, run timers that reset when the user keeps typing, and enforce rules that must hold across every possible sequence of events.
+
+In this guide, you will learn:
+
+- How **guards** refuse transitions with named reasons (`deny("Reason")`) instead of silent booleans.
+- How **schedules** run timers (`Duration`), re-arm on events (`armOn`), restart when values change (`restartOn`), and cancel automatically when a state exits.
+- How **invariants** and **turn rules** (`.rules(...)`) turn business rules into executable checks.
+
+## Guards and named refusals
+
+In many state libraries, a guard returns `true` or `false`. When a transition doesn't happen, you are left guessing _why_.
+
+In Flow State, a guard returns **`true`** or **`deny("Reason")`**:
+
+```ts
+import { Schema } from "effect";
+import { definition, deny, machine } from "flow-state";
+
+export const Door = definition({
+  id: "Docs/Door",
+  states: ["LOCKED", "OPEN"],
+  events: { Enter: { code: Schema.String }, Close: {} },
+  memory: {},
+});
+
+export const DoorMachine = machine(Door, ({ S }) => ({
+  default: S.LOCKED,
+  states: {
+    LOCKED: {
+      on: {
+        Enter: {
+          guard: [({ event }) => event.code === "1234" || deny("WrongCode")], // [!code hl]
+          target: S.OPEN,
+        },
+      },
+    },
+    OPEN: { on: { Close: S.LOCKED } },
+  },
+}));
+```
+
+Every refusal reason (`"WrongCode"`) is recorded in traces and visible in `flow trace` — so when a user or test sends an event and nothing moves, you immediately see _which_ guard refused it and _why_.
+
+You can also pass an array of candidate transitions to branch cleanly. Flow State evaluates each branch's guards in order and takes the first one that passes:
+
+```ts
+Wrong: [
+  { guard: [({ memory }) => memory.tries >= 4 || deny("TryAgain")], target: S.LOCKED }, // [!code hl]
+  { target: S.AWAITING, updateMemory: ({ memory }) => ({ tries: memory.tries + 1 }) },
+],
+```
+
+## Schedules and timers
+
+Never scatter `setTimeout` calls inside `useEffect` and try to remember to clear them on every exit path. Declare timers as **`schedules`** on your definition, and attach them to the state where they belong:
+
+```ts
+import { Duration } from "effect";
+
+export const Toast = definition({
+  id: "Docs/Toast",
+  states: ["HIDDEN", "SHOWN"],
+  events: { Show: {} },
+  internalEvents: { Hide: {} },
+  memory: {},
+  schedules: { dismiss: {} }, // [!code hl]
+});
+
+export const ToastMachine = machine(Toast, ({ S, E }) => ({
+  default: S.HIDDEN,
+  states: {
+    HIDDEN: { on: { Show: S.SHOWN } },
+    SHOWN: {
+      schedules: {
+        dismiss: { schedule: Duration.seconds(3), send: E.Hide }, // [!code hl]
+      },
+      on: { Hide: S.HIDDEN },
+    },
+  },
+}));
+```
+
+When `Toast` enters `SHOWN`, the 3-second timer starts. If the user dismisses the toast early and leaves `SHOWN`, Flow State cancels the timer automatically — no dangling callbacks, ever.
+
+### Re-arming and restarting schedules
+
+Schedules also cover the two most common UI timer patterns without writing custom timer state:
+
+- **`armOn: [E.Failed]`** — waits until a specific event fires before starting the countdown (great for retry cooldowns):
+
+```ts
+schedules: {
+  cooldown: { schedule: Duration.seconds(5), armOn: [E.Failed], send: E.Cooled }, // [!code hl]
+},
+```
+
+- **`restartOn`** — restarts the timer whenever a selected value changes (great for debouncing text input). Declare the key schema in `definition`, then return the value in `machine`:
+
+```ts
+// In definition:
+schedules: { wait: { restartOn: Schema.String } },
+
+// In machine:
+schedules: {
+  wait: {
+    schedule: Duration.millis(300),
+    restartOn: ({ memory }) => memory.draft, // [!code hl]
+    send: E.Settle,
+  },
+},
+```
+
+In tests, schedules run on the Runtime's virtual clock — so `.advance("3 seconds")` fires `Toast`'s timer deterministically in less than a millisecond.
+
+## Invariants and turn rules
+
+Your machine already knows its own states and memory. Attach **`.rules(...)`** directly to the compiled machine to declare facts that must **always** hold:
+
+- **`invariants`** — checked after every transition on the machine's current state and memory.
+- **`turns`** — checked across a specific event (`on: E.Tick`), with access to both `before` and `after` snapshots.
+
+```ts
+export const Meter = definition({
+  id: "Docs/Meter",
+  states: ["IDLE"],
+  events: { Tick: {} },
+  memory: { count: Flow.initial(Schema.Number, 0) },
+});
+
+export const MeterMachine = machine(Meter, ({ S }) => ({
+  default: S.IDLE,
+  states: {
+    IDLE: { on: { Tick: { updateMemory: ({ memory }) => ({ count: memory.count + 1 }) } } },
+  },
+})).rules(({ E, turn }) => ({
+  invariants: {
+    NeverNegative: ({ memory }) => memory.count >= 0, // [!code hl]
+  },
+  turns: {
+    TickGrows: turn({
+      on: E.Tick,
+      check: ({ before, after }) => after.memory.count === before.memory.count + 1, // [!code hl]
+    }),
+  },
+}));
+```
+
+Every Story and seeded property test checks these rules automatically. If a future refactor breaks `NeverNegative` or `TickGrows`, your tests fail immediately and show you the exact event that broke the invariant.
+
+## Next up
+
+- [Composition: Fragments & Context](/concepts/fragments-and-context) — reuse guards, schedules, and multi-step flows across machines with `trait`, `subroutine`, and `Flow.context`.
+- [Machines](/concepts/machines) — review definitions, memory fields, and nested states.
