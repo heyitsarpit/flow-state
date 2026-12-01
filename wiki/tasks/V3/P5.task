@@ -667,7 +667,7 @@ tasks
 
     T31
         title       CLI outputs designed for people
-        status      open
+        status      review
         priority    medium
         blocked_by  [@task.V3.T22, @T29, @T49, @T106]
         satisfies   [@plan.CommandLine.O1]
@@ -759,6 +759,22 @@ tasks
             be paramount": default trace output carries no evidence numbers, rule paths, minted or call ids, or raw JSON
             keys; time only when it moves; one footer summary; readable actor names in every mode; detail lives behind
             --all and --full, never lost. Why: readability first. Reverse: today's denser default.
+        comment     2026-12-01T14:23:45Z
+            Ready for review on HEAD 2af16c0e7fc1d02ade8cd2fe4c0393b0c1abc3b2 (red b68805960 -> green 6f43f37da,
+            299d7406d, 48cf5f35b, 2af16c0e7). Implemented mockups 00-13, Q1-Q9 A, section 8 matrix (trace
+            prose/cuts/diffs, check, explain, graph/Mermaid, story list/coverage/describe/run, plain errors). 7
+            output-review bugs fixed & tested (cli-formats.test.ts, digest-key.test.ts, mermaid-pele.test.ts): (1) #xxxx
+            terminal redaction + Flow.private terminal learning, (2) NoDigestKey once in check, (3) trace --issues
+            broken-rule row + located lines, (4) trace/story-run/JSON unknown-ending parity, (5) NotLoaded cause, (6)
+            readable --actor match, (7) Mermaid unless-denies polarity. pele: mermaid-pele.test.ts 4/4 passed (CLI +
+            Model diagrams >20 each, 0 PeleError; signals.test.ts 130/143 passed; types/trace.test-d.ts passed). Gates:
+            vp check --fix & vp check packages/flow-state-v3 apps/docs (0 err, 0 warn in 1694 files), check:effect,
+            check:docs, check:references passed. nub run build passed (5 non-react + CLI routes ok without react; 6 with
+            react). Default suite (TERM=xterm-256color nub run test -- --maxWorkers=4): exit 0, passed=28802 failed=0
+            skipped=41 (FLOW_STRESS). Note: check:plans & wk check fail only on unrelated parallel multitab/entity-store
+            wiki files untouched here; P5.task alone is valid. Reviewer focus: trace-redact.ts Q4 A + Flow.private
+            terminal learning, trace-meta-collect/trace-default-rows/steps, locate.ts byId, check-text.ts
+            vs outputs.test.ts.
     T30
         title       React and Next.js bindings
         status      done
