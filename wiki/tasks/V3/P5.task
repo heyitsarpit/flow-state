@@ -800,6 +800,21 @@ tasks
             skipped=41). Reviewer focus: trace-text.ts limitedDocument/omittedBrokenUnits, trace-story-text.ts
             reloadProse/plainPaint, trace-view.ts pushEvent & step filter, trace-redact.ts copy schema propagation,
             verdict-text.ts collectPlacedFragments.
+        comment     2026-12-01T15:23:06Z
+            Close re-review (7cddb67f8): ISSUES (3 surgical items; all 6 prior findings verified fixed). 1)
+            trace-story-text.ts:401 uses unfiltered view.summary.issues on --view story --step 1. 2)
+            trace-story-text.ts:234-246 isOriginLine rejects multi-tab [tab:open] prefixes, duplicating restored actors
+            in shop/three-tabs-checkout --view story. 3) redact.ts:237-242 noteForm lets word bound overwrite number
+            bound (digest(4242) -> digest('4242') and leaks 'user4242'). Routed to Building Lead.
+        comment     2026-12-01T15:28:58Z
+            Ready for final review on HEAD f0c90f91c5dad9e36ddc76f9a7b96291cb68caf0 (fix commit f0c90f91c on top of
+            c2e1e5e82 -> 7cddb67f8). Fixed the 3 remaining items with red->green tests: (1) trace-story-text.ts:406 uses
+            filtered events.filter(isCountedIssue).length so --view story --step matches trace counts; (2)
+            trace-story-text.ts:234 strips [tab:open] prefix and checks also back: in isOriginLine so multi-tab reloads
+            do not duplicate restored actors (shop/three-tabs-checkout); (3) redact.ts BOUND_RANK prevents learnAll word
+            entries from overwriting stronger number entries. Gates: vp check packages/flow-state-v3 (0 err/0 warn in
+            1660 files), nub run check:effect (exit 0), nub run build (exit 0; 5 non-react+CLI ok without react, 6 with
+            react), TERM=xterm-256color nub run test -- --maxWorkers=4 (exit 0, passed=28817 failed=0 skipped=41).
     T30
         title       React and Next.js bindings
         status      done
