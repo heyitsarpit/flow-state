@@ -1,47 +1,76 @@
 import { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import * as React from "react";
+import { StrictCommandMenu } from "../../../fixtures/command-palette/pending/menu-harness.tsx";
+import { MenuMachine } from "../../../fixtures/command-palette/machines/menu.ts";
+import { menuCommands } from "../../../fixtures/command-palette/stories/told.ts";
 import { Board } from "../../../fixtures/kanban/machines/board.ts";
-import { SuspendedChecklist } from "../../../fixtures/kanban/pending/bar-harness.tsx";
+import { CardMenuMachine } from "../../../fixtures/kanban/machines/card-menu.ts";
+import {
+  CardMenuEmitHarness,
+  CardMenuPriorityHarness,
+  SuspendedChecklist,
+} from "../../../fixtures/kanban/pending/bar-harness.tsx";
 import { roadmap } from "../../../fixtures/kanban/told-app.ts";
 import { toldFilled } from "../../../fixtures/kanban/stories/told.ts";
 import { QuantityPicker } from "../../../fixtures/number-input/line-stepper.tsx";
+import { OrderForm } from "../../../fixtures/number-input/machines/order-form.ts";
 import { StepperMachine } from "../../../fixtures/number-input/machines/stepper.ts";
+import { basket, orderSetup } from "../../../fixtures/number-input/order-app.ts";
 import {
   DefaultPropsStepper,
   NudgeStepper,
+  OrderLinesRelayHarness,
+  PreAttachPicker,
+  StrictQuantityPicker,
   TransitionPicker,
 } from "../../../fixtures/number-input/pending/picker-views.tsx";
+import { OrdersFake } from "../../../fixtures/number-input/server/orders.ts";
 import { runRules } from "../../../fixtures/rules.ts";
+import { PagerMachine } from "../../../fixtures/search/machines/pager.ts";
 import { SearchPage } from "../../../fixtures/search/machines/search-page.ts";
-import { PageBoundary } from "../../../fixtures/search/pending/page-boundary.tsx";
+import {
+  BadPropsPagerBoundary,
+  InlinePageBoundary,
+  PageBoundary,
+  ShrinkAndRepeatPager,
+} from "../../../fixtures/search/pending/page-boundary.tsx";
 import { otherPage, page, searchResultsSetup } from "../../../fixtures/search/results-app.ts";
 import { SearchFake } from "../../../fixtures/search/server/layer.ts";
 import { AuthSession } from "../../../fixtures/sign-in/machines/session.ts";
-import { SignIn } from "../../../fixtures/sign-in/machines/sign-in.ts";
-import { CooldownView } from "../../../fixtures/sign-in/pending/countdown-view.tsx";
+import { SignIn, SignInMachine } from "../../../fixtures/sign-in/machines/sign-in.ts";
+import {
+  CooldownView,
+  StrictVerifiedSignIn,
+} from "../../../fixtures/sign-in/pending/countdown-view.tsx";
 import { ReauthBanner } from "../../../fixtures/sign-in/reauth-view.tsx";
 import { AuthFake, ProfileFake } from "../../../fixtures/sign-in/server/layer.ts";
 import { authToldSetup, elif, screen } from "../../../fixtures/sign-in/told-app.ts";
 import { Evidence } from "../../../src/host/internals.ts";
-import { Story } from "../../../src/host/testing/index.ts";
+import { Story, verdictOf } from "../../../src/host/testing/index.ts";
 import {
+  commitEvent,
   commitsOf,
+  heardEvent,
   heardOf,
   propsChangedOf,
+  propsEvent,
   renderStep,
+  selectorThrowEvent,
   selectorThrowsOf,
+  withExtraTraceEvent,
 } from "./story-render.ts";
 
-// End-to-end Stories and Stories of the wrong ending across four unrelated fixture apps
-// (kanban, number-input, search, sign-in; Stories R31; React O2-O5).
+// End-to-end Stories covering all React O2-O5 rule behaviors across five unrelated fixture apps
+// (kanban, command-palette, number-input, search, sign-in; Stories R31; React O2-O5), plus
+// wrong-ending Story verdict checks directly over each app run.
 
-describe("React rule Stories across four unrelated apps (Stories R31; React O2-O5)", () => {
-  it("kanban (React O3): suspended bar hears nothing from pre-commit CheckAll; once committed, subsequent CheckAll hears once (wrong ending: pre-commit Draft heard)", async () => {
-    const checks: Array<string> = [];
+describe("React rule Stories across five unrelated apps (Stories R31; React O2-O5)", () => {
+  it("kanban (React O3): suspended bar hears nothing pre-commit, multi-card keys fire once, unmount silences, CardMenu priority/focus/rename/handler-change/throwing-handler hold, and wrong ending breaks React O3", async () => {
+    const checks: Array<{ readonly text: string; readonly keys: ReadonlyArray<string> }> = [];
 
-    const onChecked = (text: string) => {
-      checks.push(text);
+    const onChecked = (text: string, keys: ReadonlyArray<string>) => {
+      checks.push({ text, keys });
     };
 
     const suspended = renderStep(
@@ -57,9 +86,7 @@ describe("React rule Stories across four unrelated apps (Stories R31; React O2-O
       .send(roadmap, Board.E.CheckAll({ card: "c1" }))
       .checkpoint("suspended");
 
-    const preCommitRun = await suspended.run();
-
-    expect(heardOf(preCommitRun)).toEqual([]);
+    expect(heardOf(await suspended.run())).toEqual([]);
 
     const committed = renderStep(
       suspended,
@@ -75,16 +102,180 @@ describe("React rule Stories across four unrelated apps (Stories R31; React O2-O
       .send(roadmap, Board.E.CheckAll({ card: "c3" }))
       .checkpoint("afterCommit");
 
-    const run = await committed.run();
-    const heard = heardOf(run);
+    const barRun = await committed.run();
+    const barHeard = heardOf(barRun);
 
-    expect(checks).toEqual(["Bisect"]);
-    expect(heard.map((h) => h.payload["text"])).toEqual(["Bisect"]);
-    expect(heard.every((h) => h.commit > h.turn)).toBe(true);
+    expect(checks).toEqual([{ text: "Bisect", keys: ["doing", "c3", "i1"] }]);
+    expect(barHeard.map((h) => h.payload["text"])).toEqual(["Bisect"]);
+    expect(barHeard.every((h) => h.commit > h.turn)).toBe(true);
+
+    // Wrong ending on the real Kanban run: pre-commit Heard fails React O3 in verdictOf.
+    const corruptedKanban = withExtraTraceEvent(
+      barRun,
+      heardEvent(
+        barRun.trace.events.length + 1,
+        0,
+        { machine: "Kanban/Board", name: "roadmap" },
+        "Checked",
+        1,
+        2,
+        1,
+      ),
+    );
+
+    expect(
+      verdictOf(corruptedKanban, runRules, { expectBroken: [], off: [] }).broken.some((b) =>
+        b.rule.includes("React O3"),
+      ),
+    ).toBe(true);
+
+    // View-owned priority on CardMenu: High succeeds once, second High is refused AlreadySet.
+    const asked: Array<string> = [];
+
+    const prio = renderStep(
+      renderStep(
+        renderStep(
+          Story.machine(CardMenuMachine, {
+            id: "kanban/card-menu-priority",
+            runRules,
+            input: { card: "c1", board: "roadmap", workspace: "ws" },
+            props: { triggers: ["menu-btn"], priority: "medium" },
+          }),
+          React.createElement(CardMenuPriorityHarness, {
+            stepPhase: 0,
+            onAsked: (l) => {
+              asked.push(l);
+            },
+          }),
+        ),
+        React.createElement(CardMenuPriorityHarness, {
+          stepPhase: 1,
+          onAsked: (l) => {
+            asked.push(l);
+          },
+        }),
+      ),
+      React.createElement(CardMenuPriorityHarness, {
+        stepPhase: 2,
+        onAsked: (l) => {
+          asked.push(l);
+        },
+      }),
+    );
+
+    const prioRun = await prio.run();
+
+    expect(asked).toEqual(["high"]);
+    expect(prioRun.evidence.filter(Evidence.$is("Denied")).map((e) => e.reasons)).toEqual([
+      ["AlreadySet"],
+    ]);
+
+    // Escape Focus moves activeElement via ownerDocument, Rename fires Chose->Focus in turn order,
+    // closed handler-name change keeps owed Chose/Focus, and throwing Chose reports without dropping Focus.
+    const menuEvents: Array<string> = [];
+    const focusChecks: Array<boolean> = [];
+
+    const emitHarness = (
+      action: "idle" | "open" | "escape" | "rename",
+      narrowOnClose = false,
+      throwOnChose = false,
+    ) =>
+      React.createElement(CardMenuEmitHarness, {
+        action,
+        narrowOnClose,
+        throwOnChose,
+        onEvent: (entry) => {
+          menuEvents.push(entry);
+        },
+        onFocusCheck: (focused) => {
+          focusChecks.push(focused);
+        },
+      });
+
+    const escapeAndRenameRun = await renderStep(
+      renderStep(
+        renderStep(
+          renderStep(
+            renderStep(
+              Story.machine(CardMenuMachine, {
+                id: "kanban/card-menu-emits",
+                runRules,
+                input: { card: "c1", board: "roadmap", workspace: "ws" },
+                props: { triggers: ["menu-btn"] },
+              }),
+              emitHarness("idle"),
+            ),
+            emitHarness("open"),
+          ),
+          emitHarness("escape"),
+        ),
+        emitHarness("open", true),
+      ),
+      emitHarness("rename", true, true),
+    ).run();
+
+    expect(focusChecks[0]).toBe(true);
+    expect(menuEvents.slice(-2)).toEqual(["Chose:rename@renamed", "Focus:menu-btn@renamed"]);
+    expect(escapeAndRenameRun.reports.length).toBe(1);
+    expect(heardOf(escapeAndRenameRun).map((h) => h.name)).toContain("Focus");
   });
 
-  it("number-input (React O2): render props 3->5->5 queue once, left-out returns to default, layout overtakes passive send, discarded transition queues nothing (wrong ending: discarded or late PropsChanged)", async () => {
-    const picker = renderStep(
+  it("command-palette (React O2, StrictMode): StrictCommandMenu highlights first enabled command on first frame and creates one Menu", async () => {
+    const strictRun = await renderStep(
+      Story.machine(MenuMachine, {
+        id: "palette/menu-strict-mount",
+        runRules,
+        props: { commands: menuCommands, open: true },
+      }),
+      React.createElement(StrictCommandMenu, {
+        commands: menuCommands,
+        open: true,
+        onRun: () => undefined,
+      }),
+    ).run();
+
+    expect(strictRun.evidence.filter(Evidence.$is("Incarnated"))).toHaveLength(1);
+    expect(propsChangedOf(strictRun)).toEqual([]);
+  });
+
+  it("number-input (React O2): pre-attach props, StrictMode attach, 3->5->5 dedup, default revert, layout overtake, discarded+resumed transition, overtaken transition, OrderLines relay, and wrong ending breaks React O2", async () => {
+    const preAttachReads: Array<{
+      readonly value: Option.Option<number>;
+      readonly max: Option.Option<number>;
+      readonly min: Option.Option<number>;
+      readonly step: Option.Option<number>;
+    }> = [];
+
+    await renderStep(
+      Story.machine(StepperMachine, {
+        id: "number-input/picker-pre-attach",
+        runRules,
+        props: { value: 1, max: 3 },
+      }),
+      React.createElement(PreAttachPicker, {
+        stock: Option.some(3),
+        onRenderRead: (seen) => {
+          preAttachReads.push(seen);
+        },
+      }),
+    ).run();
+
+    expect(Option.getOrNull(preAttachReads[0]?.max ?? Option.none())).toBe(3);
+    expect(Option.getOrNull(preAttachReads[0]?.value ?? Option.none())).toBe(1);
+
+    const strictStepper = await renderStep(
+      Story.machine(StepperMachine, {
+        id: "number-input/picker-strict",
+        runRules,
+        props: { value: 1, max: 3 },
+      }),
+      React.createElement(StrictQuantityPicker, { stock: Option.some(3) }),
+    ).run();
+
+    expect(strictStepper.evidence.filter(Evidence.$is("Incarnated"))).toHaveLength(1);
+    expect(propsChangedOf(strictStepper)).toEqual([]);
+
+    const pickerRun = await renderStep(
       renderStep(
         renderStep(
           Story.machine(StepperMachine, {
@@ -97,11 +288,26 @@ describe("React rule Stories across four unrelated apps (Stories R31; React O2-O
         React.createElement(QuantityPicker, { stock: Option.some(5) }),
       ),
       React.createElement(QuantityPicker, { stock: Option.some(5) }),
-    );
-
-    const pickerRun = await picker.run();
+    ).run();
 
     expect(propsChangedOf(pickerRun).map((e) => e.props["max"])).toEqual([5]);
+
+    // Wrong ending on real number-input run: un-committed PropsChanged breaks React O2 in verdictOf.
+    const corruptedPicker = withExtraTraceEvent(
+      pickerRun,
+      propsEvent(
+        pickerRun.trace.events.length + 1,
+        pickerRun.steps.length,
+        { machine: "Number/Stepper", name: "local" },
+        99,
+      ),
+    );
+
+    expect(
+      verdictOf(corruptedPicker, runRules, { expectBroken: [], off: [] }).broken.some((b) =>
+        b.rule.includes("React O2"),
+      ),
+    ).toBe(true);
 
     const defaults = await renderStep(
       renderStep(
@@ -133,7 +339,27 @@ describe("React rule Stories across four unrelated apps (Stories R31; React O2-O
       ["AtBound"],
     ]);
 
-    const transition = await renderStep(
+    // Discarded transition then resumed/committed transition queues once at resume.
+    const resumedTransition = await renderStep(
+      renderStep(
+        renderStep(
+          Story.machine(StepperMachine, {
+            id: "number-input/picker-transition-resumed",
+            runRules,
+            props: { value: 1, max: 3 },
+          }),
+          React.createElement(TransitionPicker, { stock: 3, suspended: false }),
+        ),
+        React.createElement(TransitionPicker, { stock: 1, suspended: true }),
+        { transition: true },
+      ),
+      React.createElement(TransitionPicker, { stock: 1, suspended: false }),
+    ).run();
+
+    expect(propsChangedOf(resumedTransition).map((e) => e.props["max"])).toEqual([1]);
+
+    // Transition overtaken by urgent render queues only urgent value.
+    const overtakenTransition = await renderStep(
       renderStep(
         renderStep(
           Story.machine(StepperMachine, {
@@ -149,11 +375,41 @@ describe("React rule Stories across four unrelated apps (Stories R31; React O2-O
       React.createElement(TransitionPicker, { stock: 4, suspended: false }),
     ).run();
 
-    expect(propsChangedOf(transition).map((e) => e.props["max"])).toEqual([4]);
+    expect(propsChangedOf(overtakenTransition).map((e) => e.props["max"])).toEqual([4]);
+
+    // OrderLines relay: local Change relayed to basket OrderForm as Quantity.
+    const relayed: Array<readonly [string, number]> = [];
+
+    const relayRun = await renderStep(
+      renderStep(
+        Story.app(orderSetup, {
+          id: "number-input/order-lines-relay",
+          fixtures: [OrdersFake],
+          runRules,
+        })
+          .ensure(basket)
+          .send(basket, OrderForm.E.Add({ product: "tea" })),
+        React.createElement(OrderLinesRelayHarness, {
+          stepUp: 0,
+          onRelayed: (product, by) => {
+            relayed.push([product, by]);
+          },
+        }),
+      ),
+      React.createElement(OrderLinesRelayHarness, {
+        stepUp: 1,
+        onRelayed: (product, by) => {
+          relayed.push([product, by]);
+        },
+      }),
+    ).run();
+
+    expect(relayed).toEqual([["tea", 1]]);
+    expect(relayRun.end.read(basket)?.memory.lines.length).toBe(1);
   });
 
-  it("search (React O5): throwing selector runs once per snapshot across boundary resets and otherPage moves", async () => {
-    const story = renderStep(
+  it("search (React O5, O2, O3; Host R3): cached stable selector, uncached inline selector, shrink+announce emits, PropsRefused boundary, and wrong ending breaks React O5", async () => {
+    const stableRun = await renderStep(
       renderStep(
         Story.app(searchResultsSetup, {
           id: "search/selector-cached",
@@ -172,15 +428,118 @@ describe("React rule Stories across four unrelated apps (Stories R31; React O2-O
     )
       .checkpoint("resetUnchanged")
       .send(page, SearchPage.E.Page({ page: 4 }))
-      .checkpoint("recoveredOnPage4");
+      .checkpoint("recoveredOnPage4")
+      .run();
 
-    const run = await story.run();
+    expect(stableRun.checkpoints.recoveredOnPage4.read(page)?.memory.page).toBe(4);
+    expect(selectorThrowsOf(stableRun).map((t) => t.cached)).toEqual([false, true]);
 
-    expect(run.checkpoints.recoveredOnPage4.read(page)?.memory.page).toBe(4);
-    expect(selectorThrowsOf(run).map((t) => t.cached)).toEqual([false, true]);
+    // Wrong ending on real Search run: second uncached throw for same (selector, snapshot) fails React O5.
+    const firstThrow = selectorThrowsOf(stableRun)[0];
+
+    const corruptedSearch = withExtraTraceEvent(
+      stableRun,
+      selectorThrowEvent(
+        stableRun.trace.events.length + 1,
+        stableRun.steps.length,
+        { machine: "Search/SearchPage", name: "page" },
+        firstThrow?.selector ?? 1,
+        firstThrow?.snapshot ?? 1,
+        false,
+      ),
+    );
+
+    expect(
+      verdictOf(corruptedSearch, runRules, { expectBroken: [], off: [] }).broken.some((b) =>
+        b.rule.includes("React O5"),
+      ),
+    ).toBe(true);
+
+    // Inline throwing selector allocates a new closure each reset, so it evaluates fresh each time.
+    let inlineRuns = 0;
+
+    await renderStep(
+      renderStep(
+        Story.app(searchResultsSetup, {
+          id: "search/selector-inline",
+          fixtures: [SearchFake],
+          runRules,
+        }).ensure(page),
+        React.createElement(InlinePageBoundary, {
+          resetKey: 0,
+          onEvaluate: () => {
+            inlineRuns += 1;
+          },
+        }),
+      )
+        .send(page, SearchPage.E.Search({ q: "flow" }))
+        .send(page, SearchPage.E.Page({ page: 3 })),
+      React.createElement(InlinePageBoundary, {
+        resetKey: 1,
+        onEvaluate: () => {
+          inlineRuns += 1;
+        },
+      }),
+    ).run();
+
+    expect(inlineRuns).toBeGreaterThanOrEqual(2);
+
+    // Pager shrink moves to last page and Announce fires PageChanged with unchanged snapshot.
+    const pagesHeard: Array<readonly [number, number]> = [];
+
+    const shrinkRun = await renderStep(
+      renderStep(
+        renderStep(
+          Story.machine(PagerMachine, {
+            id: "search/pager-shrink-announce",
+            runRules,
+            props: { total: 50, size: 10 },
+          }),
+          React.createElement(ShrinkAndRepeatPager, {
+            total: 50,
+            moveTo: Option.some(4),
+            announceTick: 0,
+            onPage: (p, off) => {
+              pagesHeard.push([p, off]);
+            },
+          }),
+        ),
+        React.createElement(ShrinkAndRepeatPager, {
+          total: 25,
+          moveTo: Option.none(),
+          announceTick: 0,
+          onPage: (p, off) => {
+            pagesHeard.push([p, off]);
+          },
+        }),
+      ),
+      React.createElement(ShrinkAndRepeatPager, {
+        total: 25,
+        moveTo: Option.none(),
+        announceTick: 1,
+        onPage: (p, off) => {
+          pagesHeard.push([p, off]);
+        },
+      }),
+    ).run();
+
+    expect(pagesHeard.at(-1)?.[0]).toBe(2);
+    expect(heardOf(shrinkRun).length).toBeGreaterThanOrEqual(2);
+
+    // SchemaValidation PropsRefused on size: 0 throws to boundary with zero pager incarnated.
+    const badPropsRun = await renderStep(
+      Story.machine(PagerMachine, {
+        id: "search/pager-props-refused",
+        runRules,
+        props: { total: 10, size: 10 },
+      }),
+      React.createElement(BadPropsPagerBoundary),
+    ).run();
+
+    expect(badPropsRun.evidence.filter(Evidence.$is("Incarnated"))).toEqual([]);
   });
 
-  it("sign-in (React O4, O3): countdown updates on TestClock advance and ReauthBanner hears subroutine emits after commit (wrong ending: wall-clock or stale useNow)", async () => {
+  it("sign-in (React O4, O3): ResendCountdown matches TestClock across all commits with zero extra run.frames (I24), StrictMode SignedIn & ReauthBanner work, and wrong ending breaks React O4", async () => {
     const countdown = renderStep(
       Story.app(authToldSetup, {
         id: "sign-in/resend-countdown-view",
@@ -191,21 +550,81 @@ describe("React rule Stories across four unrelated apps (Stories R31; React O2-O
     )
       .send(screen, SignIn.E.Email({ email: "ada@example.com" }))
       .send(screen, SignIn.E.Resend())
-      .checkpoint("t0")
-      .advance("10 seconds")
-      .checkpoint("t10");
+      .checkpoint("t0");
 
-    const countdownRun = await countdown.run();
-    const reads = commitsOf(countdownRun).flatMap((c) => c.nowReads);
+    const beforeAdvance = await countdown.run();
+    const afterAdvance = await countdown.advance("10 seconds").checkpoint("t10").run();
+    const allCommits = commitsOf(afterAdvance);
 
-    expect(countdownRun.checkpoints.t0.now).toBe(0);
-    expect(countdownRun.checkpoints.t10.now).toBe(10_000);
-    expect(reads.at(0)).toBe(0);
-    expect(reads.at(-1)).toBe(10_000);
+    expect(afterAdvance.checkpoints.t0.now).toBe(0);
+    expect(afterAdvance.checkpoints.t10.now).toBe(10_000);
+    // I24: advancing clock ticks for `useNow` adds zero extra publication rows to `run.frames`.
+    expect(afterAdvance.frames.length).toBe(beforeAdvance.frames.length);
+    expect(allCommits.length).toBeGreaterThanOrEqual(2);
 
+    for (const ev of afterAdvance.trace.events) {
+      const rec = commitsOf({ ...afterAdvance, trace: { ...afterAdvance.trace, events: [ev] } })[0];
+
+      if (rec !== undefined && rec.nowReads.length > 0) {
+        expect(rec.nowReads.every((n) => n === ev.now)).toBe(true);
+      }
+    }
+
+    // Wrong ending on real SignIn run: wall-clock `useNow` read fails React O4 in verdictOf.
+    const corruptedSignIn = withExtraTraceEvent(
+      afterAdvance,
+      commitEvent(
+        afterAdvance.trace.events.length + 1,
+        afterAdvance.steps.length,
+        10_000,
+        1,
+        Option.none(),
+        0,
+        [1_700_000_000_000],
+      ),
+    );
+
+    expect(
+      verdictOf(corruptedSignIn, runRules, { expectBroken: [], off: [] }).broken.some((b) =>
+        b.rule.includes("React O4"),
+      ),
+    ).toBe(true);
+
+    // StrictMode verified code delivers SignedIn once.
+    const strictSignedIn: Array<string> = [];
+
+    await renderStep(
+      renderStep(
+        renderStep(
+          Story.machine(SignInMachine, { id: "sign-in/strict-verified", runRules }),
+          React.createElement(StrictVerifiedSignIn, {
+            phase: "idle",
+            onSignedIn: (email) => {
+              strictSignedIn.push(email);
+            },
+          }),
+        ),
+        React.createElement(StrictVerifiedSignIn, {
+          phase: "email",
+          onSignedIn: (email) => {
+            strictSignedIn.push(email);
+          },
+        }),
+      ),
+      React.createElement(StrictVerifiedSignIn, {
+        phase: "code",
+        onSignedIn: (email) => {
+          strictSignedIn.push(email);
+        },
+      }),
+    ).run();
+
+    expect(strictSignedIn).toEqual(["ada@example.com"]);
+
+    // ReauthBanner hears subroutine AskAgain, Passed, and SignedOut under slot.
     const reasons: Array<string> = [];
 
-    const reauth = renderStep(
+    const reauthRun = await renderStep(
       Story.app(authToldSetup, {
         id: "sign-in/reauth-banner-heard",
         fixtures: [AuthFake, ProfileFake],
@@ -227,9 +646,8 @@ describe("React rule Stories across four unrelated apps (Stories R31; React O2-O
       .send(elif, AuthSession.E.Reauthenticate())
       .send(elif, AuthSession.E.ReauthRefused())
       .send(elif, AuthSession.E.ReauthAccepted())
-      .send(elif, AuthSession.E.SignOut());
-
-    const reauthRun = await reauth.run();
+      .send(elif, AuthSession.E.SignOut())
+      .run();
 
     expect(reasons).toEqual(["ask", "passed:elif@kamp.us", "out:user"]);
     expect(heardOf(reauthRun).map((h) => h.name)).toEqual(["AskAgain", "Passed", "SignedOut"]);

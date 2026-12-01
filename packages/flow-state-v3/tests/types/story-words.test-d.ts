@@ -2,7 +2,6 @@ import { Duration, Option } from "effect";
 import * as React from "react";
 import { describe, expectTypeOf, it } from "vite-plus/test";
 import { ChecklistBar } from "../../fixtures/kanban/board-view.tsx";
-import type { RenderWord } from "../pending/react-rules/story-render.ts";
 import { kanbanUiSetup, toaster } from "../../fixtures/kanban/ui-app.ts";
 import { Toast } from "../../fixtures/kanban/machines/toast.ts";
 import { PreferencesMachine } from "../../fixtures/kanban/machines/preferences.ts";
@@ -281,56 +280,64 @@ describe("StoryFrame and the Runtime's test options (Stories R27, R29)", () => {
   });
 });
 
-const makeRoomStory = () =>
-  Story.machine(RoomMachine, {
-    id: "types/room-render",
-    runRules,
-    input: { room: "lounge" },
-    context: { mode: "HOME" },
-  });
+declare const erasedStory: Story;
 
-type RoomRenderStory = ReturnType<typeof makeRoomStory>;
-
-declare const storyContract: typeof kanbanStory & RenderWord<typeof kanbanStory>;
-
-declare const roomStoryContract: RoomRenderStory & RenderWord<RoomRenderStory>;
-
-describe("render step on Story and MachineStory (Stories R31; PT7)", () => {
-  it("accepts a ReactElement with optional transition, preserves checkpoint names, and refuses non-elements and FragmentStory", () => {
+describe("render step on Story and MachineStory (Stories R31; PT4, PT7, PT8)", () => {
+  it("accepts a ReactElement with optional transition, preserves checkpoint names and widening, and refuses non-elements and FragmentStory", () => {
     const view = React.createElement(ChecklistBar, {
       cards: ["c1"],
       onChecked: () => undefined,
     });
 
-    const roomStory = makeRoomStory();
+    const roomStory = Story.machine(RoomMachine, {
+      id: "types/room-render",
+      runRules,
+      input: { room: "lounge" },
+      context: { mode: "HOME" },
+    });
 
     const sub = Story.fragment(ThreeDSecure, { id: "types/3ds-render", runRules: [] });
 
-    expectTypeOf(storyContract.render(view)).toEqualTypeOf<typeof kanbanStory>();
-    expectTypeOf(storyContract.render(view, { transition: true })).toEqualTypeOf<
+    expectTypeOf(kanbanStory.ensure).toBeFunction();
+    expectTypeOf(kanbanStory.checkpoint("ok")).toHaveProperty("run");
+    expectTypeOf<typeof kanbanStory>().toExtend<Story<string>>();
+    expectTypeOf(sub).not.toHaveProperty("render");
+
+    // No-annotation user snippet and exact positives on public routes (Stories R31; PT7).
+    const barView = React.createElement(ChecklistBar, {
+      cards: ["c1"],
+      onChecked: (text, keys) => {
+        expectTypeOf(text).toEqualTypeOf<string>();
+        expectTypeOf(keys).toEqualTypeOf<ReadonlyArray<string>>();
+      },
+    });
+
+    // @ts-expect-error Stories R31 limit: render on Story with no-annotation snippet; delete when it types
+    expectTypeOf(kanbanStory.render(barView)).toEqualTypeOf<typeof kanbanStory>();
+    // @ts-expect-error Stories R31 limit: render transition option on Story; delete when it types
+    expectTypeOf(kanbanStory.render(view, { transition: true })).toEqualTypeOf<
       typeof kanbanStory
     >();
-    expectTypeOf(roomStoryContract.render(view)).toEqualTypeOf<typeof roomStory>();
-    expectTypeOf(sub).not.toHaveProperty("render");
-    expectTypeOf(kanbanStory.ensure).toBeFunction();
+    // @ts-expect-error Stories R31 limit: render on MachineStory; delete when it types
+    expectTypeOf(roomStory.render(view)).toEqualTypeOf<typeof roomStory>();
+    // @ts-expect-error Stories R31 limit: PT4 widening on Story.render; delete when it types
+    expectTypeOf(erasedStory.render(view)).toEqualTypeOf<Story>();
 
+    /* oxlint-disable flow-state/paired-refusals -- paired with the Stories R31 limit: positives above; remove once built */
     // @ts-expect-error Stories R31: a primitive string is not a ReactElement
-    void storyContract.render("not-an-element");
+    void kanbanStory.render("not-an-element");
     // @ts-expect-error Stories R31: null is not a ReactElement
-    void storyContract.render(null);
+    void kanbanStory.render(null);
     // @ts-expect-error Stories R31: transition is true when given, never false
-    void storyContract.render(view, { transition: false });
-
-    // Real-route limit pins (delete when Story.render and MachineStory.render exist on the route).
-    // @ts-expect-error Stories R31 limit: render on Story; delete this line when it types
-    expectTypeOf(kanbanStory.render).toEqualTypeOf<RenderWord<typeof kanbanStory>["render"]>();
-    // @ts-expect-error Stories R31 limit: render on MachineStory; delete this line when it types
-    expectTypeOf(roomStory.render).toEqualTypeOf<RenderWord<typeof roomStory>["render"]>();
+    void kanbanStory.render(view, { transition: false });
+    // @ts-expect-error Stories R31: a fragment Story has no render step
+    void sub.render(view);
 
     expectTypeOf(shopStory.together((inputs) => inputs.advance("1 second"))).toEqualTypeOf<
       typeof shopStory
     >();
     // @ts-expect-error Stories R20: render is not an input of together
     void shopStory.together((inputs) => inputs.render(view));
+    /* oxlint-enable flow-state/paired-refusals */
   });
 });

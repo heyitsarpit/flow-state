@@ -12,7 +12,6 @@ import {
   traceView,
 } from "../../src/host/testing/index.ts";
 import { render, type Trace } from "../../src/host/trace.ts";
-import type { RenderTraceViewContract } from "../pending/react-rules/story-render.ts";
 
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
@@ -169,30 +168,60 @@ describe("traceView public type surface (PT1-PT8)", () => {
     expectTypeOf(req?.input).toEqualTypeOf<JsonValue | undefined>();
   });
 
-  it("exposes Commit and Heard trace view events for Stories R31", () => {
+  it("exposes Commit and Heard trace view events on real TraceViewEvent (Stories R31; PT4, PT7, PT8)", () => {
     const view = traceView(payRun);
-
-    type ContractCommit = Extract<RenderTraceViewContract, { readonly kind: "commit" }>;
-
-    type ContractHeard = Extract<RenderTraceViewContract, { readonly kind: "heard" }>;
+    const erasedView = traceView(erasedRun);
 
     type CommitView = Extract<(typeof view)["events"][number], { readonly kind: "commit" }>;
 
     type HeardView = Extract<(typeof view)["events"][number], { readonly kind: "heard" }>;
 
-    expectTypeOf<ContractCommit["frame"]>().toEqualTypeOf<number>();
-    expectTypeOf<ContractCommit["version"]>().toEqualTypeOf<number>();
-    expectTypeOf<ContractHeard["turn"]>().toEqualTypeOf<number>();
-    expectTypeOf<ContractHeard["commit"]>().toEqualTypeOf<number>();
+    type ErasedCommit = Extract<(typeof erasedView)["events"][number], { readonly kind: "commit" }>;
+
+    type ErasedHeard = Extract<(typeof erasedView)["events"][number], { readonly kind: "heard" }>;
+
+    expectTypeOf(view.summary.story).toEqualTypeOf<string>();
+    expectTypeOf(
+      view.events.flatMap((e) => (e.kind === "published" ? [e.state] : [])),
+    ).toEqualTypeOf<Array<PayStates>>();
 
     // Real-route limit pins (delete when Commit and Heard TraceViewEvent variants are built).
     // @ts-expect-error Stories R31 limit: CommitView frame in TraceViewEvent; delete this line when it types
-    expectTypeOf<CommitView["frame"]>().toEqualTypeOf<number>();
+    expectTypeOf<CommitView["frame"]>().toEqualTypeOf<number | null>();
     // @ts-expect-error Stories R31 limit: CommitView version in TraceViewEvent; delete this line when it types
     expectTypeOf<CommitView["version"]>().toEqualTypeOf<number>();
+    // @ts-expect-error Stories R31 limit: CommitView cause in TraceViewEvent; delete this line when it types
+    expectTypeOf<CommitView["cause"]>().toEqualTypeOf<number>();
+    // @ts-expect-error Stories R31 limit: CommitView nowReads in TraceViewEvent; delete this line when it types
+    expectTypeOf<CommitView["nowReads"]>().toEqualTypeOf<ReadonlyArray<number>>();
+    // @ts-expect-error Stories R31 limit: HeardView actor in TraceViewEvent; delete this line when it types
+    expectTypeOf<HeardView["actor"]>().toEqualTypeOf<string>();
+    // @ts-expect-error Stories R31 limit: HeardView address in TraceViewEvent; delete this line when it types
+    expectTypeOf<HeardView["address"]>().toEqualTypeOf<string>();
+    // @ts-expect-error Stories R31 limit: HeardView name in TraceViewEvent; delete this line when it types
+    expectTypeOf<HeardView["name"]>().toEqualTypeOf<string>();
+    // @ts-expect-error Stories R31 limit: HeardView handler in TraceViewEvent; delete this line when it types
+    expectTypeOf<HeardView["handler"]>().toEqualTypeOf<number>();
     // @ts-expect-error Stories R31 limit: HeardView turn in TraceViewEvent; delete this line when it types
     expectTypeOf<HeardView["turn"]>().toEqualTypeOf<number>();
     // @ts-expect-error Stories R31 limit: HeardView commit in TraceViewEvent; delete this line when it types
     expectTypeOf<HeardView["commit"]>().toEqualTypeOf<number>();
+
+    // PT4 widening on erased StoryRun.
+    // @ts-expect-error Stories R31 limit: ErasedCommit cause on erased traceView; delete when it types
+    expectTypeOf<ErasedCommit["cause"]>().toEqualTypeOf<number>();
+    // @ts-expect-error Stories R31 limit: ErasedHeard actor on erased traceView; delete when it types
+    expectTypeOf<ErasedHeard["actor"]>().toEqualTypeOf<string>();
+
+    // PT7 no-annotation user snippets.
+    // @ts-expect-error Stories R31 limit: PT7 commit narrowing; delete when it types
+    const commitCauses = view.events.flatMap((e) => (e.kind === "commit" ? [e.cause] : []));
+    // @ts-expect-error Stories R31 limit: PT7 commit causes type; delete when it types
+    expectTypeOf(commitCauses).toEqualTypeOf<Array<number>>();
+
+    // @ts-expect-error Stories R31 limit: PT7 heard narrowing; delete when it types
+    const heardHandlers = view.events.flatMap((e) => (e.kind === "heard" ? [e.handler] : []));
+    // @ts-expect-error Stories R31 limit: PT7 heard handlers type; delete when it types
+    expectTypeOf(heardHandlers).toEqualTypeOf<Array<number>>();
   });
 });

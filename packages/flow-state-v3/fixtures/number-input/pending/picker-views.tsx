@@ -1,18 +1,24 @@
 import { Option } from "effect";
-import { Suspense, useEffect } from "react";
+import { StrictMode, Suspense, useEffect, useState } from "react";
 import type { LocalActor } from "../../../src/index.ts";
 import { useActor, useView } from "../../../src/react/index.ts";
-import { QuantityPicker } from "../line-stepper.tsx";
+import { OrderLines, QuantityPicker } from "../line-stepper.tsx";
 import { Stepper, StepperMachine } from "../machines/stepper.ts";
 
-// React Suspense sentinel that stays pending until the subsequent urgent render overtakes the transition.
+// React Suspense sentinel that stays pending until superseded or resolved explicitly by test control.
 // oxlint-disable-next-line unicorn/no-thenable -- React Suspense requires a thenable to suspend rendering
 const pendingGate: PromiseLike<never> = { then: () => pendingGate };
 
-function Suspender({ suspended }: { readonly suspended: boolean }) {
+function Suspender({
+  suspended,
+  wakeable,
+}: {
+  readonly suspended: boolean;
+  readonly wakeable: Option.Option<PromiseLike<void>>;
+}) {
   if (suspended) {
-    // oxlint-disable-next-line lint-bomb/no-throw-in-core -- React transition suspends cleanly until superseded by an urgent render
-    throw pendingGate;
+    // oxlint-disable-next-line lint-bomb/no-throw-in-core -- React transition suspends until resolved or superseded
+    throw Option.isSome(wakeable) ? wakeable.value : pendingGate;
   }
 
   return null;
@@ -32,6 +38,56 @@ function Nudge({
   }, [stepper, max]);
 
   return null;
+}
+
+/**
+ * Captures pre-attach snapshot values shown during the very first render before layout commit
+ * (`React O2`).
+ *
+ * **When to use**
+ *
+ * In Story `render` steps checking pre-attach render props and Schema defaults.
+ */
+export function PreAttachPicker({
+  stock,
+  onRenderRead,
+}: {
+  readonly stock: Option.Option<number>;
+  readonly onRenderRead: (seen: {
+    readonly value: Option.Option<number>;
+    readonly max: Option.Option<number>;
+    readonly min: Option.Option<number>;
+    readonly step: Option.Option<number>;
+  }) => void;
+}) {
+  const max = Option.getOrNull(stock);
+  const stepper = useActor(StepperMachine, { props: { value: 1, max } });
+  const props = useView(stepper, (s) => s.props);
+
+  onRenderRead({
+    value: Option.fromNullishOr(props.value),
+    max: Option.fromNullishOr(props.max),
+    min: Option.fromNullishOr(props.min),
+    step: Option.fromNullishOr(props.step),
+  });
+
+  return <span data-max={props.max === null ? "none" : String(props.max)} />;
+}
+
+/**
+ * Mounts {@link QuantityPicker} inside React `StrictMode` so Story renders prove one stepper is
+ * created with zero spurious `PropsChanged` at mount (`React O2, O3`).
+ *
+ * **When to use**
+ *
+ * In Story `render` steps verifying `StrictMode` attach idempotence.
+ */
+export function StrictQuantityPicker({ stock }: { readonly stock: Option.Option<number> }) {
+  return (
+    <StrictMode>
+      <QuantityPicker stock={stock} />
+    </StrictMode>
+  );
 }
 
 /**
@@ -55,23 +111,26 @@ export function NudgeStepper({ max }: { readonly max: number }) {
 
 /**
  * Mounts {@link QuantityPicker} beside a suspendable sibling under `Suspense` so `{ transition: true }`
- * renders are discarded without queuing `PropsChanged` (`React O2`).
+ * renders are discarded while suspended, and queue once when resumed or superseded (`React O2`).
  *
  * **When to use**
  *
- * In Story `render` steps exercising discarded transition renders versus urgent commits.
+ * In Story `render` steps exercising discarded and committed transition renders.
  */
 export function TransitionPicker({
   stock,
   suspended,
+  wakeable = Option.none(),
 }: {
   readonly stock: number;
   readonly suspended: boolean;
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- test gate helper omits wakeable when remaining suspended
+  readonly wakeable?: Option.Option<PromiseLike<void>>;
 }) {
   return (
     <Suspense fallback={<span data-picker="suspended" />}>
       <QuantityPicker stock={Option.some(stock)} />
-      <Suspender suspended={suspended} />
+      <Suspender suspended={suspended} wakeable={wakeable} />
     </Suspense>
   );
 }
@@ -90,4 +149,37 @@ export function DefaultPropsStepper({ max }: { readonly max: Option.Option<numbe
   const bound = useView(stepper, (s) => s.props.max);
 
   return <span data-bound={bound === null ? "none" : String(bound)} />;
+}
+
+/**
+ * Mounts {@link OrderLines} beside a controlled local stepper probe that presses `+` when `stepUp`
+ * increments, proving `LineStepper` relays `Change` as `Quantity` onto the shared form (`React O2, O3`).
+ *
+ * **When to use**
+ *
+ * In Story `render` steps verifying UI-form relay end-to-end.
+ */
+export function OrderLinesRelayHarness({
+  stepUp,
+  onRelayed,
+}: {
+  readonly stepUp: number;
+  readonly onRelayed: (product: string, by: number) => void;
+}) {
+  const [relayTarget] = useState("tea");
+  const stepper = useActor(StepperMachine, { props: { value: 1, min: 0, max: 5, step: 1 } });
+
+  useEffect(() => {
+    if (stepUp > 0) {
+      stepper.send(Stepper.E.Press({ direction: 1, size: "step" }));
+      stepper.send(Stepper.E.Release());
+      onRelayed(relayTarget, 1);
+    }
+  }, [stepper, stepUp, onRelayed, relayTarget]);
+
+  return (
+    <div>
+      <OrderLines />
+    </div>
+  );
 }
