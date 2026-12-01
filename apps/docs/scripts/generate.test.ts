@@ -1,19 +1,70 @@
-// The freshness gate (`nub run test`): the committed generated files match their sources, and the
-// check itself fails on a stale, a missing and a leftover file.
+// The freshness and completeness gates (`nub run test`): the committed generated files match
+// their sources, cover every export across all six entry points without raw JSDoc leaks, and the
+// freshness check itself fails on a stale, missing, or leftover file.
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { generated, generatedRoot, stale, staleIn } from "./generate.ts";
+import { exportedCatalog, routes } from "./reference.ts";
 
 describe("the generated docs files", () => {
-  it("match the doc comments and the catalog they come from", () => {
+  const wanted = generated();
+
+  it("emit the 15 concept-grouped reference pages and no errors.md", () => {
+    expect([...wanted.keys()].sort()).toEqual(routes.map((r) => `reference/${r.id}.md`).sort());
+    expect(wanted.size).toBe(15);
+    expect(wanted.has("errors.md")).toBe(false);
+  });
+
+  it("document every export (values, types, classes, merged namespaces) with signatures and clean tags", () => {
+    const catalog = exportedCatalog();
+    const total = [...catalog.countsByEntrypoint.values()].reduce((a, b) => a + b, 0);
+    expect(total).toBeGreaterThan(300);
+
+    for (const [path, text] of wanted) {
+      expect(/^@example\b/mu.test(text)).toBe(false);
+      expect(text.includes("{@link")).toBe(false);
+      expect(text.includes("oxlint-")).toBe(false);
+      expect(/^export type ([A-Za-z0-9_]+)(?:<[^>]*>)? = \1(?:<[^>]*>)?;/mu.test(text)).toBe(false);
+
+      if (path !== "reference/index.md") {
+        expect(text).toContain("\n## ");
+        expect(text).toContain("\n**Signature**\n\n```ts\n");
+      }
+    }
+
+    const machines = wanted.get("reference/core-machines.md") ?? "";
+    expect(machines).toContain("### definition\n\n`function`");
+    expect(machines).toContain("### Definition\n\n`type`");
+    expect(machines).toContain("### Flow\n\n`namespace`");
+    expect(machines).toContain("#### Flow.Unknown");
+
+    const operations = wanted.get("reference/core-operations.md") ?? "";
+    expect(operations).toContain("### Feed\n\n`namespace`");
+    expect(operations).toContain("#### Feed.Signal");
+
+    const dom = wanted.get("reference/core-dom.md") ?? "";
+    expect(dom).toContain("### ReadRow\n\n`const` · `type`");
+    expect(dom).toContain("### FeedFailure\n\n`const` · `type`");
+
+    const errors = wanted.get("reference/core-errors.md") ?? "";
+    expect(errors).toContain("### Diagnostic\n\n`const` · `type`");
+    expect(errors).toContain("### FlowError\n\n`class`");
+
+    const stories = wanted.get("reference/testing-stories.md") ?? "";
+    expect(stories).toContain("### Tab\n\n`function` · `type`");
+    expect(stories).toContain("declare function Tab(name: string): Tab");
+    expect(stories).toContain("### Step\n\n`const` · `type`");
+    expect(stories).not.toContain("declare const Step: Schema.Codec<Step>");
+    expect(stories).toContain("### Cut\n\n`type`");
+  });
+
+  it("match the doc comments they come from", () => {
     expect(stale()).toEqual([]);
   });
 
   describe("the freshness check", () => {
-    const wanted = generated();
-
     // The staleness of a copy of the committed files after `change` edits it.
     const staleAfter = (change: (copy: string) => void) => {
       const copy = mkdtempSync(join(tmpdir(), "flow-docs-fresh-"));
@@ -35,19 +86,21 @@ describe("the generated docs files", () => {
     it("fails a page whose text no longer matches its source", () => {
       expect(
         staleAfter((copy) =>
-          writeFileSync(join(copy, "reference/core.md"), "# Core\n\nan old page\n"),
+          writeFileSync(join(copy, "reference/core-machines.md"), "# Machines\n\nan old page\n"),
         ),
-      ).toEqual(["reference/core.md"]);
+      ).toEqual(["reference/core-machines.md"]);
     });
 
     it("fails a page nothing generates any more", () => {
       expect(
-        staleAfter((copy) => writeFileSync(join(copy, "reference/gone.md"), "# Gone\n")),
-      ).toEqual(["reference/gone.md"]);
+        staleAfter((copy) => writeFileSync(join(copy, "errors.md"), "# Error codes\n")),
+      ).toEqual(["errors.md"]);
     });
 
     it("fails a page that was never written", () => {
-      expect(staleAfter((copy) => rmSync(join(copy, "errors.md")))).toEqual(["errors.md"]);
+      expect(staleAfter((copy) => rmSync(join(copy, "reference/index.md")))).toEqual([
+        "reference/index.md",
+      ]);
     });
   });
 });

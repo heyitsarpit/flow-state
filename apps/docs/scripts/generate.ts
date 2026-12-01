@@ -1,19 +1,15 @@
-// Writes apps/docs/generated/: a reference page per route and the error catalog. `--check` writes
+// Writes apps/docs/generated/: the API reference overview and concept pages. `--check` writes
 // nothing and fails, naming each file, when a generated file differs from what its source gives.
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { docsRoot } from "./pages.ts";
-import { errorsPage } from "./errors.ts";
 import { referencePage, routes } from "./reference.ts";
 
 export const generatedRoot = join(docsRoot, "generated");
 
 // Each generated file's path under generated/ and its content.
 export const generated = (): ReadonlyMap<string, string> =>
-  new Map([
-    ...routes.map((route) => [`reference/${route.id}.md`, referencePage(route)] as const),
-    ["errors.md", errorsPage()],
-  ]);
+  new Map(routes.map((route) => [`reference/${route.id}.md`, referencePage(route)] as const));
 
 const filesUnder = (root: string, prefix = ""): ReadonlyArray<string> =>
   existsSync(root)
@@ -58,12 +54,13 @@ if (import.meta.main) {
     console.log("docs: generated files are fresh");
   } else {
     rmSync(generatedRoot, { recursive: true, force: true });
+    const files = generated();
 
-    for (const [path, text] of generated()) {
+    for (const [path, text] of files) {
       mkdirSync(dirname(join(generatedRoot, path)), { recursive: true });
       writeFileSync(join(generatedRoot, path), text);
     }
 
-    console.log(`docs: wrote ${generated().size} generated files`);
+    console.log(`docs: wrote ${files.size} generated files`);
   }
 }

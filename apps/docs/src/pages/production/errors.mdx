@@ -56,9 +56,9 @@ export const bootApp = Effect.gen(function* () {
 
 Use **`render(diagnostic, "terse")`** or **`renderAll(error, "terse")`** when printing diagnostics to terminals or logs. They escape unsafe control and bidi characters and omit raw `FlowError.cause` internals so log lines stay clean and predictable. _(For keeping user secrets out of traces and SSR payloads, mark fields with `Schema.Redacted` or `{ sensitive: true }` — see [Static Analysis, Inspection & the CLI](/tooling/inspection-and-cli).)_
 
-For every error code, its classification, and how to fix it, browse the complete [Error codes](/errors) catalog — or run `npx flow explain <Code>` right from your terminal.
+For `FlowError`, `Diagnostic`, `Code`, and `render` signatures, see [Errors & Diagnostics](/reference/core-errors) — or run `npx flow explain <Code>` right from your terminal to inspect any error code.
 
 ## Next up
 
-- [Error codes](/errors) — browse all 74 Flow State error codes and explanations.
+- [Errors & Diagnostics](/reference/core-errors) — API reference for `FlowError`, `Diagnostic`, `Code`, and `render`.
 - [Static Analysis, Inspection & the CLI](/tooling/inspection-and-cli) — learn about `Schema.Redacted`, `flow check`, and `flow explain`.

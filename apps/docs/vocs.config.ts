@@ -1,6 +1,6 @@
 import { defineConfig, type Config } from "vocs/config";
 import { chalk, paper } from "./code-themes";
-import { routes } from "./scripts/reference";
+import { referenceSidebar } from "./scripts/reference";
 
 const config: Config = defineConfig({
   title: "Flow State",
@@ -41,12 +41,11 @@ const config: Config = defineConfig({
         { text: "Persistence, Reload & Second Tabs", link: "/production/persistence" },
         { text: "Server Rendering & Lazy Features", link: "/production/ssr-and-lazy" },
         { text: "Errors & Diagnostics", link: "/production/errors" },
-        { text: "Error codes", link: "/errors" },
       ],
     },
     {
       text: "API Reference",
-      items: routes.map((route) => ({ text: route.title, link: `/reference/${route.id}` })),
+      items: referenceSidebar(),
     },
   ],
 });

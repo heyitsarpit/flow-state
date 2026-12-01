@@ -1,10 +1,10 @@
-// Writes Vocs Markdown pages under src/pages/ from the example pages, the generated API reference
-// and the error catalog. Hand-written frame files (_root.css, _slots.tsx, *.mdx) are preserved.
+// Writes Vocs Markdown pages under src/pages/ from the generated API reference.
+// Hand-written frame files (_root.css, _slots.tsx, *.mdx) are preserved.
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { docsRoot, type Page, pagesOf, sectionTitle } from "./pages.ts";
 import { generatedRoot } from "./generate.ts";
-import { routes } from "./reference.ts";
+import { conceptRoutes, routes } from "./reference.ts";
 
 export const pagesRoot = join(docsRoot, "src", "pages");
 
@@ -54,8 +54,6 @@ export const siteFiles = (): ReadonlyMap<string, string> => {
       mdxSafe(readFileSync(join(generatedRoot, `reference/${route.id}.md`), "utf8")),
     );
 
-  files.set("errors.md", mdxSafe(readFileSync(join(generatedRoot, "errors.md"), "utf8")));
-
   if (!existsSync(join(pagesRoot, "index.mdx"))) {
     const pages = pagesOf();
     const groups = [...new Set(pages.map((page) => sectionTitle(page.section)))];
@@ -76,11 +74,8 @@ export const siteFiles = (): ReadonlyMap<string, string> => {
         ...sections,
         "## API reference",
         "",
-        ...routes.map((route) => `- [${route.title}](/reference/${route.id})`),
-        "",
-        "## Errors",
-        "",
-        "- [Error codes](/errors)",
+        "- [Overview](/reference)",
+        ...conceptRoutes.map((route) => `- [${route.title}](/reference/${route.id})`),
         "",
       ].join("\n"),
     );

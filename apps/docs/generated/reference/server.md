@@ -2,11 +2,13 @@
 
 `import { ... } from "flow-state/server"`
 
-Capturing a Runtime's state on the server for the client.
+Request-scoped server capture and Hydration payloads for SSR. See the [guide](/production/ssr-and-lazy) or [API overview](/reference).
 
-## dehydrate
+## Request Capture & Hydration
 
-*function*
+### dehydrate
+
+`function`
 
 Captures one request's data from a fresh Runtime of `setup`: it readies the Runtime, calls
 `prepare` once, settles within `within`, captures, disposes, and resolves the payload.
@@ -30,3 +32,49 @@ elsewhere each call is its own request.
 - A host with no request cache that captures several segments of one first load must give them
   one request: capture them in one `dehydrate`, or a client before ready refuses the second
   with `HydrationCrossRequest`.
+
+**Signature**
+
+```ts
+declare function dehydrate<R, A extends App>(setup: RuntimeSetup<R, A, false>, prepare: (runtime: Runtime<R, A>) => void, options: DehydrateOptions): Promise<Hydration<A>>
+```
+
+### DehydrateOptions
+
+`type`
+
+What `dehydrate` takes beside the setup and the preparation: how long settling may take, and
+an inspector sink attached before the Runtime is ready.
+
+**Signature**
+
+```ts
+export type DehydrateOptions = {
+    readonly within: Duration.Input;
+    readonly inspector?: (record: InspectorRecord) => void;
+};
+```
+
+### Hydration
+
+`type`
+
+One request's captured data for an app: opaque and JSON-safe, so a server component passes it
+as a prop. Only `dehydrate` makes one.
+
+**When to use**
+
+Hand it from the server render to the client's hydration; never build or edit one.
+
+**Gotchas**
+
+It carries the setup's scope and its request: a Runtime of another scope, or a never-readied
+Runtime that took another request's payload, refuses it.
+
+**Signature**
+
+```ts
+export type Hydration<A extends App = App> = Envelope & {
+    readonly "~hydration"?: DefsOf<A>;
+};
+```

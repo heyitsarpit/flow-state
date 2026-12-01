@@ -763,7 +763,8 @@ When you are ready to ship, the same runtime covers production concerns without 
 - **Server rendering and lazy features.** Render on the server and hydrate in React (including Next.js App Router) with
   per-request isolation, or split heavy machines into lazy loaders that still appear in the compiled app graph.
 - **Actionable diagnostics.** Invalid machine definitions and runtime inputs fail immediately with a typed `FlowError`,
-  sensitive fields automatically redacted, and a lookup code in the [Error codes](/errors) catalog.
+  sensitive fields automatically redacted, and diagnostic codes explained with `npx flow explain <Code>`
+  (see [Errors & Diagnostics](/reference/core-errors)).
 
 ## Where to go next
 
@@ -778,6 +779,6 @@ When you are ready to ship, the same runtime covers production concerns without 
   [Presentations](/tooling/presentations), [Inspect & CLI](/tooling/inspection-and-cli),
   [Persistence](/production/persistence), [SSR & Lazy](/production/ssr-and-lazy),
   [Errors](/production/errors)
-- **Reference:** [Core](/reference/core), [React](/reference/react), [Testing](/reference/testing),
-  [Inspect](/reference/inspect), [Persistence](/reference/persistence), [Server](/reference/server),
-  [Error codes](/errors)
+- **Reference:** [Overview](/reference), [Core](/reference/core-machines), [React](/reference/react),
+  [Testing](/reference/testing-stories), [Inspect](/reference/inspect),
+  [Persistence](/reference/persistence), [Server](/reference/server)
