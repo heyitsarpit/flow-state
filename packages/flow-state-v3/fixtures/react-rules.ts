@@ -42,7 +42,6 @@ const enqueueObjectPairs = (
 
   for (const k of keysA) {
     if (!Object.hasOwn(b, k) || b[k] === undefined) return false;
-
     pairs.push([a[k], b[k]]);
   }
 
@@ -177,71 +176,69 @@ const matchNextEmit = (turn: TurnTrack, handler: number, name: string, address: 
   return -1;
 };
 
-const heardFailure = (ev: TraceEv, actor: string, summary: string) => [
-  makeBroken("React O3; Host R3, I4; Changes R19", ev.step, ev.tab, actor, summary),
-];
-
 type HeardEvidence = Extract<StoryRun["evidence"][number], { readonly _tag: "Heard" }>;
 
-const validateHeardCommit = (
+const commitProblemForHeard = (
   open: EmitOpenTrack,
   ev: TraceEv,
   e: HeardEvidence,
-  actor: string,
   turn: TurnTrack,
 ) => {
   const commit = open.commits.get(e.commit);
 
   if (commit === undefined || commit.seq <= turn.seq || commit.seq >= ev.sequence)
-    return heardFailure(
-      ev,
-      actor,
-      `React O3: ${e.name} fired before commit rendering turn #${String(e.turn)}`,
-    );
+    return Option.some(`React O3: ${e.name} fired before commit rendering turn #${String(e.turn)}`);
 
   if (commit.version < turn.pubMinVersion)
-    return heardFailure(
-      ev,
-      actor,
+    return Option.some(
       `React O3: ${e.name} ran on stale commit version ${String(commit.version)} below turn publication ${String(turn.pubMinVersion)}`,
     );
 
-  return [];
+  return Option.none<string>();
+};
+
+const turnProblemForHeard = (open: EmitOpenTrack, ev: TraceEv, e: HeardEvidence, actor: string) => {
+  if (open.disposed)
+    return Option.some(`React O3: ${e.name} fired on ${actor} after RuntimeDisposed`);
+
+  if (open.finishedActors.has(actor))
+    return Option.some(`React O3: ${e.name} fired on ${actor} after Finished`);
+
+  if (!Number.isInteger(e.handler) || e.handler < 1)
+    return Option.some(
+      `React O3: Heard ${e.name} has invalid handler ordinal ${String(e.handler)}`,
+    );
+
+  const turn = open.turns.get(e.turn);
+
+  if (turn === undefined || turn.actor !== actor || turn.seq >= ev.sequence)
+    return Option.some(`React O3: Heard ${e.name} has invalid turn #${String(e.turn)}`);
+
+  const commitIssue = commitProblemForHeard(open, ev, e, turn);
+
+  if (Option.isSome(commitIssue)) return commitIssue;
+
+  const matched = matchNextEmit(turn, e.handler, e.name, e.address);
+
+  if (matched < 0)
+    return Option.some(
+      `React O3: Heard ${e.name} (handler #${String(e.handler)}) duplicated or out of turn order for turn #${String(e.turn)}`,
+    );
+
+  turn.cursors.set(e.handler, matched + 1);
+
+  return Option.none<string>();
 };
 
 const checkHeard = (open: EmitOpenTrack, ev: TraceEv, e: HeardEvidence) => {
   const actor = actorIdText(e.actor);
 
-  if (open.disposed)
-    return heardFailure(ev, actor, `React O3: ${e.name} fired on ${actor} after RuntimeDisposed`);
-
-  if (open.finishedActors.has(actor))
-    return heardFailure(ev, actor, `React O3: ${e.name} fired on ${actor} after Finished`);
-
-  if (!Number.isInteger(e.handler) || e.handler < 1)
-    return heardFailure(
-      ev,
-      actor,
-      `React O3: Heard ${e.name} has invalid handler ordinal ${String(e.handler)}`,
-    );
-  const turn = open.turns.get(e.turn);
-
-  if (turn === undefined || turn.actor !== actor || turn.seq >= ev.sequence)
-    return heardFailure(ev, actor, `React O3: Heard ${e.name} has invalid turn #${String(e.turn)}`);
-  const commitIssues = validateHeardCommit(open, ev, e, actor, turn);
-
-  if (commitIssues.length > 0) return commitIssues;
-  const matched = matchNextEmit(turn, e.handler, e.name, e.address);
-
-  if (matched < 0)
-    return heardFailure(
-      ev,
-      actor,
-      `React O3: Heard ${e.name} (handler #${String(e.handler)}) duplicated or out of turn order for turn #${String(e.turn)}`,
-    );
-  turn.cursors.set(e.handler, matched + 1);
-
-  return [];
+  return Option.match(turnProblemForHeard(open, ev, e, actor), {
+    onNone: () => [],
+    onSome: (summary) => [
+      makeBroken("React O3; Host R3, I4; Changes R19", ev.step, ev.tab, actor, summary),
+    ],
+  });
 };
 
 const stepEmitsTrack = (
@@ -251,11 +248,7 @@ const stepEmitsTrack = (
 ) => {
   const rec = ev.record;
 
-  if (Predicate.isTagged(rec, "Step")) {
-    open.boundarySincePublish = true;
-
-    return;
-  }
+  if (Predicate.isTagged(rec, "Step")) return void (open.boundarySincePublish = true);
 
   if (Predicate.isTagged(rec, "Commit")) {
     open.boundarySincePublish = true;
@@ -265,7 +258,6 @@ const stepEmitsTrack = (
   }
 
   if (!Predicate.isTagged(rec, "Runtime")) return;
-
   const e = rec.evidence;
 
   if (Predicate.isTagged(e, "Incarnated")) {
@@ -281,7 +273,6 @@ const stepEmitsTrack = (
 
   if (Predicate.isTagged(e, "Turn")) {
     const actor = actorIdText(e.actor);
-
     open.turns.set(ev.sequence, {
       seq: ev.sequence,
       actor,
@@ -392,7 +383,6 @@ const stepPropsTrack = (
   }
 
   if (!Predicate.isTagged(rec, "Runtime")) return;
-
   const e = rec.evidence;
 
   if (Predicate.isTagged(e, "Incarnated")) {
@@ -425,76 +415,6 @@ export const propsFromRender: Rule<"React O2; Changes R20, I16"> = {
 
     for (const ev of run.trace.events)
       stepPropsTrack(trackOf(byOpen, ev.tab, makePropsTrack), ev, found);
-
-    return found;
-  },
-};
-
-/**
- * Enforces per-snapshot selector failure caching (`React O5`).
- */
-export const selectorFailureCached: Rule<"React O5"> = {
-  rule: "React O5",
-  broken: (run) => {
-    const found: Array<Broken<"React O5">> = [];
-    const seenByOpen = new Map<string, Set<string>>();
-
-    for (const ev of run.trace.events) {
-      if (!Predicate.isTagged(ev.record, "SelectorThrow")) continue;
-
-      const rec = ev.record;
-      const actor = actorIdText(rec.actor);
-      const seen = trackOf(seenByOpen, ev.tab, () => new Set<string>());
-      const pair = `${actor}\0${String(rec.selector)}\0${String(rec.snapshot)}`;
-      const push = (msg: string) => found.push(makeBroken("React O5", ev.step, ev.tab, actor, msg));
-
-      if (!rec.cached) {
-        if (seen.has(pair))
-          push(
-            `React O5: selector #${String(rec.selector)} re-executed uncached on snapshot #${String(rec.snapshot)} of ${actor}`,
-          );
-        else seen.add(pair);
-      } else if (!seen.has(pair)) {
-        push(
-          `React O5: selector #${String(rec.selector)} reported cached throw before initial failure on snapshot #${String(rec.snapshot)} of ${actor}`,
-        );
-      }
-    }
-
-    return found;
-  },
-};
-
-/**
- * Enforces virtual Runtime Clock fidelity on committed `useNow` reads (`React O4`).
- */
-export const useNowVirtualClock: Rule<"React O4"> = {
-  rule: "React O4",
-  broken: (run) => {
-    const found: Array<Broken<"React O4">> = [];
-    const stepNowByOpen = new Map<string, number>();
-
-    for (const ev of run.trace.events) {
-      const k = tabOpenKey(ev.tab);
-
-      if (Predicate.isTagged(ev.record, "Step")) {
-        stepNowByOpen.set(k, ev.now);
-        continue;
-      }
-
-      if (!Predicate.isTagged(ev.record, "Commit")) continue;
-      const stepStartNow = stepNowByOpen.get(k) ?? ev.now;
-
-      const bad = ev.record.nowReads.find(
-        (read) =>
-          !Number.isFinite(read) || (read !== ev.now && (read <= stepStartNow || read > ev.now)),
-      );
-
-      if (bad !== undefined) {
-        const msg = `React O4: useNow committed ${String(bad)} when virtual clock was ${String(ev.now)}`;
-        found.push(makeBroken("React O4", ev.step, ev.tab, "useNow", msg));
-      }
-    }
 
     return found;
   },

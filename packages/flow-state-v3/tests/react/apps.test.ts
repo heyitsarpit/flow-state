@@ -54,6 +54,7 @@ import {
   Step,
   Story,
   type StoryRun,
+  Tab,
   type TabOpen,
   verdictOf,
 } from "../../src/host/testing/index.ts";
@@ -698,6 +699,39 @@ describe("React rule Stories across five unrelated apps (Stories R31; React O2-O
     expect(nonTickAndMidTick.trace.events.some((ev) => TraceRecord.$is("Commit")(ev.record))).toBe(
       true,
     );
+
+    const secondTab = Tab("second-clock");
+
+    const secondTabMidTick = await Story.app(authToldSetup, {
+      id: "sign-in/second-tab-mid-tick",
+      fixtures: [AuthFake, ProfileFake],
+      runRules,
+    })
+      .openTab(secondTab, (tab) =>
+        tab.ensure(screen).render(React.createElement(CooldownView, { onShown: () => undefined })),
+      )
+      .advance("1500 millis")
+      .run();
+
+    expect(commitsOf(secondTabMidTick).flatMap((c) => c.nowReads)).toEqual([0, 1000]);
+
+    const frozenTab = Tab("frozen-clock");
+
+    const frozenTabResume = await Story.app(authToldSetup, {
+      id: "sign-in/frozen-tab-resume-tick",
+      fixtures: [AuthFake, ProfileFake],
+      runRules,
+    })
+      .openTab(frozenTab, (tab) =>
+        tab.ensure(screen).render(React.createElement(CooldownView, { onShown: () => undefined })),
+      )
+      .hide(frozenTab)
+      .freeze(frozenTab)
+      .advance("1500 millis")
+      .resume(frozenTab)
+      .run();
+
+    expect(commitsOf(frozenTabResume).flatMap((c) => c.nowReads)).toEqual([0, 1000]);
 
     for (const ev of afterAdvance.trace.events) {
       if (TraceRecord.$is("Commit")(ev.record) && ev.record.nowReads.length > 0) {

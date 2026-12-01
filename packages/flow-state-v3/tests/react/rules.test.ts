@@ -473,5 +473,21 @@ describe("React O2-O5 run rules in fixtures/rules.ts (Stories R31, I35, I36)", (
         commitEvent(3, 1, 500, 1, Option.none(), 0, [0]),
       ]),
     ).not.toEqual([]);
+
+    // Non-default tab Commit shares world stepStartNow across Step events when unfrozen.
+    const secondTabCommit = {
+      ...commitEvent(3, 1, 1500, 1, Option.none(), 0, [1000]),
+      tab: { name: "second", open: 1 },
+    };
+
+    expect(checkRule(rule, [stepEvent(1, 0, 0), stepEvent(2, 1, 0), secondTabCommit])).toEqual([]);
+
+    expect(
+      checkRule(rule, [
+        stepEvent(1, 0, 0),
+        stepEvent(2, 1, 500),
+        { ...commitEvent(3, 1, 500, 1, Option.none(), 0, [0]), tab: { name: "second", open: 1 } },
+      ]),
+    ).not.toEqual([]);
   });
 });

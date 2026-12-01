@@ -421,9 +421,6 @@ export const makeRenderMounts = (sink: RenderSink) => {
     if (session === undefined) return;
 
     sessions.delete(key);
-
-    if (Option.exists(installedActWindow, (cur) => cur.win === session.window)) clearActWindow();
-
     session.teardown();
     unclosedWindows.push(session.window);
   };
