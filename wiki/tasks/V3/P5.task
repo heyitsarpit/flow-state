@@ -1765,6 +1765,61 @@ tasks
               inside `packages/flow-state-v3/`.
             - Red verified today (`FLOW_PENDING=1`): 13 failing checks across 4 pending test files + 9 TS `limit:` pins
               across 3 `.test-d.ts` files.
+        comment     2026-12-01T10:06:19Z
+            Requirements review (c188b763f): ISSUES (5 findings). 1) S12 vs FrameContext clash (StoryFrame makes
+            useOnEmit/props/sends/ticksOn inert; reconcile onto live Surface/RuntimeProvider + React act/per-tab
+            DOM/Step purity/fault teardown). 2) 14 T30 behaviors dropped by gating
+            tests/react/{props,emits,views}.test.ts + switch.test.ts breaks when enabled. 3) Red-for-reason & coverage
+            gaps (plain div, unregistered story, teardown, Heard redaction, JSON/commit ordering, useNow 0-extra-frames,
+            SelectorThrow, wrong-ending Stories). 4) rules.test.ts gaps (I35 reversed order/version, I36 mount-commit
+            PropsChanged, frame collision, ordinal vs h1, loose stubs). 5) PT4/PT7/PT8 pins import local pending mocks
+            instead of real routes under limit:. Routed to Requirements Lead for fix round.
+        comment     2026-12-01T10:19:29Z
+            Fix-round requirements update: reconciled S12 onto live Surface (`FrameContext === null` over
+            `surfaceOf(tab.runtime)` while keeping `StoryFrame` at `FrameContext !== null` / I32) and closed all 5
+            review gaps with 15 red pending tests.
+            - **State & Ownership**: `RenderMount` (per `(tab, open)` owner in Story runner: `Unmounted -> Mounted ->
+              TornDown` via `try/finally`, isolated happy-dom `Window`, React `act` settling); `StepData.render` (pure
+              metadata in `src/host/testing/steps.ts`; element closure held only during run so
+              `describe`/redaction/export stay pure); `Evidence.Heard` (`handler: number` ordinal, `emitAt` redaction in
+              `src/host/evidence.ts`); `TraceRecord.Commit` (`frame: Option<number>`, `cause: number`, `nowReads`) &
+              `TraceRecord.SelectorThrow` (`src/host/trace.ts`); `React O2-O5` (`fixtures/rules.ts`);
+              `FLOW_REACT_DOM_TESTS` gate (`tests/react/{props,emits,views}.test.ts` only;
+              `{server,reads,lazy,lifecycle}.test.ts` un-gated).
+            - **1:1 Acceptance & Real vs Fake Resources**:
+              1. `render(el)`, happy-dom isolation, `StrictMode`, `closeTab`/`disposeRuntime`/unmount/fault cleanup,
+                 zero leaked host timers, live vs server `renderToString`, `emitAt` redaction, `SelectorThrow`
+                 projection, and text/JSON/`flow trace` CLI (`tests/pending/stories/render-step.test.ts`, 5 red tests).
+              2. `React O2-O5` run rules incl. pre-commit, reversed order, `commit < turn`, mount-commit `PropsChanged`,
+                 cached/inline `SelectorThrow`, virtual `nowReads`, `Option<number>` frame
+                 (`tests/pending/react-rules/rules.test.ts`, 4 red tests).
+              3. All 14 formerly-dropped React unit behaviors across 5 apps (`kanban`, `command-palette`,
+                 `number-input`, `search`, `sign-in` reusing `ResendCountdown` with 0 extra `run.frames` per `I24`) +
+                 `verdictOf` wrong endings over real React + `TestClock` + happy-dom DOM/focus
+                 (`tests/pending/react-rules/apps.test.ts`, 5 red tests; `fixtures/*/pending/*.tsx`).
+              4. `switchedOn("FLOW_REACT_DOM_TESTS")` explicit `ConfigProvider` tests
+                 (`tests/pending/react-rules/switch.test.ts`, 1 red test) + two-sided PT4/PT7/PT8 pins on real routes
+                 under `limit:` (`tests/types/{story-words,evidence,trace}.test-d.ts`).
+        comment     2026-12-01T10:19:38Z
+            Hand-over for Building Lead (15 red pending tests across 4 files; verified red on `FLOW_PENDING=1`):
+            - **Starting files**: `src/host/testing/{steps.ts,story.ts,story-run.ts}`,
+              `src/host/{trace.ts,inspect.ts,trace-render.ts,redact-positions.ts}`,
+              `src/host/testing/{trace-view.ts,index.ts}`, `src/react/index.ts`,
+              `fixtures/rules.ts`, `tests/react/{props,emits,views}.test.ts`.
+            - **Promotion map**: `tests/pending/stories/render-step.test.ts` -> `tests/stories/`;
+              `tests/pending/react-rules/{rules,apps,switch}.test.ts` -> `tests/react/`; drop `story-render.ts` shims;
+              move `fixtures/*/pending/*.tsx` beside each app views; replace `limit:` pins
+              in `tests/types/{story-words,evidence,trace}.test-d.ts`.
+            - **Key seams & invariants**: keep `StoryFrame` at `FrameContext !== null` (`I32`), while `Story.render`
+              mounts on live `Surface` wrapping `surfaceOf(tab.runtime)` (`FrameContext === null`) with per-tab
+              happy-dom `Window` (`S12`); settle React `act`; keep `StepData.render` pure data (element closure only in
+              runner); tear down in `try/finally` on unmount/`closeTab`/`disposeRuntime`/`reload`/fault (`I34`). Record
+              numeric `Heard.handler` ordinal, `Option<number>` `Commit.frame`, `emitAt` redaction (`I37`), `nowReads`
+              matching `TestClock`, `0` extra `run.frames` (`I24`).
+            - **Lint & runtime traps**: gate only `tests/react/{props,emits,views}.test.ts` behind
+              `switchedOn("FLOW_REACT_DOM_TESTS")` (leave `{server,reads,lazy,lifecycle}.test.ts` un-gated); remove
+              unused `oxlint-disable paired-refusals` once types land; use `Data.TaggedEnum`/`$is`, avoid `null` params,
+              and preserve blank line before multi-line const/return (`lint-bomb`).
 
     T178
         title       Publication tells a listener before every snapshot is new
