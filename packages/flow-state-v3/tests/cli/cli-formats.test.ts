@@ -136,7 +136,7 @@ describe("check, story list, describe, run, explain, and help formats", () => {
     expect(
       usual.stdout
         .trimEnd()
-        .endsWith("✓ passed · 31 steps · 21 turns · 0 denials · 0 issues · 5 checkpoints"),
+        .endsWith("✓ passed · 31 steps · 21 turns · 0 denials · 3 issues · 5 checkpoints"),
     ).toBe(true);
     expect(
       pulse.stdout
@@ -533,7 +533,7 @@ describe("graph text outputs match the accepted mockups", () => {
   });
 });
 
-describe("close-review regressions: --view story, parity, redaction, endings, filters, verdicts, check", () => {
+describe("trace prose, summary parity, ending reasons, filtering, verdict cards, and check warnings", () => {
   const ansiPattern = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "gu");
   const stripAnsi = (s: string) => s.replaceAll(ansiPattern, "");
 
@@ -571,12 +571,12 @@ describe("close-review regressions: --view story, parity, redaction, endings, fi
       cli(["trace", "shop/usual", ...at(projectRoot)]),
       cli(["trace", "shop/usual", "--issues", ...at(projectRoot)]),
       cli(["story", "run", "shop/usual", ...at(projectRoot)]),
-      json(["trace", "shop/usual", "--format", "json", ...at(projectRoot)]),
-      json(["story", "run", "shop/usual", "--format", "json", ...at(projectRoot)]),
+      json(["trace", "shop/usual", ...at(projectRoot)]),
+      json(["story", "run", "shop/usual", ...at(projectRoot)]),
       cli(["trace", "shop/second-tab-looks-again", ...at(projectRoot)]),
       cli(["story", "run", "shop/second-tab-looks-again", ...at(projectRoot)]),
-      json(["trace", "shop/second-tab-looks-again", "--format", "json", ...at(projectRoot)]),
-      json(["story", "run", "shop/pulse-reload-mid-add", "--format", "json", ...at(projectRoot)]),
+      json(["trace", "shop/second-tab-looks-again", ...at(projectRoot)]),
+      json(["story", "run", "shop/pulse-reload-mid-add", ...at(projectRoot)]),
     ]);
 
     expect(usualTrace.stdout).toContain("3 issues");
@@ -585,9 +585,7 @@ describe("close-review regressions: --view story, parity, redaction, endings, fi
     expect(usualTraceJson.out).toMatchObject(
       Option.some({ data: { summary: { issues: 3, unknowns: 0 } } }),
     );
-    expect(usualRunJson.out).toMatchObject(
-      Option.some({ data: { summary: { issues: 3, unknowns: 0 } } }),
-    );
+    expect(usualRunJson.out).toMatchObject(Option.some({ data: { issues: 3, unknowns: 0 } }));
 
     expect(tabTrace.stdout).toContain("1 issue");
     expect(tabRun.stdout).toContain("1 issue");
@@ -595,9 +593,7 @@ describe("close-review regressions: --view story, parity, redaction, endings, fi
       Option.some({ data: { summary: { issues: 1, unknowns: 0 } } }),
     );
 
-    expect(pulseRunJson.out).toMatchObject(
-      Option.some({ data: { summary: { issues: 0, unknowns: 1 } } }),
-    );
+    expect(pulseRunJson.out).toMatchObject(Option.some({ data: { issues: 0, unknowns: 1 } }));
   });
 
   it("keeps denials in trace --issues footer when unknown endings are also present", async () => {

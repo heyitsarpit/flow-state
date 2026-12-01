@@ -359,11 +359,9 @@ describe("text and JSON describe one result; every line is one a user needs (Com
           );
         });
 
-      // An app's header, the config-wide NoDigestKey warning, and the footer own no app finding.
+      // An app's header and the footer own no app finding.
       const frame = (line: string) =>
-        /^[\w-]+ · |^[\w-]+ [×!✓] \d+ errors?,|^─+$|^[×!✓] (?!error |warn )|! warn NoDigestKey flow\.config\.ts\b/u.test(
-          line,
-        );
+        /^[\w-]+ · |^[\w-]+ [×!✓] \d+ errors?,|^─+$|^[×!✓] (?!error |warn )/u.test(line);
 
       const lines = entriesOf(text.stdout).filter((line) => !frame(line));
       const shared = lines.filter((line) => ownerOf(line).length > 1);

@@ -14,7 +14,7 @@ step 3 · [main:1] · checkpoint sending
 step 4 · [main:1] · advance 5000ms
 
 step 5 · @5000ms · [main:1] · reload main -> tab main:2
-  !  [main:2] transfer: Bank.transfer timed out after 5s, ending unknown -> Unsure
+  !  [main:2] transfer: Bank.transfer restored, ending unknown -> Unsure
   │  Bank/Transfers[acct-1]  restored
   ╰─ Bank/Transfers[acct-1]  Unsure  in READY · notice "" -> "check your statement"
 

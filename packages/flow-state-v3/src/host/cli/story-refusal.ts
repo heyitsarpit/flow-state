@@ -9,7 +9,7 @@ import { counted, type Paint, present } from "../text-layout.ts";
 import { actorDisplayName } from "../trace-filters.ts";
 import { sanitizedStepLabel } from "../trace-labels.ts";
 import { type Trace, TraceRecord } from "../trace-record.ts";
-import { cliRedactedOf, redactorOf } from "../trace-redact.ts";
+import { cliRedactedOf, cliRedactorOf, redactorOf } from "../trace-redact.ts";
 import type { JsonValue } from "../trace-sanitize.ts";
 import { traceViewOfTrace } from "../trace-view.ts";
 import type { Found } from "./discover.ts";
@@ -135,6 +135,11 @@ export const buildStoryRunRefusal = (
     }),
   };
 
+  const cliSummary = Option.match(raw.trace, {
+    onNone: () => raw.summary,
+    onSome: (t) => cliRedactorOf(t).text(raw.summary),
+  });
+
   const step = Option.getOrElse(details.step, () => null);
   const now = Option.getOrElse(details.now, () => null);
   const view = Option.map(details.trace, (t) => traceViewOfTrace(t, {}));
@@ -155,7 +160,7 @@ export const buildStoryRunRefusal = (
       story.id,
       {
         code: details.code,
-        summary: details.summary,
+        summary: cliSummary,
         step: details.step,
         now: details.now,
         stepLabel,
@@ -175,6 +180,7 @@ export const buildStoryRunRefusal = (
         turns: Option.match(view, { onNone: () => 0, onSome: (v) => v.summary.turns }),
         denials: Option.match(view, { onNone: () => 0, onSome: (v) => v.summary.denials }),
         issues: Option.match(view, { onNone: () => 0, onSome: (v) => v.summary.issues }),
+        unknowns: Option.match(view, { onNone: () => 0, onSome: (v) => v.summary.unknowns }),
         checkpoints: [],
         failure: {
           step,
@@ -255,6 +261,7 @@ export const storyRunData = (
     turns: view.summary.turns,
     denials: view.summary.denials,
     issues: view.summary.issues,
+    unknowns: view.summary.unknowns,
     checkpoints: view.checkpoints.map((cp) => ({
       name: cp.name,
       seq: cp.seq,

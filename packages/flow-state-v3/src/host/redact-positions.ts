@@ -205,6 +205,28 @@ const snapshotAt = (redactor: Redactor, compiled: Compiled, snapshot: unknown) =
   };
 };
 
+// FLOW_STATE_ALLOW_UNKNOWN: a cut's schedule row, read by its fields before it is trusted.
+const scheduleAt = (redactor: Redactor, compiled: Compiled, schedule: unknown) => {
+  if (
+    !Predicate.hasProperty(schedule, "name") ||
+    !Predicate.isString(schedule.name) ||
+    !Predicate.hasProperty(schedule, "key")
+  )
+    return schedule;
+
+  const keyAst = Option.flatMap(
+    Option.fromUndefinedOr(compiled.schedules.get(schedule.name)),
+    (codecs) => astOf(codecs.key),
+  );
+
+  return {
+    ...schedule,
+    key: Option.isOption(schedule.key)
+      ? Option.map(schedule.key, (key) => through(redactor, keyAst, key))
+      : schedule.key,
+  };
+};
+
 // One cut row with its snapshot's memory and context and its props digested, and the input its
 // actor's name is made from learned.
 // FLOW_STATE_ALLOW_UNKNOWN: a cut's actor row, read by its fields before it is trusted.
@@ -221,12 +243,22 @@ const rowAt = (redactor: Redactor, schemas: Schemas, row: unknown) => {
 
       const snapshot = Predicate.hasProperty(row, "snapshot") ? row.snapshot : undefined;
       const props = Predicate.hasProperty(row, "props") ? row.props : undefined;
+      const rawSchedules = Predicate.hasProperty(row, "schedules") ? row.schedules : undefined;
 
-      return {
+      const schedules = Array.isArray(rawSchedules)
+        ? rawSchedules.map((s) => scheduleAt(redactor, c, s))
+        : rawSchedules;
+
+      const nextRow = {
         ...row,
         snapshot: snapshotAt(redactor, c, snapshot),
         props: redactor.at(c.props.schema.ast, props),
       };
+
+      return Predicate.hasProperty(row, "schedules")
+        ? // oxlint-disable-next-line flow-state/timers-decided -- redacts CutSchedule.key on a RuntimeCut actor row copy, never writing incarnation timers
+          { ...nextRow, schedules }
+        : nextRow;
     },
   });
 };

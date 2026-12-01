@@ -206,11 +206,17 @@ const declarationAt = (
  */
 export type DigestMode = "digest" | "terminal";
 
+const NO_KEEP: ReadonlySet<string> = new Set();
+
 /**
  * A redactor over a key: Story runs share one per run, a live Runtime holds its own.
  */
 // RETURN_TYPE: the Redactor protocol the trace, the sinks and the CLI share.
-export const makeRedactor = (key: Uint8Array, digestMode: DigestMode = "digest"): Redactor => {
+export const makeRedactor = (
+  key: Uint8Array,
+  digestMode: DigestMode = "digest",
+  keep: ReadonlySet<string> = NO_KEEP,
+): Redactor => {
   const digest = (value: Value) => {
     const raw = Redacted.isRedacted(value) ? Redacted.value(value) : value;
 
@@ -243,7 +249,7 @@ export const makeRedactor = (key: Uint8Array, digestMode: DigestMode = "digest")
       (part) => {
         const raw = Redacted.isRedacted(part) ? Redacted.value(part) : part;
 
-        if (Predicate.isString(raw) && raw.length > 1 && !isDigest(raw)) {
+        if (Predicate.isString(raw) && raw.length > 1 && !keep.has(raw) && !isDigest(raw)) {
           const digested = digest(raw);
 
           noteForm(raw, digested, "glued");

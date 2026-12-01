@@ -749,12 +749,12 @@ describe("CLI --format json, traceView parity, filters, story run and check", ()
       command: "check",
       status: "completed",
       data: {
-        summary: { apps: 1, errors: 6, warnings: 0 },
+        summary: { apps: 1, errors: 6, warnings: 1 },
         apps: [expect.objectContaining({ id: "errors", errors: 6, warnings: 0 })],
       },
     });
 
-    expect(checkWarnings.stdout).toContain("! 1 app checked · 0 errors, 6 warnings");
+    expect(checkWarnings.stdout).toContain("! 1 app checked · 0 errors, 7 warnings");
     expect(manifests.some((m) => m.app.id === "cells")).toBe(true);
   });
 });
@@ -809,7 +809,7 @@ describe("text outputs in one layout (CommandLine O1)", () => {
         "  │ left      @8500ms   Checkout/Pay[checkout-1] LEFT",
         "  ╰─ end       @12500ms  Checkout/Pay[checkout-1] LEFT",
         RULE,
-        "✓ passed · 31 steps · 21 turns · 0 denials · 0 issues · 5 checkpoints",
+        "✓ passed · 31 steps · 21 turns · 0 denials · 3 issues · 5 checkpoints",
         "",
       ].join("\n"),
     );

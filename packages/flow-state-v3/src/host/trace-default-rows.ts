@@ -107,6 +107,28 @@ const maybeAddTells = (ctx: BuildCtx, actor: string, tab: string) => {
 
 const EMPTY_DETAILS: ReadonlyArray<string> = [];
 
+const isTimeoutReason = (reason: string) =>
+  reason === "TimedOut" ||
+  reason === "Timeout" ||
+  reason === "TimeoutError" ||
+  /timeout/iu.test(reason);
+
+const unknownReasonText = (reason: string, elapsed: Option.Option<number>) => {
+  if (isTimeoutReason(reason))
+    return Option.match(elapsed, {
+      onNone: () => `timed out (${reason})`,
+      onSome: (ms) => `timed out after ${formatDurationCompact(ms)}`,
+    });
+
+  if (reason === "Restored") return "restored";
+
+  if (reason === "Disposed") return "disposed";
+
+  if (reason === "Abandoned") return "abandoned";
+
+  return reason;
+};
+
 const formatUnknownEndedRow = (
   event: Extract<AnyEvent, { readonly kind: "ended" }>,
   tab: string,
@@ -116,14 +138,8 @@ const formatUnknownEndedRow = (
 ) => {
   const corr = meta.endedCorrelation.get(event.seq);
   const dropped = corr?.dropped ?? false;
-  const elapsed = meta.endedElapsedMs.get(event.seq);
-
-  const timeoutText =
-    elapsed === undefined
-      ? `timed out (${event.reason})`
-      : `timed out after ${formatDurationCompact(elapsed)}`;
-
-  const why = dropped ? "got no response (dropped)" : timeoutText;
+  const elapsed = Option.fromUndefinedOr(meta.endedElapsedMs.get(event.seq));
+  const why = dropped ? "got no response (dropped)" : unknownReasonText(event.reason, elapsed);
   const target = endpoint === "" ? why : `${endpoint} ${why}`;
 
   return {

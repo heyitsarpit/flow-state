@@ -312,7 +312,7 @@ describe("Flow.private word boundaries and copied-trace cut redaction", () => {
     const text = render(run.trace, "text");
 
     expect(text).toContain("ensure Redact/PrivState[p1] -> IDLE");
-    expect(text).toContain("in IDLE");
+    expect(text).toContain("IDLE -> ACTIVE");
     expect(text).not.toContain("-> #");
     expect(text).not.toContain("priv-token-99");
   });

@@ -1,4 +1,4 @@
-import { Predicate, Schema } from "effect";
+import { Predicate } from "effect";
 import { Evidence } from "../core/evidence.ts";
 import {
   copiedAs,
@@ -169,12 +169,11 @@ const stepAt = (
   });
 };
 
-const SENSITIVE_AST = Schema.Null.annotate({ sensitive: true }).ast;
-
 const learnPrivateMemory = (
   redactor: Redactor,
   evidence: Evidence,
   privateFields: Readonly<Record<string, ReadonlyArray<string>>>,
+  keep: ReadonlySet<string>,
 ) => {
   if (!Evidence.$is("Published")(evidence)) return evidence;
 
@@ -184,15 +183,13 @@ const learnPrivateMemory = (
 
   const hiddenSet = new Set(hidden);
 
-  return {
-    ...evidence,
-    memory: Object.fromEntries(
-      Object.entries(evidence.memory).map(([k, v]) => [
-        k,
-        hiddenSet.has(k) ? redactor.at(SENSITIVE_AST, v) : v,
-      ]),
-    ),
-  };
+  const secretValues = Object.entries(evidence.memory)
+    .filter(([k]) => hiddenSet.has(k))
+    .map(([, v]) => v);
+
+  redactor.learnAll(secretValues, keep);
+
+  return evidence;
 };
 
 // One trace record with every value it carries digested at its Schema's sensitive parts.
@@ -225,7 +222,7 @@ const recordAt = (
         evidence: evidenceAt(
           redactor,
           schemas,
-          blanket ? r.evidence : learnPrivateMemory(redactor, r.evidence, privateFields),
+          blanket ? r.evidence : learnPrivateMemory(redactor, r.evidence, privateFields, keep),
         ),
       }),
     Commit: () => record,
@@ -254,9 +251,9 @@ const preparedFor = (trace: Trace, digestMode: DigestMode) => {
   if (known !== undefined) return known;
 
   const redaction = redactions.get(trace);
-  const redactor = makeRedactor(redaction?.key ?? processKey, digestMode);
   const schemas = redaction?.schemas() ?? NO_SCHEMAS;
   const keep = namesOf(trace, schemas);
+  const redactor = makeRedactor(redaction?.key ?? processKey, digestMode, keep);
   const privateFields = privateFieldsOf(trace);
   const blanket = digestMode === "digest";
 
@@ -289,8 +286,7 @@ export const cliRedactorOf = (trace: Trace) => preparedFor(trace, "terminal").re
  * sensitive parts digested, then every secret the run learned replaced in its text.
  */
 export const redactedCut = <A>(trace: Trace, cut: A) => {
-  const { redactor } = preparedOf(trace);
-  const schemas = redactions.get(trace)?.schemas() ?? NO_SCHEMAS;
+  const { redactor, schemas } = preparedOf(trace);
 
   return copiedAs(cut, (held) => cutAt(redactor, schemas, held));
 };
@@ -299,8 +295,7 @@ export const redactedCut = <A>(trace: Trace, cut: A) => {
  * A checkpoint's cut redacted for CLI terminal output (`#xxxx` 4-hex for Schema-sensitive values).
  */
 export const cliRedactedCut = <A>(trace: Trace, cut: A) => {
-  const { redactor } = preparedFor(trace, "terminal");
-  const schemas = redactions.get(trace)?.schemas() ?? NO_SCHEMAS;
+  const { redactor, schemas } = preparedFor(trace, "terminal");
 
   return copiedAs(cut, (held) => cutAt(redactor, schemas, held));
 };
@@ -319,8 +314,11 @@ export const redactedOf = (trace: Trace): Trace => {
 
   const { redactor, events } = preparedOf(trace);
   const copy: Trace = redactor.value({ ...trace, events });
+  const redaction = redactions.get(trace);
 
   attachPrivateFields(copy, privateFieldsOf(trace));
+
+  if (redaction !== undefined) redactions.set(copy, redaction);
   redacted.set(trace, copy);
   prepared.set(copy, { ...preparedOf(trace), events: copy.events });
   copies.add(copy);
@@ -353,8 +351,11 @@ export const cliRedactedOf = (trace: Trace): Trace => {
 
   const { redactor, events, schemas, keep } = preparedFor(trace, "terminal");
   const copy: Trace = redactor.value({ ...trace, events });
+  const redaction = redactions.get(trace);
 
   attachPrivateFields(copy, privateFieldsOf(trace));
+
+  if (redaction !== undefined) redactions.set(copy, redaction);
   terminalRedacted.set(trace, copy);
   terminalPrepared.set(copy, { redactor, events: copy.events, schemas, keep });
   copies.add(copy);

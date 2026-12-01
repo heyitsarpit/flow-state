@@ -9,7 +9,6 @@ import {
   redactorOf,
 } from "./trace-redact.ts";
 import { Option, Predicate } from "effect";
-import { Evidence } from "../core/evidence.ts";
 import { actorKey } from "../core/world.ts";
 import type { AnyDefinition } from "../definition.ts";
 import { door } from "../entry.ts";
@@ -24,7 +23,7 @@ import {
   toJsonValue,
 } from "./trace-sanitize.ts";
 import { buildAliases, eventActorHint, sanitizedStepLabel } from "./trace-labels.ts";
-import { actorOfEvent, isIssueEvent, matchesActor } from "./trace-filters.ts";
+import { actorOfEvent, isCountedIssue, isIssueEvent, matchesActor } from "./trace-filters.ts";
 import { attachTraceMeta, buildTraceMeta } from "./trace-meta.ts";
 import {
   buildEvidenceEvent,
@@ -157,59 +156,6 @@ export type ViewableRun<Names extends string = string, Ds extends AnyDefinition 
 const stepBounds = (range: Option.Option<StepRange>) =>
   Option.map(range, (value) => (Predicate.isNumber(value) ? { from: value, to: value } : value));
 
-const stepKindCount = (evidence: Evidence) => {
-  if (Evidence.$is("Ended")(evidence))
-    return evidence.channel === "unknown" ? ("unknown" as const) : ("other" as const);
-
-  return Evidence.$match(evidence, {
-    Turn: () => "turn" as const,
-    Denied: () => "denial" as const,
-    Issue: () => "issue" as const,
-    Ended: () => "other" as const,
-    Minted: () => "other" as const,
-    Sent: () => "other" as const,
-    Delivered: () => "other" as const,
-    Parked: () => "other" as const,
-    Unparked: () => "other" as const,
-    Recorded: () => "other" as const,
-    Unhandled: () => "other" as const,
-    InvalidInput: () => "other" as const,
-    RefetchDropped: () => "other" as const,
-    InvalidUpdate: () => "other" as const,
-    InvalidKey: () => "other" as const,
-    SendTargetAbsent: () => "other" as const,
-    Schedule: () => "other" as const,
-    Lane: () => "other" as const,
-    Reported: () => "other" as const,
-    Incarnated: () => "other" as const,
-    Finished: () => "other" as const,
-    RuntimeDisposed: () => "other" as const,
-    Published: () => "other" as const,
-    HoldForgotten: () => "other" as const,
-    SlowWork: () => "other" as const,
-    TurnStorm: () => "other" as const,
-    EndedWithWork: () => "other" as const,
-    ListRepair: () => "other" as const,
-    Exited: () => "other" as const,
-    Called: () => "other" as const,
-    PropsChanged: () => "other" as const,
-    Emitted: () => "other" as const,
-    Heard: () => "other" as const,
-    DiscardedOnRelease: () => "other" as const,
-    DeliveryDenied: () => "other" as const,
-    Stale: () => "other" as const,
-    ContestedField: () => "other" as const,
-    HiddenOrder: () => "other" as const,
-    VersionRequiredOnDelta: () => "other" as const,
-    PredictionFault: () => "other" as const,
-    RecordHeld: () => "other" as const,
-    RepairOverdue: () => "other" as const,
-    GuardContradicted: () => "other" as const,
-    StreamDown: () => "other" as const,
-    StreamFlagged: () => "other" as const,
-  });
-};
-
 const machineOfActorKey = (actorKeyStr: string) => {
   const cut = actorKeyStr.lastIndexOf("/");
 
@@ -288,6 +234,24 @@ export const traceViewOfTrace = (
 
     stepCounts.set(event.step, counts);
 
+    const pushEvent = (projected: TraceViewEvent<AnyDefinition, boolean, boolean>) => {
+      if (projected.kind === "turn") {
+        totalTurns += 1;
+        counts.turns += 1;
+      } else if (projected.kind === "denied") {
+        totalDenials += 1;
+      } else if (projected.kind === "ended" && projected.channel === "unknown") {
+        totalUnknowns += 1;
+      }
+
+      if (isCountedIssue(projected)) {
+        totalIssues += 1;
+        counts.issuesCount += 1;
+      }
+
+      allEvents.push(projected);
+    };
+
     TraceRecord.$match(event.record, {
       Step: ({ index, step }) => {
         totalSteps += 1;
@@ -347,7 +311,7 @@ export const traceViewOfTrace = (
       Write: ({ purpose, keys, removes, acknowledges, status, reason }) => {
         if (!includeAll && purpose === "flush" && status === "landed") return;
 
-        allEvents.push({
+        pushEvent({
           ...base,
           kind: "write",
           purpose,
@@ -363,7 +327,7 @@ export const traceViewOfTrace = (
       Task: ({ owner, task, key, phase, failed }) => {
         if (!includeAll && !failed) return;
 
-        allEvents.push({
+        pushEvent({
           ...base,
           kind: "task",
           owner: escaped(owner),
@@ -376,7 +340,7 @@ export const traceViewOfTrace = (
       Report: ({ owner, heardBy, causes }) => {
         if (!includeAll && causes === 0) return;
 
-        allEvents.push({
+        pushEvent({
           ...base,
           kind: "report",
           owner: escaped(owner),
@@ -385,20 +349,6 @@ export const traceViewOfTrace = (
         });
       },
       Runtime: ({ evidence }) => {
-        const counterKind = stepKindCount(evidence);
-
-        if (counterKind === "turn") {
-          totalTurns += 1;
-          counts.turns += 1;
-        } else if (counterKind === "denial") {
-          totalDenials += 1;
-        } else if (counterKind === "issue") {
-          totalIssues += 1;
-          counts.issuesCount += 1;
-        } else if (counterKind === "unknown") {
-          totalUnknowns += 1;
-        }
-
         const projected = buildEvidenceEvent(
           base,
           evidence,
@@ -410,7 +360,7 @@ export const traceViewOfTrace = (
           publishedBaselines,
         );
 
-        allEvents.push(projected);
+        pushEvent(projected);
       },
       Commit: (c) => {
         allEvents.push({
@@ -464,12 +414,12 @@ export const traceViewOfTrace = (
     .filter((s) => {
       if (!inStepRange(s.step)) return false;
 
+      if (issuesOnly && !matchedSteps.has(s.step)) return false;
+
       if (actorQuery !== undefined)
         return (
           matchedSteps.has(s.step) || (s.actorHint !== "" && matchesActor(s.actorHint, actorQuery))
         );
-
-      if (issuesOnly) return matchedSteps.has(s.step);
 
       return true;
     })

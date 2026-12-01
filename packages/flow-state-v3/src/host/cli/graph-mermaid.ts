@@ -121,15 +121,20 @@ export const stateDiagram = (machine: MachineModel) => {
     const children = machine.states.filter((s) => s.parent === path);
     const head = `${indent(depth)}state "${path}" as ${idOf(path)}`;
     const first = machine.states.find((s) => s.path === path)?.default ?? children[0]?.path;
+    const subs = subroutineLines(path, depth + 1);
+
+    const subBlock =
+      children.length > 0 && subs.length > 0 ? [`${indent(depth + 1)}--`, ...subs] : subs;
 
     const inside =
       children.length === 0
-        ? subroutineLines(path, depth + 1)
+        ? subs
         : [
             ...Option.toArray(Option.fromUndefinedOr(first)).map(
               (start) => `${indent(depth + 1)}[*] --> ${idOf(start)}`,
             ),
             ...children.flatMap((child) => declare(child.path, depth + 1)),
+            ...subBlock,
           ];
 
     return inside.length === 0 ? [head] : [`${head} {`, ...inside, `${indent(depth)}}`];
@@ -137,16 +142,29 @@ export const stateDiagram = (machine: MachineModel) => {
 
   const tops = machine.states.filter((s) => s.parent === null);
 
+  const rootFroms = (targetPath: string) =>
+    tops.flatMap((s) => {
+      if (s.terminal || s.path === targetPath) return [];
+
+      if (!targetPath.startsWith(`${s.path}.`)) return [s.path];
+
+      return machine.states
+        .filter(
+          (c) =>
+            c.parent === s.path &&
+            !c.terminal &&
+            c.path !== targetPath &&
+            !targetPath.startsWith(`${c.path}.`),
+        )
+        .map((c) => c.path);
+    });
+
   const arrows = machine.transitions.flatMap((t) => {
     if (t.target === null) return [];
 
     const target = idOf(t.target);
     const label = edgeLabel(t);
-
-    const froms =
-      t.from === ""
-        ? tops.filter((s) => !s.terminal && s.path !== t.target).map((s) => s.path)
-        : [t.from];
+    const froms = t.from === "" ? rootFroms(t.target) : [t.from];
 
     return froms.map((from) => `${indent(1)}${idOf(from)} --> ${target} : ${label}`);
   });
@@ -173,6 +191,7 @@ export const stateDiagram = (machine: MachineModel) => {
   return [
     "stateDiagram-v2",
     `${indent(1)}[*] --> ${idOf(machine.initial)}`,
+    ...subroutineLines("", 1),
     ...tops.flatMap((s) => declare(s.path, 1)),
     ...arrows,
     ...machine.states.flatMap((s) => (s.terminal ? [`${indent(1)}${idOf(s.path)} --> [*]`] : [])),

@@ -341,12 +341,13 @@ const trace = Command.make(
           });
 
         const textOptions = { ...buildTextOptions(viewOptions, validLimit), ...scope };
+        const paint = yield* currentPaint;
+        const view = traceViewOfTrace(cliRedactedOf(selected.trace), {}, textOptions);
 
-        const { body, footer: end } = traceDocument(
-          traceViewOfTrace(cliRedactedOf(selected.trace), {}, textOptions),
-          textOptions,
-          yield* currentPaint,
-        );
+        if (viewMode === "story")
+          return yield* Console.log(formatTraceStoryText(view, textOptions, paint));
+
+        const { body, footer: end } = traceDocument(view, textOptions, paint);
 
         return yield* Console.log([...body, "", ...end].join("\n"));
       }
@@ -374,6 +375,7 @@ const trace = Command.make(
             viewOptions,
             validLimit,
             format,
+            viewMode,
           );
         }
 

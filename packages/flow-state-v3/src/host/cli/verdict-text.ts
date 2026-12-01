@@ -1,5 +1,6 @@
 // @effect-diagnostics unstableApiUsage:off -- verdict formatting resolves project paths through effect/cli Path service.
 import { Console, Data, Effect, Option, Path, Predicate } from "effect";
+import type { Compiled } from "../../core/compiled.ts";
 import { Evidence } from "../../core/evidence.ts";
 import { parseOwner } from "../../core/record-key.ts";
 import { type ActorId, actorKey, sameActor } from "../../core/world.ts";
@@ -8,6 +9,7 @@ import { escaped } from "../../render.ts";
 import { actorDisplayName, matchesActor } from "../trace-filters.ts";
 import { cliRedactedOf, cliRedactorOf, redactorOf } from "../trace-redact.ts";
 import { traceDocument } from "../trace-text.ts";
+import { traceStoryDocument } from "./trace-story-text.ts";
 import { type TraceEvent, TraceRecord } from "../trace-record.ts";
 import { type TraceViewOptions, traceViewOfTrace } from "../trace-view.ts";
 import type { Broken, StoryFailed, Verdict } from "../testing/verdict.ts";
@@ -27,7 +29,11 @@ export class StoryVerdictFailed extends Data.TaggedError("StoryVerdictFailed")<{
 }> {}
 
 // FLOW_STATE_ALLOW_UNKNOWN: machine exports in app config are matched by identity in locator.
-type MachineEntry = { readonly id: string; readonly value: unknown };
+type MachineEntry = {
+  readonly id: string;
+  readonly value: Option.Option<unknown>;
+  readonly compiled: Compiled;
+};
 
 type LocatedCard = {
   readonly mark: "error" | "warn";
@@ -39,18 +45,48 @@ type LocatedCard = {
 
 const EMPTY_BODY: ReadonlyArray<string> = [];
 
-const machinesOfStory = (story: Found) =>
-  Object.values(story.subject.config.app.machines).flatMap((value) =>
-    Option.toArray(Option.map(compiledOption(value), (compiled) => ({ id: compiled.id, value }))),
-  );
+const collectPlacedFragments = (
+  compiled: Compiled,
+  seen: Set<string>,
+  out: Array<MachineEntry>,
+) => {
+  for (const slot of compiled.slots) {
+    const frag = slot.fragment;
+
+    if (!seen.has(frag.id)) {
+      seen.add(frag.id);
+      out.push({ id: frag.id, value: Option.none(), compiled: frag });
+    }
+
+    collectPlacedFragments(frag, seen, out);
+  }
+};
+
+const machinesOfStory = (story: Found) => {
+  const out: Array<MachineEntry> = [];
+  const seen = new Set<string>();
+
+  for (const value of Object.values(story.subject.config.app.machines)) {
+    const compiled = compiledOption(value);
+
+    if (Option.isNone(compiled)) continue;
+
+    if (!seen.has(compiled.value.id)) {
+      seen.add(compiled.value.id);
+      out.push({ id: compiled.value.id, value: Option.some(value), compiled: compiled.value });
+    }
+
+    collectPlacedFragments(compiled.value, seen, out);
+  }
+
+  return out;
+};
 
 const ruleOwnerMachine = (story: Found, ruleName: string) => {
   for (const entry of machinesOfStory(story)) {
-    const compiled = compiledOption(entry.value);
+    if (Option.isNone(entry.compiled.rules)) continue;
 
-    if (Option.isNone(compiled) || Option.isNone(compiled.value.rules)) continue;
-
-    const rules = compiled.value.rules.value;
+    const rules = entry.compiled.rules.value;
 
     if (
       rules.invariants.some((r) => r.id === ruleName) ||
@@ -167,11 +203,10 @@ const brokenCard = (
     Option.map(parseOwner(broken.at), ({ machine, name }) => ({ machine, name })),
   );
 
-  const owner = Option.orElse(
+  const owner = Option.orElse(ruleOwnerMachine(story, broken.rule), () =>
     Option.flatMap(actor, (a) =>
       Option.fromUndefinedOr(machinesOfStory(story).find((m) => m.id === a.machine)),
     ),
-    () => ruleOwnerMachine(story, broken.rule),
   );
 
   const machineLabel = Option.match(owner, {
@@ -263,7 +298,9 @@ const buildCards = Effect.fn("buildCards")(function* (
   const locateRule = (machine: Option.Option<MachineEntry>, rule: string, machineId: string) =>
     Option.flatMap(loc, (table) =>
       Option.orElse(
-        Option.flatMap(machine, (entry) => table.rule(entry.value, rule)),
+        Option.flatMap(machine, (entry) =>
+          Option.flatMap(entry.value, (val) => table.rule(val, rule)),
+        ),
         () => (machineId === "" ? Option.none() : table.ruleNamed(machineId, rule)),
       ),
     );
@@ -400,6 +437,7 @@ export const emitTraceVerdictFailure = Effect.fn("emitTraceVerdictFailure")(func
   viewOptions: TraceViewOptions,
   limit: number,
   format: "text" | "json",
+  viewMode: "text" | "story" = "text",
 ) {
   const redactedJson = jsonVerdict(failed);
   const status: EnvelopeStatus = Option.isSome(redactedJson.unfinished) ? "incomplete" : "failed";
@@ -435,7 +473,11 @@ export const emitTraceVerdictFailure = Effect.fn("emitTraceVerdictFailure")(func
           ].toSorted((a, b) => a.step - b.step),
         };
 
-  const { body } = traceDocument(view, options, paint, brokenByStep);
+  const { body } =
+    viewMode === "story"
+      ? traceStoryDocument(view, options, paint, brokenByStep)
+      : traceDocument(view, options, paint, brokenByStep);
+
   const cards = yield* buildCards(root, story, shown, cliTrace.events);
   const mark = status === "incomplete" ? "warn" : "error";
 

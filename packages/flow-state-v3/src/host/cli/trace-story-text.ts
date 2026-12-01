@@ -4,7 +4,7 @@ import { actorDisplayName } from "../trace-filters.ts";
 import { type TraceMeta, traceMetaOf } from "../trace-meta.ts";
 import type { TraceView, TraceViewEvent, TraceViewStep } from "../trace-view.ts";
 import type { TraceTextOptions } from "../trace-text.ts";
-import { counted, footer, type Paint, wrapWords, WIDTH } from "../text-layout.ts";
+import { counted, footer, type Paint, plainPaint, WIDTH, wrapWords } from "../text-layout.ts";
 
 type View = TraceView<string, AnyDefinition, boolean, boolean>;
 
@@ -215,8 +215,14 @@ const reloadOrigins = (
 
       if (ev?.kind !== "incarnated") continue;
 
-      const next = evs[i + 1];
-      const state = next?.kind === "published" && next.actor === ev.actor ? next.state : "";
+      const published = evs
+        .slice(i + 1)
+        .find(
+          (e): e is Extract<AnyEvent, { readonly kind: "published" }> =>
+            e.kind === "published" && e.actor === ev.actor,
+        );
+
+      const state = published === undefined ? "" : published.state;
 
       recordReloadOrigin(ev, state, meta, fresh, restored);
     }
@@ -225,9 +231,25 @@ const reloadOrigins = (
   return { fresh, restored };
 };
 
+const isOriginLine = (clean: string) =>
+  !clean.includes(":") && !clean.includes("·") && /\s+(?:fresh|restored)$/u.test(clean);
+
+const reloadFollowupSentences = (
+  steps: ReadonlyArray<TraceViewStep>,
+  unitByStep: ReadonlyMap<number, ReadonlyArray<string>>,
+) =>
+  steps.flatMap((s) =>
+    (unitByStep.get(s.step) ?? [])
+      .slice(1)
+      .map((rawLine) => rawLine.replace(/^\s*(?:│|╰─|!|×)\s*/u, "").trim())
+      .filter((clean) => clean !== "" && !isOriginLine(clean))
+      .map((clean) => `${clean}.`),
+  );
+
 const reloadProse = (
   group: Extract<StoryGroup, { readonly kind: "reload" }>,
   byStep: ReadonlyMap<number, ReadonlyArray<AnyEvent>>,
+  unitByStep: ReadonlyMap<number, ReadonlyArray<string>>,
   meta: TraceMeta,
   paint: Paint,
 ) => {
@@ -249,6 +271,8 @@ const reloadProse = (
 
   if (restored.length > 0) parts.push(`${joinList(restored)} restored.`);
 
+  parts.push(...reloadFollowupSentences(group.steps, unitByStep));
+
   return { heading: paint.bold(heading), text: parts.join(" ") };
 };
 
@@ -262,7 +286,8 @@ const proseForGroup = (
   if (group.kind === "ensures")
     return ensuresProse(group, byStep, view.summary.tabs.length > 1, paint);
 
-  if (group.kind === "reload") return reloadProse(group, byStep, traceMetaOf(view), paint);
+  if (group.kind === "reload")
+    return reloadProse(group, byStep, unitByStep, traceMetaOf(view), paint);
 
   const s = group.step;
   const tabPart = view.summary.tabs.length > 1 ? ` · ${s.tab}` : "";
@@ -322,25 +347,33 @@ const eventsByStepMap = (
   return byStep;
 };
 
-const endingSummaryPart = (events: ReadonlyArray<AnyEvent>, issues: number) => {
+const endingSummaryParts = (events: ReadonlyArray<AnyEvent>, issues: number) => {
   const unknowns = events.filter(
     (e): e is Extract<AnyEvent, { readonly kind: "ended" }> =>
       e.kind === "ended" && e.channel === "unknown",
   );
 
+  const parts: Array<string> = [];
+
+  if (issues > 0 || unknowns.length === 0) parts.push(counted(issues, "issue"));
+
   if (unknowns.length === 1 && unknowns[0] !== undefined)
-    return `1 unknown ending (step ${unknowns[0].step}, ${unknowns[0].op})`;
+    parts.push(`1 unknown ending (step ${unknowns[0].step}, ${unknowns[0].op})`);
+  else if (unknowns.length > 1) parts.push(`${unknowns.length} unknown endings`);
 
-  if (unknowns.length > 1) return `${unknowns.length} unknown endings`;
-
-  return counted(issues, "issue");
+  return parts;
 };
 
 /**
- * Formats a trace in narrative prose blocks (`--view story`).
+ * Narrative prose blocks and footer for `--view story` in parts.
  */
-export const formatTraceStoryText = (view: View, options: TraceTextOptions, paint: Paint) => {
-  const compactUnits = compactStepUnits(view, traceMetaOf(view), options, new Map(), paint);
+export const traceStoryDocument = (
+  view: View,
+  options: TraceTextOptions,
+  paint: Paint,
+  brokenByStep: ReadonlyMap<number, ReadonlyArray<string>> = new Map(),
+) => {
+  const compactUnits = compactStepUnits(view, traceMetaOf(view), options, brokenByStep, plainPaint);
   const unitByStep = unitLinesByStep(view.steps, compactUnits);
   const byStep = eventsByStepMap(view.events);
   const groups = groupSteps(view.steps, byStep);
@@ -365,8 +398,23 @@ export const formatTraceStoryText = (view: View, options: TraceTextOptions, pain
   const events = view.events.filter((e) => e.kind !== "step");
   const turns = events.filter((e) => e.kind === "turn").length;
   const denials = events.filter((e) => e.kind === "denied").length;
-  const endingPart = endingSummaryPart(events, view.summary.issues);
-  const summary = `passed · ${[counted(turns, "turn"), counted(denials, "denial"), endingPart].join(" · ")}`;
+  const endingParts = endingSummaryParts(events, view.summary.issues);
 
-  return [...blocks, ...footer("ok", summary, paint)].join("\n");
+  const summary = `passed · ${[counted(turns, "turn"), counted(denials, "denial"), ...endingParts].join(" · ")}`;
+
+  return { body: blocks, footer: footer("ok", summary, paint) };
+};
+
+/**
+ * Formats a trace in narrative prose blocks (`--view story`).
+ */
+export const formatTraceStoryText = (
+  view: View,
+  options: TraceTextOptions,
+  paint: Paint,
+  brokenByStep: ReadonlyMap<number, ReadonlyArray<string>> = new Map(),
+) => {
+  const { body, footer: end } = traceStoryDocument(view, options, paint, brokenByStep);
+
+  return [...body, ...end].join("\n");
 };

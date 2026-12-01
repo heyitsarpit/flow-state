@@ -100,3 +100,9 @@ export const isIssueEvent = (event: TraceViewEvent<AnyDefinition, boolean, boole
 
   return false;
 };
+
+export const isCountedIssue = (event: TraceViewEvent<AnyDefinition, boolean, boolean>) =>
+  isIssueEvent(event) &&
+  event.kind !== "denied" &&
+  !(event.kind === "ended" && event.channel === "unknown") &&
+  !(event.kind === "request" && event.status !== "answered");

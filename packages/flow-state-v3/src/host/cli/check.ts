@@ -300,10 +300,11 @@ export const check = Effect.fn("check")(function* (options: CheckOptions) {
           ),
     );
 
+  const unkeyedWarning = Option.isNone(config.digestKey) && Option.isNone(options.app);
   const totalApps = apps.length;
   const totalErrors = apps.reduce((sum, { found }) => sum + errorsOf(found), 0);
   const totalFindings = apps.reduce((sum, { found }) => sum + found.length, 0);
-  const totalWarnings = totalFindings - totalErrors;
+  const totalWarnings = totalFindings - totalErrors + (unkeyedWarning ? 1 : 0);
   const cleanCount = apps.filter(({ found }) => found.length === 0).length;
 
   if (options.format === "json") {
@@ -349,6 +350,11 @@ export const check = Effect.fn("check")(function* (options: CheckOptions) {
       };
     });
 
+    if (unkeyedWarning)
+      allDiagnostics.push(
+        diagnosticOf({ code: "NoDigestKey", path: ["flow.config.ts"], details: {} }, Option.none()),
+      );
+
     yield* writeJsonOut(
       "check",
       "completed",
@@ -365,7 +371,6 @@ export const check = Effect.fn("check")(function* (options: CheckOptions) {
   }
 
   const paint = yield* currentPaint;
-  const unkeyedWarning = Option.isNone(config.digestKey) && Option.isNone(options.app);
 
   yield* Console.log(
     checkTextOutput(
