@@ -14,15 +14,15 @@ blocks (~8–20 lines), React-first examples, and the network-outcome syncing th
    tests/CLI/UI).
 2. **Start with a Machine and a View:** Split into two tiny blocks—(a) a minimal counter machine, (b) rendering it in
    React (`FlowProvider`, `useActorByRef`, `useView`)—so the reader immediately sees state driving UI.
-3. **Syncing Network Outcomes with State:** Put right near the top! Explain why overlapping clicks and dropped
-   connections break ad-hoc fetch + `useState`. Show two small blocks: (a) declaring a write with a concurrency lane
-   and an uncertain ending, (b) handling its outcomes in a machine and rendering the state in React. Mention reads and
-   shared live streams briefly without API soup.
-4. **Growing Cleanly: Guards, Timers, and Invariants:** Show how a machine stays honest as rules get real—refusing
-   invalid actions with a reason, state-bound timers, and invariant rules checked automatically.
-5. **Composing with Fragments:** Break a growing machine into reusable islands of logic (`trait` and `subroutine`)
-   without losing any machine features or static visibility. Two tiny blocks: a reusable fragment, then mounting it in
-   a host machine.
+3. **Syncing Network Outcomes with State:** Put right near the top! Use a raw `fetch` inside `transaction` (no hidden
+   service import) showing all four outcomes (`Outcome.success`, `Outcome.failure`, `Outcome.unknown`, plus `notSent`
+   from the concurrency lane), then wire into the machine and React UI.
+4. **Guards:** Small, focused section on refusing invalid transitions with `deny("Reason")`.
+5. **Schedules and Timers:** Dedicated section on state-bound timers that auto-cancel on exit and advance
+   deterministically in Stories.
+6. **Invariants and Rules:** Dedicated section on `.rules(...)` with both `invariants` and `turns` rules.
+7. **Composing with Fragments:** Explicitly state that fragments come in two styles—**traits** and **subroutines**—with
+   one focused code example each.
 6. **React Beyond Snapshots:** Briefly cover one-shot emissions (`useOnEmit`) and synced time (`useNow`)—still keeping
    `handle` for Presentations.
 7. **Stories: One Inert Script for Everything:** Explain that a Story is an inert script over your real app paired with
