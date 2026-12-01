@@ -245,3 +245,12 @@ note 2026-12-01T15:31:47Z
 note 2026-12-01T15:31:47Z
     Evicted 11 notes older than 2026-11-28 (naive eviction, the user, 2026-11-26); commit
     c4c8eb0ac holds them.
+
+note 2026-12-01T15:32:06Z
+    T50 started: Package routes and installed form (6 closed routes, peers, sideEffects, ServerOnlyImport,
+    Attempt/asc/desc, tarball proofs).
+
+note 2026-12-01T15:36:24Z
+    Run paused by the user (approaching 5-hour limit). 0 live agents; cron & caffeinate stopped. T108, T178, T176, T177,
+    T31 closed today. Next on resume: @task.V3.T50 (in_progress, gap inventory saved) and Design Lead Review Round 3 at
+    9dcf9695b.
