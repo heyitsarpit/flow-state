@@ -50,10 +50,12 @@ every actor and view. *History* re-enters a compound state at the child it last 
 ### 1. Draw ownership and actor boundaries
 
 - **Collections split three ways:**
-  1. **Server records and stateless writes → a shared record store** (normalized by key,
-     optimistic predictions, server pushes). Never copy records into an actor's data. A status
-     the server owns (`archived`, `starred`, `unread`) is a record field changed by a write,
-     not an actor state.
+  1. **Plain read-only lists → actor data or a read cache.** A list whose items have no
+     independent client modes (search results, a simple feed) does not need a record store.
+     Reach for a **shared record store** (normalized by key, optimistic predictions, server
+     pushes) when multiple views or actors read and mutate the same server records. When you
+     use one, server-owned status (`archived`, `starred`, `unread`) is a record field changed
+     by a write, not an actor state.
   2. **Per-item client workflow → one actor per item, keyed by id**, when each item has its
      own modes (draft/sending/uncertain, per-document autosave). The list's actor stays thin:
      filter, query, selection.
@@ -61,6 +63,9 @@ every actor and view. *History* re-enters a compound state at the child it last 
      (debounce, draft handoff). It has no finite states; anything with its own modes is an
      actor or a sub-flow. A delay the UI never shows is behaviour; one it shows
      (`DEBOUNCING`) is a state.
+- **Reach for extensions when they earn their keep:** start with plain actors, states, data
+  and events; add a record store, sub-flows, reusable behaviours, or persistence when they
+  simplify ownership, readability, composition, or cross-view consistency.
 - **Inputs from outside:** values the UI owns (`readOnly`, host config) come in as props.
   Another actor's state is read through a subscription to that one actor, never through a
   sentinel field copied over. Commands between actors are rare; prefer reading state.
@@ -174,8 +179,8 @@ Any "yes" needs a redesign or a stated reason:
 2. **A state disguised as a guard** — a guard or condition on a mode flag, or a hand-built
    busy flag where a write policy belongs.
 3. **A stateful collection in one actor** — a list or map of items that each have their own
-   modes. (A list that only places stateless behaviour per item is fine; server records
-   belong in a record store.)
+   modes. (A plain read-only list or a list that places stateless behaviour per item is fine;
+   shared mutable server records fit a record store.)
 4. **A lifecycle hidden in reusable behaviour** — mode flags inside a stateless bundle.
 5. **Split-brain ownership** — one fact owned twice: a record's fields in two actors, a server
    status mirrored as an actor state, a state mirrored by a sentinel field, two backoffs.

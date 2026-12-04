@@ -51,6 +51,19 @@ behaviours that change a modeling decision. For exact signatures, use the API do
   read supersedes an older one, so busy flags and request ids are redundant.
 - **`send` never creates an actor;** a command needs a live (or persisted) target.
 
+## Extensions — when to reach for them
+
+Start with plain `definition` + `machine` + `resource`/`transaction`. Reach for Flow's
+extensions when they improve ownership, readability, or composition:
+
+| Extension | Reach for it when… | Skip it when… |
+| :--- | :--- | :--- |
+| **`entity` + `domain`** | Multiple views/actors read, filter, or optimistically mutate the same server records and need one normalized copy + `EntityView` (`predicted`/`uncertain`) | One actor owns a read-only list (`resource`) or local-only data with no cross-view mutation |
+| **`subroutine`** | A multi-step modal flow (3DS, OTP, 2-step confirm) is reused or isolating its states and typed `exits` makes the host clearer | A tiny 1–2 state step that reads more clearly inline as compound substates |
+| **`trait`** (`.each` / `.resetOn` / state-scoped) | Composing or isolating stateless memory, timers, or handlers (debounce, form draft handoff, reset on key change, bounded per-item bundle) for reuse or readability | A few lines with no scoping/reset benefit, or when it needs finite `states` (use a machine or `subroutine`) |
+| **`persist: true`** | Local workflow state (draft, uncertain write, keyed item) must survive unmount, reload, or `send` to an inactive target | Ephemeral UI state (open menu, search query) should reset on reload |
+| **`stream` + `Feed.multiplex`** | Live continuous updates (quotes, chat, presence) or many actors sharing one socket | Request/response `resource` reads or refetches are enough |
+
 ## Playbook mechanisms
 
 | Pattern | Flow mechanism |
