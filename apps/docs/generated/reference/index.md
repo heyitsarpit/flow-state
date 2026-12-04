@@ -1,6 +1,6 @@
 # API Reference
 
-Complete TypeScript reference for all six Flow State entry points (352 public exports across 14 concept pages).
+Complete TypeScript reference for all six Flow State entry points (354 public exports across 14 concept pages).
 
 ## Core (`flow-state`)
 
@@ -10,10 +10,10 @@ Complete TypeScript reference for all six Flow State entry points (352 public ex
 | --- | --- | --- |
 | [Machines](/reference/core-machines) | Machine definitions, state transitions, fragments, rules, schedules, and Flow markers. | `definition`, `machine`, `Flow`, `send`, `Definition`, `Machine`, +13 more |
 | [Operations & Feeds](/reference/core-operations) | Reads, writes, live streams, commit outcomes, multiplex hubs, and operation contract types. | `resource`, `transaction`, `stream`, `Outcome`, `Feed`, `OutcomeFailure`, +29 more |
-| [Entities & Domains](/reference/core-domains) | Normalized entities, domain read/write/listen stores, and query filter combinators. | `entity`, `Entity`, `AnyEntity`, `EntityView`, `EntitySnapshot`, `EntityOrder`, +31 more |
+| [Entities & Domains](/reference/core-domains) | Normalized entities, domain read/write/listen stores, and query filter combinators. | `entity`, `asc`, `desc`, `Entity`, `AnyEntity`, `EntityView`, +33 more |
 | [Runtime & Actors](/reference/core-runtime) | App assembly, runtime setup, actor handles and references, guard checks, snapshots, and timers. | `app`, `runtimeSetup`, `RuntimeDefaults`, `App`, `AppEntry`, `LazyEntry`, +14 more |
 | [Rows & DOM Bridge](/reference/core-dom) | Operation snapshot rows, handle rows, framework-agnostic DOM bindings, and live surfaces. | `ReadRow`, `FeedFailure`, `EveryStreamRow`, `LatestStreamRow`, `StreamRow`, `WriteRow`, +12 more |
-| [Errors & Diagnostics](/reference/core-errors) | Boundary FlowError values, structured diagnostics, codes, and safe formatting. | `FlowError`, `Diagnostic`, `Code`, `Classification`, `render`, `renderAll`, +1 more |
+| [Errors](/reference/core-errors) | Boundary FlowError values, structured diagnostics, codes, and safe formatting. | `FlowError`, `Diagnostic`, `Code`, `Classification`, `render`, `renderAll`, +1 more |
 
 ## React (`flow-state/react`)
 

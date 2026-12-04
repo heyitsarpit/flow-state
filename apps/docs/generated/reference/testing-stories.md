@@ -189,8 +189,7 @@ declare function Tab(name: string): Tab
 
 `const` · `type`
 
-One step of a Story, as data, tagged with its step word's name. A chained Story's `steps` is an
-array of these, and a run takes one back.
+One step of a Story, as data, tagged with its step word's name.
 
 The step words a script writes by hand, with the matchers for [`Step`](#step).
 
@@ -326,11 +325,11 @@ declare const Step: {
     readonly words: ReadonlyArray<WorldWord | StreamWord>;
 }
   readonly advance: (args: {
-    readonly duration: Duration.Input;
+    readonly duration: Input;
     readonly suspended?: true;
 }) => {
     readonly _tag: "advance";
-    readonly duration: Duration.Input;
+    readonly duration: Input;
     readonly suspended?: true;
 }
   readonly reload: (options?: Partial<Omit<Extract<Step, {
@@ -1255,7 +1254,7 @@ declare class DuplicateFixture extends Data.TaggedError("DuplicateFixture")<Wher
 
 `type`
 
-Why a Story word cannot act now: R25's reasons, the tab table's among them.
+Why a Story word cannot act now: reasons a tab, actor or deadline cannot answer a step.
 
 **Signature**
 

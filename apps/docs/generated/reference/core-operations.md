@@ -147,17 +147,17 @@ declare namespace Feed {
     readonly items: ReadonlyArray<A>;
     readonly next: string;
     readonly through?: Pos | undefined;
-}) => PureCatchUpResult<A, Pos>
+}) => CatchUpResult<A, Pos>
   export const done: <A = never, Pos = never>(result: {
     readonly items: ReadonlyArray<A>;
     readonly proof?: string | undefined;
     readonly through?: Pos | undefined;
-}) => PureCatchUpResult<A, Pos>
+}) => CatchUpResult<A, Pos>
   export const gone: <A = never, Pos = never>(result: {
     readonly reason: string;
     readonly items?: ReadonlyArray<A> | undefined;
     readonly through?: Pos | undefined;
-}) => PureCatchUpResult<A, Pos>
+}) => CatchUpResult<A, Pos>
   export const callback: <A, E = never, R = never>(f: (queue: Queue<A, E | Done>) => Effect.Effect<unknown, E, R | Scope>, options?: {
     readonly bufferSize?: number | undefined;
     readonly strategy?: "sliding" | "dropping" | "suspend" | undefined;
@@ -544,9 +544,18 @@ export type PersistOptions<A> = {
 
 ### Attempt
 
-`type`
+`const` · `type`
 
-The Attempt a commit runs as.
+The Attempt a write commit runs as: its minted id, operation name, key, input, retry count,
+and whether a prior attempt may have applied on the server.
+
+Schema of a write's [`Attempt`](#attempt), carrying its [`AttemptId`](/reference/inspect#attemptid) and encoded input and key so
+memory, events or saved data can hold an Attempt across turns and reloads.
+
+**When to use**
+
+When a machine stores or passes an `Attempt` outside one transaction contract, or decodes an
+encoded Attempt in an event or memory field.
 
 **Signature**
 
@@ -559,6 +568,8 @@ export type Attempt<I = Values, K = Values> = {
     readonly retryCount: number;
     readonly mayHaveApplied: boolean;
 };
+
+declare const Attempt: Schema.Codec<Attempt>
 ```
 
 ### ReadWrite

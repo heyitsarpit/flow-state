@@ -89,6 +89,9 @@ export const overviewRoute: Route = {
   group: "overview",
 };
 
+// Guide links currently point to existing `.mdx` pages so `docs:build` passes dead-link checks;
+// Wave 2/3 updates `core-machines`, `core-operations`, `core-domains`, `testing-property`,
+// `inspect`, and `server` once the split 25-guide routes exist.
 export const conceptRoutes: ReadonlyArray<Route> = [
   {
     id: "core-machines",
@@ -200,6 +203,8 @@ export const conceptRoutes: ReadonlyArray<Route> = [
         heading: "Entities",
         symbols: [
           "entity",
+          "asc",
+          "desc",
           "Entity",
           "AnyEntity",
           "EntityView",
@@ -327,7 +332,7 @@ export const conceptRoutes: ReadonlyArray<Route> = [
   },
   {
     id: "core-errors",
-    title: "Errors & Diagnostics",
+    title: "Errors",
     importPath: "flow-state",
     description: "Boundary FlowError values, structured diagnostics, codes, and safe formatting.",
     file: "src/index.ts",

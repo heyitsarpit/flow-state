@@ -51,6 +51,46 @@ const Card = entity({
 const title = (card: typeof Card.Record.Type) => card.title
 ```
 
+### asc
+
+`function`
+
+Orders a field ascending in [`Entity.order`](#entity-1).
+
+**When to use**
+
+Inside `Entity.order((record) => [asc(record.rank), asc(record.id)])`, or via the second
+parameter's `{ asc, desc }`.
+
+**Signature**
+
+```ts
+declare function asc<N extends string, T>(field: FieldRef<N, T>): {
+    readonly "~field"?: N;
+    readonly direction: "asc" | "desc";
+} & Branded<"orderTerm">
+```
+
+### desc
+
+`function`
+
+Orders a field descending in [`Entity.order`](#entity-1).
+
+**When to use**
+
+Inside `Entity.order((record) => [desc(record.createdAt), asc(record.id)])`, or via the second
+parameter's `{ asc, desc }`.
+
+**Signature**
+
+```ts
+declare function desc<N extends string, T>(field: FieldRef<N, T>): {
+    readonly "~field"?: N;
+    readonly direction: "asc" | "desc";
+} & Branded<"orderTerm">
+```
+
 ### Entity
 
 `type`

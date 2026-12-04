@@ -733,7 +733,7 @@ export type TraceViewDiffEntry = {
 
 `type`
 
-Minimal structural Story run input accepted by [`traceView`](#traceview) and CLI formatting helpers.
+Minimal structural Story run input accepted by [`traceView`](#traceview).
 
 **Signature**
 

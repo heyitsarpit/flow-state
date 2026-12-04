@@ -1021,7 +1021,7 @@ declare class StoryFailed extends Data.TaggedError("StoryFailed")<{
                 readonly keys: ReadonlyArray<string>;
                 readonly removes: ReadonlyArray<string>;
                 readonly acknowledges: ReadonlyArray<string>;
-                readonly status: Batch["status"];
+                readonly status: WriteBatchStatus["status"];
                 readonly reason: Option.Option<StorageReason>;
             }>;
         }>;
