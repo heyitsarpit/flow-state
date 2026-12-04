@@ -1,16 +1,23 @@
 "use client";
 
-import { type ReactNode, useSyncExternalStore } from "react";
+import { Predicate } from "effect";
+import { type ComponentPropsWithoutRef, type ReactNode, useSyncExternalStore } from "react";
 
 export type Tone = "neutral" | "mark" | "ok" | "warn" | "err";
 
-export type CardStatus = "idle" | "running" | "done" | "warn" | "err";
+export type OutcomeKind = "ok" | "err" | "warn" | "notSent";
 
-export type CodeLine = {
+export type CardCodeLine = {
   readonly id: string;
   readonly code: string;
   readonly tone?: Tone | undefined;
-  readonly note?: string | undefined;
+};
+
+export type CardAction = {
+  readonly label: string;
+  readonly onClick?: (() => void) | undefined;
+  readonly buttonProps?: ComponentPropsWithoutRef<"button"> | undefined;
+  readonly disabled?: boolean | undefined;
 };
 
 const emptySubscribe = () => () => undefined;
@@ -22,401 +29,273 @@ export const useHydrated = () =>
     () => false,
   );
 
-const STATUS_GLYPH: Record<CardStatus, string> = {
-  idle: "✦",
-  running: "■",
-  done: "↻",
-  warn: "▲",
-  err: "✕",
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+
+const subscribeReducedMotion = (onChange: () => void) => {
+  if (!Predicate.isFunction(globalThis.matchMedia)) return () => undefined;
+
+  const media = globalThis.matchMedia(REDUCED_MOTION_QUERY);
+  media.addEventListener("change", onChange);
+
+  return () => media.removeEventListener("change", onChange);
 };
 
-const STATUS_LABEL: Record<CardStatus, string> = {
-  idle: "Idle",
-  running: "Running",
-  done: "Settled",
-  warn: "Uncertain",
-  err: "Refused",
+export const usePrefersReducedMotion = () =>
+  useSyncExternalStore(
+    subscribeReducedMotion,
+    () =>
+      Predicate.isFunction(globalThis.matchMedia)
+        ? globalThis.matchMedia(REDUCED_MOTION_QUERY).matches
+        : false,
+    () => false,
+  );
+
+const OUTCOME_SPEC: Record<
+  OutcomeKind,
+  { readonly glyph: string; readonly tone: "ok" | "err" | "warn"; readonly label: string }
+> = {
+  ok: { glyph: "✓", tone: "ok", label: "Success" },
+  err: { glyph: "✗", tone: "err", label: "Refused or cancelled" },
+  warn: { glyph: "?", tone: "warn", label: "Unknown outcome" },
+  notSent: { glyph: "⊘", tone: "warn", label: "Not sent" },
 };
 
-type DiagramCardProps = {
-  readonly status: CardStatus;
-  readonly title: string;
-  readonly summary: string;
-  readonly headerRight?: ReactNode | undefined;
-  readonly controls?: ReactNode | undefined;
-  readonly code?: ReactNode | undefined;
-  readonly caption?: ReactNode | undefined;
+type OutcomeMarkProps = {
+  readonly kind: OutcomeKind;
+  readonly label?: string | undefined;
+  readonly compact?: boolean | undefined;
+};
+
+export function OutcomeMark({ kind, label, compact }: OutcomeMarkProps) {
+  const spec = OUTCOME_SPEC[kind];
+
+  return (
+    <span
+      className="fs-omark"
+      role="img"
+      data-tone={spec.tone}
+      data-compact={compact === true ? "true" : undefined}
+      aria-label={label ?? spec.label}
+      title={label ?? spec.label}
+    >
+      {spec.glyph}
+    </span>
+  );
+}
+
+type StateBoxProps = {
+  readonly name: string;
+  readonly active?: boolean | undefined;
+  readonly tone?: Tone | undefined;
+  readonly meta?: string | undefined;
+  readonly mark?: OutcomeKind | undefined;
+  readonly historyMark?: boolean | undefined;
+  readonly dashed?: boolean | undefined;
+  readonly disabled?: boolean | undefined;
+  readonly onClick?: (() => void) | undefined;
+  readonly bar?: ReactNode | undefined;
+  readonly children?: ReactNode | undefined;
+  readonly className?: string | undefined;
+};
+
+export function StateBox({
+  name,
+  active,
+  tone = "neutral",
+  meta,
+  mark,
+  historyMark,
+  dashed,
+  disabled,
+  onClick,
+  bar,
+  children,
+  className,
+}: StateBoxProps) {
+  const classes = className === undefined ? "fs-sbox" : `fs-sbox ${className}`;
+
+  const content = (
+    <>
+      <div className="fs-sbox-head">
+        <span className="fs-sbox-name">{name}</span>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
+          {historyMark === true && (
+            <span className="fs-sbox-history" title="Remembered by ON.history">
+              H
+            </span>
+          )}
+          {mark !== undefined && <OutcomeMark kind={mark} compact />}
+        </span>
+      </div>
+      {meta !== undefined && <div className="fs-sbox-meta">{meta}</div>}
+      {bar}
+      {children}
+    </>
+  );
+
+  if (onClick !== undefined) {
+    return (
+      <button
+        type="button"
+        className={classes}
+        aria-pressed={active === true}
+        data-active={active === true ? "true" : undefined}
+        data-tone={tone}
+        data-dashed={dashed === true ? "true" : undefined}
+        disabled={disabled}
+        onClick={onClick}
+      >
+        {content}
+      </button>
+    );
+  }
+
+  return (
+    <div
+      className={classes}
+      data-active={active === true ? "true" : undefined}
+      data-tone={tone}
+      data-dashed={dashed === true ? "true" : undefined}
+    >
+      {content}
+    </div>
+  );
+}
+
+type DrainingBarProps = {
+  readonly remainingMs: number;
+  readonly totalMs: number;
+  readonly active: boolean;
+  readonly settled?: boolean | undefined;
+};
+
+export function DrainingBar({ remainingMs, totalMs, active, settled }: DrainingBarProps) {
+  const pct = active ? Math.max(0, Math.min(100, (remainingMs / Math.max(1, totalMs)) * 100)) : 0;
+
+  let statusLabel = `${totalMs}ms window`;
+
+  if (active) statusLabel = `${Math.max(0, Math.round(remainingMs))}ms left`;
+  else if (settled === true) statusLabel = "settled";
+
+  return (
+    <div className="fs-drain">
+      <div className="fs-drain-track" aria-hidden="true">
+        <div className="fs-drain-fill" style={{ width: `${pct}%` }} />
+      </div>
+      <div className="fs-drain-readout">
+        <span>{statusLabel}</span>
+        <span>0ms</span>
+      </div>
+    </div>
+  );
+}
+
+type WireTrackProps = {
+  readonly status: "idle" | "sending" | "ok" | "err" | "cut";
+  readonly onCut?: (() => void) | undefined;
+  readonly cutLabel?: string | undefined;
+};
+
+export function WireTrack({ status, onCut, cutLabel = "✂ Cut wire" }: WireTrackProps) {
+  return (
+    <div className="fs-wire" data-status={status}>
+      <div className="fs-wire-line">
+        <span className="fs-wire-rail" aria-hidden="true" />
+        {status === "sending" && <span className="fs-wire-dot" aria-hidden="true" />}
+        {status === "sending" && onCut !== undefined && (
+          <button type="button" className="fs-wire-cut" onClick={onCut}>
+            {cutLabel}
+          </button>
+        )}
+        {status === "ok" && (
+          <span className="fs-wire-end">
+            <OutcomeMark kind="ok" compact /> reply
+          </span>
+        )}
+        {status === "err" && (
+          <span className="fs-wire-end">
+            <OutcomeMark kind="err" compact /> refused
+          </span>
+        )}
+        {status === "cut" && (
+          <span className="fs-wire-end">
+            <OutcomeMark kind="warn" compact /> lost reply
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+type CardShellProps = {
+  readonly label: string;
+  readonly action?: CardAction | undefined;
+  readonly hint?: string | undefined;
+  readonly onReset: () => void;
+  readonly resetDisabled?: boolean | undefined;
+  readonly codeLines: ReadonlyArray<CardCodeLine>;
+  readonly activeCodeIds: ReadonlyArray<string>;
+  readonly caption: string;
   readonly children: ReactNode;
 };
 
-export function DiagramCard({
-  status,
-  title,
-  summary,
-  headerRight,
-  controls,
-  code,
+export function CardShell({
+  label,
+  action,
+  hint,
+  onReset,
+  resetDisabled,
+  codeLines,
+  activeCodeIds,
   caption,
   children,
-}: DiagramCardProps) {
+}: CardShellProps) {
+  const activeSet = new Set(activeCodeIds);
+  const visibleLines = codeLines.slice(0, 2);
+
   return (
-    <figure className="fs-kcard">
-      <div className="fs-kcard-head">
-        <div className="fs-kcard-id">
-          <span
-            className="fs-kcard-glyph"
-            role="img"
-            data-status={status}
-            aria-label={STATUS_LABEL[status]}
-            title={STATUS_LABEL[status]}
-          >
-            {STATUS_GLYPH[status]}
-          </span>
-          <div>
-            <div className="fs-kcard-title">{title}</div>
-            <div className="fs-kcard-summary">{summary}</div>
-          </div>
-        </div>
-        {headerRight !== undefined && <div className="fs-kcard-row">{headerRight}</div>}
-      </div>
+    <figure className="fs-card" aria-label={label}>
+      <div className="fs-card-stage">{children}</div>
 
-      {controls !== undefined && <div className="fs-kcard-controls">{controls}</div>}
-
-      <div className="fs-kcard-stage">{children}</div>
-
-      {code}
-
-      {caption !== undefined && <figcaption className="fs-kcard-caption">{caption}</figcaption>}
-    </figure>
-  );
-}
-
-type SegmentedOption<T extends string> = {
-  readonly value: T;
-  readonly label: string;
-};
-
-type ModeSegmentedProps<T extends string> = {
-  readonly label: string;
-  readonly value: T;
-  readonly options: ReadonlyArray<SegmentedOption<T>>;
-  readonly onChange: (value: T) => void;
-};
-
-export function ModeSegmented<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-}: ModeSegmentedProps<T>) {
-  return (
-    <div className="fs-kcard-row">
-      <span className="fs-control-label">{label}</span>
-      <div className="fs-segmented" role="group" aria-label={label}>
-        {options.map((option) => (
+      <div className="fs-card-controls">
+        {action !== undefined ? (
           <button
-            key={option.value}
             type="button"
             className="fs-btn"
-            data-active={value === option.value ? "true" : undefined}
-            onClick={() => onChange(option.value)}
+            data-variant="primary"
+            {...action.buttonProps}
+            disabled={action.disabled ?? action.buttonProps?.disabled}
+            onClick={action.buttonProps?.onClick ?? action.onClick}
           >
-            {option.label}
+            {action.label}
           </button>
-        ))}
+        ) : (
+          <span className="fs-card-hint">{hint ?? ""}</span>
+        )}
+
+        <button type="button" className="fs-btn" disabled={resetDisabled} onClick={onReset}>
+          Reset
+        </button>
       </div>
-    </div>
-  );
-}
 
-type EventButtonProps = {
-  readonly label: string;
-  readonly onClick: () => void;
-  readonly disabled?: boolean | undefined;
-  readonly active?: boolean | undefined;
-  readonly title?: string | undefined;
-};
-
-export function EventButton({ label, onClick, disabled, active, title }: EventButtonProps) {
-  return (
-    <button
-      type="button"
-      className="fs-btn"
-      data-variant="event"
-      data-active={active === true ? "true" : undefined}
-      disabled={disabled}
-      title={title}
-      onClick={onClick}
-    >
-      ⚡ {label}
-    </button>
-  );
-}
-
-type StateTileProps = {
-  readonly kicker: string;
-  readonly value: string;
-  readonly sub?: string | undefined;
-  readonly reason?: string | undefined;
-  readonly reasonTone?: "err" | "warn" | "ok" | undefined;
-  readonly tone?: Tone | undefined;
-};
-
-export function StateTile({
-  kicker,
-  value,
-  sub,
-  reason,
-  reasonTone = "err",
-  tone = "neutral",
-}: StateTileProps) {
-  return (
-    <div className="fs-tile" data-tone={tone}>
-      <span className="fs-tile-kicker">{kicker}</span>
-      <span className="fs-tile-value">{value}</span>
-      {sub !== undefined && <span className="fs-tile-sub">{sub}</span>}
-      {reason !== undefined && (
-        <span className="fs-reason-bubble" data-tone={reasonTone}>
-          {reason}
-        </span>
+      {visibleLines.length > 0 && (
+        <div className="fs-card-code">
+          {visibleLines.map((line) => (
+            <div
+              key={line.id}
+              className="fs-card-code-line"
+              data-active={activeSet.has(line.id) ? "true" : undefined}
+              data-tone={line.tone}
+            >
+              {line.code}
+            </div>
+          ))}
+        </div>
       )}
-    </div>
-  );
-}
 
-type CodeStripProps = {
-  readonly title?: string | undefined;
-  readonly lines: ReadonlyArray<CodeLine>;
-  readonly activeIds: ReadonlyArray<string>;
-};
-
-export function CodeStrip({ title = "Machine & Contract", lines, activeIds }: CodeStripProps) {
-  const activeSet = new Set(activeIds);
-
-  return (
-    <div className="fs-kcode" aria-label={title}>
-      <div className="fs-kcode-head">{title}</div>
-      {lines.map((line, idx) => {
-        const active = activeSet.has(line.id);
-
-        return (
-          <div
-            key={line.id}
-            className="fs-kcode-line"
-            data-active={active ? "true" : undefined}
-            data-tone={line.tone}
-          >
-            <span className="fs-kcode-num">{idx + 1}</span>
-            <span>{line.code}</span>
-            {active && line.note !== undefined && (
-              <span className="fs-kcode-note">{line.note}</span>
-            )}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-export function DiagramLegend() {
-  return (
-    <div className="fs-legend" aria-label="Diagram legend">
-      <span className="fs-legend-item">
-        <span className="fs-swatch-state" /> Active state
-      </span>
-      <span className="fs-legend-item">
-        <span className="fs-swatch-idle" /> State
-      </span>
-      <span className="fs-legend-item">
-        <span className="fs-swatch-event" /> Event (click to send)
-      </span>
-    </div>
-  );
-}
-
-const TONE_STROKE: Record<Tone, string> = {
-  neutral: "var(--fs-rule-strong)",
-  mark: "var(--fs-mark)",
-  ok: "var(--fs-ok)",
-  warn: "var(--fs-warn)",
-  err: "var(--fs-err)",
-};
-
-const TONE_FILL: Record<Tone, string> = {
-  neutral: "var(--fs-paper)",
-  mark: "var(--fs-mark-wash)",
-  ok: "var(--fs-ok-wash)",
-  warn: "var(--fs-warn-wash)",
-  err: "var(--fs-err-wash)",
-};
-
-export function SvgMarkers({ uid }: { readonly uid: string }) {
-  const tones: ReadonlyArray<Tone> = ["neutral", "mark", "ok", "warn", "err"];
-
-  return (
-    <defs>
-      {tones.map((tone) => (
-        <marker
-          key={tone}
-          id={`${uid}-${tone}`}
-          viewBox="0 0 10 10"
-          refX="8"
-          refY="5"
-          markerWidth="6"
-          markerHeight="6"
-          orient="auto"
-        >
-          <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill={TONE_STROKE[tone]} />
-        </marker>
-      ))}
-    </defs>
-  );
-}
-
-type DiagramBoxProps = {
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-  readonly kicker?: string | undefined;
-  readonly title: string;
-  readonly subtitle?: string | undefined;
-  readonly tone?: Tone | undefined;
-  readonly inverted?: boolean | undefined;
-  readonly dashed?: boolean | undefined;
-};
-
-export function DiagramBox({
-  x,
-  y,
-  width,
-  height,
-  kicker,
-  title,
-  subtitle,
-  tone = "neutral",
-  inverted = false,
-  dashed = false,
-}: DiagramBoxProps) {
-  const fill = inverted ? "var(--fs-ink)" : TONE_FILL[tone];
-  const stroke = inverted ? "var(--fs-ink)" : TONE_STROKE[tone];
-
-  const baseTitleColor = tone === "neutral" ? "var(--fs-ink)" : TONE_STROKE[tone];
-  const titleColor = inverted ? "var(--fs-paper)" : baseTitleColor;
-
-  const subColor = inverted ? "var(--fs-paper-deep)" : "var(--fs-ink-muted)";
-
-  return (
-    <g>
-      <rect
-        x={x}
-        y={y}
-        width={width}
-        height={height}
-        fill={fill}
-        stroke={stroke}
-        strokeWidth={tone === "neutral" && !inverted ? 1.2 : 1.6}
-        strokeDasharray={dashed ? "5 4" : undefined}
-      />
-      {kicker !== undefined && (
-        <text
-          x={x + 12}
-          y={y + 18}
-          style={{
-            fontFamily: "var(--fs-mono)",
-            fontSize: "9.5px",
-            letterSpacing: "0.05em",
-            textTransform: "uppercase",
-            fill: subColor,
-          }}
-        >
-          {kicker}
-        </text>
-      )}
-      <text
-        x={x + 12}
-        y={kicker !== undefined ? y + 40 : y + height / 2 + 5}
-        style={{
-          fontFamily: "var(--fs-mono)",
-          fontSize: "13.5px",
-          fontWeight: 700,
-          fill: titleColor,
-        }}
-      >
-        {title}
-      </text>
-      {subtitle !== undefined && (
-        <text
-          x={x + 12}
-          y={y + height - 12}
-          style={{
-            fontFamily: "var(--fs-mono)",
-            fontSize: "10px",
-            fill: subColor,
-          }}
-        >
-          {subtitle}
-        </text>
-      )}
-    </g>
-  );
-}
-
-type SignalEdgeProps = {
-  readonly uid: string;
-  readonly d: string;
-  readonly tone?: Tone | undefined;
-  readonly active?: boolean | undefined;
-  readonly pulse?: boolean | undefined;
-  readonly label?: string | undefined;
-  readonly labelX?: number | undefined;
-  readonly labelY?: number | undefined;
-};
-
-export function SignalEdge({
-  uid,
-  d,
-  tone = "neutral",
-  active = false,
-  pulse = false,
-  label,
-  labelX,
-  labelY,
-}: SignalEdgeProps) {
-  const effectiveTone = active && tone === "neutral" ? "mark" : tone;
-  const stroke = TONE_STROKE[effectiveTone];
-
-  return (
-    <g className="fs-machine-edge" data-live={active}>
-      <path
-        d={d}
-        style={{ stroke, strokeWidth: active ? 1.85 : 1.2 }}
-        markerEnd={`url(#${uid}-${effectiveTone})`}
-      />
-      {pulse && (
-        <circle r="3.5" fill={stroke}>
-          <animateMotion dur="0.95s" repeatCount="indefinite" path={d} />
-        </circle>
-      )}
-      {label !== undefined && labelX !== undefined && labelY !== undefined && (
-        <text
-          x={labelX}
-          y={labelY}
-          textAnchor="middle"
-          style={{
-            fontFamily: "var(--fs-mono)",
-            fontSize: "10.5px",
-            fontWeight: active ? 600 : 400,
-            fill: active ? stroke : "var(--fs-ink-muted)",
-            paintOrder: "stroke",
-            stroke: "var(--fs-paper)",
-            strokeWidth: "4px",
-            strokeLinejoin: "round",
-          }}
-        >
-          {label}
-        </text>
-      )}
-    </g>
+      <figcaption className="fs-card-caption" aria-live="polite">
+        {caption}
+      </figcaption>
+    </figure>
   );
 }

@@ -1,6 +1,5 @@
 import { Context, Effect, Layer, Schema, Stream } from "effect";
 import { actorRef, app, definition, Feed, Flow, machine, runtimeSetup, stream } from "flow-state";
-import type { CodeLine } from "./diagram-kit";
 
 export type SymbolCode = "TEA" | "OAT";
 
@@ -11,29 +10,12 @@ class MarketDown extends Schema.TaggedError<MarketDown>()("MarketDown", { why: S
 class Market extends Context.Service<
   Market,
   Feed.MultiplexHub<{ readonly symbol: string }, typeof Quote.Type, MarketDown>
->()("DocsDemo/Market") {}
+>()("DocsCard/Market") {}
 
-type HubState = {
-  open: boolean;
-  dropped: boolean;
-  connections: number;
-  teaCents: number;
-  oatCents: number;
-  symbols: Set<string>;
-  emitTick: (() => void) | undefined;
-  dropSocket: (() => void) | undefined;
-};
-
-export const createMarketSetup = (onChange: () => void) => {
-  const hubState: HubState = {
+export const createMarketSetup = (runVersion: number, onChange: () => void) => {
+  const hubState = {
     open: false,
-    dropped: false,
-    connections: 0,
-    teaCents: 410,
-    oatCents: 285,
     symbols: new Set<string>(),
-    emitTick: undefined,
-    dropSocket: undefined,
   };
 
   const MarketLive = Layer.effect(
@@ -46,25 +28,22 @@ export const createMarketSetup = (onChange: () => void) => {
           Effect.sync(() => {
             const keys = activeKeys();
             hubState.open = true;
-            hubState.dropped = false;
-            hubState.connections += 1;
             hubState.symbols = new Set(keys.map((k) => k.symbol));
             emit.live({ proof: "connected" });
 
             for (const key of keys) {
               emit.to(key, {
                 symbol: key.symbol,
-                cents: key.symbol === "TEA" ? hubState.teaCents : hubState.oatCents,
+                cents: key.symbol === "TEA" ? 410 : 285,
               });
             }
 
             add((key) => {
-              hubState.dropped = false;
               hubState.symbols.add(key.symbol);
               emit.live({ proof: "connected" }, key);
               emit.to(key, {
                 symbol: key.symbol,
-                cents: key.symbol === "TEA" ? hubState.teaCents : hubState.oatCents,
+                cents: key.symbol === "TEA" ? 410 : 285,
               });
               onChange();
             });
@@ -74,36 +53,12 @@ export const createMarketSetup = (onChange: () => void) => {
               onChange();
             });
 
-            hubState.emitTick = () => {
-              hubState.dropped = false;
-
-              if (hubState.symbols.has("TEA")) {
-                hubState.teaCents += 5;
-                emit.to({ symbol: "TEA" }, { symbol: "TEA", cents: hubState.teaCents });
-              }
-
-              if (hubState.symbols.has("OAT")) {
-                hubState.oatCents += 3;
-                emit.to({ symbol: "OAT" }, { symbol: "OAT", cents: hubState.oatCents });
-              }
-
-              onChange();
-            };
-
-            hubState.dropSocket = () => {
-              hubState.dropped = true;
-              emit.fail(new MarketDown({ why: "closed" }));
-              onChange();
-            };
-
             onChange();
           }),
           () =>
             Effect.sync(() => {
               hubState.open = false;
               hubState.symbols.clear();
-              hubState.emitTick = undefined;
-              hubState.dropSocket = undefined;
               onChange();
             }),
         ),
@@ -111,7 +66,7 @@ export const createMarketSetup = (onChange: () => void) => {
   );
 
   const price = stream({
-    id: "DocsDemo/price",
+    id: `DocsCard/price-${runVersion}`,
     input: { symbol: Schema.String },
     output: Quote,
     key: ["symbol"],
@@ -124,7 +79,7 @@ export const createMarketSetup = (onChange: () => void) => {
   });
 
   const Ticker = definition({
-    id: "DocsDemo/Ticker",
+    id: `DocsCard/Ticker-${runVersion}`,
     states: ["OFFLINE", "WATCHING"],
     events: {
       Watch: { symbol: Schema.Literals(["TEA", "OAT"]) },
@@ -137,7 +92,6 @@ export const createMarketSetup = (onChange: () => void) => {
     memory: {
       symbol: Flow.initial(Schema.Literals(["TEA", "OAT"]), "TEA"),
       cents: Flow.initial(Schema.Number, 410),
-      quotes: Flow.initial(Schema.Number, 0),
     },
     operations: ({ E }) => ({
       price: price.outcomes({
@@ -157,9 +111,7 @@ export const createMarketSetup = (onChange: () => void) => {
   const TickerMachine = machine(Ticker, ({ S, O }) => ({
     default: S.OFFLINE,
     on: {
-      Priced: {
-        updateMemory: ({ memory, event }) => ({ cents: event.cents, quotes: memory.quotes + 1 }),
-      },
+      Priced: { updateMemory: ({ event }) => ({ cents: event.cents }) },
       Lost: S.OFFLINE,
     },
     states: {
@@ -183,54 +135,21 @@ export const createMarketSetup = (onChange: () => void) => {
   const tickerCRef = actorRef(TickerMachine, "tickerC");
 
   const setup = runtimeSetup({
-    app: app({ id: "docs-multiplex-hub", machines: { ticker: TickerMachine } }),
+    app: app({ id: `docs-streams-${runVersion}`, machines: { ticker: TickerMachine } }),
     services: MarketLive,
   });
 
-  const controller = {
+  return {
+    Ticker,
+    tickerARef,
+    tickerBRef,
+    tickerCRef,
+    setup,
     get open() {
       return hubState.open;
-    },
-    get dropped() {
-      return hubState.dropped;
     },
     get activeSymbols() {
       return [...hubState.symbols];
     },
-    get connections() {
-      return hubState.connections;
-    },
-    pushTick: () => hubState.emitTick?.(),
-    dropSocket: () => hubState.dropSocket?.(),
   };
-
-  return { Ticker, tickerARef, tickerBRef, tickerCRef, setup, controller };
 };
-
-export const MULTIPLEX_CODE: ReadonlyArray<CodeLine> = [
-  { id: "hub", code: "const MarketLive = Layer.effect(Market, Feed.multiplex({" },
-  {
-    id: "linger",
-    code: "  key: Schema.Struct({ symbol: Schema.String }), linger: 0,",
-    tone: "warn",
-    note: "closes when 0 subscribers remain",
-  },
-  {
-    id: "connect",
-    code: "  connect: ({ activeKeys, add, remove, emit }) => Effect.acquireRelease(...)",
-    tone: "ok",
-    note: "1 shared connection for all keys",
-  },
-  {
-    id: "sub",
-    code: "  WATCHING: { activities: [O.price.subscribe(({ memory }) => ({ symbol: memory.symbol }))] }",
-    tone: "mark",
-    note: "subscribes only while WATCHING",
-  },
-  {
-    id: "fail",
-    code: "  failure: { MarketDown: E.Lost, Closed: E.Lost, ... }",
-    tone: "err",
-    note: "returns actors to OFFLINE on socket drop",
-  },
-];

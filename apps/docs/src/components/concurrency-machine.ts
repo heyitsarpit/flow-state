@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Option, Schema } from "effect";
+import { Context, Effect, Layer, Schema } from "effect";
 import {
   actorRef,
   app,
@@ -8,30 +8,18 @@ import {
   Outcome,
   runtimeSetup,
   transaction,
-  type WriteRow,
 } from "flow-state";
-import type { CodeLine } from "./diagram-kit";
 
-export type Lane = "reject" | "serialize" | "cancel" | "latest";
+export type Lane = "reject" | "latest" | "serialize" | "cancel";
 
-export type AttemptStatus =
-  | "queued"
-  | "in-flight"
-  | "done"
-  | "refused"
-  | "unknown"
-  | "cancelled"
-  | "superseded"
-  | "notSent";
+export const LANES: ReadonlyArray<Lane> = ["reject", "latest", "serialize", "cancel"];
 
-export type AttemptEntry = {
-  readonly id: number;
-  readonly cents: number;
-  readonly status: AttemptStatus;
-  readonly detail: string;
+export type LaneAttemptStatus = "sending" | "queued" | "ok" | "err" | "notSent";
+
+export type LaneAttempt = {
+  readonly tag: number;
+  readonly status: LaneAttemptStatus;
 };
-
-export type ResolutionKind = "ok" | "decline" | "drop";
 
 export class Declined extends Schema.TaggedError<Declined>()("Declined", {
   code: Schema.String,
@@ -52,38 +40,27 @@ export class BankApi extends Context.Service<
   }
 >()("DocsDemo/BankApi") {}
 
-export type PendingResolver = {
-  readonly id: number;
-  readonly cents: number;
-  readonly resolve: (kind: ResolutionKind) => void;
-};
-
-export const LANE_SUMMARY: Record<Lane, string> = {
-  reject: "While a write is in-flight, extra clicks end immediately as notSent.",
-  serialize: "Extra clicks wait in a FIFO queue and run one after another.",
-  cancel: "A new click interrupts the in-flight request and starts immediately.",
-  latest: "While busy, Flow keeps only the newest queued intent and supersedes older ones.",
-};
-
-export const createDepositApp = (lane: Lane, layer: Layer.Layer<BankApi>, runVersion: number) => {
-  const depositTx = transaction({
-    id: `DocsDemo/deposit-${lane}-${runVersion}`,
-    input: { account: Schema.String, tag: Schema.Number, cents: Schema.Number },
+const makeLaneDeposit = (lane: Lane, runVersion: number) => {
+  const tx = transaction({
+    id: `DocsCard/deposit-${lane}-${runVersion}`,
+    input: { account: Schema.String, tag: Schema.Number, dollars: Schema.Number },
     key: ["account"],
     concurrency: lane,
     services: [BankApi],
     commit: (input) =>
-      BankApi.use((bank) => bank.deposit(input)).pipe(
+      BankApi.use((bank) =>
+        bank.deposit({ account: input.account, tag: input.tag, cents: input.dollars }),
+      ).pipe(
         Effect.flatMap((done) => Outcome.success(done)),
         Effect.catchTag("Declined", (error) => Outcome.failure(error)),
         Effect.catchTag("NoResponse", (error) => Outcome.unknown(error)),
       ),
   });
 
-  const Deposit = definition({
-    id: `DocsDemo/Deposit-${lane}-${runVersion}`,
-    states: ["READY", "SENDING", "DONE", "REFUSED", "CHECKING"],
-    events: { Send: { tag: Schema.Number, cents: Schema.Number }, Reset: {} },
+  const Def = definition({
+    id: `DocsCard/Deposit-${lane}-${runVersion}`,
+    states: ["READY", "SENDING", "DONE", "CHECKING"],
+    events: { Send: { tag: Schema.Number, dollars: Schema.Number }, Reset: {} },
     internalEvents: {
       Done: { balance: Schema.Number },
       Refused: { code: Schema.String },
@@ -91,12 +68,11 @@ export const createDepositApp = (lane: Lane, layer: Layer.Layer<BankApi>, runVer
       Unsure: Flow.uncertain({}),
     },
     memory: {
-      confirmedCents: Flow.initial(Schema.Number, 0),
-      declinedCode: Flow.initial(Schema.String, ""),
+      confirmedDollars: Flow.initial(Schema.Number, 0),
       busyCount: Flow.initial(Schema.Number, 0),
     },
     operations: ({ E }) => ({
-      deposit: depositTx.outcomes({
+      deposit: tx.outcomes({
         success: E.Done.from((done) => ({ balance: done.balance })),
         failure: { Declined: E.Refused.from((error) => ({ code: error.code })) },
         notSent: E.Busy.from((error) => ({ why: error._tag })),
@@ -105,22 +81,19 @@ export const createDepositApp = (lane: Lane, layer: Layer.Layer<BankApi>, runVer
     }),
   });
 
-  const DepositMachine = machine(Deposit, ({ S, O }) => ({
+  const Machine = machine(Def, ({ S, O }) => ({
     default: S.READY,
     on: {
       Done: {
         target: S.DONE,
-        updateMemory: ({ event }) => ({ confirmedCents: event.balance, declinedCode: "" }),
+        updateMemory: ({ event }) => ({ confirmedDollars: event.balance }),
       },
-      Refused: {
-        target: S.REFUSED,
-        updateMemory: ({ event }) => ({ declinedCode: event.code }),
-      },
+      Refused: S.READY,
       Busy: { updateMemory: ({ memory }) => ({ busyCount: memory.busyCount + 1 }) },
       Unsure: S.CHECKING,
       Reset: {
         target: S.READY,
-        updateMemory: () => ({ confirmedCents: 0, declinedCode: "", busyCount: 0 }),
+        updateMemory: () => ({ confirmedDollars: 0, busyCount: 0 }),
       },
     },
     states: {
@@ -130,9 +103,9 @@ export const createDepositApp = (lane: Lane, layer: Layer.Layer<BankApi>, runVer
             target: S.SENDING,
             actions: [
               O.deposit.commit(({ event }) => ({
-                account: "main",
+                account: lane,
                 tag: event.tag,
-                cents: event.cents,
+                dollars: event.dollars,
               })),
             ],
           },
@@ -143,9 +116,9 @@ export const createDepositApp = (lane: Lane, layer: Layer.Layer<BankApi>, runVer
           Send: {
             actions: [
               O.deposit.commit(({ event }) => ({
-                account: "main",
+                account: lane,
                 tag: event.tag,
-                cents: event.cents,
+                dollars: event.dollars,
               })),
             ],
           },
@@ -157,23 +130,9 @@ export const createDepositApp = (lane: Lane, layer: Layer.Layer<BankApi>, runVer
             target: S.SENDING,
             actions: [
               O.deposit.commit(({ event }) => ({
-                account: "main",
+                account: lane,
                 tag: event.tag,
-                cents: event.cents,
-              })),
-            ],
-          },
-        },
-      },
-      REFUSED: {
-        on: {
-          Send: {
-            target: S.SENDING,
-            actions: [
-              O.deposit.commit(({ event }) => ({
-                account: "main",
-                tag: event.tag,
-                cents: event.cents,
+                dollars: event.dollars,
               })),
             ],
           },
@@ -183,111 +142,67 @@ export const createDepositApp = (lane: Lane, layer: Layer.Layer<BankApi>, runVer
     },
   }));
 
-  const accountRef = actorRef(DepositMachine, "main");
-
-  const setup = runtimeSetup({
-    app: app({
-      id: `docs-concurrency-${lane}-${runVersion}`,
-      machines: { deposit: DepositMachine },
-    }),
-    services: layer,
-  });
-
-  return { Deposit, accountRef, setup };
+  return { Def, Machine, ref: actorRef(Machine, lane) };
 };
 
-type ControllerStore = {
-  seq: number;
-  balance: number;
-  entries: ReadonlyArray<AttemptEntry>;
-  activePending: PendingResolver | undefined;
-};
-
-export const createConcurrencyController = (
-  lane: Lane,
+export const createLanesController = (
   runVersion: number,
+  getDelayMs: () => number,
   onChange: () => void,
 ) => {
-  const store: ControllerStore = {
-    seq: 0,
-    balance: 0,
-    entries: [],
-    activePending: undefined,
+  const balances: Record<Lane, number> = { reject: 0, latest: 0, serialize: 0, cancel: 0 };
+
+  const attemptsByLane: Record<Lane, ReadonlyArray<LaneAttempt>> = {
+    reject: [],
+    latest: [],
+    serialize: [],
+    cancel: [],
   };
 
-  const updateEntry = (id: number, status: AttemptStatus, detail: string) => {
-    store.entries = store.entries.map((entry) =>
-      entry.id === id ? { ...entry, status, detail } : entry,
+  const setAttemptStatus = (lane: Lane, tag: number, status: LaneAttemptStatus) => {
+    attemptsByLane[lane] = attemptsByLane[lane].map((item) =>
+      item.tag === tag ? { ...item, status } : item,
     );
   };
 
-  const supersedeQueuedBefore = (dispatchedId: number) => {
-    store.entries = store.entries.map((entry) =>
-      entry.status === "queued" && entry.id < dispatchedId
-        ? {
-            ...entry,
-            status: "superseded",
-            detail: `superseded by #${dispatchedId} in latest lane`,
-          }
-        : entry,
-    );
-  };
+  const isLaneKey = (value: string): value is Lane =>
+    value === "reject" || value === "latest" || value === "serialize" || value === "cancel";
 
-  const beginDispatch = (
-    input: { readonly tag: number; readonly cents: number },
+  const beginLaneDispatch = (
+    input: { readonly account: string; readonly tag: number; readonly cents: number },
     resume: (eff: Effect.Effect<{ readonly balance: number }, Declined | NoResponse>) => void,
   ) => {
+    if (!isLaneKey(input.account)) return () => undefined;
+
+    const lane = input.account;
     let settled = false;
 
-    if (lane === "latest") supersedeQueuedBefore(input.tag);
-
-    updateEntry(input.tag, "in-flight", "wire request active on BankApi");
-
-    const resolve = (kind: ResolutionKind) => {
-      if (settled) return;
-
-      settled = true;
-
-      if (store.activePending?.id === input.tag) store.activePending = undefined;
-
-      if (kind === "ok") {
-        store.balance += input.cents;
-        updateEntry(input.tag, "done", `200 OK → server $${(store.balance / 100).toFixed(2)}`);
-        onChange();
-        resume(Effect.succeed({ balance: store.balance }));
-
-        return;
-      }
-
-      if (kind === "decline") {
-        updateEntry(input.tag, "refused", '422 Declined({ code: "limit" })');
-        onChange();
-        resume(Effect.fail(new Declined({ code: "limit" })));
-
-        return;
-      }
-
-      store.balance += input.cents;
-      updateEntry(
-        input.tag,
-        "unknown",
-        `server committed +$${(input.cents / 100).toFixed(2)}, ACK lost mid-wire`,
+    if (lane === "latest") {
+      attemptsByLane.latest = attemptsByLane.latest.map((item) =>
+        item.status === "queued" && item.tag < input.tag ? { ...item, status: "err" } : item,
       );
-      onChange();
-      resume(Effect.fail(new NoResponse({ why: "ACK dropped" })));
-    };
+    }
 
-    store.activePending = { id: input.tag, cents: input.cents, resolve };
+    setAttemptStatus(lane, input.tag, "sending");
     onChange();
 
-    return () => {
+    const timer = window.setTimeout(() => {
       if (settled) return;
 
       settled = true;
+      balances[lane] += input.cents;
+      setAttemptStatus(lane, input.tag, "ok");
+      onChange();
+      resume(Effect.succeed({ balance: balances[lane] }));
+    }, getDelayMs());
 
-      if (store.activePending?.id === input.tag) store.activePending = undefined;
+    return () => {
+      window.clearTimeout(timer);
 
-      updateEntry(input.tag, "cancelled", "interrupted mid-flight by cancel lane");
+      if (settled) return;
+
+      settled = true;
+      setAttemptStatus(lane, input.tag, "err");
       onChange();
     };
   };
@@ -295,145 +210,154 @@ export const createConcurrencyController = (
   const bankLayer = Layer.succeed(BankApi, {
     deposit: (input) =>
       Effect.callback<{ readonly balance: number }, Declined | NoResponse>((resume) => {
-        const cancel = beginDispatch(input, resume);
+        const cancel = beginLaneDispatch(input, resume);
 
         return Effect.sync(cancel);
       }),
   });
 
-  const wired = createDepositApp(lane, bankLayer, runVersion);
+  const lanes = {
+    reject: makeLaneDeposit("reject", runVersion),
+    latest: makeLaneDeposit("latest", runVersion),
+    serialize: makeLaneDeposit("serialize", runVersion),
+    cancel: makeLaneDeposit("cancel", runVersion),
+  };
 
-  const noteIntent = (tag: number, cents: number) => {
-    const hasActiveOrQueued =
-      store.activePending !== undefined ||
-      store.entries.some((entry) => entry.status === "queued" || entry.status === "in-flight");
+  const setup = runtimeSetup({
+    app: app({
+      id: `docs-lanes-${runVersion}`,
+      machines: {
+        reject: lanes.reject.Machine,
+        latest: lanes.latest.Machine,
+        serialize: lanes.serialize.Machine,
+        cancel: lanes.cancel.Machine,
+      },
+    }),
+    services: bankLayer,
+  });
 
-    if (!hasActiveOrQueued) {
-      store.entries = [
-        ...store.entries,
-        { id: tag, cents, status: "in-flight", detail: "dispatching to BankApi" },
-      ];
-      onChange();
+  const noteClick = (tag: number) => {
+    for (const lane of LANES) {
+      const list = attemptsByLane[lane];
+      const hasBusy = list.some((item) => item.status === "sending" || item.status === "queued");
 
-      return;
-    }
-
-    if (lane === "reject") {
-      store.entries = [
-        ...store.entries,
-        { id: tag, cents, status: "notSent", detail: "skipped by reject lane — never hit server" },
-      ];
-    } else if (lane === "serialize") {
-      store.entries = [
-        ...store.entries,
-        { id: tag, cents, status: "queued", detail: "waiting in FIFO serialize queue" },
-      ];
-    } else if (lane === "latest") {
-      store.entries = [
-        ...store.entries.map((entry) =>
-          entry.status === "queued"
-            ? { ...entry, status: "superseded" as const, detail: `replaced by #${tag} in latest` }
-            : entry,
-        ),
-        { id: tag, cents, status: "queued", detail: "holding latest slot until head settles" },
-      ];
-    } else {
-      store.entries = [
-        ...store.entries,
-        { id: tag, cents, status: "in-flight", detail: "displacing active write" },
-      ];
+      if (!hasBusy) {
+        attemptsByLane[lane] = [...list, { tag, status: "sending" }];
+      } else if (lane === "reject") {
+        attemptsByLane[lane] = [...list, { tag, status: "notSent" }];
+      } else if (lane === "latest") {
+        attemptsByLane[lane] = [
+          ...list.map((item) =>
+            item.status === "queued" ? { ...item, status: "err" as const } : item,
+          ),
+          { tag, status: "queued" },
+        ];
+      } else if (lane === "serialize") {
+        attemptsByLane[lane] = [...list, { tag, status: "queued" }];
+      } else {
+        attemptsByLane[lane] = [...list, { tag, status: "sending" }];
+      }
     }
 
     onChange();
   };
 
   return {
-    get serverBalance() {
-      return store.balance;
-    },
-    get entries() {
-      return store.entries;
-    },
-    get inFlight() {
-      return store.activePending;
-    },
-    nextTag: () => {
-      store.seq += 1;
+    lanes,
+    setup,
+    getAttempts: (lane: Lane) => attemptsByLane[lane],
+    noteClick,
+  };
+};
 
-      return store.seq;
-    },
-    noteIntent,
-    resetLog: () => {
-      store.seq = 0;
-      store.balance = 0;
-      store.entries = [];
-      store.activePending = undefined;
+type LostReplyStore = {
+  serverCents: number;
+  wireCut: boolean;
+  cutHandler: (() => void) | undefined;
+};
+
+export const createLostReplyController = (
+  runVersion: number,
+  getReplyDelayMs: () => number,
+  onChange: () => void,
+) => {
+  const store: LostReplyStore = {
+    serverCents: 0,
+    wireCut: false,
+    cutHandler: undefined,
+  };
+
+  const beginLostDispatch = (
+    input: { readonly cents: number },
+    resume: (eff: Effect.Effect<{ readonly balance: number }, Declined | NoResponse>) => void,
+  ) => {
+    let settled = false;
+    store.serverCents += input.cents;
+    store.wireCut = false;
+
+    const timer = window.setTimeout(() => {
+      if (settled) return;
+
+      settled = true;
+      store.cutHandler = undefined;
       onChange();
-    },
-    wired,
-  };
-};
+      resume(Effect.succeed({ balance: store.serverCents }));
+    }, getReplyDelayMs());
 
-export const laneSummaryText = (rowOption: Option.Option<WriteRow>, busyCount: number) => {
-  if (Option.isNone(rowOption)) return `idle · notSent: ${busyCount}`;
+    store.cutHandler = () => {
+      if (settled) return;
 
-  const row = rowOption.value;
-  const parts: Array<string> = [`pending: ${String(row.pending)}`];
+      settled = true;
+      window.clearTimeout(timer);
+      store.wireCut = true;
+      store.cutHandler = undefined;
+      onChange();
+      resume(Effect.fail(new NoResponse({ why: "Reply lost mid-wire" })));
+    };
 
-  if ("waiting" in row) parts.push(`waiting: ${String(row.waiting)}`);
+    onChange();
 
-  if ("outstanding" in row) parts.push(`outstanding: ${row.outstanding}`);
+    return () => {
+      window.clearTimeout(timer);
 
-  if ("uncertain" in row) parts.push(`uncertain: ${String(row.uncertain)}`);
-
-  if (busyCount > 0) parts.push(`notSent: ${busyCount}`);
-
-  return parts.join(" · ");
-};
-
-export const buildConcurrencyCodeLines = (lane: Lane) => {
-  const noteByLane: Record<Lane, string> = {
-    reject: "drops extra clicks immediately",
-    serialize: "queues FIFO behind head",
-    cancel: "interrupts in-flight fiber",
-    latest: "keeps newest intent only",
+      if (!settled) {
+        settled = true;
+        store.cutHandler = undefined;
+      }
+    };
   };
 
-  const lines: ReadonlyArray<CodeLine> = [
-    { id: "tx", code: "export const deposit = transaction({" },
-    { id: "concurrency", code: `  concurrency: "${lane}",`, tone: "mark", note: noteByLane[lane] },
-    { id: "commit", code: "  commit: (input) => BankApi.use((b) => b.deposit(input)).pipe(" },
-    {
-      id: "success",
-      code: "    Effect.flatMap((done) => Outcome.success(done)),",
-      tone: "ok",
-      note: "committed → DONE",
-    },
-    {
-      id: "failure",
-      code: '    Effect.catchTag("Declined", (e) => Outcome.failure(e)),',
-      tone: "err",
-      note: "refusal → REFUSED",
-    },
-    {
-      id: "unknown",
-      code: '    Effect.catchTag("NoResponse", (e) => Outcome.unknown(e)),',
-      tone: "warn",
-      note: "ACK lost → CHECKING",
-    },
-    {
-      id: "notSent",
-      code: "  // notSent: E.Busy,  // skipped before reaching BankApi",
-      tone: "warn",
-      note: "rejected off-wire",
-    },
-    {
-      id: "checking",
-      code: "  // Unsure: S.CHECKING, // holds lane (uncertain: true)",
-      tone: "warn",
-      note: "honest uncertainty",
-    },
-  ];
+  const bankLayer = Layer.succeed(BankApi, {
+    deposit: (input) =>
+      Effect.callback<{ readonly balance: number }, Declined | NoResponse>((resume) => {
+        const cancel = beginLostDispatch(input, resume);
 
-  return lines;
+        return Effect.sync(cancel);
+      }),
+  });
+
+  const wired = makeLaneDeposit("reject", runVersion);
+
+  const setup = runtimeSetup({
+    app: app({
+      id: `docs-lost-reply-${runVersion}`,
+      machines: { deposit: wired.Machine },
+    }),
+    services: bankLayer,
+  });
+
+  return {
+    ...wired,
+    setup,
+    get serverCents() {
+      return store.serverCents;
+    },
+    get wireCut() {
+      return store.wireCut;
+    },
+    get canCut() {
+      return store.cutHandler !== undefined;
+    },
+    cutWire: () => store.cutHandler?.(),
+  };
 };

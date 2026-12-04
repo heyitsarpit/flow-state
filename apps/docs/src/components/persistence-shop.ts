@@ -1,10 +1,9 @@
 import { Effect, Layer, Option, Predicate, Schema } from "effect";
 import { actorRef, app, definition, Flow, machine } from "flow-state";
 import { layerMemory, Store, StoreScope } from "flow-state/persistence";
-import type { CodeLine } from "./diagram-kit";
 
 export const Cart = definition({
-  id: "DocsDemo/Cart",
+  id: "DocsCard/Cart",
   persist: true,
   states: ["OPEN"],
   events: { Add: { sku: Schema.String } },
@@ -15,15 +14,13 @@ export const CartMachine = machine(Cart, ({ S }) => ({
   default: S.OPEN,
   states: {
     OPEN: {
-      on: {
-        Add: { updateMemory: ({ memory, event }) => ({ skus: [...memory.skus, event.sku] }) },
-      },
+      on: { Add: { updateMemory: ({ memory, event }) => ({ skus: [...memory.skus, event.sku] }) } },
     },
   },
 }));
 
 export const Search = definition({
-  id: "DocsDemo/Search",
+  id: "DocsCard/Search",
   states: ["OPEN"],
   events: { Type: { text: Schema.String } },
   memory: { text: Flow.initial(Schema.String, "") },
@@ -33,9 +30,7 @@ export const SearchMachine = machine(Search, ({ S }) => ({
   default: S.OPEN,
   states: {
     OPEN: {
-      on: {
-        Type: { updateMemory: ({ event }) => ({ text: event.text }) },
-      },
+      on: { Type: { updateMemory: ({ event }) => ({ text: event.text }) } },
     },
   },
 }));
@@ -44,7 +39,7 @@ export const cartRef = actorRef(CartMachine, "cart");
 export const searchRef = actorRef(SearchMachine, "search");
 
 export const shopApp = app({
-  id: "docs-shop-persistence",
+  id: "docs-card-persistence",
   machines: { cart: CartMachine, search: SearchMachine },
 });
 
@@ -66,7 +61,6 @@ const extractSavedSkus = (records: ReadonlyMap<string, string>) => {
   for (const [key, raw] of records) {
     if (!key.includes("Cart")) continue;
 
-    // Look for skus array inside persisted record JSON without raw try/catch.
     const parsed = Option.fromNullishOr(/"skus"\s*:\s*\[([^\]]*)\]/u.exec(raw)?.[1]);
 
     if (Option.isSome(parsed)) {
@@ -140,30 +134,3 @@ export const createObservableStoreLayer = (onStoreChange: (snap: StoreSnapshot) 
     }),
   ).pipe(Layer.provide(baseLayer));
 };
-
-export const PERSISTENCE_CODE: ReadonlyArray<CodeLine> = [
-  {
-    id: "persist",
-    code: 'export const Cart = definition({ id: "Shop/Cart", persist: true, ... });',
-    tone: "ok",
-    note: "persisted across reloads",
-  },
-  {
-    id: "ephemeral",
-    code: 'export const Search = definition({ id: "Shop/Search", ... });',
-    tone: "warn",
-    note: "ephemeral — resets on reload",
-  },
-  {
-    id: "setup",
-    code: 'const shopSetup = runtimeSetup({ app: shopApp, scope: "shop", persistence: { captureMs: 0 }, services });',
-    tone: "mark",
-    note: "primary tab holds ScopeLock",
-  },
-  {
-    id: "forget",
-    code: "await runtime.dispose({ forget: true });",
-    tone: "err",
-    note: "wipes saved scope records",
-  },
-];
