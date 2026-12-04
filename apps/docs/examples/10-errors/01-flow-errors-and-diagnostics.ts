@@ -1,7 +1,6 @@
 // FlowError and Diagnostic
 
-// Prose: TBD
-
+// [!region full]
 import assert from "node:assert/strict";
 import { Effect, Layer, Result, Schema } from "effect";
 import {
@@ -59,3 +58,4 @@ export const bootFails = Effect.gen(function* () {
   assert.equal(error.diagnostics[0].classification, "Defect");
   assert.match(render(error.diagnostics[0], "terse"), /Defect/u);
 });
+// [!endregion full]

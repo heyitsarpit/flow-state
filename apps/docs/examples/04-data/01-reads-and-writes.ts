@@ -237,8 +237,8 @@ export const deposit = transaction({
 // Example: tell a refusal from a write that may have been sent
 export const Deposit = definition({
   id: "Docs/Deposit",
-  states: ["READY", "SENDING", "DONE", "REFUSED", "CHECKING"],
-  events: { Send: { cents: Schema.Number } },
+  states: ["READY", "DONE", "REFUSED", "CHECKING"],
+  events: { Send: { cents: Schema.Number }, Dismiss: {} },
   internalEvents: {
     Done: {},
     Refused: { code: Schema.String },
@@ -259,21 +259,19 @@ export const DepositMachine = machine(Deposit, ({ S, O }) => ({
   on: {
     Done: S.DONE,
     Refused: S.REFUSED,
-    Unsure: { target: S.CHECKING, actions: [O.deposit.cancel] },
+    Unsure: S.CHECKING,
   },
   states: {
     READY: {
       on: {
         Send: {
-          target: S.SENDING,
           actions: [O.deposit.commit(({ event }) => ({ cents: event.cents }))],
         },
       },
     },
-    SENDING: {},
     DONE: {},
     REFUSED: {},
-    CHECKING: {},
+    CHECKING: { on: { Dismiss: S.READY } },
   },
 }));
 

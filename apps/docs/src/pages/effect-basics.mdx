@@ -29,25 +29,13 @@ Calling `fetch` straight inside a UI handler collapses HTTP refusals, dropped co
 `Schema` (like Zod, see the [Effect Schema docs](https://effect.website/docs/schema/introduction)) describes machine `memory` and payload shapes so Flow State validates events and serializes state automatically:
 
 ```ts
-import { Schema } from "effect";
-
-export const Balance = Schema.Struct({ cents: Schema.Number });
-export const DepositInput = Schema.Struct({ account: Schema.String, cents: Schema.Number });
-// Use Schema.Literals(["auto", "light", "dark"]) for closed string unions.
+// [!include examples/guides/effect-basics.ts:schemas]
 ```
 
 Define domain failures and transport failures as distinct classes with `Schema.TaggedError`. That way, your write never confuses a bank refusal with a dropped wire:
 
 ```ts
-import { Schema } from "effect";
-
-export class Declined extends Schema.TaggedError<Declined>()("Declined", {
-  code: Schema.String, // [!code hl]
-}) {}
-
-export class NoResponse extends Schema.TaggedError<NoResponse>()("NoResponse", {
-  why: Schema.String, // [!code hl]
-}) {}
+// [!include examples/bank/parts/api.ts:errors]
 ```
 
 <details>
@@ -62,24 +50,13 @@ export class NoResponse extends Schema.TaggedError<NoResponse>()("NoResponse", {
 [Effect](https://effect.website) is a lazy description of async work whose success and error types stay visible. Wrap `fetch` at the boundary with `Effect.tryPromise` so rejected promises become a typed failure instead of `unknown`:
 
 ```ts
-import { Effect } from "effect";
-
-const postDeposit = (url: string, cents: number) =>
-  Effect.tryPromise({
-    try: () => fetch(url, { method: "POST", body: JSON.stringify({ cents }) }),
-    catch: (error) => new NoResponse({ why: String(error) }), // [!code hl]
-  });
+// [!include examples/guides/effect-basics.ts:post-deposit]
 ```
 
 Inside a `transaction` commit, pipe that call through `Effect.catchTag`. Flow State separates definite refusals from uncertain drops through `Outcome`:
 
 ```ts
-const runDeposit = (input: typeof DepositInput.Type) =>
-  BankApi.use((bank) => bank.deposit(input)).pipe(
-    Effect.flatMap((done) => Outcome.success(done)),
-    Effect.catchTag("Declined", (error) => Outcome.failure(error)), // [!code hl]
-    Effect.catchTag("NoResponse", (error) => Outcome.unknown(error)), // [!code hl]
-  );
+// [!include examples/guides/effect-basics.ts:run-deposit]
 ```
 
 <details>
@@ -94,29 +71,13 @@ Handling `Declined` clears it from the error channel, and handling `NoResponse` 
 [`Context.Service`](https://effect.website/docs/requirements-management/services) declares an API interface without hardcoding `fetch` or any test mock. Operations list `BankApi` in `services`, then read it at runtime:
 
 ```ts
-import { Context, Effect } from "effect";
-
-export class BankApi extends Context.Service<
-  BankApi,
-  {
-    readonly deposit: (
-      input: typeof DepositInput.Type,
-    ) => Effect.Effect<typeof Balance.Type, Declined | NoResponse>;
-  }
->()("Bank/Api") {}
+// [!include examples/guides/effect-basics.ts:port]
 ```
 
 A [`Layer`](https://effect.website/docs/requirements-management/layers) supplies the concrete implementation for that port. Use `Layer.succeed` for plain browser objects like `fetch`, or `Layer.effect` when wiring tests:
 
 ```ts
-import { Effect, Layer } from "effect";
-
-export const BankLive = Layer.succeed(BankApi, {
-  deposit: (input) =>
-    postDeposit(`/api/accounts/${input.account}/deposits`, input.cents).pipe(
-      Effect.map(() => ({ cents: input.cents })), // [!code hl]
-    ),
-});
+// [!include examples/guides/effect-basics.ts:live]
 ```
 
 ## Choose readable durations before schedules
@@ -162,118 +123,7 @@ A bare `Effect.fail` bypasses `Outcome.unknown`, so Flow State treats a dropped 
 <summary>Full runnable example</summary>
 
 ```ts
-import { Context, Effect, Layer, Schema } from "effect";
-import {
-  actorRef,
-  app,
-  definition,
-  Flow,
-  machine,
-  Outcome,
-  runtimeSetup,
-  transaction,
-} from "flow-state";
-
-export class Declined extends Schema.TaggedError<Declined>()("Declined", {
-  code: Schema.String,
-}) {}
-
-export class NoResponse extends Schema.TaggedError<NoResponse>()("NoResponse", {
-  why: Schema.String,
-}) {}
-
-export const Balance = Schema.Struct({ cents: Schema.Number });
-export const DepositInput = Schema.Struct({ account: Schema.String, cents: Schema.Number });
-
-export class BankApi extends Context.Service<
-  BankApi,
-  {
-    readonly deposit: (
-      input: typeof DepositInput.Type,
-    ) => Effect.Effect<typeof Balance.Type, Declined | NoResponse>;
-  }
->()("Bank/Api") {}
-
-export const BankLive = Layer.succeed(BankApi, {
-  deposit: (input) => Effect.succeed({ cents: input.cents }),
-});
-
-export const deposit = transaction({
-  id: "Bank/deposit",
-  input: { account: Schema.String, cents: Schema.Number },
-  key: ["account"],
-  concurrency: "reject",
-  services: [BankApi],
-  commit: (input) =>
-    BankApi.use((bank) => bank.deposit(input)).pipe(
-      Effect.flatMap((done) => Outcome.success(done)),
-      Effect.catchTag("Declined", (error) => Outcome.failure(error)),
-      Effect.catchTag("NoResponse", (error) => Outcome.unknown(error)),
-    ),
-});
-
-export const Deposit = definition({
-  id: "Bank/Deposit",
-  states: ["OPEN", "SENDING", "DONE", "REFUSED", "CHECKING"],
-  events: { Send: { cents: Schema.Number } },
-  internalEvents: {
-    Done: { cents: Schema.Number },
-    Refused: { code: Schema.String },
-    Busy: {},
-    Unsure: Flow.uncertain({}),
-  },
-  memory: { lastCents: Flow.initial(Schema.Number, 0) },
-  operations: ({ E }) => ({
-    deposit: deposit.outcomes({
-      success: E.Done.from((done) => ({ cents: done.cents })),
-      failure: { Declined: E.Refused.from((error) => ({ code: error.code })) },
-      notSent: E.Busy,
-      unknown: E.Unsure,
-    }),
-  }),
-});
-
-export const DepositMachine = machine(Deposit, ({ S, O }) => ({
-  default: S.OPEN,
-  on: {
-    Done: { target: S.DONE, updateMemory: ({ event }) => ({ lastCents: event.cents }) },
-    Refused: S.REFUSED,
-    Busy: S.SENDING,
-    Unsure: S.CHECKING,
-  },
-  states: {
-    OPEN: {
-      on: {
-        Send: {
-          target: S.SENDING,
-          actions: [O.deposit.commit(({ event }) => ({ account: "main", cents: event.cents }))],
-        },
-      },
-    },
-    SENDING: {},
-    DONE: {},
-    REFUSED: {},
-    CHECKING: {},
-  },
-}));
-
-export const depositActor = actorRef(DepositMachine, "main");
-export const bankSetup = runtimeSetup({
-  app: app({ id: "bank", machines: { deposit: DepositMachine } }),
-  services: BankLive,
-});
-
-export const runEffectBasics = Effect.gen(function* () {
-  const runtime = bankSetup.construct();
-  yield* runtime.ready();
-  const actor = runtime.ensureActor(depositActor);
-  actor.send(Deposit.E.Send({ cents: 500 }));
-  const snapshot = actor.getSnapshot();
-  yield* runtime.dispose();
-  return snapshot;
-});
-
-console.log(await Effect.runPromise(runEffectBasics));
+// [!include examples/guides/effect-basics.ts:full]
 ```
 
 </details>

@@ -1,6 +1,12 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { defineConfig, type Config } from "vocs/config";
 import { chalk, paper } from "./code-themes";
 import { referenceSidebar, routes } from "./scripts/reference";
+import { makeRemarkExamplesInclude } from "./scripts/remark-include";
+
+const docsRoot = path.dirname(fileURLToPath(import.meta.url));
+const remarkExamplesInclude = makeRemarkExamplesInclude(docsRoot);
 
 const referenceDescriptions = new Map(
   routes.map((route) => [
@@ -303,6 +309,7 @@ const config: Config = defineConfig({
     { text: "API Reference", link: "/reference" },
   ],
   markdown: {
+    remarkPlugins: [remarkExamplesInclude],
     rehypePlugins: [rehypeReferenceAnatomy],
     output: {
       validation: "fail",
@@ -311,7 +318,15 @@ const config: Config = defineConfig({
         const cleanedPages: Record<string, string> = {};
 
         for (const [route, body] of Object.entries(pages)) {
-          cleanedPages[route] = cleanMarkdownPage(body);
+          const cleaned = cleanMarkdownPage(body);
+
+          if (cleaned.includes("// [!include") || cleaned.includes("// [!region")) {
+            throw new Error(
+              `[markdown.output] Unexpanded [!include] or [!region] marker leaked on route "${route}"`,
+            );
+          }
+
+          cleanedPages[route] = cleaned;
         }
 
         return {

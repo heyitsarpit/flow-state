@@ -1,4 +1,4 @@
-// Canonical Bank runtime
+// Bank runtime
 import { actorRef, app, runtimeSetup } from "flow-state";
 import { BankLive } from "./parts/api.ts";
 import { DepositMachine, QuickPresetMachine } from "./parts/deposit.ts";
@@ -16,12 +16,13 @@ export {
   type DepositInput,
 } from "./parts/api.ts";
 
+export { Deposit, DepositMachine, QuickPreset, QuickPresetMachine } from "./parts/deposit.ts";
+
 export { Debounce, RetryCooldown, VerifyCode } from "./parts/fragments.ts";
 
 export { Theme, ThemeMachine } from "./parts/theme.ts";
 
-export { Deposit, DepositMachine, QuickPreset, QuickPresetMachine } from "./parts/deposit.ts";
-
+// [!region actors-and-app]
 export const themeActor = actorRef(ThemeMachine, "main");
 export const depositActor = actorRef(DepositMachine, "main");
 
@@ -35,3 +36,4 @@ export const bankApp = app({
 });
 
 export const bankSetup = runtimeSetup({ app: bankApp, services: BankLive });
+// [!endregion actors-and-app]

@@ -15,7 +15,7 @@ flowchart LR
 - **Imports:** `inspect`, `render`, `attachInspector`, `trace`, `Model`, `RuntimeCut`, `InspectorBuffer`, `InspectorRecord` from `"flow-state/inspect"`.
 - **Effect types:** [`Effect.gen`](https://effect.website) and [`Effect.promise`](https://effect.website) for awaiting `runtime.ready()`, `buffer.drain()`, and `runtime.dispose()` (see [Effect Basics](/effect-basics)).
 - **Rules enforced:**
-  - `inspect(app)` loads any lazy `{ id, load }` entries to complete the `Model` without running machine code or services.
+  - `inspect(app)` loads any lazy `{ id, load }` entries to complete the `Model` without running machine code or services, and skips apps with inline function guards (`TypeFactsUnavailable` — use `flow graph` or `flow explain` for compile-time facts).
   - `inspect(runtime)` is synchronous, passive, and works across every lifecycle (`Inert`, `Booting`, `Open`, `Disposing`, `Disposed`).
   - `attachInspector` delivers redacted records (`hmac:` 64-hex digests on sensitive values); each sink name attaches once per Runtime (`InspectorAlreadyAttached`).
 
@@ -26,44 +26,17 @@ flowchart LR
 To build custom architecture checks, lint scripts, or Mermaid diagrams without booting services or Effect layers, pass your compiled `app` to `inspect(app)` and format the returned `Model` with `render(model, format)`:
 
 ```ts
-import { app, definition, machine } from "flow-state";
-import { inspect, render } from "flow-state/inspect";
-
-const events = { Send: {} };
-const Deposit = definition({ id: "Bank/Deposit", states: ["OPEN", "DONE"], events, memory: {} });
-const DepositMachine = machine(Deposit, ({ S }) => ({
-  default: S.OPEN,
-  states: { OPEN: { on: { Send: S.DONE } }, DONE: {} },
-}));
-const bankApp = app({ id: "bank", machines: { deposit: DepositMachine } });
-const model = await inspect(bankApp); // [!code hl]
-render(model, "text"); // → "app bank · ...\nmachine Bank/Deposit..."
-render(model, "mermaid"); // → "stateDiagram-v2\n    %% Bank/Deposit..."
+// [!include examples/guides/inspection.ts:static-inspect]
 ```
 
-Pass `"text"`, `"json"`, or `"mermaid"` to `render(model, format)` (note: this `render` from `flow-state/inspect` formats static `Model` values, while `render` from `flow-state` formats `Diagnostic` values). `model.appFingerprint` gives you a deterministic SHA‑256 digest of your app's static structure.
+Pass `"text"`, `"json"`, or `"mermaid"` to `render(model, format)` (note: this `render` from `flow-state/inspect` formats static `Model` values, while `render` from `flow-state` formats `Diagnostic` values). `model.appFingerprint` gives you a deterministic SHA‑256 digest of your app's static structure. Note that `inspect(app)` skips apps with inline function guards (`TypeFactsUnavailable` — use `flow graph` or `flow explain` for compile-time facts).
 
 ## Inspect live lanes and writes still waiting for an answer
 
-When debugging a hung UI, pass a `Runtime` to `inspect(runtime)`. It synchronously returns a `RuntimeCut` exposing active `lanes`, `work`, `timers`, `streams`, `resources`, and writes still waiting for an answer:
+When debugging a hung UI, pass a `Runtime` to `inspect(runtime)`. It synchronously returns a `RuntimeCut` whose `cut.lifecycle` is `"Open"` while running, exposing active `lanes`, `work`, `timers`, `streams`, `resources`, and writes still waiting for an answer:
 
 ```ts
-import { Effect } from "effect";
-import { inspect } from "flow-state/inspect";
-import { bankSetup, Deposit, depositActor } from "./bank";
-
-export const readLiveCut = Effect.gen(function* () {
-  const runtime = bankSetup.construct();
-  yield* runtime.ready();
-  runtime.ensureActor(depositActor).send(Deposit.E.Send({ cents: 500 }));
-
-  const cut = inspect(runtime); // [!code hl]
-  cut.lifecycle; // → "Open"
-  cut.lanes; // → [{ actor: "Bank/Deposit/main", operation: "deposit", state: "InFlight", phase: "OnWire", ... }]
-  cut.work; // → [{ kind: "write", operation: "deposit", waitsFor: "reply" }]
-
-  yield* runtime.dispose();
-});
+// [!include examples/guides/inspection.ts:runtime-cut]
 ```
 
 <details>
@@ -80,22 +53,7 @@ Every `RuntimeCut` also provides per-actor state (`cut.actors`), active SSR batc
 Polling `inspect(runtime)` only catches the current cut—not the guard refusal or DOM click origin that led up to it. Attach a bounded ring buffer with `attachInspector(runtime, { capacity })` before `runtime.ready()` to record every turn, origin (`handle`), and issue in order, then drain and inspect `buffer.snapshot().records`:
 
 ```ts
-import { Effect } from "effect";
-import { attachInspector } from "flow-state/inspect";
-import { bankSetup, Deposit, depositActor } from "./bank";
-
-export const traceLiveBuffer = Effect.gen(function* () {
-  const runtime = bankSetup.construct();
-  const buffer = attachInspector(runtime, { capacity: 128 }); // [!code hl]
-  yield* runtime.ready();
-  runtime.ensureActor(depositActor).send(Deposit.E.Send({ cents: 500 }));
-
-  yield* Effect.promise(() => buffer.drain());
-  const records = buffer.snapshot().records; // [!code hl]
-  records.map((entry) => entry._tag); // → ["Evidence", "Evidence", ...]
-  yield* Effect.promise(() => buffer.dispose());
-  yield* runtime.dispose();
-});
+// [!include examples/guides/inspection.ts:inspector-buffer]
 ```
 
 Each `InspectorRecord` carries one of five tagged shapes (`Evidence`, `Origin`, `Missed`, `Snapshot`, or `SinkFailed`). Call `buffer.clear()` to reset the window while preserving sequence numbers, or pass a callback directly to `attachInspector(runtime, take)` to stream records to devtools.
@@ -105,19 +63,10 @@ Each `InspectorRecord` carries one of five tagged shapes (`Evidence`, `Origin`, 
 When a QA engineer or CI job hits an edge case, export the Story's redacted trace as portable bytes (`Uint8Array`) and load, summarize, diff, or measure model coverage offline without needing the app or services:
 
 ```ts
-import { inspect, trace } from "flow-state/inspect";
-import { bankApp, heldRun, lostRun } from "./bank";
-
-const bytes = trace.export(heldRun.trace); // [!code hl]
-const restored = trace.import(bytes); // → Trace (throws FlowError if corrupt)
-
-trace.summary(restored).counts; // → { Published: 3, Turn: 2, ... }
-trace.sections(restored, { actor: "Bank/Deposit", issuesOnly: true }).diagnostics; // → []
-trace.compare(heldRun.trace, lostRun.trace); // → Different { fact: "event ..." }
-trace.coverage(await inspect(bankApp), [restored]).transitions; // → unexercised transition places
+// [!include examples/guides/inspection.ts:trace-compare]
 ```
 
-`trace.sections(t, filters?)` returns sequence numbers grouped across 13 sections (including `transitions`, `sends`, `lanes`, `endings`, and `diagnostics`). `trace.compare(a, b)` fails with `ArtifactIdentityMismatch` when comparing traces from different apps or builds.
+`trace.sections(t, filters?)` returns sequence numbers grouped across 13 sections (including `sections.transitions`, `sends`, `lanes`, `endings`, and `diagnostics`). `trace.compare(a, b)` returns a `Result.Result`—inspect `Result.isSuccess(compared)` for the comparison fact, or handle `ArtifactIdentityMismatch` when comparing traces from different apps or builds.
 
 ## Pitfalls
 
@@ -151,98 +100,7 @@ Inspector records are delivered asynchronously on a task _after_ the publication
 <summary>Full runnable example (09-inspect/01-inspect-and-sensitive-values.ts)</summary>
 
 ```ts
-// Inspect an app and a Runtime, and keep sensitive values out
-
-import assert from "node:assert/strict";
-import { Effect, Redacted, Schema } from "effect";
-import { actorRef, app, definition, Flow, machine, runtimeSetup } from "flow-state";
-import { attachInspector, inspect, render } from "flow-state/inspect";
-import { Story, traceView } from "flow-state/testing";
-
-// Example: a card entry whose number and holder are sensitive
-export const CardEntry = definition({
-  id: "Docs/CardEntry",
-  states: ["EMPTY", "ENTERED"],
-  events: {
-    Enter: {
-      cardNumber: Schema.Redacted(Schema.String),
-      holder: Schema.String.annotate({ sensitive: true }),
-    },
-    Clear: {},
-  },
-  memory: {
-    cardNumber: Flow.initial(Schema.Redacted(Schema.String), Redacted.make("")),
-    holder: Flow.initial(Schema.String.annotate({ sensitive: true }), ""),
-  },
-});
-
-export const CardEntryMachine = machine(CardEntry, ({ S }) => ({
-  default: S.EMPTY,
-  on: {
-    Enter: {
-      target: S.ENTERED,
-      updateMemory: ({ event }) => ({ cardNumber: event.cardNumber, holder: event.holder }),
-    },
-    Clear: {
-      target: S.EMPTY,
-      updateMemory: () => ({ cardNumber: Redacted.make(""), holder: "" }),
-    },
-  },
-}));
-
-export const card = actorRef(CardEntryMachine, "checkout");
-
-export const cardApp = app({ id: "cards", machines: { card: CardEntryMachine } });
-export const cardSetup = runtimeSetup({ app: cardApp });
-
-export const entered = CardEntry.E.Enter({
-  cardNumber: Redacted.make("4242 4242 4242 4242"),
-  holder: "Ada Lovelace",
-});
-
-// Example: read an app's structure without running it
-const model = await inspect(cardApp);
-
-assert.match(render(model, "text"), /Docs\/CardEntry/u);
-
-assert.match(render(model, "mermaid"), /EMPTY/u);
-
-// Example: read a live Runtime and watch its evidence
-export const live = Effect.gen(function* () {
-  const runtime = cardSetup.construct();
-  const buffer = attachInspector(runtime, { capacity: 100 });
-
-  yield* runtime.ready();
-  runtime.ensureActor(card).send(entered);
-
-  const cut = inspect(runtime);
-
-  assert.equal(cut.actors.length, 1);
-  assert.equal(cut.actors[0]?.snapshot.state, "ENTERED");
-
-  yield* Effect.sleep("50 millis");
-  assert.ok(buffer.snapshot().records.length > 0);
-
-  yield* runtime.dispose();
-});
-
-// Example: a Story over the card entry
-export const typesCard = Story.app(cardSetup, { id: "cards/types", fixtures: [], runRules: [] })
-  .ensure(card)
-  .send(card, entered)
-  .checkpoint("entered");
-
-// Example: check the number and the holder leave the process as digests
-const typed = await typesCard.run();
-const shown = JSON.stringify(traceView(typed));
-
-assert.equal(typed.checkpoints.entered.read(card)?.state, "ENTERED");
-
-assert.ok(!shown.includes("4242"));
-
-assert.ok(!shown.includes("Ada Lovelace"));
-
-assert.match(shown, /hmac:/u);
+// [!include examples/09-inspect/01-inspect-and-sensitive-values.ts:full]
 ```
 
 </details>

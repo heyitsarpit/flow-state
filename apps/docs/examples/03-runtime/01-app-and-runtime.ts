@@ -31,7 +31,7 @@ export const welcome = transaction({
 // Example: a machine, an app and a setup that provides its services
 export const Signup = definition({
   id: "Docs/Signup",
-  states: ["FORM", "SENDING", "SENT"],
+  states: ["FORM", "SENT"],
   events: { Join: { email: Schema.String } },
   internalEvents: { Welcomed: {}, Unsure: Flow.uncertain({}) },
   memory: {},
@@ -50,12 +50,10 @@ export const SignupMachine = machine(Signup, ({ S, O }) => ({
     FORM: {
       on: {
         Join: {
-          target: S.SENDING,
           actions: [O.welcome.commit(({ event }) => ({ to: event.email }))],
         },
       },
     },
-    SENDING: {},
     SENT: {},
   },
 }));

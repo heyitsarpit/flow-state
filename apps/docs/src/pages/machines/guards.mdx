@@ -20,19 +20,7 @@ When a click does nothing, silent boolean guards leave you guessing why—did th
 Attach an array of checks to any transition's `guard` field (using [Effect `Schema`](https://effect.website/docs/schema/introduction) on payloads). Return `true` when legal, or `deny("Reason")` so refusals are recorded:
 
 ```ts
-import { Schema } from "effect";
-import { definition, deny, machine } from "flow-state";
-export const Deposit = definition({
-  id: "Bank/Deposit",
-  states: ["OPEN", "SENDING"],
-  events: { Send: { cents: Schema.Number } },
-});
-export const DepositMachine = machine(Deposit, ({ S }) => ({
-  default: S.OPEN,
-  on: {
-    Send: { guard: [({ event }) => event.cents > 0 || deny("NonPositive")], target: S.SENDING }, // [!code hl]
-  },
-}));
+// [!include examples/guides/guards.tsx:guards-intro]
 ```
 
 Sending a zero-cent `Send` leaves the actor in `"OPEN"` and records a `"NonPositive"` denial.
@@ -42,119 +30,35 @@ Sending a zero-cent `Send` leaves the actor in `"OPEN"` and records a `"NonPosit
 Pass an array of candidate transitions when one event routes differently depending on `memory`, `context`, or an in-flight write. Flow State checks each branch top to bottom and runs the first matching branch:
 
 <details>
-<summary>Show VerifiedDeposit definition (with frozen flag and transaction)</summary>
+<summary>Show Deposit definition (with frozen flag and operations)</summary>
 
 ```ts
-import { Context, Effect, Schema } from "effect";
-import { definition, Flow, Outcome, transaction } from "flow-state";
-
-class Declined extends Schema.TaggedError<Declined>()("Declined", { code: Schema.String }) {}
-class NoResponse extends Schema.TaggedError<NoResponse>()("NoResponse", { why: Schema.String }) {}
-class BankApi extends Context.Service<
-  BankApi,
-  {
-    readonly deposit: (input: {
-      readonly account: string;
-      readonly cents: number;
-    }) => Effect.Effect<{ readonly cents: number }, Declined | NoResponse>;
-  }
->()("Bank/Api") {}
-
-export const deposit = transaction({
-  id: "Bank/deposit",
-  input: { account: Schema.String, cents: Schema.Number },
-  key: ["account"],
-  concurrency: "reject",
-  services: [BankApi],
-  commit: (input) =>
-    BankApi.use((bank) => bank.deposit(input)).pipe(
-      Effect.flatMap((done) => Outcome.success(done)),
-      Effect.catchTag("Declined", (error) => Outcome.failure(error)),
-      Effect.catchTag("NoResponse", (error) => Outcome.unknown(error)),
-    ),
-});
-
-export const VerifiedDeposit = definition({
-  id: "Bank/Deposit",
-  states: ["OPEN", "VERIFYING", "SENDING"],
-  events: { Send: { cents: Schema.Number } },
-  memory: { frozen: Flow.initial(Schema.Boolean, false) },
-  operations: ({ E }) => ({
-    deposit: deposit.outcomes({
-      success: E.Done,
-      failure: { Declined: E.Refused.from((e) => ({ code: e.code })) },
-      notSent: E.Busy,
-      unknown: E.Unsure,
-    }),
-  }),
-  internalEvents: {
-    Done: {},
-    Refused: { code: Schema.String },
-    Busy: {},
-    Unsure: Flow.uncertain({}),
-  },
-});
+// [!include examples/guides/guards.tsx:verified-def]
 ```
 
 </details>
 
 ```ts
-import { deny, machine } from "flow-state";
-
-export const VerifiedMachine = machine(VerifiedDeposit, ({ S, O }) => ({
-  default: S.OPEN,
-  on: {
-    Send: [
-      {
-        guard: [
-          ({ event }) => event.cents > 0 || deny("NonPositiveAmount"),
-          ({ event }) => event.cents <= 50_000 || deny("NeedsVerification"), // [!code hl]
-          ({ memory }) => !memory.frozen || deny("AccountFrozen"),
-          O.deposit.idle(() => ({ account: "main" })), // [!code hl]
-        ],
-        target: S.SENDING,
-        actions: [O.deposit.commit(({ event }) => ({ account: "main", cents: event.cents }))],
-      },
-      { guard: [({ event }) => event.cents > 50_000 || deny("UnderLimit")], target: S.VERIFYING },
-    ],
-  },
-}));
+// [!include examples/guides/guards.tsx:verified-machine]
 ```
 
-Operation guards like `O.deposit.idle` check write-lane status directly. Call `O.deposit.retryable(() => ({ account: "main" }), { times: 3 })` when retrying failed writes instead of keeping manual retry counters in `memory`.
+Operation guards like `O.deposit.idle` check write-lane status directly. Call `O.deposit.retryable(() => ({ account: "main" }), { times: 2 })` when retrying failed writes instead of keeping manual retry counters in `memory`.
 
 ## Preview button eligibility in your UI
 
-Instead of duplicating guard math inside React `disabled` props, pass any `Snapshot` and event to `check(snapshot, event)`. Treat anything other than `GuardOutcome.$is("Allowed")` as blocked (both `"Denied"` and `"Unhandled"` in the current state), and check `GuardOutcome.$is("Denied")` to read `outcome.reasons`:
+Instead of duplicating guard math inside React `disabled` props, pass any `Snapshot` and event to `check(snapshot, event)`. Treat anything other than `GuardOutcome.$is("Allowed")` as blocked (both `"Denied"` and `"Unhandled"` in the current state), and check `GuardOutcome.$is("Denied")` to read `outcome.reasons[0]?.code`:
 
 <details>
 <summary>Show depositActor setup</summary>
 
 ```ts
-import { actorRef } from "flow-state";
-
-export const depositActor = actorRef(DepositMachine, "main");
+// [!include examples/guides/guards.tsx:deposit-actor]
 ```
 
 </details>
 
 ```tsx
-import { check, GuardOutcome } from "flow-state";
-import { useActorByRef, useView } from "flow-state/react";
-
-function DepositButton({ cents }: { readonly cents: number }) {
-  const actor = useActorByRef(depositActor, {});
-  const snapshot = useView(actor, (snap) => snap);
-  const outcome = check(snapshot, Deposit.E.Send({ cents })); // [!code hl]
-  const blocked = !GuardOutcome.$is("Allowed")(outcome); // [!code hl]
-  const reason = GuardOutcome.$is("Denied")(outcome) ? outcome.reasons[0]?.code : undefined;
-
-  return (
-    <button disabled={blocked} onClick={() => actor.send(Deposit.E.Send({ cents }))}>
-      {reason !== undefined ? `Blocked: ${reason}` : `Deposit $${cents / 100}`}
-    </button>
-  );
-}
+// [!include examples/guides/guards.tsx:deposit-button]
 ```
 
 Checking eligibility with `check` stays purely read-only: it never runs actions or changes the actor's state.
@@ -177,7 +81,7 @@ npx flow trace bank/refused --issues
 ```text
 story bank/refused · 3 steps, 1 turn, 1 denial, 0 issues
   step 2 · deposit:main  OPEN  Send({ cents: 0 })
-  ╰─ denied: NonPositive (states.OPEN.on.Send.guard[0])
+  ╰─ denied: NonPositiveAmount (states.OPEN.on.Send.guard[0])
 ```
 
 </details>
@@ -219,79 +123,8 @@ Use `check` to preview button eligibility cleanly, because `actor.send(...)` re-
 <details>
 <summary>Full runnable example</summary>
 
-```ts
-import { Effect, Option, Schema } from "effect";
-import {
-  actorRef,
-  app,
-  check,
-  definition,
-  deny,
-  Flow,
-  GuardOutcome,
-  machine,
-  runtimeSetup,
-} from "flow-state";
-
-export const Deposit = definition({
-  id: "Bank/Deposit",
-  states: ["OPEN", "VERIFYING", "SENDING"],
-  events: { Send: { cents: Schema.Number }, Reset: {} },
-  memory: { dailyLimitCents: Flow.initial(Schema.Number, 50_000) },
-});
-
-export const DepositMachine = machine(Deposit, ({ S }) => ({
-  default: S.OPEN,
-  on: { Reset: S.OPEN },
-  states: {
-    OPEN: {
-      on: {
-        Send: [
-          {
-            guard: [
-              ({ event }) => event.cents > 0 || deny("NonPositive"),
-              ({ event }) => event.cents <= 50_000 || deny("NeedsVerification"),
-            ],
-            target: S.SENDING,
-          },
-          {
-            guard: [({ event }) => event.cents > 50_000 || deny("UnderLimit")],
-            target: S.VERIFYING,
-          },
-        ],
-      },
-    },
-    VERIFYING: {},
-    SENDING: {},
-  },
-}));
-
-export const depositActor = actorRef(DepositMachine, "main");
-export const bankSetup = runtimeSetup({
-  app: app({ id: "bank", machines: { deposit: DepositMachine } }),
-});
-
-export const runGuards = Effect.gen(function* () {
-  const runtime = bankSetup.construct();
-  yield* runtime.ready();
-
-  const actor = runtime.ensureActor(depositActor);
-  const before = Option.getOrThrow(actor.getSnapshot());
-
-  const previewZero = check(before, Deposit.E.Send({ cents: 0 }));
-  const isDenied = GuardOutcome.$is("Denied")(previewZero);
-
-  actor.send(Deposit.E.Send({ cents: 0 }));
-  const stillOpen = Option.getOrThrow(actor.getSnapshot()).state;
-
-  actor.send(Deposit.E.Send({ cents: 500 }));
-  const afterValid = Option.getOrThrow(actor.getSnapshot()).state;
-
-  yield* runtime.dispose();
-  return { isDenied, stillOpen, afterValid };
-});
-
-console.log(await Effect.runPromise(runGuards));
+```tsx
+// [!include examples/guides/guards.tsx:full]
 ```
 
 </details>

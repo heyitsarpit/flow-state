@@ -1,7 +1,6 @@
 // The flow command line
 
-// Prose: TBD
-
+// [!region full]
 import assert from "node:assert/strict";
 import { Schema } from "effect";
 import { actorRef, app, definition, Flow, machine, runtimeSetup } from "flow-state";
@@ -80,3 +79,4 @@ assert.equal(config.apps[0]?.app.id, "counter");
 // flow trace counter/adds-up --step 2
 // flow trace counter/adds-up --actor counter --format json
 // flow trace counter/adds-up --issues
+// [!endregion full]

@@ -5,7 +5,7 @@ Real network bugs hide in timing gaps—a user clicks Deposit twice in 50 millis
 ```mermaid
 flowchart LR
   S["Story steps<br/>send · world · advance"] --> W["BankServer fake<br/>hold · drop · duplicate"]
-  W --> M["Deposit machine<br/>SENDING → DONE or CHECKING"]
+  W --> M["Deposit machine<br/>OPEN → DONE or CHECKING"]
 ```
 
 <details>
@@ -25,22 +25,7 @@ flowchart LR
 `Fake.server` holds your backend's actual state (`truth`) in memory. Each `Fake.call` updates `truth` atomically and returns a typed outcome—or fails with `lost()` when a Story cuts the wire:
 
 ```ts
-import { Exit, Schema } from "effect";
-import { Fake } from "flow-state/testing";
-class NoResponse extends Schema.TaggedError<NoResponse>()("NoResponse", { why: Schema.String }) {}
-const Truth = Schema.Struct({ balance: Schema.Number });
-const req = { cents: Schema.Number };
-const add = (cur: { balance: number }, arg: { cents: number }) => {
-  const next = { balance: cur.balance + arg.cents };
-  return { truth: next, exit: Exit.succeed(next) };
-};
-const deposit = Fake.call({ request: req, success: Truth, failure: Schema.Never, handle: add });
-export const BankServer = Fake.server("BankServer", {
-  truth: Truth,
-  initial: { balance: 0 }, // [!code hl]
-  endpoints: { deposit },
-  lost: () => new NoResponse({ why: "lost" }),
-});
+// [!include examples/bank/parts/fake.ts:bank-server]
 ```
 
 <details>
@@ -53,154 +38,45 @@ export const BankServer = Fake.server("BankServer", {
 Next, wrap `BankServer` in a `Layer` that satisfies your app's `BankApi` port. Your machine code talks to `BankApi` as usual and never knows a fake answered it:
 
 ```ts
-import { Effect, Layer } from "effect";
-import { BankApi } from "./bank";
-
-export const BankFake = Layer.effect(
-  BankApi,
-  Effect.map(BankServer, (server) => ({
-    deposit: ({ cents }) => server.deposit({ cents }), // [!code hl]
-  })),
-);
+// [!include examples/bank/parts/fake.ts:bank-fake]
 ```
 
 <details>
-<summary>Show setup: Bank Deposit machine, service, and Story helper</summary>
+<summary>Show setup: Bank/NoUnhandled Story rule</summary>
 
 ```ts
-import { Context, Effect, Layer, Schema } from "effect";
-import {
-  actorRef,
-  app,
-  definition,
-  Flow,
-  machine,
-  Outcome,
-  runtimeSetup,
-  transaction,
-} from "flow-state";
-import { Story, type Rule } from "flow-state/testing";
-
-export class NoResponse extends Schema.TaggedError<NoResponse>()("NoResponse", {
-  why: Schema.String,
-}) {}
-
-export class BankApi extends Context.Service<
-  BankApi,
-  {
-    readonly deposit: (input: {
-      cents: number;
-    }) => Effect.Effect<{ readonly balance: number }, NoResponse>;
-  }
->()("Bank/Api") {}
-
-export const deposit = transaction({
-  id: "Bank/deposit",
-  input: { account: Schema.String, cents: Schema.Number },
-  key: ["account"],
-  concurrency: "reject",
-  services: [BankApi],
-  commit: (input) =>
-    BankApi.use((bank) => bank.deposit({ cents: input.cents })).pipe(
-      Effect.catchTag("NoResponse", (error) => Outcome.unknown(error)),
-    ),
-});
-
-export const Deposit = definition({
-  id: "Bank/Deposit",
-  states: ["OPEN", "SENDING", "DONE", "CHECKING"],
-  events: { Send: { cents: Schema.Number } },
-  internalEvents: { Done: {}, Busy: {}, Unsure: Flow.uncertain({}), AutoReset: {} },
-  schedules: { autoReset: {} },
-  memory: {},
-  operations: ({ E }) => ({
-    deposit: deposit.outcomes({ success: E.Done, failure: {}, notSent: E.Busy, unknown: E.Unsure }),
-  }),
-});
-
-export const DepositMachine = machine(Deposit, ({ S, E, O }) => ({
-  default: S.OPEN,
-  on: {
-    Done: S.DONE,
-    Busy: S.SENDING,
-    Unsure: { target: S.CHECKING, actions: [O.deposit.cancel] },
-    AutoReset: S.OPEN,
-  },
-  states: {
-    OPEN: {
-      on: {
-        Send: {
-          target: S.SENDING,
-          actions: [O.deposit.commit(({ event }) => ({ account: "main", cents: event.cents }))],
-        },
-      },
-    },
-    SENDING: {},
-    DONE: {
-      schedules: { autoReset: { schedule: "5 seconds", send: E.AutoReset } },
-    },
-    CHECKING: {},
-  },
-}));
-
-export const depositActor = actorRef(DepositMachine, "main");
-export const bankApp = app({ id: "bank", machines: { deposit: DepositMachine } });
-export const BankLive = Layer.succeed(BankApi, {
-  deposit: ({ cents }) => Effect.succeed({ balance: cents }),
-});
-export const bankSetup = runtimeSetup({ app: bankApp, services: BankLive });
-export const bankRules: ReadonlyArray<Rule> = [
-  { rule: "DepositBalancePositive", broken: () => [] },
-];
+// [!include examples/bank/parts/stories.ts:no-unhandled]
 ```
 
 </details>
 
 ## Script inert scenarios with `Story.app` and `.world(...)`
 
-Calling `Story.app(setup, { id, fixtures, runRules })` builds a pure script with zero side effects until `.run()` executes it. Read both actor snapshots and fake server truth at any checkpoint:
+Calling `Story.app(setup, { id, fixtures, runRules })` builds a pure script with zero side effects until `.run()` executes it. While `BankServer.deposit.hold()` is active, the operation row is pending with the actor still in `OPEN` (absorbing duplicate `Send` clicks) until `release()` lands the deposit in `DONE`:
 
 ```ts
-import { Story } from "flow-state/testing";
-import { BankFake, BankServer, bankRules, bankSetup, Deposit, depositActor } from "./bank";
-
-const held = Story.app(bankSetup, { id: "bank/held", fixtures: [BankFake], runRules: bankRules })
-  .ensure(depositActor)
-  .world(BankServer.deposit.hold()) // [!code hl]
-  .send(depositActor, Deposit.E.Send({ cents: 500 }))
-  .checkpoint("waiting")
-  .world(BankServer.deposit.release()) // [!code hl]
-  .checkpoint("landed");
-
-const ran = await held.run();
-ran.checkpoints.waiting.read(depositActor)?.state; // → "SENDING"
-ran.checkpoints.waiting.read(BankServer).balance; // → 0
-ran.checkpoints.landed.read(depositActor)?.state; // → "DONE"
-ran.checkpoints.landed.read(BankServer).balance; // → 500
+// [!include examples/bank/parts/stories.ts:double-click]
 ```
 
 ## Inject dropped replies, duplicates, and network faults
 
-The hardest production bug to reproduce is a response lost _after_ the server committed the money. Pass `BankServer.deposit.drop({ at: "response" })` to `.world(...)` so the fake updates `truth` first and then drops the reply with `lost()`:
+The hardest production bug to reproduce is a response lost _after_ the server committed the money. Pass `BankServer.deposit.drop({ at: "response" })` to `.world(...)` so the fake updates `truth` first and then drops the reply with `lost()`, moving the actor to `"CHECKING"` at the `"checking"` checkpoint—where you can reconcile via `CheckBalance` or `Retry` idempotently:
 
-```ts
-import { Story } from "flow-state/testing";
-import { BankFake, BankServer, bankRules, bankSetup, Deposit, depositActor } from "./bank";
+:::code-group
 
-const lostReply = Story.app(bankSetup, {
-  id: "bank/lost",
-  fixtures: [BankFake],
-  runRules: bankRules,
-})
-  .ensure(depositActor)
-  .world(BankServer.deposit.drop({ at: "response" })) // [!code hl]
-  .send(depositActor, Deposit.E.Send({ cents: 500 }))
-  .checkpoint("unsure");
-
-const run = await lostReply.run();
-run.checkpoints.unsure.read(BankServer).balance; // → 500
-run.checkpoints.unsure.read(depositActor)?.state; // → "CHECKING"
+```ts [Lost reply]
+// [!include examples/bank/parts/stories.ts:lost-deposit]
 ```
+
+```ts [Reconciles on check]
+// [!include examples/bank/parts/stories.ts:reconciles]
+```
+
+```ts [Idempotent retry]
+// [!include examples/bank/parts/stories.ts:idempotent-retry]
+```
+
+:::
 
 Every `Fake.call` endpoint supports a complete vocabulary of wire directives inside `.world(...)` or the initial `world` option on `Story.app`:
 
@@ -225,45 +101,16 @@ Virtual time only moves when you call `.advance(...)`, and every step finishes i
 
 :::code-group
 
-```ts [Virtual time & concurrency]
-import { Story } from "flow-state/testing";
-import { BankFake, bankRules, bankSetup, Deposit, depositActor } from "./bank";
+```ts [Settled & next deadline]
+// [!include examples/guides/stories-and-fakes.ts:settled-and-advance]
+```
 
-const timed = Story.app(bankSetup, {
-  id: "bank/cooldown",
-  fixtures: [BankFake],
-  runRules: bankRules,
-})
-  .ensure(depositActor)
-  .send(depositActor, Deposit.E.Send({ cents: 500 }))
-  .checkpoint("settled", { at: { settled: Deposit.O.deposit } }) // [!code hl]
-  .advance("4 seconds")
-  .advance({ next: { actor: depositActor, schedule: "autoReset" } }) // [!code hl]
-  .together((step) =>
-    step
-      .send(depositActor, Deposit.E.Send({ cents: 100 }))
-      .send(depositActor, Deposit.E.Send({ cents: 200 })),
-  );
+```ts [Fixed duration]
+// [!include examples/bank/parts/stories.ts:auto-resets]
 ```
 
 ```ts [Single machine & fragment]
-import { Story } from "flow-state/testing";
-import { bankRules, Deposit, DepositMachine } from "./bank";
-import { VerifyCode } from "./fragments";
-
-const oneMachine = Story.machine(DepositMachine, { id: "bank/unit", runRules: bankRules })
-  .send(Deposit.E.Send({ cents: 500 }))
-  .checkpoint("sent");
-
-const fragment = Story.fragment(VerifyCode, { id: "bank/verify-fragment", runRules: bankRules })
-  .enter({})
-  .send(VerifyCode.E.Sent())
-  .send(VerifyCode.E.Submit({ code: "0000" }))
-  .advance("1 second")
-  .leave();
-
-const fragRun = await fragment.run();
-fragRun.checkpoints; // exits and callbacks appear as Exited and Called records
+// [!include examples/guides/stories-and-fakes.ts:machine-and-fragment]
 ```
 
 :::
@@ -277,24 +124,7 @@ fragRun.checkpoints; // exits and callbacks appear as Exited and Called records
 When testing a `stream` operation (see [Streams](/network/streams)), `Fake.stream(contract)` gives you both an Effect `Layer` and `.world(...)` controls to announce socket connections, emit frames, and inject disconnects:
 
 ```ts
-import { Story, Fake } from "flow-state/testing";
-import { balanceFeed, BankApi, bankRules, bankSetup, depositActor, NoResponse } from "./bank";
-
-const fakeFeed = Fake.stream(balanceFeed);
-const streams = Story.app(bankSetup, {
-  id: "bank/feed",
-  fixtures: [fakeFeed.layer(BankApi)],
-  runRules: bankRules,
-})
-  .ensure(depositActor)
-  .world(fakeFeed.live({ account: "main" }, { proof: "connected" })) // [!code hl]
-  .world(fakeFeed.emit({ account: "main" }, { cents: 12_500 })) // [!code hl]
-  .checkpoint("updated")
-  .world(fakeFeed.fail({ account: "main" }, new NoResponse({ why: "socket dropped" })))
-  .checkpoint("disconnected");
-
-const feedRun = await streams.run();
-feedRun.checkpoints.updated.read(depositActor)?.state; // → "OPEN"
+// [!include examples/guides/stories-and-fakes.ts:fake-stream]
 ```
 
 You can simulate missed catch-up pages with `fakeFeed.catchUpPage(key, page)` or heartbeats with `ping(key)`. Simulate temporary outages with `down(key, reason)` or hung teardown with `ignoreAbort(key)` plus `close(key)`.
@@ -331,174 +161,7 @@ A fragment Story tracks whether the stand-in host is inside the fragment: `.ente
 <summary>Full runnable example (08-testing/01-stories-and-fakes.ts)</summary>
 
 ```ts
-// Stories and fakes
-
-import assert from "node:assert/strict";
-import { Context, Effect, Exit, Layer, Schema } from "effect";
-import {
-  actorRef,
-  app,
-  definition,
-  Flow,
-  machine,
-  Outcome,
-  runtimeSetup,
-  transaction,
-} from "flow-state";
-import { Fake, Story } from "flow-state/testing";
-
-// Example: the service the app calls
-export class NoResponse extends Schema.TaggedError<NoResponse>()("NoResponse", {
-  why: Schema.String,
-}) {}
-
-export class BankApi extends Context.Service<
-  BankApi,
-  {
-    readonly deposit: (input: {
-      readonly cents: number;
-    }) => Effect.Effect<{ readonly balance: number }, NoResponse>;
-  }
->()("Docs/BankApi") {}
-
-// Example: the real port over fetch, which a Story replaces
-const BankLive = (origin: string) =>
-  Layer.succeed(
-    BankApi,
-    BankApi.of({
-      deposit: ({ cents }) =>
-        Effect.tryPromise({
-          try: async () => {
-            const response = await fetch(`${origin}/deposits`, {
-              method: "POST",
-              body: JSON.stringify({ cents }),
-            });
-
-            return Schema.decodeUnknownSync(Schema.Struct({ balance: Schema.Number }))(
-              await response.json(),
-            );
-          },
-          catch: (error) => new NoResponse({ why: String(error) }),
-        }),
-    }),
-  );
-
-// Example: a fake server that stands in for the bank, and the port fake over it
-export const Bank = Fake.server("Bank", {
-  truth: Schema.Struct({ balance: Schema.Number }),
-  initial: { balance: 0 },
-  endpoints: {
-    deposit: Fake.call({
-      request: { cents: Schema.Number },
-      success: Schema.Struct({ balance: Schema.Number }),
-      failure: Schema.Never,
-      handle: (truth: { readonly balance: number }, { cents }) => {
-        const balance = truth.balance + cents;
-
-        return { truth: { balance }, exit: Exit.succeed({ balance }) };
-      },
-    }),
-  },
-  lost: () => new NoResponse({ why: "lost" }),
-});
-
-export const BankFake = Layer.effect(
-  BankApi,
-  Effect.map(Bank, (bank) => BankApi.of({ deposit: bank.deposit })),
-);
-
-// Example: the machine under test
-export const deposit = transaction({
-  id: "Docs/deposit",
-  input: { account: Schema.String, cents: Schema.Number },
-  key: ["account"],
-  concurrency: "reject",
-  services: [BankApi],
-  commit: (input) =>
-    BankApi.use((bank) => bank.deposit({ cents: input.cents })).pipe(
-      Effect.catchTag("NoResponse", (error) => Outcome.unknown(error)),
-    ),
-});
-
-export const Account = definition({
-  id: "Docs/Account",
-  states: ["READY", "SENDING", "DONE", "CHECKING"],
-  events: { Deposit: { cents: Schema.Number } },
-  internalEvents: { Deposited: { balance: Schema.Number }, Unsure: Flow.uncertain({}) },
-  memory: { balance: Flow.initial(Schema.Number, 0) },
-  operations: ({ E }) => ({
-    deposit: deposit.outcomes({
-      success: E.Deposited.from((done) => ({ balance: done.balance })),
-      failure: {},
-      unknown: E.Unsure,
-    }),
-  }),
-});
-
-export const AccountMachine = machine(Account, ({ S, O }) => ({
-  default: S.READY,
-  on: {
-    Deposited: { target: S.DONE, updateMemory: ({ event }) => ({ balance: event.balance }) },
-    Unsure: { target: S.CHECKING, actions: [O.deposit.cancel] },
-  },
-  states: {
-    READY: {
-      on: {
-        Deposit: {
-          target: S.SENDING,
-          actions: [O.deposit.commit(({ event }) => ({ account: "main", cents: event.cents }))],
-        },
-      },
-    },
-    SENDING: {},
-    DONE: {},
-    CHECKING: {},
-  },
-}));
-
-export const account = actorRef(AccountMachine, "main");
-
-export const bankSetup = runtimeSetup({
-  app: app({ id: "bank", machines: { account: AccountMachine } }),
-  services: BankLive("https://bank.example"),
-});
-
-const bankStory = (id: string) =>
-  Story.app(bankSetup, { id, fixtures: [BankFake], runRules: [] }).ensure(account);
-
-// Example: hold the bank's answer, then let it through
-export const held = bankStory("bank/held")
-  .world(Bank.deposit.hold())
-  .send(account, Account.E.Deposit({ cents: 500 }))
-  .checkpoint("waiting")
-  .world(Bank.deposit.release())
-  .checkpoint("landed");
-
-// Example: check the machine waited and what the bank saw
-const heldRun = await held.run();
-
-assert.equal(heldRun.checkpoints.waiting.read(account)?.state, "SENDING");
-
-assert.equal(heldRun.checkpoints.waiting.read(Bank).balance, 0);
-
-assert.equal(heldRun.checkpoints.landed.read(account)?.state, "DONE");
-
-assert.equal(heldRun.checkpoints.landed.read(Bank).balance, 500);
-
-assert.equal(heldRun.checkpoints.landed.read(Bank.deposit).length, 1);
-
-// Example: lose the answer after the bank took the deposit
-export const lost = bankStory("bank/lost")
-  .world(Bank.deposit.drop({ at: "response" }))
-  .send(account, Account.E.Deposit({ cents: 500 }))
-  .checkpoint("unsure");
-
-// Example: check the deposit landed and the machine does not claim it did
-const lostRun = await lost.run();
-
-assert.equal(lostRun.checkpoints.unsure.read(Bank).balance, 500);
-
-assert.equal(lostRun.checkpoints.unsure.read(account)?.state, "CHECKING");
+// [!include examples/08-testing/01-stories-and-fakes.ts:full]
 ```
 
 </details>

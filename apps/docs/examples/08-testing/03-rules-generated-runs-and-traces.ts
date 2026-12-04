@@ -1,7 +1,6 @@
 // Rules, generated runs and traces
 
-// Prose: TBD
-
+// [!region full]
 import assert from "node:assert/strict";
 import { Schema } from "effect";
 import { actorRef, app, definition, Flow, machine, runtimeSetup } from "flow-state";
@@ -137,3 +136,4 @@ assert.match(printed, /\.send\(meter/u);
 const view = traceView(ticked);
 
 assert.ok(view.events.some((event) => event.kind === "published"));
+// [!endregion full]

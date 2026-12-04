@@ -6,7 +6,7 @@ Boolean flags start simple (`isPending` or `isChecking`), then silently allow im
 
 | Question                                         | Goes in `states`             | Goes in `memory`               |
 | :----------------------------------------------- | :--------------------------- | :----------------------------- |
-| Changes which button clicks or events are legal? | **Yes** (`OPEN`, `SENDING`)  | No                             |
+| Changes which button clicks or events are legal? | **Yes** (`OPEN`, `CHECKING`) | No                             |
 | Rules out invalid combinations?                  | **Yes** (mutually exclusive) | No                             |
 | Owns a timer or live feed?                       | **Yes** (cancels on exit)    | No                             |
 | Holds a draft, count, timestamp, or ID?          | No                           | **Yes** (`lastCents`, `draft`) |
@@ -27,19 +27,7 @@ Boolean flags start simple (`isPending` or `isChecking`), then silently allow im
 Start with your finite modes in `states` before touching `memory`, typing fields with [Effect `Schema`](https://effect.website/docs/schema/introduction) (like Zod). Starting from data fields produces a single-state machine with hidden state machines buried inside guards.
 
 ```ts
-import { Schema } from "effect";
-import { definition, Flow, machine } from "flow-state";
-
-export const Deposit = definition({
-  id: "Bank/Deposit",
-  states: ["EDITING", "SENDING", "DONE"], // [!code hl]
-  events: { Send: { cents: Schema.Number } },
-  memory: { lastCents: Flow.initial(Schema.Number, 0) },
-});
-export const DepositMachine = machine(Deposit, ({ S }) => ({
-  default: S.EDITING,
-  states: { EDITING: { on: { Send: S.SENDING } }, SENDING: {}, DONE: {} },
-}));
+// [!include examples/guides/thinking-in-states.tsx:step1-model]
 ```
 
 Store only raw facts inside `memory`—never store derived counts or flags beside a list. Use `Schema.Option` for absent IDs instead of magic empty strings.
@@ -48,12 +36,12 @@ Store only raw facts inside `memory`—never store derived counts or flags besid
 
 Every independent lifecycle gets one owner, so never split one deposit or backoff timer across two machines and stitch them together in React. When working with lists or multiple screens, match the ownership pattern to the work:
 
-| Situation                                        | Where it lives                            | Guide                                  |
-| :----------------------------------------------- | :---------------------------------------- | :------------------------------------- |
-| Plain read-only list (`balances`)                | `resource` read cache or `memory`         | [Reads](/network/reads)                |
-| Shared server records edited in multiple views   | `entity` + `domain` store                 | [Entities & Domains](/network/domains) |
-| Per-item client workflow (`EDITING` / `SENDING`) | Keyed actor (`actorRef(Machine, { id })`) | [App & Runtime](/apps/app-and-runtime) |
-| Stateless per-item timers or draft handlers      | Reusable `trait` with `.each`             | [Fragments](/machines/fragments)       |
+| Situation                                      | Where it lives                            | Guide                                  |
+| :--------------------------------------------- | :---------------------------------------- | :------------------------------------- |
+| Plain read-only list (`balances`)              | `resource` read cache or `memory`         | [Reads](/network/reads)                |
+| Shared server records edited in multiple views | `entity` + `domain` store                 | [Entities & Domains](/network/domains) |
+| Per-item client workflow (`OPEN` / `CHECKING`) | Keyed actor (`actorRef(Machine, { id })`) | [App & Runtime](/apps/app-and-runtime) |
+| Stateless per-item timers or draft handlers    | Reusable `trait` with `.each`             | [Fragments](/machines/fragments)       |
 
 Values owned by React (`disabled`) enter as `props`. Live state from another actor arrives through `Flow.context`, so never copy another actor's state into your own `memory`.
 
@@ -73,37 +61,16 @@ Consider a bank deposit form built with `useMutation` and `useState`. Four flags
 <summary>Show deposit transaction</summary>
 
 ```ts
-import { Context, Effect, Schema } from "effect";
-import { Outcome, transaction } from "flow-state";
+// [!include examples/bank/parts/api.ts:errors-and-port]
 
-class Declined extends Schema.TaggedError<Declined>()("Declined", { code: Schema.String }) {}
-class NoResponse extends Schema.TaggedError<NoResponse>()("NoResponse", { why: Schema.String }) {}
-class BankApi extends Context.Service<
-  BankApi,
-  {
-    readonly deposit: (input: {
-      readonly account: string;
-      readonly cents: number;
-    }) => Effect.Effect<{ readonly cents: number }, Declined | NoResponse>;
-  }
->()("Bank/Api") {}
-
-export const deposit = transaction({
-  id: "Bank/deposit",
-  input: { account: Schema.String, cents: Schema.Number },
-  key: ["account"],
-  concurrency: "reject",
-  services: [BankApi],
-  commit: (input) =>
-    BankApi.use((bank) => bank.deposit(input)).pipe(
-      Effect.flatMap((done) => Outcome.success(done)),
-      Effect.catchTag("Declined", (error) => Outcome.failure(error)),
-      Effect.catchTag("NoResponse", (error) => Outcome.unknown(error)),
-    ),
-});
+// [!include examples/bank/parts/api.ts:deposit-tx]
 ```
 
 </details>
+
+```ts
+// [!include examples/guides/thinking-in-states.tsx:deposit-def]
+```
 
 :::code-group
 
@@ -128,41 +95,21 @@ function DepositForm() {
 }
 ```
 
-```tsx [After: Flow State Deposit]
-import { Schema } from "effect";
-import { definition, Flow } from "flow-state";
-
-export const Deposit = definition({
-  id: "Bank/Deposit",
-  states: ["EDITING", "SENDING", "DONE", "REFUSED", "CHECKING"], // [!code hl]
-  events: { Send: { cents: Schema.Number }, Reset: {} },
-  internalEvents: {
-    Done: {},
-    Refused: { code: Schema.String },
-    Busy: {},
-    Unsure: Flow.uncertain({}),
-  },
-  memory: { draft: Flow.initial(Schema.String, "500"), refusal: Flow.initial(Schema.String, "") },
-  operations: ({ E }) => ({
-    deposit: deposit.outcomes({
-      success: E.Done,
-      failure: { Declined: E.Refused.from((e) => ({ code: e.code })) },
-      notSent: E.Busy,
-      unknown: E.Unsure,
-    }),
-  }),
-});
+```tsx [After: Flow State]
+// [!include examples/guides/thinking-in-states.tsx:after-form]
 ```
 
 :::
 
-Because `"EDITING"` handles `Send` and the write runs with `"reject"` concurrency, a double-click can never double-charge or corrupt the refusal banner.
+Because `"OPEN"` handles `Send` with `O.deposit.idle` and `"reject"` concurrency, a double-click can never double-charge or corrupt the refusal banner.
+
+Stay in `"OPEN"` for ordinary writes and derive the loading label from `rowStatus(Def.O.<op>.get(...))` while the operation row is `"Pending"`. Promote `Pending` to an explicit `SENDING` state only when that state owns an in-flight `Abort` handler or a slow-wire warning timer. Otherwise, staying in `"OPEN"` with `O.<op>.idle` handles double-clicks and keeps the machine graph small.
 
 ## Pitfalls
 
 :::warning[My guard keeps checking a flag in memory]
 
-If a guard checks `memory.isSending` or `memory.step === 2`, that flag is actually a hidden state. Promote it into `states` so impossible handlers simply don't exist in that state.
+If a guard checks `memory.isPending` or `memory.step === 2`, that flag is actually a hidden state. Promote it into `states` so impossible handlers simply don't exist in that state.
 
 :::
 
@@ -174,7 +121,7 @@ Never track server-owned record status (`archived`, `settled`) as a local actor 
 
 :::warning[History resumed a cancelled upload]
 
-Only resume a remembered child state (`S.X.history` — see [States & Events](/machines/states-and-events)) across safe detours like pausing playback. Never jump back into an interrupted write (`SENDING`) or a state whose inputs changed outside.
+Only resume a remembered child state (`S.X.history` — see [States & Events](/machines/states-and-events)) across safe detours like pausing playback. Never jump back into an unsettled `CHECKING` state or a state whose inputs changed outside.
 
 :::
 
@@ -189,122 +136,8 @@ Only resume a remembered child state (`S.X.history` — see [States & Events](/m
 <details>
 <summary>Full runnable example</summary>
 
-```ts
-import { Context, Effect, Layer, Schema } from "effect";
-import {
-  actorRef,
-  app,
-  definition,
-  Flow,
-  machine,
-  Outcome,
-  runtimeSetup,
-  transaction,
-} from "flow-state";
-
-export class Declined extends Schema.TaggedError<Declined>()("Declined", { code: Schema.String }) {}
-export class NoResponse extends Schema.TaggedError<NoResponse>()("NoResponse", {
-  why: Schema.String,
-}) {}
-
-export class BankApi extends Context.Service<
-  BankApi,
-  {
-    readonly deposit: (input: {
-      readonly account: string;
-      readonly cents: number;
-    }) => Effect.Effect<{ readonly cents: number }, Declined | NoResponse>;
-  }
->()("Bank/Api") {}
-
-export const depositOp = transaction({
-  id: "Bank/deposit",
-  input: { account: Schema.String, cents: Schema.Number },
-  key: ["account"],
-  concurrency: "reject",
-  services: [BankApi],
-  commit: (input) =>
-    BankApi.use((bank) => bank.deposit(input)).pipe(
-      Effect.flatMap((done) => Outcome.success(done)),
-      Effect.catchTag("Declined", (error) => Outcome.failure(error)),
-      Effect.catchTag("NoResponse", (error) => Outcome.unknown(error)),
-    ),
-});
-
-export const Deposit = definition({
-  id: "Bank/Deposit",
-  states: ["EDITING", "SENDING", "DONE", "REFUSED", "CHECKING"],
-  events: { Edit: { draft: Schema.String }, Send: { cents: Schema.Number }, Reset: {} },
-  internalEvents: {
-    Done: {},
-    Refused: { code: Schema.String },
-    Busy: {},
-    Unsure: Flow.uncertain({}),
-  },
-  memory: { draft: Flow.initial(Schema.String, "500"), refusal: Flow.initial(Schema.String, "") },
-  operations: ({ E }) => ({
-    deposit: depositOp.outcomes({
-      success: E.Done,
-      failure: { Declined: E.Refused.from((error) => ({ code: error.code })) },
-      notSent: E.Busy,
-      unknown: E.Unsure,
-    }),
-  }),
-});
-
-export const DepositMachine = machine(Deposit, ({ S, O }) => ({
-  default: S.EDITING,
-  on: {
-    Done: S.DONE,
-    Refused: { target: S.REFUSED, updateMemory: ({ event }) => ({ refusal: event.code }) },
-    Busy: S.SENDING,
-    Unsure: { target: S.CHECKING, actions: [O.deposit.cancel] },
-    Reset: { target: S.EDITING, updateMemory: () => ({ refusal: "" }) },
-  },
-  states: {
-    EDITING: {
-      on: {
-        Edit: { updateMemory: ({ event }) => ({ draft: event.draft }) },
-        Send: {
-          target: S.SENDING,
-          actions: [O.deposit.commit(({ event }) => ({ account: "main", cents: event.cents }))],
-        },
-      },
-    },
-    SENDING: {},
-    DONE: {},
-    REFUSED: {
-      on: {
-        Send: {
-          target: S.SENDING,
-          updateMemory: () => ({ refusal: "" }),
-          actions: [O.deposit.commit(({ event }) => ({ account: "main", cents: event.cents }))],
-        },
-      },
-    },
-    CHECKING: {},
-  },
-}));
-
-export const depositActor = actorRef(DepositMachine, "main");
-
-export const bankSetup = runtimeSetup({
-  app: app({ id: "bank", machines: { deposit: DepositMachine } }),
-  services: Layer.succeed(BankApi, { deposit: ({ cents }) => Effect.succeed({ cents }) }),
-});
-
-export const runDeposit = Effect.gen(function* () {
-  const runtime = bankSetup.construct();
-  yield* runtime.ready();
-  const actor = runtime.ensureActor(depositActor);
-  actor.send(Deposit.E.Edit({ draft: "1500" }));
-  actor.send(Deposit.E.Send({ cents: 1500 }));
-  const snapshot = actor.getSnapshot();
-  yield* runtime.dispose();
-  return snapshot;
-});
-
-console.log(await Effect.runPromise(runDeposit));
+```tsx
+// [!include examples/guides/thinking-in-states.tsx:full]
 ```
 
 </details>

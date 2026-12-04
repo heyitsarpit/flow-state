@@ -12,7 +12,7 @@ Product demos, design reviews, and docs screenshots break the moment your real A
 - **Imports:** `definePresentation`, `play`, `StoryPlayer`, `StoryFrame`, `frameSurface`, `observe`, `Story` from `"flow-state/testing"`; `handle`, `FlowProvider`, `useActorByRef`, `useView` from `"flow-state/react"`; `connect` from `"flow-state"` (for vanilla DOM).
 - **Rules enforced:**
   - Every scene's `at` checkpoint must exist in the Story, and `pacing.speed` must be positive (`> 0`).
-  - `StoryPlayer` plays a recorded run over a `frameSurface`: clicks send nothing, `handle.presenting(e)` is `true`, and no live Runtime runs behind the stage.
+  - `StoryPlayer` plays a recorded run over a `frameSurface`: clicks send nothing, `handle.presenting(e)` is `true` inside event callbacks, and no live Runtime runs behind the stage.
   - Define presentations at module scope rather than inline in render so `StoryPlayer` does not re-run the Story on every render.
 
 </details>
@@ -22,21 +22,7 @@ Product demos, design reviews, and docs screenshots break the moment your real A
 Pair any existing Story with an ordered list of scenes and optional pacing rules. Nothing executes until `play` or `<StoryPlayer>` mounts the presentation:
 
 ```ts
-import { actorRef, app, definition, machine, runtimeSetup } from "flow-state";
-import { definePresentation, Story, type Rule } from "flow-state/testing";
-const events = { Flip: {}, Reset: {} };
-const Switch = definition({ id: "Switch", states: ["OFF", "ON"], events, memory: {} });
-const SwitchMachine = machine(Switch, ({ S }) => ({
-  default: S.OFF,
-  states: { OFF: { on: { Flip: S.ON } }, ON: { on: { Flip: S.OFF, Reset: S.OFF } } },
-}));
-const actor = actorRef(SwitchMachine, "main");
-const setup = runtimeSetup({ app: app({ id: "switch", machines: { switch: SwitchMachine } }) });
-const rules: ReadonlyArray<Rule> = [{ rule: "StartsOff", broken: () => [] }];
-const base = Story.app(setup, { id: "switch/flips", fixtures: [], runRules: rules });
-const flips = base.ensure(actor).send(actor, Switch.E.Flip()).checkpoint("on");
-const scenes = [{ at: "on", caption: "Flips on", hold: "1 second" }] as const;
-export const switchTour = definePresentation(flips, { scenes }); // [!code hl]
+// [!include examples/guides/presentations.tsx:presentation-def]
 ```
 
 Pass `pacing: { speed: 1, minDwell: "120 millis", maxWait: "500 millis" }` when fine-tuning scene speed and transitions; `switchTour.scenes.length; // → 1`.
@@ -46,27 +32,10 @@ Pass `pacing: { speed: 1, minDwell: "120 millis", maxWait: "500 millis" }` when 
 Inline callbacks like `onClick={() => actor.send(...)}` work at runtime, but a presentation player has no way to tell _which_ button sends _which_ event. Spread `handle(actor, rows, userProps?)` onto any element to bind single or multiple React event props while registering the element's DOM ref for playback:
 
 ```tsx
-import { handle, useActorByRef, useView } from "flow-state/react";
-import { Switch, switchActor } from "./switch";
-
-function SwitchPanel() {
-  const actor = useActorByRef(switchActor, {});
-  const state = useView(actor, (snapshot) => snapshot.state);
-  const rows = {
-    onClick: Switch.E.Flip(),
-    onKeyDown: Switch.E.Flip.from((event) => (event.key === "Enter" ? {} : null)), // [!code hl]
-  };
-  const props = handle(actor, rows, {
-    onClick: (event) => {
-      if (handle.presenting(event)) handle.skip(event);
-    },
-  });
-
-  return <button {...props}>{state}</button>; // → toggles "OFF" / "ON"
-}
+// [!include examples/guides/presentations.tsx:switch-panel]
 ```
 
-When you pass a third `userProps` argument, your handler runs first on every interaction. Call `handle.skip(event)` inside it to cancel the actor send (for example, after validation), or check `handle.presenting(event)` to skip side effects like analytics and navigation during playback.
+When you pass a third `userProps` argument, your event callback runs first on every interaction. Inside that event callback, call `handle.skip(event)` to cancel the actor send (for example, after validation), or check `handle.presenting(event)` to skip side effects like analytics and navigation during playback.
 
 :::tip
 Wrapping a third-party menu or dialog library that takes a callback prop instead of a DOM ref? Use `handle.callback(actor, build, { sends, name? })`—or `handle.useCallback(...)` inside memoized components—so the player logs the callback cleanly. For non-React DOM nodes, wire elements with `connect` or `connect.all` from `"flow-state"` ([Rows & DOM Bridge](/reference/core-dom)).
@@ -77,16 +46,7 @@ Wrapping a third-party menu or dialog library that takes a callback prop instead
 Sometimes an element shows status for a keyboard shortcut, background timer, or gesture handled elsewhere, yet you still want the player to highlight it when that event fires. Use `handle.declare(actor, event)` to register the element with zero DOM event listeners:
 
 ```tsx
-import { handle, useActorByRef, useView } from "flow-state/react";
-import { Switch, switchActor } from "./switch";
-
-function SwitchStatus() {
-  const actor = useActorByRef(switchActor, {});
-  const state = useView(actor, (snapshot) => snapshot.state);
-  const badgeProps = handle.declare(actor, Switch.E.Reset()); // [!code hl]
-
-  return <span {...badgeProps}>Status: {state}</span>; // → spotlighted when Reset runs
-}
+// [!include examples/guides/presentations.tsx:handle-declare]
 ```
 
 ## Render live stages and spot UI gaps
@@ -96,50 +56,16 @@ Mount a presentation in React using `<StoryPlayer>`, or inspect a single checkpo
 :::code-group
 
 ```tsx [StoryPlayer & StoryFrame]
-import { StoryFrame, type StoryFrameProps, StoryPlayer } from "flow-state/testing";
-import { SwitchPanel, switchTour } from "./switch";
-
-export function TourStage() {
-  return (
-    <StoryPlayer
-      presentation={switchTour} // [!code hl]
-      onReport={(report) => console.log(report.codes)}
-    >
-      <SwitchPanel />
-    </StoryPlayer>
-  );
-}
-
-export const SingleSnapshot = ({ frame }: StoryFrameProps) => (
-  <StoryFrame frame={frame}>
-    <SwitchPanel />
-  </StoryFrame>
-);
+// [!include examples/guides/presentations.tsx:story-player]
 ```
 
 ```ts [Vanilla play & observe]
-import { frameSurface, observe, play } from "flow-state/testing";
-import { switchTour } from "./switch";
-
-const playing = play(switchTour, {
-  root: document.body,
-  mode: "autoplay", // optional: "autoplay" | "interactive" (omit to stay paused)
-  mount: (surface, el) => {
-    const tracker = observe(surface); // [!code hl]
-    const stop = tracker.subscribe((record) => console.log(record._tag)); // → "Connection" | "Fired"
-    el.textContent = "Mounted";
-    return () => {
-      stop();
-      el.replaceChildren();
-    };
-  },
-  onReport: (report) => console.log(report.codes), // → e.g. ["PressedOther"]
-});
+// [!include examples/guides/presentations.tsx:vanilla-observe]
 ```
 
 :::
 
-During playback, clicking the wrong button reports `"PressedOther"`, an unlisted callback reports `"UnlistedCallbackEvent"`, and a callback-only step shows a `"SentByCallback"` chip. When your stage mounts through `frameSurface`, `observe(surface)` tracks every live connection and gesture for devtools.
+During playback, clicking the wrong button reports `"PressedOther"`, an unlisted callback reports `"UnlistedCallbackEvent"`, and a callback-only step shows a `"SentByCallback"` chip. When your stage mounts through `frameSurface`, `observe(surface)` tracks every live connection and gesture for devtools—check `"sends" in record` to distinguish a `Connection` registration from a `Fired` gesture.
 
 ## Pitfalls
 
@@ -173,97 +99,7 @@ Under `<StoryPlayer>`, `handle.callback` re-registers on each render of a new fr
 <summary>Full runnable example (08-testing/04-presentations.tsx)</summary>
 
 ```tsx
-// Presentations and the UI bridge
-
-import assert from "node:assert/strict";
-import { act } from "react";
-import { actorRef, app, definition, machine, runtimeSetup } from "flow-state";
-import { FlowProvider, handle, useActorByRef, useView } from "flow-state/react";
-import { definePresentation, Story } from "flow-state/testing";
-
-export const Switch = definition({
-  id: "Docs/PresentationSwitch",
-  states: ["OFF", "ON"],
-  events: { Flip: {}, Reset: {} },
-  memory: {},
-});
-
-export const SwitchMachine = machine(Switch, ({ S }) => ({
-  default: S.OFF,
-  states: {
-    OFF: { on: { Flip: S.ON } },
-    ON: { on: { Flip: S.OFF, Reset: S.OFF } },
-  },
-}));
-
-export const switchActor = actorRef(SwitchMachine, "main");
-
-export const switchSetup = runtimeSetup({
-  app: app({ id: "presentation-switch", machines: { switch: SwitchMachine } }),
-});
-
-export const flipsOn = Story.app(switchSetup, {
-  id: "switch/flips-on",
-  fixtures: [],
-  runRules: [],
-})
-  .ensure(switchActor)
-  .send(switchActor, Switch.E.Flip())
-  .checkpoint("on")
-  .send(switchActor, Switch.E.Reset())
-  .checkpoint("reset");
-
-export const switchTour = definePresentation(flipsOn, {
-  scenes: [
-    { at: "on", caption: "User flips the switch on" },
-    { at: "reset", caption: "Reset returns the switch to OFF" },
-  ],
-});
-
-const ran = await flipsOn.run();
-
-assert.equal(ran.checkpoints.on.read(switchActor)?.state, "ON");
-
-assert.equal(ran.checkpoints.reset.read(switchActor)?.state, "OFF");
-
-assert.equal(switchTour.scenes.length, 2);
-
-function SwitchPanel() {
-  const actor = useActorByRef(switchActor, {});
-  const state = useView(actor, (snapshot) => snapshot.state);
-  const flipProps = handle(actor, { onClick: Switch.E.Flip() });
-  const badgeProps = handle.declare(actor, Switch.E.Reset());
-
-  return (
-    <div>
-      <button data-testid="flip" {...flipProps}>
-        {state}
-      </button>
-      <span data-testid="badge" {...badgeProps}>
-        Status: {state}
-      </span>
-    </div>
-  );
-}
-
-export const tourView = (
-  <FlowProvider setup={switchSetup}>
-    <SwitchPanel />
-  </FlowProvider>
-);
-
-export const interactTourView = async (container: HTMLElement) => {
-  const button = container.querySelector('[data-testid="flip"]');
-
-  assert.ok(button instanceof HTMLButtonElement);
-  assert.equal(button.textContent, "OFF");
-
-  await act(async () => {
-    button.click();
-  });
-
-  assert.equal(button.textContent, "ON");
-};
+// [!include examples/08-testing/04-presentations.tsx:full]
 ```
 
 </details>

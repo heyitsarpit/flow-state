@@ -1,7 +1,6 @@
 // Inspect an app and a Runtime, and keep sensitive values out
 
-// Prose: TBD
-
+// [!region full]
 import assert from "node:assert/strict";
 import { Effect, Redacted, Schema } from "effect";
 import { actorRef, app, definition, Flow, machine, runtimeSetup } from "flow-state";
@@ -100,3 +99,4 @@ assert.ok(!shown.includes("4242"));
 assert.ok(!shown.includes("Ada Lovelace"));
 
 assert.match(shown, /hmac:/u);
+// [!endregion full]

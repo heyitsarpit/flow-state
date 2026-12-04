@@ -25,21 +25,7 @@ const mutation = useMutation({
 ```
 
 ```tsx [After: Flow State]
-import { Schema } from "effect";
-import { definition, Flow } from "flow-state";
-
-const Deposit = definition({
-  id: "Bank/Deposit",
-  states: ["EDITING", "SENDING", "DONE", "REFUSED", "CHECKING"],
-  events: { Send: { cents: Schema.Number } },
-  internalEvents: {
-    Done: {},
-    Refused: { code: Schema.String },
-    Busy: {},
-    Unsure: Flow.uncertain({}), // [!code hl]
-  },
-  memory: { lastCents: Flow.initial(Schema.Number, 0) },
-});
+// [!include examples/bank/parts/views.tsx:deposit-button]
 ```
 
 :::
@@ -49,24 +35,7 @@ const Deposit = definition({
 Instead of burying control flow inside boolean flags, put finite modes in `states` and quantities in `memory`. Declare your network errors and service interface at the edge with [Effect](https://effect.website) `Schema` (like Zod, for typed payloads) and `Context.Service` (a swappable port for live code and tests) — see [Thinking in States](/thinking-in-states) and [Effect Basics](/effect-basics).
 
 ```ts
-import { Context, Effect, Schema, Stream } from "effect";
-
-export class Declined extends Schema.TaggedError<Declined>()("Declined", { code: Schema.String }) {}
-export class NoResponse extends Schema.TaggedError<NoResponse>()("NoResponse", {
-  why: Schema.String,
-}) {}
-
-export class BankApi extends Context.Service<
-  BankApi,
-  {
-    readonly balance: (account: string) => Effect.Effect<{ readonly cents: number }, NoResponse>;
-    readonly deposit: (input: {
-      readonly account: string;
-      readonly cents: number;
-    }) => Effect.Effect<{ readonly cents: number }, Declined | NoResponse>;
-    readonly feed: (account: string) => Stream.Stream<{ readonly cents: number }>;
-  }
->()("Bank/Api") {}
+// [!include examples/bank/parts/api.ts:errors-and-port]
 ```
 
 ## States, events, and memory
@@ -74,83 +43,27 @@ export class BankApi extends Context.Service<
 Every machine splits pure structure (`definition`) from transitions (`machine`), so Flow State can check your entire app graph before a single line executes. Compound states group shared handlers, while `Flow.initial` keeps typed memory across turns — see [States & Events](/machines/states-and-events).
 
 ```ts
-import { Schema } from "effect";
-import { definition, Flow } from "flow-state";
-
-export const Deposit = definition({
-  id: "Bank/Deposit",
-  states: [{ OPEN: ["EDITING", "REVIEW"] }, "DONE"], // [!code hl]
-  events: { Review: { cents: Schema.Number }, Confirm: {}, Reset: {} },
-  memory: { lastCents: Flow.initial(Schema.Number, 0) },
-});
+// [!include examples/guides/start-here.tsx:intro-def]
 ```
 
 ```ts
-import { machine } from "flow-state";
-
-export const DepositMachine = machine(Deposit, ({ S }) => ({
-  default: S.OPEN,
-  on: { Reset: S.OPEN }, // [!code hl]
-  states: {
-    OPEN: {
-      default: S.OPEN.EDITING,
-      states: {
-        EDITING: {
-          on: { Review: S.OPEN.REVIEW },
-        },
-        REVIEW: {
-          on: { Confirm: S.DONE },
-        },
-      },
-    },
-    DONE: {},
-  },
-}));
+// [!include examples/guides/start-here.tsx:intro-machine]
 ```
 
 ## Guards, schedules, and rules
 
-Guards return `deny("Reason")` instead of silently swallowing clicks, while declarative `schedules` cancel automatically when their owning state exits. Attach `.rules(...)` on a machine to check invariants and before-and-after transitions on every run — see [Guards](/machines/guards), [Schedules](/machines/schedules), and [Rules](/machines/rules).
+Guards return `deny("Reason")` instead of silently swallowing clicks, while declarative `schedules` cancel automatically when their owning state exits. Declare `rules(...)` on a machine definition to check invariants and before-and-after transitions on every run — see [Guards](/machines/guards), [Schedules](/machines/schedules), and [Rules](/machines/rules).
 
 ```ts
-import { deny, machine } from "flow-state";
-
-export const GuardedDeposit = machine(Deposit, ({ S, O }) => ({
-  default: S.OPEN,
-  on: {
-    Send: {
-      guard: [({ event }) => event.cents > 0 || deny("NonPositiveAmount")], // [!code hl]
-      target: S.SENDING,
-      updateMemory: ({ event }) => ({ lastCents: event.cents }),
-      actions: [O.deposit.commit(({ event }) => ({ account: "main", cents: event.cents }))],
-    },
-  },
-}));
+// [!include examples/guides/start-here.tsx:guarded-machine]
 ```
 
 ```ts
-export const TimedDeposit = machine(Deposit, ({ S, E }) => ({
-  default: S.DONE,
-  on: { AutoReset: S.OPEN },
-  states: {
-    DONE: {
-      schedules: { autoReset: { schedule: "5 seconds", send: E.AutoReset } }, // [!code hl]
-    },
-  },
-}));
+// [!include examples/guides/start-here.tsx:timed-machine]
 ```
 
 ```ts
-export const DepositMachine = machine(Deposit, ({ S }) => ({
-  default: S.OPEN,
-  on: { Reset: S.OPEN },
-  states: { OPEN: {}, DONE: {} },
-})).rules(({ E, turn }) => ({
-  invariants: { AmountNeverNegative: ({ memory }) => memory.lastCents >= 0 }, // [!code hl]
-  turns: {
-    ResetReturnsToOpen: turn({ on: E.Reset, check: ({ after }) => after.state === "OPEN" }),
-  },
-}));
+// [!include examples/guides/start-here.tsx:deposit-rules]
 ```
 
 ## Compose with traits and subroutines
@@ -162,41 +75,11 @@ Plain JavaScript helpers hide timers and guards from static checks, so Flow Stat
 <RecursiveFragmentsDiagram />
 
 ```ts
-import { Schema } from "effect";
-import { Flow, trait } from "flow-state";
-export const Debounce = trait(
-  {
-    id: "Common/Debounce",
-    hostEvents: { Input: { value: Schema.String } }, // [!code hl]
-    internalEvents: { Settle: {} },
-    memory: { draft: Flow.initial(Schema.String, ""), value: Flow.initial(Schema.String, "") },
-    schedules: { wait: { restartOn: Schema.String } },
-  },
-  ({ E }) => ({
-    schedules: {
-      wait: { schedule: "300 millis", restartOn: ({ memory }) => memory.draft, send: E.Settle },
-    },
-    on: {
-      Input: { updateMemory: ({ event }) => ({ draft: event.value }) },
-      Settle: { updateMemory: ({ memory }) => ({ value: memory.draft }) },
-    },
-  }),
-);
+// [!include examples/bank/parts/fragments.ts:debounce]
 ```
 
 ```ts
-export const VerifiedDeposit = machine(Deposit, ({ S, E }) => ({
-  default: S.OPEN,
-  states: {
-    VERIFYING: {
-      exits: { Verified: S.SENDING, Cancelled: S.OPEN, Locked: S.OPEN }, // [!code hl]
-      on: {
-        Submit: { raise: [E.VERIFYING.Submit.from(({ event }) => event)] },
-        Cancel: { raise: [E.VERIFYING.Cancel] },
-      },
-    },
-  },
-}));
+// [!include examples/guides/start-here.tsx:verified-machine]
 ```
 
 ## Reads, writes, streams, and domains
@@ -204,37 +87,11 @@ export const VerifiedDeposit = machine(Deposit, ({ S, E }) => ({
 Keep network reads and live feeds outside machines using `resource` and [Effect `Stream`](https://effect.website/docs/stream/introduction). Model writes with `transaction` so concurrency lanes and `Outcome` errors handle double-clicks and lost replies automatically — see [Reads](/network/reads), [Writes](/network/writes), [Streams](/network/streams), and [Entities & Domains](/network/domains) _(experimental)_.
 
 ```ts
-import { Schema } from "effect";
-import { resource } from "flow-state";
-
-export const accountBalance = resource({
-  id: "Bank/balance",
-  input: { account: Schema.String },
-  key: ["account"],
-  staleTime: "1 minute",
-  gcTime: "5 minutes",
-  services: [BankApi],
-  lookup: (input) => BankApi.use((bank) => bank.balance(input.account)),
-});
+// [!include examples/bank/parts/api.ts:balance-resource]
 ```
 
 ```ts
-import { Effect } from "effect";
-import { Outcome, transaction } from "flow-state";
-
-export const deposit = transaction({
-  id: "Bank/deposit",
-  input: { account: Schema.String, cents: Schema.Number },
-  key: ["account"],
-  concurrency: "reject", // [!code hl]
-  services: [BankApi],
-  commit: (input) =>
-    BankApi.use((bank) => bank.deposit(input)).pipe(
-      Effect.flatMap((done) => Outcome.success(done)),
-      Effect.catchTag("Declined", (error) => Outcome.failure(error)),
-      Effect.catchTag("NoResponse", (error) => Outcome.unknown(error)), // [!code hl]
-    ),
-});
+// [!include examples/bank/parts/api.ts:deposit-tx]
 ```
 
 <details>
@@ -247,25 +104,7 @@ export const deposit = transaction({
 Map those outcomes inside `operations` on your definition. Then run one-shot `actions` on transitions, or keep `activities` active in a state:
 
 ```ts
-import { definition, Flow } from "flow-state";
-export const DepositWithOps = definition({
-  id: "Bank/Deposit",
-  states: ["OPEN", "SENDING", "DONE", "REFUSED", "CHECKING"],
-  internalEvents: {
-    Done: {},
-    Refused: { code: Schema.String },
-    Busy: {},
-    Unsure: Flow.uncertain({}),
-  },
-  operations: ({ E }) => ({
-    deposit: deposit.outcomes({
-      success: E.Done,
-      failure: { Declined: E.Refused.from((error) => ({ code: error.code })) },
-      notSent: E.Busy, // [!code hl]
-      unknown: E.Unsure,
-    }),
-  }),
-});
+// [!include examples/guides/start-here.tsx:ops-def-only]
 ```
 
 ## Apps, React, and context
@@ -273,41 +112,11 @@ export const DepositWithOps = definition({
 Combine machines into one `app`, and supply live services (`BankLive`, built with [Effect `Layer`](https://effect.website/docs/requirements-management/layers)) inside `runtimeSetup`. Share live state across machines with `Flow.context` — see [App & Runtime](/apps/app-and-runtime) and [Context](/apps/context). In React, mount one runtime inside `<FlowProvider>`. Inside child components, read shared actors with `useActorByRef` and `useView` (see [React](/apps/react)):
 
 ```ts
-import { actorRef, app, runtimeSetup } from "flow-state";
-
-export const themeActor = actorRef(ThemeMachine, "main");
-export const depositActor = actorRef(DepositMachine, "main");
-
-export const bankApp = app({
-  id: "bank",
-  machines: {
-    theme: ThemeMachine,
-    deposit: { machine: DepositMachine, context: { mode: themeActor, isDark: themeActor } }, // [!code hl]
-  },
-});
-
-export const bankSetup = runtimeSetup({ app: bankApp, services: BankLive });
+// [!include examples/bank/runtime.ts:actors-and-app]
 ```
 
 ```tsx
-import { useActorByRef, useView } from "flow-state/react";
-
-function DepositButton() {
-  const actor = useActorByRef(depositActor, {});
-  const state = useView(actor, (snapshot) => snapshot.state); // [!code hl]
-
-  if (state === "DONE") return <p>Deposited $5.</p>;
-  if (state === "CHECKING") return <p>Connection dropped — checking your balance…</p>; // [!code hl]
-
-  return (
-    <button
-      disabled={state === "SENDING"}
-      onClick={() => actor.send(Deposit.E.Send({ cents: 500 }))}
-    >
-      {state === "SENDING" ? "Sending…" : "Deposit $5"}
-    </button>
-  );
-}
+// [!include examples/bank/parts/views.tsx:deposit-button]
 ```
 
 ## Stories, testing, presentations, and CLI
@@ -318,64 +127,19 @@ A `Story` replays an inert script against your real setup and a stateful `Fake.s
 <summary>Show setup (BankFake and noUnhandled rule)</summary>
 
 ```ts
-import { Effect, Exit, Layer, Schema } from "effect";
-import { Fake, type Rule } from "flow-state/testing";
+// [!include examples/bank/parts/fake.ts:bank-server]
 
-export const BankServer = Fake.server("BankServer", {
-  truth: Schema.Struct({ balance: Schema.Number }),
-  initial: { balance: 0 },
-  endpoints: {
-    deposit: Fake.call({
-      request: { account: Schema.String, cents: Schema.Number },
-      success: Schema.Struct({ cents: Schema.Number }),
-      failure: Declined,
-      handle: (truth: { readonly balance: number }, { cents }) => ({
-        truth: { balance: truth.balance + cents },
-        exit: Exit.succeed({ cents }),
-      }),
-    }),
-  },
-  lost: () => new NoResponse({ why: "lost" }),
-});
+// [!include examples/bank/parts/fake.ts:bank-fake]
 
-export const BankFake = Layer.effect(
-  BankApi,
-  Effect.map(BankServer, (server) => ({ deposit: (input) => server.deposit(input) })),
-);
-
-const noUnhandled: Rule = {
-  rule: "Bank/NoUnhandled",
-  broken: (_run, index) =>
-    (index.byKind.get("Unhandled") ?? []).map((record) => ({
-      rule: "Bank/NoUnhandled",
-      step: 0,
-      tab: { name: "main", open: 1 },
-      at: "Bank/Deposit",
-      evidence: [],
-      summary: `Unhandled ${record._tag}`,
-    })),
-};
+// [!include examples/bank/parts/stories.ts:no-unhandled]
 ```
 
 </details>
 
 ```ts
-import { Story } from "flow-state/testing";
+// [!include examples/bank/parts/stories.ts:lost-deposit]
 
-export const lostDeposit = Story.app(bankSetup, {
-  id: "bank/lost-deposit",
-  fixtures: [BankFake],
-  runRules: [noUnhandled],
-})
-  .ensure(themeActor)
-  .ensure(depositActor)
-  .world(BankServer.deposit.drop({ at: "response" })) // [!code hl]
-  .send(depositActor, Deposit.E.Send({ cents: 500 }))
-  .checkpoint("unsure");
-
-const run = await lostDeposit.run();
-run.checkpoints.unsure.read(BankServer).balance; // → 500
-run.checkpoints.unsure.read(depositActor)?.state; // → "CHECKING"
+// [!include examples/guides/start-here.tsx:lost-deposit-run]
 ```
 
 :::terminal
@@ -412,7 +176,7 @@ npx flow story run bank/lost-deposit
 story bank/lost-deposit
 
 checkpoints
-  ╰─ unsure  @0ms  deposit:main CHECKING · theme:main AUTO
+  ╰─ checking  @0ms  Bank/Deposit[main] CHECKING · Bank/Theme[main] AUTO
 ✓ passed · 4 steps · 3 turns · 0 denials · 1 issue · 1 checkpoint
 ```
 

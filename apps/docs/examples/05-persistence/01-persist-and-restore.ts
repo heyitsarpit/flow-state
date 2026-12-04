@@ -1,7 +1,6 @@
 // Persist, restore and forget
 
-// Prose: TBD
-
+// [!region full]
 import assert from "node:assert/strict";
 import { Effect, Layer, Option, Schema } from "effect";
 import { actorRef, app, definition, Flow, machine, runtimeSetup } from "flow-state";
@@ -200,3 +199,4 @@ storeContract("map store", layerMapStore, {
 });
 
 for (const { body } of cases) await body();
+// [!endregion full]

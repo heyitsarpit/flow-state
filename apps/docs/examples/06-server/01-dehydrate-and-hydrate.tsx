@@ -1,7 +1,6 @@
 // Dehydrate on the server, hydrate on the client
 
-// Prose: TBD
-
+// [!region full]
 import assert from "node:assert/strict";
 import { Schema } from "effect";
 import { act } from "react";
@@ -77,3 +76,4 @@ export const interactPage = async (container: HTMLElement) => {
 
   assert.equal(button.textContent, "3");
 };
+// [!endregion full]

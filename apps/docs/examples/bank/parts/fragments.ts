@@ -1,6 +1,7 @@
-import { Duration, Schema } from "effect";
+import { Schema } from "effect";
 import { deny, Flow, subroutine, trait } from "flow-state";
 
+// [!region debounce]
 export const Debounce = trait(
   {
     id: "Common/Debounce",
@@ -12,7 +13,7 @@ export const Debounce = trait(
   ({ E }) => ({
     schedules: {
       wait: {
-        schedule: Duration.millis(300),
+        schedule: "300 millis", // [!code hl]
         restartOn: ({ memory }) => memory.draft,
         send: E.Settle,
       },
@@ -23,7 +24,9 @@ export const Debounce = trait(
     },
   }),
 );
+// [!endregion debounce]
 
+// [!region retry-cooldown]
 export const RetryCooldown = trait(
   {
     id: "Common/RetryCooldown",
@@ -33,7 +36,7 @@ export const RetryCooldown = trait(
     schedules: { cooldown: {} },
   },
   ({ E }) => ({
-    schedules: { cooldown: { schedule: Duration.seconds(5), armOn: [E.Failed], send: E.Cooled } },
+    schedules: { cooldown: { schedule: "5 seconds", armOn: [E.Failed], send: E.Cooled } },
     on: {
       Failed: { updateMemory: () => ({ cooling: true }) },
       Cooled: { updateMemory: () => ({ cooling: false }) },
@@ -41,31 +44,38 @@ export const RetryCooldown = trait(
     },
   }),
 );
+// [!endregion retry-cooldown]
 
+// [!region verify-code]
 export const VerifyCode = subroutine(
   {
     id: "Common/VerifyCode",
-    states: ["SENDING", "AWAITING", "CHECKING", "LOCKED"],
+    states: ["SENDING", "AWAITING", "LOCKED"],
     default: "SENDING",
     hostEvents: { Sent: {}, Submit: { code: Schema.String }, Cancel: {} },
-    internalEvents: { Valid: {}, Wrong: {} },
-    exits: { Verified: Flow.exit({}), Cancelled: Flow.exit({}), Locked: Flow.exit({}) },
+    exits: { Verified: Flow.exit({}), Cancelled: Flow.exit({}), Locked: Flow.exit({}) }, // [!code hl]
     memory: { tries: Flow.initial(Schema.Number, 0) },
+    callbacks: { onAbandoned: Flow.optional(Flow.callback({})) },
   },
-  ({ S, exits }) => ({
+  ({ S, exits, callbacks }) => ({
+    whenAbandoned: [callbacks.onAbandoned],
     states: {
       SENDING: { on: { Sent: S.AWAITING, Cancel: exits.Cancelled } },
-      AWAITING: { on: { Submit: S.CHECKING, Cancel: exits.Cancelled } },
-      CHECKING: {
+      AWAITING: {
         on: {
-          Valid: exits.Verified,
-          Wrong: [
+          Submit: [
+            {
+              guard: [({ event }) => event.code === "1234" || deny("WrongCode")],
+              target: exits.Verified,
+            },
             { guard: [({ memory }) => memory.tries >= 4 || deny("TryAgain")], target: S.LOCKED },
             { target: S.AWAITING, updateMemory: ({ memory }) => ({ tries: memory.tries + 1 }) },
           ],
+          Cancel: exits.Cancelled,
         },
       },
       LOCKED: { on: { Cancel: exits.Locked } },
     },
   }),
 );
+// [!endregion verify-code]

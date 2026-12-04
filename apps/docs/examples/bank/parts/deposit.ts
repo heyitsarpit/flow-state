@@ -1,15 +1,18 @@
-import { Duration, Effect, Schema } from "effect";
+import { Effect, Schema } from "effect";
 import { definition, deny, Flow, machine } from "flow-state";
 import { accountBalance, balanceFeed, deposit } from "./api.ts";
-import { Debounce, RetryCooldown, VerifyCode } from "./fragments.ts";
+import { Debounce, VerifyCode } from "./fragments.ts";
 import { Theme } from "./theme.ts";
 
+export const MAIN_ACCOUNT = { account: "main" } as const;
+export const byMain = () => MAIN_ACCOUNT;
+
+// [!region deposit-def]
 export const Deposit = definition({
   id: "Bank/Deposit",
   states: [
-    { OPEN: ["EDITING", "REVIEW"] },
+    { OPEN: Flow.state(["EDITING", "REVIEW"], { traits: { amount: Debounce } }) },
     { VERIFYING: VerifyCode },
-    "SENDING",
     "DONE",
     "REFUSED",
     "CHECKING",
@@ -19,25 +22,30 @@ export const Deposit = definition({
     Review: { cents: Schema.Number },
     Send: { cents: Schema.Number },
     Verify: {},
+    Sent: {},
     Submit: { code: Schema.String },
     Cancel: {},
     Refresh: {},
-    Failed: {},
+    CheckBalance: {},
     Retry: {},
+    Dismiss: {},
     Reset: {},
   },
   internalEvents: {
     BalanceLoaded: { cents: Schema.Number },
     Done: {},
     Refused: { code: Schema.String },
-    Busy: {},
+    NotSent: { why: Schema.String },
     Unsure: Flow.uncertain({}),
     Offline: {},
+    Recheck: {},
     AutoReset: {},
   },
   memory: {
     balanceCents: Flow.initial(Schema.Number, 0),
+    balanceBeforeCents: Flow.initial(Schema.Number, 0),
     lastCents: Flow.initial(Schema.Number, 0),
+    refusalCode: Flow.initial(Schema.String, ""),
   },
   context: {
     mode: Flow.context(Theme.state),
@@ -46,8 +54,8 @@ export const Deposit = definition({
       select: ({ state, system }) => state === "DARK" || (state === "AUTO" && system === "dark"),
     }),
   },
-  schedules: { autoReset: {} },
-  traits: { amount: Debounce, retry: RetryCooldown },
+  schedules: { recheck: {}, autoReset: {} },
+  // [!region deposit-ops]
   operations: ({ E }) => ({
     balance: accountBalance.outcomes({
       success: E.BalanceLoaded.from((b) => ({ cents: b.cents })),
@@ -56,7 +64,7 @@ export const Deposit = definition({
     deposit: deposit.outcomes({
       success: E.Done,
       failure: { Declined: E.Refused.from((error) => ({ code: error.code })) },
-      notSent: E.Busy,
+      notSent: E.NotSent.from((reason) => ({ why: reason._tag })), // [!code hl]
       unknown: E.Unsure,
     }),
     feed: balanceFeed.outcomes({
@@ -64,32 +72,54 @@ export const Deposit = definition({
       failure: { Closed: E.Offline, Defect: E.Offline, Interrupted: E.Offline },
     }),
   }),
+  // [!endregion deposit-ops]
 });
+// [!endregion deposit-def]
 
+// [!region deposit-machine]
 export const DepositMachine = machine(Deposit, ({ S, E, O }) => ({
   default: S.OPEN,
   on: {
     BalanceLoaded: { updateMemory: ({ event }) => ({ balanceCents: event.cents }) },
-    Done: S.DONE,
-    Refused: S.REFUSED,
-    Busy: S.SENDING,
-    Unsure: { target: S.CHECKING, actions: [O.deposit.cancel] },
+    Done: {
+      target: S.DONE,
+      updateMemory: ({ memory }) => ({
+        balanceCents: memory.balanceBeforeCents + memory.lastCents,
+      }),
+    },
+    Refused: { target: S.REFUSED, updateMemory: ({ event }) => ({ refusalCode: event.code }) },
+    // [!region deposit-not-sent]
+    NotSent: [
+      { guard: [({ event }) => event.why === "Rejected" || deny("OtherReason")] },
+      { target: S.REFUSED, updateMemory: ({ event }) => ({ refusalCode: event.why }) },
+    ],
+    // [!endregion deposit-not-sent]
+    Unsure: S.CHECKING,
     Offline: {},
-    Reset: S.OPEN,
+    Reset: { target: S.OPEN.EDITING, actions: [O.deposit.cancel(byMain)] },
   },
   states: {
+    // [!region open-state]
     OPEN: {
       default: S.OPEN.EDITING,
-      activities: [O.feed.subscribe(() => ({ account: "main" }))],
+      activities: [O.feed.subscribe(byMain)],
       on: {
-        Refresh: { actions: [O.balance.lookup(() => ({ account: "main" }))] },
+        Input: { raise: [E.amount.Input.from(({ event }) => event)] },
+        Refresh: { actions: [O.balance.invalidate(byMain), O.balance.lookup(byMain)] },
         Verify: S.VERIFYING,
+        // [!region send-handler]
         Send: {
-          guard: [({ event }) => event.cents > 0 || deny("NonPositiveAmount")],
-          target: S.SENDING,
-          updateMemory: ({ event }) => ({ lastCents: event.cents }),
-          actions: [O.deposit.commit(({ event }) => ({ account: "main", cents: event.cents }))],
+          guard: [
+            ({ event }) => event.cents > 0 || deny("NonPositiveAmount"),
+            O.deposit.idle(byMain),
+          ],
+          updateMemory: ({ memory, event }) => ({
+            balanceBeforeCents: memory.balanceCents,
+            lastCents: event.cents,
+          }),
+          actions: [O.deposit.commit(({ event }) => ({ ...MAIN_ACCOUNT, cents: event.cents }))],
         },
+        // [!endregion send-handler]
       },
       states: {
         EDITING: {
@@ -103,32 +133,86 @@ export const DepositMachine = machine(Deposit, ({ S, E, O }) => ({
         REVIEW: {},
       },
     },
+    // [!endregion open-state]
+    // [!region verifying-state]
     VERIFYING: {
-      exits: { Verified: S.SENDING, Cancelled: S.OPEN, Locked: S.OPEN },
+      exits: {
+        Verified: {
+          target: S.OPEN.REVIEW,
+          updateMemory: ({ memory }) => ({ balanceBeforeCents: memory.balanceCents }),
+          actions: [
+            O.deposit.commit(({ memory }) => ({ ...MAIN_ACCOUNT, cents: memory.lastCents })),
+          ],
+        },
+        Cancelled: S.OPEN.EDITING,
+        Locked: S.OPEN.EDITING,
+      },
       on: {
+        Sent: { raise: [E.VERIFYING.Sent] },
         Submit: { raise: [E.VERIFYING.Submit.from(({ event }) => event)] },
         Cancel: { raise: [E.VERIFYING.Cancel] },
       },
     },
-    SENDING: {},
+    // [!endregion verifying-state]
+    // [!region done-state]
     DONE: {
-      schedules: { autoReset: { schedule: Duration.seconds(5), send: E.AutoReset } },
-      on: { AutoReset: S.OPEN },
+      schedules: { autoReset: { schedule: "5 seconds", send: E.AutoReset } }, // [!code hl]
+      on: { AutoReset: S.OPEN.EDITING },
     },
-    REFUSED: {},
-    CHECKING: {},
+    // [!endregion done-state]
+    REFUSED: {
+      on: { Dismiss: S.OPEN.EDITING },
+    },
+    // [!region checking-state]
+    CHECKING: {
+      schedules: {
+        recheck: { schedule: "3 seconds", armOn: [Flow.entry, E.Recheck], send: E.Recheck },
+      },
+      on: {
+        Recheck: { actions: [O.balance.invalidate(byMain), O.balance.lookup(byMain)] },
+        CheckBalance: { actions: [O.balance.invalidate(byMain), O.balance.lookup(byMain)] },
+        BalanceLoaded: [
+          {
+            guard: [
+              ({ event, memory }) =>
+                event.cents >= memory.balanceBeforeCents + memory.lastCents ||
+                deny("NotSettledYet"),
+            ],
+            target: S.DONE,
+            updateMemory: ({ event }) => ({ balanceCents: event.cents }),
+            actions: [O.deposit.cancel(byMain)],
+          },
+          { updateMemory: ({ event }) => ({ balanceCents: event.cents }) },
+        ],
+        Retry: {
+          guard: [O.deposit.retryable(byMain, { times: 2 })],
+          target: S.OPEN.REVIEW,
+          actions: [O.deposit.retry(byMain)],
+        },
+        Dismiss: { target: S.OPEN.EDITING, actions: [O.deposit.cancel(byMain)] },
+      },
+    },
+    // [!endregion checking-state]
   },
+  // [!region rules-block]
 })).rules(({ E, turn }) => ({
-  invariants: { AmountNeverNegative: ({ memory }) => memory.lastCents >= 0 },
+  invariants: {
+    AmountNeverNegative: ({ memory }) => memory.lastCents >= 0, // [!code hl]
+    NoBalanceWithoutSending: ({ state, memory }) =>
+      state !== "DONE" || memory.balanceCents >= memory.lastCents,
+  },
   turns: {
     ResetReturnsToOpen: turn({ on: E.Reset, check: ({ after }) => after.state === "OPEN.EDITING" }),
   },
 }));
+// [!endregion rules-block]
+// [!endregion deposit-machine]
 
+// [!region quick-preset-def]
 export const QuickPreset = definition({
   id: "Bank/QuickPreset",
   states: ["IDLE", "ARMED"],
-  events: { Click: {} },
+  events: { Click: {}, Disarm: {} },
   props: {
     cents: Schema.Number.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
     disabled: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
@@ -136,15 +220,18 @@ export const QuickPreset = definition({
   emits: { Picked: { cents: Schema.Number } },
   memory: {},
 });
+// [!endregion quick-preset-def]
 
-export const QuickPresetMachine = machine(QuickPreset, ({ S, emits }) => ({
+// [!region quick-preset-machine]
+const canPick = ({ props }: { readonly props: { readonly disabled: boolean } }) =>
+  !props.disabled || deny("Disabled");
+
+export const QuickPresetMachine = machine(QuickPreset, ({ S, E, P, emits }) => ({
   default: S.IDLE,
+  onProps: [P.disabled.change({ when: (now) => now, event: E.Disarm })], // [!code hl]
+  on: { Disarm: S.IDLE }, // → state: "IDLE" when disabled becomes true
   states: {
-    IDLE: {
-      on: {
-        Click: { guard: [({ props }) => !props.disabled || deny("Disabled")], target: S.ARMED },
-      },
-    },
+    IDLE: { on: { Click: { guard: [canPick], target: S.ARMED } } },
     ARMED: {
       on: {
         Click: {
@@ -155,3 +242,4 @@ export const QuickPresetMachine = machine(QuickPreset, ({ S, emits }) => ({
     },
   },
 }));
+// [!endregion quick-preset-machine]

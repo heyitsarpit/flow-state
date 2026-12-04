@@ -23,54 +23,25 @@ flowchart LR
 
 ## Enforce rules automatically on every run
 
-When a transition breaks one of your machine's invariants (see [Rules](/machines/rules)), `story.run()` rejects with `StoryFailed`. To write a negative test proving that a rule actually catches a violation, mark that Story with `.rules({ expectBroken: [...] })`:
+When a transition breaks one of your machine's invariants (see [Rules](/machines/rules)), `story.run()` rejects with `StoryFailed`. To write a negative test proving that a rule actually catches a violation, mark that Story with `.rules({ expectBroken: [DepositMachine.rules.AmountNeverNegative] })`:
 
 ```ts
-import { Schema } from "effect";
-import { actorRef, app, definition, Flow, machine, runtimeSetup } from "flow-state";
-import { Story, type Rule } from "flow-state/testing";
-const memory = { cents: Flow.initial(Schema.Number, -1) };
-const Deposit = definition({ id: "Bank/Dep", states: ["OPEN"], events: {}, memory });
-const DepositMachine = machine(Deposit, ({ S }) => ({
-  default: S.OPEN,
-  states: { OPEN: {} },
-})).rules(() => ({ invariants: { Positive: ({ memory }) => memory.cents >= 0 }, turns: {} }));
-const ref = actorRef(DepositMachine, "main");
-const setup = runtimeSetup({ app: app({ id: "bank", machines: { deposit: DepositMachine } }) });
-const rules: ReadonlyArray<Rule> = [{ rule: "SingleAttempt", broken: () => [] }];
-const neg = Story.app(setup, { id: "bank/neg", fixtures: [], runRules: rules }).ensure(ref);
-await neg.rules({ expectBroken: [DepositMachine.rules.Positive] }).run(); // [!code hl]
-// → passes because Positive break was expected
+// [!include examples/guides/testing.tsx:expect-broken]
 ```
 
 <details>
 <summary>Show setup: narrowing expectBroken, verdictOf, and ruleCoverage</summary>
 
-- Narrow `expectBroken` to a single step, actor, or predicate: `{ rule: DepositMachine.rules.Positive, step: 0, actor: ref }`.
+- Narrow `expectBroken` to a single step, actor, or predicate: `{ rule: DepositMachine.rules.AmountNeverNegative, step: 0, actor: depositActor }`.
 - Silence specific rules or switchable tooling rules (such as `"UnusedWireRule"` or `"CleanupLeft"`) with `.rules({ off: [...] })` or `.rules({ off: "all" })`.
 - Pre-compile rules once with `storyCompiled(subject)`, index evidence with `buildRunIndex(run)`, or evaluate directly via `verdictOf`.
 
 </details>
 
-Confirm that your test suite actually triggered every declared rule by passing finished runs to `ruleCoverage`:
+Confirm that your test suite actually triggered every declared rule by passing finished runs to `ruleCoverage`. Running `fullCoverageStory` (which both sends and resets) exercises all `3` rules on `DepositMachine` (`exercised: 3`, `total: 3`, `unseen: []`):
 
 ```ts
-import { ruleCoverage, Story } from "flow-state/testing";
-import { BankFake, bankRules, bankSetup, Deposit, depositActor } from "./bank";
-
-const valid = await Story.app(bankSetup, {
-  id: "bank/valid",
-  fixtures: [BankFake],
-  runRules: bankRules,
-})
-  .ensure(depositActor)
-  .send(Deposit.E.Send({ cents: 500 }))
-  .run();
-
-const coverage = ruleCoverage([valid]); // [!code hl]
-coverage.exercised; // → 1
-coverage.total; // → 1
-coverage.unseen; // → []
+// [!include examples/guides/testing.tsx:coverage-run]
 ```
 
 ## Explore interleavings with `propertyTest` and `pairSweep`
@@ -78,25 +49,7 @@ coverage.unseen; // → []
 Hand-written tests check scenarios you anticipated; `propertyTest` draws random event bursts, delays, reloads, and network failures from deterministic seeds to uncover the ones you didn't. Declare your app's vocabulary once with `samplesOf`, then run seeds across `"usual"`, `"stress"`, or `"mix"` profiles:
 
 ```ts
-import { propertyTest, samplesOf, Story } from "flow-state/testing";
-import { BankFake, BankServer, bankRules, bankSetup, Deposit, depositActor } from "./bank";
-
-export const bankSamples = samplesOf({
-  id: "bank",
-  story: Story.app(bankSetup, { id: "bank/samples", fixtures: [BankFake], runRules: bankRules }),
-  names: { setup: "bankSetup", fixtures: ["BankFake"] },
-  actors: { depositActor },
-  servers: { BankServer },
-  failures: [BankServer.deposit.refuse()],
-  landedFailures: [BankServer.deposit.drop({ at: "response" })],
-  controls: [],
-  values: { send500: Deposit.E.Send({ cents: 500 }) },
-  steps: (story) => story.ensure(depositActor).send(depositActor, Deposit.E.Send({ cents: 500 })),
-});
-
-const opts = { profile: "usual" as const, properties: bankRules, seeds: [1, 2, 3] };
-const result = await propertyTest(bankSamples, opts); // [!code hl]
-result.completedRuns; // → 3
+// [!include examples/guides/testing.tsx:property-samples]
 ```
 
 When a seed fails a rule, `propertyTest` shrinks the sequence to its shortest failing prefix and rejects with `PropertyTestFailed`. Use `print(bankSamples, "bank/repro", steps)` to emit copy-pasteable `Story.app(...)` TypeScript code for that exact sequence.
@@ -107,52 +60,23 @@ Need exhaustive coverage across write lifecycle states? Call `pairSweep(bankSamp
 
 ## Test real React commits inside a Story with `Story.render`
 
-Unit-testing hooks in isolation misses bugs caused by React render timing—stale selectors, dropped `useOnEmit` signals, or `startTransition` scheduling. Call `.render(<YourComponent />)` inside a Story to mount your React tree in an isolated `happy-dom` window over the Story's live runtime:
+Unit-testing hooks in isolation misses bugs caused by React render timing—stale selectors, dropped `useOnEmit` signals, or `startTransition` scheduling. Call `.render(<StatusBadge />)` inside a Story to mount your React tree directly under the Story's surface in an isolated `happy-dom` window without nesting `<FlowProvider>`:
 
 ```tsx
-import { FlowProvider, useActorByRef, useView } from "flow-state/react";
-import { Story, traceView } from "flow-state/testing";
-import { BankFake, bankRules, bankSetup, Deposit, depositActor } from "./bank";
-
-function StatusBadge() {
-  const actor = useActorByRef(depositActor, {});
-  return <span>{useView(actor, (snapshot) => snapshot.state)}</span>;
-}
-
-const element = (
-  <FlowProvider setup={bankSetup}>
-    <StatusBadge />
-  </FlowProvider>
-);
-const base = Story.app(bankSetup, { id: "bank/ui", fixtures: [BankFake], runRules: bankRules });
-const uiRun = await base
-  .render(element) // [!code hl]
-  .send(depositActor, Deposit.E.Send({ cents: 500 }))
-  .run();
-traceView(uiRun).events.some((event) => event.kind === "commit"); // → true
+// [!include examples/guides/testing.tsx:render-story]
 ```
 
-Pass `{ transition: true }` to `.render(element, { transition: true })` to commit inside React `startTransition`. The trace records each React `Commit` and `Heard` emit delivery. Any throwing selector appears as `SelectorThrow` in `traceView(run, { all: true })`.
+Pass `{ transition: true }` to `.render(<StatusBadge />, { transition: true })` to commit inside React `startTransition`. The trace records each React `Commit` and `Heard` emit delivery. Any throwing selector appears as `SelectorThrow` in `traceView(run, { all: true })`.
 
 ## Assert turn and evidence histories with `traceView`
 
 Rather than reading snapshots alone, verify what happened _between_ steps—how many network commits actually fired, which guards denied a click, or what evidence an actor published:
 
 ```ts
-import { evidenceOf, publishedOf, traceView, turnsOf } from "flow-state/testing";
-import { validRun } from "./bank-runs";
-import { Deposit, depositActor } from "./bank";
-
-const view = traceView(validRun, { step: { from: 0, to: 2 }, actor: "Bank/Deposit" }); // [!code hl]
-view.summary.turns; // → 1
-view.events.filter((event) => event.kind === "published"); // shallow memory diffs per turn
-
-const sends = evidenceOf(validRun, Deposit.E.Send); // typed EventRecord entries
-const turns = turnsOf(validRun, Deposit.E.Send, { actor: depositActor });
-const snapshots = publishedOf(validRun, depositActor); // → PublishedOf<typeof Deposit>[]
+// [!include examples/guides/testing.tsx:trace-view]
 ```
 
-You can also validate serialized store records against your codecs using `recordLiterals` and `writerDecodes` from `flow-state/testing`.
+You can also inspect typed entries directly with `evidenceOf(run, Deposit.E.Send)`, `turnsOf(run, Deposit.E.Send, { actor: depositActor })`, and `publishedOf(run, depositActor)`, or validate serialized store records against your codecs using `recordLiterals` and `writerDecodes` from `flow-state/testing`.
 
 ## Pitfalls
 
@@ -186,133 +110,7 @@ When a generated seed leaves work pending past `quietWithin` (default 1 minute) 
 <summary>Full runnable example (08-testing/03-rules-generated-runs-and-traces.ts)</summary>
 
 ```ts
-// Rules, generated runs and traces
-
-import assert from "node:assert/strict";
-import { Schema } from "effect";
-import { actorRef, app, definition, Flow, machine, runtimeSetup } from "flow-state";
-import {
-  print,
-  propertyTest,
-  PropertyTestFailed,
-  ruleCoverage,
-  samplesOf,
-  Story,
-  StoryFailed,
-  traceView,
-} from "flow-state/testing";
-
-// Example: a machine with a rule that must always hold
-export const Meter = definition({
-  id: "Docs/RuledMeter",
-  states: ["IDLE"],
-  events: { Tick: {}, Drop: {} },
-  memory: { count: Flow.initial(Schema.Number, 0) },
-});
-
-export const MeterMachine = machine(Meter, ({ S }) => ({
-  default: S.IDLE,
-  states: {
-    IDLE: {
-      on: {
-        Tick: { updateMemory: ({ memory }) => ({ count: memory.count + 1 }) },
-        Drop: { updateMemory: ({ memory }) => ({ count: memory.count - 1 }) },
-      },
-    },
-  },
-})).rules(() => ({
-  invariants: {
-    NeverNegative: ({ memory }) => memory.count >= 0,
-  },
-  turns: {},
-}));
-
-export const meter = actorRef(MeterMachine, "meter");
-
-export const meterSetup = runtimeSetup({
-  app: app({ id: "meter", machines: { meter: MeterMachine } }),
-});
-
-const meterStory = (id: string) =>
-  Story.app(meterSetup, { id, fixtures: [], runRules: [] }).ensure(meter);
-
-// Example: a Story fails when a rule breaks, unless it expects the break
-const drops = meterStory("meter/drops").send(meter, Meter.E.Drop());
-
-export const dropsExpected = meterStory("meter/drops-expected")
-  .rules({ expectBroken: [MeterMachine.rules.NeverNegative] })
-  .send(meter, Meter.E.Drop());
-
-// Example: check which of them is judged a failure
-await assert.rejects(drops.run(), StoryFailed);
-
-await dropsExpected.run();
-
-// Example: read which rules a set of runs exercised
-export const ticks = meterStory("meter/ticks")
-  .send(meter, Meter.E.Tick())
-  .send(meter, Meter.E.Tick())
-  .checkpoint("ticked");
-
-// Example: check the rule was exercised
-const ticked = await ticks.run();
-const coverage = ruleCoverage([ticked]);
-
-assert.equal(coverage.exercised, coverage.total);
-
-assert.ok(coverage.total > 0);
-
-// Example: say what a person can do, and draw runs from it by seed
-export const samples = samplesOf({
-  id: "meter",
-  story: Story.app(meterSetup, { id: "meter/samples", fixtures: [], runRules: [] }),
-  names: { setup: "meterSetup", fixtures: [] },
-  actors: { meter },
-  servers: {},
-  failures: [],
-  landedFailures: [],
-  controls: [],
-  values: { tick: Meter.E.Tick() },
-  steps: (story) => story.ensure(meter).send(meter, Meter.E.Tick()),
-});
-
-// Example: check every seed passes, and that a broken sample is found
-const generated = await propertyTest(samples, {
-  profile: "usual",
-  properties: [],
-  seeds: [1, 2, 3],
-});
-
-assert.equal(generated.completedRuns, 3);
-
-export const dropSamples = samplesOf({
-  id: "meter-drops",
-  story: Story.app(meterSetup, { id: "meter/drop-samples", fixtures: [], runRules: [] }),
-  names: { setup: "meterSetup", fixtures: [] },
-  actors: { meter },
-  servers: {},
-  failures: [],
-  landedFailures: [],
-  controls: [],
-  values: {},
-  steps: (story) => story.ensure(meter).send(meter, Meter.E.Drop()),
-});
-
-await assert.rejects(
-  propertyTest(dropSamples, { profile: "usual", properties: [], seeds: [1] }),
-  PropertyTestFailed,
-);
-
-// Example: print a run as Story code to paste, and read it as data
-const printed = print(samples, "meter/printed", ticks.steps);
-
-assert.match(printed, /Story\.app\(meterSetup/u);
-
-assert.match(printed, /\.send\(meter/u);
-
-const view = traceView(ticked);
-
-assert.ok(view.events.some((event) => event.kind === "published"));
+// [!include examples/08-testing/03-rules-generated-runs-and-traces.ts:full]
 ```
 
 </details>

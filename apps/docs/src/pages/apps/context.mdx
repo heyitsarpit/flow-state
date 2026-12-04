@@ -21,24 +21,7 @@ A global `Theme` switch flips from `"LIGHT"` to `"DARK"`, and downstream widgets
 Copying parent state into child stores via `useEffect` lags by a render and drifts on edge cases. Declare a parent `Theme` machine once using [`Schema`](/effect-basics) (to validate state choices), then let child machines read live values directly with `Flow.context`.
 
 ```ts
-import { Schema } from "effect";
-import { definition, Flow, machine } from "flow-state";
-const Mode = Schema.Literals(["light", "dark"]);
-export const Theme = definition({
-  id: "Bank/Theme",
-  states: ["AUTO", "LIGHT", "DARK"],
-  events: { Toggle: {}, SystemChanged: { system: Mode } },
-  memory: { system: Flow.initial(Mode, "light") },
-});
-export const ThemeMachine = machine(Theme, ({ S }) => ({
-  default: S.AUTO,
-  on: { SystemChanged: { updateMemory: ({ event }) => ({ system: event.system }) } },
-  states: {
-    AUTO: { on: { Toggle: S.DARK } }, // [!code hl]
-    LIGHT: { on: { Toggle: S.DARK } },
-    DARK: { on: { Toggle: S.LIGHT } },
-  },
-}));
+// [!include examples/bank/parts/theme.ts:theme-full]
 ```
 
 Child definitions declare `context` slots in two ways:
@@ -47,23 +30,7 @@ Child definitions declare `context` slots in two ways:
 - **Derived selector:** pass a [`Schema`](/effect-basics) plus `reads` and `select` to compute one typed value from multiple fields on the same parent.
 
 ```ts
-import { Schema } from "effect";
-import { definition, Flow } from "flow-state";
-import { Theme } from "./theme";
-
-export const Deposit = definition({
-  id: "Bank/Deposit",
-  states: ["READY", "HIGH_CONTRAST"],
-  events: { Submit: {} },
-  memory: {},
-  context: {
-    mode: Flow.context(Theme.state), // [!code hl]
-    isDark: Flow.context(Schema.Boolean, {
-      reads: { state: Theme.state, system: Theme.M.system },
-      select: ({ state, system }) => state === "DARK" || (state === "AUTO" && system === "dark"), // → true
-    }),
-  },
-});
+// [!include examples/guides/context.ts:context-def]
 ```
 
 Every field in one `reads` object must belong to a single parent definition (`OneProvider`). If a child depends on two different parent machines—such as `Theme` and `Account`—declare two separate keys under `context`.
@@ -72,25 +39,9 @@ Every field in one `reads` object must belong to a single parent definition (`On
 <summary>Show setup</summary>
 
 ```ts
-import { Schema } from "effect";
-import { definition, deny, Flow, machine } from "flow-state";
-const Os = Schema.Literals(["light", "dark"]);
-export const Theme = definition({
-  id: "Bank/Theme",
-  states: ["AUTO", "LIGHT", "DARK"],
-  events: { Choose: { mode: Os }, SystemChanged: { system: Os } },
-  memory: { system: Flow.initial(Os, "light") },
-});
-export const ThemeMachine = machine(Theme, ({ S }) => ({
-  default: S.AUTO,
-  on: {
-    Choose: [
-      { guard: [({ event }) => event.mode === "light" || deny("NotLight")], target: S.LIGHT },
-      { target: S.DARK },
-    ],
-    SystemChanged: { updateMemory: ({ event }) => ({ system: event.system }) },
-  },
-}));
+// [!include examples/bank/parts/theme.ts:theme-def]
+
+// [!include examples/bank/parts/theme.ts:theme-machine]
 ```
 
 </details>
@@ -100,71 +51,25 @@ export const ThemeMachine = machine(Theme, ({ S }) => ({
 Notice `Deposit` declares _what_ shape it reads from `Theme`, not _which actor instance_ supplies it. Wire concrete parent refs once inside `app`, keeping `DepositMachine` decoupled and trivial to test.
 
 ```ts
-import { actorRef, app } from "flow-state";
-import { DepositMachine, ThemeMachine } from "./bank";
-
-export const mainTheme = actorRef(ThemeMachine, "main");
-export const vipTheme = actorRef(ThemeMachine, "vip");
-
-export const bankApp = app({
-  id: "bank",
-  machines: {
-    theme: ThemeMachine,
-    deposit: { machine: DepositMachine, context: { mode: mainTheme, isDark: mainTheme } }, // [!code hl]
-  },
-});
-
-export const vipDeposit = actorRef(DepositMachine, "vip", {
-  context: { mode: vipTheme, isDark: vipTheme },
-});
+// [!include examples/guides/context.ts:actors-and-wiring]
 ```
 
 You can override the app-wide wire for any specific actor using `{ context }` on `actorRef` (or when calling `createActor`). Static verification (`flow check`) checks every wire before your code ever boots.
 
 ## React to parent changes and send commands
 
-Inside guards and transitions, read `context` directly. Because a context value can be `undefined` before an optional parent boots, guard against absence cleanly with `??`.
+Inside guards and transitions, read `context` directly. Because a context value can be `undefined` before an optional parent boots, guard against absence cleanly (for example checking `context.mode !== "DARK"`):
 
 ```ts
-import { deny, machine } from "flow-state";
-import { Deposit } from "./deposit";
-
-export const DepositMachine = machine(Deposit, ({ S, E, C }) => ({
-  default: S.READY,
-  onContext: [C.isDark.change({ when: (dark) => dark, event: E.Submit })], // fires only on change // [!code hl]
-  states: {
-    READY: {
-      on: {
-        Submit: {
-          guard: [({ context }) => (context.isDark ?? false) || deny("LightModeOnly")],
-          target: S.HIGH_CONTRAST, // → state: "HIGH_CONTRAST" when DARK or AUTO + dark OS
-        },
-      },
-    },
-    HIGH_CONTRAST: {},
-  },
-}));
+// [!include examples/guides/context.ts:on-context-machine]
 ```
 
 Root-level `onContext` watches slots with `C.isDark.change` and compares values automatically—firing only when the resolved value changes, receiving `(current, previous, { memory })`.
 
-When a child needs to trigger work on another actor, return `send(to, event)` inside a transition's `actions` array:
+When a child needs to trigger work on another actor, return `send(to, event)` (such as `send(() => mainTheme, Theme.E.Choose({ mode: "dark" }))`) inside a transition's `actions` array:
 
 ```ts
-import { machine, type Machine, send } from "flow-state";
-import { Deposit, mainTheme, Theme } from "./bank";
-
-export const DepositCoordinator: Machine<typeof Deposit> = machine(Deposit, ({ S }) => ({
-  default: S.READY,
-  states: {
-    READY: {
-      on: {
-        Submit: { actions: [send(() => mainTheme, Theme.E.Toggle())] }, // [!code hl]
-      },
-    },
-    HIGH_CONTRAST: {},
-  },
-}));
+// [!include examples/guides/context.ts:coordinator-machine]
 ```
 
 Annotating `Machine<typeof Deposit>` breaks TypeScript's circular type check whenever two machines send events to each other. Synchronous `send` chains stop at `RuntimeDefaults.loopGuard` (`5000`); context updates and `onContext` waves never count toward that limit.
@@ -202,87 +107,7 @@ When two machines send events to each other, TypeScript cannot infer both return
 <summary>Full runnable example</summary>
 
 ```ts
-import { Effect, Option, Schema } from "effect";
-import { actorRef, app, definition, deny, Flow, machine, runtimeSetup } from "flow-state";
-
-export const Theme = definition({
-  id: "Bank/Theme",
-  states: ["AUTO", "LIGHT", "DARK"],
-  events: {
-    Choose: { mode: Schema.Literals(["auto", "light", "dark"]) },
-    SystemChanged: { system: Schema.Literals(["light", "dark"]) },
-  },
-  memory: { system: Flow.initial(Schema.Literals(["light", "dark"]), "light") },
-});
-
-export const ThemeMachine = machine(Theme, ({ S }) => ({
-  default: S.AUTO,
-  on: {
-    Choose: [
-      { guard: [({ event }) => event.mode === "light" || deny("NotLight")], target: S.LIGHT },
-      { guard: [({ event }) => event.mode === "dark" || deny("NotDark")], target: S.DARK },
-      { target: S.AUTO },
-    ],
-    SystemChanged: { updateMemory: ({ event }) => ({ system: event.system }) },
-  },
-  states: { AUTO: {}, LIGHT: {}, DARK: {} },
-}));
-
-export const Deposit = definition({
-  id: "Bank/Deposit",
-  states: ["READY"],
-  events: { Reset: {} },
-  internalEvents: { ThemeChanged: { dark: Schema.Boolean } },
-  memory: { darkReads: Flow.initial(Schema.Number, 0) },
-  context: {
-    mode: Flow.context(Theme.state),
-    isDark: Flow.context(Schema.Boolean, {
-      reads: { state: Theme.state, system: Theme.M.system },
-      select: ({ state, system }) => state === "DARK" || (state === "AUTO" && system === "dark"),
-    }),
-  },
-});
-
-export const DepositMachine = machine(Deposit, ({ S, E, C }) => ({
-  default: S.READY,
-  onContext: [C.isDark.change({ event: E.ThemeChanged.from((dark) => ({ dark })) })],
-  on: {
-    ThemeChanged: {
-      updateMemory: ({ memory, event }) => ({
-        darkReads: event.dark ? memory.darkReads + 1 : memory.darkReads,
-      }),
-    },
-    Reset: { updateMemory: () => ({ darkReads: 0 }) },
-  },
-  states: { READY: {} },
-}));
-
-export const themeActor = actorRef(ThemeMachine, "main");
-export const depositActor = actorRef(DepositMachine, "main");
-
-export const bankApp = app({
-  id: "bank-context",
-  machines: {
-    theme: ThemeMachine,
-    deposit: { machine: DepositMachine, context: { mode: themeActor, isDark: themeActor } },
-  },
-});
-
-export const bankSetup = runtimeSetup({ app: bankApp });
-
-export const program = Effect.gen(function* () {
-  const runtime = bankSetup.construct();
-  yield* runtime.ready();
-
-  const theme = runtime.ensureActor(themeActor);
-  const deposit = runtime.ensureActor(depositActor);
-
-  theme.send(Theme.E.SystemChanged({ system: "dark" }));
-  console.log(Option.getOrThrow(deposit.getSnapshot()).context); // → { mode: "AUTO", isDark: true }
-  console.log(Option.getOrThrow(deposit.getSnapshot()).memory.darkReads); // → 1
-
-  yield* runtime.dispose();
-});
+// [!include examples/guides/context.ts:full]
 ```
 
 </details>

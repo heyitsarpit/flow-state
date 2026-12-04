@@ -1,7 +1,6 @@
 // Presentations and the UI bridge
 
-// Prose: TBD
-
+// [!region full]
 import assert from "node:assert/strict";
 import { act } from "react";
 import { actorRef, app, definition, machine, runtimeSetup } from "flow-state";
@@ -91,3 +90,4 @@ export const interactTourView = async (container: HTMLElement) => {
 
   assert.equal(button.textContent, "ON");
 };
+// [!endregion full]

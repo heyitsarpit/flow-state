@@ -38,19 +38,7 @@ SchemaValidation · 3 reasons
 Every event constructor and actor input validates against the `Schema` on your `definition`. When untrusted input—like a query parameter or webhook body—breaks that contract, Flow raises a `FlowError` holding structured `Diagnostic` entries:
 
 ```ts
-import { Result, Schema } from "effect";
-import { definition, FlowError, renderAll } from "flow-state";
-
-const events = { Send: { cents: Schema.Number } };
-const Deposit = definition({ id: "Bank/Deposit", states: ["OPEN"], events, memory: {} });
-
-function handleWebhook(rawCents: unknown) {
-  const checked = Result.try(() => Deposit.E.Send({ cents: rawCents as number })); // [!code hl]
-  if (Result.isFailure(checked) && checked.failure instanceof FlowError) {
-    checked.failure.code; // → "InvalidEvent"
-    renderAll(checked.failure, "terse"); // → "InvalidEvent in E.Send.cents; ..."
-  }
-}
+// [!include examples/guides/errors.ts:catch-intake]
 ```
 
 Handle expected business or network failures as machine `Outcome` transitions in [Writes](/network/writes). Reserve `FlowError` handling for untyped external inputs, invalid configs, and boot failures.
@@ -60,21 +48,7 @@ Handle expected business or network failures as machine `Outcome` transitions in
 If an Effect `Layer` fails while constructing services during `runtime.ready()`, `ready()` rejects in Effect's failure channel with a `FlowError` whose `.code` is `"Defect"` (`diagnostics[0].details.reason` is `"ServicesFailed"`). Passing `persistence` without a `Store` layer fails with `"StorageFailure"`:
 
 ```ts
-import { Effect, Layer } from "effect";
-import { app, FlowError, render, runtimeSetup } from "flow-state";
-import { DepositMachine } from "./bank";
-
-export const bootApp = Effect.gen(function* () {
-  const setup = runtimeSetup({
-    app: app({ id: "bank", machines: { deposit: DepositMachine } }),
-    services: Layer.effectDiscard(Effect.fail("missing API key")),
-  });
-
-  const error = yield* Effect.flip(setup.construct().ready()); // [!code hl]
-  error instanceof FlowError; // → true
-  error.code; // → "Defect"
-  render(error.diagnostics[0], "terse"); // → "Defect in services; the services Layer failed to build"
-});
+// [!include examples/guides/errors.ts:boot-app]
 ```
 
 <details>
@@ -89,13 +63,7 @@ export const bootApp = Effect.gen(function* () {
 Never interpolate `error.message` or `error.cause` directly into logs—untrusted strings can inject newlines or right-to-left overrides that forge log lines. Pass diagnostics safely to `render` or `renderAll`:
 
 ```ts
-import { render, renderAll, type FlowError } from "flow-state";
-
-function formatForLog(error: FlowError) {
-  render(error.diagnostics[0], "text"); // 4-line summary + details + fix
-  renderAll(error, "terse"); // one line per diagnostic, \uXXXX escaped // [!code hl]
-  renderAll(error, "json"); // → '[{"classification":"Failure","code":...}]'
-}
+// [!include examples/guides/errors.ts:format-log]
 ```
 
 Both functions escape C0/DEL/C1 control chars, line/paragraph separators, and bidirectional overrides (`\uXXXX`), and drop `error.cause` completely so stacks and fiber IDs stay inside the process.
@@ -160,60 +128,7 @@ That's intentional: `render` and `renderAll` convert control characters, line se
 <summary>Full runnable example (10-errors/01-flow-errors-and-diagnostics.ts)</summary>
 
 ```ts
-// FlowError and Diagnostic
-
-import assert from "node:assert/strict";
-import { Effect, Layer, Result, Schema } from "effect";
-import {
-  app,
-  definition,
-  Diagnostic,
-  FlowError,
-  Flow,
-  machine,
-  render,
-  renderAll,
-  runtimeSetup,
-} from "flow-state";
-
-// Example: catch the FlowError a call raises, and print it safely
-export const Counter = definition({
-  id: "Docs/ErrorCounter",
-  states: ["IDLE"],
-  events: { Add: { by: Schema.Number } },
-  memory: { total: Flow.initial(Schema.Number, 0) },
-});
-
-export const CounterMachine = machine(Counter, ({ S }) => ({
-  default: S.IDLE,
-  states: { IDLE: {} },
-}));
-
-// @ts-expect-error wrong payload type
-const refused = Result.try(() => Counter.E.Add({ by: "two" }));
-
-assert.ok(Result.isFailure(refused));
-
-assert.ok(refused.failure instanceof FlowError);
-
-assert.ok(refused.failure.diagnostics.every((diagnostic) => diagnostic instanceof Diagnostic));
-
-assert.ok(renderAll(refused.failure, "terse").includes(refused.failure.code));
-
-// Example: read a failure at the boundary of a Runtime
-export const bootFails = Effect.gen(function* () {
-  const setup = runtimeSetup({
-    app: app({ id: "counter", machines: { counter: CounterMachine } }),
-    services: Layer.effectDiscard(Effect.fail("no database")),
-  });
-
-  const error = yield* Effect.flip(setup.construct().ready());
-
-  assert.ok(error instanceof FlowError);
-  assert.equal(error.code, "Defect");
-  assert.equal(error.diagnostics[0].classification, "Defect");
-  assert.match(render(error.diagnostics[0], "terse"), /Defect/u);
-});
+// [!include examples/10-errors/01-flow-errors-and-diagnostics.ts:full]
 ```
 
 </details>

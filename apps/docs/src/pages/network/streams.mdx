@@ -21,21 +21,7 @@ Three market widgets on one Bank brokerage screen each open their own WebSocket,
 Managing `WebSocket` connections inside `useEffect` leaks sockets on unmount and duplicates subscriptions across tabs. Declare a `stream` contract using [`Schema`](/effect-basics) to validate frames, [`Stream`](/effect-basics) to emit live updates, and [`Context.Service`](/effect-basics) for the socket port.
 
 ```ts
-import { Context, Schema, Stream } from "effect";
-import { stream } from "flow-state";
-
-type Hub = { readonly feed: (symbol: string) => Stream.Stream<{ symbol: string; cents: number }> };
-class BankMarket extends Context.Service<BankMarket, Hub>()("Bank/Market") {}
-export const quoteFeed = stream({
-  id: "Bank/quoteFeed",
-  input: { symbol: Schema.String },
-  output: Schema.Struct({ symbol: Schema.String, cents: Schema.Number }),
-  key: ["symbol"],
-  delivers: "latest", // [!code hl]
-  services: [BankMarket],
-  subscribe: ({ symbol }) =>
-    Stream.service(BankMarket).pipe(Stream.flatMap((market) => market.feed(symbol))),
-});
+// [!include examples/guides/streams.ts:market-service]
 ```
 
 Choose `delivers` for the kind of data your widgets watch:
@@ -60,23 +46,7 @@ function QuoteBadge({ symbol }: { readonly symbol: string }) {
 ```
 
 ```ts [After: state-bound activity]
-import { machine } from "flow-state";
-import { Ticker } from "./ticker";
-
-export const TickerMachine = machine(Ticker, ({ S, O }) => ({
-  default: S.OFFLINE,
-  on: {
-    Quoted: { updateMemory: ({ event }) => ({ cents: event.cents }) }, // → cents: 410
-    Lost: S.OFFLINE,
-  },
-  states: {
-    OFFLINE: { on: { Watch: S.WATCHING } },
-    WATCHING: {
-      activities: [O.quote.subscribe(({ memory }) => ({ symbol: memory.symbol }))], // [!code hl]
-      on: { RefreshFeed: { actions: [O.quote.refetch] } },
-    },
-  },
-}));
+// [!include examples/guides/streams.ts:ticker-machine]
 ```
 
 :::
@@ -87,26 +57,7 @@ When binding a `"latest"` stream, map `value` alongside typed errors and `FeedFa
 <summary>Show setup</summary>
 
 ```ts
-import { Context, Schema } from "effect";
-import { definition, Feed, Flow } from "flow-state";
-import { quoteFeed } from "./streams";
-export const Quote = Schema.Struct({ symbol: Schema.String, cents: Schema.Number });
-export class MarketDown extends Schema.TaggedError<MarketDown>()("MarketDown", {}) {}
-type Hub = Feed.MultiplexHub<{ readonly symbol: string }, typeof Quote.Type, MarketDown>;
-export class BankMarket extends Context.Service<BankMarket, Hub>()("Bank/Market") {}
-export const Ticker = definition({
-  id: "Bank/Ticker",
-  states: ["OFFLINE", "WATCHING"],
-  events: { Watch: {}, RefreshFeed: {} },
-  internalEvents: { Quoted: { cents: Schema.Number }, Lost: {} },
-  memory: { symbol: Flow.initial(Schema.String, "TEA"), cents: Flow.initial(Schema.Number, 0) },
-  operations: ({ E }) => ({
-    quote: quoteFeed.outcomes({
-      value: E.Quoted.from((quote) => ({ cents: quote.cents })),
-      failure: { MarketDown: E.Lost },
-    }),
-  }),
-});
+// [!include examples/guides/streams.ts:ticker-def]
 ```
 
 </details>
@@ -116,28 +67,10 @@ export const Ticker = definition({
 Live trade feeds can't drop fills that happened during a two-second tunnel disconnect. Add `position` and `catchUp` on an `"every"` stream so Flow State fetches missed pages cleanly before switching back to live socket frames.
 
 ```ts
-import { Schema, Stream } from "effect";
-import { stream } from "flow-state";
-import { BankMarket, FillItem } from "./ticker";
-
-export const fillFeed = stream({
-  id: "Bank/fillFeed",
-  input: { symbol: Schema.String },
-  output: FillItem,
-  key: ["symbol"],
-  delivers: "every",
-  position: "seq", // [!code hl]
-  reconnect: { schedule: { base: "500 millis", max: "10 seconds" } },
-  idleTime: "20 seconds",
-  services: [BankMarket],
-  subscribe: ({ symbol }, { from }) =>
-    Stream.service(BankMarket).pipe(Stream.flatMap((market) => market.fills(symbol, from))),
-  catchUp: ({ symbol }, { from, next }) =>
-    BankMarket.use((market) => market.catchUpFills({ symbol, from, next })),
-});
+// [!include examples/guides/streams.ts:fill-feed]
 ```
 
-Inside `catchUp`, return one of three `Feed` page constructors:
+Inside `FillsMarket`'s `catchUp` endpoint, return a `Feed.CatchUpResult` built with one of three `Feed` page constructors:
 
 - **`Feed.more({ items, next, through })`** — delivers one batch and requests the next cursor token.
 - **`Feed.done({ items, proof, through })`** — marks catch-up complete so buffered live frames take over seamlessly.
@@ -146,39 +79,18 @@ Inside `catchUp`, return one of three `Feed` page constructors:
 Inside `subscribe`, yield `Feed.live` after the socket handshake succeeds so backoff resets. You can also emit `Feed.ping` to keep silent sockets healthy, or `Feed.down` before a clean server shutdown.
 
 ```ts
-import { definition } from "flow-state";
-import { fillFeed } from "./ticker";
-
 // Inside Ticker definition's operations:
-fills: fillFeed.outcomes({
-  fills: "fills", // verified against memory.fills at compile time // [!code hl]
-  value: E.FillArrived.from((fill) => ({ fill })), // → memory.fills grows in sequence
-  pages: E.FillPage.from((fills) => ({ fills })),
-  missed: { Unproven: E.Gap, Lost: E.Gap, Reset: E.Gap },
-  failure: { MarketDown: E.Lost, Closed: E.Lost, Silent: E.Lost, Flapping: E.Lost, Defect: E.Lost, Interrupted: E.Lost },
-}),
+// [!include examples/guides/streams.ts:fill-outcomes]
 ```
 
 Need to seed a stream's starting cursor from an initial read? Call `O.fills.bookmark` with `{ key, at }` so reconnects resume from that sequence number.
 
 ## Share one socket across dashboard widgets
 
-Opening one WebSocket per ticker widget wastes connections and creates duplicate subscriptions. Implement your service [`Layer`](/effect-basics) (which supplies concrete ports) using `Feed.MultiplexHub` and `Feed.multiplex`: Flow State opens **one** physical socket on the first subscriber and shares per-key pipes automatically.
+Opening one WebSocket per ticker widget wastes connections and creates duplicate subscriptions. Declare your port with `Feed.MultiplexHub` (like `BankMarket` above) and implement its service [`Layer`](/effect-basics) with `Feed.multiplex`: Flow State opens **one** physical socket on the first subscriber and shares per-key pipes automatically.
 
 ```ts
-import { Effect, Layer, Schema } from "effect";
-import { Feed } from "flow-state";
-import { BankMarket, connectMarketSocket } from "./ticker";
-
-export const MarketLive = Layer.effect(
-  BankMarket,
-  Feed.multiplex({
-    key: Schema.Struct({ symbol: Schema.String }),
-    linger: 2_000, // keep socket warm 2000 ms after last widget leaves // [!code hl]
-    connect: ({ activeKeys, add, remove, emit, signal }) =>
-      connectMarketSocket({ activeKeys, add, remove, emit, signal }),
-  }),
-);
+// [!include examples/guides/streams.ts:multiplex]
 ```
 
 Inside `connect`, call `emit.live` right after opening to prove liveness, route incoming frames via `emit.to`, and call `emit.fail` whenever the socket closes unexpectedly.
@@ -199,27 +111,10 @@ Declaring `MarketDown` with `Schema.TaggedError` lets Flow State enforce exhaust
 
 ## Test disconnects and catch-up deterministically
 
-In [Stories](/testing/stories-and-fakes), `Fake.stream` creates a controllable test fixture that drives handshakes, items, catch-up pages, and socket drops with zero network traffic.
+In [Stories](/testing/stories-and-fakes), `Fake.stream(quoteFeed)` creates a controllable test fixture; bind `.layer(BankMarket)` (alongside `fakeFills.layer(FillsMarket)`) in `fixtures` to drive handshakes, live quotes, catch-up pages, and socket drops with zero network traffic.
 
 ```ts
-import { Fake, Story } from "flow-state/testing";
-import { BankMarket, MarketDown, quoteFeed, Ticker, tickerActor, tickerSetup } from "./ticker";
-import { projectRules } from "./rules";
-
-export const fakeFeed = Fake.stream(quoteFeed);
-
-export const watchesTea = Story.app(tickerSetup, {
-  id: "bank/watches-tea",
-  fixtures: [fakeFeed.layer(BankMarket)],
-  runRules: projectRules,
-})
-  .ensure(tickerActor)
-  .send(tickerActor, Ticker.E.Watch())
-  .world(fakeFeed.live({ symbol: "TEA" }, { proof: "connected" }))
-  .world(fakeFeed.emit({ symbol: "TEA" }, { symbol: "TEA", cents: 415 })) // [!code hl]
-  .checkpoint("priced") // → cents: 415
-  .world(fakeFeed.fail({ symbol: "TEA" }, new MarketDown()))
-  .checkpoint("lost"); // → state: "OFFLINE"
+// [!include examples/guides/streams.ts:fake-stream]
 ```
 
 ## Pitfalls
@@ -255,95 +150,7 @@ An `"every"` stream requires mapping all three `missed` cases (`Unproven`, `Lost
 <summary>Full runnable example</summary>
 
 ```ts
-import { Context, Effect, Layer, Option, Schema, Stream } from "effect";
-import { actorRef, app, definition, Feed, Flow, machine, runtimeSetup, stream } from "flow-state";
-
-export const Quote = Schema.Struct({ symbol: Schema.String, cents: Schema.Number });
-
-export class MarketDown extends Schema.TaggedError<MarketDown>()("MarketDown", {
-  why: Schema.String,
-}) {}
-
-export class BankMarket extends Context.Service<
-  BankMarket,
-  Feed.MultiplexHub<{ readonly symbol: string }, typeof Quote.Type, MarketDown>
->()("Bank/Market") {}
-
-export const MarketLive = Layer.effect(
-  BankMarket,
-  Feed.multiplex({
-    key: Schema.Struct({ symbol: Schema.String }),
-    linger: 0,
-    connect: ({ emit }) =>
-      Effect.sync(() => {
-        emit.live({ proof: "connected" });
-        emit.to({ symbol: "TEA" }, { symbol: "TEA", cents: 410 });
-      }),
-  }),
-);
-
-export const quoteFeed = stream({
-  id: "Bank/quoteFeed",
-  input: { symbol: Schema.String },
-  output: Quote,
-  key: ["symbol"],
-  delivers: "latest",
-  services: [BankMarket],
-  subscribe: ({ symbol }) =>
-    Stream.service(BankMarket).pipe(Stream.flatMap((hub) => hub.stream({ symbol }))),
-});
-
-export const Ticker = definition({
-  id: "Bank/Ticker",
-  states: ["OFFLINE", "WATCHING"],
-  events: { Watch: {}, Stop: {} },
-  internalEvents: { Quoted: { cents: Schema.Number }, Lost: {} },
-  memory: { cents: Flow.initial(Schema.Number, 0) },
-  operations: ({ E }) => ({
-    quote: quoteFeed.outcomes({
-      value: E.Quoted.from((quote) => ({ cents: quote.cents })),
-      failure: {
-        MarketDown: E.Lost,
-        Closed: E.Lost,
-        Silent: E.Lost,
-        Flapping: E.Lost,
-        Defect: E.Lost,
-        Interrupted: E.Lost,
-      },
-    }),
-  }),
-});
-
-export const TickerMachine = machine(Ticker, ({ S, O }) => ({
-  default: S.OFFLINE,
-  on: {
-    Quoted: { updateMemory: ({ event }) => ({ cents: event.cents }) },
-    Lost: S.OFFLINE,
-  },
-  states: {
-    OFFLINE: { on: { Watch: S.WATCHING } },
-    WATCHING: {
-      activities: [O.quote.subscribe(() => ({ symbol: "TEA" }))],
-      on: { Stop: S.OFFLINE },
-    },
-  },
-}));
-
-export const tickerActor = actorRef(TickerMachine, "tea");
-export const bankApp = app({ id: "bank-streams", machines: { ticker: TickerMachine } });
-export const bankSetup = runtimeSetup({ app: bankApp, services: MarketLive });
-
-export const program = Effect.gen(function* () {
-  const runtime = bankSetup.construct();
-  yield* runtime.ready();
-
-  const actor = runtime.ensureActor(tickerActor);
-  actor.send(Ticker.E.Watch());
-  yield* Effect.sleep("20 millis");
-
-  console.log(Option.getOrThrow(actor.getSnapshot()).memory.cents); // → 410
-  yield* runtime.dispose();
-});
+// [!include examples/guides/streams.ts:full]
 ```
 
 </details>

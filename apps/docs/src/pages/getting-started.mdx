@@ -42,71 +42,25 @@ bun add flow-state effect react react-dom
 Start with pure state and events before adding any network plumbing. Declare your shapes in a `definition` (backed by [Effect `Schema`](https://effect.website/docs/schema/introduction), like Zod) and wire transitions below:
 
 ```ts
-import { Schema } from "effect";
-import { definition, machine } from "flow-state";
-
-export const Deposit = definition({
-  id: "Bank/Deposit",
-  states: ["OPEN", "SENDING", "DONE"],
-  events: { Send: { cents: Schema.Number }, Reset: {} },
-  memory: {},
-});
-
-export const DepositMachine = machine(Deposit, ({ S }) => ({
-  default: S.OPEN,
-  on: { Reset: S.OPEN },
-  states: { OPEN: { on: { Send: S.SENDING } }, SENDING: {}, DONE: {} }, // [!code hl]
-}));
+// [!include examples/guides/getting-started.tsx:step1-machine]
 ```
 
 Connect that machine to React through `actorRef` and `runtimeSetup`. Wrap your app in `<FlowProvider>`, then call `useActorByRef` and `useView` inside components:
 
 ```tsx
-import { actorRef, app, runtimeSetup } from "flow-state";
-import { FlowProvider, useActorByRef, useView } from "flow-state/react";
-const depositActor = actorRef(DepositMachine, "main");
-const bankSetup = runtimeSetup({ app: app({ id: "bank", machines: { deposit: DepositMachine } }) });
+// [!include examples/guides/getting-started.tsx:step1-setup]
 
-function DepositButton() {
-  const actor = useActorByRef(depositActor, {});
-  const state = useView(actor, (snapshot) => snapshot.state); // [!code hl]
-  return (
-    <button onClick={() => actor.send(Deposit.E.Send({ cents: 500 }))}>
-      {state === "DONE" ? "Deposited $5" : "Deposit $5"}
-    </button>
-  );
-}
-
-export const App = () => (
-  <FlowProvider setup={bankSetup}>
-    <DepositButton />
-  </FlowProvider>
-);
+// [!include examples/guides/getting-started.tsx:step1-button]
 ```
 
-Clicking the button now moves the deposit actor from `"OPEN"` to `"SENDING"`.
+Clicking the button now moves the deposit actor from `"EDITING"` to `"DONE"`.
 
 ### Move the API call out of React
 
 Instead of calling `fetch` inside a click handler, declare typed network errors and a `BankApi` port using `Context.Service`. Live browsers and tests can each supply their own implementation cleanly ([Effect Basics](/effect-basics)):
 
 ```ts
-import { Context, Effect, Schema } from "effect";
-
-export class Declined extends Schema.TaggedError<Declined>()("Declined", { code: Schema.String }) {}
-export class NoResponse extends Schema.TaggedError<NoResponse>()("NoResponse", {
-  why: Schema.String,
-}) {}
-
-export class BankApi extends Context.Service<
-  BankApi,
-  {
-    readonly deposit: (input: {
-      readonly account: string;
-      readonly cents: number;
-    }) => Effect.Effect<{ readonly cents: number }, Declined | NoResponse>;
-  }
->()("Bank/Api") {}
+// [!include examples/bank/parts/api.ts:errors-and-port]
 ```
 
 <details>
@@ -119,42 +73,14 @@ export class BankApi extends Context.Service<
 Wrap the call in a `transaction` using `"reject"` concurrency so double-clicks drop safely without hitting the wire. In production, provide the live browser implementation through `Layer.succeed` (shown collapsed below):
 
 ```ts
-import { Outcome, transaction } from "flow-state";
-
-export const deposit = transaction({
-  id: "Bank/deposit",
-  input: { account: Schema.String, cents: Schema.Number },
-  key: ["account"],
-  concurrency: "reject", // [!code hl]
-  services: [BankApi],
-  commit: (input) =>
-    BankApi.use((bank) => bank.deposit(input)).pipe(
-      Effect.flatMap((done) => Outcome.success(done)),
-      Effect.catchTag("Declined", (error) => Outcome.failure(error)),
-      Effect.catchTag("NoResponse", (error) => Outcome.unknown(error)), // [!code hl]
-    ),
-});
+// [!include examples/bank/parts/api.ts:deposit-tx]
 ```
 
 <details>
 <summary>Show live BankLive fetch layer</summary>
 
 ```ts
-import { Effect, Layer } from "effect";
-
-export const BankLive = Layer.succeed(BankApi, {
-  deposit: (input) =>
-    Effect.gen(function* () {
-      const body = JSON.stringify(input);
-      const res = yield* Effect.tryPromise({
-        try: () => fetch(`/api/accounts/${input.account}/deposits`, { method: "POST", body }),
-        catch: (error) => new NoResponse({ why: String(error) }),
-      });
-      if (res.ok) return { cents: input.cents };
-      if (res.status === 422) return yield* Effect.fail(new Declined({ code: "limit" }));
-      return yield* Effect.fail(new NoResponse({ why: String(res.status) }));
-    }),
-});
+// [!include examples/bank/parts/api.ts:live]
 ```
 
 </details>
@@ -162,130 +88,46 @@ export const BankLive = Layer.succeed(BankApi, {
 Extend `Deposit` with `internalEvents`, marking uncertain replies via `Flow.uncertain`. Next, map outcomes and wire handlers inside your machine:
 
 ```ts
-import { definition, Flow } from "flow-state";
-export const Deposit = definition({
-  id: "Bank/Deposit",
-  states: ["OPEN", "SENDING", "DONE", "REFUSED", "CHECKING"],
-  events: { Send: { cents: Schema.Number }, Reset: {} },
-  internalEvents: {
-    Done: {},
-    Refused: { code: Schema.String },
-    Busy: {},
-    Unsure: Flow.uncertain({}),
-  },
-  operations: ({ E }) => ({
-    deposit: deposit.outcomes({
-      success: E.Done,
-      failure: { Declined: E.Refused.from((error) => ({ code: error.code })) },
-      notSent: E.Busy, // [!code hl]
-      unknown: E.Unsure,
-    }),
-  }),
-});
+// [!include examples/guides/getting-started.tsx:step2-def]
 ```
 
 ```ts
-import { machine } from "flow-state";
-export const DepositMachine = machine(Deposit, ({ S, O }) => ({
-  default: S.OPEN,
-  on: {
-    Done: S.DONE,
-    Refused: S.REFUSED,
-    Busy: S.SENDING,
-    Unsure: { target: S.CHECKING, actions: [O.deposit.cancel] }, // [!code hl]
-  },
-  states: {
-    OPEN: {
-      on: {
-        Send: {
-          target: S.SENDING,
-          actions: [O.deposit.commit(({ event }) => ({ account: "main", cents: event.cents }))],
-        },
-      },
-    },
-  },
-}));
+// [!include examples/guides/getting-started.tsx:step2-machine]
 ```
 
-Pass `BankLive` into `runtimeSetup`, and update your button component to show a checking message when state reaches `"CHECKING"`.
+```ts
+// [!include examples/guides/getting-started.tsx:step2-runtime]
+```
+
+Pass `BankLive` into `runtimeSetup`, and update your button component to show a checking message when state reaches `"CHECKING"`:
+
+```tsx
+// [!include examples/guides/getting-started.tsx:deposit-button]
+```
 
 ### Prove double-click safety and dropped replies
 
 Replace your live API in tests with a stateful `Fake.server` that tracks real server `truth` in memory. Then drop a reply mid-wire inside a `Story`:
 
 ```ts
-import { Exit, Schema } from "effect";
-import { Fake } from "flow-state/testing";
-
-export const BankServer = Fake.server("BankServer", {
-  truth: Schema.Struct({ balance: Schema.Number }), // [!code hl]
-  initial: { balance: 0 },
-  endpoints: {
-    deposit: Fake.call({
-      request: { account: Schema.String, cents: Schema.Number },
-      success: Schema.Struct({ cents: Schema.Number }),
-      failure: Declined,
-      handle: (truth: { readonly balance: number }, { cents }) => ({
-        truth: { balance: truth.balance + cents },
-        exit: Exit.succeed({ cents }),
-      }),
-    }),
-  },
-  lost: () => new NoResponse({ why: "lost" }),
-});
+// [!include examples/bank/parts/fake.ts:bank-server]
 ```
 
 <details>
-<summary>Show updated bankSetup, BankFake, and noUnhandled rule</summary>
+<summary>Show BankFake and noUnhandled rule</summary>
 
 ```ts
-import { Effect, Layer } from "effect";
-import { actorRef, app, runtimeSetup } from "flow-state";
-import type { Rule } from "flow-state/testing";
+// [!include examples/bank/parts/fake.ts:bank-fake]
 
-export const BankFake = Layer.effect(
-  BankApi,
-  Effect.map(BankServer, (server) => ({ deposit: (input) => server.deposit(input) })),
-);
-
-export const depositActor = actorRef(DepositMachine, "main");
-export const bankSetup = runtimeSetup({
-  app: app({ id: "bank", machines: { deposit: DepositMachine } }),
-  services: BankLive,
-});
-
-export const noUnhandled: Rule = {
-  rule: "Bank/NoUnhandled",
-  broken: (_run, index) =>
-    (index.byKind.get("Unhandled") ?? []).map((record) => ({
-      rule: "Bank/NoUnhandled",
-      step: 0,
-      tab: { name: "main", open: 1 },
-      at: "Bank/Deposit",
-      evidence: [],
-      summary: `Unhandled ${record._tag}`,
-    })),
-};
+// [!include examples/bank/parts/stories.ts:no-unhandled]
 ```
 
 </details>
 
 ```ts
-import { Story } from "flow-state/testing";
+// [!include examples/bank/parts/stories.ts:lost-deposit]
 
-export const lostDeposit = Story.app(bankSetup, {
-  id: "bank/lost-deposit",
-  fixtures: [BankFake],
-  runRules: [noUnhandled],
-})
-  .ensure(depositActor)
-  .world(BankServer.deposit.drop({ at: "response" })) // [!code hl]
-  .send(depositActor, Deposit.E.Send({ cents: 500 }))
-  .checkpoint("unsure");
-
-const run = await lostDeposit.run();
-run.checkpoints.unsure.read(depositActor)?.state; // → "CHECKING"
-run.checkpoints.unsure.read(BankServer).balance; // → 500
+// [!include examples/guides/getting-started.tsx:step3-run]
 ```
 
 Try the interactive card at the top of this page: trigger a deposit, then click **✂ Cut reply** to watch that same dropped-reply recovery live.
@@ -304,12 +146,7 @@ Add `flow.config.ts` beside your `src/` folder so the CLI discovers your apps an
 :::
 
 ```ts
-import { defineConfig } from "flow-state/testing";
-import { bankApp } from "./src/bank";
-
-export default defineConfig({
-  apps: [{ app: bankApp, stories: ["src/**/*.stories.ts"] }], // [!code hl]
-});
+// [!include examples/guides/getting-started.tsx:flow-config]
 ```
 
 Run static verification from your terminal to catch unreachable states, unhandled endings, or missing services before your app boots:
@@ -370,189 +207,7 @@ When you list `BankApi` in `services`, supply a live implementation to `runtimeS
 <summary>Full runnable example</summary>
 
 ```tsx
-import { Context, Effect, Exit, Layer, Schema } from "effect";
-import {
-  actorRef,
-  app,
-  definition,
-  Flow,
-  machine,
-  Outcome,
-  runtimeSetup,
-  transaction,
-} from "flow-state";
-import { FlowProvider, useActorByRef, useView } from "flow-state/react";
-import { Fake, Story, type Rule } from "flow-state/testing";
-
-export class Declined extends Schema.TaggedError<Declined>()("Declined", { code: Schema.String }) {}
-export class NoResponse extends Schema.TaggedError<NoResponse>()("NoResponse", {
-  why: Schema.String,
-}) {}
-
-export class BankApi extends Context.Service<
-  BankApi,
-  {
-    readonly deposit: (input: {
-      readonly account: string;
-      readonly cents: number;
-    }) => Effect.Effect<{ readonly cents: number }, Declined | NoResponse>;
-  }
->()("Bank/Api") {}
-
-export const BankLive = Layer.succeed(BankApi, {
-  deposit: (input) =>
-    Effect.gen(function* () {
-      const res = yield* Effect.tryPromise({
-        try: () =>
-          fetch(`/api/accounts/${input.account}/deposits`, {
-            method: "POST",
-            body: JSON.stringify(input),
-          }),
-        catch: (error) => new NoResponse({ why: String(error) }),
-      });
-
-      if (res.ok) return { cents: input.cents };
-      if (res.status === 422) return yield* Effect.fail(new Declined({ code: "limit" }));
-      return yield* Effect.fail(new NoResponse({ why: String(res.status) }));
-    }),
-});
-
-export const deposit = transaction({
-  id: "Bank/deposit",
-  input: { account: Schema.String, cents: Schema.Number },
-  key: ["account"],
-  concurrency: "reject",
-  services: [BankApi],
-  commit: (input) =>
-    BankApi.use((bank) => bank.deposit(input)).pipe(
-      Effect.flatMap((done) => Outcome.success(done)),
-      Effect.catchTag("Declined", (error) => Outcome.failure(error)),
-      Effect.catchTag("NoResponse", (error) => Outcome.unknown(error)),
-    ),
-});
-
-export const Deposit = definition({
-  id: "Bank/Deposit",
-  states: ["OPEN", "SENDING", "DONE", "REFUSED", "CHECKING"],
-  events: { Send: { cents: Schema.Number }, Reset: {} },
-  internalEvents: {
-    Done: {},
-    Refused: { code: Schema.String },
-    Busy: {},
-    Unsure: Flow.uncertain({}),
-  },
-  memory: {},
-  operations: ({ E }) => ({
-    deposit: deposit.outcomes({
-      success: E.Done,
-      failure: { Declined: E.Refused.from((error) => ({ code: error.code })) },
-      notSent: E.Busy,
-      unknown: E.Unsure,
-    }),
-  }),
-});
-
-export const DepositMachine = machine(Deposit, ({ S, O }) => ({
-  default: S.OPEN,
-  on: {
-    Done: S.DONE,
-    Refused: S.REFUSED,
-    Busy: S.SENDING,
-    Unsure: { target: S.CHECKING, actions: [O.deposit.cancel] },
-    Reset: S.OPEN,
-  },
-  states: {
-    OPEN: {
-      on: {
-        Send: {
-          target: S.SENDING,
-          actions: [O.deposit.commit(({ event }) => ({ account: "main", cents: event.cents }))],
-        },
-      },
-    },
-    SENDING: {},
-    DONE: {},
-    REFUSED: {},
-    CHECKING: {},
-  },
-}));
-
-export const depositActor = actorRef(DepositMachine, "main");
-export const bankApp = app({ id: "bank", machines: { deposit: DepositMachine } });
-export const bankSetup = runtimeSetup({ app: bankApp, services: BankLive });
-
-export const BankServer = Fake.server("BankServer", {
-  truth: Schema.Struct({ balance: Schema.Number }),
-  initial: { balance: 0 },
-  endpoints: {
-    deposit: Fake.call({
-      request: { account: Schema.String, cents: Schema.Number },
-      success: Schema.Struct({ cents: Schema.Number }),
-      failure: Declined,
-      handle: (truth: { readonly balance: number }, { cents }) => ({
-        truth: { balance: truth.balance + cents },
-        exit: Exit.succeed({ cents }),
-      }),
-    }),
-  },
-  lost: () => new NoResponse({ why: "lost" }),
-});
-
-export const BankFake = Layer.effect(
-  BankApi,
-  Effect.map(BankServer, (server) => ({ deposit: (input) => server.deposit(input) })),
-);
-
-const noUnhandled: Rule = {
-  rule: "Bank/NoUnhandled",
-  broken: (_run, index) =>
-    (index.byKind.get("Unhandled") ?? []).map((record) => ({
-      rule: "Bank/NoUnhandled",
-      step: 0,
-      tab: { name: "main", open: 1 },
-      at: "Bank/Deposit",
-      evidence: [],
-      summary: `Unhandled ${record._tag}`,
-    })),
-};
-
-export const lostDeposit = Story.app(bankSetup, {
-  id: "bank/lost-deposit",
-  fixtures: [BankFake],
-  runRules: [noUnhandled],
-})
-  .ensure(depositActor)
-  .world(BankServer.deposit.drop({ at: "response" }))
-  .send(depositActor, Deposit.E.Send({ cents: 500 }))
-  .checkpoint("unsure");
-
-export function DepositButton() {
-  const actor = useActorByRef(depositActor, {});
-  const state = useView(actor, (snapshot) => snapshot.state);
-
-  return (
-    <button
-      disabled={state === "SENDING"}
-      onClick={() => actor.send(Deposit.E.Send({ cents: 500 }))}
-    >
-      {state === "DONE" ? "Deposited $5" : state === "CHECKING" ? "Checking…" : "Deposit $5"}
-    </button>
-  );
-}
-
-export function Page() {
-  return (
-    <FlowProvider setup={bankSetup}>
-      <DepositButton />
-    </FlowProvider>
-  );
-}
-
-const run = await lostDeposit.run();
-console.log(
-  run.checkpoints.unsure.read(depositActor)?.state,
-  run.checkpoints.unsure.read(BankServer).balance,
-);
+// [!include examples/guides/getting-started.tsx:full]
 ```
 
 </details>

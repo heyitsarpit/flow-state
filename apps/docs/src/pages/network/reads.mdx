@@ -25,21 +25,7 @@ _Multiple screens share one keyed cache slot so duplicate requests collapse and 
 In plain React, components fetch inside `useEffect`, racing siblings and dropping data on unmount. Declare a `resource` instead: [`Schema`](/effect-basics) (like Zod) validates `input`, `key` picks cache fields, [`Effect`](/effect-basics) wraps the lazy request, and [`Context.Service`](/effect-basics) declares the API port.
 
 ```ts
-import { Context, type Effect, Schema } from "effect";
-import { resource } from "flow-state";
-
-type Api = { readonly balance: (id: string) => Effect.Effect<{ readonly cents: number }> };
-class BankApi extends Context.Service<BankApi, Api>()("Bank/Api") {}
-
-export const accountBalance = resource({
-  id: "Bank/balance",
-  input: { account: Schema.String },
-  key: ["account"], // [!code hl]
-  staleTime: "1 minute",
-  gcTime: "5 minutes",
-  services: [BankApi],
-  lookup: ({ account }) => BankApi.use((bank) => bank.balance(account)),
-});
+// [!include examples/guides/reads.tsx:balance-resource]
 ```
 
 Two screens reading `{ account: "main" }` share one cache slot and one active request. Within `staleTime`, reads return cached data without hitting the network; once readers leave, `gcTime` keeps the slot warm before eviction.
@@ -67,15 +53,7 @@ function BalanceHeader({ account }: { readonly account: string }) {
 ```
 
 ```tsx [After: shared resource]
-import { useActorByRef, useView } from "flow-state/react";
-import { depositActor } from "./bank";
-
-function BalanceHeader() {
-  const actor = useActorByRef(depositActor, {});
-  const cents = useView(actor, (snapshot) => snapshot.memory.balanceCents); // [!code hl]
-
-  return <span>${(cents / 100).toFixed(2)}</span>; // → "$50.00"
-}
+// [!include examples/guides/reads.tsx:balance-header]
 ```
 
 :::
@@ -86,22 +64,7 @@ function BalanceHeader() {
 Here `Layer` wires a live [`BankApi`](/effect-basics) implementation into the runtime:
 
 ```ts
-import { Context, Effect, Layer, Schema } from "effect";
-
-export class NoResponse extends Schema.TaggedError<NoResponse>()("NoResponse", {
-  why: Schema.String,
-}) {}
-
-export const Balance = Schema.Struct({ cents: Schema.Number });
-
-export class BankApi extends Context.Service<
-  BankApi,
-  { readonly balance: (account: string) => Effect.Effect<{ readonly cents: number }, NoResponse> }
->()("Bank/Api") {}
-
-export const BankLive = Layer.succeed(BankApi, {
-  balance: (account) => Effect.succeed({ cents: account === "savings" ? 25_000 : 5_000 }),
-});
+// [!include examples/guides/reads.tsx:reads-live]
 ```
 
 </details>
@@ -111,26 +74,7 @@ export const BankLive = Layer.succeed(BankApi, {
 Bind `accountBalance` in `Deposit` using one of two outcome shapes. Map `value` when a state subscribes automatically in `activities`, or map `success` when a transition fires a manual `O.balance.lookup`.
 
 ```ts
-import { Schema } from "effect";
-import { definition, Flow } from "flow-state";
-import { accountBalance } from "./bank";
-
-export const Deposit = definition({
-  id: "Bank/Deposit",
-  states: ["OPEN", "OFFLINE"],
-  events: { Refresh: {}, Switch: { account: Schema.String } },
-  internalEvents: { BalanceLoaded: { cents: Schema.Number }, Offline: {} },
-  memory: {
-    account: Flow.initial(Schema.String, "main"),
-    balanceCents: Flow.initial(Schema.Number, 0),
-  },
-  operations: ({ E }) => ({
-    balance: accountBalance.outcomes({
-      value: E.BalanceLoaded.from((balance) => ({ cents: balance.cents })), // [!code hl]
-      failure: { NoResponse: E.Offline, Defect: E.Offline, Interrupted: E.Offline },
-    }),
-  }),
-});
+// [!include examples/guides/reads.tsx:deposit-def]
 ```
 
 <details>
@@ -143,28 +87,7 @@ export const Deposit = definition({
 Attach `O.balance.subscribe` inside `OPEN`'s `activities` so entering subscribes and leaving cleans up automatically. Pass a `placeholder` callback to keep previous data visible while switching keys, or use `subscribe.each` for dynamic key arrays.
 
 ```ts
-import { machine } from "flow-state";
-import { Deposit } from "./deposit";
-export const DepositMachine = machine(Deposit, ({ S, O }) => ({
-  default: S.OPEN,
-  on: {
-    BalanceLoaded: { updateMemory: ({ event }) => ({ balanceCents: event.cents }) }, // → balanceCents: 5000
-    Offline: S.OFFLINE,
-  },
-  states: {
-    OPEN: {
-      activities: [
-        O.balance.subscribe(({ memory }) => ({ account: memory.account }), {
-          placeholder: ({ previous }) => previous?.data, // [!code hl]
-        }),
-      ],
-      on: { Refresh: { actions: [O.balance.refetch] } },
-    },
-    OFFLINE: {
-      on: { Refresh: S.OPEN },
-    },
-  },
-}));
+// [!include examples/guides/reads.tsx:deposit-machine]
 ```
 
 Dispatching `O.balance.refetch` fetches fresh data immediately even during `staleTime`. For one-shot reads started by `O.balance.lookup`, dispatch `O.balance.cancel` if the customer leaves before a reply arrives.
@@ -174,24 +97,15 @@ Dispatching `O.balance.refetch` fetches fresh data immediately even during `stal
 After a deposit is submitted, the balance badge shouldn't show old numbers while waiting on the server. Attach optimistic updates to a [write](/network/writes) using `resource.update` or `resource.set`, rolling back automatically on failure.
 
 ```ts
-import { accountBalance } from "./bank";
-
-// Inside a transition's actions:
-O.deposit.commit(({ memory, event }) => ({ account: memory.account, cents: event.cents }), {
-  optimistic: ({ memory, event }) => [
-    accountBalance.update({ account: memory.account }, (current) => ({
-      cents: current.cents + event.cents, // → 5500 immediately // [!code hl]
-    })),
-  ],
-});
+// Inside OPEN's transitions:
+// [!include examples/guides/reads.tsx:optimistic]
 ```
 
-When a write changes data in ways the client shouldn't guess, use `O.balance.invalidate` to mark matching keys stale so active views refetch. On sign-out, dispatch `O.balance.clear` inside your machine to wipe cached entries immediately:
+When a write changes data in ways the client shouldn't guess, use `O.balance.invalidate` (as on `DONE`'s `Dismiss` below) to mark matching keys stale so active views refetch, or `O.balance.clear` (as in `CHECKING` above) to wipe cached entries immediately:
 
 ```ts
-// Inside DepositMachine handlers (when Deposit declares Done / SignOut):
-Done: { actions: [O.balance.invalidate(({ memory }) => ({ account: memory.account }))] }, // [!code hl]
-SignOut: { actions: [O.balance.clear(({ memory }) => ({ account: memory.account }))] },
+// Inside DepositMachine states:
+// [!include examples/guides/reads.tsx:invalidate-clear]
 ```
 
 Outside transitions, call `accountBalance.get` on a snapshot for a passive lookup that triggers zero network traffic.
@@ -201,31 +115,10 @@ Outside transitions, call `accountBalance.get` on a snapshot for a passive looku
 Components read cached status straight from the actor snapshot with [`useView`](/apps/react). Calling `Deposit.O.balance.get` returns an [`Option`](/effect-basics) (wrapping `Some` or `None`) containing a [`ReadRow`](/reference/core-dom).
 
 ```tsx
-import { Option } from "effect";
-import { useActorByRef, useView } from "flow-state/react";
-import { Deposit, depositActor } from "./bank";
-
-const main = { account: "main" };
-
-function AccountBalanceBadge() {
-  const actor = useActorByRef(depositActor, {});
-  const row = useView(actor, (snap) => Deposit.O.balance.get(snap.operations, main)); // [!code hl]
-
-  return Option.match(row, {
-    onNone: () => <span>Loading...</span>,
-    onSome: (entry) =>
-      entry.data === undefined ? (
-        <span>Loading...</span>
-      ) : (
-        <span>
-          ${entry.data.cents / 100} {entry._tag === "Refreshing" && "(updating)"}
-        </span>
-      ),
-  });
-}
+// [!include examples/guides/reads.tsx:balance-badge]
 ```
 
-Match `entry._tag` (such as `Pending`, `Ready`, or `Refreshing`) and check `entry.predicted` to style optimistic reads softly. To survive tab reloads, enable `persist: true` with an `output` schema (see [Persistence](/production/persistence)).
+Pass `{ account }` directly to `Deposit.O.balance.get`, handle every [`ReadRow`](/reference/core-dom) case (`Pending`, `Ready`, `Refreshing`, `Failure`, `Defect`, `Interrupted`) exhaustively with `ReadRow.$match`, and check `predicted` to style optimistic reads softly. To survive tab reloads, enable `persist: true` with an `output` schema (see [Persistence](/production/persistence)).
 
 ## Pitfalls
 
@@ -259,91 +152,8 @@ Changing the key clears `data` to `undefined` while the new request loads. Pass 
 <details>
 <summary>Full runnable example</summary>
 
-```ts
-import { Context, Effect, Layer, Option, Schema } from "effect";
-import { actorRef, app, definition, Flow, machine, resource, runtimeSetup } from "flow-state";
-
-export class NoResponse extends Schema.TaggedError<NoResponse>()("NoResponse", {
-  why: Schema.String,
-}) {}
-
-export class BankApi extends Context.Service<
-  BankApi,
-  { readonly balance: (account: string) => Effect.Effect<{ readonly cents: number }, NoResponse> }
->()("Bank/Api") {}
-
-export const BankLive = Layer.succeed(BankApi, {
-  balance: (account) => Effect.succeed({ cents: account === "savings" ? 25_000 : 5_000 }),
-});
-
-export const accountBalance = resource({
-  id: "Bank/balance",
-  input: { account: Schema.String },
-  key: ["account"],
-  staleTime: "1 minute",
-  gcTime: "5 minutes",
-  services: [BankApi],
-  lookup: ({ account }) => BankApi.use((bank) => bank.balance(account)),
-});
-
-export const Deposit = definition({
-  id: "Bank/Deposit",
-  states: ["OPEN", "OFFLINE"],
-  events: { Switch: { account: Schema.String }, Refresh: {}, SignOut: {} },
-  internalEvents: { BalanceLoaded: { cents: Schema.Number }, Offline: {} },
-  memory: {
-    account: Flow.initial(Schema.String, "checking"),
-    balanceCents: Flow.initial(Schema.Number, 0),
-  },
-  operations: ({ E }) => ({
-    balance: accountBalance.outcomes({
-      value: E.BalanceLoaded.from((balance) => ({ cents: balance.cents })),
-      failure: { NoResponse: E.Offline, Defect: E.Offline, Interrupted: E.Offline },
-    }),
-  }),
-});
-
-export const DepositMachine = machine(Deposit, ({ S, O }) => ({
-  default: S.OPEN,
-  on: {
-    BalanceLoaded: { updateMemory: ({ event }) => ({ balanceCents: event.cents }) },
-    Offline: S.OFFLINE,
-  },
-  states: {
-    OPEN: {
-      activities: [
-        O.balance.subscribe(({ memory }) => ({ account: memory.account }), {
-          placeholder: ({ previous }) => previous?.data,
-        }),
-      ],
-      on: {
-        Switch: { updateMemory: ({ event }) => ({ account: event.account }) },
-        Refresh: { actions: [O.balance.refetch] },
-        SignOut: { actions: [O.balance.clear(({ memory }) => ({ account: memory.account }))] },
-      },
-    },
-    OFFLINE: {},
-  },
-}));
-
-export const depositActor = actorRef(DepositMachine, "main");
-export const bankApp = app({ id: "bank-reads", machines: { deposit: DepositMachine } });
-export const bankSetup = runtimeSetup({ app: bankApp, services: BankLive });
-
-export const program = Effect.gen(function* () {
-  const runtime = bankSetup.construct();
-  yield* runtime.ready();
-
-  const actor = runtime.ensureActor(depositActor);
-  yield* Effect.sleep("20 millis");
-  console.log(Option.getOrThrow(actor.getSnapshot()).memory); // → { account: "checking", balanceCents: 5000 }
-
-  actor.send(Deposit.E.Switch({ account: "savings" }));
-  yield* Effect.sleep("20 millis");
-  console.log(Option.getOrThrow(actor.getSnapshot()).memory); // → { account: "savings", balanceCents: 25000 }
-
-  yield* runtime.dispose();
-});
+```tsx
+// [!include examples/guides/reads.tsx:full]
 ```
 
 </details>
