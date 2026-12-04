@@ -34,7 +34,8 @@ const readPackageJson = () =>
     JSON.parse(readFileSync(path.join(PKG_ROOT, "package.json"), "utf8")),
   );
 
-const RELATIVE_RE = /^\s*(?:import|export)\s+[\s\S]*?\sfrom\s+["']([^"']+)["']/gmu;
+const COMMENT_RE = /\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gmu;
+const RELATIVE_RE = /^\s*(?:import|export)\b[^;]*?\sfrom\s+["']([^"']+)["']/gmu;
 const SPECIFIER_RE = /^(?:import|export)\s+[^\n]*?\sfrom\s+["']([^"']+)["'];?\s*$/gmu;
 
 const resolveDts = (distDir: string, rel: string) => {
@@ -59,7 +60,7 @@ const collectClosure = (
     if (current === undefined || seen.has(current)) continue;
     seen.add(current);
 
-    const text = readFileSync(path.join(baseDir, current), "utf8");
+    const text = readFileSync(path.join(baseDir, current), "utf8").replace(COMMENT_RE, "");
 
     for (const match of text.matchAll(pattern)) {
       const spec = match[1];
@@ -306,18 +307,31 @@ describe("package route contracts and installed form metadata (Package O1-O3)", 
     expect(rootClosure.externals).toEqual(["effect"]);
     expect(
       rootClosure.files.some((f) =>
-        /(?:^|\/)(?:testing|inspect|trace|indexeddb|server)\b/u.test(f),
+        /^(?:react\/|host\/testing\/|host\/inspect|host\/trace|host\/platform\/indexeddb|host\/server)/u.test(
+          f,
+        ),
       ),
     ).toBe(false);
 
     const persistenceClosure = sourceClosure("host/persistence.ts");
     expect(persistenceClosure.externals).toEqual(["effect"]);
+    expect(
+      persistenceClosure.files.some((f) =>
+        /^(?:react\/|host\/testing\/|host\/inspect|host\/trace|host\/server)/u.test(f),
+      ),
+    ).toBe(false);
 
     const serverClosure = sourceClosure("host/server.ts");
-    expect(serverClosure.externals).toEqual(["effect"]);
+    expect(
+      serverClosure.externals.filter((e) => e !== "effect" && !e.startsWith("effect/")),
+    ).toEqual([]);
+    expect(serverClosure.externals).not.toContain("effect/testing");
+    expect(serverClosure.externals).not.toContain("effect/http");
+    expect(serverClosure.externals).not.toContain("react");
+    expect(serverClosure.externals).not.toContain("happy-dom");
     expect(
       serverClosure.files.some((f) =>
-        /(?:^|\/)(?:testing|inspect\b|inspect-read|inspect-model|inspect-cut|trace|indexeddb)\b/u.test(
+        /^(?:react\/|host\/testing\/|host\/inspect(?:\.ts$|-model|-read|-render|-app)|host\/trace(?:-record|-view|-text|-projections|-labels|-meta|-redact|-revive|-artifact|-steps)|host\/platform\/indexeddb)/u.test(
           f,
         ),
       ),
@@ -338,34 +352,159 @@ describe("package route contracts and installed form metadata (Package O1-O3)", 
   it("Package O1, O3: built dist bundles and declaration closures never pull react, testing, or inspect into isolated routes", () => {
     if (!existsSync(path.join(PKG_ROOT, "dist/index.d.mts"))) return;
 
+    const assertNoForbiddenChunk = (
+      files: ReadonlyArray<string>,
+      forbidden: ReadonlyArray<string>,
+    ) => {
+      for (const fragment of forbidden) {
+        expect(files.some((f) => f.includes(fragment))).toBe(false);
+      }
+    };
+
+    const assertNoForbiddenExternals = (
+      externals: ReadonlyArray<string>,
+      forbidden: ReadonlyArray<string>,
+    ) => {
+      for (const ext of forbidden) expect(externals).not.toContain(ext);
+    };
+
     const rootMjs = distClosure("index.mjs", false);
     expect(rootMjs.externals).toEqual(["effect"]);
+    assertNoForbiddenChunk(rootMjs.files, [
+      "react-shared",
+      "inspect-shared",
+      "testing-shared",
+      "cli-shared",
+      "attach",
+      "memory",
+      "server",
+    ]);
 
     const rootDts = distClosure("index.d.mts", true);
-    expect(rootDts.externals).not.toContain("react");
-    expect(rootDts.externals).not.toContain("effect/testing");
-    expect(rootDts.externals).not.toContain("effect/http");
-    expect(rootDts.externals).not.toContain("happy-dom");
-    expect(rootDts.files.some((f) => f.includes("inspect"))).toBe(false);
+    assertNoForbiddenExternals(rootDts.externals, [
+      "react",
+      "react-dom",
+      "effect/testing",
+      "effect/http",
+      "happy-dom",
+    ]);
+    assertNoForbiddenChunk(rootDts.files, [
+      "react-shared",
+      "inspect-shared",
+      "testing-shared",
+      "cli-shared",
+      "attach",
+      "memory",
+      "server",
+      "internals",
+    ]);
+
+    const reactMjs = distClosure("react/index.mjs", false);
+    expect(reactMjs.externals.toSorted()).toEqual(["effect", "react"]);
+    assertNoForbiddenChunk(reactMjs.files, [
+      "inspect-shared",
+      "testing-shared",
+      "cli-shared",
+      "attach",
+      "server",
+    ]);
 
     const reactDts = distClosure("react/index.d.mts", true);
-    expect(reactDts.externals).not.toContain("effect/testing");
-    expect(reactDts.externals).not.toContain("effect/http");
-    expect(reactDts.files.some((f) => f.includes("inspect"))).toBe(false);
+    assertNoForbiddenExternals(reactDts.externals, ["effect/testing", "effect/http", "happy-dom"]);
+    assertNoForbiddenChunk(reactDts.files, [
+      "inspect-shared",
+      "testing-shared",
+      "cli-shared",
+      "attach",
+      "server",
+      "internals",
+    ]);
+
+    const persistenceMjs = distClosure("host/persistence.mjs", false);
+    expect(persistenceMjs.externals).toEqual(["effect"]);
+    assertNoForbiddenChunk(persistenceMjs.files, [
+      "react",
+      "core",
+      "inspect-shared",
+      "testing-shared",
+      "attach",
+      "server",
+    ]);
 
     const persistenceDts = distClosure("host/persistence.d.mts", true);
-    expect(persistenceDts.externals).not.toContain("react");
-    expect(persistenceDts.files.some((f) => f.includes("inspect"))).toBe(false);
+    assertNoForbiddenExternals(persistenceDts.externals, [
+      "react",
+      "effect/testing",
+      "effect/http",
+      "happy-dom",
+    ]);
+    assertNoForbiddenChunk(persistenceDts.files, [
+      "react",
+      "core",
+      "inspect-shared",
+      "testing-shared",
+      "attach",
+      "server",
+      "internals",
+    ]);
+
+    const inspectMjs = distClosure("host/inspect.mjs", false);
+    assertNoForbiddenExternals(inspectMjs.externals, [
+      "react",
+      "react-dom",
+      "react-dom/client",
+      "effect/testing",
+      "effect/http",
+      "happy-dom",
+    ]);
+    assertNoForbiddenChunk(inspectMjs.files, ["react-shared", "testing-shared", "cli-shared"]);
 
     const inspectDts = distClosure("host/inspect.d.mts", true);
-    expect(inspectDts.externals).not.toContain("react");
-    expect(inspectDts.externals).not.toContain("effect/testing");
-    expect(inspectDts.externals).not.toContain("effect/http");
+    assertNoForbiddenExternals(inspectDts.externals, [
+      "react",
+      "react-dom",
+      "effect/testing",
+      "effect/http",
+      "happy-dom",
+    ]);
+    assertNoForbiddenChunk(inspectDts.files, [
+      "react-shared",
+      "testing-shared",
+      "cli-shared",
+      "internals",
+    ]);
+
+    const serverMjs = distClosure("host/server.mjs", false);
+    assertNoForbiddenExternals(serverMjs.externals, [
+      "react",
+      "react-dom",
+      "effect/testing",
+      "effect/http",
+      "happy-dom",
+    ]);
+    assertNoForbiddenChunk(serverMjs.files, [
+      "react-shared",
+      "inspect-shared",
+      "testing-shared",
+      "cli-shared",
+      "memory",
+    ]);
 
     const serverDts = distClosure("host/server.d.mts", true);
-    expect(serverDts.externals).not.toContain("react");
-    expect(serverDts.externals).not.toContain("effect/testing");
-    expect(serverDts.externals).not.toContain("effect/http");
-    expect(serverDts.files.some((f) => f.includes("inspect"))).toBe(false);
+    assertNoForbiddenExternals(serverDts.externals, [
+      "react",
+      "react-dom",
+      "effect/testing",
+      "effect/http",
+      "happy-dom",
+    ]);
+    assertNoForbiddenChunk(serverDts.files, [
+      "react-shared",
+      "inspect-shared",
+      "testing-shared",
+      "cli-shared",
+      "memory",
+      "internals",
+    ]);
   });
 });

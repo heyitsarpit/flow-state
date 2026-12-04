@@ -6,11 +6,13 @@ import { describe, expect, it } from "vite-plus/test";
 // wildcard or deep import, and the `flow` bin. The server route joins with the Task that builds
 // it; the five whose modules exist are mapped now.
 
-const Targets = Schema.Record(Schema.String, Schema.String);
+const TargetPath = Schema.Union([Schema.String, Schema.Record(Schema.String, Schema.String)]);
+
+const Targets = Schema.Record(Schema.String, TargetPath);
 
 const PackageJson = Schema.Struct({
   exports: Schema.optionalKey(Schema.Record(Schema.String, Targets)),
-  bin: Schema.optionalKey(Targets),
+  bin: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
 });
 
 const pkg = Schema.decodeUnknownSync(PackageJson)(

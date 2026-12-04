@@ -9,6 +9,7 @@
     "dist"
   ],
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": {
       "types": "./dist/index.d.mts",
@@ -32,11 +33,16 @@
     },
     "./server": {
       "types": "./dist/host/server.d.mts",
-      "import": "./dist/host/server.mjs"
+      "import": {
+        "react-server": "./dist/host/server.mjs",
+        "browser": "./dist/host/server-stub.mjs",
+        "node": "./dist/host/server.mjs",
+        "default": "./dist/host/server-stub.mjs"
+      }
     }
   },
   "scripts": {
-    "build": "vp pack --no-config --logLevel warn --no-report --root src --dts --tsconfig tsconfig.json src/index.ts src/react/index.ts src/host/testing/index.ts src/host/inspect.ts src/host/persistence.ts src/host/server.ts src/host/cli/bin.ts"
+    "build": "vp pack --logLevel warn --no-report --root src --dts src/index.ts src/react/index.ts src/host/testing/index.ts src/host/inspect.ts src/host/persistence.ts src/host/server.ts src/host/server-stub.ts src/host/cli/bin.ts"
   },
   "dependencies": {
     "@effect/platform-node": "4.1.4",
@@ -48,8 +54,8 @@
   },
   "peerDependencies": {
     "effect": "4.1.4",
-    "react": "^18.3.1 || ^19.0.0",
-    "react-dom": "^18.3.1 || ^19.0.0"
+    "react": "^18.0.0 || ^19.0.0",
+    "react-dom": "^18.0.0 || ^19.0.0"
   },
   "peerDependenciesMeta": {
     "react": {

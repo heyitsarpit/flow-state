@@ -142,7 +142,7 @@ export type { Cell, Fault, PairSwept, Sequences } from "./sweep.ts";
 
 export { recordLiterals, writerDecodes } from "./records.ts";
 
-export { traceView } from "../trace-view.ts";
+export { traceView, type ViewableRun } from "./trace-view.ts";
 
 export type { JsonPrimitive, JsonValue } from "../trace-sanitize.ts";
 
@@ -162,7 +162,6 @@ export type {
   TraceViewSummary,
   TraceViewTurnMember,
   TraceViewTurnPart,
-  ViewableRun,
 } from "../trace-view.ts";
 
 export { frameSurface } from "./frame-surface.ts";

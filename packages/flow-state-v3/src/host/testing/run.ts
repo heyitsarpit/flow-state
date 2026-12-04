@@ -133,6 +133,7 @@ import {
   placed,
   renderElementOf,
   scriptFault,
+  sourceSubjectOf,
   type InvalidCommandReason,
   type SettledOperation,
   type Step,
@@ -3069,7 +3070,7 @@ export const startRun = <Names extends string>(
       SERVER_TAB,
       (old?.open ?? 0) + 1,
       { uses: new Map(), remade: [] },
-      source.subject,
+      sourceSubjectOf(source),
     );
 
     const held = new Map<string, Envelope>();

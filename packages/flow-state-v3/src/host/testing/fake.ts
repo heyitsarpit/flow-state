@@ -1,6 +1,5 @@
 // @effect-diagnostics unstableApiUsage:off -- Fake.http gives the HttpClient a real adapter takes
 import {
-  Context,
   Deferred,
   Duration,
   Effect,
@@ -33,6 +32,16 @@ import { layerMemory } from "../platform/memory.ts";
 import type { MutationKind } from "./mutations.ts";
 import { makeFakeStream } from "./stream-fake.ts";
 import {
+  type AnyEndpoint,
+  type AnyServer,
+  type CallEntry,
+  type CallName,
+  type CallStatus,
+  type Control,
+  type Endpoint,
+  FakeWorld,
+} from "../fake-world.ts";
+import {
   type At,
   type Cleanup,
   type ControlWord,
@@ -47,6 +56,17 @@ import {
   type TabOpen,
   WorldWord,
 } from "./steps.ts";
+
+export {
+  type AnyServer,
+  type CallEntry,
+  type CallName,
+  type CallStatus,
+  type Control,
+  type Endpoint,
+  FakeWorld,
+};
+
 import { builder, entry } from "../../entry.ts";
 import { flowError, invalid, raise, refuseWithCause } from "../../error.ts";
 
@@ -97,81 +117,6 @@ export class FakeCleanupDied extends Schema.TaggedError<FakeCleanupDied>()("Fake
   endpoint: Schema.String,
 }) {}
 
-/**
- * What happened to one call of an endpoint.
- *
- * **Details**
- *
- * `answered`: the handler ran and its Exit was delivered. `held at request`: waiting for
- * `release`, the handler not run. `held at response`: the handler ran, its answer waits for
- * `release`. `dropped at request`: failed `Fake.Lost`, the handler never ran. `dropped at
- * response`: the handler ran and its answer was lost. `refused at request`: the connection was
- * refused before the server, the handler never ran. `closed at response`: the handler ran and the
- * connection closed before its answer. `late`: waiting out its delay on the caller's clock, its
- * handler not run yet. `never`: never answered. `handled`: released after its waiter was gone (its
- * tab dead, or its commit's deadline passed), so the handler ran and nothing was delivered.
- */
-export type CallStatus =
-  | "answered"
-  | "held at request"
-  | "held at response"
-  | "dropped at request"
-  | "dropped at response"
-  | "refused at request"
-  | "closed at response"
-  | "late"
-  | "never"
-  | "handled";
-
-/**
- * One call an endpoint received: its request, the tab it came from, the index of the step during
- * which it arrived (-1 at the tab's first open) and its status.
- */
-export type CallEntry<I = Values> = {
-  readonly input: I;
-  readonly tab: TabOpen;
-  readonly step: number;
-  readonly status: CallStatus;
-};
-
-/**
- * Which endpoint of which server a logged call reached, by name: the run's call log mixes every
- * server of the run, so it names them as text; a typed read is `read(endpoint)`.
- */
-export type CallName = { readonly server: string; readonly endpoint: string };
-
-/**
- * One endpoint of a fake server: its request fields, its answer's Schemas and its handler.
- */
-export type Endpoint<T, F extends Fields, S extends Schema.Top, X extends Schema.Top> = {
-  readonly request: F;
-  readonly success: S;
-  readonly failure: X;
-  // The request field whose value the server answers once: a repeated value hears the first answer.
-  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: an endpoint names its idempotency key only when it has one
-  readonly idempotencyKey?: keyof F & string;
-  // A property, not a method: a handler reading a truth the server lacks fails to compile.
-  readonly handle: (
-    truth: T,
-    request: StructType<F>,
-  ) => { readonly truth: T; readonly exit: Exit.Exit<S["Type"], X["Type"]> };
-};
-
-/**
- * One control of a fake server: its input fields and how it changes truth.
- */
-export type Control<T, F extends Fields> = {
-  readonly fields: F;
-  // A property, not a method: as an endpoint's handle.
-  readonly apply: (truth: T, input: StructType<F>) => T;
-};
-
-// FLOW_STATE_ALLOW_UNKNOWN: a server's endpoints each have their own truth and types; the run reads them erased.
-type AnyEndpoint = Endpoint<unknown, Fields, Schema.Top, Schema.Top>;
-
-// FLOW_STATE_ALLOW_UNKNOWN: a server's controls each have their own truth and input; the run reads them erased.
-type AnyControl = Control<unknown, Fields>;
-
 // What a server's types read of an endpoint: its request and its answer's Schemas.
 type Described = Omit<AnyEndpoint, "handle">;
 
@@ -195,21 +140,6 @@ const erasedParts = <E, C>(endpoints: E, controls: C) =>
   // SAFETY: as above; `server` takes only endpoints and controls of its own truth.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- each part's truth and request types are erased in the run and restored by its own handler
   ({ endpoints, controls }) as Pick<AnyServer, "endpoints" | "controls">;
-
-/**
- * A fake server as the run reads it: its name, its truth's Schema and start, its endpoints and
- * its controls. Its identity is the server's.
- */
-export type AnyServer = {
-  readonly name: string;
-  readonly truth: Schema.Top;
-  // FLOW_STATE_ALLOW_UNKNOWN: a value of the server's own truth Schema.
-  readonly initial: unknown;
-  readonly endpoints: Readonly<Record<string, AnyEndpoint>>;
-  readonly controls: Readonly<Record<string, AnyControl>>;
-  // FLOW_STATE_ALLOW_UNKNOWN: the server's own lost error, typed where it is declared.
-  readonly lost: () => unknown;
-};
 
 /**
  * What a port fake gets from a server: each endpoint as a function from its request to an Effect
@@ -267,19 +197,6 @@ export type Server<
 
 // FLOW_STATE_ALLOW_UNKNOWN: an endpoint answers with its own types; the world passes them through.
 type Erased = (request: Values) => Effect.Effect<unknown, unknown>;
-
-/**
- * The run's fake servers, as a service: every port fake reaches its server through it.
- */
-export class FakeWorld extends Context.Service<
-  FakeWorld,
-  {
-    readonly serve: (server: AnyServer) => Readonly<Record<string, Erased>>;
-    // A broken fake, such as a request no route serves: it ends the step with StoryFakeError.
-    readonly fault: (reason: FakeErrorReason, problem: string) => void;
-    readonly registerStream: (contractId: string, keyFields: ReadonlyArray<string>) => void;
-  }
->()("flow-state/testing/FakeWorld") {}
 
 const EndpointWireOptions = Schema.Struct({
   at: Schema.optionalKey(Schema.UndefinedOr(Schema.Literals(["request", "response"]))),

@@ -43,7 +43,13 @@ const PackageExports = Schema.fromJsonString(
   Schema.Struct({
     exports: Schema.Record(
       Schema.String,
-      Schema.Union([Schema.String, Schema.Struct({ types: Schema.String, import: Schema.String })]),
+      Schema.Union([
+        Schema.String,
+        Schema.Struct({
+          types: Schema.String,
+          import: Schema.Union([Schema.String, Schema.Record(Schema.String, Schema.String)]),
+        }),
+      ]),
     ),
   }),
 );

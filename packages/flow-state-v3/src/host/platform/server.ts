@@ -1,6 +1,6 @@
 import { Cause, Duration, Effect, Exit, Option, Predicate, Result } from "effect";
 import { flowError, invalid } from "../../error.ts";
-import { attachInspector } from "../inspect.ts";
+import { attachInspector } from "../inspect-attach.ts";
 import type { InspectorRecord } from "../inspect-sinks.ts";
 import { captureOf, isSettled } from "../hydration-capture.ts";
 import { configOf, internalsOf, type Runtime, type RuntimeSetup } from "../runtime.ts";

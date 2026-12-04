@@ -1,5 +1,5 @@
 import { Option } from "effect";
-import { isStreamWord, type Step, StepData, type StreamWord, WorldWord } from "./testing/steps.ts";
+import { isStreamWord, type Step, StepData, type StreamWord, WorldWord } from "./trace-steps.ts";
 import type { JsonRecord } from "./trace-event-types.ts";
 import type { ActorSnapshotLabel, EndedCorrelation, HydrateSummary } from "./trace-meta.ts";
 import type { TraceEvent } from "./trace-record.ts";

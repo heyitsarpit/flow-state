@@ -2,7 +2,7 @@ import { Duration, Option } from "effect";
 import { Evidence } from "../core/evidence.ts";
 import { actorKey } from "../core/world.ts";
 import { escaped } from "../render.ts";
-import { isStreamWord, StepData, type Step, StreamWord, WorldWord } from "./testing/steps.ts";
+import { isStreamWord, StepData, type Step, StreamWord, WorldWord } from "./trace-steps.ts";
 import { hydrateText } from "./trace-record.ts";
 import { matchText, TraceRecord, type TraceEvent } from "./trace-record.ts";
 import { actorDisplayName } from "./trace-filters.ts";

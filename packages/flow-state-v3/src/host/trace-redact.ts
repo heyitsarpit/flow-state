@@ -18,7 +18,7 @@ import {
   propsAt,
   type Schemas,
 } from "./redact-positions.ts";
-import { type Step, StepData } from "./testing/steps.ts";
+import { type Step, StepData } from "./trace-steps.ts";
 import {
   attachPrivateFields,
   privateFieldsOf,

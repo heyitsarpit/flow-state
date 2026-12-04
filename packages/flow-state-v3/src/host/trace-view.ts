@@ -11,10 +11,9 @@ import {
 import { Option, Predicate } from "effect";
 import { actorKey } from "../core/world.ts";
 import type { AnyDefinition } from "../definition.ts";
-import { door } from "../entry.ts";
 import { escaped } from "../render.ts";
-import type { Cut } from "./testing/run.ts";
-import { StepData } from "./testing/steps.ts";
+import type { RuntimeCut } from "./inspect-cut.ts";
+import { StepData } from "./trace-steps.ts";
 import { privateFieldsOf, type Trace, TraceRecord } from "./trace-record.ts";
 import {
   isInternalRecordKey,
@@ -146,12 +145,9 @@ export type TraceView<
 };
 
 /**
- * Minimal structural Story run input accepted by {@link traceView} and CLI formatting helpers.
+ * Minimal checkpoint cut shape read by {@link traceViewOfTrace}.
  */
-export type ViewableRun<Names extends string = string, Ds extends AnyDefinition = AnyDefinition> = {
-  readonly trace: Trace;
-  readonly checkpoints: { readonly [K in Names]: Cut<Ds> };
-};
+export type TraceCut = { readonly inspection: RuntimeCut };
 
 const stepBounds = (range: Option.Option<StepRange>) =>
   Option.map(range, (value) => (Predicate.isNumber(value) ? { from: value, to: value } : value));
@@ -166,7 +162,7 @@ const machineOfActorKey = (actorKeyStr: string) => {
  * Projects a raw {@link Trace} and optional checkpoints map into a plain sanitized {@link TraceView}.
  */
 // Each checkpoint's cut as it leaves the process: its sensitive values digests.
-const redactedCheckpoints = (trace: Trace, checkpoints: Readonly<Record<string, Cut>>) => {
+const redactedCheckpoints = (trace: Trace, checkpoints: Readonly<Record<string, TraceCut>>) => {
   if (isImported(trace)) return checkpoints;
 
   const terminal = isTerminalTrace(trace);
@@ -185,7 +181,7 @@ const redactedCheckpoints = (trace: Trace, checkpoints: Readonly<Record<string, 
 
 export const traceViewOfTrace = (
   raw: Trace,
-  cuts: Readonly<Record<string, Cut>> = {},
+  cuts: Readonly<Record<string, TraceCut>> = {},
   options: TraceViewOptions = {},
 ) => {
   const checkpoints = redactedCheckpoints(raw, cuts);
@@ -457,44 +453,3 @@ export const traceViewOfTrace = (
     buildTraceMeta(trace.events),
   );
 };
-
-type TraceViewPublic = <
-  Names extends string = never,
-  Ds extends AnyDefinition = AnyDefinition,
-  Full extends boolean = false,
-  All extends boolean = false,
->(
-  run: ViewableRun<Names, Ds>,
-  // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- omitted options defaults all filter and detail flags
-  options?: TraceViewOptions<Full, All>,
-) => TraceView<Names, Ds, Full, All>;
-
-/**
- * Projects a finished Story run into the flat, sanitized plain-JS view shared with `flow trace --format json`.
- *
- * **When to use**
- *
- * In tests and code-mode scripts that inspect events, checkpoints or memory diffs directly in process
- * without CLI startup overhead.
- *
- * **Details**
- *
- * Strips `Flow.private` fields by default (pass `{ includePrivate: true }` to keep them), hides
- * routine `Task`, `Report` and `flush landed` `Write` noise unless `{ all: true }`, aliases long
- * attempt ids (`pay#1`), emits shallow `diff` records on `published` events by default (`{ full: true }`
- * adds full `memory`), and escapes terminal control and bidirectional characters.
- *
- * @example
- * ```ts
- * const view = traceView(run)
- * const issues = view.events.filter((e) => e.kind === "issue" || e.kind === "denied")
- * ```
- */
-export const traceView: TraceViewPublic = door(
-  "traceView",
-  (
-    run: ViewableRun,
-    // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- omitted options defaults all filter and detail flags
-    options?: TraceViewOptions,
-  ) => traceViewOfTrace(run.trace, run.checkpoints, options),
-);

@@ -50,6 +50,7 @@ import {
   renderStepOf,
   scriptFault,
   type SettledOperation,
+  sourceHydrateOf,
   Step,
   StepData,
   type StreamWord,
@@ -510,13 +511,7 @@ export type HydrationSource<Ds extends AnyDefinition = AnyDefinition> =
 const hydrateFrom = (source: HydrationSource | string, label: string): HydrateFrom => {
   if (Predicate.isString(source)) return HydrateFrom.Held({ label: source });
 
-  if ("steps" in source)
-    return HydrateFrom.Source({
-      id: source.id,
-      subject: source[SubjectId],
-      steps: source.steps,
-      label,
-    });
+  if ("steps" in source) return sourceHydrateOf(source.id, source[SubjectId], source.steps, label);
 
   return HydrateFrom.Given({ payload: source });
 };

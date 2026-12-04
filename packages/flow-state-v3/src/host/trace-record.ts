@@ -7,8 +7,7 @@ import { actorKey } from "../core/world.ts";
 import type { Purpose } from "./host.ts";
 import { OwnerRecord } from "./owners/owners.ts";
 import { printValue } from "./print.ts";
-import type { Batch } from "./testing/fake-store.ts";
-import type { CallEntry, CallName } from "./testing/fake.ts";
+import type { CallEntry, CallName, TabOpen as Tab, WriteBatchStatus } from "./fake-world.ts";
 import {
   type DeadlineMatch,
   HydrateFrom,
@@ -16,9 +15,8 @@ import {
   type Step,
   StepData,
   StreamWord,
-  type TabOpen as Tab,
   WorldWord,
-} from "./testing/steps.ts";
+} from "./trace-steps.ts";
 
 /**
  * Internal metadata registry mapping a Story run's {@link Trace} to each machine's `Flow.private`
@@ -60,7 +58,7 @@ export type TraceRecord = Data.TaggedEnum<{
     keys: ReadonlyArray<string>;
     removes: ReadonlyArray<string>;
     acknowledges: ReadonlyArray<string>;
-    status: Batch["status"];
+    status: WriteBatchStatus["status"];
     reason: Option.Option<StorageReason>;
   };
   Runtime: { evidence: Evidence };

@@ -4,6 +4,7 @@ import { configDefaults, defineConfig } from "vite-plus";
 // are in tools/lint-bomb/FLOW-STATE.md; change both together.
 const production = "packages/flow-state-v3";
 const productionSource = `${production}/src`;
+
 // Flow State's own tests are production code too: an edge, so they may use Effect, but not the core.
 const packageTests = `${production}/tests`;
 const productionCode = [production];
@@ -45,6 +46,7 @@ const stressRun = process.env["FLOW_STRESS"] === "1";
 // The coverage run (`nub run test:coverage`): every test's limit is 2.5 times its own there, the
 // slowest measured coverage slowdown (2.3x), here for vitest's default and in `tests/limits.ts`.
 const coverageRun = process.env["FLOW_COVERAGE"] === "1";
+
 // Frozen packages are never edited and fail on their own, so every run skips them.
 const frozenTests = ["packages/flow-state/**", "packages/flow-state-rewrite/**"];
 
@@ -63,14 +65,17 @@ const outsideSource = {
   group: ["**/fixtures/**", "**/tests/**", "**/bench/**"],
   message: "Production code imports no fixture, test or bench.",
 };
+
 const hostFromCore = {
   group: ["**/host/**"],
   message: "The core imports nothing from the host.",
 };
+
 const testsFromFixtures = {
   group: ["**/tests/**", "**/bench/**"],
   message: "A fixture imports no test or bench.",
 };
+
 const sourceFromFixtures = {
   group: [
     "**/src/**",
@@ -82,6 +87,7 @@ const sourceFromFixtures = {
   message:
     "A fixture imports only the public entry, the react binding, the persistence route and the test tooling.",
 };
+
 const sourceFromTests = {
   group: [
     "**/src/**",
@@ -113,6 +119,135 @@ const docsRoutes = {
   "flow-state/server": "src/host/server.ts",
 };
 
+const v3Entries = new Set([
+  "index",
+  "react/index",
+  "host/persistence",
+  "host/server",
+  "host/server-stub",
+  "host/testing/index",
+  "host/cli/bin",
+]);
+
+const v3OwnOnly = new Set(["host/platform/indexeddb", "host/platform/server"]);
+const v3Store = new Set(["core/catalog", "core/checks", "core/vocabulary", "host/store"]);
+
+const v3Attach = new Set([
+  "host/inspect-attach",
+  "host/inspect-sinks",
+  "host/inspect-cut",
+  "host/redact",
+  "host/redact-positions",
+  "host/trace-sanitize",
+  "host/hydration-capture",
+  "host/platform/entropy",
+]);
+
+const v3InspectShared = new Set([
+  "host/inspect",
+  "host/trace-projections",
+  "host/trace-artifact",
+  "host/trace-record",
+  "host/trace-redact",
+  "host/trace-revive",
+  "host/print",
+  "host/fake-world",
+  "host/trace-steps",
+  "host/mutation-kinds",
+  "core/reach",
+  "core/warnings",
+  "core/fan-out",
+  "core/rules-check",
+  "core/reachability",
+]);
+
+const v3ReactHost = new Set([
+  "host/react",
+  "host/react-overlay",
+  "host/react-local",
+  "host/react-bridge",
+]);
+
+const v3TestingExtras = new Set(["host/trace", "host/story-faults", "host/text-layout"]);
+
+const v3GroupNames = [
+  "store",
+  "memory",
+  "core",
+  "attach",
+  "inspect-shared",
+  "react-shared",
+  "testing-shared",
+  "cli-shared",
+] as const;
+
+const v3DtsRe = /\.d\.[cm]?ts$/u;
+
+const v3RelativeId = (id: string) => {
+  const norm = id.replaceAll("\\", "/");
+
+  if (norm.includes("/node_modules/") || norm.includes("\0")) return undefined;
+
+  const marker = norm.match(
+    /(?:\/packages\/flow-state-v3\/src\/|\/rolldown-plugin-dts-[^/]+\/(?:src\/)?)(.+)$/u,
+  );
+
+  const matched = marker?.[1];
+
+  return matched === undefined
+    ? undefined
+    : { rel: matched.replace(/(?:\.d)?\.[cm]?tsx?$/u, ""), dts: v3DtsRe.test(norm) };
+};
+
+const v3Rules: ReadonlyArray<readonly [string, (rel: string) => boolean]> = [
+  ["store", (rel) => v3Store.has(rel)],
+  ["memory", (rel) => rel === "host/platform/memory"],
+  ["attach", (rel) => v3Attach.has(rel)],
+  ["inspect-shared", (rel) => v3InspectShared.has(rel) || rel.startsWith("host/inspect-")],
+  ["react-shared", (rel) => rel.startsWith("react/") || v3ReactHost.has(rel)],
+  [
+    "testing-shared",
+    (rel) =>
+      rel.startsWith("host/testing/") || rel.startsWith("host/trace-") || v3TestingExtras.has(rel),
+  ],
+  ["cli-shared", (rel) => rel.startsWith("host/cli/")],
+];
+
+const v3ChunkGroup = (id: string) => {
+  const parsed = v3RelativeId(id);
+
+  if (parsed === undefined || v3Entries.has(parsed.rel) || v3OwnOnly.has(parsed.rel)) {
+    return undefined;
+  }
+
+  const base = v3Rules.find(([, match]) => match(parsed.rel))?.[0] ?? "core";
+
+  return parsed.dts ? `${base}.d` : base;
+};
+
+const v3CodeSplittingGroups = v3GroupNames.flatMap((name, index) => {
+  const priority = 100 - index;
+
+  return [
+    {
+      name,
+      minSize: 0,
+      minShareCount: 1,
+      includeDependenciesRecursively: false,
+      priority,
+      test: (id: string) => v3ChunkGroup(id) === name,
+    },
+    {
+      name: `${name}.d`,
+      minSize: 0,
+      minShareCount: 1,
+      includeDependenciesRecursively: false,
+      priority,
+      test: (id: string) => v3ChunkGroup(id) === `${name}.d`,
+    },
+  ];
+});
+
 export default defineConfig({
   resolve: {
     alias: Object.entries(docsRoutes).map(([route, file]) => ({
@@ -126,6 +261,21 @@ export default defineConfig({
       tsconfig: "tsconfig.pack.json",
     },
     tsconfig: "tsconfig.pack.json",
+    inputOptions(options) {
+      if (!process.cwd().replaceAll("\\", "/").endsWith(`/${production}`)) return options;
+
+      return { ...options, preserveEntrySignatures: "allow-extension" };
+    },
+    outputOptions(options) {
+      if (!process.cwd().replaceAll("\\", "/").endsWith(`/${production}`)) return options;
+
+      return {
+        ...options,
+        codeSplitting: {
+          groups: v3CodeSplittingGroups,
+        },
+      };
+    },
   },
   staged: {
     [`${production}/{src,tests,fixtures,bench}/**/*.{js,jsx,ts,tsx,json,jsonc,md,css,html,yaml,yml}`]:
