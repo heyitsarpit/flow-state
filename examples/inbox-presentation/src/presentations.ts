@@ -1,11 +1,21 @@
 import { definePresentation, Story } from "flow-state/testing";
-import { Inbox, inboxRef, liveSetup, Menu, menuRef } from "./machines.ts";
+import {
+  composerOf,
+  Inbox,
+  inboxRef,
+  liveSetup,
+  Menu,
+  menuRef,
+  ReplyComposer,
+} from "./machines.ts";
 import { SupportFake, SupportServer } from "./services.ts";
 
 const baseStory = (id: string) =>
   Story.app(liveSetup, { id, fixtures: [SupportFake], runRules: [] })
     .ensure(menuRef)
     .ensure(inboxRef);
+
+const composer101 = composerOf("t-101");
 
 export const triageArchiveStory = baseStory("support-desk/triage-and-archive")
   .checkpoint("inbox")
@@ -21,27 +31,21 @@ export const triageArchiveStory = baseStory("support-desk/triage-and-archive")
   .checkpoint("inArchive");
 
 export const failedReplyRetryStory = baseStory("support-desk/failed-reply-retry")
+  .ensure(composer101)
   .checkpoint("ready")
   .send(
-    inboxRef,
-    Inbox.E.DraftChanged({
-      threadId: "t-101",
+    composer101,
+    ReplyComposer.E.DraftChanged({
       body: "Refund #RF-209 issued to your card — please allow 2-3 business days.",
     }),
   )
   .checkpoint("drafted")
   .world(SupportServer.sendReply.hold({ at: "response" }))
-  .send(
-    inboxRef,
-    Inbox.E.SendReply({
-      threadId: "t-101",
-      body: "Refund #RF-209 issued to your card — please allow 2-3 business days.",
-    }),
-  )
+  .send(composer101, ReplyComposer.E.SendReply({}))
   .checkpoint("sending")
   .world(SupportServer.sendReply.lose())
-  .checkpoint("failed")
-  .send(inboxRef, Inbox.E.RetryReply({ threadId: "t-101" }))
+  .checkpoint("uncertain")
+  .send(composer101, ReplyComposer.E.RetryReply({}))
   .checkpoint("recovered");
 
 export const menuCallbackStory = baseStory("support-desk/menu-callback-escape")
@@ -59,7 +63,7 @@ export const triageArchiveTour = definePresentation(triageArchiveStory, {
   scenes: [
     {
       at: "inbox",
-      caption: "Five active customer threads arrive. Next: filter the inbox for \"billing\".",
+      caption: "Five server-backed threads arrive via SupportDesk. Next: filter for \"billing\".",
       hold: "2.6 seconds",
     },
     {
@@ -69,17 +73,17 @@ export const triageArchiveTour = definePresentation(triageArchiveStory, {
     },
     {
       at: "opened",
-      caption: "Selecting Jonas Weber marks his thread read and loads it in the detail pane.",
+      caption: "Selecting Jonas Weber predicts unread=false on the Thread entity and opens detail.",
       hold: "2.6 seconds",
     },
     {
       at: "starred",
-      caption: "Starring flags the thread for follow-up — spotlight matches the exact row button.",
+      caption: "Starring predicts starred=true on Thread via SupportDesk.toggleStar.",
       hold: "2.6 seconds",
     },
     {
       at: "archived",
-      caption: "Archiving moves the thread out of the Open queue and shifts selection smoothly.",
+      caption: "Archiving updates Thread.archived and clears selection cleanly.",
       hold: "2.6 seconds",
     },
     {
@@ -95,27 +99,27 @@ export const failedReplyRetryTour = definePresentation(failedReplyRetryStory, {
   scenes: [
     {
       at: "ready",
-      caption: "Maya Lin's urgent refund thread is open. Next: compose a reply in the draft box.",
+      caption: "Maya Lin's ReplyComposer is in OPEN.IDLE. Next: type a reply in the draft box.",
       hold: "2.6 seconds",
     },
     {
       at: "drafted",
-      caption: "Draft saved on the thread; Send Reply unlocks automatically once text is present.",
+      caption: "Draft saved on t-101's ReplyComposer; Send Reply unlocks once text is present.",
       hold: "2.6 seconds",
     },
     {
       at: "sending",
-      caption: "Server received the write, but the HTTP response is held on the wire...",
+      caption: "ReplyComposer staged pendingBody and entered OPEN.SENDING; response held on wire...",
       hold: "2.8 seconds",
     },
     {
-      at: "failed",
-      caption: "Response dropped! Outcome.unknown preserves the exact Attempt ID for safe retry.",
+      at: "uncertain",
+      caption: "Response dropped! Outcome.unknown moved ReplyComposer to OPEN.UNCERTAIN with Attempt ID.",
       hold: "3.2 seconds",
     },
     {
       at: "recovered",
-      caption: "Retry Safely re-sends the same Attempt ID — idempotency prevents duplicate replies.",
+      caption: "Retry Safely re-sends the exact Attempt ID, returns to IDLE, and refreshes Thread.",
       hold: "3.2 seconds",
     },
   ],
@@ -131,22 +135,22 @@ export const menuCallbackTour = definePresentation(menuCallbackStory, {
     },
     {
       at: "menuOpen",
-      caption: "Menu open! Next step is Close(escape-key), wired via handle.useCallback (SentByCallback).",
+      caption: "Menu is OPEN for t-102. Next: Close(escape-key) via handle.useCallback.",
       hold: "3.2 seconds",
     },
     {
       at: "escaped",
-      caption: "Escape dismissed the menu cleanly through the held callback without re-rendering siblings.",
+      caption: "Escape closed the thin Menu overlay cleanly without touching thread state.",
       hold: "2.6 seconds",
     },
     {
       at: "snoozeMenuOpen",
-      caption: "Opening Priya Nair's row menu spotlights the Snooze action inside the Base UI popup.",
+      caption: "Opening Priya Nair's row menu spotlights Snooze inside the Base UI popup.",
       hold: "2.8 seconds",
     },
     {
       at: "snoozed",
-      caption: "MenuMachine closes and stores the snooze — thread t-103 now shows Snoozed · Tomorrow 09:00.",
+      caption: "Menu commits SupportDesk.snooze and closes — thread t-103 now shows Snoozed · Tomorrow 09:00.",
       hold: "3.2 seconds",
     },
   ],
@@ -168,22 +172,22 @@ export const TOURS: ReadonlyArray<TourSpec> = [
   {
     id: "triage-archive",
     title: "Triage & Archive Flow",
-    badge: "handle + .from",
+    badge: "entity + domain",
     summary: "Search inbox, open a thread, star it, archive it, and verify Archived view.",
     presentation: triageArchiveTour,
   },
   {
     id: "failed-retry",
-    title: "Failed Reply & Safe Retry",
-    badge: "Fake + Attempt ID",
-    summary: "Drop the reply response on the wire, show held Attempt ID, and retry idempotently.",
+    title: "Uncertain Reply & Safe Retry",
+    badge: "OPEN.UNCERTAIN",
+    summary: "Drop the reply response on the wire, enter UNCERTAIN with Attempt ID, and retry.",
     presentation: failedReplyRetryTour,
   },
   {
     id: "menu-callback",
-    title: "Menu Callback & Escape",
+    title: "Menu Overlay & Snooze",
     badge: "handle.useCallback",
-    summary: "Open Base UI menu via handle.declare, dismiss via Escape callback, then snooze.",
+    summary: "Open Base UI menu via handle.declare, dismiss via Escape, then snooze via domain.",
     presentation: menuCallbackTour,
   },
 ];

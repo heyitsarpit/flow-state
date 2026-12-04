@@ -51,7 +51,7 @@ export function SearchBar({ inbox, query, filter, counts }: SearchBarProps) {
             type="button"
             className="search-clear"
             aria-label="Clear search"
-            onClick={() => inbox.send(Inbox.E.QueryChanged({ query: "" }))}
+            {...handle(inbox, { onClick: Inbox.E.QueryChanged({ query: "" }) })}
           >
             Clear
           </button>

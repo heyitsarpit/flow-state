@@ -1,211 +1,135 @@
-import { Effect, Layer, Predicate, Schema } from "effect";
+import { Effect, Layer, Option, Predicate, Schema } from "effect";
 import {
   actorRef,
   app,
   definition,
   deny,
+  domain,
   Flow,
   machine,
   Outcome,
+  read,
+  resource,
   runtimeSetup,
   transaction,
+  write,
 } from "flow-state";
 import { layerIndexedDb, layerMemory } from "flow-state/persistence";
-import { SupportApi, SupportLive } from "./services.ts";
+import {
+  ReplyReceipt,
+  SupportApi,
+  SupportLive,
+  Thread,
+  type ThreadRecord,
+} from "./services.ts";
 
 export const FilterKind = Schema.Literals(["open", "starred", "snoozed", "archived", "all"]);
 export type FilterKind = typeof FilterKind.Type;
 
-export const MessageItem = Schema.Struct({
-  id: Schema.String,
-  author: Schema.String,
-  role: Schema.Literals(["customer", "agent"]),
-  body: Schema.String,
-  at: Schema.String,
+export const listThreads = resource({
+  id: "SupportDesk/listThreads",
+  input: {},
+  output: Schema.Array(Thread.Record),
+  key: [],
+  services: [SupportApi],
+  staleTime: "30 seconds",
+  gcTime: "5 minutes",
+  lookup: () => SupportApi.use((api) => api.listThreads()),
 });
 
-export type MessageItem = typeof MessageItem.Type;
-
-export const ReplyDelivery = Schema.TaggedUnion({
-  Idle: {},
-  Sending: { body: Schema.String, retries: Schema.Number },
-  Failed: {
-    body: Schema.String,
-    attemptId: Schema.String,
-    reason: Schema.String,
-    retries: Schema.Number,
-  },
+export const getThread = resource({
+  id: "SupportDesk/getThread",
+  input: { id: Schema.String },
+  output: Thread.Record,
+  key: ["id"],
+  services: [SupportApi],
+  staleTime: "30 seconds",
+  gcTime: "5 minutes",
+  lookup: (input) => SupportApi.use((api) => api.getThread(input)),
 });
 
-export type ReplyDelivery = typeof ReplyDelivery.Type;
-
-export const ThreadItem = Schema.Struct({
-  id: Schema.String,
-  customer: Schema.String,
-  email: Schema.String,
-  company: Schema.String,
-  subject: Schema.String,
-  priority: Schema.Literals(["urgent", "high", "normal"]),
-  unread: Schema.Boolean,
-  starred: Schema.Boolean,
-  archived: Schema.Boolean,
-  escalated: Schema.Boolean,
-  snoozedUntil: Schema.String,
-  updatedAt: Schema.String,
-  messages: Schema.Array(MessageItem),
-  draft: Schema.String,
-  replyDelivery: ReplyDelivery,
+export const markRead = transaction({
+  id: "SupportDesk/markRead",
+  input: { threadId: Schema.String },
+  output: Thread.Record,
+  key: ["threadId"],
+  concurrency: "latest",
+  services: [SupportApi],
+  commit: (input) =>
+    SupportApi.use((api) => api.markRead(input)).pipe(
+      Effect.catchTag("ReplyNetworkError", (error) => Outcome.unknown(error)),
+    ),
 });
 
-export type ThreadItem = typeof ThreadItem.Type;
+export const toggleStar = transaction({
+  id: "SupportDesk/toggleStar",
+  input: { threadId: Schema.String },
+  output: Thread.Record,
+  key: ["threadId"],
+  concurrency: "serialize",
+  services: [SupportApi],
+  commit: (input) =>
+    SupportApi.use((api) => api.toggleStar(input)).pipe(
+      Effect.catchTag("ReplyNetworkError", (error) => Outcome.unknown(error)),
+    ),
+});
 
-const idleDelivery = ReplyDelivery.cases.Idle.make({});
+export const archiveThread = transaction({
+  id: "SupportDesk/archiveThread",
+  input: { threadId: Schema.String },
+  output: Thread.Record,
+  key: ["threadId"],
+  concurrency: "latest",
+  services: [SupportApi],
+  commit: (input) =>
+    SupportApi.use((api) => api.archiveThread(input)).pipe(
+      Effect.catchTag("ReplyNetworkError", (error) => Outcome.unknown(error)),
+    ),
+});
 
-export const INITIAL_THREADS: ReadonlyArray<ThreadItem> = [
-  {
-    id: "t-101",
-    customer: "Maya Lin",
-    email: "maya@northstar.io",
-    company: "Northstar Labs",
-    subject: "Duplicate charge on invoice #4821 — need refund confirmation",
-    priority: "urgent",
-    unread: false,
-    starred: true,
-    archived: false,
-    escalated: false,
-    snoozedUntil: "",
-    updatedAt: "14:18",
-    messages: [
-      {
-        id: "m-1",
-        author: "Maya Lin",
-        role: "customer",
-        body: "Hi team, our accounting portal shows two identical $490 charges on invoice #4821 after yesterday's card retry. Could you confirm which charge is settled and refund the duplicate?",
-        at: "14:04",
-      },
-      {
-        id: "m-2",
-        author: "Devon Patel",
-        role: "agent",
-        body: "Checking Stripe settlement logs for invoice #4821 right now — I see one captured charge and one pending authorization.",
-        at: "14:12",
-      },
-      {
-        id: "m-3",
-        author: "Maya Lin",
-        role: "customer",
-        body: "Thanks! Our controller needs the refund reference before 16:00 UTC.",
-        at: "14:18",
-      },
-    ],
-    draft: "",
-    replyDelivery: idleDelivery,
-  },
-  {
-    id: "t-102",
-    customer: "Jonas Weber",
-    email: "j.weber@alpenfreight.de",
-    company: "AlpenFreight GmbH",
-    subject: "Annual billing VAT number missing on PDF receipt",
-    priority: "high",
-    unread: true,
-    starred: false,
-    archived: false,
-    escalated: false,
-    snoozedUntil: "",
-    updatedAt: "13:52",
-    messages: [
-      {
-        id: "m-4",
-        author: "Jonas Weber",
-        role: "customer",
-        body: "Our updated DE-812944120 VAT ID was added to workspace billing settings, yet this month's PDF receipt regenerated without it.",
-        at: "13:52",
-      },
-    ],
-    draft: "",
-    replyDelivery: idleDelivery,
-  },
-  {
-    id: "t-103",
-    customer: "Priya Nair",
-    email: "priya@solstice.ai",
-    company: "Solstice AI",
-    subject: "SSO SAML metadata rotation scheduled for Friday",
-    priority: "normal",
-    unread: true,
-    starred: false,
-    archived: false,
-    escalated: false,
-    snoozedUntil: "",
-    updatedAt: "12:30",
-    messages: [
-      {
-        id: "m-5",
-        author: "Priya Nair",
-        role: "customer",
-        body: "We're rotating our Okta signing certificate on Friday at 09:00 UTC. Should we upload the new XML metadata ahead of the cutover?",
-        at: "12:30",
-      },
-    ],
-    draft: "",
-    replyDelivery: idleDelivery,
-  },
-  {
-    id: "t-104",
-    customer: "Elena Rostova",
-    email: "elena@kestrelops.com",
-    company: "Kestrel Ops",
-    subject: "Seat billing proration question after adding 18 engineers",
-    priority: "normal",
-    unread: false,
-    starred: false,
-    archived: false,
-    escalated: false,
-    snoozedUntil: "",
-    updatedAt: "11:15",
-    messages: [
-      {
-        id: "m-6",
-        author: "Elena Rostova",
-        role: "customer",
-        body: "Quick question on how mid-cycle billing proration calculates when 18 seats are added two weeks before annual renewal.",
-        at: "11:15",
-      },
-    ],
-    draft: "",
-    replyDelivery: idleDelivery,
-  },
-  {
-    id: "t-105",
-    customer: "Marcus Vance",
-    email: "mvance@cobaltcloud.dev",
-    company: "Cobalt Cloud",
-    subject: "Webhook delivery spike returning 429 from eu-west edge",
-    priority: "urgent",
-    unread: false,
-    starred: true,
-    archived: false,
-    escalated: true,
-    snoozedUntil: "",
-    updatedAt: "10:08",
-    messages: [
-      {
-        id: "m-7",
-        author: "Marcus Vance",
-        role: "customer",
-        body: "Our EU webhook consumer briefly hit rate limits and queued ~4,000 events. Can we inspect retry backoff or pause replay for 10 minutes?",
-        at: "10:08",
-      },
-    ],
-    draft: "",
-    replyDelivery: idleDelivery,
-  },
-];
+export const restoreThread = transaction({
+  id: "SupportDesk/restoreThread",
+  input: { threadId: Schema.String },
+  output: Thread.Record,
+  key: ["threadId"],
+  concurrency: "latest",
+  services: [SupportApi],
+  commit: (input) =>
+    SupportApi.use((api) => api.restoreThread(input)).pipe(
+      Effect.catchTag("ReplyNetworkError", (error) => Outcome.unknown(error)),
+    ),
+});
+
+export const snoozeThread = transaction({
+  id: "SupportDesk/snoozeThread",
+  input: { threadId: Schema.String, until: Schema.String },
+  output: Thread.Record,
+  key: ["threadId"],
+  concurrency: "latest",
+  services: [SupportApi],
+  commit: (input) =>
+    SupportApi.use((api) => api.snoozeThread(input)).pipe(
+      Effect.catchTag("ReplyNetworkError", (error) => Outcome.unknown(error)),
+    ),
+});
+
+export const escalateThread = transaction({
+  id: "SupportDesk/escalateThread",
+  input: { threadId: Schema.String },
+  output: Thread.Record,
+  key: ["threadId"],
+  concurrency: "latest",
+  services: [SupportApi],
+  commit: (input) =>
+    SupportApi.use((api) => api.escalateThread(input)).pipe(
+      Effect.catchTag("ReplyNetworkError", (error) => Outcome.unknown(error)),
+    ),
+});
 
 export const sendReply = transaction({
   id: "SupportDesk/sendReply",
   input: { threadId: Schema.String, body: Schema.String },
+  output: ReplyReceipt,
   key: ["threadId"],
   concurrency: "reject",
   services: [SupportApi],
@@ -215,144 +139,53 @@ export const sendReply = transaction({
     ),
 });
 
-export const Menu = definition({
-  id: "SupportDesk/Menu",
-  states: ["CLOSED", "OPEN"],
-  events: {
-    Open: { threadId: Schema.String },
-    Close: { threadId: Schema.String, reason: Schema.String },
-    Snooze: { threadId: Schema.String, until: Schema.String },
-    Escalate: { threadId: Schema.String },
-  },
-  memory: {
-    openFor: Flow.initial(Schema.String, ""),
-    lastReason: Flow.initial(Schema.String, ""),
-    snoozed: Flow.initial(Schema.Record(Schema.String, Schema.String), {}),
-    escalated: Flow.initial(Schema.Array(Schema.String), []),
-  },
+export const threadOrder = Thread.order((t, { desc, asc }) => [desc(t.updatedAt), asc(t.id)]);
+
+export const SupportDesk = domain("SupportDesk", {
+  threads: read(listThreads)
+    .list(Thread, ({ output }) => output)
+    .orderBy(threadOrder),
+  thread: read(getThread)
+    .one(Thread)
+    .byKey(({ input }) => ({ id: input.id }))
+    .gone("ThreadGone"),
+  markRead: write(markRead)
+    .one(Thread)
+    .predicts(({ input }) => Thread.patch({ id: input.threadId }, { unread: false })),
+  toggleStar: write(toggleStar)
+    .one(Thread)
+    .predicts(({ input }) =>
+      Thread.patch({ id: input.threadId }, { starred: (beneath) => !beneath.starred }),
+    ),
+  archive: write(archiveThread)
+    .one(Thread)
+    .predicts(({ input }) =>
+      Thread.patch(
+        { id: input.threadId },
+        { archived: true, snoozedUntil: null, unread: false },
+      ),
+    ),
+  restore: write(restoreThread)
+    .one(Thread)
+    .predicts(({ input }) => Thread.patch({ id: input.threadId }, { archived: false })),
+  snooze: write(snoozeThread)
+    .one(Thread)
+    .predicts(({ input }) => Thread.patch({ id: input.threadId }, { snoozedUntil: input.until })),
+  escalate: write(escalateThread)
+    .one(Thread)
+    .predicts(({ input }) => Thread.patch({ id: input.threadId }, { escalated: true })),
 });
 
-export const MenuMachine = machine(Menu, ({ S }) => ({
-  default: S.CLOSED,
-  states: {
-    CLOSED: {
-      on: {
-        Open: {
-          target: S.OPEN,
-          updateMemory: ({ event }) => ({ openFor: event.threadId, lastReason: "" }),
-        },
-      },
-    },
-    OPEN: {
-      on: {
-        Open: {
-          updateMemory: ({ event }) => ({ openFor: event.threadId, lastReason: "" }),
-        },
-        Close: {
-          target: S.CLOSED,
-          guard: [({ event, memory }) => event.threadId === memory.openFor || deny("OtherRow")],
-          updateMemory: ({ event }) => ({ openFor: "", lastReason: event.reason }),
-        },
-        Snooze: {
-          target: S.CLOSED,
-          guard: [({ event, memory }) => event.threadId === memory.openFor || deny("OtherRow")],
-          updateMemory: ({ event, memory }) => ({
-            openFor: "",
-            lastReason: "item-press",
-            snoozed: { ...memory.snoozed, [event.threadId]: event.until },
-          }),
-        },
-        Escalate: {
-          target: S.CLOSED,
-          guard: [({ event, memory }) => event.threadId === memory.openFor || deny("OtherRow")],
-          updateMemory: ({ event, memory }) => ({
-            openFor: "",
-            lastReason: "item-press",
-            escalated: memory.escalated.includes(event.threadId)
-              ? memory.escalated
-              : [...memory.escalated, event.threadId],
-          }),
-        },
-      },
-    },
-  },
-}));
+export type ThreadView = NonNullable<ReturnType<typeof SupportDesk.threads.get>>["pages"][number][number];
 
-const unknownReason = (u: Flow.Unknown) =>
-  u._tag === "Outcome" &&
-  Predicate.hasProperty(u.error, "why") &&
-  Predicate.isString(u.error.why)
-    ? u.error.why
-    : u._tag;
-
-export const Inbox = definition({
-  id: "SupportDesk/Inbox",
-  persist: true,
-  states: ["READY"],
-  events: {
-    QueryChanged: { query: Schema.String },
-    FilterChanged: { filter: FilterKind },
-    SelectThread: { threadId: Schema.String },
-    ToggleStar: { threadId: Schema.String },
-    Archive: { threadId: Schema.String },
-    Restore: { threadId: Schema.String },
-    DraftChanged: { threadId: Schema.String, body: Schema.String },
-    SendReply: { threadId: Schema.String, body: Schema.String },
-    RetryReply: { threadId: Schema.String },
-    DiscardReply: { threadId: Schema.String },
-  },
-  internalEvents: {
-    ReplySent: {
-      threadId: Schema.String,
-      replyId: Schema.String,
-      body: Schema.String,
-      sentAt: Schema.String,
-    },
-    ReplyNotSent: { threadId: Schema.String, why: Schema.String },
-    ReplyUnsure: Flow.uncertain({
-      threadId: Schema.String,
-      attemptId: Schema.String,
-      reason: Schema.String,
-    }),
-  },
-  memory: {
-    threads: Flow.initial(Schema.Array(ThreadItem), INITIAL_THREADS),
-    selectedId: Flow.initial(Schema.String, "t-101"),
-    query: Flow.initial(Schema.String, ""),
-    filter: Flow.initial(FilterKind, "open"),
-  },
-  operations: ({ E }) => ({
-    sendReply: sendReply.outcomes({
-      success: E.ReplySent.from((done, { input }) => ({
-        threadId: input.threadId,
-        replyId: done.replyId,
-        body: input.body,
-        sentAt: done.sentAt,
-      })),
-      failure: {},
-      notSent: E.ReplyNotSent.from((reason, { input }) => ({
-        threadId: input.threadId,
-        why: reason._tag,
-      })),
-      unknown: E.ReplyUnsure.from((u, { input, attempt }) => ({
-        threadId: input.threadId,
-        attemptId: attempt.id,
-        reason: unknownReason(u),
-      })),
-    }),
-  }),
-});
-
-const findThread = (threads: ReadonlyArray<ThreadItem>, threadId: string) =>
-  threads.find((t) => t.id === threadId);
-
-const mapThread = (
-  threads: ReadonlyArray<ThreadItem>,
-  threadId: string,
-  update: (thread: ThreadItem) => ThreadItem,
-) => threads.map((t) => (t.id === threadId ? update(t) : t));
-
-export const matchesThreadFilter = (thread: ThreadItem, filter: FilterKind, query: string) => {
+export const matchesThreadFilter = (
+  thread: Pick<
+    ThreadRecord,
+    "archived" | "starred" | "snoozedUntil" | "customer" | "company" | "subject" | "messages"
+  >,
+  filter: FilterKind,
+  query: string,
+) => {
   const inFilter =
     filter === "all"
       ? true
@@ -361,7 +194,7 @@ export const matchesThreadFilter = (thread: ThreadItem, filter: FilterKind, quer
         : filter === "starred"
           ? !thread.archived && thread.starred
           : filter === "snoozed"
-            ? !thread.archived && thread.snoozedUntil !== ""
+            ? !thread.archived && thread.snoozedUntil !== null
             : !thread.archived;
 
   if (!inFilter) return false;
@@ -378,273 +211,393 @@ export const matchesThreadFilter = (thread: ThreadItem, filter: FilterKind, quer
   );
 };
 
-const firstVisibleId = (threads: ReadonlyArray<ThreadItem>, filter: FilterKind, query: string) =>
-  threads.find((t) => matchesThreadFilter(t, filter, query))?.id ?? "";
+export const Inbox = definition({
+  id: "SupportDesk/Inbox",
+  persist: true,
+  states: ["SHOWN"],
+  events: {
+    QueryChanged: { query: Schema.String },
+    FilterChanged: { filter: FilterKind },
+    SelectThread: { threadId: Schema.String },
+    ToggleStar: { threadId: Schema.String },
+    Archive: { threadId: Schema.String },
+    Restore: { threadId: Schema.String },
+  },
+  memory: {
+    selected: Flow.initial(Schema.Option(Schema.String), Option.some("t-101")),
+    query: Flow.initial(Schema.String, ""),
+    filter: Flow.initial(FilterKind, "open"),
+  },
+  operations: () => ({
+    Desk: SupportDesk.outcomes({
+      markRead: { success: Flow.ignore, failure: { ThreadGone: Flow.ignore }, unknown: Flow.ignore },
+      toggleStar: { success: Flow.ignore, failure: { ThreadGone: Flow.ignore }, unknown: Flow.ignore },
+      archive: { success: Flow.ignore, failure: { ThreadGone: Flow.ignore }, unknown: Flow.ignore },
+      restore: { success: Flow.ignore, failure: { ThreadGone: Flow.ignore }, unknown: Flow.ignore },
+    }),
+  }),
+});
 
 export const InboxMachine = machine(Inbox, ({ S, O }) => ({
-  default: S.READY,
-  on: {
-    QueryChanged: {
-      updateMemory: ({ event }) => ({ query: event.query }),
-    },
-    FilterChanged: {
-      updateMemory: ({ memory, event }) => {
-        const visible = memory.threads.filter((t) =>
-          matchesThreadFilter(t, event.filter, memory.query),
-        );
-        const keepsSelection = visible.some((t) => t.id === memory.selectedId);
-
-        return {
-          filter: event.filter,
-          selectedId: keepsSelection ? memory.selectedId : (visible[0]?.id ?? ""),
-        };
-      },
-    },
-    SelectThread: {
-      guard: [({ memory, event }) => findThread(memory.threads, event.threadId) !== undefined || deny("UnknownThread")],
-      updateMemory: ({ memory, event }) => ({
-        selectedId: event.threadId,
-        threads: mapThread(memory.threads, event.threadId, (t) => ({ ...t, unread: false })),
-      }),
-    },
-    ToggleStar: {
-      guard: [({ memory, event }) => findThread(memory.threads, event.threadId) !== undefined || deny("UnknownThread")],
-      updateMemory: ({ memory, event }) => ({
-        threads: mapThread(memory.threads, event.threadId, (t) => ({ ...t, starred: !t.starred })),
-      }),
-    },
-    Archive: {
-      guard: [
-        ({ memory, event }) => {
-          const thread = findThread(memory.threads, event.threadId);
-
-          return (thread !== undefined && !thread.archived) || deny("AlreadyArchived");
+  default: S.SHOWN,
+  states: {
+    SHOWN: {
+      activities: [O.Desk.threads.subscribe(() => ({}))],
+      on: {
+        QueryChanged: {
+          updateMemory: ({ event }) => ({ query: event.query }),
         },
-      ],
-      updateMemory: ({ memory, event }) => {
-        const nextThreads = mapThread(memory.threads, event.threadId, (t) => ({
-          ...t,
-          archived: true,
-          snoozedUntil: "",
-          unread: false,
-        }));
-        const nextVisible = nextThreads.filter((t) =>
-          matchesThreadFilter(t, memory.filter, memory.query),
-        );
-        const stillVisible = nextVisible.some((t) => t.id === memory.selectedId);
-
-        return {
-          threads: nextThreads,
-          selectedId: stillVisible
-            ? memory.selectedId
-            : firstVisibleId(nextThreads, memory.filter, memory.query),
-        };
-      },
-    },
-    Restore: {
-      guard: [
-        ({ memory, event }) => {
-          const thread = findThread(memory.threads, event.threadId);
-
-          return (thread !== undefined && thread.archived) || deny("NotArchived");
+        FilterChanged: {
+          updateMemory: ({ event }) => ({ filter: event.filter }),
         },
-      ],
-      updateMemory: ({ memory, event }) => {
-        const nextThreads = mapThread(memory.threads, event.threadId, (t) => ({
-          ...t,
-          archived: false,
-        }));
-
-        return {
-          threads: nextThreads,
-          selectedId: event.threadId,
-        };
-      },
-    },
-    DraftChanged: {
-      guard: [({ memory, event }) => findThread(memory.threads, event.threadId) !== undefined || deny("UnknownThread")],
-      updateMemory: ({ memory, event }) => ({
-        threads: mapThread(memory.threads, event.threadId, (t) => ({ ...t, draft: event.body })),
-      }),
-    },
-    SendReply: {
-      guard: [
-        ({ event }) => event.body.trim().length > 0 || deny("EmptyReply"),
-        ({ memory, event }) => {
-          const thread = findThread(memory.threads, event.threadId);
-
-          return (
-            (thread !== undefined && ReplyDelivery.guards.Idle(thread.replyDelivery)) ||
-            deny("ReplyBusy")
-          );
+        SelectThread: {
+          updateMemory: ({ event }) => ({ selected: Option.some(event.threadId) }),
+          actions: [O.Desk.markRead.commit(({ event }) => ({ threadId: event.threadId }))],
         },
-      ],
-      updateMemory: ({ memory, event }) => ({
-        threads: mapThread(memory.threads, event.threadId, (t) => ({
-          ...t,
-          draft: "",
-          unread: false,
-          replyDelivery: ReplyDelivery.cases.Sending.make({
-            body: event.body.trim(),
-            retries: 0,
+        ToggleStar: {
+          actions: [O.Desk.toggleStar.commit(({ event }) => ({ threadId: event.threadId }))],
+        },
+        Archive: {
+          updateMemory: ({ memory, event }) => ({
+            selected: Option.filter(memory.selected, (id) => id !== event.threadId),
           }),
-        })),
-      }),
-      actions: [
-        O.sendReply.commit(({ event }) => ({
-          threadId: event.threadId,
-          body: event.body.trim(),
-        })),
-      ],
-    },
-    RetryReply: [
-      {
-        guard: [
-          ({ memory, event }) => {
-            const thread = findThread(memory.threads, event.threadId);
-
-            return (
-              (thread !== undefined && ReplyDelivery.guards.Failed(thread.replyDelivery)) ||
-              deny("NoFailedReply")
-            );
-          },
-          O.sendReply.retryable(({ event }) => ({ threadId: event.threadId }), { times: 3 }),
-        ],
-        updateMemory: ({ memory, event }) => ({
-          threads: mapThread(memory.threads, event.threadId, (t) =>
-            ReplyDelivery.guards.Failed(t.replyDelivery)
-              ? {
-                  ...t,
-                  replyDelivery: ReplyDelivery.cases.Sending.make({
-                    body: t.replyDelivery.body,
-                    retries: t.replyDelivery.retries + 1,
-                  }),
-                }
-              : t,
-          ),
-        }),
-        actions: [O.sendReply.retry(({ event }) => ({ threadId: event.threadId }))],
-      },
-      {
-        guard: [
-          ({ memory, event }) => {
-            const thread = findThread(memory.threads, event.threadId);
-
-            return (
-              (thread !== undefined && ReplyDelivery.guards.Failed(thread.replyDelivery)) ||
-              deny("NoFailedReply")
-            );
-          },
-        ],
-        updateMemory: ({ memory, event }) => ({
-          threads: mapThread(memory.threads, event.threadId, (t) =>
-            ReplyDelivery.guards.Failed(t.replyDelivery)
-              ? {
-                  ...t,
-                  draft: t.replyDelivery.body,
-                  replyDelivery: idleDelivery,
-                }
-              : t,
-          ),
-        }),
-        actions: [O.sendReply.cancel(({ event }) => ({ threadId: event.threadId }))],
-      },
-    ],
-    DiscardReply: {
-      guard: [
-        ({ memory, event }) => {
-          const thread = findThread(memory.threads, event.threadId);
-
-          return (
-            (thread !== undefined && ReplyDelivery.guards.Failed(thread.replyDelivery)) ||
-            deny("NoFailedReply")
-          );
+          actions: [O.Desk.archive.commit(({ event }) => ({ threadId: event.threadId }))],
         },
-      ],
-      updateMemory: ({ memory, event }) => ({
-        threads: mapThread(memory.threads, event.threadId, (t) =>
-          ReplyDelivery.guards.Failed(t.replyDelivery)
-            ? {
-                ...t,
-                draft: t.replyDelivery.body,
-                replyDelivery: idleDelivery,
-              }
-            : t,
-        ),
-      }),
-      actions: [O.sendReply.cancel(({ event }) => ({ threadId: event.threadId }))],
+        Restore: {
+          updateMemory: ({ event }) => ({ selected: Option.some(event.threadId) }),
+          actions: [O.Desk.restore.commit(({ event }) => ({ threadId: event.threadId }))],
+        },
+      },
     },
-    ReplySent: {
-      updateMemory: ({ memory, event }) => ({
-        threads: mapThread(memory.threads, event.threadId, (t) => ({
-          ...t,
-          updatedAt: event.sentAt,
-          replyDelivery: idleDelivery,
-          messages: [
-            ...t.messages,
-            {
-              id: event.replyId,
-              author: "You (Support)",
-              role: "agent",
-              body: event.body,
-              at: event.sentAt,
-            },
-          ],
-        })),
-      }),
-    },
-    ReplyNotSent: {
-      updateMemory: ({ memory, event }) => ({
-        threads: mapThread(memory.threads, event.threadId, (t) =>
-          ReplyDelivery.guards.Sending(t.replyDelivery)
-            ? {
-                ...t,
-                draft: t.replyDelivery.body,
-                replyDelivery: idleDelivery,
-              }
-            : t,
-        ),
-      }),
-    },
-    ReplyUnsure: {
-      updateMemory: ({ memory, event }) => ({
-        threads: mapThread(memory.threads, event.threadId, (t) =>
-          ReplyDelivery.guards.Sending(t.replyDelivery)
-            ? {
-                ...t,
-                replyDelivery: ReplyDelivery.cases.Failed.make({
-                  body: t.replyDelivery.body,
-                  attemptId: event.attemptId,
-                  reason: event.reason,
-                  retries: t.replyDelivery.retries,
-                }),
-              }
-            : t,
-        ),
-      }),
-    },
+  },
+})).rules(({ E, turn }) => ({
+  turns: {
+    SelectSetsSelected: turn({
+      on: E.SelectThread,
+      check: ({ after, event }) => Option.contains(after.memory.selected, event.threadId),
+    }),
+    ArchiveDropsSelectedIfTarget: turn({
+      on: E.Archive,
+      check: ({ before, after, event }) =>
+        Option.contains(before.memory.selected, event.threadId)
+          ? Option.isNone(after.memory.selected)
+          : Option.isSome(after.memory.selected) === Option.isSome(before.memory.selected),
+    }),
+    RestoreSelectsThread: turn({
+      on: E.Restore,
+      check: ({ after, event }) => Option.contains(after.memory.selected, event.threadId),
+    }),
   },
 }));
 
-export const withMenuTriage = (
-  threads: ReadonlyArray<ThreadItem>,
-  snoozed: Readonly<Record<string, string>>,
-  escalated: ReadonlyArray<string>,
-): ReadonlyArray<ThreadItem> =>
-  threads.map((t) => ({
-    ...t,
-    snoozedUntil: snoozed[t.id] ?? t.snoozedUntil,
-    escalated: t.escalated || escalated.includes(t.id),
-  }));
+const unknownReason = (u: Flow.Unknown) =>
+  u._tag === "Outcome" &&
+  Predicate.hasProperty(u.error, "why") &&
+  Predicate.isString(u.error.why)
+    ? u.error.why
+    : u._tag;
+
+export const ReplyComposer = definition({
+  id: "SupportDesk/ReplyComposer",
+  persist: true,
+  states: [{ OPEN: ["IDLE", "SENDING", "UNCERTAIN"] }, "GONE"],
+  events: {
+    DraftChanged: { body: Schema.String },
+    SendReply: {},
+    RetryReply: {},
+    DiscardReply: {},
+  },
+  internalEvents: {
+    ReplySent: { replyId: Schema.String, sentAt: Schema.String },
+    ReplyRefused: { reason: Schema.String },
+    ReplyUnsure: Flow.uncertain({ attemptId: Schema.String, reason: Schema.String }),
+    ThreadRemoved: {},
+  },
+  emits: {
+    Notice: { kind: Schema.Literals(["sent", "refused", "uncertain"]), text: Schema.String },
+  },
+  memory: {
+    threadId: Flow.input(Schema.String),
+    draft: Flow.initial(Schema.String, ""),
+    pendingBody: Flow.initial(Schema.Option(Schema.String), Option.none()),
+    failureReason: Flow.initial(Schema.Option(Schema.String), Option.none()),
+  },
+  operations: ({ E }) => ({
+    Desk: SupportDesk.outcomes({
+      thread: {
+        value: Flow.ignore,
+        failure: { ThreadGone: E.ThreadRemoved, ReplyNetworkError: Flow.ignore },
+      },
+    }),
+    sendReply: sendReply.outcomes({
+      success: E.ReplySent.from((done) => ({ replyId: done.replyId, sentAt: done.sentAt })),
+      failure: {
+        ReplyRejected: E.ReplyRefused.from((err) => ({ reason: err.why })),
+        ThreadGone: E.ThreadRemoved.from(() => ({})),
+      },
+      notSent: E.ReplyRefused.from((reason) => ({ reason: reason._tag })),
+      unknown: E.ReplyUnsure.from((u, { attempt }) => ({
+        attemptId: attempt.id,
+        reason: unknownReason(u),
+      })),
+    }),
+  }),
+});
+
+export const ReplyComposerMachine = machine(ReplyComposer, ({ S, O, emits }) => ({
+  default: S.OPEN,
+  states: {
+    OPEN: {
+      default: S.OPEN.IDLE,
+      activities: [O.Desk.thread.subscribe(({ memory }) => ({ id: memory.threadId }))],
+      on: {
+        ThreadRemoved: {
+          target: S.GONE,
+          actions: [O.sendReply.cancel(({ memory }) => ({ threadId: memory.threadId }))],
+          updateMemory: ({ memory }) => ({
+            draft: Option.getOrElse(memory.pendingBody, () => memory.draft),
+            pendingBody: Option.none(),
+            failureReason: Option.none(),
+          }),
+        },
+      },
+      states: {
+        IDLE: {
+          on: {
+            DraftChanged: {
+              updateMemory: ({ event }) => ({
+                draft: event.body,
+                failureReason: Option.none(),
+              }),
+            },
+            SendReply: {
+              guard: [({ memory }) => memory.draft.trim().length > 0 || deny("EmptyReply")],
+              target: S.OPEN.SENDING,
+              updateMemory: ({ memory }) => ({
+                draft: "",
+                pendingBody: Option.some(memory.draft.trim()),
+                failureReason: Option.none(),
+              }),
+              actions: [
+                O.sendReply.commit(({ memory }) => ({
+                  threadId: memory.threadId,
+                  body: Option.getOrElse(memory.pendingBody, () => ""),
+                })),
+              ],
+            },
+          },
+        },
+        SENDING: {
+          on: {
+            ReplySent: {
+              target: S.OPEN.IDLE,
+              updateMemory: () => ({ pendingBody: Option.none(), failureReason: Option.none() }),
+              actions: [O.Desk.thread.refetch],
+              emit: [emits.Notice.from(() => ({ kind: "sent", text: "Reply sent" }))],
+            },
+            ReplyRefused: {
+              target: S.OPEN.IDLE,
+              updateMemory: ({ memory, event }) => ({
+                draft: Option.getOrElse(memory.pendingBody, () => ""),
+                pendingBody: Option.none(),
+                failureReason: Option.some(event.reason),
+              }),
+              emit: [emits.Notice.from(({ event }) => ({ kind: "refused", text: event.reason }))],
+            },
+            ReplyUnsure: {
+              target: S.OPEN.UNCERTAIN,
+              updateMemory: ({ event }) => ({ failureReason: Option.some(event.reason) }),
+              emit: [emits.Notice.from(({ event }) => ({ kind: "uncertain", text: event.reason }))],
+            },
+          },
+        },
+        UNCERTAIN: {
+          on: {
+            RetryReply: [
+              {
+                guard: [
+                  O.sendReply.retryable(({ memory }) => ({ threadId: memory.threadId }), {
+                    times: 3,
+                  }),
+                ],
+                target: S.OPEN.SENDING,
+                updateMemory: () => ({ failureReason: Option.none() }),
+                actions: [O.sendReply.retry(({ memory }) => ({ threadId: memory.threadId }))],
+              },
+              {
+                target: S.OPEN.IDLE,
+                updateMemory: ({ memory }) => ({
+                  draft: Option.getOrElse(memory.pendingBody, () => ""),
+                  pendingBody: Option.none(),
+                  failureReason: Option.some("Retry limit reached — draft restored"),
+                }),
+                actions: [O.sendReply.cancel(({ memory }) => ({ threadId: memory.threadId }))],
+              },
+            ],
+            DiscardReply: {
+              target: S.OPEN.IDLE,
+              updateMemory: ({ memory }) => ({
+                draft: Option.getOrElse(memory.pendingBody, () => ""),
+                pendingBody: Option.none(),
+                failureReason: Option.none(),
+              }),
+              actions: [O.sendReply.cancel(({ memory }) => ({ threadId: memory.threadId }))],
+            },
+          },
+        },
+      },
+    },
+    GONE: {
+      on: {
+        ReplySent: {},
+        ReplyRefused: {},
+        ReplyUnsure: {},
+        ThreadRemoved: {},
+      },
+    },
+  },
+})).rules(({ S, E, turn }) => ({
+  invariants: {
+    PendingOnlyWhileSendingOrUncertain: ({ state, memory }) =>
+      state === "OPEN.SENDING" || state === "OPEN.UNCERTAIN"
+        ? Option.isSome(memory.pendingBody)
+        : Option.isNone(memory.pendingBody),
+    DraftEmptyWhileSendingOrUncertain: ({ state, memory }) =>
+      state === "OPEN.SENDING" || state === "OPEN.UNCERTAIN" ? memory.draft === "" : true,
+    UncertainHasReason: {
+      in: S.OPEN.UNCERTAIN,
+      check: ({ memory }) => Option.isSome(memory.failureReason),
+    },
+    SendingHasNoFailureReason: {
+      in: S.OPEN.SENDING,
+      check: ({ memory }) => Option.isNone(memory.failureReason),
+    },
+  },
+  turns: {
+    SendStagesPendingBeforeClearingDraft: turn({
+      on: E.SendReply,
+      check: ({ before, after }) =>
+        after.state === "OPEN.SENDING" &&
+        after.memory.draft === "" &&
+        Option.contains(after.memory.pendingBody, before.memory.draft.trim()),
+    }),
+    DiscardRestoresDraft: turn({
+      on: E.DiscardReply,
+      check: ({ before, after }) =>
+        after.state === "OPEN.IDLE" &&
+        Option.isNone(after.memory.pendingBody) &&
+        Option.match(before.memory.pendingBody, {
+          onNone: () => true,
+          onSome: (body) => after.memory.draft === body,
+        }),
+    }),
+    ThreadRemovedEndsInGone: turn({
+      on: E.ThreadRemoved,
+      check: ({ after }) => after.state === "GONE" && Option.isNone(after.memory.pendingBody),
+    }),
+  },
+  terminals: [S.GONE],
+}));
+
+export const Menu = definition({
+  id: "SupportDesk/Menu",
+  states: ["CLOSED", "OPEN"],
+  events: {
+    Open: { threadId: Schema.String },
+    Close: { threadId: Schema.String, reason: Schema.String },
+    Snooze: { threadId: Schema.String, until: Schema.String },
+    Escalate: { threadId: Schema.String },
+  },
+  memory: {
+    openFor: Flow.initial(Schema.Option(Schema.String), Option.none()),
+  },
+  operations: () => ({
+    Desk: SupportDesk.outcomes({
+      snooze: { success: Flow.ignore, failure: { ThreadGone: Flow.ignore }, unknown: Flow.ignore },
+      escalate: { success: Flow.ignore, failure: { ThreadGone: Flow.ignore }, unknown: Flow.ignore },
+    }),
+  }),
+});
+
+export const MenuMachine = machine(Menu, ({ S, O }) => ({
+  default: S.CLOSED,
+  states: {
+    CLOSED: {
+      on: {
+        Open: {
+          target: S.OPEN,
+          updateMemory: ({ event }) => ({ openFor: Option.some(event.threadId) }),
+        },
+      },
+    },
+    OPEN: {
+      on: {
+        Open: {
+          updateMemory: ({ event }) => ({ openFor: Option.some(event.threadId) }),
+        },
+        Close: {
+          target: S.CLOSED,
+          guard: [({ event, memory }) => Option.contains(memory.openFor, event.threadId) || deny("OtherRow")],
+          updateMemory: () => ({ openFor: Option.none() }),
+        },
+        Snooze: {
+          target: S.CLOSED,
+          guard: [
+            ({ event, memory }) =>
+              Option.contains(memory.openFor, event.threadId) || deny("OtherRow"),
+            ({ event }) => event.until.trim().length > 0 || deny("EmptyUntil"),
+          ],
+          actions: [
+            O.Desk.snooze.commit(({ event }) => ({
+              threadId: event.threadId,
+              until: event.until,
+            })),
+          ],
+          updateMemory: () => ({ openFor: Option.none() }),
+        },
+        Escalate: {
+          target: S.CLOSED,
+          guard: [
+            ({ event, memory }) =>
+              Option.contains(memory.openFor, event.threadId) || deny("OtherRow"),
+          ],
+          actions: [
+            O.Desk.escalate.commit(({ event }) => ({
+              threadId: event.threadId,
+            })),
+          ],
+          updateMemory: () => ({ openFor: Option.none() }),
+        },
+      },
+    },
+  },
+})).rules(({ E, turn }) => ({
+  invariants: {
+    OpenHasTarget: ({ state, memory }) =>
+      state === "OPEN" ? Option.isSome(memory.openFor) : Option.isNone(memory.openFor),
+  },
+  turns: {
+    SnoozeClosesMenu: turn({
+      on: E.Snooze,
+      check: ({ after }) => after.state === "CLOSED" && Option.isNone(after.memory.openFor),
+    }),
+    EscalateClosesMenu: turn({
+      on: E.Escalate,
+      check: ({ after }) => after.state === "CLOSED" && Option.isNone(after.memory.openFor),
+    }),
+  },
+}));
 
 export const menuRef = actorRef(MenuMachine, "main");
 export const inboxRef = actorRef(InboxMachine, "main");
+export const composerOf = (threadId: string) => actorRef(ReplyComposerMachine, { threadId });
 
 export const supportApp = app({
   id: "support-desk",
   machines: {
     menu: MenuMachine,
     inbox: InboxMachine,
+    composer: ReplyComposerMachine,
   },
 });
 

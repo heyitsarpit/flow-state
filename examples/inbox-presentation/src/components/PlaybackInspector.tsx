@@ -236,7 +236,7 @@ export function PlaybackInspector({
                 <strong>{liveNetwork.uniqueDeliveries}</strong>
               </div>
               <div className="network-outcome">{liveNetwork.lastOutcome}</div>
-              {liveNetwork.lastIdempotencyKey !== "" && (
+              {liveNetwork.lastIdempotencyKey !== null && (
                 <div className="network-key">
                   Idempotency-Key: <code>{liveNetwork.lastIdempotencyKey}</code>
                 </div>

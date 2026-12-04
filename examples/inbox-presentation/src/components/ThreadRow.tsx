@@ -1,13 +1,14 @@
 import { Menu as BaseMenu, type MenuRootChangeEventDetails } from "@base-ui/react/menu";
 import { memo } from "react";
 import type { Actor } from "flow-state";
-import { handle } from "flow-state/react";
-import { Inbox, Menu, ReplyDelivery, type ThreadItem } from "../machines.ts";
+import { handle, useActorByRef, useView } from "flow-state/react";
+import { composerOf, Inbox, Menu, type ThreadView } from "../machines.ts";
+import { formatThreadTime, Thread } from "../services.ts";
 
 type ThreadRowProps = {
   readonly inbox: Actor<typeof Inbox>;
   readonly menu: Actor<typeof Menu>;
-  readonly thread: ThreadItem;
+  readonly thread: ThreadView;
   readonly selected: boolean;
   readonly menuOpen: boolean;
 };
@@ -23,6 +24,10 @@ export const ThreadRow = memo(function ThreadRow({
   selected,
   menuOpen,
 }: ThreadRowProps) {
+  const composer = useActorByRef(composerOf(thread.id), {});
+  const composerState = useView(composer, (s) => s.state);
+  const threadMeta = useView(inbox, (s) => Thread.get(s, { id: thread.id }, ["id"]));
+
   const onOpenChange = handle.useCallback(
     menu,
     (open: boolean, details: MenuRootChangeEventDetails) => {
@@ -42,8 +47,8 @@ export const ThreadRow = memo(function ThreadRow({
   );
 
   const lastMessage = thread.messages.at(-1);
-  const deliveryFailed = ReplyDelivery.guards.Failed(thread.replyDelivery);
-  const deliverySending = ReplyDelivery.guards.Sending(thread.replyDelivery);
+  const deliverySending = composerState === "OPEN.SENDING";
+  const deliveryUncertain = composerState === "OPEN.UNCERTAIN";
 
   return (
     <li
@@ -63,7 +68,7 @@ export const ThreadRow = memo(function ThreadRow({
             <span className="thread-sender">{thread.customer}</span>
             <span className="thread-company">{thread.company}</span>
           </div>
-          <span className="thread-time">{thread.updatedAt}</span>
+          <span className="thread-time">{formatThreadTime(thread.updatedAt)}</span>
         </div>
 
         <div className="thread-subject">{thread.subject}</div>
@@ -71,13 +76,16 @@ export const ThreadRow = memo(function ThreadRow({
 
         <div className="thread-meta-tags">
           <span className={`priority-tag priority-${thread.priority}`}>{thread.priority}</span>
-          {thread.snoozedUntil !== "" && (
+          {thread.snoozedUntil !== null && (
             <span className="meta-tag meta-snoozed">Snoozed · {thread.snoozedUntil}</span>
           )}
           {thread.escalated && <span className="meta-tag meta-escalated">Tier 2</span>}
           {thread.archived && <span className="meta-tag meta-archived">Archived</span>}
           {deliverySending && <span className="meta-tag meta-sending">Sending…</span>}
-          {deliveryFailed && <span className="meta-tag meta-failed">Reply failed</span>}
+          {deliveryUncertain && <span className="meta-tag meta-failed">Reply uncertain</span>}
+          {threadMeta?.uncertain === true && (
+            <span className="meta-tag meta-failed">Sync uncertain</span>
+          )}
         </div>
       </button>
 

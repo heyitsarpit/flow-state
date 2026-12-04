@@ -1,23 +1,24 @@
-import type { Actor } from "flow-state";
-import { handle } from "flow-state/react";
-import { Inbox, ReplyDelivery, type ThreadItem } from "../machines.ts";
+import { Option } from "effect";
+import { useState } from "react";
+import { handle, useActorByRef, useOnEmit, useView } from "flow-state/react";
+import { composerOf, ReplyComposer, type ThreadView } from "../machines.ts";
 
 type ThreadDetailProps = {
-  readonly inbox: Actor<typeof Inbox>;
-  readonly thread: ThreadItem | undefined;
+  readonly thread: ThreadView | undefined;
 };
 
-const statusLabel = (thread: ThreadItem) => {
-  if (ReplyDelivery.guards.Sending(thread.replyDelivery)) return { tone: "sending", text: "Sending reply…" };
-  if (ReplyDelivery.guards.Failed(thread.replyDelivery)) return { tone: "failed", text: "Delivery uncertain · Retry ready" };
+const statusLabel = (thread: ThreadView, composerState: string) => {
+  if (composerState === "OPEN.SENDING") return { tone: "sending", text: "Sending reply…" };
+  if (composerState === "OPEN.UNCERTAIN") return { tone: "failed", text: "Delivery uncertain · Retry ready" };
+  if (composerState === "GONE") return { tone: "failed", text: "Thread removed" };
   if (thread.archived) return { tone: "archived", text: "Archived" };
-  if (thread.snoozedUntil !== "") return { tone: "snoozed", text: `Snoozed · ${thread.snoozedUntil}` };
+  if (thread.snoozedUntil !== null) return { tone: "snoozed", text: `Snoozed · ${thread.snoozedUntil}` };
   if (thread.escalated) return { tone: "escalated", text: "Escalated · Tier 2" };
 
   return { tone: "open", text: "Open" };
 };
 
-export function ThreadDetail({ inbox, thread }: ThreadDetailProps) {
+export function ThreadDetail({ thread }: ThreadDetailProps) {
   if (thread === undefined) {
     return (
       <section className="detail-pane detail-empty">
@@ -29,15 +30,41 @@ export function ThreadDetail({ inbox, thread }: ThreadDetailProps) {
     );
   }
 
-  const delivery = thread.replyDelivery;
-  const isIdle = ReplyDelivery.guards.Idle(delivery);
-  const isSending = ReplyDelivery.guards.Sending(delivery);
-  const isFailed = ReplyDelivery.guards.Failed(delivery);
-  const sendingBody = ReplyDelivery.guards.Sending(delivery) ? delivery.body : "";
-  const failedState = ReplyDelivery.guards.Failed(delivery) ? delivery : null;
-  const canSend = !thread.archived && isIdle && thread.draft.trim().length > 0;
-  const canRetry = !thread.archived && isFailed;
-  const badge = statusLabel(thread);
+  return <ThreadDetailContent key={thread.id} thread={thread} />;
+}
+
+function ThreadDetailContent({ thread }: { readonly thread: ThreadView }) {
+  const composer = useActorByRef(composerOf(thread.id), {});
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useOnEmit(composer, {
+    Notice: ({ kind, text }) => {
+      if (kind === "sent") setNotice(text);
+      else setNotice(null);
+    },
+  });
+
+  const composerState = useView(composer, (s) => s.state);
+  const draft = useView(composer, (s) => s.memory.draft);
+  const pendingBody = useView(composer, (s) => s.memory.pendingBody);
+  const failureReason = useView(composer, (s) => s.memory.failureReason);
+  const replyRow = useView(composer, (s) =>
+    ReplyComposer.O.sendReply.get(s.operations, { threadId: thread.id }),
+  );
+
+  const isIdle = composerState === "OPEN.IDLE";
+  const isSending = composerState === "OPEN.SENDING";
+  const isUncertain = composerState === "OPEN.UNCERTAIN";
+  const isGone = composerState === "GONE";
+
+  const sendingBody = Option.getOrElse(pendingBody, () => "");
+  const attemptId = Option.flatMap(replyRow, (row) => Option.fromUndefinedOr(row.attempt?.id));
+  const retryCount = Option.match(replyRow, { onNone: () => 0, onSome: (row) => row.retryCount });
+  const reasonText = Option.getOrElse(failureReason, () => "Connection dropped before response");
+
+  const canSend = !thread.archived && isIdle && draft.trim().length > 0;
+  const canRetry = !thread.archived && isUncertain;
+  const badge = statusLabel(thread, composerState);
 
   return (
     <section className="detail-pane" aria-label="Thread detail">
@@ -84,32 +111,43 @@ export function ThreadDetail({ inbox, thread }: ThreadDetailProps) {
           </article>
         )}
 
-        {failedState !== null && (
+        {isUncertain && (
           <article className="message-card is-agent is-failed">
             <div className="message-meta">
               <strong>You (Support) · Unconfirmed</strong>
-              <span className="attempt-pill">Attempt {failedState.attemptId}</span>
+              {Option.isSome(attemptId) && (
+                <span className="attempt-pill">Attempt {attemptId.value}</span>
+              )}
             </div>
-            <p className="message-body">{failedState.body}</p>
+            <p className="message-body">{sendingBody}</p>
             <div className="failure-banner" role="status">
               <div>
-                <strong>Delivery uncertain:</strong> {failedState.reason}
+                <strong>Delivery uncertain:</strong> {reasonText}
                 <div className="failure-sub">
-                  Lane holds idempotency key <code>{failedState.attemptId}</code> (retries:{" "}
-                  {failedState.retries}/3). Retrying re-uses this exact Attempt ID so the server never
-                  creates duplicate replies.
+                  Lane holds idempotency key{" "}
+                  <code>{Option.getOrElse(attemptId, () => "pending")}</code> (retries:{" "}
+                  {retryCount}/3). Retrying re-uses this exact Attempt ID so the server never creates
+                  duplicate replies.
                 </div>
               </div>
               <button
                 type="button"
                 className="btn-ghost-sm"
-                aria-label="Discard failed reply"
-                {...handle(inbox, { onClick: Inbox.E.DiscardReply({ threadId: thread.id }) })}
+                aria-label="Discard uncertain reply"
+                {...handle(composer, { onClick: ReplyComposer.E.DiscardReply({}) })}
               >
                 Discard
               </button>
             </div>
           </article>
+        )}
+
+        {isIdle && Option.isSome(failureReason) && (
+          <div className="failure-banner" role="status">
+            <div>
+              <strong>Reply not delivered:</strong> {failureReason.value}
+            </div>
+          </div>
         )}
       </div>
 
@@ -123,17 +161,18 @@ export function ThreadDetail({ inbox, thread }: ThreadDetailProps) {
           aria-label="Reply message"
           rows={3}
           placeholder={
-            thread.archived
-              ? "Restore thread from archive before replying…"
-              : isFailed
-                ? "Retry or discard the held reply above before composing a new one…"
-                : "Write a clear, helpful reply…"
+            isGone
+              ? "This thread was removed from the server."
+              : thread.archived
+                ? "Restore thread from archive before replying…"
+                : isUncertain
+                  ? "Retry or discard the held reply above before composing a new one…"
+                  : "Write a clear, helpful reply…"
           }
-          value={thread.draft}
+          value={draft}
           disabled={!isIdle || thread.archived}
-          {...handle(inbox, {
-            onChange: Inbox.E.DraftChanged.from((e) => ({
-              threadId: thread.id,
+          {...handle(composer, {
+            onChange: ReplyComposer.E.DraftChanged.from((e) => ({
               body: e.currentTarget.value,
             })),
           })}
@@ -142,11 +181,13 @@ export function ThreadDetail({ inbox, thread }: ThreadDetailProps) {
           <span className="composer-hint">
             {isSending
               ? "Waiting on SupportApi transaction…"
-              : isFailed
+              : isUncertain
                 ? "Send locked while Attempt is held — use Retry Safely."
                 : thread.archived
                   ? "Thread is archived."
-                  : "Synced with InboxMachine + sendReply lane"}
+                  : notice !== null
+                    ? notice
+                    : "Synced with ReplyComposer + sendReply lane"}
           </span>
           <div className="composer-buttons">
             <button
@@ -154,7 +195,7 @@ export function ThreadDetail({ inbox, thread }: ThreadDetailProps) {
               className={`btn-retry${canRetry ? " is-ready" : ""}`}
               aria-label="Retry reply safely"
               disabled={!canRetry}
-              {...handle(inbox, { onClick: Inbox.E.RetryReply({ threadId: thread.id }) })}
+              {...handle(composer, { onClick: ReplyComposer.E.RetryReply({}) })}
             >
               Retry Safely
             </button>
@@ -163,10 +204,8 @@ export function ThreadDetail({ inbox, thread }: ThreadDetailProps) {
               className="btn-primary"
               aria-label="Send reply"
               disabled={!canSend}
-              {...handle(inbox, {
-                onClick: Inbox.E.SendReply.from(() =>
-                  canSend ? { threadId: thread.id, body: thread.draft } : null,
-                ),
+              {...handle(composer, {
+                onClick: ReplyComposer.E.SendReply({}),
               })}
             >
               {isSending ? "Sending…" : "Send Reply"}

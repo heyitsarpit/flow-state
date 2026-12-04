@@ -1,20 +1,21 @@
+import { Option } from "effect";
 import { useActorByRef, useView } from "flow-state/react";
 import {
   type FilterKind,
   inboxRef,
   matchesThreadFilter,
   menuRef,
-  type ThreadItem,
-  withMenuTriage,
+  SupportDesk,
+  type ThreadView,
 } from "../machines.ts";
 import { SearchBar } from "./SearchBar.tsx";
 import { ThreadDetail } from "./ThreadDetail.tsx";
 import { ThreadRow } from "./ThreadRow.tsx";
 
-const countsFor = (threads: ReadonlyArray<ThreadItem>): Readonly<Record<FilterKind, number>> => ({
+const countsFor = (threads: ReadonlyArray<ThreadView>): Readonly<Record<FilterKind, number>> => ({
   open: threads.filter((t) => !t.archived).length,
   starred: threads.filter((t) => !t.archived && t.starred).length,
-  snoozed: threads.filter((t) => !t.archived && t.snoozedUntil !== "").length,
+  snoozed: threads.filter((t) => !t.archived && t.snoozedUntil !== null).length,
   archived: threads.filter((t) => t.archived).length,
   all: threads.length,
 });
@@ -23,19 +24,20 @@ export function InboxWorkspace() {
   const inbox = useActorByRef(inboxRef, {});
   const menu = useActorByRef(menuRef, {});
 
-  const rawThreads = useView(inbox, (s) => s.memory.threads);
-  const selectedId = useView(inbox, (s) => s.memory.selectedId);
+  const threadsAnswer = useView(inbox, (s) => SupportDesk.threads.get(s, {}));
+  const selected = useView(inbox, (s) => s.memory.selected);
   const query = useView(inbox, (s) => s.memory.query);
   const filter = useView(inbox, (s) => s.memory.filter);
-  const openFor = useView(menu, (s) => (s.state === "OPEN" ? s.memory.openFor : ""));
-  const snoozed = useView(menu, (s) => s.memory.snoozed);
-  const escalated = useView(menu, (s) => s.memory.escalated);
+  const openFor = useView(menu, (s) => (s.state === "OPEN" ? s.memory.openFor : Option.none()));
 
-  const threads = withMenuTriage(rawThreads, snoozed, escalated);
-
+  const threads = threadsAnswer?.pages.flat() ?? [];
   const visible = threads.filter((t) => matchesThreadFilter(t, filter, query));
-  const selectedThread = visible.find((t) => t.id === selectedId) ?? threads.find((t) => t.id === selectedId);
+  const selectedThread = Option.match(selected, {
+    onNone: () => visible[0],
+    onSome: (id) => visible.find((t) => t.id === id) ?? threads.find((t) => t.id === id) ?? visible[0],
+  });
   const counts = countsFor(threads);
+  const openForId = Option.getOrNull(openFor);
 
   return (
     <div className="workspace-shell">
@@ -47,10 +49,14 @@ export function InboxWorkspace() {
             <span>
               {visible.length} {visible.length === 1 ? "thread" : "threads"}
             </span>
-            {openFor !== "" && <span className="menu-open-pill">Menu: {openFor}</span>}
+            {openForId !== null && <span className="menu-open-pill">Menu: {openForId}</span>}
           </div>
 
-          {visible.length === 0 ? (
+          {threadsAnswer === undefined ? (
+            <div className="list-empty">
+              <p>Loading threads…</p>
+            </div>
+          ) : visible.length === 0 ? (
             <div className="list-empty">
               <p>No threads match "{query || filter}".</p>
             </div>
@@ -63,14 +69,14 @@ export function InboxWorkspace() {
                   menu={menu}
                   thread={thread}
                   selected={thread.id === selectedThread?.id}
-                  menuOpen={openFor === thread.id}
+                  menuOpen={openForId === thread.id}
                 />
               ))}
             </ul>
           )}
         </aside>
 
-        <ThreadDetail inbox={inbox} thread={selectedThread} />
+        <ThreadDetail thread={selectedThread} />
       </div>
     </div>
   );
