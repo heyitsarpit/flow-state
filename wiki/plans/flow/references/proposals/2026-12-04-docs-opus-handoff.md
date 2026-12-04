@@ -1,6 +1,7 @@
 ---
 proposal docs-opus-handoff
-status proposed 2026-12-04
+status superseded agent docs-lead 2026-12-04 [@proposal.docs-polish-plan]
+    proposed 2026-12-04
 description Opus handoff brief: language-style framing, zero-signature reference, and links to the 3 audits and rubric.
 ---
 # Docs polish handoff for Opus (2026-12-04)
