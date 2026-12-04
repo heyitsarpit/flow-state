@@ -299,12 +299,14 @@ describe("one catalog (Operations R13, I18; Diagnostics R7)", () => {
 
   it("Diagnostics O2; Package O1: ServerOnlyImport is a code, classed Defect", () => {
     expect(Errors.Code.literals).toContain("ServerOnlyImport");
+    expect(Errors.CATALOG.ServerOnlyImport.class).toBe("Defect");
 
-    const row = new Map<string, { readonly class: string }>(Object.entries(Errors.CATALOG)).get(
-      "ServerOnlyImport",
-    );
+    const worded = Errors.MESSAGES.ServerOnlyImport(["flow-state/server"], {
+      name: "flow-state/server",
+    });
 
-    expect(row?.class).toBe("Defect");
+    expect(worded.summary).toContain("server");
+    expect(worded.help.length).toBeGreaterThan(0);
   });
 
   it("Operations R13: one rule classifies: a code's class is its catalog row's, and only ByCause rows read a Cause", () => {

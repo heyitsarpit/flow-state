@@ -167,6 +167,7 @@ export const CATALOG = {
   HydrationIncompatible: reported("Failure", named),
   HydrationMalformed: reported("Failure", named),
   HydrationRejected: reported("Failure", named),
+  ServerOnlyImport: row("Defect", named),
   InvalidEvent: withReasons("Failure", ["PayloadRefused", "NotPublic"], named),
   RecordUndecodable: reported("Failure", unread),
   RecordShapeChanged: reported("Failure", unread),

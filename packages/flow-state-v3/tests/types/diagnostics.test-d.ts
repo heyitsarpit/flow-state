@@ -130,6 +130,30 @@ describe("Diagnostic and FlowError (Diagnostics O1)", () => {
     /* oxlint-disable flow-state/paired-refusals -- limit pins: each exact positive is its own line, which the build makes compile */
     expectTypeOf<ReportCode>().toExtend<Code>();
   });
+
+  it("Diagnostics O2; Package O1: ServerOnlyImport is in Code and pins named details", () => {
+    expectTypeOf(
+      new Diagnostic({
+        classification: "Defect",
+        code: "ServerOnlyImport",
+        path: ["flow-state/server"],
+        details: { name: "flow-state/server" },
+      }),
+    ).toEqualTypeOf<Diagnostic>();
+
+    void new Diagnostic({
+      classification: "Defect",
+      code: "ServerOnlyImport",
+      path: ["flow-state/server"],
+      details: {
+        // @ts-expect-error Diagnostics O2: ServerOnlyImport carries no reason field
+        reason: "NotServer",
+      },
+    });
+
+    // @ts-expect-error Diagnostics O2: misspelt ServerOnlyImport is refused by Code
+    void ("ServerOnlyImports" satisfies Code);
+  });
 });
 
 type Format = "text" | "terse" | "json";

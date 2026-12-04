@@ -13,7 +13,8 @@ type HydrationCode =
   | "HydrationScopeMismatch"
   | "HydrationIncompatible"
   | "HydrationMalformed"
-  | "HydrationRejected";
+  | "HydrationRejected"
+  | "ServerOnlyImport";
 
 /**
  * How each server-data code's diagnostics read: part of Flow's one message table.
@@ -78,5 +79,10 @@ export const HYDRATION_MESSAGES: { readonly [C in HydrationCode]: Wording<C> } =
     said(
       `the payload for ${name ?? where(path)} was refused at admission${other === undefined ? "" : `: ${other}`}`,
       "Check the record the report names against this build's definitions.",
+    ),
+  ServerOnlyImport: (path, { name }) =>
+    said(
+      `${name ?? where(path)} runs only on the server`,
+      "Import flow-state/server only in a Server Component, action or route handler.",
     ),
 };
