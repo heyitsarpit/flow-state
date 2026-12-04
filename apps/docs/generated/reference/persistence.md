@@ -1,8 +1,10 @@
 # Persistence
 
-`import { ... } from "flow-state/persistence"`
+`6 exports` · `import { ... } from "flow-state/persistence"`
 
-Store service contracts, IndexedDB and in-memory layers, and storage failures. See the [guide](/production/persistence) or [API overview](/reference).
+Store service contracts, IndexedDB and in-memory layers, and storage failures. See the [Persistence](/production/persistence) guide or [API overview](/reference).
+
+---
 
 ## Store Layers
 
@@ -46,7 +48,7 @@ In the services of a persisted setup that runs in a browser.
 
 ```ts
 declare function layerIndexedDb(options?: {
-    readonly database?: string;
+  readonly database?: string;
 }): Layer.Layer<Store, never, StoreScope>
 ```
 
@@ -57,6 +59,8 @@ import { layerIndexedDb } from "flow-state/persistence"
 
 const services = layerIndexedDb({ database: "shop" })
 ```
+
+---
 
 ### layerMemory
 
@@ -93,6 +97,8 @@ import { layerMemory } from "flow-state/persistence"
 
 const services = layerMemory()
 ```
+
+---
 
 ## Store Service & Errors
 
@@ -133,11 +139,15 @@ browser, or your own adapter. Check your own with `storeContract` from `flow-sta
 
 ```ts
 declare class Store extends Context.Service<Store, {
-    readonly load: Effect.Effect<ReadonlyMap<string, string>, StorageFailure>;
-    readonly write: (batch: ReadonlyArray<StoreWrite>) => Effect.Effect<void, StorageFailure>;
-    readonly clear: Effect.Effect<void, StorageFailure>;
+  readonly load: Effect.Effect<ReadonlyMap<string, string>, StorageFailure>;
+  readonly write: (
+    batch: ReadonlyArray<StoreWrite>,
+  ) => Effect.Effect<void, StorageFailure>;
+  readonly clear: Effect.Effect<void, StorageFailure>;
 }>()("flow-state/Store") {}
 ```
+
+---
 
 ### StoreScope
 
@@ -153,10 +163,12 @@ Read it in your own `Store` Layer to keep apps and scopes apart.
 
 ```ts
 declare class StoreScope extends Context.Service<StoreScope, {
-    readonly app: string;
-    readonly scope: string;
+  readonly app: string;
+  readonly scope: string;
 }>()("flow-state/StoreScope") {}
 ```
+
+---
 
 ### StorageFailure
 
@@ -175,9 +187,11 @@ such as a store that cannot be opened.
 
 ```ts
 declare class StorageFailure extends Schema.TaggedError<StorageFailure>()("StorageFailure", {
-    reason: StorageReason
+  reason: StorageReason
 }) {}
 ```
+
+---
 
 ### StoreWrite
 
@@ -189,7 +203,7 @@ One record's write in a batch: its new text, or `None` to remove it.
 
 ```ts
 export type StoreWrite = {
-    readonly key: string;
-    readonly value: Option.Option<string>;
+  readonly key: string;
+  readonly value: Option.Option<string>;
 };
 ```

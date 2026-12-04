@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { generated, generatedRoot, stale, staleIn } from "./generate.ts";
-import { exportedCatalog, routes } from "./reference.ts";
+import { conceptRoutes, exportedCatalog, routes } from "./reference.ts";
+import { siteFiles } from "./site.ts";
 
 describe("the generated docs files", () => {
   const wanted = generated();
@@ -15,6 +16,17 @@ describe("the generated docs files", () => {
     expect([...wanted.keys()].sort()).toEqual(routes.map((r) => `reference/${r.id}.md`).sort());
     expect(wanted.size).toBe(15);
     expect(wanted.has("errors.md")).toBe(false);
+  });
+
+  it("point every concept route guideLink to an active 25-guide path", () => {
+    const legacyPrefixes = ["/concepts/", "/tooling/", "/production/ssr-and-lazy"];
+    for (const route of conceptRoutes) {
+      expect(route.guideLink).toBeDefined();
+      for (const prefix of legacyPrefixes) {
+        expect(route.guideLink!.startsWith(prefix)).toBe(false);
+      }
+      expect(route.title.length <= 18).toBe(true);
+    }
   });
 
   it("document every export (values, types, classes, merged namespaces) with signatures and clean tags", () => {
@@ -30,7 +42,9 @@ describe("the generated docs files", () => {
 
       if (path !== "reference/index.md") {
         expect(text).toContain("\n## ");
+        expect(text).toContain("\n---\n");
         expect(text).toContain("\n**Signature**\n\n```ts\n");
+        expect(/`\d+ exports?` · `import \{ \.\.\. \} from "/u.test(text)).toBe(true);
       }
     }
 
@@ -39,6 +53,7 @@ describe("the generated docs files", () => {
     expect(machines).toContain("### Definition\n\n`type`");
     expect(machines).toContain("### Flow\n\n`namespace`");
     expect(machines).toContain("#### Flow.Unknown");
+    expect(machines).toContain("<details>\n<summary>Full TypeScript signature</summary>");
 
     const operations = wanted.get("reference/core-operations.md") ?? "";
     expect(operations).toContain("### Feed\n\n`namespace`");
@@ -58,6 +73,17 @@ describe("the generated docs files", () => {
     expect(stories).toContain("### Step\n\n`const` · `type`");
     expect(stories).not.toContain("declare const Step: Schema.Codec<Step>");
     expect(stories).toContain("### Cut\n\n`type`");
+
+    const server = wanted.get("reference/server.md") ?? "";
+    expect(server).toContain("declare function dehydrate<R, A extends App>(\n");
+  });
+
+  it("emit clean MDX-safe site files without backslash brace leaks in inline code", () => {
+    const files = siteFiles();
+    const machinesSite = files.get("reference/core-machines.md") ?? "";
+    expect(machinesSite).not.toContain("\\{");
+    expect(machinesSite).not.toContain("\\}");
+    expect(machinesSite).toContain(":::details[Full TypeScript signature]");
   });
 
   it("match the doc comments they come from", () => {

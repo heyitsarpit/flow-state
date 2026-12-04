@@ -1,8 +1,10 @@
 # React
 
-`import { ... } from "flow-state/react"`
+`14 exports` · `import { ... } from "flow-state/react"`
 
-Provider, SSR hydration boundary, actor hooks, and React DOM handles. See the [guide](/concepts/react) or [API overview](/reference).
+Provider, SSR hydration boundary, actor hooks, and React DOM handles. See the [React](/apps/react) guide or [API overview](/reference).
+
+---
 
 ## Provider & Hydration
 
@@ -28,8 +30,12 @@ render to the nearest ErrorBoundary.
 **Signature**
 
 ```ts
-declare function FlowProvider<R = never, A extends App = App>(props: FlowProviderProps<R, A>): ReactNode
+declare function FlowProvider<R = never, A extends App = App>(
+  props: FlowProviderProps<R, A>,
+): ReactNode
 ```
+
+---
 
 ### Hydrate
 
@@ -55,8 +61,12 @@ inserted is held until its first consumer attaches or the boundary unmounts.
 **Signature**
 
 ```ts
-declare function Hydrate<A extends App>(props: HydrateProps<A>): ReactNode
+declare function Hydrate<A extends App>(
+  props: HydrateProps<A>,
+): ReactNode
 ```
+
+---
 
 ### FlowProviderProps
 
@@ -69,22 +79,24 @@ Props of [`FlowProvider`](#flowprovider): a managed [`RuntimeSetup`](/reference/
 
 ```ts
 export type FlowProviderProps<R = never, A extends App = App> = {
-    readonly setup: RuntimeSetup<R, A>;
-    readonly runtime?: never;
-    readonly surface?: never;
-    readonly children?: ReactNode;
+  readonly setup: RuntimeSetup<R, A>;
+  readonly runtime?: never;
+  readonly surface?: never;
+  readonly children?: ReactNode;
 } | {
-    readonly runtime: Runtime<R, A>;
-    readonly setup?: never;
-    readonly surface?: never;
-    readonly children?: ReactNode;
+  readonly runtime: Runtime<R, A>;
+  readonly setup?: never;
+  readonly surface?: never;
+  readonly children?: ReactNode;
 } | {
-    readonly surface: Surface;
-    readonly setup?: never;
-    readonly runtime?: never;
-    readonly children?: ReactNode;
+  readonly surface: Surface;
+  readonly setup?: never;
+  readonly runtime?: never;
+  readonly children?: ReactNode;
 };
 ```
+
+---
 
 ### HydrateProps
 
@@ -97,10 +109,12 @@ that shows it.
 
 ```ts
 export type HydrateProps<A extends App = App> = {
-    readonly payload: Hydration<A>;
-    readonly children?: ReactNode;
+  readonly payload: Hydration<A>;
+  readonly children?: ReactNode;
 };
 ```
+
+---
 
 ## Actor Hooks
 
@@ -121,10 +135,18 @@ otherwise. Pass `null` to skip lookup cleanly.
 ```ts
 declare function useActorByRef(ref: null, options?: EmptyOptions): null
 
-declare function useActorByRef<D extends AnyDefinition>(ref: ActorRef<D>, options: EmptyOptions): Actor<D>
+declare function useActorByRef<D extends AnyDefinition>(
+  ref: ActorRef<D>,
+  options: EmptyOptions,
+): Actor<D>
 
-declare function useActorByRef<D extends AnyDefinition>(ref: ActorRef<D> | null, options?: EmptyOptions): Actor<D> | null
+declare function useActorByRef<D extends AnyDefinition>(
+  ref: ActorRef<D> | null,
+  options?: EmptyOptions,
+): Actor<D> | null
 ```
+
+---
 
 ### useActor
 
@@ -146,16 +168,30 @@ initial props with no extra props turn. Unmounting releases the component use cl
 **Signature**
 
 ```ts
+declare function useActor<D extends AnyDefinition>(
+  machine: Machine<D>,
+  options?: UseActorOptions<D>,
+): LocalActor<D>
+```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
 declare function useActor<D extends AnyDefinition>(machine: Machine<D>, ...rest: [
-    keyof Parts<D>["Input"]
+  keyof Parts<D>["Input"]
 ] extends [
-    never
+  never
 ] ? [
-    options?: UseActorOptions<D>
+  options?: UseActorOptions<D>
 ] : [
-    options: UseActorOptions<D>
+  options: UseActorOptions<D>
 ]): LocalActor<D>
 ```
+
+</details>
+
+---
 
 ### useView
 
@@ -167,8 +203,13 @@ Subscribes a component to a derived slice of an actor's outside snapshot via
 **Signature**
 
 ```ts
-declare function useView<D extends AnyDefinition, U>(actor: Actor<D>, select: (snapshot: Snapshot<D, "outside">) => U): U
+declare function useView<D extends AnyDefinition, U>(
+  actor: Actor<D>,
+  select: (snapshot: Snapshot<D, "outside">) => U,
+): U
 ```
+
+---
 
 ### useOnEmit
 
@@ -191,8 +232,13 @@ server render delivers nothing. Listening is not a use: it keeps no actor alive.
 **Signature**
 
 ```ts
-declare function useOnEmit<D extends AnyDefinition>(actor: Actor<D>, handlers: EmitHandlersOf<D>): void
+declare function useOnEmit<D extends AnyDefinition>(
+  actor: Actor<D>,
+  handlers: EmitHandlersOf<D>,
+): void
 ```
+
+---
 
 ### useNow
 
@@ -221,6 +267,8 @@ until unmount or the Runtime's disposal.
 declare function useNow(every: Duration.Input): number | null
 ```
 
+---
+
 ### UseActorOptions
 
 `type`
@@ -238,6 +286,8 @@ render and applied whole.
 ```ts
 export type UseActorOptions<D extends AnyDefinition> = Types.Simplify<InputOption<D> & PropsOption<D>>;
 ```
+
+---
 
 ## DOM Handles
 
@@ -269,22 +319,77 @@ nested spread passed as `userProps` keeps its handlers (they run first) and its 
 **Signature**
 
 ```ts
-declare function handle<A extends Actor>(actor: A | null, rows: Rows<EventOfActor<A>>, userProps?: UserProps): Spread
+declare function handle<A extends Actor>(
+  actor: A | null,
+  rows: Rows<EventOfActor<A>>,
+  userProps?: UserProps,
+): Spread
 
 declare namespace handle {
-  export function declare<A extends Actor>(actor: A | null, event: EventOfActor<A>, userProps?: UserProps): Spread
-  export function callback<A extends Actor, Args extends ReadonlyArray<unknown>, const Sends extends ReadonlyArray<(...payload: never) => EventOfActor<A>>>(actor: A | null, build: (...args: Args) => ReturnType<Sends[number]> | null, options: {
-    readonly sends: Sends;
-    readonly name?: string;
-}): (...args: Args) => void
-  export function useCallback<A extends Actor, Args extends ReadonlyArray<unknown>, const Sends extends ReadonlyArray<(...payload: never) => EventOfActor<A>>>(actor: A | null, build: (...args: Args) => ReturnType<Sends[number]> | null, options: {
-    readonly sends: Sends;
-    readonly name?: string;
-}): ((...args: Args) => void)
+  export function declare<A extends Actor>(
+    actor: A | null,
+    event: EventOfActor<A>,
+    userProps?: UserProps,
+  ): Spread
+  export function callback<A extends Actor, Args extends ReadonlyArray<unknown>>(
+    actor: A | null,
+    build: (...args: Args) => EventOfActor<A> | null,
+    options: { readonly sends: ReadonlyArray<EventToken>; readonly name?: string },
+  ): (...args: Args) => void
+  export function useCallback<A extends Actor, Args extends ReadonlyArray<unknown>>(
+    actor: A | null,
+    build: (...args: Args) => EventOfActor<A> | null,
+    options: { readonly sends: ReadonlyArray<EventToken>; readonly name?: string },
+  ): (...args: Args) => void
   export function skip(e: React.SyntheticEvent | Event): void
   export function presenting(e: React.SyntheticEvent | Event): boolean
 }
 ```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+declare function handle<A extends Actor>(
+  actor: A | null,
+  rows: Rows<EventOfActor<A>>,
+  userProps?: UserProps,
+): Spread
+
+declare namespace handle {
+  export function declare<A extends Actor>(
+    actor: A | null,
+    event: EventOfActor<A>,
+    userProps?: UserProps,
+  ): Spread
+  export function callback<
+    A extends Actor,
+    Args extends ReadonlyArray<unknown>,
+    const Sends extends ReadonlyArray<(...payload: never) => EventOfActor<A>>,
+  >(
+    actor: A | null,
+    build: (...args: Args) => ReturnType<Sends[number]> | null,
+    options: {
+    readonly sends: Sends;
+    readonly name?: string;
+  }): (...args: Args) => void
+  export function useCallback<
+    A extends Actor,
+    Args extends ReadonlyArray<unknown>,
+    const Sends extends ReadonlyArray<(...payload: never) => EventOfActor<A>>,
+  >(
+    actor: A | null,
+    build: (...args: Args) => ReturnType<Sends[number]> | null,
+    options: {
+    readonly sends: Sends;
+    readonly name?: string;
+  }): ((...args: Args) => void)
+  export function skip(e: React.SyntheticEvent | Event): void
+  export function presenting(e: React.SyntheticEvent | Event): boolean
+}
+```
+
+</details>
 
 #### handle.declare
 
@@ -296,7 +401,11 @@ element a library listens on itself, such as a menu trigger.
 **Signature**
 
 ```ts
-declare function handle.declare<A extends Actor>(actor: A | null, event: EventOfActor<A>, userProps?: UserProps): Spread
+declare function handle.declare<A extends Actor>(
+  actor: A | null,
+  event: EventOfActor<A>,
+  userProps?: UserProps,
+): Spread
 ```
 
 #### handle.callback
@@ -314,11 +423,34 @@ its Connection for the component's lifetime.
 **Signature**
 
 ```ts
-declare function handle.callback<A extends Actor, Args extends ReadonlyArray<unknown>, const Sends extends ReadonlyArray<(...payload: never) => EventOfActor<A>>>(actor: A | null, build: (...args: Args) => ReturnType<Sends[number]> | null, options: {
-    readonly sends: Sends;
+declare function handle.callback<A extends Actor, Args extends ReadonlyArray<unknown>>(
+  actor: A | null,
+  build: (...args: Args) => EventOfActor<A> | null,
+  options: {
+    readonly sends: ReadonlyArray<EventToken>;
     readonly name?: string;
+  },
+): (...args: Args) => void
+```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+declare function handle.callback<
+  A extends Actor,
+  Args extends ReadonlyArray<unknown>,
+  const Sends extends ReadonlyArray<(...payload: never) => EventOfActor<A>>,
+>(
+  actor: A | null,
+  build: (...args: Args) => ReturnType<Sends[number]> | null,
+  options: {
+  readonly sends: Sends;
+  readonly name?: string;
 }): (...args: Args) => void
 ```
+
+</details>
 
 #### handle.useCallback
 
@@ -345,10 +477,39 @@ stable while the actor, name and listed events stay the same; it calls the lates
 **Signature**
 
 ```ts
-declare function handle.useCallback<A extends Actor, Args extends ReadonlyArray<unknown>, const Sends extends ReadonlyArray<(...payload: never) => EventOfActor<A>>>(actor: A | null, build: (...args: Args) => ReturnType<Sends[number]> | null, options: {
-    readonly sends: Sends;
+declare function handle.useCallback<A extends Actor, Args extends ReadonlyArray<unknown>>(
+  actor: A | null,
+  build: (...args: Args) => EventOfActor<A> | null,
+  options: {
+    readonly sends: ReadonlyArray<EventToken>;
     readonly name?: string;
+  },
+): (...args: Args) => void
+```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+declare function handle.useCallback<
+  A extends Actor,
+  Args extends ReadonlyArray<unknown>,
+  const Sends extends ReadonlyArray<(...payload: never) => EventOfActor<A>>,
+>(
+  actor: A | null,
+  build: (...args: Args) => ReturnType<Sends[number]> | null,
+  options: {
+  readonly sends: Sends;
+  readonly name?: string;
 }): ((...args: Args) => void)
+```
+
+</details>
+
+**Example**
+
+```tsx
+const onOpenChange = handle.useCallback(menu, (open: boolean) => (open ? null : RowMenu.E.Close({ itemId, reason: "escape-key" })), { sends: [RowMenu.E.Close] });
 ```
 
 #### handle.skip
@@ -373,7 +534,9 @@ navigation there.
 **Signature**
 
 ```ts
-declare function handle.presenting(e: React.SyntheticEvent | Event): boolean
+declare function handle.presenting(
+  e: React.SyntheticEvent | Event,
+): boolean
 ```
 
 **Example**
@@ -381,6 +544,8 @@ declare function handle.presenting(e: React.SyntheticEvent | Event): boolean
 ```tsx
 <input value={query} {...handle(search, { onChange: Search.E.QueryChanged.from((e) => ({ query: e.currentTarget.value })) })} />
 ```
+
+---
 
 ### Rows
 
@@ -393,11 +558,13 @@ whose map reads the prop's own event, or `{ send, also }`.
 
 ```ts
 export type Rows<Ev extends {
-    readonly _tag: string;
+  readonly _tag: string;
 }> = {
-    readonly [P in Prop]?: Row<Ev, ArgOf<NonNullable<Handlers<DefaultEl<P>>[P]>>>;
+  readonly [P in Prop]?: Row<Ev, ArgOf<NonNullable<Handlers<DefaultEl<P>>[P]>>>;
 };
 ```
+
+---
 
 ### Spread
 
@@ -410,9 +577,11 @@ never writes.
 
 ```ts
 export type Spread<El extends Element = HTMLElement> = Partial<Handlers<El>> & {
-    readonly ref: React.RefCallback<El>;
+  readonly ref: React.RefCallback<El>;
 };
 ```
+
+---
 
 ### UserProps
 
@@ -424,6 +593,6 @@ The user's own props a spread merges: handlers, a ref, or another spread.
 
 ```ts
 export type UserProps<El extends Element = HTMLElement> = Partial<Handlers<El>> & {
-    readonly ref?: React.Ref<El>;
+  readonly ref?: React.Ref<El>;
 };
 ```

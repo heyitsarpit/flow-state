@@ -10,38 +10,43 @@ export const pagesRoot = join(docsRoot, "src", "pages");
 
 const pageLink = (page: Page) => `/${page.section}/${page.slug}`;
 
-// Escapes MDX-significant characters (`{`, `}`, `<`) in prose while leaving fenced code blocks and
-// inline code spans untouched, so plain generated Markdown compiles cleanly under Vocs's MDX parser.
-const mdxSafe = (markdown: string): string => {
-  const out: Array<string> = [];
-  let inFence = false;
+const FENCE_RE = /(^[ \t]*(?:```|~~~)[^\n]*\n[\s\S]*?^[ \t]*(?:```|~~~)[ \t]*$)/gmu;
+const INLINE_OR_HTML_RE = /(`+)([\s\S]*?)\1|<\/?(?:details|summary|hr|br)(?:\s[^<>]*)?\/?>/giu;
 
-  for (const line of markdown.split("\n")) {
-    if (/^\s*```/u.test(line)) {
-      inFence = !inFence;
-      out.push(line);
-      continue;
-    }
+const escapeProse = (text: string): string =>
+  text.replaceAll("{", "\\{").replaceAll("}", "\\}").replaceAll("<", "\\<");
 
-    if (inFence) {
-      out.push(line);
-      continue;
-    }
+const mdxSafeOutsideFence = (chunk: string): string => {
+  let out = "";
+  let cursor = 0;
 
-    const parts = line.split(/(`[^`]*`)/gu);
-    out.push(
-      parts
-        .map((part, i) =>
-          i % 2 === 1
-            ? part
-            : part.replaceAll("{", "\\{").replaceAll("}", "\\}").replaceAll("<", "\\<"),
-        )
-        .join(""),
-    );
+  for (const match of chunk.matchAll(INLINE_OR_HTML_RE)) {
+    const start = match.index ?? 0;
+    if (start > cursor) out += escapeProse(chunk.slice(cursor, start));
+    out += match[0];
+    cursor = start + match[0].length;
   }
 
-  return out.join("\n");
+  if (cursor < chunk.length) out += escapeProse(chunk.slice(cursor));
+  return out;
 };
+
+const toVocsDetails = (markdown: string): string =>
+  markdown.replaceAll(
+    /<details>\n<summary>([^<]+)<\/summary>\n([\s\S]*?)\n<\/details>/gu,
+    (_full, title: string, body: string) => `:::details[${title}]\n${body}\n:::`,
+  );
+
+// Escapes MDX-significant characters (`{`, `}`, `<`) in prose while leaving fenced code blocks,
+// multi-line inline code spans, and disclosure HTML tags untouched, so plain generated Markdown
+// compiles cleanly under Vocs's MDX parser without visible `\{` / `\}` escapes.
+const mdxSafe = (markdown: string): string =>
+  toVocsDetails(
+    markdown
+      .split(FENCE_RE)
+      .map((chunk, index) => (index % 2 === 1 ? chunk : mdxSafeOutsideFence(chunk)))
+      .join(""),
+  );
 
 // Every generated Vocs page path under src/pages/ and its Markdown content.
 // Hand-authored guides live as *.mdx files under src/pages/ and are preserved untouched.

@@ -1,8 +1,10 @@
 # Entities & Domains
 
-`import { ... } from "flow-state"`
+`39 exports` · `import { ... } from "flow-state"`
 
-Normalized entities, domain read/write/listen stores, and query filter combinators. See the [guide](/concepts/operations) or [API overview](/reference).
+Normalized entities, domain read/write/listen stores, and query filter combinators. See the [Entities & Domains](/network/domains) guide or [API overview](/reference).
+
+---
 
 ## Entities
 
@@ -28,16 +30,30 @@ snapshot.
 **Signature**
 
 ```ts
+declare function entity<Id extends string, F extends Fields>(config: {
+  readonly id: Id;
+  readonly fields: F;
+  readonly primaryKey: (keyof F & string) | ReadonlyArray<keyof F & string>;
+  readonly version?: keyof F & string;
+}): Entity<Id, F>
+```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
 declare function entity<const Id extends string, const F extends Fields, const PK extends (keyof F & string) | readonly [
-    keyof F & string,
-    ...Array<keyof F & string>
+  keyof F & string,
+  ...Array<keyof F & string>
 ], const V extends VersionField<F, PK extends string ? PK : PK[number]> = never>(config: {
-    readonly id: Id;
-    readonly fields: F;
-    readonly primaryKey: PK;
-    readonly version?: V;
+  readonly id: Id;
+  readonly fields: F;
+  readonly primaryKey: PK;
+  readonly version?: V;
 }): Entity<Id, F, KeyTuple<PK>, V>
 ```
+
+</details>
 
 **Example**
 
@@ -50,6 +66,8 @@ const Card = entity({
 })
 const title = (card: typeof Card.Record.Type) => card.title
 ```
+
+---
 
 ### asc
 
@@ -66,10 +84,12 @@ parameter's `{ asc, desc }`.
 
 ```ts
 declare function asc<N extends string, T>(field: FieldRef<N, T>): {
-    readonly "~field"?: N;
-    readonly direction: "asc" | "desc";
+  readonly "~field"?: N;
+  readonly direction: "asc" | "desc";
 } & Branded<"orderTerm">
 ```
+
+---
 
 ### desc
 
@@ -86,10 +106,12 @@ parameter's `{ asc, desc }`.
 
 ```ts
 declare function desc<N extends string, T>(field: FieldRef<N, T>): {
-    readonly "~field"?: N;
-    readonly direction: "asc" | "desc";
+  readonly "~field"?: N;
+  readonly direction: "asc" | "desc";
 } & Branded<"orderTerm">
 ```
+
+---
 
 ### Entity
 
@@ -101,39 +123,74 @@ records live in a Runtime.
 **Signature**
 
 ```ts
-export type Entity<Id extends string, F extends Fields, PK extends ReadonlyArray<keyof F & string>, V extends string> = Branded<"entity"> & {
-    readonly "~entity"?: () => readonly [
-        Id,
-        F,
-        PK,
-        V
-    ];
-    readonly id: Id;
-    readonly primaryKey: PK;
-    readonly Record: Schema.Struct<F>;
-    readonly Key: Schema.Struct<Pick<F, PK[number]>>;
-    readonly Order: {
-        readonly Type: EntityOrder<Id>;
-    };
-    readonly order: <const O extends readonly [
-        OrderTermOf<keyof F & string>,
-        ...ReadonlyArray<OrderTermOf<keyof F & string>>
-    ]>(build: (record: RecordRefs<F>, ops: OrderOps) => O, ...total: OrderCheck<O, F, PK, V>) => EntityOrder<Id>;
-    readonly patch: <I = unknown>(key: EntityKeyOf<F, PK> | ReadonlyArray<EntityKeyOf<F, PK>>, fields: PatchFields<F, PK, V, I>) => PatchInstruction<Id, I>;
-    readonly delete: {
-        (key: EntityKeyOf<F, PK>): DeleteInstruction<Id>;
-        (key: EntityKeyOf<F, PK>, options: {
-            readonly version: FieldType<F, V>;
-        }): DeleteInstruction<Id>;
-    };
-    readonly delta: (key: EntityKeyOf<F, PK>, fields: DeltaFields<F, PK, V>) => ListenInstruction<Id>;
-    readonly row: (record: StructType<F>) => ListenInstruction<Id>;
-    readonly get: {
-        (snapshot: EntitySnapshot, key: EntityKeyOf<F, PK>): EntityRecordView<F, PK, ReadonlyArray<keyof F & string>>;
-        <const S extends ReadonlyArray<keyof F & string>>(snapshot: EntitySnapshot, key: EntityKeyOf<F, PK>, pick: S): EntityRecordView<F, PK, S>;
-    };
+export type Entity<
+  Id extends string = string,
+  F extends Fields = Fields,
+> = {
+  readonly id: Id;
+  readonly Record: Schema.Codec<RecordOf<F>>;
+  readonly Key: Schema.Codec<KeyRecord<F>>;
+  readonly order: (terms: OrderTermsFn<F>) => EntityOrder<F>;
+  readonly patch: (key: KeyInput, patch: Partial<RecordOf<F>>) => PatchInstruction;
+  readonly delete: (key: KeyInput) => DeleteInstruction;
+  readonly delta: (items: ReadonlyArray<DeltaOp>) => ListenInstruction;
+  readonly row: (item: RecordOf<F>) => ListenInstruction;
+  readonly get: (snapshot: Snapshot, key: KeyInput) => RecordOf<F> | undefined;
 };
 ```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+export type Entity<
+  Id extends string,
+  F extends Fields,
+  PK extends ReadonlyArray<keyof F & string>,
+  V extends string,
+> = Branded<"entity"> & {
+  readonly "~entity"?: () => readonly [
+    Id,
+    F,
+    PK,
+    V
+  ];
+  readonly id: Id;
+  readonly primaryKey: PK;
+  readonly Record: Schema.Struct<F>;
+  readonly Key: Schema.Struct<Pick<F, PK[number]>>;
+  readonly Order: {
+    readonly Type: EntityOrder<Id>;
+  };
+  readonly order: <const O extends readonly [
+    OrderTermOf<keyof F & string>,
+    ...ReadonlyArray<OrderTermOf<keyof F & string>>
+  ]>(build: (record: RecordRefs<F>, ops: OrderOps) => O, ...total: OrderCheck<O, F, PK, V>) => EntityOrder<Id>;
+  readonly patch: <I = unknown>(
+    key: EntityKeyOf<F, PK> | ReadonlyArray<EntityKeyOf<F, PK>>,
+    fields: PatchFields<F, PK, V, I>,
+  ) => PatchInstruction<Id, I>;
+  readonly delete: {
+    (key: EntityKeyOf<F, PK>): DeleteInstruction<Id>;
+    (key: EntityKeyOf<F, PK>, options: {
+      readonly version: FieldType<F, V>;
+    }): DeleteInstruction<Id>;
+  };
+  readonly delta: (
+    key: EntityKeyOf<F, PK>,
+    fields: DeltaFields<F, PK, V>,
+  ) => ListenInstruction<Id>;
+  readonly row: (record: StructType<F>) => ListenInstruction<Id>;
+  readonly get: {
+    (snapshot: EntitySnapshot, key: EntityKeyOf<F, PK>): EntityRecordView<F, PK, ReadonlyArray<keyof F & string>>;
+    <const S extends ReadonlyArray<keyof F & string>>(snapshot: EntitySnapshot, key: EntityKeyOf<F, PK>, pick: S): EntityRecordView<F, PK, S>;
+  };
+};
+```
+
+</details>
+
+---
 
 ### AnyEntity
 
@@ -146,15 +203,17 @@ the declaration, so an entity of any fields fits it.
 
 ```ts
 export type AnyEntity = Branded<"entity"> & {
-    readonly id: string;
-    readonly "~entity"?: () => readonly [
-        string,
-        Fields,
-        ReadonlyArray<string>,
-        string
-    ];
+  readonly id: string;
+  readonly "~entity"?: () => readonly [
+    string,
+    Fields,
+    ReadonlyArray<string>,
+    string
+  ];
 };
 ```
+
+---
 
 ### EntityView
 
@@ -173,15 +232,21 @@ A record as a snapshot reads it: the picked fields, its key, and the status of e
 **Signature**
 
 ```ts
-export type EntityView<F extends Fields, PK extends ReadonlyArray<string>, S extends ReadonlyArray<keyof F & string>> = Pick<StructType<F>, S[number] & keyof StructType<F>> & {
-    readonly key: EntityKeyOf<F, PK>;
-    readonly uncertain: boolean;
-    readonly missing: ReadonlySet<S[number]>;
-    readonly predicted: ReadonlySet<S[number]>;
-    readonly unconfirmed: ReadonlySet<S[number]>;
-    readonly uncomputed: ReadonlySet<S[number]>;
+export type EntityView<
+  F extends Fields,
+  PK extends ReadonlyArray<string>,
+  S extends ReadonlyArray<keyof F & string>,
+> = Pick<StructType<F>, S[number] & keyof StructType<F>> & {
+  readonly key: EntityKeyOf<F, PK>;
+  readonly uncertain: boolean;
+  readonly missing: ReadonlySet<S[number]>;
+  readonly predicted: ReadonlySet<S[number]>;
+  readonly unconfirmed: ReadonlySet<S[number]>;
+  readonly uncomputed: ReadonlySet<S[number]>;
 };
 ```
+
+---
 
 ### EntitySnapshot
 
@@ -193,9 +258,11 @@ What `Entity.get` reads: a published snapshot.
 
 ```ts
 export type EntitySnapshot = {
-    readonly state: string;
+  readonly state: string;
 };
 ```
+
+---
 
 ### EntityOrder
 
@@ -207,9 +274,11 @@ A shared record order of one entity, as `Entity.order` makes it.
 
 ```ts
 export type EntityOrder<Id extends string> = Branded<"entityOrder"> & {
-    readonly entity: Id;
+  readonly entity: Id;
 };
 ```
+
+---
 
 ### RecordOf
 
@@ -223,6 +292,8 @@ An entity's record type.
 export type RecordOf<E> = Schema.Struct<FieldsOf<E>>["Type"];
 ```
 
+---
+
 ### PatchInstruction
 
 `type`
@@ -234,11 +305,13 @@ of the write whose `predicts` returns it.
 
 ```ts
 export type PatchInstruction<Id extends string, I = unknown> = Branded<"instruction"> & {
-    readonly _tag: "Patch";
-    readonly entity: Id;
-    readonly "~input"?: (input: I) => void;
+  readonly _tag: "Patch";
+  readonly entity: Id;
+  readonly "~input"?: (input: I) => void;
 };
 ```
+
+---
 
 ### DeleteInstruction
 
@@ -250,10 +323,12 @@ A predicted or confirmed delete of one record.
 
 ```ts
 export type DeleteInstruction<Id extends string> = Branded<"instruction"> & {
-    readonly _tag: "Delete";
-    readonly entity: Id;
+  readonly _tag: "Delete";
+  readonly entity: Id;
 };
 ```
+
+---
 
 ### ListenInstruction
 
@@ -265,10 +340,12 @@ A pushed change of one record: a delta of some fields with the version, or a who
 
 ```ts
 export type ListenInstruction<Id extends string> = Branded<"instruction"> & {
-    readonly _tag: "Delta" | "Row";
-    readonly entity: Id;
+  readonly _tag: "Delta" | "Row";
+  readonly entity: Id;
 };
 ```
+
+---
 
 ### EntityDeleted
 
@@ -280,10 +357,12 @@ A record a confirmed or predicted delete hides.
 
 ```ts
 export type EntityDeleted = {
-    readonly _tag: "Deleted";
-    readonly uncertain: boolean;
+  readonly _tag: "Deleted";
+  readonly uncertain: boolean;
 };
 ```
+
+---
 
 ## Domains
 
@@ -307,17 +386,35 @@ refused (UncoveredReadInput).
 **Signature**
 
 ```ts
-declare function domain<const Id extends string, const Es extends Readonly<Record<string, AnyDomainEntry>>>(id: Id, entries: Es, ...covered: [
-    UncoveredReads<Es>
-] extends [
-    never
-] ? [
-] : [
-    uncovered: "UncoveredReadInput"
-]): Domain<Id, Es> & {
-    readonly outcomes: <const X extends DomainEndings<Es, string>>(endings: X) => DomainBinding<BoundEntries<Es, X>>;
+declare function domain<Id extends string, Es extends Readonly<Record<string, AnyDomainEntry>>>(
+  id: Id,
+  entries: Es,
+): Domain<Id, Es> & {
+  readonly outcomes: (endings: DomainEndings<Es>) => DomainBinding;
 }
 ```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+declare function domain<const Id extends string, const Es extends Readonly<Record<string, AnyDomainEntry>>>(id: Id, entries: Es, ...covered: [
+  UncoveredReads<Es>
+] extends [
+  never
+] ? [
+] : [
+  uncovered: "UncoveredReadInput"
+]): Domain<Id, Es> & {
+  readonly outcomes: <const X extends DomainEndings<Es, string>>(
+    endings: X,
+  ) => DomainBinding<BoundEntries<Es, X>>;
+}
+```
+
+</details>
+
+---
 
 ### read
 
@@ -333,8 +430,12 @@ Inside `domain(id, { ... })`, once per read whose answer names records.
 **Signature**
 
 ```ts
-declare function read<Ct extends ReadContract>(contract: Ct): ReadStart<Ct>
+declare function read<Ct extends ReadContract>(
+  contract: Ct,
+): ReadStart<Ct>
 ```
+
+---
 
 ### write
 
@@ -350,8 +451,12 @@ Inside `domain(id, { ... })`, once per write whose success or prediction names r
 **Signature**
 
 ```ts
-declare function write<Ct extends WriteContract>(contract: Ct): DomainWriteEntry<Ct>
+declare function write<Ct extends WriteContract>(
+  contract: Ct,
+): DomainWriteEntry<Ct>
 ```
+
+---
 
 ### listen
 
@@ -367,8 +472,12 @@ Inside `domain(id, { ... })`, once per stream that pushes record changes.
 **Signature**
 
 ```ts
-declare function listen<Ct extends ListenContract>(contract: Ct): DomainListenEntry<Ct>
+declare function listen<Ct extends ListenContract>(
+  contract: Ct,
+): DomainListenEntry<Ct>
 ```
+
+---
 
 ### Domain
 
@@ -380,21 +489,26 @@ A domain: its entries, `outcomes` to bind them into a definition, and each read'
 
 ```ts
 export type Domain<Id extends string, Es> = Branded<"domain"> & {
-    readonly id: Id;
-    readonly entries: Es;
+  readonly id: Id;
+  readonly entries: Es;
 } & {
-    readonly [K in keyof Es]: Es[K] extends {
-        readonly "~read"?: () => readonly [
-            string,
-            unknown,
-            infer Ct
-        ];
-        readonly "~paged"?: () => infer P extends string;
-    } ? {
-        readonly get: (snapshot: EntitySnapshot, input: Flat<Omit<InputOf<Ct>, P>>) => AnswerView<EntityRecordOfEntry<Es[K]>> | undefined;
-    } : Record<never, never>;
+  readonly [K in keyof Es]: Es[K] extends {
+    readonly "~read"?: () => readonly [
+      string,
+      unknown,
+      infer Ct
+    ];
+    readonly "~paged"?: () => infer P extends string;
+  } ? {
+    readonly get: (
+      snapshot: EntitySnapshot,
+      input: Flat<Omit<InputOf<Ct>, P>>,
+    ) => AnswerView<EntityRecordOfEntry<Es[K]>> | undefined;
+  } : Record<never, never>;
 };
 ```
+
+---
 
 ### DomainBinding
 
@@ -407,10 +521,12 @@ the domain's name.
 
 ```ts
 export type DomainBinding<B> = Branded<"domainBinding"> & {
-    readonly domain: string;
-    readonly entries: B;
+  readonly domain: string;
+  readonly entries: B;
 };
 ```
+
+---
 
 ### DomainReadEntry
 
@@ -421,17 +537,25 @@ A finished domain read: a read of contract `C` naming records of entity `E`, of 
 **Signature**
 
 ```ts
-export type DomainReadEntry<C extends string, E, Ct, K extends ReadKind, P extends string = never> = Branded<"domainEntry"> & {
-    readonly verb: "read";
-    readonly kind: K;
-    readonly "~read"?: () => readonly [
-        C,
-        E,
-        Ct
-    ];
-    readonly "~paged"?: () => P;
+export type DomainReadEntry<
+  C extends string,
+  E,
+  Ct,
+  K extends ReadKind,
+  P extends string = never,
+> = Branded<"domainEntry"> & {
+  readonly verb: "read";
+  readonly kind: K;
+  readonly "~read"?: () => readonly [
+    C,
+    E,
+    Ct
+  ];
+  readonly "~paged"?: () => P;
 };
 ```
+
+---
 
 ### DomainWriteEntry
 
@@ -443,22 +567,24 @@ A domain write: what its success answers with, what it predicts and what it conf
 
 ```ts
 export type DomainWriteEntry<Ct> = Branded<"domainEntry"> & {
-    readonly verb: "write";
-    readonly "~write"?: () => Ct;
-    readonly one: <E extends AnyEntity>(entity: E) => DomainWriteEntry<Ct>;
-    readonly list: <E extends AnyEntity>(entity: E, records: (context: {
-        readonly output: WriteOutputOf<Ct>;
-        readonly input: WriteInputOf<Ct>;
-    }) => ReadonlyArray<StructType<EntityFields<E>>>) => DomainWriteEntry<Ct>;
-    readonly predicts: (predict: (context: {
-        readonly input: WriteInputOf<Ct>;
-    }) => Instructions<WriteInputOf<Ct>>) => DomainWriteEntry<Ct>;
-    readonly confirms: (confirm: (context: {
-        readonly input: WriteInputOf<Ct>;
-        readonly output: WriteOutputOf<Ct>;
-    }) => Instructions<WriteInputOf<Ct>>) => DomainWriteEntry<Ct>;
+  readonly verb: "write";
+  readonly "~write"?: () => Ct;
+  readonly one: <E extends AnyEntity>(entity: E) => DomainWriteEntry<Ct>;
+  readonly list: <E extends AnyEntity>(entity: E, records: (context: {
+    readonly output: WriteOutputOf<Ct>;
+    readonly input: WriteInputOf<Ct>;
+  }) => ReadonlyArray<StructType<EntityFields<E>>>) => DomainWriteEntry<Ct>;
+  readonly predicts: (predict: (context: {
+    readonly input: WriteInputOf<Ct>;
+  }) => Instructions<WriteInputOf<Ct>>) => DomainWriteEntry<Ct>;
+  readonly confirms: (confirm: (context: {
+    readonly input: WriteInputOf<Ct>;
+    readonly output: WriteOutputOf<Ct>;
+  }) => Instructions<WriteInputOf<Ct>>) => DomainWriteEntry<Ct>;
 };
 ```
+
+---
 
 ### DomainListenEntry
 
@@ -471,15 +597,20 @@ covers.
 
 ```ts
 export type DomainListenEntry<Ct, E = never> = Branded<"domainEntry"> & {
-    readonly verb: "listen";
-    readonly "~listen"?: () => Ct;
-    readonly as: <const Es extends ReadonlyArray<AnyEntity>>(entities: Es, change: (item: StreamItemOf<Ct>) => AnyInstruction<IdOfEntity<Es[number]>> | ReadonlyArray<AnyInstruction<IdOfEntity<Es[number]>>>) => DomainListenEntry<Ct, Es[number]>;
-    readonly covers: (condition: (refs: {
-        readonly record: CoverRefs<E>;
-        readonly input: InputRefs<StreamInputOf<Ct>>;
-    }) => WhereExpr) => DomainListenEntry<Ct, E>;
+  readonly verb: "listen";
+  readonly "~listen"?: () => Ct;
+  readonly as: <const Es extends ReadonlyArray<AnyEntity>>(
+    entities: Es,
+    change: (item: StreamItemOf<Ct>) => AnyInstruction<IdOfEntity<Es[number]>> | ReadonlyArray<AnyInstruction<IdOfEntity<Es[number]>>>,
+  ) => DomainListenEntry<Ct, Es[number]>;
+  readonly covers: (condition: (refs: {
+    readonly record: CoverRefs<E>;
+    readonly input: InputRefs<StreamInputOf<Ct>>;
+  }) => WhereExpr) => DomainListenEntry<Ct, E>;
 };
 ```
+
+---
 
 ### AnswerView
 
@@ -492,10 +623,12 @@ stale.
 
 ```ts
 export type AnswerView<R> = {
-    readonly pages: ReadonlyArray<ReadonlyArray<R>>;
-    readonly stale: boolean;
+  readonly pages: ReadonlyArray<ReadonlyArray<R>>;
+  readonly stale: boolean;
 };
 ```
+
+---
 
 ### ReadKind
 
@@ -507,8 +640,15 @@ a list in the server's order, or a value the server derives from records.
 **Signature**
 
 ```ts
-export type ReadKind = "one" | "unorderedList" | "orderedList" | "serverRankedList" | "derived";
+export type ReadKind =
+  | "one"
+  | "unorderedList"
+  | "orderedList"
+  | "serverRankedList"
+  | "derived";
 ```
+
+---
 
 ### WhereExpr
 
@@ -520,9 +660,11 @@ A condition of a list read, as a combinator builds it; `U` names the read's inpu
 
 ```ts
 export type WhereExpr<U extends string = string> = Branded<"where"> & {
-    readonly "~inputs"?: () => U;
+  readonly "~inputs"?: () => U;
 };
 ```
+
+---
 
 ## Where Combinators
 
@@ -536,9 +678,11 @@ All of the conditions hold.
 
 ```ts
 declare function and<const T extends ReadonlyArray<WhereExpr>>(...terms: T): {
-    readonly "~inputs"?: () => UsesOf<T>;
+  readonly "~inputs"?: () => UsesOf<T>;
 } & Branded<"where">
 ```
+
+---
 
 ### or
 
@@ -550,9 +694,11 @@ Any of the conditions holds.
 
 ```ts
 declare function or<const T extends ReadonlyArray<WhereExpr>>(...terms: T): {
-    readonly "~inputs"?: () => UsesOf<T>;
+  readonly "~inputs"?: () => UsesOf<T>;
 } & Branded<"where">
 ```
+
+---
 
 ### not
 
@@ -564,9 +710,11 @@ The condition does not hold.
 
 ```ts
 declare function not<U extends string>(term: WhereExpr<U>): {
-    readonly "~inputs"?: () => U;
+  readonly "~inputs"?: () => U;
 } & Branded<"where">
 ```
+
+---
 
 ### eq
 
@@ -578,9 +726,11 @@ The operands are equal.
 
 ```ts
 declare function eq<A, B>(left: A, right: B): {
-    readonly "~inputs"?: () => InputsOf<A> | InputsOf<B>;
+  readonly "~inputs"?: () => InputsOf<A> | InputsOf<B>;
 } & Branded<"where">
 ```
+
+---
 
 ### gt
 
@@ -592,9 +742,11 @@ The left operand is greater.
 
 ```ts
 declare function gt<A, B>(left: A, right: B): {
-    readonly "~inputs"?: () => InputsOf<A> | InputsOf<B>;
+  readonly "~inputs"?: () => InputsOf<A> | InputsOf<B>;
 } & Branded<"where">
 ```
+
+---
 
 ### gte
 
@@ -606,9 +758,11 @@ The left operand is greater or equal.
 
 ```ts
 declare function gte<A, B>(left: A, right: B): {
-    readonly "~inputs"?: () => InputsOf<A> | InputsOf<B>;
+  readonly "~inputs"?: () => InputsOf<A> | InputsOf<B>;
 } & Branded<"where">
 ```
+
+---
 
 ### lt
 
@@ -620,9 +774,11 @@ The left operand is less.
 
 ```ts
 declare function lt<A, B>(left: A, right: B): {
-    readonly "~inputs"?: () => InputsOf<A> | InputsOf<B>;
+  readonly "~inputs"?: () => InputsOf<A> | InputsOf<B>;
 } & Branded<"where">
 ```
+
+---
 
 ### lte
 
@@ -634,9 +790,11 @@ The left operand is less or equal.
 
 ```ts
 declare function lte<A, B>(left: A, right: B): {
-    readonly "~inputs"?: () => InputsOf<A> | InputsOf<B>;
+  readonly "~inputs"?: () => InputsOf<A> | InputsOf<B>;
 } & Branded<"where">
 ```
+
+---
 
 ### oneOf
 
@@ -648,9 +806,11 @@ The operand is one of a list.
 
 ```ts
 declare function oneOf<A, B>(left: A, values: B): {
-    readonly "~inputs"?: () => InputsOf<A> | InputsOf<B>;
+  readonly "~inputs"?: () => InputsOf<A> | InputsOf<B>;
 } & Branded<"where">
 ```
+
+---
 
 ### contains
 
@@ -662,9 +822,11 @@ The list operand contains the value.
 
 ```ts
 declare function contains<A, B>(left: A, value: B): {
-    readonly "~inputs"?: () => InputsOf<A> | InputsOf<B>;
+  readonly "~inputs"?: () => InputsOf<A> | InputsOf<B>;
 } & Branded<"where">
 ```
+
+---
 
 ### between
 
@@ -676,9 +838,11 @@ The operand lies between two bounds, both included.
 
 ```ts
 declare function between<A, B, C>(left: A, low: B, high: C): {
-    readonly "~inputs"?: () => InputsOf<A> | InputsOf<B> | InputsOf<C>;
+  readonly "~inputs"?: () => InputsOf<A> | InputsOf<B> | InputsOf<C>;
 } & Branded<"where">
 ```
+
+---
 
 ### overlaps
 
@@ -690,9 +854,11 @@ The range operand overlaps two bounds.
 
 ```ts
 declare function overlaps<A, B, C>(left: A, low: B, high: C): {
-    readonly "~inputs"?: () => InputsOf<A> | InputsOf<B> | InputsOf<C>;
+  readonly "~inputs"?: () => InputsOf<A> | InputsOf<B> | InputsOf<C>;
 } & Branded<"where">
 ```
+
+---
 
 ### isNull
 
@@ -704,9 +870,11 @@ The operand is null.
 
 ```ts
 declare function isNull<A>(left: A): {
-    readonly "~inputs"?: () => InputsOf<A>;
+  readonly "~inputs"?: () => InputsOf<A>;
 } & Branded<"where">
 ```
+
+---
 
 ### serverMatches
 
@@ -718,6 +886,6 @@ The server decides: the store never rules the record in or out on this term.
 
 ```ts
 declare function serverMatches<A>(input: A): {
-    readonly "~inputs"?: () => InputsOf<A>;
+  readonly "~inputs"?: () => InputsOf<A>;
 } & Branded<"where">
 ```

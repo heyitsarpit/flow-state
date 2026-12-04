@@ -94,6 +94,40 @@
 
 @media (width >= 1080px) {
   :root {
+    --vocs-spacing-content-px: 2rem;
+  }
+}
+
+@media (width >= 1200px) {
+  :root {
+    --vocs-spacing-content: min(
+      calc(50rem + (var(--vocs-spacing-content-px) * 2)),
+      calc(100vw - (var(--vocs-spacing-sidebar) * 2))
+    );
+  }
+
+  [data-v-outline][data-v-gutter-right] {
+    display: flex;
+    padding-bottom: 6.5rem;
+  }
+
+  [data-v-outline][data-v-outline-mobile],
+  [data-v-outline-popup],
+  [data-v-content-footer] > [class*="1376px"] {
+    display: none;
+  }
+
+  [data-v-outline-indicator] {
+    display: block;
+  }
+
+  [data-v-outline-item] a {
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (width >= 1376px) {
+  :root {
     --vocs-spacing-content-px: 2.5rem;
   }
 }
@@ -662,6 +696,93 @@ nav[data-v-sidebar] {
 
 [data-v-content] :is(h2, h3, h4):hover .heading-anchor {
   opacity: 1;
+}
+
+[data-v-content] hr {
+  margin-block: 2rem;
+  border: 0;
+  border-top: 1px solid var(--fs-rule);
+}
+
+/* API reference (/reference/*): suppress guide 1.1 numbering and apply BigDecimal anatomy */
+
+[data-v-content]:has(a.heading-anchor[href^="/reference"]) h2::before,
+[data-v-content]:has(a.heading-anchor[href^="/reference"]) h3::before {
+  content: none;
+}
+
+[data-v-content]:has(a.heading-anchor[href^="/reference"]) h2 {
+  margin-top: 2.5rem;
+}
+
+[data-v-content]:has(a.heading-anchor[href^="/reference"]) h3 {
+  margin-top: 2rem;
+  font-family: var(--fs-mono);
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+[data-v-content]:has(a.heading-anchor[href^="/reference"]) h4 {
+  margin-top: 1.5rem;
+  font-family: var(--fs-mono);
+  font-size: 1.02rem;
+  font-style: normal;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+[data-v-content] [data-fs-ref-meta] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+  margin-top: 0.75rem !important;
+  font-family: var(--fs-mono);
+  font-size: 0.8rem;
+  color: var(--fs-ink-muted);
+}
+
+[data-v-content] [data-fs-badges] {
+  margin-top: 0.45rem !important;
+  margin-bottom: 0.75rem !important;
+  font-family: var(--fs-mono);
+  font-size: 0.75rem;
+  color: var(--fs-ink-muted);
+}
+
+[data-v-content] [data-fs-badges] code {
+  padding: 0.12rem 0.42rem;
+  border: 1px solid var(--fs-rule);
+  background: var(--fs-paper-deep);
+  font-size: 0.72rem;
+  color: var(--fs-ink-soft);
+}
+
+[data-v-content] [data-fs-eyebrow] {
+  margin-top: 1.35rem !important;
+  margin-bottom: 0.4rem !important;
+  font-family: var(--fs-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--fs-ink-faint);
+}
+
+[data-v-content] [data-fs-eyebrow] strong {
+  font-weight: 600;
+  color: inherit;
+}
+
+[data-v-content] [data-fs-eyebrow] + :is(p, ul, [data-v-code-container], pre.shiki) {
+  margin-top: 0 !important;
+}
+
+[data-v-content]:has(a.heading-anchor[href^="/reference"])
+  :is([data-v-code-container], pre.shiki)
+  + details {
+  margin-top: 0.65rem;
 }
 
 [data-v-content] p,

@@ -1,8 +1,10 @@
 # Errors
 
-`import { ... } from "flow-state"`
+`7 exports` · `import { ... } from "flow-state"`
 
-Boundary FlowError values, structured diagnostics, codes, and safe formatting. See the [guide](/production/errors) or [API overview](/reference).
+Boundary FlowError values, structured diagnostics, codes, and safe formatting. See the [Errors](/production/errors) guide or [API overview](/reference).
+
+---
 
 ## Errors & Diagnostics
 
@@ -23,12 +25,26 @@ it.
 
 ```ts
 declare class FlowError extends Data.TaggedError("FlowError")<{
-    readonly code: Code;
-    readonly diagnostics: readonly [
-        Diagnostic,
-        ...Array<Diagnostic>
-    ];
-    readonly cause?: unknown;
+  readonly code: Code;
+  readonly diagnostics: readonly [Diagnostic, ...Array<Diagnostic>];
+  readonly cause?: unknown;
+}> {
+  readonly message: string;
+  readonly evidence: Option.Option<ReadonlyArray<Evidence>>;
+}
+```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+declare class FlowError extends Data.TaggedError("FlowError")<{
+  readonly code: Code;
+  readonly diagnostics: readonly [
+    Diagnostic,
+    ...Array<Diagnostic>
+  ];
+  readonly cause?: unknown;
 }> {
   readonly message: string
   readonly evidence: Option.Option<ReadonlyArray<{
@@ -37,65 +53,65 @@ declare class FlowError extends Data.TaggedError("FlowError")<{
     readonly address: string;
     readonly fragment: string;
     readonly callback: string;
-} | {
+  } | {
     readonly _tag: "ContestedField";
     readonly entity: string;
     readonly key: string;
     readonly field: string;
-} | {
+  } | {
     readonly _tag: "Delivered";
     readonly operation: string;
     readonly attempt: Option.Option<string>;
     readonly event: string;
     readonly actor: Who;
-} | {
+  } | {
     readonly _tag: "DeliveryDenied";
     readonly actor: Who;
     readonly operation: string;
     readonly event: string;
-} | {
+  } | {
     readonly _tag: "Denied";
     readonly actor: Who;
     readonly event: string;
     readonly reasons: ReadonlyArray<string>;
-} | {
+  } | {
     readonly _tag: "DiscardedOnRelease";
     readonly actor: Who;
     readonly store: Option.Option<string>;
     readonly operation: string;
     readonly count: number;
-} | {
+  } | {
     readonly _tag: "Emitted";
     readonly actor: Who;
     readonly address: string;
     readonly name: string;
     readonly payload: Values;
-} | {
+  } | {
     readonly _tag: "Ended";
     readonly operation: string;
     readonly attempt: Option.Option<string>;
     readonly channel: Channel;
     readonly reason: string;
     readonly actor: Who;
-} | {
+  } | {
     readonly _tag: "EndedWithWork";
     readonly actor: Who;
     readonly work: "read" | "stream";
     readonly operation: string;
-} | {
+  } | {
     readonly _tag: "Exited";
     readonly actor: Who;
     readonly address: string;
     readonly fragment: string;
     readonly exit: string;
-} | {
+  } | {
     readonly _tag: "Finished";
     readonly actor: Who;
-} | {
+  } | {
     readonly _tag: "GuardContradicted";
     readonly operation: string;
     readonly attempt: string;
-} | {
+  } | {
     readonly _tag: "Heard";
     readonly actor: Who;
     readonly address: string;
@@ -104,70 +120,70 @@ declare class FlowError extends Data.TaggedError("FlowError")<{
     readonly handler: number;
     readonly turn: number;
     readonly commit: number;
-} | {
+  } | {
     readonly _tag: "HiddenOrder";
     readonly domain: string;
     readonly entry: string;
     readonly records: ReadonlyArray<string>;
-} | {
+  } | {
     readonly _tag: "HoldForgotten";
     readonly actor: Who;
     readonly operation: string;
     readonly record: string;
-} | {
+  } | {
     readonly _tag: "Incarnated";
     readonly actor: Who;
-} | {
+  } | {
     readonly _tag: "InvalidInput";
     readonly actor: Who;
     readonly operation: string;
-} | {
+  } | {
     readonly _tag: "InvalidKey";
     readonly actor: Who;
     readonly store: Option.Option<string>;
     readonly operation: string;
     readonly contract: string;
     readonly field: string;
-} | {
+  } | {
     readonly _tag: "InvalidUpdate";
     readonly actor: Who;
     readonly store: Option.Option<string>;
     readonly operation: string;
-} | {
+  } | {
     readonly _tag: "Issue";
     readonly code: LiveIssueCode;
     readonly ending: Option.Option<CleanupOf>;
     readonly slot: Option.Option<string>;
-} | {
+  } | {
     readonly _tag: "Lane";
     readonly kind: LaneFact;
     readonly operation: string;
     readonly attempt: Option.Option<string>;
-} | {
+  } | {
     readonly _tag: "ListRepair";
     readonly actor: Who;
     readonly address: string;
     readonly keys: ReadonlyArray<string>;
-} | {
+  } | {
     readonly _tag: "Minted";
     readonly operation: string;
     readonly attempt: string;
     readonly actor: Who;
     readonly key: Values;
-} | {
+  } | {
     readonly _tag: "Parked";
     readonly operation: string;
     readonly attempt: Option.Option<string>;
-} | {
+  } | {
     readonly _tag: "PredictionFault";
     readonly operation: string;
     readonly attempt: string;
     readonly field: Option.Option<string>;
-} | {
+  } | {
     readonly _tag: "PropsChanged";
     readonly actor: Who;
     readonly props: Values;
-} | {
+  } | {
     readonly _tag: "Published";
     readonly actor: Who;
     readonly incarnation: string;
@@ -175,32 +191,32 @@ declare class FlowError extends Data.TaggedError("FlowError")<{
     readonly state: string;
     readonly memory: Values;
     readonly instances: ReadonlyArray<Shown>;
-} | {
+  } | {
     readonly _tag: "RecordHeld";
     readonly entity: string;
     readonly key: string;
     readonly attempt: string;
-} | {
+  } | {
     readonly _tag: "Recorded";
     readonly operation: string;
     readonly attempt: Option.Option<string>;
     readonly why: RecordedWhy;
-} | {
+  } | {
     readonly _tag: "RefetchDropped";
     readonly actor: Who;
     readonly operation: string;
-} | {
+  } | {
     readonly _tag: "RepairOverdue";
     readonly entity: string;
     readonly key: string;
-} | {
+  } | {
     readonly _tag: "Reported";
     readonly code: ReportCode;
     readonly record: Option.Option<string>;
     readonly reason: string;
-} | {
+  } | {
     readonly _tag: "RuntimeDisposed";
-} | {
+  } | {
     readonly _tag: "Schedule";
     readonly actor: Who;
     readonly schedule: string;
@@ -210,38 +226,38 @@ declare class FlowError extends Data.TaggedError("FlowError")<{
     readonly reasons: ReadonlyArray<string>;
     readonly dueAt: Option.Option<number>;
     readonly left: Option.Option<number>;
-} | {
+  } | {
     readonly _tag: "SendTargetAbsent";
     readonly actor: Who;
     readonly event: string;
     readonly reason: SendDrop;
     readonly sender: Option.Option<Who>;
-} | {
+  } | {
     readonly _tag: "Sent";
     readonly operation: string;
     readonly attempt: string;
-} | {
+  } | {
     readonly _tag: "SlowWork";
     readonly work: "turn" | "capture";
     readonly input: Input["_tag"];
     readonly ms: number;
     readonly budgetMs: number;
-} | {
+  } | {
     readonly _tag: "Stale";
     readonly entity: string;
     readonly key: string;
-} | {
+  } | {
     readonly _tag: "StreamDown";
     readonly actor: Who;
     readonly store: Option.Option<string>;
     readonly operation: string;
     readonly reason: string;
-} | {
+  } | {
     readonly _tag: "StreamFlagged";
     readonly flag: StreamFlag;
     readonly operation: string;
     readonly key: string;
-} | {
+  } | {
     readonly _tag: "Turn";
     readonly actor: Who;
     readonly event: string;
@@ -251,26 +267,30 @@ declare class FlowError extends Data.TaggedError("FlowError")<{
     readonly steps: ReadonlyArray<StepShown>;
     readonly skipped: ReadonlyArray<string>;
     readonly members: ReadonlyArray<Member>;
-} | {
+  } | {
     readonly _tag: "TurnStorm";
     readonly actor: Who;
     readonly operation: string;
     readonly failures: number;
-} | {
+  } | {
     readonly _tag: "Unhandled";
     readonly actor: Who;
     readonly event: string;
-} | {
+  } | {
     readonly _tag: "Unparked";
     readonly operation: string;
     readonly attempt: Option.Option<string>;
-} | {
+  } | {
     readonly _tag: "VersionRequiredOnDelta";
     readonly entity: string;
     readonly key: string;
-}>>
+  }>>
 }
 ```
+
+</details>
+
+---
 
 ### Diagnostic
 
@@ -291,11 +311,13 @@ reason outside its code's closed set or a non-finite number.
 
 ```ts
 export type Diagnostic = {
-    readonly [C in Code]: DiagnosticOf<C>;
+  readonly [C in Code]: DiagnosticOf<C>;
 }[Code];
 
 declare const Diagnostic: Schema.Codec<Diagnostic>
 ```
+
+---
 
 ### Code
 
@@ -306,8 +328,38 @@ One of Flow's diagnostic codes: a key of `CATALOG`.
 **Signature**
 
 ```ts
-export type Code = "ArtifactIdentityMismatch" | "BlockedByDependents" | "CleanupFailed" | "CodecMalformed" | "CodecSchemaMismatch" | "ConcurrentCapture" | "ConfigLoadFailed" | "ConflictingActorRef" | "ContextCycle" | "CorruptBookmark" | "Defect" | "DehydrateCommitInFlight" | "DehydratePersistentSetup" | "DehydrateUnsettled" | "DuplicateSession" | "EntityDiscarded" | "EntryLoadFailed" | "EntryMismatch" | "EvidenceUnavailable" | "FieldDropped" | "FillsOtherKey" | "ForeignActorRef" | "GuardDefect" | "HoldWithoutRecord" | "HydrateOutsideProvider" | "HydrationCrossRequest" | "HydrationIncompatible" | "HydrationMalformed" | "HydrationRejected" | "HydrationScopeMismatch" | "IdentityFieldOptional" | "ImpureDefault" | "InspectorAlreadyAttached" | "InspectorSinkFailed" | "InstanceReset" | "InvalidArtifactOperand" | "InvalidConfiguration" | "InvalidEvent" | "InvalidInspectorCapacity" | "InvalidKey" | "InvalidLifecycleTransition" | "InvalidStoryEvidence" | "InvalidTraceRecord" | "InvalidUsage" | "InvariantViolation" | "KeyFieldOptional" | "MissingContextProvider" | "NoDigestKey" | "NonDurableContextProvider" | "ObligationCarried" | "OldVersionActor" | "OutputFailed" | "RecordKept" | "RecordNotPersisted" | "RecordShapeChanged" | "RecordUndecodable" | "ReleaseOverdue" | "ReservedStateName" | "RestoreMissingInput" | "RunFailed" | "RuntimeDisposed" | "RuntimeNotReady" | "SchemaValidation" | "SecondTabNoPersistence" | "SelectedNoKey" | "ServerOnlyImport" | "SharedContract" | "StorageFailure" | "StorageSilent" | "TwoDefaults" | "TypeFactsUnavailable" | "UnboundLane" | "UnencodableValue" | "UnknownNotUncertain" | "UserClosure";
+export type Code =
+  | "ArtifactIdentityMismatch" | "BlockedByDependents" | "CleanupFailed"
+  | "CodecMalformed" | "CodecSchemaMismatch" | "ConcurrentCapture"
+  | "ConfigLoadFailed" | "ConflictingActorRef" | "ContextCycle"
+  | "CorruptBookmark" | "Defect" | "DehydrateCommitInFlight"
+  | "DehydratePersistentSetup" | "DehydrateUnsettled"
+  | "DuplicateSession" | "EntityDiscarded" | "EntryLoadFailed"
+  | "EntryMismatch" | "EvidenceUnavailable" | "FieldDropped"
+  | "FillsOtherKey" | "ForeignActorRef" | "GuardDefect"
+  | "HoldWithoutRecord" | "HydrateOutsideProvider"
+  | "HydrationCrossRequest" | "HydrationIncompatible"
+  | "HydrationMalformed" | "HydrationRejected"
+  | "HydrationScopeMismatch" | "IdentityFieldOptional" | "ImpureDefault"
+  | "InspectorAlreadyAttached" | "InspectorSinkFailed" | "InstanceReset"
+  | "InvalidArtifactOperand" | "InvalidConfiguration" | "InvalidEvent"
+  | "InvalidInspectorCapacity" | "InvalidKey"
+  | "InvalidLifecycleTransition" | "InvalidStoryEvidence"
+  | "InvalidTraceRecord" | "InvalidUsage" | "InvariantViolation"
+  | "KeyFieldOptional" | "MissingContextProvider" | "NoDigestKey"
+  | "NonDurableContextProvider" | "ObligationCarried"
+  | "OldVersionActor" | "OutputFailed" | "RecordKept"
+  | "RecordNotPersisted" | "RecordShapeChanged" | "RecordUndecodable"
+  | "ReleaseOverdue" | "ReservedStateName" | "RestoreMissingInput"
+  | "RunFailed" | "RuntimeDisposed" | "RuntimeNotReady"
+  | "SchemaValidation" | "SecondTabNoPersistence" | "SelectedNoKey"
+  | "ServerOnlyImport" | "SharedContract" | "StorageFailure"
+  | "StorageSilent" | "TwoDefaults" | "TypeFactsUnavailable"
+  | "UnboundLane" | "UnencodableValue" | "UnknownNotUncertain"
+  | "UserClosure";
 ```
+
+---
 
 ### Classification
 
@@ -320,6 +372,8 @@ What kind of failure a diagnostic reports.
 ```ts
 export type Classification = "Defect" | "Failure" | "Interruption";
 ```
+
+---
 
 ## Formatting
 
@@ -354,6 +408,8 @@ declare function render(diagnostic: Diagnostic, format?: Format): string
 const lines = (error: FlowError) => error.diagnostics.map((d) => render(d, "terse"))
 ```
 
+---
+
 ### renderAll
 
 `function`
@@ -374,6 +430,8 @@ prints them as one array.
 ```ts
 declare function renderAll(error: FlowError, format?: Format): string
 ```
+
+---
 
 ### Format
 

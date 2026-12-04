@@ -1,8 +1,10 @@
 # Traces & Playback
 
-`import { ... } from "flow-state/testing"`
+`44 exports` · `import { ... } from "flow-state/testing"`
 
-Trace projections, recorded evidence queries, UI playback, and live presentations. See the [guide](/tooling/presentations) or [API overview](/reference).
+Trace projections, recorded evidence queries, UI playback, and live presentations. See the [Presentations](/testing/presentations) guide or [API overview](/reference).
+
+---
 
 ## Evidence & Trace Projections
 
@@ -27,8 +29,28 @@ adds full `memory`), and escapes terminal control and bidirectional characters.
 **Signature**
 
 ```ts
-declare function traceView<Names extends string = never, Ds extends AnyDefinition = AnyDefinition, Full extends boolean = false, All extends boolean = false>(run: ViewableRun<Names, Ds>, options?: TraceViewOptions<Full, All>): TraceView<Names, Ds, Full, All>
+declare function traceView<Names extends string = never, Ds extends AnyDefinition = AnyDefinition>(
+  run: ViewableRun<Names, Ds>,
+  options?: TraceViewOptions,
+): TraceView<Names, Ds>
 ```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+declare function traceView<
+  Names extends string = never,
+  Ds extends AnyDefinition = AnyDefinition,
+  Full extends boolean = false,
+  All extends boolean = false,
+>(
+  run: ViewableRun<Names, Ds>,
+  options?: TraceViewOptions<Full, All>,
+): TraceView<Names, Ds, Full, All>
+```
+
+</details>
 
 **Example**
 
@@ -36,6 +58,8 @@ declare function traceView<Names extends string = never, Ds extends AnyDefinitio
 const view = traceView(run)
 const issues = view.events.filter((e) => e.kind === "issue" || e.kind === "denied")
 ```
+
+---
 
 ### evidenceOf
 
@@ -62,134 +86,158 @@ const unheard = evidenceOf(run, Stepper.E.WheelDue).filter((e) => e._tag === "Un
 **Signature**
 
 ```ts
+declare function evidenceOf<Ds extends AnyDefinition, T extends AppToken<Ds>>(
+  run: Recorded<Ds>,
+  token: T,
+  options?: { readonly actor?: ActorRef<DefinitionOf<Ds, T>> },
+): ReadonlyArray<EvidenceRecord>
+```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
 declare function evidenceOf<Ds extends AnyDefinition, T extends AppToken<Ds> & {
-    readonly tag: string;
+  readonly tag: string;
 }>(run: Recorded<Ds>, token: T): ReadonlyArray<{
-    readonly _tag: "Delivered";
-    readonly operation: keyof Parts<DefinitionOf<Ds, T>>["Operations"] & string;
-    readonly attempt: Option.Option<string>;
-    readonly event: keyof Parts<DefinitionOf<Ds, T>>["Events"] & string;
-    readonly actor: {
-        readonly machine: AnyDefinition extends Ds ? TokenId<T> : DefinitionOf<Ds, T>["id"];
-        readonly name: string;
-    };
+  readonly _tag: "Delivered";
+  readonly operation: keyof Parts<DefinitionOf<Ds, T>>["Operations"] & string;
+  readonly attempt: Option.Option<string>;
+  readonly event: keyof Parts<DefinitionOf<Ds, T>>["Events"] & string;
+  readonly actor: {
+    readonly machine: AnyDefinition extends Ds ? TokenId<T> : DefinitionOf<Ds, T>["id"];
+    readonly name: string;
+  };
 } | {
-    readonly _tag: "DeliveryDenied";
-    readonly actor: {
-        readonly machine: AnyDefinition extends Ds ? TokenId<T> : DefinitionOf<Ds, T>["id"];
-        readonly name: string;
-    };
-    readonly operation: keyof Parts<DefinitionOf<Ds, T>>["Operations"] & string;
-    readonly event: keyof Parts<DefinitionOf<Ds, T>>["Events"] & string;
+  readonly _tag: "DeliveryDenied";
+  readonly actor: {
+    readonly machine: AnyDefinition extends Ds ? TokenId<T> : DefinitionOf<Ds, T>["id"];
+    readonly name: string;
+  };
+  readonly operation: keyof Parts<DefinitionOf<Ds, T>>["Operations"] & string;
+  readonly event: keyof Parts<DefinitionOf<Ds, T>>["Events"] & string;
 } | {
-    readonly _tag: "Denied";
-    readonly actor: {
-        readonly machine: AnyDefinition extends Ds ? TokenId<T> : DefinitionOf<Ds, T>["id"];
-        readonly name: string;
-    };
-    readonly event: keyof Parts<DefinitionOf<Ds, T>>["Events"] & string;
-    readonly reasons: ReadonlyArray<string>;
+  readonly _tag: "Denied";
+  readonly actor: {
+    readonly machine: AnyDefinition extends Ds ? TokenId<T> : DefinitionOf<Ds, T>["id"];
+    readonly name: string;
+  };
+  readonly event: keyof Parts<DefinitionOf<Ds, T>>["Events"] & string;
+  readonly reasons: ReadonlyArray<string>;
 } | {
-    readonly _tag: "SendTargetAbsent";
-    readonly actor: {
-        readonly machine: AnyDefinition extends Ds ? TokenId<T> : DefinitionOf<Ds, T>["id"];
-        readonly name: string;
-    };
-    readonly event: keyof Parts<DefinitionOf<Ds, T>>["Events"] & string;
-    readonly reason: SendDrop;
-    readonly sender: Option.Option<{
-        readonly machine: Ds["id"];
-        readonly name: string;
-    }>;
+  readonly _tag: "SendTargetAbsent";
+  readonly actor: {
+    readonly machine: AnyDefinition extends Ds ? TokenId<T> : DefinitionOf<Ds, T>["id"];
+    readonly name: string;
+  };
+  readonly event: keyof Parts<DefinitionOf<Ds, T>>["Events"] & string;
+  readonly reason: SendDrop;
+  readonly sender: Option.Option<{
+    readonly machine: Ds["id"];
+    readonly name: string;
+  }>;
 } | {
-    readonly _tag: "Turn";
-    readonly actor: {
-        readonly machine: AnyDefinition extends Ds ? TokenId<T> : DefinitionOf<Ds, T>["id"];
-        readonly name: string;
-    };
-    readonly event: keyof Parts<DefinitionOf<Ds, T>>["Events"] & string;
-    readonly from: Parts<DefinitionOf<Ds, T>>["Leaves"];
-    readonly to: Parts<DefinitionOf<Ds, T>>["Leaves"];
-    readonly parts: ReadonlyArray<NamedPart<PathsTo<Parts<DefinitionOf<Ds, T>>["Leaves"]>>>;
-    readonly steps: ReadonlyArray<StepShown>;
-    readonly skipped: ReadonlyArray<string>;
-    readonly members: ReadonlyArray<NamedMember<Named<DefinitionOf<Ds, T>, AnyDefinition extends Ds ? TokenId<T> : DefinitionOf<Ds, T>["id"]>>>;
+  readonly _tag: "Turn";
+  readonly actor: {
+    readonly machine: AnyDefinition extends Ds ? TokenId<T> : DefinitionOf<Ds, T>["id"];
+    readonly name: string;
+  };
+  readonly event: keyof Parts<DefinitionOf<Ds, T>>["Events"] & string;
+  readonly from: Parts<DefinitionOf<Ds, T>>["Leaves"];
+  readonly to: Parts<DefinitionOf<Ds, T>>["Leaves"];
+  readonly parts: ReadonlyArray<NamedPart<PathsTo<Parts<DefinitionOf<Ds, T>>["Leaves"]>>>;
+  readonly steps: ReadonlyArray<StepShown>;
+  readonly skipped: ReadonlyArray<string>;
+  readonly members: ReadonlyArray<NamedMember<Named<DefinitionOf<Ds, T>, AnyDefinition extends Ds ? TokenId<T> : DefinitionOf<Ds, T>["id"]>>>;
 } | {
-    readonly _tag: "Unhandled";
-    readonly actor: {
-        readonly machine: AnyDefinition extends Ds ? TokenId<T> : DefinitionOf<Ds, T>["id"];
-        readonly name: string;
-    };
-    readonly event: keyof Parts<DefinitionOf<Ds, T>>["Events"] & string;
+  readonly _tag: "Unhandled";
+  readonly actor: {
+    readonly machine: AnyDefinition extends Ds ? TokenId<T> : DefinitionOf<Ds, T>["id"];
+    readonly name: string;
+  };
+  readonly event: keyof Parts<DefinitionOf<Ds, T>>["Events"] & string;
 }>
 
-declare function evidenceOf<Ds extends AnyDefinition, D extends Ds>(run: Recorded<Ds>, token: NoInfer<TokenOf<D>>, options: {
-    readonly actor: ActorRef<D>;
+declare function evidenceOf<Ds extends AnyDefinition, D extends Ds>(
+  run: Recorded<Ds>,
+  token: NoInfer<TokenOf<D>>,
+  options: {
+  readonly actor: ActorRef<D>;
 }): ReadonlyArray<{
-    readonly _tag: "Delivered";
-    readonly operation: keyof Parts<D>["Operations"] & string;
-    readonly attempt: Option.Option<string>;
-    readonly event: keyof Parts<D>["Events"] & string;
-    readonly actor: {
-        readonly machine: D["id"];
-        readonly name: string;
-    };
+  readonly _tag: "Delivered";
+  readonly operation: keyof Parts<D>["Operations"] & string;
+  readonly attempt: Option.Option<string>;
+  readonly event: keyof Parts<D>["Events"] & string;
+  readonly actor: {
+    readonly machine: D["id"];
+    readonly name: string;
+  };
 } | {
-    readonly _tag: "DeliveryDenied";
-    readonly actor: {
-        readonly machine: D["id"];
-        readonly name: string;
-    };
-    readonly operation: keyof Parts<D>["Operations"] & string;
-    readonly event: keyof Parts<D>["Events"] & string;
+  readonly _tag: "DeliveryDenied";
+  readonly actor: {
+    readonly machine: D["id"];
+    readonly name: string;
+  };
+  readonly operation: keyof Parts<D>["Operations"] & string;
+  readonly event: keyof Parts<D>["Events"] & string;
 } | {
-    readonly _tag: "Denied";
-    readonly actor: {
-        readonly machine: D["id"];
-        readonly name: string;
-    };
-    readonly event: keyof Parts<D>["Events"] & string;
-    readonly reasons: ReadonlyArray<string>;
+  readonly _tag: "Denied";
+  readonly actor: {
+    readonly machine: D["id"];
+    readonly name: string;
+  };
+  readonly event: keyof Parts<D>["Events"] & string;
+  readonly reasons: ReadonlyArray<string>;
 } | {
-    readonly _tag: "SendTargetAbsent";
-    readonly actor: {
-        readonly machine: D["id"];
-        readonly name: string;
-    };
-    readonly event: keyof Parts<D>["Events"] & string;
-    readonly reason: SendDrop;
-    readonly sender: Option.Option<{
-        readonly machine: Ds["id"];
-        readonly name: string;
-    }>;
+  readonly _tag: "SendTargetAbsent";
+  readonly actor: {
+    readonly machine: D["id"];
+    readonly name: string;
+  };
+  readonly event: keyof Parts<D>["Events"] & string;
+  readonly reason: SendDrop;
+  readonly sender: Option.Option<{
+    readonly machine: Ds["id"];
+    readonly name: string;
+  }>;
 } | {
-    readonly _tag: "Turn";
-    readonly actor: {
-        readonly machine: D["id"];
-        readonly name: string;
-    };
-    readonly event: keyof Parts<D>["Events"] & string;
-    readonly from: Parts<D>["Leaves"];
-    readonly to: Parts<D>["Leaves"];
-    readonly parts: ReadonlyArray<NamedPart<PathsTo<Parts<D>["Leaves"]>>>;
-    readonly steps: ReadonlyArray<StepShown>;
-    readonly skipped: ReadonlyArray<string>;
-    readonly members: ReadonlyArray<NamedMember<Named<D, D["id"]>>>;
+  readonly _tag: "Turn";
+  readonly actor: {
+    readonly machine: D["id"];
+    readonly name: string;
+  };
+  readonly event: keyof Parts<D>["Events"] & string;
+  readonly from: Parts<D>["Leaves"];
+  readonly to: Parts<D>["Leaves"];
+  readonly parts: ReadonlyArray<NamedPart<PathsTo<Parts<D>["Leaves"]>>>;
+  readonly steps: ReadonlyArray<StepShown>;
+  readonly skipped: ReadonlyArray<string>;
+  readonly members: ReadonlyArray<NamedMember<Named<D, D["id"]>>>;
 } | {
-    readonly _tag: "Unhandled";
-    readonly actor: {
-        readonly machine: D["id"];
-        readonly name: string;
-    };
-    readonly event: keyof Parts<D>["Events"] & string;
+  readonly _tag: "Unhandled";
+  readonly actor: {
+    readonly machine: D["id"];
+    readonly name: string;
+  };
+  readonly event: keyof Parts<D>["Events"] & string;
 }>
 
-declare function evidenceOf<K extends "exitTo" | "notify", Id extends string, N extends string>(run: Recorded, port: {
-    readonly "~port"?: K;
-    readonly name: N;
-    readonly fragment: Id;
+declare function evidenceOf<
+  K extends "exitTo" | "notify",
+  Id extends string,
+  N extends string,
+>(
+  run: Recorded,
+  port: {
+  readonly "~port"?: K;
+  readonly name: N;
+  readonly fragment: Id;
 }): ReadonlyArray<PortRecord<K, Id, N>>
 ```
+
+</details>
+
+---
 
 ### turnsOf
 
@@ -215,40 +263,58 @@ expect(turnsOf(run, Accounts.E.Unsure).map((t) => t.actor.name)).toEqual(["acct-
 **Signature**
 
 ```ts
+declare function turnsOf<Ds extends AnyDefinition, T extends AppToken<Ds>>(
+  run: Recorded<Ds>,
+  token: T,
+  options?: { readonly actor?: ActorRef<DefinitionOf<Ds, T>> },
+): ReadonlyArray<TurnRecord>
+```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
 declare function turnsOf<Ds extends AnyDefinition, T extends AppToken<Ds> & {
-    readonly tag: string;
+  readonly tag: string;
 }>(run: Recorded<Ds>, token: T): ReadonlyArray<{
-    readonly _tag: "Turn";
-    readonly actor: {
-        readonly machine: AnyDefinition extends Ds ? TokenId<T> : DefinitionOf<Ds, T>["id"];
-        readonly name: string;
-    };
-    readonly event: keyof Parts<DefinitionOf<Ds, T>>["Events"] & string;
-    readonly from: Parts<DefinitionOf<Ds, T>>["Leaves"];
-    readonly to: Parts<DefinitionOf<Ds, T>>["Leaves"];
-    readonly parts: ReadonlyArray<NamedPart<PathsTo<Parts<DefinitionOf<Ds, T>>["Leaves"]>>>;
-    readonly steps: ReadonlyArray<StepShown>;
-    readonly skipped: ReadonlyArray<string>;
-    readonly members: ReadonlyArray<NamedMember<Named<DefinitionOf<Ds, T>, AnyDefinition extends Ds ? TokenId<T> : DefinitionOf<Ds, T>["id"]>>>;
+  readonly _tag: "Turn";
+  readonly actor: {
+    readonly machine: AnyDefinition extends Ds ? TokenId<T> : DefinitionOf<Ds, T>["id"];
+    readonly name: string;
+  };
+  readonly event: keyof Parts<DefinitionOf<Ds, T>>["Events"] & string;
+  readonly from: Parts<DefinitionOf<Ds, T>>["Leaves"];
+  readonly to: Parts<DefinitionOf<Ds, T>>["Leaves"];
+  readonly parts: ReadonlyArray<NamedPart<PathsTo<Parts<DefinitionOf<Ds, T>>["Leaves"]>>>;
+  readonly steps: ReadonlyArray<StepShown>;
+  readonly skipped: ReadonlyArray<string>;
+  readonly members: ReadonlyArray<NamedMember<Named<DefinitionOf<Ds, T>, AnyDefinition extends Ds ? TokenId<T> : DefinitionOf<Ds, T>["id"]>>>;
 }>
 
-declare function turnsOf<Ds extends AnyDefinition, D extends Ds>(run: Recorded<Ds>, token: NoInfer<TokenOf<D>>, options: {
-    readonly actor: ActorRef<D>;
+declare function turnsOf<Ds extends AnyDefinition, D extends Ds>(
+  run: Recorded<Ds>,
+  token: NoInfer<TokenOf<D>>,
+  options: {
+  readonly actor: ActorRef<D>;
 }): ReadonlyArray<{
-    readonly _tag: "Turn";
-    readonly actor: {
-        readonly machine: D["id"];
-        readonly name: string;
-    };
-    readonly event: keyof Parts<D>["Events"] & string;
-    readonly from: Parts<D>["Leaves"];
-    readonly to: Parts<D>["Leaves"];
-    readonly parts: ReadonlyArray<NamedPart<PathsTo<Parts<D>["Leaves"]>>>;
-    readonly steps: ReadonlyArray<StepShown>;
-    readonly skipped: ReadonlyArray<string>;
-    readonly members: ReadonlyArray<NamedMember<Named<D, D["id"]>>>;
+  readonly _tag: "Turn";
+  readonly actor: {
+    readonly machine: D["id"];
+    readonly name: string;
+  };
+  readonly event: keyof Parts<D>["Events"] & string;
+  readonly from: Parts<D>["Leaves"];
+  readonly to: Parts<D>["Leaves"];
+  readonly parts: ReadonlyArray<NamedPart<PathsTo<Parts<D>["Leaves"]>>>;
+  readonly steps: ReadonlyArray<StepShown>;
+  readonly skipped: ReadonlyArray<string>;
+  readonly members: ReadonlyArray<NamedMember<Named<D, D["id"]>>>;
 }>
 ```
+
+</details>
+
+---
 
 ### publishedOf
 
@@ -265,8 +331,13 @@ cut, cannot show.
 **Signature**
 
 ```ts
-declare function publishedOf<D extends Ds, Ds extends AnyDefinition = AnyDefinition>(run: Recorded<Ds>, ref: ActorRef<D>): Array<PublishedOf<D>>
+declare function publishedOf<D extends Ds, Ds extends AnyDefinition = AnyDefinition>(
+  run: Recorded<Ds>,
+  ref: ActorRef<D>,
+): Array<PublishedOf<D>>
 ```
+
+---
 
 ### TraceView
 
@@ -277,13 +348,20 @@ The complete flat, sanitized view shared by `flow trace --format json` and `trac
 **Signature**
 
 ```ts
-export type TraceView<Names extends string = never, Ds extends AnyDefinition = AnyDefinition, Full extends boolean = false, All extends boolean = false> = {
-    readonly summary: TraceViewSummary;
-    readonly steps: ReadonlyArray<TraceViewStep>;
-    readonly checkpoints: ReadonlyArray<TraceViewCheckpoint<Names, Ds>>;
-    readonly events: ReadonlyArray<TraceViewEvent<Ds, Full, All>>;
+export type TraceView<
+  Names extends string = never,
+  Ds extends AnyDefinition = AnyDefinition,
+  Full extends boolean = false,
+  All extends boolean = false,
+> = {
+  readonly summary: TraceViewSummary;
+  readonly steps: ReadonlyArray<TraceViewStep>;
+  readonly checkpoints: ReadonlyArray<TraceViewCheckpoint<Names, Ds>>;
+  readonly events: ReadonlyArray<TraceViewEvent<Ds, Full, All>>;
 };
 ```
+
+---
 
 ### TraceViewOptions
 
@@ -294,15 +372,20 @@ Filter and detail flags controlling how `traceView` projects a Story run.
 **Signature**
 
 ```ts
-export type TraceViewOptions<Full extends boolean = boolean, All extends boolean = boolean> = {
-    readonly step?: StepRange;
-    readonly actor?: string;
-    readonly issues?: boolean;
-    readonly all?: All;
-    readonly full?: Full;
-    readonly includePrivate?: boolean;
+export type TraceViewOptions<
+  Full extends boolean = boolean,
+  All extends boolean = boolean,
+> = {
+  readonly step?: StepRange;
+  readonly actor?: string;
+  readonly issues?: boolean;
+  readonly all?: All;
+  readonly full?: Full;
+  readonly includePrivate?: boolean;
 };
 ```
+
+---
 
 ### TraceViewStep
 
@@ -314,15 +397,17 @@ One Story step header alongside its sequence, virtual clock instant and turn/iss
 
 ```ts
 export type TraceViewStep = {
-    readonly step: number;
-    readonly seq: number;
-    readonly now: number;
-    readonly tab: string;
-    readonly label: string;
-    readonly turnCount: number;
-    readonly issueCount: number;
+  readonly step: number;
+  readonly seq: number;
+  readonly now: number;
+  readonly tab: string;
+  readonly label: string;
+  readonly turnCount: number;
+  readonly issueCount: number;
 };
 ```
+
+---
 
 ### TraceViewSummary
 
@@ -334,15 +419,17 @@ High-level totals for one run or partial trace.
 
 ```ts
 export type TraceViewSummary = {
-    readonly story: string;
-    readonly tabs: ReadonlyArray<string>;
-    readonly steps: number;
-    readonly turns: number;
-    readonly denials: number;
-    readonly issues: number;
-    readonly unknowns: number;
+  readonly story: string;
+  readonly tabs: ReadonlyArray<string>;
+  readonly steps: number;
+  readonly turns: number;
+  readonly denials: number;
+  readonly issues: number;
+  readonly unknowns: number;
 };
 ```
+
+---
 
 ### TraceViewCheckpoint
 
@@ -353,16 +440,21 @@ One named checkpoint in a [`TraceView`](#traceview-1), holding full sanitized ac
 **Signature**
 
 ```ts
-export type TraceViewCheckpoint<Names extends string = string, Ds extends AnyDefinition = AnyDefinition> = {
-    readonly name: CheckpointName<Names>;
-    readonly seq: number;
-    readonly step: number;
-    readonly now: number;
-    readonly actors: {
-        readonly [actor: string]: TraceViewCheckpointActor<StateName<Ds>>;
-    };
+export type TraceViewCheckpoint<
+  Names extends string = string,
+  Ds extends AnyDefinition = AnyDefinition,
+> = {
+  readonly name: CheckpointName<Names>;
+  readonly seq: number;
+  readonly step: number;
+  readonly now: number;
+  readonly actors: {
+    readonly [actor: string]: TraceViewCheckpointActor<StateName<Ds>>;
+  };
 };
 ```
+
+---
 
 ### TraceViewCheckpointActor
 
@@ -374,10 +466,12 @@ One checkpoint actor snapshot in [`TraceViewCheckpoint`](#traceviewcheckpoint).
 
 ```ts
 export type TraceViewCheckpointActor<State extends string = string> = {
-    readonly state: State;
-    readonly memory: JsonRecord;
+  readonly state: State;
+  readonly memory: JsonRecord;
 };
 ```
+
+---
 
 ### TraceViewEvent
 
@@ -388,249 +482,269 @@ One flattened, plain-JS event in a trace projection.
 **Signature**
 
 ```ts
-export type TraceViewEvent<Ds extends AnyDefinition = AnyDefinition, Full extends boolean = false, All extends boolean = false> = TraceViewEventBase & ({
-    readonly kind: "step";
-    readonly action: string;
-    readonly label: string;
+export type TraceViewEvent = {
+  readonly kind: string;
+  readonly step: number;
+  readonly actor?: string;
+  readonly summary: string;
+};
+```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+export type TraceViewEvent<
+  Ds extends AnyDefinition = AnyDefinition,
+  Full extends boolean = false,
+  All extends boolean = false,
+> = TraceViewEventBase & ({
+  readonly kind: "step";
+  readonly action: string;
+  readonly label: string;
 } | {
-    readonly kind: "request";
-    readonly server: string;
-    readonly endpoint: string;
-    readonly status: string;
-    readonly input: JsonValue;
+  readonly kind: "request";
+  readonly server: string;
+  readonly endpoint: string;
+  readonly status: string;
+  readonly input: JsonValue;
 } | {
-    readonly kind: "write";
-    readonly purpose: string;
-    readonly status: string;
-    readonly reason: string | null;
-    readonly acknowledges: ReadonlyArray<string>;
-    readonly keys: ReadonlyArray<string>;
-    readonly removes: ReadonlyArray<string>;
+  readonly kind: "write";
+  readonly purpose: string;
+  readonly status: string;
+  readonly reason: string | null;
+  readonly acknowledges: ReadonlyArray<string>;
+  readonly keys: ReadonlyArray<string>;
+  readonly removes: ReadonlyArray<string>;
 } | {
-    readonly kind: "task";
-    readonly owner: string;
-    readonly task: number;
-    readonly key: string;
-    readonly phase: string;
-    readonly failed: boolean;
+  readonly kind: "task";
+  readonly owner: string;
+  readonly task: number;
+  readonly key: string;
+  readonly phase: string;
+  readonly failed: boolean;
 } | {
-    readonly kind: "report";
-    readonly owner: string;
-    readonly heardBy: string;
-    readonly causes: number;
+  readonly kind: "report";
+  readonly owner: string;
+  readonly heardBy: string;
+  readonly causes: number;
 } | {
-    readonly kind: "turn";
-    readonly actor: string;
-    readonly event: string;
-    readonly from: string;
-    readonly to: string;
-    readonly parts: ReadonlyArray<TraceViewTurnPart>;
-    readonly members: ReadonlyArray<TraceViewTurnMember>;
-    readonly steps: ReadonlyArray<TraceViewInstanceStep>;
-    readonly skipped: ReadonlyArray<string>;
+  readonly kind: "turn";
+  readonly actor: string;
+  readonly event: string;
+  readonly from: string;
+  readonly to: string;
+  readonly parts: ReadonlyArray<TraceViewTurnPart>;
+  readonly members: ReadonlyArray<TraceViewTurnMember>;
+  readonly steps: ReadonlyArray<TraceViewInstanceStep>;
+  readonly skipped: ReadonlyArray<string>;
 } | ({
-    readonly kind: "published";
-    readonly actor: string;
-    readonly state: StateName<Ds>;
-    readonly why: string;
-    readonly diff: TraceViewDiff;
+  readonly kind: "published";
+  readonly actor: string;
+  readonly state: StateName<Ds>;
+  readonly why: string;
+  readonly diff: TraceViewDiff;
 } & PublishedMemoryField<Full, All>) | ({
-    readonly kind: "minted";
-    readonly actor: string;
-    readonly op: string;
-    readonly attempt: string;
-    readonly key: JsonValue;
+  readonly kind: "minted";
+  readonly actor: string;
+  readonly op: string;
+  readonly attempt: string;
+  readonly key: JsonValue;
 } & AttemptIdValue<All, string>) | ({
-    readonly kind: "sent";
-    readonly op: string;
-    readonly attempt: string;
+  readonly kind: "sent";
+  readonly op: string;
+  readonly attempt: string;
 } & AttemptIdValue<All, string>) | ({
-    readonly kind: "ended";
-    readonly actor: string;
-    readonly op: string;
-    readonly attempt: string | null;
-    readonly channel: string;
-    readonly reason: string;
+  readonly kind: "ended";
+  readonly actor: string;
+  readonly op: string;
+  readonly attempt: string | null;
+  readonly channel: string;
+  readonly reason: string;
 } & AttemptIdValue<All, string | null>) | ({
-    readonly kind: "delivered";
-    readonly actor: string;
-    readonly op: string;
-    readonly attempt: string | null;
-    readonly event: string;
+  readonly kind: "delivered";
+  readonly actor: string;
+  readonly op: string;
+  readonly attempt: string | null;
+  readonly event: string;
 } & AttemptIdValue<All, string | null>) | ({
-    readonly kind: "parked";
-    readonly op: string;
-    readonly attempt: string | null;
+  readonly kind: "parked";
+  readonly op: string;
+  readonly attempt: string | null;
 } & AttemptIdValue<All, string | null>) | ({
-    readonly kind: "unparked";
-    readonly op: string;
-    readonly attempt: string | null;
+  readonly kind: "unparked";
+  readonly op: string;
+  readonly attempt: string | null;
 } & AttemptIdValue<All, string | null>) | ({
-    readonly kind: "recorded";
-    readonly op: string;
-    readonly attempt: string | null;
-    readonly why: string;
+  readonly kind: "recorded";
+  readonly op: string;
+  readonly attempt: string | null;
+  readonly why: string;
 } & AttemptIdValue<All, string | null>) | {
-    readonly kind: "unhandled";
-    readonly actor: string;
-    readonly event: string;
+  readonly kind: "unhandled";
+  readonly actor: string;
+  readonly event: string;
 } | {
-    readonly kind: "invalidInput";
-    readonly actor: string;
-    readonly op: string;
+  readonly kind: "invalidInput";
+  readonly actor: string;
+  readonly op: string;
 } | {
-    readonly kind: "refetchDropped";
-    readonly actor: string;
-    readonly op: string;
+  readonly kind: "refetchDropped";
+  readonly actor: string;
+  readonly op: string;
 } | {
-    readonly kind: "invalidUpdate";
-    readonly actor: string;
-    readonly op: string;
+  readonly kind: "invalidUpdate";
+  readonly actor: string;
+  readonly op: string;
 } | {
-    readonly kind: "invalidKey";
-    readonly actor: string;
-    readonly op: string;
-    readonly contract: string;
-    readonly field: string;
+  readonly kind: "invalidKey";
+  readonly actor: string;
+  readonly op: string;
+  readonly contract: string;
+  readonly field: string;
 } | {
-    readonly kind: "sendTargetAbsent";
-    readonly actor: string;
-    readonly event: string;
-    readonly reason: string;
-    readonly sender: string | null;
+  readonly kind: "sendTargetAbsent";
+  readonly actor: string;
+  readonly event: string;
+  readonly reason: string;
+  readonly sender: string | null;
 } | {
-    readonly kind: "denied";
-    readonly actor: string;
-    readonly event: string;
-    readonly reasons: ReadonlyArray<string>;
+  readonly kind: "denied";
+  readonly actor: string;
+  readonly event: string;
+  readonly reasons: ReadonlyArray<string>;
 } | {
-    readonly kind: "schedule";
-    readonly actor: string;
-    readonly schedule: string;
-    readonly address: string;
-    readonly action: ScheduleAction;
-    readonly key: JsonValue;
-    readonly reasons: ReadonlyArray<string>;
-    readonly dueAt: number | null;
-    readonly left: number | null;
+  readonly kind: "schedule";
+  readonly actor: string;
+  readonly schedule: string;
+  readonly address: string;
+  readonly action: ScheduleAction;
+  readonly key: JsonValue;
+  readonly reasons: ReadonlyArray<string>;
+  readonly dueAt: number | null;
+  readonly left: number | null;
 } | ({
-    readonly kind: "lane";
-    readonly laneKind: string;
-    readonly op: string;
-    readonly attempt: string | null;
+  readonly kind: "lane";
+  readonly laneKind: string;
+  readonly op: string;
+  readonly attempt: string | null;
 } & AttemptIdValue<All, string | null>) | {
-    readonly kind: "reported";
-    readonly code: string;
-    readonly record: string | null;
-    readonly reason: string;
+  readonly kind: "reported";
+  readonly code: string;
+  readonly record: string | null;
+  readonly reason: string;
 } | {
-    readonly kind: "issue";
-    readonly code: string;
-    readonly slot: string | null;
-    readonly ending: TraceViewIssueEnding<All> | null;
+  readonly kind: "issue";
+  readonly code: string;
+  readonly slot: string | null;
+  readonly ending: TraceViewIssueEnding<All> | null;
 } | {
-    readonly kind: "incarnated";
-    readonly actor: string;
+  readonly kind: "incarnated";
+  readonly actor: string;
 } | {
-    readonly kind: "finished";
-    readonly actor: string;
+  readonly kind: "finished";
+  readonly actor: string;
 } | {
-    readonly kind: "runtimeDisposed";
+  readonly kind: "runtimeDisposed";
 } | {
-    readonly kind: "holdForgotten";
-    readonly actor: string;
-    readonly op: string;
-    readonly record: string;
+  readonly kind: "holdForgotten";
+  readonly actor: string;
+  readonly op: string;
+  readonly record: string;
 } | {
-    readonly kind: "slowWork";
-    readonly work: string;
-    readonly input: string;
-    readonly ms: number;
-    readonly budgetMs: number;
+  readonly kind: "slowWork";
+  readonly work: string;
+  readonly input: string;
+  readonly ms: number;
+  readonly budgetMs: number;
 } | {
-    readonly kind: "turnStorm";
-    readonly actor: string;
-    readonly op: string;
-    readonly failures: number;
+  readonly kind: "turnStorm";
+  readonly actor: string;
+  readonly op: string;
+  readonly failures: number;
 } | {
-    readonly kind: "endedWithWork";
-    readonly actor: string;
-    readonly work: "read" | "stream";
-    readonly op: string;
+  readonly kind: "endedWithWork";
+  readonly actor: string;
+  readonly work: "read" | "stream";
+  readonly op: string;
 } | {
-    readonly kind: "listRepair";
-    readonly actor: string;
-    readonly address: string;
-    readonly keys: ReadonlyArray<string>;
+  readonly kind: "listRepair";
+  readonly actor: string;
+  readonly address: string;
+  readonly keys: ReadonlyArray<string>;
 } | {
-    readonly kind: "exited";
-    readonly actor: string;
-    readonly address: string;
-    readonly fragment: string;
-    readonly exit: string;
+  readonly kind: "exited";
+  readonly actor: string;
+  readonly address: string;
+  readonly fragment: string;
+  readonly exit: string;
 } | {
-    readonly kind: "called";
-    readonly actor: string;
-    readonly address: string;
-    readonly fragment: string;
-    readonly callback: string;
+  readonly kind: "called";
+  readonly actor: string;
+  readonly address: string;
+  readonly fragment: string;
+  readonly callback: string;
 } | {
-    readonly kind: "propsChanged";
-    readonly actor: string;
-    readonly props: JsonRecord;
+  readonly kind: "propsChanged";
+  readonly actor: string;
+  readonly props: JsonRecord;
 } | {
-    readonly kind: "emitted";
-    readonly actor: string;
-    readonly address: string;
-    readonly name: string;
-    readonly payload: JsonValue;
+  readonly kind: "emitted";
+  readonly actor: string;
+  readonly address: string;
+  readonly name: string;
+  readonly payload: JsonValue;
 } | {
-    readonly kind: "heard";
-    readonly actor: string;
-    readonly address: string;
-    readonly name: string;
-    readonly payload: JsonValue;
-    readonly handler: number;
-    readonly turn: number;
-    readonly commit: number;
+  readonly kind: "heard";
+  readonly actor: string;
+  readonly address: string;
+  readonly name: string;
+  readonly payload: JsonValue;
+  readonly handler: number;
+  readonly turn: number;
+  readonly commit: number;
 } | {
-    readonly kind: "commit";
-    readonly version: number;
-    readonly frame: number | null;
-    readonly cause: number;
-    readonly nowReads: ReadonlyArray<number>;
+  readonly kind: "commit";
+  readonly version: number;
+  readonly frame: number | null;
+  readonly cause: number;
+  readonly nowReads: ReadonlyArray<number>;
 } | {
-    readonly kind: "selectorThrow";
-    readonly actor: string;
-    readonly selector: number;
-    readonly snapshot: number;
-    readonly cached: boolean;
+  readonly kind: "selectorThrow";
+  readonly actor: string;
+  readonly selector: number;
+  readonly snapshot: number;
+  readonly cached: boolean;
 } | {
-    readonly kind: "discardedOnRelease";
-    readonly actor: string;
-    readonly op: string;
-    readonly count: number;
+  readonly kind: "discardedOnRelease";
+  readonly actor: string;
+  readonly op: string;
+  readonly count: number;
 } | {
-    readonly kind: "deliveryDenied";
-    readonly actor: string;
-    readonly op: string;
-    readonly event: string;
+  readonly kind: "deliveryDenied";
+  readonly actor: string;
+  readonly op: string;
+  readonly event: string;
 } | {
-    readonly kind: "streamDown";
-    readonly actor: string;
-    readonly op: string;
-    readonly reason: string;
+  readonly kind: "streamDown";
+  readonly actor: string;
+  readonly op: string;
+  readonly reason: string;
 } | {
-    readonly kind: "streamFlagged";
-    readonly flag: string;
-    readonly op: string;
-    readonly key: string;
+  readonly kind: "streamFlagged";
+  readonly flag: string;
+  readonly op: string;
+  readonly key: string;
 } | {
-    readonly kind: "entity";
-    readonly code: string;
-    readonly detail: string;
+  readonly kind: "entity";
+  readonly code: string;
+  readonly detail: string;
 });
 ```
+
+</details>
+
+---
 
 ### TraceViewInstanceStep
 
@@ -642,11 +756,13 @@ Plain sanitized view of one instance lifecycle step during a turn.
 
 ```ts
 export type TraceViewInstanceStep = {
-    readonly kind: "start" | "end" | "freeze" | "thaw";
-    readonly address: string;
-    readonly reason: string | null;
+  readonly kind: "start" | "end" | "freeze" | "thaw";
+  readonly address: string;
+  readonly reason: string | null;
 };
 ```
+
+---
 
 ### TraceViewIssueEnding
 
@@ -658,11 +774,13 @@ Plain sanitized view of the operation ending linked to an `issue` event.
 
 ```ts
 export type TraceViewIssueEnding<All extends boolean = false> = {
-    readonly op: string;
-    readonly attempt: string | null;
-    readonly actor: string;
+  readonly op: string;
+  readonly attempt: string | null;
+  readonly actor: string;
 } & AttemptIdValue<All, string | null>;
 ```
+
+---
 
 ### TraceViewTurnMember
 
@@ -674,12 +792,14 @@ Plain sanitized view of one lane member scheduled by a turn.
 
 ```ts
 export type TraceViewTurnMember = {
-    readonly kind: "commit" | "retry" | "cancel";
-    readonly op: string;
-    readonly target: "only" | "key" | "nothing";
-    readonly key: JsonValue;
+  readonly kind: "commit" | "retry" | "cancel";
+  readonly op: string;
+  readonly target: "only" | "key" | "nothing";
+  readonly key: JsonValue;
 };
 ```
+
+---
 
 ### TraceViewTurnPart
 
@@ -691,14 +811,16 @@ Plain sanitized view of one executed transition part.
 
 ```ts
 export type TraceViewTurnPart = {
-    readonly at: string;
-    readonly node: string;
-    readonly to: string;
-    readonly address: string;
-    readonly why: string;
-    readonly emits: ReadonlyArray<string>;
+  readonly at: string;
+  readonly node: string;
+  readonly to: string;
+  readonly address: string;
+  readonly why: string;
+  readonly emits: ReadonlyArray<string>;
 };
 ```
+
+---
 
 ### TraceViewDiff
 
@@ -710,9 +832,11 @@ Map of changed memory field names to their previous and next sanitized values.
 
 ```ts
 export type TraceViewDiff = {
-    readonly [field: string]: TraceViewDiffEntry;
+  readonly [field: string]: TraceViewDiffEntry;
 };
 ```
+
+---
 
 ### TraceViewDiffEntry
 
@@ -724,10 +848,12 @@ One field transition in a shallow `published` memory diff.
 
 ```ts
 export type TraceViewDiffEntry = {
-    readonly from: JsonValue;
-    readonly to: JsonValue;
+  readonly from: JsonValue;
+  readonly to: JsonValue;
 };
 ```
+
+---
 
 ### ViewableRun
 
@@ -738,13 +864,18 @@ Minimal structural Story run input accepted by [`traceView`](#traceview).
 **Signature**
 
 ```ts
-export type ViewableRun<Names extends string = string, Ds extends AnyDefinition = AnyDefinition> = {
-    readonly trace: Trace;
-    readonly checkpoints: {
-        readonly [K in Names]: Cut<Ds>;
-    };
+export type ViewableRun<
+  Names extends string = string,
+  Ds extends AnyDefinition = AnyDefinition,
+> = {
+  readonly trace: Trace;
+  readonly checkpoints: {
+    readonly [K in Names]: Cut<Ds>;
+  };
 };
 ```
+
+---
 
 ### StepRange
 
@@ -757,10 +888,12 @@ range.
 
 ```ts
 export type StepRange = number | {
-    readonly from: number;
-    readonly to: number;
+  readonly from: number;
+  readonly to: number;
 };
 ```
+
+---
 
 ### EventRecord
 
@@ -773,9 +906,11 @@ or a send whose target was absent.
 
 ```ts
 export type EventRecord = Extract<Evidence, {
-    readonly event: string;
+  readonly event: string;
 }>;
 ```
+
+---
 
 ### PublishedOf
 
@@ -787,14 +922,16 @@ A Published record of one definition's actor, its state and memory typed by the 
 
 ```ts
 export type PublishedOf<D extends AnyDefinition> = Omit<EvidenceOf<"Published">, "actor" | "state" | "memory"> & {
-    readonly actor: {
-        readonly machine: D["id"];
-        readonly name: string;
-    };
-    readonly state: Parts<D>["Leaves"];
-    readonly memory: Parts<D>["Memory"];
+  readonly actor: {
+    readonly machine: D["id"];
+    readonly name: string;
+  };
+  readonly state: Parts<D>["Leaves"];
+  readonly memory: Parts<D>["Memory"];
 };
 ```
+
+---
 
 ### Recorded
 
@@ -806,10 +943,12 @@ What the selectors read: a run's evidence, in order.
 
 ```ts
 export type Recorded<Ds extends AnyDefinition = AnyDefinition> = {
-    "~app"?(app: Ds): void;
-    readonly evidence: ReadonlyArray<EvidenceIn<Ds>>;
+  "~app"?(app: Ds): void;
+  readonly evidence: ReadonlyArray<EvidenceIn<Ds>>;
 };
 ```
+
+---
 
 ### JsonValue
 
@@ -821,9 +960,11 @@ A plain, sanitized JSON-compatible value produced at the CLI and `traceView` bou
 
 ```ts
 export type JsonValue = JsonPrimitive | ReadonlyArray<JsonValue> | {
-    readonly [key: string]: JsonValue;
+  readonly [key: string]: JsonValue;
 };
 ```
+
+---
 
 ### JsonPrimitive
 
@@ -837,6 +978,8 @@ A JSON primitive value produced at the CLI and `traceView` boundary.
 export type JsonPrimitive = string | number | boolean | null;
 ```
 
+---
+
 ### JsonRecord
 
 `type`
@@ -847,9 +990,11 @@ A JSON object with string keys and sanitized [`JsonValue`](#jsonvalue) entries.
 
 ```ts
 export type JsonRecord = {
-    readonly [key: string]: JsonValue;
+  readonly [key: string]: JsonValue;
 };
 ```
+
+---
 
 ## Presentations & UI Playback
 
@@ -875,11 +1020,15 @@ A scene applies from its checkpoint's frame until the next scene. The Story is n
 **Signature**
 
 ```ts
-declare function definePresentation<Names extends string>(story: Scripted<Names, Machine["definition"], unknown>, options: {
-    readonly scenes: ReadonlyArray<Scene<NoInfer<Names>>>;
-    readonly pacing?: Pacing;
+declare function definePresentation<Names extends string>(
+  story: Scripted<Names, Machine["definition"], unknown>,
+  options: {
+  readonly scenes: ReadonlyArray<Scene<NoInfer<Names>>>;
+  readonly pacing?: Pacing;
 }): Presentation<Names>
 ```
+
+---
 
 ### play
 
@@ -906,13 +1055,17 @@ and moves to the Story's next frame when it matches the step.
 **Signature**
 
 ```ts
-declare function play<Names extends string>(presentation: Presentation<Names> | RecordedRun<Names>, options: {
-    readonly root: HTMLElement;
-    readonly mount: (surface: Surface, el: HTMLElement) => () => void;
-    readonly mode?: "autoplay" | "interactive";
-    readonly onReport?: (report: PlaybackReport) => void;
+declare function play<Names extends string>(
+  presentation: Presentation<Names> | RecordedRun<Names>,
+  options: {
+  readonly root: HTMLElement;
+  readonly mount: (surface: Surface, el: HTMLElement) => () => void;
+  readonly mode?: "autoplay" | "interactive";
+  readonly onReport?: (report: PlaybackReport) => void;
 }): Playing
 ```
+
+---
 
 ### StoryPlayer
 
@@ -939,14 +1092,16 @@ their sends are inert; no Runtime runs behind it.
 
 ```ts
 declare function StoryPlayer<Names extends string>(props: ({
-    readonly presentation: Presentation<Names>;
+  readonly presentation: Presentation<Names>;
 } | {
-    readonly run: StoryRun<Names>;
+  readonly run: StoryRun<Names>;
 }) & {
-    readonly children?: ReactNode;
-    readonly onReport?: (report: PlaybackReport) => void;
+  readonly children?: ReactNode;
+  readonly onReport?: (report: PlaybackReport) => void;
 }): ReactNode
 ```
+
+---
 
 ### observe
 
@@ -969,6 +1124,8 @@ the UI mounts. A frame Surface always registers.
 ```ts
 declare function observe(surface: Surface): Observed
 ```
+
+---
 
 ### frameSurface
 
@@ -994,6 +1151,8 @@ returns to the frame's value. It always registers declarations.
 declare function frameSurface(frame: Frame): Surface
 ```
 
+---
+
 ### StoryFrame
 
 `function`
@@ -1013,8 +1172,12 @@ a lookup the frame lacks returns null; `useNow` reads the frame's time; a click 
 **Signature**
 
 ```ts
-declare function StoryFrame<Ds extends AnyDefinition>(props: StoryFrameProps<Ds>): ReactNode
+declare function StoryFrame<Ds extends AnyDefinition>(
+  props: StoryFrameProps<Ds>,
+): ReactNode
 ```
+
+---
 
 ### Presentation
 
@@ -1026,11 +1189,13 @@ One Story's presentation: the Story, its scenes and its pacing. It holds no even
 
 ```ts
 export type Presentation<Names extends string> = {
-    readonly story: Scripted<Names, Machine["definition"], unknown>;
-    readonly scenes: ReadonlyArray<Scene<Names>>;
-    readonly pacing: Pacing;
+  readonly story: Scripted<Names, Machine["definition"], unknown>;
+  readonly scenes: ReadonlyArray<Scene<Names>>;
+  readonly pacing: Pacing;
 };
 ```
+
+---
 
 ### Playing
 
@@ -1043,9 +1208,11 @@ releases the frame Surface.
 
 ```ts
 export type Playing = {
-    readonly stop: () => void;
+  readonly stop: () => void;
 };
 ```
+
+---
 
 ### Scene
 
@@ -1058,12 +1225,14 @@ the player shows from it until the next scene.
 
 ```ts
 export type Scene<Names extends string> = {
-    readonly at: Names;
-    readonly caption?: string;
-    readonly hold?: Duration.Input;
-    readonly route?: string;
+  readonly at: Names;
+  readonly caption?: string;
+  readonly hold?: Duration.Input;
+  readonly route?: string;
 };
 ```
+
+---
 
 ### Pacing
 
@@ -1076,11 +1245,13 @@ stays shown in autoplay; `maxWait` bounds the wait for a control before a gap is
 
 ```ts
 export type Pacing = {
-    readonly speed?: number;
-    readonly maxWait?: Duration.Input;
-    readonly minDwell?: Duration.Input;
+  readonly speed?: number;
+  readonly maxWait?: Duration.Input;
+  readonly minDwell?: Duration.Input;
 };
 ```
+
+---
 
 ### RecordedRun
 
@@ -1092,11 +1263,13 @@ A recorded run to play, with optional scenes and pacing.
 
 ```ts
 export type RecordedRun<Names extends string> = {
-    readonly run: StoryRun<Names>;
-    readonly scenes?: ReadonlyArray<Scene<Names>>;
-    readonly pacing?: Pacing;
+  readonly run: StoryRun<Names>;
+  readonly scenes?: ReadonlyArray<Scene<Names>>;
+  readonly pacing?: Pacing;
 };
 ```
+
+---
 
 ### PlaybackReport
 
@@ -1109,21 +1282,23 @@ the viewer pressed, the machine's denial reasons and the control found.
 
 ```ts
 export type PlaybackReport = {
-    readonly story: string;
-    readonly step: number;
-    readonly checkpoint: string | null;
-    readonly codes: ReadonlyArray<PlaybackCode>;
-    readonly cause?: GapCause;
-    readonly expected: Tagged;
-    readonly actual?: Tagged;
-    readonly reasons?: ReadonlyArray<string>;
-    readonly control?: {
-        readonly source: Origin["source"];
-        readonly name: string;
-        readonly label: string | null;
-    };
+  readonly story: string;
+  readonly step: number;
+  readonly checkpoint: string | null;
+  readonly codes: ReadonlyArray<PlaybackCode>;
+  readonly cause?: GapCause;
+  readonly expected: Tagged;
+  readonly actual?: Tagged;
+  readonly reasons?: ReadonlyArray<string>;
+  readonly control?: {
+    readonly source: Origin["source"];
+    readonly name: string;
+    readonly label: string | null;
+  };
 };
 ```
+
+---
 
 ### PlaybackCode
 
@@ -1134,8 +1309,20 @@ A diagnostic code a playback report carries.
 **Signature**
 
 ```ts
-export type PlaybackCode = "ControlFound" | "ControlAmbiguous" | "PayloadDiffers" | "Allowed" | "Denied" | "Mismatch" | "Gap" | "SentByCallback" | "PressedOther" | "UnlistedCallbackEvent";
+export type PlaybackCode =
+  | "ControlFound"
+  | "ControlAmbiguous"
+  | "PayloadDiffers"
+  | "Allowed"
+  | "Denied"
+  | "Mismatch"
+  | "Gap"
+  | "SentByCallback"
+  | "PressedOther"
+  | "UnlistedCallbackEvent";
 ```
+
+---
 
 ### GapCause
 
@@ -1147,8 +1334,15 @@ detached, inert or has no box.
 **Signature**
 
 ```ts
-export type GapCause = "NotRendered" | "Hidden" | "Detached" | "Inert" | "ZeroBox";
+export type GapCause =
+  | "NotRendered"
+  | "Hidden"
+  | "Detached"
+  | "Inert"
+  | "ZeroBox";
 ```
+
+---
 
 ### StoryFrameProps
 
@@ -1161,10 +1355,12 @@ components.
 
 ```ts
 export type StoryFrameProps<Ds extends AnyDefinition = AnyDefinition> = {
-    readonly frame: Frame<Ds>;
-    readonly children?: ReactNode;
+  readonly frame: Frame<Ds>;
+  readonly children?: ReactNode;
 };
 ```
+
+---
 
 ### Connection
 
@@ -1177,16 +1373,18 @@ element (none for a library callback) and what it sends.
 
 ```ts
 export type Connection = {
-    readonly actor: readonly [
-        machine: string,
-        name: string
-    ];
-    readonly source: "react" | "dom";
-    readonly name: string;
-    readonly target: Element | null;
-    readonly sends: Sends;
+  readonly actor: readonly [
+    machine: string,
+    name: string
+  ];
+  readonly source: "react" | "dom";
+  readonly name: string;
+  readonly target: Element | null;
+  readonly sends: Sends;
 };
 ```
+
+---
 
 ### Fired
 
@@ -1199,15 +1397,17 @@ it built (null when its builder sent nothing) and its origin.
 
 ```ts
 export type Fired = {
-    readonly actor: readonly [
-        machine: string,
-        name: string
-    ];
-    readonly connection: Connection | null;
-    readonly event: Tagged | null;
-    readonly origin: Origin;
+  readonly actor: readonly [
+    machine: string,
+    name: string
+  ];
+  readonly connection: Connection | null;
+  readonly event: Tagged | null;
+  readonly origin: Origin;
 };
 ```
+
+---
 
 ### Observed
 
@@ -1220,10 +1420,14 @@ new Connection and Fired record as it happens.
 
 ```ts
 export type Observed = {
-    readonly connections: () => ReadonlyArray<Connection>;
-    readonly subscribe: (listener: (record: Connection | Fired) => void) => () => void;
+  readonly connections: () => ReadonlyArray<Connection>;
+  readonly subscribe: (
+    listener: (record: Connection | Fired) => void,
+  ) => () => void;
 };
 ```
+
+---
 
 ### Sends
 
@@ -1236,14 +1440,14 @@ one of a library callback's listed events.
 
 ```ts
 export type Sends = Data.TaggedEnum<{
-    Fixed: {
-        event: Tagged;
-    };
-    Built: {
-        tag: string;
-    };
-    Callback: {
-        tags: ReadonlyArray<string>;
-    };
+  Fixed: {
+    event: Tagged;
+  };
+  Built: {
+    tag: string;
+  };
+  Callback: {
+    tags: ReadonlyArray<string>;
+  };
 }>;
 ```

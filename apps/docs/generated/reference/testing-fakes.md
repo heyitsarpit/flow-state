@@ -1,8 +1,10 @@
 # Fakes & Faults
 
-`import { ... } from "flow-state/testing"`
+`25 exports` · `import { ... } from "flow-state/testing"`
 
-In-memory fake servers, streams, storage controls, fake errors, and mutation alphabets. See the [guide](/tooling/stories-and-fakes) or [API overview](/reference).
+In-memory fake servers, streams, storage controls, fake errors, and mutation alphabets. See the [Stories & Fakes](/testing/stories-and-fakes) guide or [API overview](/reference).
+
+---
 
 ## Fake Servers & Worlds
 
@@ -50,89 +52,171 @@ const BankFake = Layer.effect(BankApi, Effect.map(Bank, (bank) => BankApi.of({ t
 
 ```ts
 declare const Fake: {
-  readonly server: <T, const E extends Readonly<Record<string, EndpointOf<T>>>, const C extends Readonly<Record<string, ControlOf<T>>> = Record<never, never>, L = never>(name: string, config: {
-    readonly truth: Schema.Codec<T, unknown>;
-    readonly initial: NoInfer<T>;
-    readonly endpoints: E;
-    readonly controls?: C & {
-        readonly [K in keyof C & keyof E]: never;
-    };
-    readonly lost: () => L;
-}) => Server<T, E, C, L>
-  readonly call: <T, const F extends Fields, S extends Schema.Top, X extends Schema.Top>(config: {
+  readonly server: <T, E, C = Record<never, never>, L = never>(
+    name: string,
+    config: {
+      readonly truth: Schema.Codec<T, unknown>;
+      readonly initial: T;
+      readonly endpoints: E;
+      readonly controls?: C;
+      readonly lost: () => L;
+    },
+  ) => Server<T, E, C, L>;
+
+  readonly call: <T, F extends Fields, S extends Schema.Top, X extends Schema.Top>(config: {
     readonly request: F;
     readonly success: S;
     readonly failure: X;
     readonly idempotencyKey?: keyof F & string;
     readonly handle: (truth: T, request: StructType<F>) => {
-        readonly truth: T;
-        readonly exit: Exit.Exit<S["Type"], X["Type"]>;
+      readonly truth: T;
+      readonly exit: Exit.Exit<S["Type"], X["Type"]>;
     };
-}) => Endpoint<T, F, S, X>
-  readonly control: <T, const F extends Fields>(fields: F, apply: (truth: T, input: StructType<F>) => T) => Control<T, F>
+  }) => Endpoint<T, F, S, X>;
+
+  readonly control: <T, F extends Fields>(
+    fields: F,
+    apply: (truth: T, input: StructType<F>) => T,
+  ) => Control<T, F>;
+
+  readonly stream: <I, A, K, E, R>(
+    contract: StreamContract<I, A, K, E, R>,
+  ) => FakeStreamHandle<A, K, E, R>;
+
+  readonly http: (
+    server: AnyServer,
+    routes: Record<string, Route>,
+  ) => Layer.Layer<HttpClient.HttpClient, never, FakeWorld>;
+  readonly storage: { layer: () => Layer.Layer<Store, never, StoreScope>; /* ... */ };
+  readonly locks: { lose: (tab?: Tab) => WorldWord; absent: () => WorldWord };
+  readonly network: { offline: () => WorldWord; online: () => WorldWord };
+  readonly world: Layer.Layer<FakeWorld, never, never>;
+  readonly Lost: typeof FakeLost;
+  readonly Refused: typeof FakeRefused;
+  readonly Closed: typeof FakeClosed;
+}
+```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+declare const Fake: {
+  readonly server: <
+    T,
+    const E extends Readonly<Record<string, EndpointOf<T>>>,
+    const C extends Readonly<Record<string, ControlOf<T>>> = Record<never, never>,
+    L = never,
+  >(
+    name: string,
+    config: {
+    readonly truth: Schema.Codec<T, unknown>;
+    readonly initial: NoInfer<T>;
+    readonly endpoints: E;
+    readonly controls?: C & {
+      readonly [K in keyof C & keyof E]: never;
+    };
+    readonly lost: () => L;
+  }) => Server<T, E, C, L>
+  readonly call: <
+    T,
+    const F extends Fields,
+    S extends Schema.Top,
+    X extends Schema.Top,
+  >(
+    config: {
+    readonly request: F;
+    readonly success: S;
+    readonly failure: X;
+    readonly idempotencyKey?: keyof F & string;
+    readonly handle: (truth: T, request: StructType<F>) => {
+      readonly truth: T;
+      readonly exit: Exit.Exit<S["Type"], X["Type"]>;
+    };
+  }) => Endpoint<T, F, S, X>
+  readonly control: <T, const F extends Fields>(
+    fields: F,
+    apply: (truth: T, input: StructType<F>) => T,
+  ) => Control<T, F>
   readonly world: Layer.Layer<FakeWorld, never, never>
   readonly Lost: typeof FakeLost
   readonly Refused: typeof FakeRefused
   readonly Closed: typeof FakeClosed
   readonly http: <T, E extends Readonly<Record<string, Described>>, C extends Readonly<Record<string, {
     readonly fields: Fields;
-}>>, L>(server: Server<T, E, C, L>, routes: {
+  }>>, L>(server: Server<T, E, C, L>, routes: {
     readonly [K in keyof E]?: Route<StructType<E[K]["request"]>>;
-}) => Layer.Layer<HttpClient.HttpClient, never, FakeWorld>
+  }) => Layer.Layer<HttpClient.HttpClient, never, FakeWorld>
   readonly storage: {
     layer: () => Layer.Layer<Store, never, StoreScope>;
     hold: () => {
-        readonly _tag: "storage";
-        readonly word: StorageWord;
-        readonly reason: StorageReason;
+      readonly _tag: "storage";
+      readonly word: StorageWord;
+      readonly reason: StorageReason;
     };
     refuse: (options?: {
-        reason: StorageReason;
+      reason: StorageReason;
     }) => WorldWord;
     release: () => {
-        readonly _tag: "storage";
-        readonly word: StorageWord;
-        readonly reason: StorageReason;
+      readonly _tag: "storage";
+      readonly word: StorageWord;
+      readonly reason: StorageReason;
     };
     refuseHeld: () => {
-        readonly _tag: "storage";
-        readonly word: StorageWord;
-        readonly reason: StorageReason;
+      readonly _tag: "storage";
+      readonly word: StorageWord;
+      readonly reason: StorageReason;
     };
     refuseLoad: () => {
-        readonly _tag: "storage";
-        readonly word: StorageWord;
-        readonly reason: StorageReason;
+      readonly _tag: "storage";
+      readonly word: StorageWord;
+      readonly reason: StorageReason;
     };
     close: () => WorldWord;
     wipe: () => WorldWord;
     mutate: (kind: MutationKind) => {
-        readonly _tag: "mutated";
-        readonly kind: MutationKind;
+      readonly _tag: "mutated";
+      readonly kind: MutationKind;
     };
     put: (key: string, text: string) => {
-        readonly _tag: "stored";
-        readonly key: string;
-        readonly text: string;
+      readonly _tag: "stored";
+      readonly key: string;
+      readonly text: string;
     };
-}
+  }
   readonly locks: {
     lose: (tab?: Tab) => WorldWord;
     absent: () => WorldWord;
-}
+  }
   readonly network: {
     offline: () => {
-        readonly _tag: "network";
-        readonly word: "offline" | "online";
+      readonly _tag: "network";
+      readonly word: "offline" | "online";
     };
     online: () => {
-        readonly _tag: "network";
-        readonly word: "offline" | "online";
+      readonly _tag: "network";
+      readonly word: "offline" | "online";
     };
-}
-  readonly stream: <I, A, K, E, R, Del extends "every" | "latest", Pos extends string, HasCatchUp extends boolean>(contract: StreamContract<I, A, K, E, R, Del, Pos, HasCatchUp>, config?: Record<never, never>) => FakeStreamHandle<A, K, E, R, Pos, HasCatchUp>
+  }
+  readonly stream: <
+    I,
+    A,
+    K,
+    E,
+    R,
+    Del extends "every" | "latest",
+    Pos extends string,
+    HasCatchUp extends boolean,
+  >(
+    contract: StreamContract<I, A, K, E, R, Del, Pos, HasCatchUp>,
+    config?: Record<never, never>,
+  ) => FakeStreamHandle<A, K, E, R, Pos, HasCatchUp>
 }
 ```
+
+</details>
+
+---
 
 ### FakeWorld
 
@@ -144,11 +228,16 @@ The run's fake servers, as a service: every port fake reaches its server through
 
 ```ts
 declare class FakeWorld extends Context.Service<FakeWorld, {
-    readonly serve: (server: AnyServer) => Readonly<Record<string, Erased>>;
-    readonly fault: (reason: FakeErrorReason, problem: string) => void;
-    readonly registerStream: (contractId: string, keyFields: ReadonlyArray<string>) => void;
+  readonly serve: (server: AnyServer) => Readonly<Record<string, Erased>>;
+  readonly fault: (reason: FakeErrorReason, problem: string) => void;
+  readonly registerStream: (
+    contractId: string,
+    keyFields: ReadonlyArray<string>,
+  ) => void;
 }>()("flow-state/testing/FakeWorld") {}
 ```
+
+---
 
 ### Server
 
@@ -161,16 +250,18 @@ words and each control's word as its properties.
 
 ```ts
 export type Server<T, E extends Readonly<Record<string, Described>>, C extends Readonly<Record<string, {
-    readonly fields: Fields;
+  readonly fields: Fields;
 }>>, L = FakeLost> = Effect.Effect<ServiceOf<E, L>, never, FakeWorld> & {
-    readonly "~server": AnyServer;
-    readonly "~truth"?: T;
+  readonly "~server": AnyServer;
+  readonly "~truth"?: T;
 } & {
-    readonly [K in keyof E]: EndpointHandle<StructType<E[K]["request"]>>;
+  readonly [K in keyof E]: EndpointHandle<StructType<E[K]["request"]>>;
 } & {
-    readonly [K in keyof C]: (input: StructType<C[K]["fields"]>) => ControlWord;
+  readonly [K in keyof C]: (input: StructType<C[K]["fields"]>) => ControlWord;
 };
 ```
+
+---
 
 ### AnyServer
 
@@ -183,14 +274,16 @@ its controls. Its identity is the server's.
 
 ```ts
 export type AnyServer = {
-    readonly name: string;
-    readonly truth: Schema.Top;
-    readonly initial: unknown;
-    readonly endpoints: Readonly<Record<string, AnyEndpoint>>;
-    readonly controls: Readonly<Record<string, AnyControl>>;
-    readonly lost: () => unknown;
+  readonly name: string;
+  readonly truth: Schema.Top;
+  readonly initial: unknown;
+  readonly endpoints: Readonly<Record<string, AnyEndpoint>>;
+  readonly controls: Readonly<Record<string, AnyControl>>;
+  readonly lost: () => unknown;
 };
 ```
+
+---
 
 ### ServiceOf
 
@@ -203,9 +296,11 @@ of its success, failing with its failure or the server's lost error `L`.
 
 ```ts
 export type ServiceOf<E extends Readonly<Record<string, Described>>, L> = {
-    readonly [K in keyof E]: (request: StructType<E[K]["request"]>) => Effect.Effect<E[K]["success"]["Type"], E[K]["failure"]["Type"] | L>;
+  readonly [K in keyof E]: (request: StructType<E[K]["request"]>) => Effect.Effect<E[K]["success"]["Type"], E[K]["failure"]["Type"] | L>;
 };
 ```
+
+---
 
 ### Endpoint
 
@@ -216,17 +311,24 @@ One endpoint of a fake server: its request fields, its answer's Schemas and its 
 **Signature**
 
 ```ts
-export type Endpoint<T, F extends Fields, S extends Schema.Top, X extends Schema.Top> = {
-    readonly request: F;
-    readonly success: S;
-    readonly failure: X;
-    readonly idempotencyKey?: keyof F & string;
-    readonly handle: (truth: T, request: StructType<F>) => {
-        readonly truth: T;
-        readonly exit: Exit.Exit<S["Type"], X["Type"]>;
-    };
+export type Endpoint<
+  T,
+  F extends Fields,
+  S extends Schema.Top,
+  X extends Schema.Top,
+> = {
+  readonly request: F;
+  readonly success: S;
+  readonly failure: X;
+  readonly idempotencyKey?: keyof F & string;
+  readonly handle: (truth: T, request: StructType<F>) => {
+    readonly truth: T;
+    readonly exit: Exit.Exit<S["Type"], X["Type"]>;
+  };
 };
 ```
+
+---
 
 ### EndpointHandle
 
@@ -238,29 +340,31 @@ An endpoint's wire words, and what `read(endpoint)` reads.
 
 ```ts
 export type EndpointHandle<I = Values> = {
-    readonly "~endpoint": {
-        readonly server: AnyServer;
-        readonly name: string;
-    };
-    readonly "~input"?: I;
-    readonly hold: (options?: {
-        readonly at?: At;
-        readonly times?: number;
-    }) => WorldWord;
-    readonly release: () => WorldWord;
-    readonly lose: () => WorldWord;
-    readonly drop: (options?: {
-        readonly at?: At;
-        readonly times?: number;
-    }) => WorldWord;
-    readonly late: (after: Duration.Input) => WorldWord;
-    readonly never: () => WorldWord;
-    readonly duplicate: () => WorldWord;
-    readonly refuse: () => WorldWord;
-    readonly close: () => WorldWord;
-    readonly cleanup: (outcome: Cleanup) => WorldWord;
+  readonly "~endpoint": {
+    readonly server: AnyServer;
+    readonly name: string;
+  };
+  readonly "~input"?: I;
+  readonly hold: (options?: {
+    readonly at?: At;
+    readonly times?: number;
+  }) => WorldWord;
+  readonly release: () => WorldWord;
+  readonly lose: () => WorldWord;
+  readonly drop: (options?: {
+    readonly at?: At;
+    readonly times?: number;
+  }) => WorldWord;
+  readonly late: (after: Duration.Input) => WorldWord;
+  readonly never: () => WorldWord;
+  readonly duplicate: () => WorldWord;
+  readonly refuse: () => WorldWord;
+  readonly close: () => WorldWord;
+  readonly cleanup: (outcome: Cleanup) => WorldWord;
 };
 ```
+
+---
 
 ### Control
 
@@ -272,10 +376,12 @@ One control of a fake server: its input fields and how it changes truth.
 
 ```ts
 export type Control<T, F extends Fields> = {
-    readonly fields: F;
-    readonly apply: (truth: T, input: StructType<F>) => T;
+  readonly fields: F;
+  readonly apply: (truth: T, input: StructType<F>) => T;
 };
 ```
+
+---
 
 ### CallEntry
 
@@ -288,12 +394,14 @@ which it arrived (-1 at the tab's first open) and its status.
 
 ```ts
 export type CallEntry<I = Values> = {
-    readonly input: I;
-    readonly tab: TabOpen;
-    readonly step: number;
-    readonly status: CallStatus;
+  readonly input: I;
+  readonly tab: TabOpen;
+  readonly step: number;
+  readonly status: CallStatus;
 };
 ```
+
+---
 
 ### CallStatus
 
@@ -315,8 +423,20 @@ tab dead, or its commit's deadline passed), so the handler ran and nothing was d
 **Signature**
 
 ```ts
-export type CallStatus = "answered" | "held at request" | "held at response" | "dropped at request" | "dropped at response" | "refused at request" | "closed at response" | "late" | "never" | "handled";
+export type CallStatus =
+  | "answered"
+  | "held at request"
+  | "held at response"
+  | "dropped at request"
+  | "dropped at response"
+  | "refused at request"
+  | "closed at response"
+  | "late"
+  | "never"
+  | "handled";
 ```
+
+---
 
 ## Fake Errors
 
@@ -333,6 +453,8 @@ that only holds truth for its controls. A server behind a port names the port's 
 declare class FakeLost extends Schema.TaggedError<FakeLost>()("FakeLost", {}) {}
 ```
 
+---
+
 ### FakeRefused
 
 `class`
@@ -345,6 +467,8 @@ server that stands behind no port. A transport binding such as `Fake.http` maps 
 ```ts
 declare class FakeRefused extends Schema.TaggedError<FakeRefused>()("FakeRefused", {}) {}
 ```
+
+---
 
 ### FakeClosed
 
@@ -359,6 +483,8 @@ A fake call's connection closed after its server handled it, so the answer was l
 declare class FakeClosed extends Schema.TaggedError<FakeClosed>()("FakeClosed", {}) {}
 ```
 
+---
+
 ### FakeCleanupFailed
 
 `class`
@@ -371,6 +497,8 @@ A fake call's cleanup failed as the call was interrupted: the typed error of `cl
 declare class FakeCleanupFailed extends Schema.TaggedError<FakeCleanupFailed>()("FakeCleanupFailed", { endpoint: Schema.String }) {}
 ```
 
+---
+
 ### FakeCleanupDied
 
 `class`
@@ -381,9 +509,11 @@ A fake call's cleanup died as the call was interrupted: the defect of `cleanup("
 
 ```ts
 declare class FakeCleanupDied extends Schema.TaggedError<FakeCleanupDied>()("FakeCleanupDied", {
-    endpoint: Schema.String
+  endpoint: Schema.String
 }) {}
 ```
+
+---
 
 ## Store Records & Alphabet
 
@@ -399,35 +529,37 @@ the run's store.
 
 ```ts
 declare const MUTATION_KINDS: readonly [
-    "deleteKey",
-    "copyToOwner",
-    "swapKindPrefix",
-    "changeName",
-    "localName",
-    "formatPlusOne",
-    "formatZero",
-    "formatNull",
-    "formatString",
-    "formatFraction",
-    "formatAbsent",
-    "shapeChanged",
-    "shapeAbsent",
-    "extraField",
-    "deleteField",
-    "addField",
-    "nullField",
-    "swapType",
-    "emptyCollection",
-    "attemptTwice",
-    "workBesideLegacy",
-    "emptyLaneEntry",
-    "restHoldsKey",
-    "nameAbsent",
-    "leafUnreadable",
-    "machineUndeclared",
-    "machineLazy"
+  "deleteKey",
+  "copyToOwner",
+  "swapKindPrefix",
+  "changeName",
+  "localName",
+  "formatPlusOne",
+  "formatZero",
+  "formatNull",
+  "formatString",
+  "formatFraction",
+  "formatAbsent",
+  "shapeChanged",
+  "shapeAbsent",
+  "extraField",
+  "deleteField",
+  "addField",
+  "nullField",
+  "swapType",
+  "emptyCollection",
+  "attemptTwice",
+  "workBesideLegacy",
+  "emptyLaneEntry",
+  "restHoldsKey",
+  "nameAbsent",
+  "leafUnreadable",
+  "machineUndeclared",
+  "machineLazy"
 ]
 ```
+
+---
 
 ### HOST_EVENTS
 
@@ -450,6 +582,8 @@ runs no task. Generated runs draw every honest word.
 declare const HOST_EVENTS: ReadonlyArray<HostEvent>
 ```
 
+---
+
 ### recordLiterals
 
 `const`
@@ -462,6 +596,8 @@ values a literal slot of a saved record may be swapped for.
 ```ts
 declare const recordLiterals: ReadonlySet<string>
 ```
+
+---
 
 ### writerDecodes
 
@@ -478,8 +614,13 @@ As a test's oracle of what the writer can emit: it is the codec itself, so it ca
 **Signature**
 
 ```ts
-declare function writerDecodes(kind: keyof typeof CODEC_OF_KIND, json: unknown): boolean
+declare function writerDecodes(
+  kind: keyof typeof CODEC_OF_KIND,
+  json: unknown,
+): boolean
 ```
+
+---
 
 ### Batch
 
@@ -501,23 +642,25 @@ in the order the store applied batches, a death's fate included.
 
 ```ts
 export type Batch = {
-    readonly tab: TabOpen;
-    readonly purpose: Purpose;
-    readonly keys: ReadonlyArray<string>;
-    readonly removes: ReadonlyArray<string>;
-    readonly acknowledges: ReadonlyArray<string>;
-    readonly step: number;
-    readonly answered: Option.Option<number>;
+  readonly tab: TabOpen;
+  readonly purpose: Purpose;
+  readonly keys: ReadonlyArray<string>;
+  readonly removes: ReadonlyArray<string>;
+  readonly acknowledges: ReadonlyArray<string>;
+  readonly step: number;
+  readonly answered: Option.Option<number>;
 } & ({
-    readonly status: "held" | "aborted";
+  readonly status: "held" | "aborted";
 } | {
-    readonly status: "landed";
-    readonly landing: number;
+  readonly status: "landed";
+  readonly landing: number;
 } | {
-    readonly status: "refused";
-    readonly reason: StorageReason;
+  readonly status: "refused";
+  readonly reason: StorageReason;
 });
 ```
+
+---
 
 ### Clear
 
@@ -530,11 +673,13 @@ answer was heard, done.
 
 ```ts
 export type Clear = {
-    readonly tab: TabOpen;
-    readonly step: number;
-    readonly answered: Option.Option<number>;
+  readonly tab: TabOpen;
+  readonly step: number;
+  readonly answered: Option.Option<number>;
 };
 ```
+
+---
 
 ### Load
 
@@ -547,11 +692,13 @@ still waits behind a held batch, loaded, or was refused.
 
 ```ts
 export type Load = {
-    readonly tab: TabOpen;
-    readonly step: number;
-    readonly status: "waiting" | "loaded" | "refused";
+  readonly tab: TabOpen;
+  readonly step: number;
+  readonly status: "waiting" | "loaded" | "refused";
 };
 ```
+
+---
 
 ### MutationKind
 
@@ -565,6 +712,8 @@ One kind of [`MUTATION_KINDS`](#mutation_kinds).
 export type MutationKind = (typeof MUTATION_KINDS)[number];
 ```
 
+---
+
 ### HostEvent
 
 `type`
@@ -576,12 +725,14 @@ Runtime hears it as an Input through its host, and whether the store stays hones
 
 ```ts
 export type HostEvent = {
-    readonly word: string;
-    readonly resource: Resource;
-    readonly heard: boolean;
-    readonly honest: boolean;
+  readonly word: string;
+  readonly resource: Resource;
+  readonly heard: boolean;
+  readonly honest: boolean;
 };
 ```
+
+---
 
 ### Resource
 

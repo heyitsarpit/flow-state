@@ -1,8 +1,10 @@
 # Property & Sweeps
 
-`import { ... } from "flow-state/testing"`
+`38 exports` · `import { ... } from "flow-state/testing"`
 
-Seeded property testing, fault pair sweeps, rule verdict evaluation, and coverage. See the [guide](/tooling/testing-and-invariants) or [API overview](/reference).
+Seeded property testing, fault pair sweeps, rule verdict evaluation, and coverage. See the [Testing](/testing/testing) guide or [API overview](/reference).
+
+---
 
 ## Property Testing & Samples
 
@@ -29,13 +31,34 @@ each distinct primary failure key (`broken[0].rule`, `unfinished`, `inconclusive
 **Signature**
 
 ```ts
-declare function propertyTest<const R extends string, Ds extends AnyDefinition>(fixtures: Samples<Ds> | ReadonlyArray<Samples<Ds>>, options: {
+declare function propertyTest<R extends string, Ds extends AnyDefinition>(
+  fixtures: Samples<Ds> | ReadonlyArray<Samples<Ds>>,
+  options: {
     readonly profile: Profile;
     readonly properties: ReadonlyArray<Rule<R, Ds>>;
     readonly seeds: ReadonlyArray<number>;
     readonly quietWithin?: Duration.Input;
+  },
+): Promise<PropertyResult<Ds, R>>
+```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+declare function propertyTest<const R extends string, Ds extends AnyDefinition>(
+  fixtures: Samples<Ds> | ReadonlyArray<Samples<Ds>>,
+  options: {
+  readonly profile: Profile;
+  readonly properties: ReadonlyArray<Rule<R, Ds>>;
+  readonly seeds: ReadonlyArray<number>;
+  readonly quietWithin?: Duration.Input;
 } & NoOwnRule<R>): Promise<PropertyResult<Ds, R>>
 ```
+
+</details>
+
+---
 
 ### generate
 
@@ -47,11 +70,15 @@ returns the run it gives.
 **Signature**
 
 ```ts
-declare function generate<Ds extends AnyDefinition>(fixtures: Samples<Ds> | ReadonlyArray<Samples<Ds>>, options: {
-    readonly drawing: Drawing;
-    readonly seed: number;
+declare function generate<Ds extends AnyDefinition>(
+  fixtures: Samples<Ds> | ReadonlyArray<Samples<Ds>>,
+  options: {
+  readonly drawing: Drawing;
+  readonly seed: number;
 }): Generated<Ds>
 ```
+
+---
 
 ### profileTables
 
@@ -74,15 +101,17 @@ size of the hand-written long Stories.
 
 ```ts
 declare const profileTables: {
-    steps: Record<Drawing, Table<StepKind>>;
-    answers: Record<Drawing, Table<Answer>>;
-    writes: Record<Drawing, Table<Write>>;
-    lengths: Record<Drawing, readonly [
-        number,
-        number
-    ]>;
+  steps: Record<Drawing, Table<StepKind>>;
+  answers: Record<Drawing, Table<Answer>>;
+  writes: Record<Drawing, Table<Write>>;
+  lengths: Record<Drawing, readonly [
+    number,
+    number
+  ]>;
 }
 ```
+
+---
 
 ### samplesOf
 
@@ -117,8 +146,12 @@ printed run sends by that name when a sample sends that very value.
 **Signature**
 
 ```ts
-declare function samplesOf<S extends SampledStory>(options: SamplesOptions<S>): Samples<DefinitionsOf<S>>
+declare function samplesOf<S extends SampledStory>(
+  options: SamplesOptions<S>,
+): Samples<DefinitionsOf<S>>
 ```
+
+---
 
 ### print
 
@@ -134,8 +167,14 @@ fixture as ordinary Story code.
 **Signature**
 
 ```ts
-declare function print(samples: Samples, id: string, steps: ReadonlyArray<Step>): string
+declare function print(
+  samples: Samples,
+  id: string,
+  steps: ReadonlyArray<Step>,
+): string
 ```
+
+---
 
 ### PropertyTestFailed
 
@@ -147,6 +186,20 @@ reaches an inconclusive horizon, carrying the typed [`PropertyResult`](#property
 **Signature**
 
 ```ts
+declare class PropertyTestFailed extends Data.TaggedError("PropertyTestFailed")<{
+  readonly profile: Profile;
+  readonly seed: number;
+  readonly failures: ReadonlyArray<Failure>;
+  readonly shrunk?: StoryRun;
+}> {
+  readonly message: string;
+}
+```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
 declare class PropertyTestFailed<S = Scripted, R extends string = string> extends PropertyTestFailedError {
   readonly result: PropertyResult<StoryDefsOf<S>, RuleOf<R>>
   readonly message: string
@@ -154,370 +207,374 @@ declare class PropertyTestFailed<S = Scripted, R extends string = string> extend
     _tag: "PropertyTestFailed";
     message: string;
     result: {
+      seed: number;
+      completedRuns: number;
+      evidence: Array<{
+        readonly _tag: "Called";
+        readonly actor: Who;
+        readonly address: string;
+        readonly fragment: string;
+        readonly callback: string;
+      } | {
+        readonly _tag: "ContestedField";
+        readonly entity: string;
+        readonly key: string;
+        readonly field: string;
+      } | {
+        readonly _tag: "Delivered";
+        readonly operation: string;
+        readonly attempt: Option.Option<string>;
+        readonly event: string;
+        readonly actor: Who;
+      } | {
+        readonly _tag: "DeliveryDenied";
+        readonly actor: Who;
+        readonly operation: string;
+        readonly event: string;
+      } | {
+        readonly _tag: "Denied";
+        readonly actor: Who;
+        readonly event: string;
+        readonly reasons: ReadonlyArray<string>;
+      } | {
+        readonly _tag: "DiscardedOnRelease";
+        readonly actor: Who;
+        readonly store: Option.Option<string>;
+        readonly operation: string;
+        readonly count: number;
+      } | {
+        readonly _tag: "Emitted";
+        readonly actor: Who;
+        readonly address: string;
+        readonly name: string;
+        readonly payload: Values;
+      } | {
+        readonly _tag: "Ended";
+        readonly operation: string;
+        readonly attempt: Option.Option<string>;
+        readonly channel: Channel;
+        readonly reason: string;
+        readonly actor: Who;
+      } | {
+        readonly _tag: "EndedWithWork";
+        readonly actor: Who;
+        readonly work: "read" | "stream";
+        readonly operation: string;
+      } | {
+        readonly _tag: "Exited";
+        readonly actor: Who;
+        readonly address: string;
+        readonly fragment: string;
+        readonly exit: string;
+      } | {
+        readonly _tag: "Finished";
+        readonly actor: Who;
+      } | {
+        readonly _tag: "GuardContradicted";
+        readonly operation: string;
+        readonly attempt: string;
+      } | {
+        readonly _tag: "Heard";
+        readonly actor: Who;
+        readonly address: string;
+        readonly name: string;
+        readonly payload: Values;
+        readonly handler: number;
+        readonly turn: number;
+        readonly commit: number;
+      } | {
+        readonly _tag: "HiddenOrder";
+        readonly domain: string;
+        readonly entry: string;
+        readonly records: ReadonlyArray<string>;
+      } | {
+        readonly _tag: "HoldForgotten";
+        readonly actor: Who;
+        readonly operation: string;
+        readonly record: string;
+      } | {
+        readonly _tag: "Incarnated";
+        readonly actor: Who;
+      } | {
+        readonly _tag: "InvalidInput";
+        readonly actor: Who;
+        readonly operation: string;
+      } | {
+        readonly _tag: "InvalidKey";
+        readonly actor: Who;
+        readonly store: Option.Option<string>;
+        readonly operation: string;
+        readonly contract: string;
+        readonly field: string;
+      } | {
+        readonly _tag: "InvalidUpdate";
+        readonly actor: Who;
+        readonly store: Option.Option<string>;
+        readonly operation: string;
+      } | {
+        readonly _tag: "Issue";
+        readonly code: LiveIssueCode;
+        readonly ending: Option.Option<CleanupOf>;
+        readonly slot: Option.Option<string>;
+      } | {
+        readonly _tag: "Lane";
+        readonly kind: LaneFact;
+        readonly operation: string;
+        readonly attempt: Option.Option<string>;
+      } | {
+        readonly _tag: "ListRepair";
+        readonly actor: Who;
+        readonly address: string;
+        readonly keys: ReadonlyArray<string>;
+      } | {
+        readonly _tag: "Minted";
+        readonly operation: string;
+        readonly attempt: string;
+        readonly actor: Who;
+        readonly key: Values;
+      } | {
+        readonly _tag: "Parked";
+        readonly operation: string;
+        readonly attempt: Option.Option<string>;
+      } | {
+        readonly _tag: "PredictionFault";
+        readonly operation: string;
+        readonly attempt: string;
+        readonly field: Option.Option<string>;
+      } | {
+        readonly _tag: "PropsChanged";
+        readonly actor: Who;
+        readonly props: Values;
+      } | {
+        readonly _tag: "Published";
+        readonly actor: Who;
+        readonly incarnation: string;
+        readonly why: Why;
+        readonly state: string;
+        readonly memory: Values;
+        readonly instances: ReadonlyArray<Shown>;
+      } | {
+        readonly _tag: "RecordHeld";
+        readonly entity: string;
+        readonly key: string;
+        readonly attempt: string;
+      } | {
+        readonly _tag: "Recorded";
+        readonly operation: string;
+        readonly attempt: Option.Option<string>;
+        readonly why: RecordedWhy;
+      } | {
+        readonly _tag: "RefetchDropped";
+        readonly actor: Who;
+        readonly operation: string;
+      } | {
+        readonly _tag: "RepairOverdue";
+        readonly entity: string;
+        readonly key: string;
+      } | {
+        readonly _tag: "Reported";
+        readonly code: ReportCode;
+        readonly record: Option.Option<string>;
+        readonly reason: string;
+      } | {
+        readonly _tag: "RuntimeDisposed";
+      } | {
+        readonly _tag: "Schedule";
+        readonly actor: Who;
+        readonly schedule: string;
+        readonly address: string;
+        readonly action: ScheduleAction;
+        readonly key: Option.Option<Values>;
+        readonly reasons: ReadonlyArray<string>;
+        readonly dueAt: Option.Option<number>;
+        readonly left: Option.Option<number>;
+      } | {
+        readonly _tag: "SendTargetAbsent";
+        readonly actor: Who;
+        readonly event: string;
+        readonly reason: SendDrop;
+        readonly sender: Option.Option<Who>;
+      } | {
+        readonly _tag: "Sent";
+        readonly operation: string;
+        readonly attempt: string;
+      } | {
+        readonly _tag: "SlowWork";
+        readonly work: "turn" | "capture";
+        readonly input: Input["_tag"];
+        readonly ms: number;
+        readonly budgetMs: number;
+      } | {
+        readonly _tag: "Stale";
+        readonly entity: string;
+        readonly key: string;
+      } | {
+        readonly _tag: "StreamDown";
+        readonly actor: Who;
+        readonly store: Option.Option<string>;
+        readonly operation: string;
+        readonly reason: string;
+      } | {
+        readonly _tag: "StreamFlagged";
+        readonly flag: StreamFlag;
+        readonly operation: string;
+        readonly key: string;
+      } | {
+        readonly _tag: "Turn";
+        readonly actor: Who;
+        readonly event: string;
+        readonly from: string;
+        readonly to: string;
+        readonly parts: ReadonlyArray<Part>;
+        readonly steps: ReadonlyArray<StepShown>;
+        readonly skipped: ReadonlyArray<string>;
+        readonly members: ReadonlyArray<Member>;
+      } | {
+        readonly _tag: "TurnStorm";
+        readonly actor: Who;
+        readonly operation: string;
+        readonly failures: number;
+      } | {
+        readonly _tag: "Unhandled";
+        readonly actor: Who;
+        readonly event: string;
+      } | {
+        readonly _tag: "Unparked";
+        readonly operation: string;
+        readonly attempt: Option.Option<string>;
+      } | {
+        readonly _tag: "VersionRequiredOnDelta";
+        readonly entity: string;
+        readonly key: string;
+      }>;
+      failures: Array<{
         seed: number;
-        completedRuns: number;
-        evidence: Array<{
-            readonly _tag: "Called";
-            readonly actor: Who;
-            readonly address: string;
-            readonly fragment: string;
-            readonly callback: string;
+        rule: "inconclusive" | "unfinished" | RuleOf<R> | ToolingRule;
+        breaches: ReadonlyArray<string>;
+        drawn: number;
+        shrinks: number;
+        shrinkBoundHit: boolean;
+        fixtures: ReadonlyArray<string>;
+        story: string;
+        steps: Array<{
+          readonly _tag: "advance";
+          readonly duration: Duration.Input;
+          readonly suspended?: true;
         } | {
-            readonly _tag: "ContestedField";
-            readonly entity: string;
-            readonly key: string;
-            readonly field: string;
+          readonly _tag: "advanceNext";
+          readonly next: DeadlineMatch;
         } | {
-            readonly _tag: "Delivered";
-            readonly operation: string;
-            readonly attempt: Option.Option<string>;
-            readonly event: string;
-            readonly actor: Who;
+          readonly _tag: "advanceTo";
+          readonly to: number;
         } | {
-            readonly _tag: "DeliveryDenied";
-            readonly actor: Who;
-            readonly operation: string;
-            readonly event: string;
+          readonly _tag: "checkpoint";
+          readonly name: string;
+          readonly settled?: SettledOperation;
         } | {
-            readonly _tag: "Denied";
-            readonly actor: Who;
-            readonly event: string;
-            readonly reasons: ReadonlyArray<string>;
+          readonly _tag: "closeTab";
+          readonly tab: Tab;
+          readonly inflight: Inflight;
+          readonly hide: boolean;
+          readonly lostAcked?: number;
         } | {
-            readonly _tag: "DiscardedOnRelease";
-            readonly actor: Who;
-            readonly store: Option.Option<string>;
-            readonly operation: string;
-            readonly count: number;
+          readonly _tag: "create";
+          readonly machine: string;
+          readonly input: Values;
+          readonly props: Values;
+          readonly remade: boolean;
         } | {
-            readonly _tag: "Emitted";
-            readonly actor: Who;
-            readonly address: string;
+          readonly _tag: "dehydrate";
+          readonly label: string;
+          readonly within: Duration.Input;
+        } | {
+          readonly _tag: "detach";
+          readonly actor: ActorId;
+        } | {
+          readonly _tag: "dispose";
+          readonly actor: ActorId;
+          readonly how: "dispose" | "forget";
+        } | {
+          readonly _tag: "disposeRuntime";
+          readonly forget: boolean;
+        } | {
+          readonly _tag: "emits";
+          readonly actor: ActorId;
+          readonly emits: ReadonlyArray<{
             readonly name: string;
             readonly payload: Values;
-        } | {
-            readonly _tag: "Ended";
-            readonly operation: string;
-            readonly attempt: Option.Option<string>;
-            readonly channel: Channel;
-            readonly reason: string;
-            readonly actor: Who;
-        } | {
-            readonly _tag: "EndedWithWork";
-            readonly actor: Who;
-            readonly work: "read" | "stream";
-            readonly operation: string;
-        } | {
-            readonly _tag: "Exited";
-            readonly actor: Who;
             readonly address: string;
-            readonly fragment: string;
-            readonly exit: string;
+          }>;
         } | {
-            readonly _tag: "Finished";
-            readonly actor: Who;
+          readonly _tag: "ensure";
+          readonly actor: ActorId;
+          readonly context: Wiring;
         } | {
-            readonly _tag: "GuardContradicted";
-            readonly operation: string;
-            readonly attempt: string;
+          readonly _tag: "freeze";
+          readonly tab: Tab;
         } | {
-            readonly _tag: "Heard";
-            readonly actor: Who;
-            readonly address: string;
-            readonly name: string;
-            readonly payload: Values;
-            readonly handler: number;
-            readonly turn: number;
-            readonly commit: number;
+          readonly _tag: "hide";
+          readonly tab: Tab;
+          readonly persisted: boolean;
         } | {
-            readonly _tag: "HiddenOrder";
-            readonly domain: string;
-            readonly entry: string;
-            readonly records: ReadonlyArray<string>;
+          readonly _tag: "hydrate";
+          readonly from: HydrateFrom;
         } | {
-            readonly _tag: "HoldForgotten";
-            readonly actor: Who;
-            readonly operation: string;
-            readonly record: string;
+          readonly _tag: "inTab";
+          readonly tab: Tab;
+          readonly steps: ReadonlyArray<Step>;
         } | {
-            readonly _tag: "Incarnated";
-            readonly actor: Who;
+          readonly _tag: "openTab";
+          readonly tab: Tab;
+          readonly steps: ReadonlyArray<Step>;
         } | {
-            readonly _tag: "InvalidInput";
-            readonly actor: Who;
-            readonly operation: string;
+          readonly _tag: "props";
+          readonly actor: ActorId;
+          readonly patch: Values;
         } | {
-            readonly _tag: "InvalidKey";
-            readonly actor: Who;
-            readonly store: Option.Option<string>;
-            readonly operation: string;
-            readonly contract: string;
-            readonly field: string;
+          readonly _tag: "reload";
+          readonly tab: Tab;
+          readonly reattach: boolean;
+          readonly inflight: Inflight;
+          readonly hide: boolean;
+          readonly lostAcked?: number;
         } | {
-            readonly _tag: "InvalidUpdate";
-            readonly actor: Who;
-            readonly store: Option.Option<string>;
-            readonly operation: string;
+          readonly _tag: "render";
+          readonly component: string;
+          readonly transition: boolean;
         } | {
-            readonly _tag: "Issue";
-            readonly code: LiveIssueCode;
-            readonly ending: Option.Option<CleanupOf>;
-            readonly slot: Option.Option<string>;
+          readonly _tag: "resume";
+          readonly tab: Tab;
         } | {
-            readonly _tag: "Lane";
-            readonly kind: LaneFact;
-            readonly operation: string;
-            readonly attempt: Option.Option<string>;
+          readonly _tag: "send";
+          readonly actor: ActorId;
+          readonly event: Envelope;
         } | {
-            readonly _tag: "ListRepair";
-            readonly actor: Who;
-            readonly address: string;
-            readonly keys: ReadonlyArray<string>;
+          readonly _tag: "setContext";
+          readonly actor: ActorId;
+          readonly context: Values;
         } | {
-            readonly _tag: "Minted";
-            readonly operation: string;
-            readonly attempt: string;
-            readonly actor: Who;
-            readonly key: Values;
+          readonly _tag: "show";
+          readonly tab: Tab;
+          readonly persisted: boolean;
         } | {
-            readonly _tag: "Parked";
-            readonly operation: string;
-            readonly attempt: Option.Option<string>;
+          readonly _tag: "together";
+          readonly steps: ReadonlyArray<Step>;
         } | {
-            readonly _tag: "PredictionFault";
-            readonly operation: string;
-            readonly attempt: string;
-            readonly field: Option.Option<string>;
-        } | {
-            readonly _tag: "PropsChanged";
-            readonly actor: Who;
-            readonly props: Values;
-        } | {
-            readonly _tag: "Published";
-            readonly actor: Who;
-            readonly incarnation: string;
-            readonly why: Why;
-            readonly state: string;
-            readonly memory: Values;
-            readonly instances: ReadonlyArray<Shown>;
-        } | {
-            readonly _tag: "RecordHeld";
-            readonly entity: string;
-            readonly key: string;
-            readonly attempt: string;
-        } | {
-            readonly _tag: "Recorded";
-            readonly operation: string;
-            readonly attempt: Option.Option<string>;
-            readonly why: RecordedWhy;
-        } | {
-            readonly _tag: "RefetchDropped";
-            readonly actor: Who;
-            readonly operation: string;
-        } | {
-            readonly _tag: "RepairOverdue";
-            readonly entity: string;
-            readonly key: string;
-        } | {
-            readonly _tag: "Reported";
-            readonly code: ReportCode;
-            readonly record: Option.Option<string>;
-            readonly reason: string;
-        } | {
-            readonly _tag: "RuntimeDisposed";
-        } | {
-            readonly _tag: "Schedule";
-            readonly actor: Who;
-            readonly schedule: string;
-            readonly address: string;
-            readonly action: ScheduleAction;
-            readonly key: Option.Option<Values>;
-            readonly reasons: ReadonlyArray<string>;
-            readonly dueAt: Option.Option<number>;
-            readonly left: Option.Option<number>;
-        } | {
-            readonly _tag: "SendTargetAbsent";
-            readonly actor: Who;
-            readonly event: string;
-            readonly reason: SendDrop;
-            readonly sender: Option.Option<Who>;
-        } | {
-            readonly _tag: "Sent";
-            readonly operation: string;
-            readonly attempt: string;
-        } | {
-            readonly _tag: "SlowWork";
-            readonly work: "turn" | "capture";
-            readonly input: Input["_tag"];
-            readonly ms: number;
-            readonly budgetMs: number;
-        } | {
-            readonly _tag: "Stale";
-            readonly entity: string;
-            readonly key: string;
-        } | {
-            readonly _tag: "StreamDown";
-            readonly actor: Who;
-            readonly store: Option.Option<string>;
-            readonly operation: string;
-            readonly reason: string;
-        } | {
-            readonly _tag: "StreamFlagged";
-            readonly flag: StreamFlag;
-            readonly operation: string;
-            readonly key: string;
-        } | {
-            readonly _tag: "Turn";
-            readonly actor: Who;
-            readonly event: string;
-            readonly from: string;
-            readonly to: string;
-            readonly parts: ReadonlyArray<Part>;
-            readonly steps: ReadonlyArray<StepShown>;
-            readonly skipped: ReadonlyArray<string>;
-            readonly members: ReadonlyArray<Member>;
-        } | {
-            readonly _tag: "TurnStorm";
-            readonly actor: Who;
-            readonly operation: string;
-            readonly failures: number;
-        } | {
-            readonly _tag: "Unhandled";
-            readonly actor: Who;
-            readonly event: string;
-        } | {
-            readonly _tag: "Unparked";
-            readonly operation: string;
-            readonly attempt: Option.Option<string>;
-        } | {
-            readonly _tag: "VersionRequiredOnDelta";
-            readonly entity: string;
-            readonly key: string;
+          readonly _tag: "world";
+          readonly words: ReadonlyArray<WorldWord | StreamWord>;
         }>;
-        failures: Array<{
-            seed: number;
-            rule: "inconclusive" | "unfinished" | RuleOf<R> | ToolingRule;
-            breaches: ReadonlyArray<string>;
-            drawn: number;
-            shrinks: number;
-            shrinkBoundHit: boolean;
-            fixtures: ReadonlyArray<string>;
-            story: string;
-            steps: Array<{
-                readonly _tag: "advance";
-                readonly duration: Duration.Input;
-                readonly suspended?: true;
-            } | {
-                readonly _tag: "advanceNext";
-                readonly next: DeadlineMatch;
-            } | {
-                readonly _tag: "advanceTo";
-                readonly to: number;
-            } | {
-                readonly _tag: "checkpoint";
-                readonly name: string;
-                readonly settled?: SettledOperation;
-            } | {
-                readonly _tag: "closeTab";
-                readonly tab: Tab;
-                readonly inflight: Inflight;
-                readonly hide: boolean;
-                readonly lostAcked?: number;
-            } | {
-                readonly _tag: "create";
-                readonly machine: string;
-                readonly input: Values;
-                readonly props: Values;
-                readonly remade: boolean;
-            } | {
-                readonly _tag: "dehydrate";
-                readonly label: string;
-                readonly within: Duration.Input;
-            } | {
-                readonly _tag: "detach";
-                readonly actor: ActorId;
-            } | {
-                readonly _tag: "dispose";
-                readonly actor: ActorId;
-                readonly how: "dispose" | "forget";
-            } | {
-                readonly _tag: "disposeRuntime";
-                readonly forget: boolean;
-            } | {
-                readonly _tag: "emits";
-                readonly actor: ActorId;
-                readonly emits: ReadonlyArray<{
-                    readonly name: string;
-                    readonly payload: Values;
-                    readonly address: string;
-                }>;
-            } | {
-                readonly _tag: "ensure";
-                readonly actor: ActorId;
-                readonly context: Wiring;
-            } | {
-                readonly _tag: "freeze";
-                readonly tab: Tab;
-            } | {
-                readonly _tag: "hide";
-                readonly tab: Tab;
-                readonly persisted: boolean;
-            } | {
-                readonly _tag: "hydrate";
-                readonly from: HydrateFrom;
-            } | {
-                readonly _tag: "inTab";
-                readonly tab: Tab;
-                readonly steps: ReadonlyArray<Step>;
-            } | {
-                readonly _tag: "openTab";
-                readonly tab: Tab;
-                readonly steps: ReadonlyArray<Step>;
-            } | {
-                readonly _tag: "props";
-                readonly actor: ActorId;
-                readonly patch: Values;
-            } | {
-                readonly _tag: "reload";
-                readonly tab: Tab;
-                readonly reattach: boolean;
-                readonly inflight: Inflight;
-                readonly hide: boolean;
-                readonly lostAcked?: number;
-            } | {
-                readonly _tag: "render";
-                readonly component: string;
-                readonly transition: boolean;
-            } | {
-                readonly _tag: "resume";
-                readonly tab: Tab;
-            } | {
-                readonly _tag: "send";
-                readonly actor: ActorId;
-                readonly event: Envelope;
-            } | {
-                readonly _tag: "setContext";
-                readonly actor: ActorId;
-                readonly context: Values;
-            } | {
-                readonly _tag: "show";
-                readonly tab: Tab;
-                readonly persisted: boolean;
-            } | {
-                readonly _tag: "together";
-                readonly steps: ReadonlyArray<Step>;
-            } | {
-                readonly _tag: "world";
-                readonly words: ReadonlyArray<WorldWord | StreamWord>;
-            }>;
-        }>;
+      }>;
     } | {
-        seed: number;
-        completedRuns: number;
+      seed: number;
+      completedRuns: number;
     };
-}
+  }
 }
 ```
+
+</details>
+
+---
 
 ### Generated
 
@@ -538,14 +595,16 @@ touched two or more of them (`shared`; 0 for one fixture).
 
 ```ts
 export type Generated<Ds extends AnyDefinition = AnyDefinition> = {
-    readonly steps: ReadonlyArray<StepOf<Ds>>;
-    readonly run: StoryRun<never, Ds>;
-    readonly pending: ReadonlyArray<string>;
-    readonly offline: Option.Option<Span>;
-    readonly tally: ReadonlyMap<string, string>;
-    readonly shared: number;
+  readonly steps: ReadonlyArray<StepOf<Ds>>;
+  readonly run: StoryRun<never, Ds>;
+  readonly pending: ReadonlyArray<string>;
+  readonly offline: Option.Option<Span>;
+  readonly tally: ReadonlyMap<string, string>;
+  readonly shared: number;
 };
 ```
+
+---
 
 ### Drawing
 
@@ -559,6 +618,8 @@ answers and held and refused writes.
 ```ts
 export type Drawing = Profile | "drive";
 ```
+
+---
 
 ### Profile
 
@@ -574,6 +635,8 @@ store writes, answers in flight, reloads and an offline span.
 export type Profile = "usual" | "stress" | "mix";
 ```
 
+---
+
 ### Span
 
 `type`
@@ -585,12 +648,14 @@ indices of the steps that open and close it in the run's steps.
 
 ```ts
 export type Span = {
-    readonly from: number;
-    readonly until: number;
-    readonly fromStep: number;
-    readonly untilStep: number;
+  readonly from: number;
+  readonly until: number;
+  readonly fromStep: number;
+  readonly untilStep: number;
 };
 ```
+
+---
 
 ### PropertyResult
 
@@ -601,13 +666,18 @@ Summary report returned when [`propertyTest`](#propertytest) completes or carrie
 **Signature**
 
 ```ts
-export type PropertyResult<Ds extends AnyDefinition = AnyDefinition, R extends string = string> = {
-    readonly seed: number;
-    readonly completedRuns: number;
-    readonly failures: ReadonlyArray<Failure<R>>;
-    readonly evidence: ReadonlyArray<EvidenceIn<Ds>>;
+export type PropertyResult<
+  Ds extends AnyDefinition = AnyDefinition,
+  R extends string = string,
+> = {
+  readonly seed: number;
+  readonly completedRuns: number;
+  readonly failures: ReadonlyArray<Failure<R>>;
+  readonly evidence: ReadonlyArray<EvidenceIn<Ds>>;
 };
 ```
+
+---
 
 ### Failure
 
@@ -622,17 +692,19 @@ as a Story for one fixture, as steps under a comment line for several.
 
 ```ts
 export type Failure<R extends string = string> = {
-    readonly seed: number;
-    readonly rule: FailureRule<R>;
-    readonly breaches: ReadonlyArray<string>;
-    readonly drawn: number;
-    readonly shrinks: number;
-    readonly shrinkBoundHit: boolean;
-    readonly fixtures: ReadonlyArray<string>;
-    readonly steps: ReadonlyArray<Step>;
-    readonly story: string;
+  readonly seed: number;
+  readonly rule: FailureRule<R>;
+  readonly breaches: ReadonlyArray<string>;
+  readonly drawn: number;
+  readonly shrinks: number;
+  readonly shrinkBoundHit: boolean;
+  readonly fixtures: ReadonlyArray<string>;
+  readonly steps: ReadonlyArray<Step>;
+  readonly story: string;
 };
 ```
+
+---
 
 ### FailureRule
 
@@ -642,11 +714,13 @@ export type Failure<R extends string = string> = {
 
 ```ts
 export type FailureRule<R extends string = string> = [
-    0
+  0
 ] extends [
-    1 & R
+  1 & R
 ] ? string : R | ToolingRule | typeof HORIZON_RULE | "unfinished";
 ```
+
+---
 
 ### Samples
 
@@ -660,30 +734,32 @@ it, so a run prints as code to paste into the fixture.
 
 ```ts
 export type Samples<Ds extends AnyDefinition = AnyDefinition> = {
-    readonly id: string;
-    readonly story: Story<never, Ds>;
-    readonly setup: string;
-    readonly fixtures: ReadonlyArray<string>;
-    readonly steps: ReadonlyArray<StepOf<Ds>>;
-    readonly edges: ReadonlyArray<StepOf<Ds>>;
-    readonly actors: ReadonlyArray<{
-        readonly name: string;
-        readonly actor: ActorId;
-        readonly context: Wiring;
-    }>;
-    readonly servers: ReadonlyArray<{
-        readonly name: string;
-        readonly server: AnyServer;
-    }>;
-    readonly failures: ReadonlyArray<WorldWord | StreamWord>;
-    readonly landedFailures: ReadonlyArray<WorldWord | StreamWord>;
-    readonly controls: ReadonlyArray<WorldWord | StreamWord>;
-    readonly values: ReadonlyArray<{
-        readonly name: string;
-        readonly value: EventIn<Ds>;
-    }>;
+  readonly id: string;
+  readonly story: Story<never, Ds>;
+  readonly setup: string;
+  readonly fixtures: ReadonlyArray<string>;
+  readonly steps: ReadonlyArray<StepOf<Ds>>;
+  readonly edges: ReadonlyArray<StepOf<Ds>>;
+  readonly actors: ReadonlyArray<{
+    readonly name: string;
+    readonly actor: ActorId;
+    readonly context: Wiring;
+  }>;
+  readonly servers: ReadonlyArray<{
+    readonly name: string;
+    readonly server: AnyServer;
+  }>;
+  readonly failures: ReadonlyArray<WorldWord | StreamWord>;
+  readonly landedFailures: ReadonlyArray<WorldWord | StreamWord>;
+  readonly controls: ReadonlyArray<WorldWord | StreamWord>;
+  readonly values: ReadonlyArray<{
+    readonly name: string;
+    readonly value: EventIn<Ds>;
+  }>;
 };
 ```
+
+---
 
 ## Fault & Reload Sweeps
 
@@ -716,13 +792,17 @@ reached with its breaches, or unreached with why.
 **Signature**
 
 ```ts
-declare function pairSweep<Ds extends AnyDefinition>(samples: Samples<Ds>, options: {
-    readonly properties: ReadonlyArray<Rule<string, Ds>>;
-    readonly seeds: ReadonlyArray<number>;
-    readonly stopAt: ReadonlyArray<Phase["_tag"]>;
-    readonly depth?: number;
+declare function pairSweep<Ds extends AnyDefinition>(
+  samples: Samples<Ds>,
+  options: {
+  readonly properties: ReadonlyArray<Rule<string, Ds>>;
+  readonly seeds: ReadonlyArray<number>;
+  readonly stopAt: ReadonlyArray<Phase["_tag"]>;
+  readonly depth?: number;
 }): PairSwept
 ```
+
+---
 
 ### FAULTS
 
@@ -735,15 +815,17 @@ write, the actor's disposal, forget and release, and the Runtime's disposal with
 
 ```ts
 declare const FAULTS: readonly [
-    "reload",
-    "lost answer",
-    "storage refusal",
-    "actor disposal",
-    "forget",
-    "release",
-    "disposal bound"
+  "reload",
+  "lost answer",
+  "storage refusal",
+  "actor disposal",
+  "forget",
+  "release",
+  "disposal bound"
 ]
 ```
+
+---
 
 ### PHASES
 
@@ -757,6 +839,8 @@ The phases a write's head can stand in, as the pair sweep crosses them.
 declare const PHASES: ReadonlyArray<"Acknowledging" | "Cancelling" | "Held" | "OnWire" | "Recapturing" | "Resending" | "Unsent" | "WaitRecord" | "Withdrawing">
 ```
 
+---
+
 ### Fault
 
 `type`
@@ -768,6 +852,8 @@ One of the pair sweep's faults.
 ```ts
 export type Fault = (typeof FAULTS)[number];
 ```
+
+---
 
 ### Cell
 
@@ -781,11 +867,13 @@ not put it there again, or the fault could not fire while a write stood there.
 
 ```ts
 export type Cell = {
-    readonly phase: Phase["_tag"];
-    readonly fault: Fault;
-    readonly outcome: CellOutcome | UnreachedPhaseOutcome;
+  readonly phase: Phase["_tag"];
+  readonly fault: Fault;
+  readonly outcome: CellOutcome | UnreachedPhaseOutcome;
 };
 ```
+
+---
 
 ### PairSwept
 
@@ -797,10 +885,12 @@ What a pair sweep gives: every cell, and its sequences' report.
 
 ```ts
 export type PairSwept = {
-    readonly cells: ReadonlyArray<Cell>;
-    readonly sequences: Sequences;
+  readonly cells: ReadonlyArray<Cell>;
+  readonly sequences: Sequences;
 };
 ```
+
+---
 
 ### Sequences
 
@@ -816,25 +906,27 @@ rule, printed as a Story.
 
 ```ts
 export type Sequences = {
-    readonly depths: ReadonlyArray<{
-        readonly depth: number;
-        readonly summaries: number;
-    }>;
-    readonly saturated: Option.Option<number>;
-    readonly bounded: number;
-    readonly report: string;
+  readonly depths: ReadonlyArray<{
+    readonly depth: number;
+    readonly summaries: number;
+  }>;
+  readonly saturated: Option.Option<number>;
+  readonly bounded: number;
+  readonly report: string;
+  readonly verbs: ReadonlyArray<string>;
+  readonly hostWords: ReadonlyArray<string>;
+  readonly witnessed: number;
+  readonly mismatches: ReadonlyArray<string>;
+  readonly restores: ReadonlyArray<string>;
+  readonly failures: ReadonlyArray<{
     readonly verbs: ReadonlyArray<string>;
-    readonly hostWords: ReadonlyArray<string>;
-    readonly witnessed: number;
-    readonly mismatches: ReadonlyArray<string>;
-    readonly restores: ReadonlyArray<string>;
-    readonly failures: ReadonlyArray<{
-        readonly verbs: ReadonlyArray<string>;
-        readonly story: string;
-        readonly breaches: ReadonlyArray<string>;
-    }>;
+    readonly story: string;
+    readonly breaches: ReadonlyArray<string>;
+  }>;
 };
 ```
+
+---
 
 ## Verdicts & Rule Coverage
 
@@ -855,8 +947,35 @@ from running (`TerminalLeft` cannot be silenced).
 **Signature**
 
 ```ts
-declare function verdictOf<const R extends string, Ds extends AnyDefinition, Names extends string = never, C = Cut<Ds>>(run: StoryRun<Names, Ds, C>, runRules: ReadonlyArray<Rule<R, NoInfer<Ds>>>, sw: Switch<NoInfer<R | ToolingRule>>): Verdict<R | ToolingRule>
+declare function verdictOf<Ds extends AnyDefinition>(
+  run: Recorded<Ds>,
+  options: {
+    readonly runRules: ReadonlyArray<Rule<string, Ds>>;
+    readonly expectBroken?: ReadonlyArray<RuleToken>;
+    readonly off?: ReadonlyArray<RuleToken>;
+  },
+): Verdict
 ```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+declare function verdictOf<
+  const R extends string,
+  Ds extends AnyDefinition,
+  Names extends string = never,
+  C = Cut<Ds>,
+>(
+  run: StoryRun<Names, Ds, C>,
+  runRules: ReadonlyArray<Rule<R, NoInfer<Ds>>>,
+  sw: Switch<NoInfer<R | ToolingRule>>,
+): Verdict<R | ToolingRule>
+```
+
+</details>
+
+---
 
 ### storyCompiled
 
@@ -872,6 +991,8 @@ statically (memoized per compiled definition).
 declare function storyCompiled(subject: Subject): CompiledStory
 ```
 
+---
+
 ### buildRunIndex
 
 `function`
@@ -883,6 +1004,8 @@ Builds the O(N) [`RunIndex`](#runindex) used by project run rules from a finishe
 ```ts
 declare function buildRunIndex(run: AnyStoryRun): RunIndex
 ```
+
+---
 
 ### ruleCoverage
 
@@ -901,8 +1024,12 @@ slots.
 **Signature**
 
 ```ts
-declare function ruleCoverage(runs: ReadonlyArray<StoryRun<never, AnyDefinition, unknown>>): RuleCoverage
+declare function ruleCoverage(
+  runs: ReadonlyArray<StoryRun<never, AnyDefinition, unknown>>,
+): RuleCoverage
 ```
+
+---
 
 ### Horizon
 
@@ -914,39 +1041,62 @@ Horizon reason describing why a generated run judged nothing or did not settle c
 
 ```ts
 export type Horizon = Data.TaggedEnum<{
-    Pending: {
-        pending: ReadonlyArray<string>;
-    };
-    NoEvidence: {};
-    Unshared: {};
-    Arbitrary: {
-        reason: string;
-    };
+  Pending: {
+    pending: ReadonlyArray<string>;
+  };
+  NoEvidence: {};
+  Unshared: {};
+  Arbitrary: {
+    reason: string;
+  };
+  // ... full shape below
+}
+```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+export type Horizon = Data.TaggedEnum<{
+  Pending: {
+    pending: ReadonlyArray<string>;
+  };
+  NoEvidence: {};
+  Unshared: {};
+  Arbitrary: {
+    reason: string;
+  };
 }>;
 
 declare const Horizon: {
   readonly Arbitrary: (args: {
     readonly reason: string;
-}) => {
+  }) => {
     readonly _tag: "Arbitrary";
     readonly reason: string;
-}
+  }
   readonly NoEvidence: (args: void) => {
     readonly _tag: "NoEvidence";
-}
+  }
   readonly Pending: (args: {
     readonly pending: ReadonlyArray<string>;
-}) => {
+  }) => {
     readonly _tag: "Pending";
     readonly pending: ReadonlyArray<string>;
-}
+  }
   readonly Unshared: (args: void) => {
     readonly _tag: "Unshared";
-}
-  readonly $is: <Tag extends Horizon["_tag"]>(tag: Tag) => (u: unknown) => u is Extract<Horizon, { readonly _tag: Tag }>
+  }
+  readonly $is: <Tag extends Horizon["_tag"]>(
+    tag: Tag,
+  ) => (u: unknown) => u is Extract<Horizon, { readonly _tag: Tag }>
   readonly $match: Data.TaggedEnum.Constructor<Horizon>["$match"]
 }
 ```
+
+</details>
+
+---
 
 ### StoryFailed
 
@@ -960,76 +1110,92 @@ Its `message` and `toJSON` leave the process, so every secret the run learned is
 
 ```ts
 declare class StoryFailed extends Data.TaggedError("StoryFailed")<{
-    readonly verdict: Verdict;
-    readonly run: StoryRun;
+  readonly verdict: Verdict;
+  readonly run: StoryRun;
+}> {
+  readonly message: string;
+}
+```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+declare class StoryFailed extends Data.TaggedError("StoryFailed")<{
+  readonly verdict: Verdict;
+  readonly run: StoryRun;
 }> {
   readonly message: string
   toJSON(): {
     _tag: "StoryFailed";
     message: string;
     verdict: {
-        neverBroke: ReadonlyArray<string>;
-        unfinished: Option.Option<"Turns" | "Settle">;
-        inconclusive: Option.Option<Horizon>;
-        broken: Array<{
-            rule: string;
-            step: number;
-            tab: TabOpen;
-            at: string;
-            summary: string;
-            evidence: Array<{
-                readonly _tag: "Commit";
-                readonly version: number;
-                readonly frame: Option.Option<number>;
-                readonly cause: number;
-                readonly nowReads: ReadonlyArray<number>;
-            } | {
-                readonly _tag: "Report";
-                readonly owner: string;
-                readonly parent: Option.Option<string>;
-                readonly heardBy: "closer" | "parent";
-                readonly causes: number;
-            } | {
-                readonly _tag: "Request";
-                readonly input: Readonly<Record<string, unknown>>;
-                readonly status: CallStatus;
-                readonly server: string;
-                readonly endpoint: string;
-            } | {
-                readonly _tag: "Runtime";
-                readonly evidence: Evidence;
-            } | {
-                readonly _tag: "SelectorThrow";
-                readonly actor: Who;
-                readonly selector: number;
-                readonly snapshot: number;
-                readonly cached: boolean;
-            } | {
-                readonly _tag: "Step";
-                readonly index: number;
-                readonly step: Step;
-            } | {
-                readonly _tag: "Task";
-                readonly owner: string;
-                readonly task: number;
-                readonly key: string;
-                readonly phase: "started" | Ending<never>["_tag"];
-                readonly failed: boolean;
-            } | {
-                readonly _tag: "Write";
-                readonly purpose: Purpose;
-                readonly keys: ReadonlyArray<string>;
-                readonly removes: ReadonlyArray<string>;
-                readonly acknowledges: ReadonlyArray<string>;
-                readonly status: WriteBatchStatus["status"];
-                readonly reason: Option.Option<StorageReason>;
-            }>;
+      neverBroke: ReadonlyArray<string>;
+      unfinished: Option.Option<"Turns" | "Settle">;
+      inconclusive: Option.Option<Horizon>;
+      broken: Array<{
+        rule: string;
+        step: number;
+        tab: TabOpen;
+        at: string;
+        summary: string;
+        evidence: Array<{
+          readonly _tag: "Commit";
+          readonly version: number;
+          readonly frame: Option.Option<number>;
+          readonly cause: number;
+          readonly nowReads: ReadonlyArray<number>;
+        } | {
+          readonly _tag: "Report";
+          readonly owner: string;
+          readonly parent: Option.Option<string>;
+          readonly heardBy: "closer" | "parent";
+          readonly causes: number;
+        } | {
+          readonly _tag: "Request";
+          readonly input: Readonly<Record<string, unknown>>;
+          readonly status: CallStatus;
+          readonly server: string;
+          readonly endpoint: string;
+        } | {
+          readonly _tag: "Runtime";
+          readonly evidence: Evidence;
+        } | {
+          readonly _tag: "SelectorThrow";
+          readonly actor: Who;
+          readonly selector: number;
+          readonly snapshot: number;
+          readonly cached: boolean;
+        } | {
+          readonly _tag: "Step";
+          readonly index: number;
+          readonly step: Step;
+        } | {
+          readonly _tag: "Task";
+          readonly owner: string;
+          readonly task: number;
+          readonly key: string;
+          readonly phase: "started" | Ending<never>["_tag"];
+          readonly failed: boolean;
+        } | {
+          readonly _tag: "Write";
+          readonly purpose: Purpose;
+          readonly keys: ReadonlyArray<string>;
+          readonly removes: ReadonlyArray<string>;
+          readonly acknowledges: ReadonlyArray<string>;
+          readonly status: WriteBatchStatus["status"];
+          readonly reason: Option.Option<StorageReason>;
         }>;
+      }>;
     };
     storyId: string;
-}
+  }
 }
 ```
+
+</details>
+
+---
 
 ### Verdict
 
@@ -1041,12 +1207,14 @@ Final verdict computed by [`verdictOf`](#verdictof) for a finished Story run.
 
 ```ts
 export type Verdict<R extends string = string> = {
-    readonly broken: ReadonlyArray<Broken<R>>;
-    readonly neverBroke: ReadonlyArray<R>;
-    readonly unfinished: Option.Option<"Turns" | "Settle">;
-    readonly inconclusive: Option.Option<Horizon>;
+  readonly broken: ReadonlyArray<Broken<R>>;
+  readonly neverBroke: ReadonlyArray<R>;
+  readonly unfinished: Option.Option<"Turns" | "Settle">;
+  readonly inconclusive: Option.Option<Horizon>;
 };
 ```
+
+---
 
 ### Rule
 
@@ -1057,11 +1225,19 @@ A project run rule judged over a finished run and its [`RunIndex`](#runindex).
 **Signature**
 
 ```ts
-export type Rule<R extends string = string, Ds extends AnyDefinition = AnyDefinition> = {
-    readonly rule: R;
-    readonly broken: (run: StoryRun<never, Ds>, index: RunIndex) => ReadonlyArray<Broken<R>>;
+export type Rule<
+  R extends string = string,
+  Ds extends AnyDefinition = AnyDefinition,
+> = {
+  readonly rule: R;
+  readonly broken: (
+    run: StoryRun<never, Ds>,
+    index: RunIndex,
+  ) => ReadonlyArray<Broken<R>>;
 };
 ```
+
+---
 
 ### ToolingRule
 
@@ -1072,8 +1248,16 @@ Built-in tooling rules judged automatically by [`verdictOf`](#verdictof) over a 
 **Signature**
 
 ```ts
-export type ToolingRule = "UnusedWireRule" | "CleanupLeft" | "PromisePending" | "PublicationDrift" | "RuleThrew" | "TerminalLeft";
+export type ToolingRule =
+  | "UnusedWireRule"
+  | "CleanupLeft"
+  | "PromisePending"
+  | "PublicationDrift"
+  | "RuleThrew"
+  | "TerminalLeft";
 ```
+
+---
 
 ### Expect
 
@@ -1086,12 +1270,14 @@ step, actor, or predicate.
 
 ```ts
 export type Expect<R extends string = string> = {
-    readonly rule: R;
-    readonly step?: number;
-    readonly actor?: ActorRef;
-    readonly where?: (b: Broken<R>) => boolean;
+  readonly rule: R;
+  readonly step?: number;
+  readonly actor?: ActorRef;
+  readonly where?: (b: Broken<R>) => boolean;
 };
 ```
+
+---
 
 ### Switch
 
@@ -1103,10 +1289,12 @@ Rule switching configuration supplied to [`verdictOf`](#verdictof) or Story `.ru
 
 ```ts
 export type Switch<R extends string = string> = {
-    readonly expectBroken: ReadonlyArray<Expect<R>>;
-    readonly off: ReadonlyArray<R>;
+  readonly expectBroken: ReadonlyArray<Expect<R>>;
+  readonly off: ReadonlyArray<R>;
 };
 ```
+
+---
 
 ### Broken
 
@@ -1118,14 +1306,16 @@ One broken rule reported by [`verdictOf`](#verdictof).
 
 ```ts
 export type Broken<R extends string = string> = {
-    readonly rule: R;
-    readonly step: number;
-    readonly tab: TabOpen;
-    readonly at: string;
-    readonly evidence: ReadonlyArray<TraceRecord>;
-    readonly summary: string;
+  readonly rule: R;
+  readonly step: number;
+  readonly tab: TabOpen;
+  readonly at: string;
+  readonly evidence: ReadonlyArray<TraceRecord>;
+  readonly summary: string;
 };
 ```
+
+---
 
 ### RunIndex
 
@@ -1137,10 +1327,12 @@ Pre-built O(N) evidence index handed to each project run rule's `broken(run, ind
 
 ```ts
 export type RunIndex = {
-    readonly byActor: ReadonlyMap<string, ReadonlyArray<Evidence>>;
-    readonly byKind: ReadonlyMap<Evidence["_tag"], ReadonlyArray<Evidence>>;
+  readonly byActor: ReadonlyMap<string, ReadonlyArray<Evidence>>;
+  readonly byKind: ReadonlyMap<Evidence["_tag"], ReadonlyArray<Evidence>>;
 };
 ```
+
+---
 
 ### CompiledStory
 
@@ -1152,13 +1344,15 @@ Static compilation record extracted by [`storyCompiled`](#storycompiled) for one
 
 ```ts
 export type CompiledStory = {
-    readonly machines: ReadonlyMap<string, Compiled>;
-    readonly rulesById: ReadonlyMap<string, CompiledRules>;
-    readonly terminalProofs: ReadonlyArray<TerminalProof>;
-    readonly declared: ReadonlyArray<DeclaredRuleSlot>;
-    readonly noRules: ReadonlyArray<string>;
+  readonly machines: ReadonlyMap<string, Compiled>;
+  readonly rulesById: ReadonlyMap<string, CompiledRules>;
+  readonly terminalProofs: ReadonlyArray<TerminalProof>;
+  readonly declared: ReadonlyArray<DeclaredRuleSlot>;
+  readonly noRules: ReadonlyArray<string>;
 };
 ```
+
+---
 
 ### RuleCoverage
 
@@ -1170,14 +1364,16 @@ Aggregated declared-rule coverage across a set of [`StoryRun`](/reference/testin
 
 ```ts
 export type RuleCoverage = {
-    readonly exercised: number;
-    readonly total: number;
-    readonly entries: ReadonlyArray<RuleCoverageEntry>;
-    readonly unseen: ReadonlyArray<RuleCoverageUnseen>;
-    readonly off: ReadonlyArray<string>;
-    readonly noRules: ReadonlyArray<string>;
+  readonly exercised: number;
+  readonly total: number;
+  readonly entries: ReadonlyArray<RuleCoverageEntry>;
+  readonly unseen: ReadonlyArray<RuleCoverageUnseen>;
+  readonly off: ReadonlyArray<string>;
+  readonly noRules: ReadonlyArray<string>;
 };
 ```
+
+---
 
 ### RuleCoverageEntry
 
@@ -1189,12 +1385,14 @@ Coverage count and status for one exercised rule placement across one or more ru
 
 ```ts
 export type RuleCoverageEntry = {
-    readonly rule: string;
-    readonly at: string;
-    readonly seen: number;
-    readonly status: "checked" | "expected";
+  readonly rule: string;
+  readonly at: string;
+  readonly seen: number;
+  readonly status: "checked" | "expected";
 };
 ```
+
+---
 
 ### RuleCoverageUnseen
 
@@ -1206,8 +1404,8 @@ Unseen rule entry naming the placement and why no check ran for it.
 
 ```ts
 export type RuleCoverageUnseen = {
-    readonly rule: string;
-    readonly at: string;
-    readonly reason: string;
+  readonly rule: string;
+  readonly at: string;
+  readonly reason: string;
 };
 ```

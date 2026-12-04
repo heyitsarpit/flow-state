@@ -1,6 +1,6 @@
-// The API reference: Overview (`/reference`) plus 14 concept-grouped Markdown pages generated
-// from `packages/flow-state-v3`'s TypeScript Compiler API (`typescript/unstable/sync`) and AST
-// JSDoc comments across all six package entry points.
+// The API reference: Overview (`/reference`) plus 14 concept-grouped Markdown pages (15 total)
+// generated from `packages/flow-state-v3`'s TypeScript Compiler API (`typescript/unstable/sync`)
+// and AST JSDoc comments across all six package entry points.
 import { resolve } from "node:path";
 import {
   API,
@@ -58,6 +58,7 @@ export type Route = {
   readonly file: string;
   readonly group: "overview" | EntrypointId;
   readonly guideLink?: string;
+  readonly guideTitle?: string;
   readonly categories?: ReadonlyArray<CategorySpec>;
 };
 
@@ -89,9 +90,6 @@ export const overviewRoute: Route = {
   group: "overview",
 };
 
-// Guide links currently point to existing `.mdx` pages so `docs:build` passes dead-link checks;
-// Wave 2/3 updates `core-machines`, `core-operations`, `core-domains`, `testing-property`,
-// `inspect`, and `server` once the split 25-guide routes exist.
 export const conceptRoutes: ReadonlyArray<Route> = [
   {
     id: "core-machines",
@@ -101,7 +99,8 @@ export const conceptRoutes: ReadonlyArray<Route> = [
       "Machine definitions, state transitions, fragments, rules, schedules, and Flow markers.",
     file: "src/index.ts",
     group: "core",
-    guideLink: "/concepts/machines",
+    guideLink: "/machines/states-and-events",
+    guideTitle: "States & Events",
     categories: [
       {
         heading: "Definitions & Machines",
@@ -135,7 +134,8 @@ export const conceptRoutes: ReadonlyArray<Route> = [
       "Reads, writes, live streams, commit outcomes, multiplex hubs, and operation contract types.",
     file: "src/index.ts",
     group: "core",
-    guideLink: "/concepts/operations",
+    guideLink: "/network/writes",
+    guideTitle: "Writes",
     categories: [
       {
         heading: "Reads, Writes & Streams",
@@ -197,7 +197,8 @@ export const conceptRoutes: ReadonlyArray<Route> = [
       "Normalized entities, domain read/write/listen stores, and query filter combinators.",
     file: "src/index.ts",
     group: "core",
-    guideLink: "/concepts/operations",
+    guideLink: "/network/domains",
+    guideTitle: "Entities & Domains",
     categories: [
       {
         heading: "Entities",
@@ -263,7 +264,8 @@ export const conceptRoutes: ReadonlyArray<Route> = [
       "App assembly, runtime setup, actor handles and references, guard checks, snapshots, and timers.",
     file: "src/index.ts",
     group: "core",
-    guideLink: "/concepts/app-and-runtime",
+    guideLink: "/apps/app-and-runtime",
+    guideTitle: "App & Runtime",
     categories: [
       {
         heading: "Apps & Runtime",
@@ -297,7 +299,8 @@ export const conceptRoutes: ReadonlyArray<Route> = [
       "Operation snapshot rows, handle rows, framework-agnostic DOM bindings, and live surfaces.",
     file: "src/index.ts",
     group: "core",
-    guideLink: "/tooling/presentations",
+    guideLink: "/testing/presentations",
+    guideTitle: "Presentations",
     categories: [
       {
         heading: "Snapshot Rows",
@@ -338,6 +341,7 @@ export const conceptRoutes: ReadonlyArray<Route> = [
     file: "src/index.ts",
     group: "core",
     guideLink: "/production/errors",
+    guideTitle: "Errors",
     categories: [
       {
         heading: "Errors & Diagnostics",
@@ -356,7 +360,8 @@ export const conceptRoutes: ReadonlyArray<Route> = [
     description: "Provider, SSR hydration boundary, actor hooks, and React DOM handles.",
     file: "src/react/index.ts",
     group: "react",
-    guideLink: "/concepts/react",
+    guideLink: "/apps/react",
+    guideTitle: "React",
     categories: [
       {
         heading: "Provider & Hydration",
@@ -380,7 +385,8 @@ export const conceptRoutes: ReadonlyArray<Route> = [
       "Declarative Stories, reload forks, multi-tab primitives, project config, and store contracts.",
     file: "src/host/testing/index.ts",
     group: "testing",
-    guideLink: "/tooling/stories-and-fakes",
+    guideLink: "/testing/stories-and-fakes",
+    guideTitle: "Stories & Fakes",
     categories: [
       {
         heading: "Stories & Reloads",
@@ -461,7 +467,8 @@ export const conceptRoutes: ReadonlyArray<Route> = [
       "In-memory fake servers, streams, storage controls, fake errors, and mutation alphabets.",
     file: "src/host/testing/index.ts",
     group: "testing",
-    guideLink: "/tooling/stories-and-fakes",
+    guideLink: "/testing/stories-and-fakes",
+    guideTitle: "Stories & Fakes",
     categories: [
       {
         heading: "Fake Servers & Worlds",
@@ -507,7 +514,8 @@ export const conceptRoutes: ReadonlyArray<Route> = [
       "Seeded property testing, fault pair sweeps, rule verdict evaluation, and coverage.",
     file: "src/host/testing/index.ts",
     group: "testing",
-    guideLink: "/tooling/testing-and-invariants",
+    guideLink: "/testing/testing",
+    guideTitle: "Testing",
     categories: [
       {
         heading: "Property Testing & Samples",
@@ -564,7 +572,8 @@ export const conceptRoutes: ReadonlyArray<Route> = [
       "Trace projections, recorded evidence queries, UI playback, and live presentations.",
     file: "src/host/testing/index.ts",
     group: "testing",
-    guideLink: "/tooling/presentations",
+    guideLink: "/testing/presentations",
+    guideTitle: "Presentations",
     categories: [
       {
         heading: "Evidence & Trace Projections",
@@ -630,7 +639,8 @@ export const conceptRoutes: ReadonlyArray<Route> = [
       "Static app models, synchronous Runtime cuts, live evidence sinks, and Trace artifacts.",
     file: "src/host/inspect.ts",
     group: "inspect",
-    guideLink: "/tooling/inspection-and-cli",
+    guideLink: "/testing/inspection",
+    guideTitle: "Inspection",
     categories: [
       {
         heading: "Inspecting Runtimes & Models",
@@ -688,6 +698,7 @@ export const conceptRoutes: ReadonlyArray<Route> = [
     file: "src/host/persistence.ts",
     group: "persistence",
     guideLink: "/production/persistence",
+    guideTitle: "Persistence",
     categories: [
       {
         heading: "Store Layers",
@@ -706,7 +717,8 @@ export const conceptRoutes: ReadonlyArray<Route> = [
     description: "Request-scoped server capture and Hydration payloads for SSR.",
     file: "src/host/server.ts",
     group: "server",
-    guideLink: "/production/ssr-and-lazy",
+    guideLink: "/production/ssr",
+    guideTitle: "Server Rendering",
     categories: [
       {
         heading: "Request Capture & Hydration",
@@ -907,6 +919,17 @@ const selectRawDocs = (docs: ReadonlyArray<string>): ReadonlyArray<string> => {
   return nonBoilerplate.length > 0 ? nonBoilerplate : unique.slice(0, 1);
 };
 
+const normalizeIndent = (text: string): string =>
+  text
+    .split("\n")
+    .map((line) => {
+      const leading = /^ +/u.exec(line)?.[0].length ?? 0;
+      if (leading === 0) return line;
+      const nextSpaces = leading % 4 === 0 ? (leading / 4) * 2 : leading;
+      return `${" ".repeat(nextSpaces)}${line.slice(leading)}`;
+    })
+    .join("\n");
+
 const formatFunctionOverloads = (
   name: string,
   valueType: Type,
@@ -927,7 +950,7 @@ const formatFunctionOverloads = (
         SIG_FLAGS,
       );
       if (sigNode !== undefined) {
-        const printed = emitter.printNode(sigNode).trim().replace(/;$/u, "");
+        const printed = normalizeIndent(emitter.printNode(sigNode).trim().replace(/;$/u, ""));
         out.push(`declare function ${name}${printed}`);
         continue;
       }
@@ -948,7 +971,7 @@ const formatFunctionOverloads = (
       ) {
         const argNode = init.typeArguments[0];
         if (argNode !== undefined) {
-          const printedType = emitter.printNode(argNode).trim();
+          const printedType = normalizeIndent(emitter.printNode(argNode).trim());
           const normalized = printedType.replace(/\)\s*=>\s*/u, "): ");
           out.push(`declare function ${name}${normalized}`);
           continue;
@@ -956,7 +979,9 @@ const formatFunctionOverloads = (
       }
     }
 
-    out.push(`declare const ${name}: ${checker.typeToString(valueType, enclosing, SIG_FLAGS)}`);
+    out.push(
+      `declare const ${name}: ${normalizeIndent(checker.typeToString(valueType, enclosing, SIG_FLAGS))}`,
+    );
   }
 
   return out;
@@ -972,11 +997,11 @@ const printTypeNodeSafe = (
   const flags = concise ? CONCISE_FLAGS : SIG_FLAGS;
   try {
     const tn = checker.typeToTypeNode(type, enclosing, flags);
-    if (tn !== undefined) return emitter.printNode(tn).trim();
+    if (tn !== undefined) return normalizeIndent(emitter.printNode(tn).trim());
   } catch {
     // Fallback to string serialization.
   }
-  return checker.typeToString(type, enclosing, flags);
+  return normalizeIndent(checker.typeToString(type, enclosing, flags));
 };
 
 const printTypeDeclaration = (
@@ -989,7 +1014,7 @@ const printTypeDeclaration = (
   entrySf: SourceFile,
 ): string => {
   if (isInterfaceDeclaration(decl)) {
-    const printed = emitter.printNode(decl).trim();
+    const printed = normalizeIndent(emitter.printNode(decl).trim());
     const lines = printed.split("\n");
     if (lines.length <= 80) return printed.startsWith("export ") ? printed : `export ${printed}`;
     // Keep interface members readable while removing internal symbol-keyed markers.
@@ -1057,7 +1082,7 @@ const printTypeDeclaration = (
         const rhsArgs = curRhs.typeArguments ?? [];
 
         if (targetParams.length === 0 && rhsArgs.length === 0) {
-          const targetPrinted = emitter.printNode(targetDecl.type).trim();
+          const targetPrinted = normalizeIndent(emitter.printNode(targetDecl.type).trim());
           // Avoid emitting a self-referential alias like `Ignore = Ignore` by stepping once more if needed.
           if (targetPrinted === name) {
             curDecl = targetDecl;
@@ -1068,10 +1093,10 @@ const printTypeDeclaration = (
         }
 
         if (targetParams.length > 0 && targetParams.length === rhsArgs.length) {
-          const targetPrinted = emitter.printNode(targetDecl.type).trim();
+          const targetPrinted = normalizeIndent(emitter.printNode(targetDecl.type).trim());
           const paramPairs = targetParams.map((tp, idx) => ({
             param: tp.name.text,
-            arg: emitter.printNode(rhsArgs[idx]!).trim(),
+            arg: normalizeIndent(emitter.printNode(rhsArgs[idx]!).trim()),
           }));
           const safe = paramPairs.every(
             ({ param }) =>
@@ -1103,7 +1128,7 @@ const printTypeDeclaration = (
             const pt = checker.getTypeOfSymbol(p);
             const typeStr =
               pt !== undefined ? printTypeNodeSafe(pt, checker, emitter, entrySf) : "unknown";
-            return `  readonly ${p.name}: ${typeStr}`;
+            return `  readonly ${p.name}: ${typeStr.replaceAll("\n", "\n  ")}`;
           });
         if (memberLines.length > 0) {
           return `export type ${name}${typeParams} = {\n${memberLines.join("\n")}\n}`;
@@ -1113,7 +1138,7 @@ const printTypeDeclaration = (
       break;
     }
 
-    const printed = emitter.printNode(decl).trim();
+    const printed = normalizeIndent(emitter.printNode(decl).trim());
     return printed.startsWith("export ") ? printed : `export ${printed}`;
   }
 
@@ -1138,7 +1163,7 @@ const printClassDeclaration = (
 
   const heritage =
     decl.heritageClauses !== undefined && decl.heritageClauses.length > 0
-      ? ` ${decl.heritageClauses.map((h) => emitter.printNode(h).trim()).join(" ")}`
+      ? ` ${normalizeIndent(decl.heritageClauses.map((h) => emitter.printNode(h).trim()).join(" "))}`
       : "";
 
   const memberLines: Array<string> = [];
@@ -1151,7 +1176,7 @@ const printClassDeclaration = (
       const ret = sig !== undefined ? checker.getReturnTypeOfSignature(sig) : undefined;
       const retStr =
         ret !== undefined ? printTypeNodeSafe(ret, checker, emitter, declSf) : "unknown";
-      memberLines.push(`  readonly ${mName}: ${retStr}`);
+      memberLines.push(`  readonly ${mName}: ${retStr.replaceAll("\n", "\n  ")}`);
     } else if (isPropertyDeclaration(member)) {
       if ((member.modifierFlags & ModifierFlags.Private) !== 0) continue;
       if (isPrivateIdentifier(member.name) || isComputedPropertyName(member.name)) continue;
@@ -1160,7 +1185,7 @@ const printClassDeclaration = (
       const typeStr =
         mType !== undefined ? printTypeNodeSafe(mType, checker, emitter, declSf) : "unknown";
       const q = member.postfixToken?.kind === SyntaxKind.QuestionToken ? "?" : "";
-      memberLines.push(`  readonly ${mName}${q}: ${typeStr}`);
+      memberLines.push(`  readonly ${mName}${q}: ${typeStr.replaceAll("\n", "\n  ")}`);
     } else if (isMethodDeclaration(member)) {
       if ((member.modifierFlags & ModifierFlags.Private) !== 0) continue;
       if (isPrivateIdentifier(member.name) || isComputedPropertyName(member.name)) continue;
@@ -1175,7 +1200,8 @@ const printClassDeclaration = (
             SIG_FLAGS,
           );
           if (sigNode !== undefined) {
-            memberLines.push(`  ${mName}${emitter.printNode(sigNode).trim().replace(/;$/u, "")}`);
+            const printed = normalizeIndent(emitter.printNode(sigNode).trim().replace(/;$/u, ""));
+            memberLines.push(`  ${mName}${printed.replaceAll("\n", "\n  ")}`);
             continue;
           }
         } catch {
@@ -1245,27 +1271,32 @@ const printObjectMembers = (
             SIG_FLAGS,
           );
           if (decl !== undefined) {
-            const printed = emitter.printNode(decl).trim().replace(/;$/u, "");
-            lines.push(
-              `${options.indent}${options.prefix}${propName}: ${printed.replace(/\):\s*/u, ") => ")}`,
-            );
+            const printed = normalizeIndent(emitter.printNode(decl).trim().replace(/;$/u, ""));
+            const arrow = printed
+              .replace(/\):\s*/u, ") => ")
+              .replaceAll("\n", `\n${options.indent}`);
+            lines.push(`${options.indent}${options.prefix}${propName}: ${arrow}`);
             continue;
           }
         } catch {
           // fallback
         }
+        const fallback = normalizeIndent(checker.typeToString(pt, enclosing, SIG_FLAGS));
         lines.push(
-          `${options.indent}${options.prefix}${propName}: ${checker.typeToString(pt, enclosing, SIG_FLAGS)}`,
+          `${options.indent}${options.prefix}${propName}: ${fallback.replaceAll("\n", `\n${options.indent}`)}`,
         );
       }
     } else {
       const rendered = printTypeNodeSafe(pt, checker, emitter, enclosing, false);
       if (rendered.split("\n").length > 80) {
+        const fallback = normalizeIndent(checker.typeToString(pt, enclosing, SIG_FLAGS));
         lines.push(
-          `${options.indent}${options.prefix}${propName}: ${checker.typeToString(pt, enclosing, SIG_FLAGS)}`,
+          `${options.indent}${options.prefix}${propName}: ${fallback.replaceAll("\n", `\n${options.indent}`)}`,
         );
       } else {
-        lines.push(`${options.indent}${options.prefix}${propName}: ${rendered}`);
+        lines.push(
+          `${options.indent}${options.prefix}${propName}: ${rendered.replaceAll("\n", `\n${options.indent}`)}`,
+        );
       }
     }
   }
@@ -1450,9 +1481,11 @@ const extractSymbol = (
                     SIG_FLAGS,
                   );
                   if (pdecl !== undefined) {
-                    const pstr = emitter.printNode(pdecl).trim().replace(/;$/u, "");
+                    const pstr = normalizeIndent(
+                      emitter.printNode(pdecl).trim().replace(/;$/u, ""),
+                    );
                     const line = `export function ${prop.name}${pstr}`;
-                    nsLines.push(`  ${line}`);
+                    nsLines.push(`  ${line.replaceAll("\n", "\n  ")}`);
                     propSigLines.push(`declare function ${name}.${prop.name}${pstr}`);
                     continue;
                   }
@@ -1669,8 +1702,993 @@ const extractCatalog = (): ExtractedCatalog => {
 
 export const exportedCatalog = (): ExtractedCatalog => extractCatalog();
 
+const findMatchingDelim = (
+  text: string,
+  openIdx: number,
+  openCh: string,
+  closeCh: string,
+): number => {
+  let depth = 0;
+  let quote: string | undefined;
+
+  for (let i = openIdx; i < text.length; i += 1) {
+    const ch = text[i]!;
+    if (quote !== undefined) {
+      if (ch === "\\") {
+        i += 1;
+        continue;
+      }
+      if (ch === quote) quote = undefined;
+      continue;
+    }
+
+    if (ch === '"' || ch === "'" || ch === "`") {
+      quote = ch;
+      continue;
+    }
+
+    if (ch === openCh) {
+      depth += 1;
+    } else if (ch === closeCh) {
+      if (closeCh === ">" && i > 0 && text[i - 1] === "=") continue;
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+
+  return -1;
+};
+
+const splitTopLevel = (text: string, sep: string): Array<string> => {
+  const parts: Array<string> = [];
+  let paren = 0;
+  let brace = 0;
+  let bracket = 0;
+  let angle = 0;
+  let quote: string | undefined;
+  let start = 0;
+
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i]!;
+    if (quote !== undefined) {
+      if (ch === "\\") {
+        i += 1;
+        continue;
+      }
+      if (ch === quote) quote = undefined;
+      continue;
+    }
+
+    if (ch === '"' || ch === "'" || ch === "`") {
+      quote = ch;
+      continue;
+    }
+
+    if (ch === "(") paren += 1;
+    else if (ch === ")" && paren > 0) paren -= 1;
+    else if (ch === "{") brace += 1;
+    else if (ch === "}" && brace > 0) brace -= 1;
+    else if (ch === "[") bracket += 1;
+    else if (ch === "]" && bracket > 0) bracket -= 1;
+    else if (ch === "<") angle += 1;
+    else if (ch === ">" && angle > 0 && (i === 0 || text[i - 1] !== "=")) angle -= 1;
+    else if (
+      paren === 0 &&
+      brace === 0 &&
+      bracket === 0 &&
+      angle === 0 &&
+      text.startsWith(sep, i)
+    ) {
+      parts.push(text.slice(start, i).trim());
+      start = i + sep.length;
+      i += sep.length - 1;
+    }
+  }
+
+  const tail = text.slice(start).trim();
+  if (tail.length > 0 || parts.length > 0) parts.push(tail);
+  return parts.filter((p) => p.length > 0);
+};
+
+const formatUnionArms = (arms: ReadonlyArray<string>, indent: string): string => {
+  if (arms.length > 10 && arms.every((a) => /^"[^"]+"$/u.test(a))) {
+    const lines: Array<string> = [];
+    let current = `${indent}  | ${arms[0]!}`;
+    for (let i = 1; i < arms.length; i += 1) {
+      const candidate = `${current} | ${arms[i]!}`;
+      if (candidate.length <= 72) {
+        current = candidate;
+      } else {
+        lines.push(current);
+        current = `${indent}  | ${arms[i]!}`;
+      }
+    }
+    lines.push(current);
+    return lines.join("\n");
+  }
+
+  return arms.map((arm) => `${indent}  | ${arm}`).join("\n");
+};
+
+const formatCallableLine = (line: string, indent: string): string | undefined => {
+  const fnMatch =
+    /^((?:declare function |export function |export const |readonly |)[A-Za-z0-9_.$]+(?:: )?)(<|\()/u.exec(
+      line.slice(indent.length),
+    );
+  if (fnMatch === null) return undefined;
+
+  const prefix = `${indent}${fnMatch[1]!}`;
+  let idx = indent.length + fnMatch[1]!.length;
+  let typeParamsRaw = "";
+
+  if (line[idx] === "<") {
+    const closeTp = findMatchingDelim(line, idx, "<", ">");
+    if (closeTp < 0) return undefined;
+    typeParamsRaw = line.slice(idx + 1, closeTp).trim();
+    idx = closeTp + 1;
+  }
+
+  if (line[idx] !== "(") return undefined;
+  const closeParams = findMatchingDelim(line, idx, "(", ")");
+  if (closeParams < 0) return undefined;
+
+  const paramsRaw = line.slice(idx + 1, closeParams).trim();
+  const returnPart = line.slice(closeParams + 1).trim();
+
+  if (line.length <= 72 && !line.includes("\n")) return line;
+
+  const tpList = typeParamsRaw.length > 0 ? splitTopLevel(typeParamsRaw, ",") : [];
+  const wrapTp =
+    typeParamsRaw.length > 0 &&
+    (typeParamsRaw.includes("\n") || tpList.length > 2 || typeParamsRaw.length > 56);
+
+  const tpFormatted =
+    typeParamsRaw.length === 0
+      ? ""
+      : wrapTp
+        ? `<\n${tpList.map((tp) => `${indent}  ${tp},`).join("\n")}\n${indent}>`
+        : `<${tpList.join(", ")}>`;
+
+  const paramList = paramsRaw.length > 0 ? splitTopLevel(paramsRaw, ",") : [];
+  if (paramList.length === 0) {
+    return `${prefix}${tpFormatted}()${returnPart.length > 0 ? returnPart : ""}`;
+  }
+
+  // If there is one multi-line object parameter, keep `({` inline once generics are wrapped.
+  if (paramList.length === 1 && paramList[0]!.includes("\n")) {
+    return `${prefix}${tpFormatted}(${paramList[0]!})${returnPart}`;
+  }
+
+  const singleHeader = `${prefix}${tpFormatted}(${paramList.join(", ")})${returnPart}`;
+  if (!singleHeader.includes("\n") && singleHeader.length <= 72) {
+    return singleHeader;
+  }
+
+  const formattedParams = paramList
+    .map((param) => {
+      const p = param.replaceAll("\n", `\n${indent}  `);
+      return `${indent}  ${p},`;
+    })
+    .join("\n");
+
+  const formattedReturn = returnPart.startsWith("=>") ? ` ${returnPart}` : returnPart;
+  return `${prefix}${tpFormatted}(\n${formattedParams}\n${indent})${formattedReturn}`;
+};
+
+const formatInlineObject = (line: string, indent: string): string | undefined => {
+  const openIdx = line.indexOf("{");
+  const closeIdx = line.lastIndexOf("}");
+  if (openIdx < 0 || closeIdx <= openIdx) return undefined;
+  const prefix = line.slice(0, openIdx);
+  const suffix = line.slice(closeIdx + 1);
+  if (prefix.includes("}") || suffix.includes("{")) return undefined;
+
+  const inner = line.slice(openIdx + 1, closeIdx).trim();
+  if (inner.length === 0 || inner.includes("\n")) return undefined;
+  const members = splitTopLevel(inner, ";");
+  if (members.length < 2) return undefined;
+
+  const formattedMembers = members.map((m) => `${indent}  ${m};`).join("\n");
+  return `${prefix}{\n${formattedMembers}\n${indent}}${suffix}`;
+};
+
+const formatSingleStatement = (block: string): string => {
+  if (!block.includes("\n")) {
+    if (block.length <= 72) return block;
+
+    const eqIdx = block.indexOf(" = ");
+    if (eqIdx > 0 && /^(?:export type |declare const )/u.test(block)) {
+      const lhs = block.slice(0, eqIdx);
+      const rawRhs = block.slice(eqIdx + 3);
+      const semi = rawRhs.endsWith(";") ? ";" : "";
+      const rhs = semi.length > 0 ? rawRhs.slice(0, -1).trim() : rawRhs.trim();
+
+      const unionArms = splitTopLevel(rhs.replace(/^\|\s*/u, ""), "|");
+      if (unionArms.length >= 2) {
+        return `${lhs} =\n${formatUnionArms(unionArms, "")}${semi}`;
+      }
+
+      const roArrMatch = /^ReadonlyArray<([\s\S]+)>$/u.exec(rhs);
+      if (roArrMatch !== null) {
+        const innerArms = splitTopLevel(roArrMatch[1]!, "|");
+        if (innerArms.length >= 2) {
+          return `${lhs} = ReadonlyArray<\n${formatUnionArms(innerArms, "")}\n>${semi}`;
+        }
+      }
+
+      const condParts = splitTopLevel(rhs, " ? ");
+      if (condParts.length === 2) {
+        const branchParts = splitTopLevel(condParts[1]!, " : ");
+        if (branchParts.length === 2) {
+          return `${lhs} =\n  ${condParts[0]}\n    ? ${branchParts[0]}\n    : ${branchParts[1]}${semi}`;
+        }
+      }
+
+      const tupleMatch = /^readonly \[([\s\S]+)\]$/u.exec(rhs);
+      if (tupleMatch !== null) {
+        const items = splitTopLevel(tupleMatch[1]!, ",");
+        if (items.length >= 2) {
+          return `${lhs} = readonly [\n${items.map((it) => `  ${it},`).join("\n")}\n]${semi}`;
+        }
+      }
+    }
+
+    const callable = formatCallableLine(block, "");
+    if (callable !== undefined) return callable;
+
+    const obj = formatInlineObject(block, "");
+    if (obj !== undefined) return obj;
+
+    return block;
+  }
+
+  // Multi-line declaration: format overly long single lines while preserving block indentation.
+  const lines = block.split("\n");
+  const out: Array<string> = [];
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i]!;
+    if (line.length <= 78) {
+      out.push(line);
+      continue;
+    }
+
+    const indent = /^ */u.exec(line)?.[0] ?? "";
+    const trimmed = line.slice(indent.length);
+
+    // Multi-line callable header ending in `{` (e.g. `declare function actorRef<...>(a, b, options?: {`).
+    if (trimmed.endsWith("{") && !trimmed.includes("}")) {
+      const fnHead =
+        /^((?:declare function |export function |readonly |)[A-Za-z0-9_.$]+(?:: )?)/u.exec(trimmed);
+      if (fnHead !== null) {
+        let cursor = fnHead[1]!.length;
+        let tpText = "";
+        if (trimmed[cursor] === "<") {
+          const tpClose = findMatchingDelim(trimmed, cursor, "<", ">");
+          if (tpClose > 0) {
+            const tpItems = splitTopLevel(trimmed.slice(cursor + 1, tpClose), ",");
+            if (tpItems.length > 2 || tpClose - cursor > 56) {
+              tpText = `<\n${tpItems.map((tp) => `${indent}  ${tp},`).join("\n")}\n${indent}>`;
+            } else {
+              tpText = `<${tpItems.join(", ")}>`;
+            }
+            cursor = tpClose + 1;
+          }
+        }
+        if (trimmed[cursor] === "(") {
+          const inner = trimmed.slice(cursor + 1);
+          const args = splitTopLevel(inner, ",");
+          if (args.length >= 2 || (tpText.includes("\n") && args.length >= 1)) {
+            const firstLines = [`${indent}${fnHead[1]!}${tpText}(`];
+            for (let a = 0; a < args.length - 1; a += 1) {
+              firstLines.push(`${indent}  ${args[a]!},`);
+            }
+            firstLines.push(`${indent}  ${args[args.length - 1]!}`);
+            out.push(firstLines.join("\n"));
+            continue;
+          }
+          if (tpText.includes("\n")) {
+            out.push(`${indent}${fnHead[1]!}${tpText}(${inner}`);
+            continue;
+          }
+        }
+      }
+
+      const tpStart = trimmed.indexOf("<");
+      const parenStart = trimmed.indexOf("(");
+      if (tpStart > 0 && (parenStart < 0 || tpStart < parenStart)) {
+        const tpClose = findMatchingDelim(trimmed, tpStart, "<", ">");
+        if (tpClose > 0) {
+          const tpItems = splitTopLevel(trimmed.slice(tpStart + 1, tpClose), ",");
+          if (tpItems.length > 2 || tpClose - tpStart > 56) {
+            const head = trimmed.slice(0, tpStart);
+            const tail = trimmed.slice(tpClose + 1);
+            out.push(`${indent}${head}<`);
+            for (const tp of tpItems) out.push(`${indent}  ${tp},`);
+            out.push(`${indent}>${tail}`);
+            continue;
+          }
+        }
+      }
+    }
+
+    const callable = formatCallableLine(line, indent);
+    if (callable !== undefined && callable !== line) {
+      out.push(callable);
+      continue;
+    }
+
+    out.push(line);
+  }
+
+  return out.join("\n");
+};
+
+const formatTsSignature = (sig: string): string =>
+  sig
+    .split("\n\n")
+    .map((block) => formatSingleStatement(block))
+    .join("\n\n");
+
+// Curated concise human-readable call shapes for heavy generic builders and oversized compiler
+// expansions. The full compiler-extracted TypeScript signature is always emitted directly below
+// inside `<details><summary>Full TypeScript signature</summary>`.
+const CONCISE_SIGNATURES: Readonly<Record<string, string>> = {
+  "core-machines:definition": `declare function definition<Id extends string>(config: {
+  readonly id: Id;
+  readonly persist?: boolean;
+  readonly states: StateTree;
+  readonly events: Readonly<Record<string, EventFields>>;
+  readonly internalEvents?: Readonly<Record<string, EventFields>>;
+  readonly memory?: MemoryConfig;
+  readonly context?: ContextConfig;
+  readonly operations?: (tokens: { readonly E: EventTokens }) => OperationsMap;
+  readonly schedules?: ScheduleDecls;
+  readonly traits?: Readonly<Record<string, Placement>>;
+  readonly emits?: EmitsConfig;
+  readonly props?: PropsConfig;
+}): Definition<Id>`,
+  "core-machines:machine": `declare function machine<D extends AnyDefinition>(
+  definition: D,
+  body: (tokens: BodyTokens<D>) => MachineBody<D>,
+): Machine<D, never, true>`,
+  "core-machines:trait": `declare function trait<Id extends string>(
+  config: {
+    readonly id: Id;
+    readonly hostEvents?: Readonly<Record<string, EventFields>>;
+    readonly events?: Readonly<Record<string, EventFields>>;
+    readonly internalEvents?: Readonly<Record<string, EventFields>>;
+    readonly memory?: MemoryConfig;
+    readonly operations?: (tokens: { readonly E: EventTokens }) => OperationsMap;
+    readonly schedules?: ScheduleDecls;
+    readonly callbacks?: Readonly<Record<string, Callback | OptionalCallback>>;
+    readonly guards?: Readonly<Record<string, GuardPort | OptionalGuard>>;
+    readonly traits?: Readonly<Record<string, Placement>>;
+    readonly emits?: EmitsConfig;
+  },
+  body: (tokens: FragmentTokens) => FragmentBody,
+): Trait<Id>`,
+  "core-machines:subroutine": `declare function subroutine<Id extends string>(
+  config: {
+    readonly id: Id;
+    readonly states?: StateTree;
+    readonly default?: string;
+    readonly hostEvents?: Readonly<Record<string, EventFields>>;
+    readonly events?: Readonly<Record<string, EventFields>>;
+    readonly internalEvents?: Readonly<Record<string, EventFields>>;
+    readonly exits?: Readonly<Record<string, Exit>>;
+    readonly callbacks?: Readonly<Record<string, Callback | OptionalCallback>>;
+    readonly guards?: Readonly<Record<string, GuardPort | OptionalGuard>>;
+    readonly memory?: MemoryConfig;
+    readonly operations?: (tokens: { readonly E: EventTokens }) => OperationsMap;
+    readonly schedules?: ScheduleDecls;
+    readonly traits?: Readonly<Record<string, Placement>>;
+    readonly emits?: EmitsConfig;
+  },
+  body: (tokens: FragmentTokens) => FragmentBody,
+): Subroutine<Id>`,
+  "core-machines:rules": `declare function rules<D extends AnyDefinition>(
+  source: D | Machine<D>,
+  build: (tokens: MachineRuleTokens<D>) => MachineRulesResult<D>,
+): RulesBuild<D>`,
+  "core-machines:Definition": `export type Definition<Id extends string = string> = {
+  readonly id: Id;
+  readonly persist: boolean;
+  readonly M: MemoryTokens;
+  readonly state: StateNameToken;
+  readonly S: StateTokens & { readonly root: RootToken };
+  readonly E: EventTokens;
+  readonly O: OperationHandles;
+  readonly Event: Schema.Codec<PublicEvent>;
+  readonly State: Schema.Codec<LeafState, string>;
+  readonly Input: Schema.Codec<Input>;
+  readonly Memory: Schema.Codec<Memory>;
+  readonly Snapshot: Schema.Codec<OutsideSnapshot>;
+  readonly Emits: EmitsSchemas;
+  readonly Props: Schema.Struct<PropsConfig>;
+};`,
+  "core-machines:Trait": `export type Trait<Id extends string = string> = {
+  readonly id: Id;
+  readonly M: MemoryTokens;
+  readonly S: StateTokens;
+  readonly E: EventTokens;
+  readonly O: OperationHandles;
+  readonly callbacks: PortTokens;
+  readonly guards: GuardTokens;
+  readonly each: (spec: EachOf) => Placement;
+  readonly resumable: () => Placement;
+  readonly resetOn: <S extends Plain>(schema: S) => Placement;
+  readonly rules: (build: RulesBuildFn) => Trait<Id>;
+};`,
+  "core-machines:Subroutine": `export type Subroutine<Id extends string = string> = {
+  readonly id: Id;
+  readonly M: MemoryTokens;
+  readonly S: StateTokens;
+  readonly E: EventTokens;
+  readonly O: OperationHandles;
+  readonly exits: PortTokens;
+  readonly callbacks: PortTokens;
+  readonly guards: GuardTokens;
+  readonly each: (spec: EachOf) => Placement;
+  readonly resumable: () => Placement;
+  readonly resetOn: <S extends Plain>(schema: S) => Placement;
+  readonly rules: (build: RulesBuildFn) => Subroutine<Id>;
+};`,
+  "core-machines:Flow": `declare namespace Flow {
+  export const initial: <S extends Plain>(
+    schema: S,
+    value: S["Type"],
+  ) => Initial<S>
+  export const input: <S extends Plain>(schema: S) => Input<S>
+  export const private: <F>(field: F) => Private<F>
+  export const uncertain: <F extends Fields>(fields: F) => Uncertain<F>
+  export const context: (
+    tokenOrSchema: Token | Schema,
+    spec?: ContextSpec,
+  ) => ContextSlot
+  export const state: <C, T>(
+    children: C,
+    options: { readonly traits: T },
+  ) => PlacedState<C, T>
+  export const exit: <F extends Fields>(fields: F) => Exit<F>
+  export const callback: <F extends Fields>(fields: F) => Callback<F>
+  export const guard: <F extends Fields>(fields: F) => GuardPort<F>
+  export const optional: (port: Callback | GuardPort) => OptionalPort
+  export const entry: Entry
+  export const ignore: Ignore
+  export type Unknown = Data.TaggedEnum<{ ... }>
+  export type NotSent = { readonly _tag: NotSentTag }
+}`,
+  "core-machines:Machine": `export type Machine<D extends AnyDefinition = AnyDefinition> = {
+  readonly definition: D;
+  readonly rules: MachineRules<D>;
+};`,
+  "core-operations:resource": `declare function resource<F extends Fields, A, E, R>(config: {
+  readonly id: string;
+  readonly input: F;
+  readonly key: KeyFields<F>;
+  readonly services: Services;
+  readonly staleTime: Duration.Input;
+  readonly gcTime: Duration.Input;
+  readonly persist?: boolean;
+  readonly output?: Schema.Codec<A>;
+  readonly lookup: (input: StructType<F>) => Effect.Effect<A, E, R>;
+}): Resource<F, A, E, R>`,
+  "core-operations:transaction": `declare function transaction<F extends Fields, A, E, R, P = never>(config: {
+  readonly id: string;
+  readonly input: F;
+  readonly key: KeyFields<F>;
+  readonly concurrency: "reject" | "latest" | "serialize" | "cancel";
+  readonly services: Services;
+  readonly idempotency?: "attempt" | keyof F;
+  readonly progress?: ProgressSchema<P>;
+  readonly output?: OutputSchema<A>;
+  readonly guarded?: boolean;
+  readonly commit: (
+    input: StructType<F>,
+    context: CommitContextOf<F, KeyFields<F>, P>,
+  ) => Effect.Effect<A, E, R>;
+}): Transaction<F, A, E, R>`,
+  "core-operations:stream": `declare function stream<In extends SchemaSpec, Out extends SchemaSpec, E, R>(config: {
+  readonly id: string;
+  readonly input: In;
+  readonly output: Out;
+  readonly key: ReadonlyArray<string>;
+  readonly services: Services;
+  readonly delivers: "every" | "latest";
+  readonly position?: keyof SpecType<Out> & string;
+  readonly subscribe: (
+    input: SpecType<In>,
+    cursor: { readonly from: unknown; readonly attempt: number },
+  ) => Stream.Stream<SpecType<Out> | FeedSignal, E, R>;
+  readonly catchUp?: (
+    input: SpecType<In>,
+    cursor: { readonly from: unknown; readonly next: string | undefined },
+  ) => Effect.Effect<CatchUpResult<SpecType<Out>>, E, R>;
+  readonly reconnect?: ReconnectConfig<E>;
+  readonly idleTime?: Duration.Input;
+}): StreamContract<SpecType<In>, SpecType<Out>, KeyRecord, E, R>`,
+  "core-operations:Feed": `declare namespace Feed {
+  export const live: <Pos = never>(
+    options?: LiveOptions<Pos>,
+  ) => FeedSignal<Pos>
+  export const ping: FeedSignal<never>
+  export const down: (reason?: string) => FeedSignal
+  export const more: <A, Pos = never>(result: {
+    readonly items: ReadonlyArray<A>;
+    readonly next: string;
+    readonly through?: Pos;
+  }) => CatchUpResult<A, Pos>
+  export const done: <A, Pos = never>(result: {
+    readonly items: ReadonlyArray<A>;
+    readonly proof?: string;
+    readonly through?: Pos;
+  }) => CatchUpResult<A, Pos>
+  export const gone: <A, Pos = never>(result: {
+    readonly reason: string;
+    readonly items?: ReadonlyArray<A>;
+    readonly through?: Pos;
+  }) => CatchUpResult<A, Pos>
+  export const callback: <A, E = never, R = never>(
+    f: (queue: Queue<A, E | Done>) => Effect.Effect<unknown, E, R | Scope>,
+    options?: CallbackOptions,
+  ) => Stream.Stream<A, E, Exclude<R, Scope>>
+  export const multiplex: <K, A, E = never, Pos = never, R = never>(
+    config: MultiplexConfig<K, A, E, Pos, R>,
+  ) => Effect.Effect<MultiplexHub<K, A, E, Pos>, never, Scope | Exclude<R, Scope>>
+}`,
+  "core-operations:Resource": `export type Resource<F extends Fields, A, E, R, Key> = {
+  readonly kind: "resource";
+  readonly id: string;
+  readonly input: Schema.Struct<F>;
+  readonly key: Key;
+  readonly services: Services;
+  readonly staleTime: Duration.Input;
+  readonly gcTime: Duration.Input;
+  readonly lookup: (input: StructType<F>) => Effect.Effect<A, E, R>;
+  readonly get: (snapshot: Snapshot, input: StructType<F>) => ReadRow<A, E> | undefined;
+  readonly outcomes: (endings: ReadEndings<E, A>) => Bound;
+  readonly set: (key: KeyRecord<F, Key>, value: A) => ReadWrite;
+  readonly update: (
+    key: KeyRecord<F, Key>,
+    update: (current: Readonly<A>) => A,
+  ) => ReadWrite;
+};`,
+  "core-operations:Transaction": `export type Transaction<F extends Fields, A, E, R, Key, P = never> = {
+  readonly kind: "transaction";
+  readonly id: string;
+  readonly guarded: boolean;
+  readonly input: Schema.Struct<F>;
+  readonly key: Key;
+  readonly concurrency: Concurrency;
+  readonly services: Services;
+  readonly idempotency: Idempotency<F>;
+  readonly Attempt: AttemptSchema<F, Key>;
+  readonly commit: (
+    input: StructType<F>,
+    context: CommitContextOf<F, Key, P>,
+  ) => Effect.Effect<A, E, R>;
+  readonly outcomes: (
+    endings: WriteEndings<E, A>,
+    options?: WriteOptions<A, StructType<F>>,
+  ) => Bound;
+};`,
+  "core-operations:StreamContract": `export type StreamContract<I, A, K, E, R, Del, Pos, HasCatchUp> = {
+  readonly kind: "stream";
+  readonly id: string;
+  readonly input: Schema.Codec<I, Values>;
+  readonly output: Schema.Codec<A, unknown>;
+  readonly key: ReadonlyArray<string>;
+  readonly services: Services;
+  readonly delivers: Del;
+  readonly position: Option.Option<Pos>;
+  readonly outcomes: (endings: StreamEndings<I, A, K, E, Pos, HasCatchUp>) => Bound;
+};`,
+  "core-domains:entity": `declare function entity<Id extends string, F extends Fields>(config: {
+  readonly id: Id;
+  readonly fields: F;
+  readonly primaryKey: (keyof F & string) | ReadonlyArray<keyof F & string>;
+  readonly version?: keyof F & string;
+}): Entity<Id, F>`,
+  "core-domains:domain": `declare function domain<Id extends string, Es extends Readonly<Record<string, AnyDomainEntry>>>(
+  id: Id,
+  entries: Es,
+): Domain<Id, Es> & {
+  readonly outcomes: (endings: DomainEndings<Es>) => DomainBinding;
+}`,
+  "core-domains:Entity": `export type Entity<
+  Id extends string = string,
+  F extends Fields = Fields,
+> = {
+  readonly id: Id;
+  readonly Record: Schema.Codec<RecordOf<F>>;
+  readonly Key: Schema.Codec<KeyRecord<F>>;
+  readonly order: (terms: OrderTermsFn<F>) => EntityOrder<F>;
+  readonly patch: (key: KeyInput, patch: Partial<RecordOf<F>>) => PatchInstruction;
+  readonly delete: (key: KeyInput) => DeleteInstruction;
+  readonly delta: (items: ReadonlyArray<DeltaOp>) => ListenInstruction;
+  readonly row: (item: RecordOf<F>) => ListenInstruction;
+  readonly get: (snapshot: Snapshot, key: KeyInput) => RecordOf<F> | undefined;
+};`,
+  "core-runtime:Snapshot": `export type Snapshot<
+  D extends AnyDefinition = AnyDefinition,
+  View extends "inside" | "outside" = "inside",
+> = {
+  readonly state: LeafState<D>;
+  readonly memory: MemoryView<D, View>;
+  readonly operations: SnapshotOperations<D>;
+  readonly lifecycle: Lifecycle;
+  readonly context: ContextOf<D>;
+  readonly props: PropsOf<D>;
+  readonly schedules: TimersOf<D>;
+  readonly issues: ReadonlyArray<Issue>;
+};`,
+  "core-runtime:app": `declare function app<M extends Readonly<Record<string, AppEntry>>>(config: {
+  readonly id: string;
+  readonly machines: M;
+}): App<M>`,
+  "core-runtime:runtimeSetup": `declare function runtimeSetup<A extends App>(config: {
+  readonly app: A;
+  readonly services?: ServicesLayer<ServicesOf<A>>;
+  readonly scope?: string;
+  readonly persistence?: { readonly captureMs?: number };
+  readonly repairSlots?: number;
+  readonly checkReplays?: boolean;
+}): RuntimeSetup<ServicesOf<A>, A>`,
+  "core-runtime:GuardOutcome": `export type GuardOutcome = Data.TaggedEnum<{
+  Allowed: {};
+  Denied: {
+    readonly reasons: ReadonlyArray<{ readonly code: string; readonly context: unknown }>;
+  };
+  Unhandled: {};
+}>;
+
+declare const GuardOutcome: Data.TaggedEnum.Constructor<GuardOutcome>`,
+  "core-dom:ReadRow": `export type ReadRow<D = unknown, E = unknown, K = Values> = Data.TaggedEnum<{
+  Pending: { key: K; data: D | undefined; predicted: boolean };
+  Ready: { key: K; data: D; predicted: boolean };
+  Refreshing: { key: K; data: D; predicted: boolean };
+  Failure: { key: K; data: D | undefined; predicted: boolean; error: E };
+  Defect: { key: K; data: D | undefined; predicted: boolean };
+  Interrupted: { key: K; data: D | undefined; predicted: boolean };
+}>;
+
+declare const ReadRow: Data.TaggedEnum.Constructor<ReadRow>`,
+  "core-dom:FeedFailure": `export type FeedFailure = Data.TaggedEnum<{
+  Unproven: {};
+  Lost: {};
+  Reset: {};
+  Disconnected: { reason: string };
+}>;
+
+declare const FeedFailure: Data.TaggedEnum.Constructor<FeedFailure>`,
+  "core-dom:WriteRow": `export type WriteRow<D = unknown, E = unknown, P = never> = {
+  readonly _tag: "Idle" | "InFlight" | "Waiting" | "Settled" | "Uncertain";
+  readonly attemptId?: string;
+  readonly progress?: P;
+  readonly data?: D;
+  readonly error?: E;
+};`,
+  "core-dom:handle": `declare function handle<A extends Actor>(
+  actor: A | null,
+  rows: DomRows<EventOfActor<A>>,
+): DomUser
+
+declare namespace handle {
+  export function declare<A extends Actor>(actor: A | null, event: EventOfActor<A>): DomUser
+  export function callback<A extends Actor>(
+    actor: A | null,
+    build: (...args: ReadonlyArray<unknown>) => EventOfActor<A> | null,
+    options: { readonly sends: ReadonlyArray<EventToken>; readonly name?: string },
+  ): (...args: ReadonlyArray<unknown>) => void
+  export function skip(e: Event): void
+  export function presenting(e: Event): boolean
+}`,
+  "core-errors:FlowError": `declare class FlowError extends Data.TaggedError("FlowError")<{
+  readonly code: Code;
+  readonly diagnostics: readonly [Diagnostic, ...Array<Diagnostic>];
+  readonly cause?: unknown;
+}> {
+  readonly message: string;
+  readonly evidence: Option.Option<ReadonlyArray<Evidence>>;
+}`,
+  "react:useActor": `declare function useActor<D extends AnyDefinition>(
+  machine: Machine<D>,
+  options?: UseActorOptions<D>,
+): LocalActor<D>`,
+  "react:handle": `declare function handle<A extends Actor>(
+  actor: A | null,
+  rows: Rows<EventOfActor<A>>,
+  userProps?: UserProps,
+): Spread
+
+declare namespace handle {
+  export function declare<A extends Actor>(
+    actor: A | null,
+    event: EventOfActor<A>,
+    userProps?: UserProps,
+  ): Spread
+  export function callback<A extends Actor, Args extends ReadonlyArray<unknown>>(
+    actor: A | null,
+    build: (...args: Args) => EventOfActor<A> | null,
+    options: { readonly sends: ReadonlyArray<EventToken>; readonly name?: string },
+  ): (...args: Args) => void
+  export function useCallback<A extends Actor, Args extends ReadonlyArray<unknown>>(
+    actor: A | null,
+    build: (...args: Args) => EventOfActor<A> | null,
+    options: { readonly sends: ReadonlyArray<EventToken>; readonly name?: string },
+  ): (...args: Args) => void
+  export function skip(e: React.SyntheticEvent | Event): void
+  export function presenting(e: React.SyntheticEvent | Event): boolean
+}`,
+  "react:handle.callback": `declare function handle.callback<A extends Actor, Args extends ReadonlyArray<unknown>>(
+  actor: A | null,
+  build: (...args: Args) => EventOfActor<A> | null,
+  options: {
+    readonly sends: ReadonlyArray<EventToken>;
+    readonly name?: string;
+  },
+): (...args: Args) => void`,
+  "react:handle.useCallback": `declare function handle.useCallback<A extends Actor, Args extends ReadonlyArray<unknown>>(
+  actor: A | null,
+  build: (...args: Args) => EventOfActor<A> | null,
+  options: {
+    readonly sends: ReadonlyArray<EventToken>;
+    readonly name?: string;
+  },
+): (...args: Args) => void`,
+  "testing-stories:Story": `declare const Story: {
+  readonly app: <R, A extends App>(
+    setup: RuntimeSetup<R, A>,
+    options: {
+      readonly id: string;
+      readonly fixtures: ReadonlyArray<Fixture>;
+      readonly runRules: ReadonlyArray<Rule>;
+      readonly world?: ReadonlyArray<WorldWord | StreamWord>;
+    },
+  ) => Story<never, DefsOf<A>, RuleIdsOfApp<A>>;
+
+  readonly machine: <D extends AnyDefinition>(
+    machine: Machine<D>,
+    options: MachineOptions<D>,
+  ) => MachineStory<never, D>;
+
+  readonly fragment: <F extends Trait | Subroutine>(
+    fragment: F,
+    options: {
+      readonly id: string;
+      readonly runRules: ReadonlyArray<Rule>;
+    },
+  ) => FragmentStory<F>;
+}`,
+  "testing-stories:forkReloads": `declare function forkReloads<Names extends string, Ds extends AnyDefinition, E>(
+  story: Scripted<Names, Ds, Cut<Ds>>,
+  visit: (
+    at: number,
+    fork: (reload: Reload, rest: ReadonlyArray<Step>) => Effect.Effect<StoryRun<never, Ds>, RunFault>,
+  ) => Effect.Effect<void, E>,
+): Effect.Effect<StoryRun<Names, Ds, Cut<Ds>>, E | RunFault, never>`,
+  "testing-stories:Step": `export type Step<Names extends string = string> = {
+  readonly _tag: string;
+  // Ensure, Create, Send, Advance, Together, Checkpoint, Reload, Tab, Render, Hydrate, World, ...
+};`,
+  "testing-fakes:Fake": `declare const Fake: {
+  readonly server: <T, E, C = Record<never, never>, L = never>(
+    name: string,
+    config: {
+      readonly truth: Schema.Codec<T, unknown>;
+      readonly initial: T;
+      readonly endpoints: E;
+      readonly controls?: C;
+      readonly lost: () => L;
+    },
+  ) => Server<T, E, C, L>;
+
+  readonly call: <T, F extends Fields, S extends Schema.Top, X extends Schema.Top>(config: {
+    readonly request: F;
+    readonly success: S;
+    readonly failure: X;
+    readonly idempotencyKey?: keyof F & string;
+    readonly handle: (truth: T, request: StructType<F>) => {
+      readonly truth: T;
+      readonly exit: Exit.Exit<S["Type"], X["Type"]>;
+    };
+  }) => Endpoint<T, F, S, X>;
+
+  readonly control: <T, F extends Fields>(
+    fields: F,
+    apply: (truth: T, input: StructType<F>) => T,
+  ) => Control<T, F>;
+
+  readonly stream: <I, A, K, E, R>(
+    contract: StreamContract<I, A, K, E, R>,
+  ) => FakeStreamHandle<A, K, E, R>;
+
+  readonly http: (
+    server: AnyServer,
+    routes: Record<string, Route>,
+  ) => Layer.Layer<HttpClient.HttpClient, never, FakeWorld>;
+  readonly storage: { layer: () => Layer.Layer<Store, never, StoreScope>; /* ... */ };
+  readonly locks: { lose: (tab?: Tab) => WorldWord; absent: () => WorldWord };
+  readonly network: { offline: () => WorldWord; online: () => WorldWord };
+  readonly world: Layer.Layer<FakeWorld, never, never>;
+  readonly Lost: typeof FakeLost;
+  readonly Refused: typeof FakeRefused;
+  readonly Closed: typeof FakeClosed;
+}`,
+  "testing-property:propertyTest": `declare function propertyTest<R extends string, Ds extends AnyDefinition>(
+  fixtures: Samples<Ds> | ReadonlyArray<Samples<Ds>>,
+  options: {
+    readonly profile: Profile;
+    readonly properties: ReadonlyArray<Rule<R, Ds>>;
+    readonly seeds: ReadonlyArray<number>;
+    readonly quietWithin?: Duration.Input;
+  },
+): Promise<PropertyResult<Ds, R>>`,
+  "testing-property:verdictOf": `declare function verdictOf<Ds extends AnyDefinition>(
+  run: Recorded<Ds>,
+  options: {
+    readonly runRules: ReadonlyArray<Rule<string, Ds>>;
+    readonly expectBroken?: ReadonlyArray<RuleToken>;
+    readonly off?: ReadonlyArray<RuleToken>;
+  },
+): Verdict`,
+  "testing-property:PropertyTestFailed": `declare class PropertyTestFailed extends Data.TaggedError("PropertyTestFailed")<{
+  readonly profile: Profile;
+  readonly seed: number;
+  readonly failures: ReadonlyArray<Failure>;
+  readonly shrunk?: StoryRun;
+}> {
+  readonly message: string;
+}`,
+  "testing-property:StoryFailed": `declare class StoryFailed extends Data.TaggedError("StoryFailed")<{
+  readonly verdict: Verdict;
+  readonly run: StoryRun;
+}> {
+  readonly message: string;
+}`,
+  "testing-traces:traceView": `declare function traceView<Names extends string = never, Ds extends AnyDefinition = AnyDefinition>(
+  run: ViewableRun<Names, Ds>,
+  options?: TraceViewOptions,
+): TraceView<Names, Ds>`,
+  "testing-traces:evidenceOf": `declare function evidenceOf<Ds extends AnyDefinition, T extends AppToken<Ds>>(
+  run: Recorded<Ds>,
+  token: T,
+  options?: { readonly actor?: ActorRef<DefinitionOf<Ds, T>> },
+): ReadonlyArray<EvidenceRecord>`,
+  "testing-traces:turnsOf": `declare function turnsOf<Ds extends AnyDefinition, T extends AppToken<Ds>>(
+  run: Recorded<Ds>,
+  token: T,
+  options?: { readonly actor?: ActorRef<DefinitionOf<Ds, T>> },
+): ReadonlyArray<TurnRecord>`,
+  "testing-traces:TraceViewEvent": `export type TraceViewEvent = {
+  readonly kind: string;
+  readonly step: number;
+  readonly actor?: string;
+  readonly summary: string;
+};`,
+  "inspect:Model": `export type Model = {
+  readonly kind: "flow-state/model";
+  readonly version: 1;
+  readonly appId: string;
+  readonly entries: ReadonlyArray<ModelEntry>;
+  readonly machines: ReadonlyArray<ModelMachine>;
+  readonly contracts: ReadonlyArray<ModelContract>;
+  readonly domains: ReadonlyArray<ModelDomain>;
+  readonly sends: ReadonlyArray<ModelSend>;
+  readonly findings: ReadonlyArray<Diagnostic>;
+  readonly appFingerprint: string;
+};
+
+declare const Model: Schema.Codec<Model>`,
+  "inspect:RuntimeCut": `export type RuntimeCut<Ds extends AnyDefinition = AnyDefinition> = {
+  readonly sequence: number;
+  readonly now: number;
+  readonly lifecycle: RuntimeLifecycle;
+  readonly actors: ReadonlyArray<CutActor<Ds>>;
+  readonly lanes: ReadonlyArray<CutLane>;
+  readonly owed: ReadonlyArray<CutOwed>;
+  readonly timers: ReadonlyArray<CutTimer>;
+  readonly uses: ReadonlyArray<CutUse>;
+};`,
+  "inspect:Evidence": `export type Evidence = Data.TaggedEnum<{
+  // Turn, Delivered, Denied, Unhandled, Emitted, Claimed, Settled, Restored, Report, ...
+}>;
+
+declare const Evidence: Schema.Codec<Evidence>`,
+};
+
+const countTypeParamsInSignature = (sig: string): number => {
+  let maxTp = 0;
+  for (const decl of sig.split("\n\n")) {
+    const firstLine = decl.split("\n")[0] ?? "";
+    const tpIdx = firstLine.indexOf("<");
+    const parenIdx = firstLine.indexOf("(");
+    const eqIdx = firstLine.indexOf(" = ");
+    if (tpIdx > 0 && (parenIdx < 0 || tpIdx < parenIdx) && (eqIdx < 0 || tpIdx < eqIdx)) {
+      const closeTp = findMatchingDelim(decl, tpIdx, "<", ">");
+      if (closeTp > tpIdx) {
+        const count = splitTopLevel(decl.slice(tpIdx + 1, closeTp), ",").length;
+        if (count > maxTp) maxTp = count;
+      }
+    }
+  }
+  return maxTp;
+};
+
+const summarizeLargeSignature = (formatted: string): string => {
+  const lines = formatted.split("\n");
+  const head = lines[0] ?? "";
+  if (lines.length <= 28) return formatted;
+  const openBrace = formatted.indexOf("{");
+  if (openBrace >= 0) {
+    const headerLine = formatted.slice(0, openBrace + 1);
+    const bodyPreview = lines
+      .slice(1, 9)
+      .map((l) => l.trimEnd())
+      .filter((l) => l.length > 0);
+    return `${headerLine}\n${bodyPreview.join("\n")}\n  // ... full shape below\n}`;
+  }
+  return `${head}\n  // ... ${lines.length} lines (expand full signature below)`;
+};
+
+const renderSignatureSection = (routeSymbolKey: string, rawSignature: string): Array<string> => {
+  const formattedFull = formatTsSignature(rawSignature);
+  const curated = CONCISE_SIGNATURES[routeSymbolKey];
+
+  if (curated !== undefined) {
+    return [
+      "**Signature**",
+      "",
+      "```ts",
+      curated,
+      "```",
+      "",
+      "<details>",
+      "<summary>Full TypeScript signature</summary>",
+      "",
+      "```ts",
+      formattedFull,
+      "```",
+      "",
+      "</details>",
+    ];
+  }
+
+  const singleLineTooLong = rawSignature
+    .split("\n\n")
+    .some((decl) => decl.split("\n")[0]!.length > 180 && countTypeParamsInSignature(decl) > 2);
+  const lineCount = formattedFull.split("\n").length;
+  const isEnumUnion = /^export type (?:Code|Classification|Format)\b/u.test(formattedFull);
+
+  if (!isEnumUnion && (singleLineTooLong || lineCount > 34)) {
+    const concise = summarizeLargeSignature(formattedFull);
+    if (concise !== formattedFull) {
+      return [
+        "**Signature**",
+        "",
+        "```ts",
+        concise,
+        "```",
+        "",
+        "<details>",
+        "<summary>Full TypeScript signature</summary>",
+        "",
+        "```ts",
+        formattedFull,
+        "```",
+        "",
+        "</details>",
+      ];
+    }
+  }
+
+  return ["**Signature**", "", "```ts", formattedFull, "```"];
+};
+
 type ParsedDoc = {
   readonly prose: string;
+  readonly see: ReadonlyArray<string>;
   readonly examples: ReadonlyArray<{ readonly title?: string; readonly code: string }>;
 };
 
@@ -1678,15 +2696,16 @@ const parseRawJsDoc = (raw: string): ParsedDoc => {
   const cleaned = stripJsDocComment(raw);
   const lines = cleaned.split("\n");
   const proseLines: Array<string> = [];
+  const see: Array<string> = [];
   const examples: Array<{ readonly title?: string; readonly code: string }> = [];
 
   let i = 0;
   while (i < lines.length) {
     const line = lines[i] ?? "";
-    const tagMatch = /^@example(?:\s+(.*))?$/u.exec(line.trim());
+    const exampleMatch = /^@example(?:\s+(.*))?$/u.exec(line.trim());
 
-    if (tagMatch !== null) {
-      const titleText = tagMatch[1]?.trim();
+    if (exampleMatch !== null) {
+      const titleText = exampleMatch[1]?.trim();
       i += 1;
       const bodyLines: Array<string> = [];
       while (i < lines.length && !/^@[a-zA-Z]+/u.test((lines[i] ?? "").trim())) {
@@ -1701,12 +2720,32 @@ const parseRawJsDoc = (raw: string): ParsedDoc => {
       continue;
     }
 
+    const seeMatch = /^@see\s+(.*)$/u.exec(line.trim());
+    if (seeMatch !== null) {
+      const firstPart = seeMatch[1]?.trim() ?? "";
+      i += 1;
+      const extra: Array<string> = firstPart.length > 0 ? [firstPart] : [];
+      while (i < lines.length && !/^@[a-zA-Z]+/u.test((lines[i] ?? "").trim())) {
+        const cont = (lines[i] ?? "").trim();
+        if (cont.length === 0) {
+          i += 1;
+          break;
+        }
+        extra.push(cont);
+        i += 1;
+      }
+      const joined = extra.join(" ").trim();
+      if (joined.length > 0) see.push(joined);
+      continue;
+    }
+
     proseLines.push(line);
     i += 1;
   }
 
   return {
     prose: proseLines.join("\n").trim(),
+    see,
     examples,
   };
 };
@@ -1767,13 +2806,20 @@ const renderSymbol = (symbol: ExtractedSymbol, catalog: ExtractedCatalog): strin
   const proseSections = parsedDocs
     .map((d) => resolveInlineLinks(d.prose, symbol.routeId, symbol.entrypoint, catalog))
     .filter((p) => p.length > 0);
+  const seeEntries = parsedDocs
+    .flatMap((d) => d.see)
+    .map((s) => resolveInlineLinks(s, symbol.routeId, symbol.entrypoint, catalog));
   const examples = parsedDocs.flatMap((d) => d.examples);
 
   if (proseSections.length > 0) {
     lines.push("", proseSections.join("\n\n"));
   }
 
-  lines.push("", "**Signature**", "", "```ts", symbol.signature, "```");
+  if (seeEntries.length > 0) {
+    lines.push("", "**See**", "", ...seeEntries.map((entry) => `- ${entry}`));
+  }
+
+  lines.push("", ...renderSignatureSection(`${symbol.routeId}:${symbol.name}`, symbol.signature));
 
   if (symbol.members.length > 0) {
     for (const member of symbol.members) {
@@ -1785,14 +2831,32 @@ const renderSymbol = (symbol: ExtractedSymbol, catalog: ExtractedCatalog): strin
           resolveInlineLinks(memberDoc.prose, symbol.routeId, symbol.entrypoint, catalog),
         );
       }
-      lines.push("", "**Signature**", "", "```ts", member.signature, "```");
+      if (memberDoc.see.length > 0) {
+        lines.push(
+          "",
+          "**See**",
+          "",
+          ...memberDoc.see.map(
+            (s) => `- ${resolveInlineLinks(s, symbol.routeId, symbol.entrypoint, catalog)}`,
+          ),
+        );
+      }
+      lines.push(
+        "",
+        ...renderSignatureSection(`${symbol.routeId}:${member.name}`, member.signature),
+      );
+      if (memberDoc.examples.length > 0) {
+        for (const ex of memberDoc.examples) {
+          lines.push("", ex.title !== undefined ? `**Example — ${ex.title}**` : "**Example**");
+          lines.push("", ex.code);
+        }
+      }
     }
   }
 
   if (examples.length > 0) {
-    lines.push("", examples.length === 1 ? "**Example**" : "**Examples**");
     for (const ex of examples) {
-      if (ex.title !== undefined) lines.push("", `*${ex.title}*`);
+      lines.push("", ex.title !== undefined ? `**Example — ${ex.title}**` : "**Example**");
       lines.push("", ex.code);
     }
   }
@@ -1824,7 +2888,11 @@ export const overviewPage = (): string => {
     [
       "# API Reference",
       "",
-      `Complete TypeScript reference for all six Flow State entry points (${totalExports} public exports across 14 concept pages).`,
+      `\`${totalExports} exports\` · \`6 entry points\` · \`15 pages\``,
+      "",
+      "Complete TypeScript reference for all six Flow State entry points.",
+      "",
+      "---",
       "",
       "## Core (`flow-state`)",
       "",
@@ -1834,6 +2902,8 @@ export const overviewPage = (): string => {
       "| --- | --- | --- |",
       ...coreRoutes.map(rowFor),
       "",
+      "---",
+      "",
       "## React (`flow-state/react`)",
       "",
       '`import { ... } from "flow-state/react"`',
@@ -1842,6 +2912,8 @@ export const overviewPage = (): string => {
       "| --- | --- | --- |",
       ...conceptRoutes.filter((r) => r.group === "react").map(rowFor),
       "",
+      "---",
+      "",
       "## Testing (`flow-state/testing`)",
       "",
       '`import { ... } from "flow-state/testing"`',
@@ -1849,6 +2921,8 @@ export const overviewPage = (): string => {
       "| Page | Covers | Key Exports |",
       "| --- | --- | --- |",
       ...testingRoutes.map(rowFor),
+      "",
+      "---",
       "",
       "## Inspection, Persistence & Server",
       "",
@@ -1878,13 +2952,17 @@ export const referencePage = (route: Route): string => {
     throw new Error(`No extracted symbols found for route ${route.id}`);
   }
 
+  const exportCount = route.categories.reduce((sum, cat) => sum + cat.symbols.length, 0);
+  const countLabel = `${exportCount} ${exportCount === 1 ? "export" : "exports"}`;
+  const guideLabel = route.guideTitle ?? "guide";
+
   const header = [
     `# ${route.title}`,
     "",
-    `\`import { ... } from "${route.importPath}"\``,
+    `\`${countLabel}\` · \`import { ... } from "${route.importPath}"\``,
     "",
     route.guideLink !== undefined
-      ? `${route.description} See the [guide](${route.guideLink}) or [API overview](/reference).`
+      ? `${route.description} See the [${guideLabel}](${route.guideLink}) guide or [API overview](/reference).`
       : `${route.description} See the [API overview](/reference).`,
   ].join("\n");
 
@@ -1895,8 +2973,8 @@ export const referencePage = (route: Route): string => {
       return renderSymbol(sym, catalog);
     });
 
-    return [`## ${cat.heading}`, ...entries].join("\n\n");
+    return [`## ${cat.heading}`, entries.join("\n\n---\n\n")].join("\n\n");
   });
 
-  return [header, ...sections].join("\n\n").trimEnd() + "\n";
+  return [header, ...sections].join("\n\n---\n\n").trimEnd() + "\n";
 };

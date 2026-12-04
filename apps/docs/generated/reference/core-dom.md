@@ -1,8 +1,10 @@
 # Rows & DOM Bridge
 
-`import { ... } from "flow-state"`
+`18 exports` · `import { ... } from "flow-state"`
 
-Operation snapshot rows, handle rows, framework-agnostic DOM bindings, and live surfaces. See the [guide](/tooling/presentations) or [API overview](/reference).
+Operation snapshot rows, handle rows, framework-agnostic DOM bindings, and live surfaces. See the [Presentations](/testing/presentations) guide or [API overview](/reference).
+
+---
 
 ## Snapshot Rows
 
@@ -17,37 +19,53 @@ A read's row as a snapshot shows it: `Pending`, `Ready`, `Refreshing`, `Failure`
 
 ```ts
 export type ReadRow<D = unknown, E = unknown, K = Values> = Data.TaggedEnum<{
-    Pending: {
-        key: K;
-        data: D | undefined;
-        predicted: boolean;
-    };
-    Ready: {
-        key: K;
-        data: D;
-        predicted: boolean;
-    };
-    Refreshing: {
-        key: K;
-        data: D;
-        predicted: boolean;
-    };
-    Failure: {
-        key: K;
-        data: D | undefined;
-        predicted: boolean;
-        error: E;
-    };
-    Defect: {
-        key: K;
-        data: D | undefined;
-        predicted: boolean;
-    };
-    Interrupted: {
-        key: K;
-        data: D | undefined;
-        predicted: boolean;
-    };
+  Pending: { key: K; data: D | undefined; predicted: boolean };
+  Ready: { key: K; data: D; predicted: boolean };
+  Refreshing: { key: K; data: D; predicted: boolean };
+  Failure: { key: K; data: D | undefined; predicted: boolean; error: E };
+  Defect: { key: K; data: D | undefined; predicted: boolean };
+  Interrupted: { key: K; data: D | undefined; predicted: boolean };
+}>;
+
+declare const ReadRow: Data.TaggedEnum.Constructor<ReadRow>
+```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+export type ReadRow<D = unknown, E = unknown, K = Values> = Data.TaggedEnum<{
+  Pending: {
+    key: K;
+    data: D | undefined;
+    predicted: boolean;
+  };
+  Ready: {
+    key: K;
+    data: D;
+    predicted: boolean;
+  };
+  Refreshing: {
+    key: K;
+    data: D;
+    predicted: boolean;
+  };
+  Failure: {
+    key: K;
+    data: D | undefined;
+    predicted: boolean;
+    error: E;
+  };
+  Defect: {
+    key: K;
+    data: D | undefined;
+    predicted: boolean;
+  };
+  Interrupted: {
+    key: K;
+    data: D | undefined;
+    predicted: boolean;
+  };
 }>;
 
 declare const ReadRow: {
@@ -55,68 +73,74 @@ declare const ReadRow: {
     readonly key: C;
     readonly data: A | undefined;
     readonly predicted: boolean;
-}) => {
+  }) => {
     readonly _tag: "Defect";
     readonly key: C;
     readonly data: A | undefined;
     readonly predicted: boolean;
-}
+  }
   readonly Failure: <A, B, C>(args: {
     readonly key: C;
     readonly data: A | undefined;
     readonly predicted: boolean;
     readonly error: B;
-}) => {
+  }) => {
     readonly _tag: "Failure";
     readonly key: C;
     readonly data: A | undefined;
     readonly predicted: boolean;
     readonly error: B;
-}
+  }
   readonly Interrupted: <A, B, C>(args: {
     readonly key: C;
     readonly data: A | undefined;
     readonly predicted: boolean;
-}) => {
+  }) => {
     readonly _tag: "Interrupted";
     readonly key: C;
     readonly data: A | undefined;
     readonly predicted: boolean;
-}
+  }
   readonly Pending: <A, B, C>(args: {
     readonly key: C;
     readonly data: A | undefined;
     readonly predicted: boolean;
-}) => {
+  }) => {
     readonly _tag: "Pending";
     readonly key: C;
     readonly data: A | undefined;
     readonly predicted: boolean;
-}
+  }
   readonly Ready: <A, B, C>(args: {
     readonly key: C;
     readonly data: A;
     readonly predicted: boolean;
-}) => {
+  }) => {
     readonly _tag: "Ready";
     readonly key: C;
     readonly data: A;
     readonly predicted: boolean;
-}
+  }
   readonly Refreshing: <A, B, C>(args: {
     readonly key: C;
     readonly data: A;
     readonly predicted: boolean;
-}) => {
+  }) => {
     readonly _tag: "Refreshing";
     readonly key: C;
     readonly data: A;
     readonly predicted: boolean;
-}
-  readonly $is: <Tag extends ReadRow["_tag"]>(tag: Tag) => (u: unknown) => u is Extract<ReadRow, { readonly _tag: Tag }>
+  }
+  readonly $is: <Tag extends ReadRow["_tag"]>(
+    tag: Tag,
+  ) => (u: unknown) => u is Extract<ReadRow, { readonly _tag: Tag }>
   readonly $match: Data.TaggedEnum.Constructor<ReadRow>["$match"]
 }
 ```
+
+</details>
+
+---
 
 ### FeedFailure
 
@@ -128,38 +152,58 @@ The built-in lifecycle failure modes delivered by a stream's `failure` mapper or
 
 ```ts
 export type FeedFailure = Data.TaggedEnum<{
-    Closed: {};
-    Silent: {};
-    Flapping: {};
-    Defect: {
-        cause: unknown;
-    };
-    Interrupted: {};
+  Unproven: {};
+  Lost: {};
+  Reset: {};
+  Disconnected: { reason: string };
+}>;
+
+declare const FeedFailure: Data.TaggedEnum.Constructor<FeedFailure>
+```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+export type FeedFailure = Data.TaggedEnum<{
+  Closed: {};
+  Silent: {};
+  Flapping: {};
+  Defect: {
+    cause: unknown;
+  };
+  Interrupted: {};
 }>;
 
 declare const FeedFailure: {
   readonly Closed: (args: void) => {
     readonly _tag: "Closed";
-}
+  }
   readonly Defect: (args: {
     readonly cause: unknown;
-}) => {
+  }) => {
     readonly _tag: "Defect";
     readonly cause: unknown;
-}
+  }
   readonly Flapping: (args: void) => {
     readonly _tag: "Flapping";
-}
+  }
   readonly Interrupted: (args: void) => {
     readonly _tag: "Interrupted";
-}
+  }
   readonly Silent: (args: void) => {
     readonly _tag: "Silent";
-}
-  readonly $is: <Tag extends FeedFailure["_tag"]>(tag: Tag) => (u: unknown) => u is Extract<FeedFailure, { readonly _tag: Tag }>
+  }
+  readonly $is: <Tag extends FeedFailure["_tag"]>(
+    tag: Tag,
+  ) => (u: unknown) => u is Extract<FeedFailure, { readonly _tag: Tag }>
   readonly $match: Data.TaggedEnum.Constructor<FeedFailure>["$match"]
 }
 ```
+
+</details>
+
+---
 
 ### EveryStreamRow
 
@@ -171,14 +215,16 @@ Snapshot row for an `"every"` stream key.
 
 ```ts
 export type EveryStreamRow<E = never, K = Record<never, never>> = {
-    readonly kind: "stream";
-    readonly key: K;
-    readonly connection: StreamConnection;
-    readonly drop: StreamDrop | undefined;
-    readonly failure: E | FeedFailure | undefined;
-    readonly catchingUp: boolean;
+  readonly kind: "stream";
+  readonly key: K;
+  readonly connection: StreamConnection;
+  readonly drop: StreamDrop | undefined;
+  readonly failure: E | FeedFailure | undefined;
+  readonly catchingUp: boolean;
 };
 ```
+
+---
 
 ### LatestStreamRow
 
@@ -189,19 +235,25 @@ Snapshot row for a `"latest"` stream key.
 **Signature**
 
 ```ts
-export type LatestStreamRow<A = unknown, E = never, K = Record<never, never>> = {
-    readonly kind: "stream";
-    readonly key: K;
-    readonly connection: StreamConnection;
-    readonly drop: StreamDrop | undefined;
-    readonly failure: E | FeedFailure | undefined;
-    readonly value: A | undefined;
-    readonly last: {
-        readonly value: A;
-        readonly at: number;
-    } | undefined;
+export type LatestStreamRow<
+  A = unknown,
+  E = never,
+  K = Record<never, never>,
+> = {
+  readonly kind: "stream";
+  readonly key: K;
+  readonly connection: StreamConnection;
+  readonly drop: StreamDrop | undefined;
+  readonly failure: E | FeedFailure | undefined;
+  readonly value: A | undefined;
+  readonly last: {
+    readonly value: A;
+    readonly at: number;
+  } | undefined;
 };
 ```
+
+---
 
 ### StreamRow
 
@@ -212,8 +264,12 @@ A stream operation's snapshot row: `"every"` or `"latest"`.
 **Signature**
 
 ```ts
-export type StreamRow<A = unknown, E = never, K = Record<never, never>> = EveryStreamRow<E, K> | LatestStreamRow<A, E, K>;
+export type StreamRow<A =
+  | unknown, E = never, K = Record<never, never>> = EveryStreamRow<E, K>
+  | LatestStreamRow<A, E, K>;
 ```
+
+---
 
 ### WriteRow
 
@@ -226,27 +282,49 @@ carries `pending`, `retryCount`, and `attempt?`; other policies add `uncertain` 
 **Signature**
 
 ```ts
-export type WriteRow<I = Values, K = Values, P = never, C extends Concurrency = Concurrency> = Simplify<(C extends "cancel" ? {
-    readonly pending: boolean;
-    readonly retryCount: number;
+export type WriteRow<D = unknown, E = unknown, P = never> = {
+  readonly _tag: "Idle" | "InFlight" | "Waiting" | "Settled" | "Uncertain";
+  readonly attemptId?: string;
+  readonly progress?: P;
+  readonly data?: D;
+  readonly error?: E;
+};
+```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+export type WriteRow<
+  I = Values,
+  K = Values,
+  P = never,
+  C extends Concurrency = Concurrency,
+> = Simplify<(C extends "cancel" ? {
+  readonly pending: boolean;
+  readonly retryCount: number;
 } : "serialize" extends C ? C extends "serialize" ? {
-    readonly pending: boolean;
-    readonly uncertain: boolean;
-    readonly waiting: boolean;
-    readonly retryCount: number;
-    readonly outstanding: number;
+  readonly pending: boolean;
+  readonly uncertain: boolean;
+  readonly waiting: boolean;
+  readonly retryCount: number;
+  readonly outstanding: number;
 } : {
-    readonly pending: boolean;
-    readonly uncertain: boolean;
-    readonly waiting: boolean;
-    readonly retryCount: number;
+  readonly pending: boolean;
+  readonly uncertain: boolean;
+  readonly waiting: boolean;
+  readonly retryCount: number;
 } : {
-    readonly pending: boolean;
-    readonly uncertain: boolean;
-    readonly waiting: boolean;
-    readonly retryCount: number;
+  readonly pending: boolean;
+  readonly uncertain: boolean;
+  readonly waiting: boolean;
+  readonly retryCount: number;
 }) & AttemptField<I, K> & ProgressField<P>>;
 ```
+
+</details>
+
+---
 
 ## Handle Rows
 
@@ -259,8 +337,13 @@ One row of `handle`: a fixed event of the actor, a built one, or `{ send, also }
 **Signature**
 
 ```ts
-export type Row<Ev extends Tagged, E> = Fixed<Ev> | Built<Ev, E> | Kept<Ev, E>;
+export type Row<Ev extends Tagged, E> =
+  | Fixed<Ev>
+  | Built<Ev, E>
+  | Kept<Ev, E>;
 ```
+
+---
 
 ### Built
 
@@ -273,12 +356,14 @@ reads the gesture's own event `E`; it may return null to send nothing.
 
 ```ts
 export type Built<Ev extends Tagged, E> = {
-    readonly ending: {
-        readonly event: Ev["_tag"];
-    };
-    readonly "~maps"?: (value: E, context: never) => PayloadsOf<Ev> | null;
+  readonly ending: {
+    readonly event: Ev["_tag"];
+  };
+  readonly "~maps"?: (value: E, context: never) => PayloadsOf<Ev> | null;
 };
 ```
+
+---
 
 ### Kept
 
@@ -291,10 +376,12 @@ first; `also` alone sends nothing and declares nothing.
 
 ```ts
 export type Kept<Ev extends Tagged, E> = {
-    readonly send?: Ev | Built<Ev, E>;
-    readonly also?: (e: E) => void;
+  readonly send?: Ev | Built<Ev, E>;
+  readonly also?: (e: E) => void;
 };
 ```
+
+---
 
 ## DOM Bridge & Surface
 
@@ -307,18 +394,56 @@ The DOM `handle`, with its declare, callback, skip and presenting.
 **Signature**
 
 ```ts
-declare function handle<A extends Actor>(actor: A | null, rows: DomRows<EventOfActor<A>>, userProps?: DomUser | Connectable): Connectable
+declare function handle<A extends Actor>(
+  actor: A | null,
+  rows: DomRows<EventOfActor<A>>,
+): DomUser
 
 declare namespace handle {
-  export function declare<A extends Actor>(actor: A | null, event: EventOfActor<A>, userProps?: Connectable): Connectable<Element>
-  export function callback<A extends Actor, Args extends ReadonlyArray<unknown>, const Sends extends ReadonlyArray<(...payload: never) => EventOfActor<A>>>(actor: A | null, build: (...args: Args) => ReturnType<Sends[number]> | null, options: {
-    readonly sends: Sends;
-    readonly name?: string;
-}): (...args: Args) => void
+  export function declare<A extends Actor>(actor: A | null, event: EventOfActor<A>): DomUser
+  export function callback<A extends Actor>(
+    actor: A | null,
+    build: (...args: ReadonlyArray<unknown>) => EventOfActor<A> | null,
+    options: { readonly sends: ReadonlyArray<EventToken>; readonly name?: string },
+  ): (...args: ReadonlyArray<unknown>) => void
   export function skip(e: Event): void
   export function presenting(e: Event): boolean
 }
 ```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+declare function handle<A extends Actor>(
+  actor: A | null,
+  rows: DomRows<EventOfActor<A>>,
+  userProps?: DomUser | Connectable,
+): Connectable
+
+declare namespace handle {
+  export function declare<A extends Actor>(
+    actor: A | null,
+    event: EventOfActor<A>,
+    userProps?: Connectable,
+  ): Connectable<Element>
+  export function callback<
+    A extends Actor,
+    Args extends ReadonlyArray<unknown>,
+    const Sends extends ReadonlyArray<(...payload: never) => EventOfActor<A>>,
+  >(
+    actor: A | null,
+    build: (...args: Args) => ReturnType<Sends[number]> | null,
+    options: {
+    readonly sends: Sends;
+    readonly name?: string;
+  }): (...args: Args) => void
+  export function skip(e: Event): void
+  export function presenting(e: Event): boolean
+}
+```
+
+</details>
 
 #### handle.declare
 
@@ -330,7 +455,11 @@ element whose own code or a library sends.
 **Signature**
 
 ```ts
-declare function handle.declare<A extends Actor>(actor: A | null, event: EventOfActor<A>, userProps?: Connectable): Connectable<Element>
+declare function handle.declare<A extends Actor>(
+  actor: A | null,
+  event: EventOfActor<A>,
+  userProps?: Connectable,
+): Connectable<Element>
 ```
 
 #### handle.callback
@@ -343,9 +472,16 @@ events listed in `sends`, or null to send nothing.
 **Signature**
 
 ```ts
-declare function handle.callback<A extends Actor, Args extends ReadonlyArray<unknown>, const Sends extends ReadonlyArray<(...payload: never) => EventOfActor<A>>>(actor: A | null, build: (...args: Args) => ReturnType<Sends[number]> | null, options: {
-    readonly sends: Sends;
-    readonly name?: string;
+declare function handle.callback<
+  A extends Actor,
+  Args extends ReadonlyArray<unknown>,
+  const Sends extends ReadonlyArray<(...payload: never) => EventOfActor<A>>,
+>(
+  actor: A | null,
+  build: (...args: Args) => ReturnType<Sends[number]> | null,
+  options: {
+  readonly sends: Sends;
+  readonly name?: string;
 }): (...args: Args) => void
 ```
 
@@ -373,6 +509,8 @@ Whether the gesture happens inside a player, where sends are inert.
 declare function handle.presenting(e: Event): boolean
 ```
 
+---
+
 ### connect
 
 `function` · `namespace`
@@ -383,7 +521,10 @@ Connections; returns the disconnect.
 **Signature**
 
 ```ts
-declare function connect<El extends Element>(el: El, declared: Connectable<El>): () => void
+declare function connect<El extends Element>(
+  el: El,
+  declared: Connectable<El>,
+): () => void
 
 declare namespace connect {
   export function all(...disconnects: ReadonlyArray<() => void>): () => void
@@ -399,8 +540,12 @@ One disconnect for several.
 **Signature**
 
 ```ts
-declare function connect.all(...disconnects: ReadonlyArray<() => void>): () => void
+declare function connect.all(
+  ...disconnects: ReadonlyArray<() => void>,
+): () => void
 ```
+
+---
 
 ### surfaceOf
 
@@ -424,6 +569,8 @@ observer is attached.
 declare function surfaceOf<R>(runtime: Runtime<R>): Surface
 ```
 
+---
+
 ### Connectable
 
 `type`
@@ -435,9 +582,11 @@ element it fits.
 
 ```ts
 export type Connectable<El extends Element = HTMLElement> = {
-    readonly [connectableMark]?: (el: El) => void;
+  readonly [connectableMark]?: (el: El) => void;
 };
 ```
+
+---
 
 ### DomArg
 
@@ -450,9 +599,11 @@ The event a DOM row or handler takes: the DOM event of its name, with its elemen
 
 ```ts
 export type DomArg<K extends keyof HTMLElementEventMap> = HTMLElementEventMap[K] & {
-    readonly currentTarget: DomEl<K>;
+  readonly currentTarget: DomEl<K>;
 };
 ```
+
+---
 
 ### DomRows
 
@@ -465,11 +616,13 @@ DOM `handle`'s rows: one per DOM event name, each one of the actor's events, a b
 
 ```ts
 export type DomRows<Ev extends {
-    readonly _tag: string;
+  readonly _tag: string;
 }> = {
-    readonly [K in keyof HTMLElementEventMap]?: Row<Ev, DomArg<K>>;
+  readonly [K in keyof HTMLElementEventMap]?: Row<Ev, DomArg<K>>;
 };
 ```
+
+---
 
 ### DomUser
 
@@ -481,9 +634,11 @@ The user's own DOM handlers a declaration runs first.
 
 ```ts
 export type DomUser = {
-    readonly [K in keyof HTMLElementEventMap]?: (e: DomArg<K>) => void;
+  readonly [K in keyof HTMLElementEventMap]?: (e: DomArg<K>) => void;
 };
 ```
+
+---
 
 ### Origin
 
@@ -497,14 +652,16 @@ Ids and kinds only: no DOM node and no field value.
 
 ```ts
 export type Origin = {
-    readonly via: "prop" | "callback";
-    readonly source: "react" | "dom";
-    readonly name: string;
-    readonly reason?: string;
-    readonly input: "mouse" | "touch" | "pen" | "keyboard" | "virtual" | "programmatic";
-    readonly trusted: boolean;
+  readonly via: "prop" | "callback";
+  readonly source: "react" | "dom";
+  readonly name: string;
+  readonly reason?: string;
+  readonly input: "mouse" | "touch" | "pen" | "keyboard" | "virtual" | "programmatic";
+  readonly trusted: boolean;
 };
 ```
+
+---
 
 ### Surface
 
@@ -517,9 +674,9 @@ sends are inert.
 
 ```ts
 export type Surface = {
-    readonly ensure: <D extends AnyDefinition>(ref: ActorRef<D>) => {
-        readonly actor: Actor<D>;
-        readonly release: () => void;
-    };
+  readonly ensure: <D extends AnyDefinition>(ref: ActorRef<D>) => {
+    readonly actor: Actor<D>;
+    readonly release: () => void;
+  };
 };
 ```

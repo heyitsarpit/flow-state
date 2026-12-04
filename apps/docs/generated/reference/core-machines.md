@@ -1,8 +1,10 @@
 # Machines
 
-`import { ... } from "flow-state"`
+`19 exports` · `import { ... } from "flow-state"`
 
-Machine definitions, state transitions, fragments, rules, schedules, and Flow markers. See the [guide](/concepts/machines) or [API overview](/reference).
+Machine definitions, state transitions, fragments, rules, schedules, and Flow markers. See the [States & Events](/machines/states-and-events) guide or [API overview](/reference).
+
+---
 
 ## Definitions & Machines
 
@@ -31,8 +33,46 @@ no default; `operations` runs once, with the internal events' tokens.
 **Signature**
 
 ```ts
-declare function definition<const States extends StateTree, const Ev extends Readonly<Record<string, EventFields>>, const In extends Readonly<Record<string, EventFields>> = Record<never, never>, M extends MemoryConfig = Record<never, never>, O extends Readonly<Record<string, OperationsEntry<Id>>> = Record<never, never>, Cx extends ContextConfig = Record<never, never>, const Id extends string = string, const Sch extends ScheduleDecls = Record<never, never>, Tr extends Readonly<Record<string, Placed>> = Record<never, never>, const Em extends EmitsConfig = Record<never, never>, Pr extends PropsConfig = Record<never, never>>(config: DefinitionConfig<States, Ev, In, M, O, Cx, Id, Sch, Tr, Em, Pr> & DefinitionCheck<States, Id> & SlotCheck<SlotsOf<States, Tr>, MemoryOf<M>> & DefinitionFillsCheck<FlatOperations<O>, MemoryOf<M>>): Definition<States, Ev, In, M, FlatOps<O>, Cx, Id, Sch, Tr, false, Em, Pr>
+declare function definition<Id extends string>(config: {
+  readonly id: Id;
+  readonly persist?: boolean;
+  readonly states: StateTree;
+  readonly events: Readonly<Record<string, EventFields>>;
+  readonly internalEvents?: Readonly<Record<string, EventFields>>;
+  readonly memory?: MemoryConfig;
+  readonly context?: ContextConfig;
+  readonly operations?: (tokens: { readonly E: EventTokens }) => OperationsMap;
+  readonly schedules?: ScheduleDecls;
+  readonly traits?: Readonly<Record<string, Placement>>;
+  readonly emits?: EmitsConfig;
+  readonly props?: PropsConfig;
+}): Definition<Id>
 ```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+declare function definition<
+  const States extends StateTree,
+  const Ev extends Readonly<Record<string, EventFields>>,
+  const In extends Readonly<Record<string, EventFields>> = Record<never, never>,
+  M extends MemoryConfig = Record<never, never>,
+  O extends Readonly<Record<string, OperationsEntry<Id>>> = Record<never, never>,
+  Cx extends ContextConfig = Record<never, never>,
+  const Id extends string = string,
+  const Sch extends ScheduleDecls = Record<never, never>,
+  Tr extends Readonly<Record<string, Placed>> = Record<never, never>,
+  const Em extends EmitsConfig = Record<never, never>,
+  Pr extends PropsConfig = Record<never, never>,
+>(
+  config: DefinitionConfig<States, Ev, In, M, O, Cx, Id, Sch, Tr, Em, Pr> & DefinitionCheck<States, Id> & SlotCheck<SlotsOf<States, Tr>, MemoryOf<M>> & DefinitionFillsCheck<FlatOperations<O>, MemoryOf<M>>,
+): Definition<States, Ev, In, M, FlatOps<O>, Cx, Id, Sch, Tr, false, Em, Pr>
+```
+
+</details>
+
+---
 
 ### machine
 
@@ -64,8 +104,28 @@ may decline it. Guards, targets and memory updates stay in that event's `on` han
 **Signature**
 
 ```ts
-declare function machine<D extends AnyDefinition, B extends MachineBody<D> = MachineBody<D>>(definition: D, body: BodyOf<NoInfer<D>, B>): Machine<D, never, true>
+declare function machine<D extends AnyDefinition>(
+  definition: D,
+  body: (tokens: BodyTokens<D>) => MachineBody<D>,
+): Machine<D, never, true>
 ```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+declare function machine<
+  D extends AnyDefinition,
+  B extends MachineBody<D> = MachineBody<D>,
+>(
+  definition: D,
+  body: BodyOf<NoInfer<D>, B>,
+): Machine<D, never, true>
+```
+
+</details>
+
+---
 
 ### Flow
 
@@ -97,59 +157,120 @@ Flow's markers for definitions and schedules.
 
 ```ts
 declare namespace Flow {
+  export const initial: <S extends Plain>(
+    schema: S,
+    value: S["Type"],
+  ) => Initial<S>
+  export const input: <S extends Plain>(schema: S) => Input<S>
+  export const private: <F>(field: F) => Private<F>
+  export const uncertain: <F extends Fields>(fields: F) => Uncertain<F>
+  export const context: (
+    tokenOrSchema: Token | Schema,
+    spec?: ContextSpec,
+  ) => ContextSlot
+  export const state: <C, T>(
+    children: C,
+    options: { readonly traits: T },
+  ) => PlacedState<C, T>
+  export const exit: <F extends Fields>(fields: F) => Exit<F>
+  export const callback: <F extends Fields>(fields: F) => Callback<F>
+  export const guard: <F extends Fields>(fields: F) => GuardPort<F>
+  export const optional: (port: Callback | GuardPort) => OptionalPort
+  export const entry: Entry
+  export const ignore: Ignore
+  export type Unknown = Data.TaggedEnum<{ ... }>
+  export type NotSent = { readonly _tag: NotSentTag }
+}
+```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+declare namespace Flow {
   export type Unknown = Data.TaggedEnum<{
-      Outcome: {
-          error: unknown;
-      };
-      StillUnknown: {
-          failure: unknown;
-      };
-      Defect: {
-          cause: Cause.Cause<unknown>;
-      };
-      Cancelled: {};
-      Restored: {};
-      Interrupted: {};
-      StorageFailure: {};
-      Disposed: {};
-      Abandoned: {};
+    Outcome: {
+      error: unknown;
+    };
+    StillUnknown: {
+      failure: unknown;
+    };
+    Defect: {
+      cause: Cause.Cause<unknown>;
+    };
+    Cancelled: {};
+    Restored: {};
+    Interrupted: {};
+    StorageFailure: {};
+    Disposed: {};
+    Abandoned: {};
   }>;
   export type NotSent = {
-      readonly _tag: "Cancelled";
+    readonly _tag: "Cancelled";
   } | {
-      readonly _tag: "Disposed";
+    readonly _tag: "Disposed";
   } | {
-      readonly _tag: "NoPersistence";
+    readonly _tag: "NoPersistence";
   } | {
-      readonly _tag: "Rejected";
+    readonly _tag: "Rejected";
   } | {
-      readonly _tag: "Restored";
+    readonly _tag: "Restored";
   } | {
-      readonly _tag: "StorageFailure";
+    readonly _tag: "StorageFailure";
   } | {
-      readonly _tag: "Unencodable";
+    readonly _tag: "Unencodable";
   };
   export type Ignore = Branded<"ignore">;
-  export const initial: <S extends Plain>(schema: S, value: S["Type"]) => Initial<S>
+  export const initial: <S extends Plain>(
+    schema: S,
+    value: S["Type"],
+  ) => Initial<S>
   export const input: <S extends Plain>(schema: S) => Input<S>
-  export const private: <F extends Initial | OptionalField | Plain>(field: F) => Private<F>
+  export const private: <F extends Initial | OptionalField | Plain>(
+    field: F,
+  ) => Private<F>
   export const uncertain: <const F extends Fields>(fields: F) => Uncertain<F>
   export const entry: Entry
-  export const context: <V, Id extends string, P>(token: MemoryToken<V, Id, P>) => ContextSlot<V, P>
-  export const context: <L extends string, Id extends string, P>(token: StateNameToken<L, Id, P>) => ContextSlot<L, P>
-  export const context: <Id extends string, P>(token: StateToken<string, Id, string, string, P>) => ContextSlot<boolean, P>
-  export const context: <V, I, const R extends Readonly<Record<string, ReadToken>>>(schema: Schema.Codec<V, I>, spec: {
+  export const context: <
+    V,
+    Id extends string,
+    P,
+  >(
+    token: MemoryToken<V, Id, P>,
+  ) => ContextSlot<V, P>
+  export const context: <
+    L extends string,
+    Id extends string,
+    P,
+  >(
+    token: StateNameToken<L, Id, P>,
+  ) => ContextSlot<L, P>
+  export const context: <Id extends string, P>(
+    token: StateToken<string, Id, string, string, P>,
+  ) => ContextSlot<boolean, P>
+  export const context: <
+    V,
+    I,
+    const R extends Readonly<Record<string, ReadToken>>,
+  >(schema: Schema.Codec<V, I>, spec: {
     readonly reads: R & OneProvider<R>;
     readonly select: (values: ReadValues<R>) => NoInfer<V>;
-}) => ContextSlot<V, ProviderOfRead<R[keyof R]>>
-  export const state: <const C, const T extends Readonly<Record<string, Placed>>>(children: C, options: {
+  }) => ContextSlot<V, ProviderOfRead<R[keyof R]>>
+  export const state: <
+    const C,
+    const T extends Readonly<Record<string, Placed>>,
+  >(children: C, options: {
     readonly traits: T;
-}) => PlacedState<C, T>
+  }) => PlacedState<C, T>
   export const exit: <const F extends Fields>(fields: F) => Exit<F>
   export const callback: <const F extends Fields>(fields: F) => Callback<F>
   export const guard: <const F extends Fields>(fields: F) => GuardPort<F>
-  export const optional: <F extends Fields>(port: Callback<F>) => OptionalCallback<F>
-  export const optional: <F extends Fields>(port: GuardPort<F>) => OptionalGuard<F>
+  export const optional: <F extends Fields>(
+    port: Callback<F>,
+  ) => OptionalCallback<F>
+  export const optional: <F extends Fields>(
+    port: GuardPort<F>,
+  ) => OptionalGuard<F>
   export const ignore: Ignore
   export const NotSent: Schema.TaggedUnion<{
     readonly Cancelled: Schema.TaggedStruct<"Cancelled", {}>;
@@ -159,26 +280,28 @@ declare namespace Flow {
     readonly Restored: Schema.TaggedStruct<"Restored", {}>;
     readonly StorageFailure: Schema.TaggedStruct<"StorageFailure", {}>;
     readonly Unencodable: Schema.TaggedStruct<"Unencodable", {}>;
-}>
+  }>
   export const Unknown: Schema.TaggedUnion<{
     readonly Abandoned: Schema.TaggedStruct<"Abandoned", {}>;
     readonly Cancelled: Schema.TaggedStruct<"Cancelled", {}>;
     readonly Defect: Schema.TaggedStruct<"Defect", {
-        cause: Schema.Cause<Schema.Unknown, Schema.Unknown>;
+      cause: Schema.Cause<Schema.Unknown, Schema.Unknown>;
     }>;
     readonly Disposed: Schema.TaggedStruct<"Disposed", {}>;
     readonly Interrupted: Schema.TaggedStruct<"Interrupted", {}>;
     readonly Outcome: Schema.TaggedStruct<"Outcome", {
-        error: Schema.Unknown;
+      error: Schema.Unknown;
     }>;
     readonly Restored: Schema.TaggedStruct<"Restored", {}>;
     readonly StillUnknown: Schema.TaggedStruct<"StillUnknown", {
-        failure: Schema.Unknown;
+      failure: Schema.Unknown;
     }>;
     readonly StorageFailure: Schema.TaggedStruct<"StorageFailure", {}>;
-}>
+  }>
 }
 ```
+
+</details>
 
 #### Flow.Unknown
 
@@ -190,21 +313,21 @@ The eight ways a write's outcome can be uncertain.
 
 ```ts
 export type Unknown = Data.TaggedEnum<{
-    Outcome: {
-        error: unknown;
-    };
-    StillUnknown: {
-        failure: unknown;
-    };
-    Defect: {
-        cause: Cause.Cause<unknown>;
-    };
-    Cancelled: {};
-    Restored: {};
-    Interrupted: {};
-    StorageFailure: {};
-    Disposed: {};
-    Abandoned: {};
+  Outcome: {
+    error: unknown;
+  };
+  StillUnknown: {
+    failure: unknown;
+  };
+  Defect: {
+    cause: Cause.Cause<unknown>;
+  };
+  Cancelled: {};
+  Restored: {};
+  Interrupted: {};
+  StorageFailure: {};
+  Disposed: {};
+  Abandoned: {};
 }>;
 ```
 
@@ -218,19 +341,19 @@ The ways a commit ends without being sent.
 
 ```ts
 export type NotSent = {
-    readonly _tag: "Cancelled";
+  readonly _tag: "Cancelled";
 } | {
-    readonly _tag: "Disposed";
+  readonly _tag: "Disposed";
 } | {
-    readonly _tag: "NoPersistence";
+  readonly _tag: "NoPersistence";
 } | {
-    readonly _tag: "Rejected";
+  readonly _tag: "Rejected";
 } | {
-    readonly _tag: "Restored";
+  readonly _tag: "Restored";
 } | {
-    readonly _tag: "StorageFailure";
+  readonly _tag: "StorageFailure";
 } | {
-    readonly _tag: "Unencodable";
+  readonly _tag: "Unencodable";
 };
 ```
 
@@ -245,6 +368,8 @@ Marker ignoring an ending (`Flow.ignore`).
 ```ts
 export type Ignore = Branded<"ignore">;
 ```
+
+---
 
 ### send
 
@@ -282,7 +407,14 @@ or counts as a use of one. A target with no actor is reported on the sender as
 **Signature**
 
 ```ts
-declare function send<M, P, D extends AnyDefinition>(to: (input: NoInfer<SendArg<M, P>>) => ActorRef<D>, event: NoInfer<SendEvent<SendArg<M, P>, D>>): SendToken<M, P>
+declare function send<
+  M,
+  P,
+  D extends AnyDefinition,
+>(
+  to: (input: NoInfer<SendArg<M, P>>) => ActorRef<D>,
+  event: NoInfer<SendEvent<SendArg<M, P>, D>>,
+): SendToken<M, P>
 ```
 
 **Example**
@@ -299,6 +431,8 @@ on: {
   },
 }
 ```
+
+---
 
 ### Definition
 
@@ -327,41 +461,86 @@ context: { user: Flow.context(Session.M.user), signedIn: Flow.context(Session.S.
 **Signature**
 
 ```ts
-export type Definition<States extends StateTree = StateTree, Ev extends Readonly<Record<string, EventFields>> = Readonly<Record<string, EventFields>>, In extends Readonly<Record<string, EventFields>> = Readonly<Record<string, EventFields>>, M extends MemoryConfig = MemoryConfig, O extends Readonly<Record<string, Bound>> = Readonly<Record<string, Bound>>, Cx extends ContextConfig = ContextConfig, Id extends string = string, Sch extends ScheduleDecls = ScheduleDecls, Tr extends Readonly<Record<string, Placed>> = Record<never, never>, Fragment extends boolean = false, Em extends EmitsConfig = Record<never, never>, Pr extends PropsConfig = Record<never, never>> = Branded<"definition"> & {
-    readonly [Declared]: Declaration<States, Ev, In, M, O, Cx, Sch, Em, Pr> & {
-        readonly traits: Tr;
-        readonly fragment: Fragment;
-    };
-    readonly id: Id;
-    readonly persist: boolean;
-    readonly M: {
-        readonly [K in keyof OutsideOf<M> & string]-?: MemoryToken<OutsideOf<M>[K], Id, ProvidedBy<States, M>>;
-    };
-    readonly state: StateNameToken<LeavesOf<States>, Id, ProvidedBy<States, M>>;
-    readonly S: StateTokens<States, "", Id, LeavesOf<States>, ProvidedBy<States, M>> & {
-        readonly root: RootToken<LeavesOf<States>, NamesOf<States>>;
-    };
-    readonly E: Tokens<Ev & In, Id> & RaiseFamilies<SlotsOf<States, Tr>, MemoryOf<M>, Id>;
-    readonly O: Handles<O, MemoryOf<M>, Id, LeavesOf<States>, Partial<ContextOf<Cx>>>;
-    readonly Event: Schema.Codec<{
-        readonly [K in keyof Ev & string]: Envelope<K, PayloadOf<Ev[K]>>;
-    }[keyof Ev & string], EventEncodedOf<Ev>>;
-    readonly State: Schema.Codec<LeavesOf<States>, string>;
-    readonly Input: Schema.Codec<InputOf<M>, InputEncodedOf<M>>;
-    readonly Memory: Schema.Codec<MemoryOf<M>, MemoryEncodedOf<M>>;
-    readonly Snapshot: Schema.Codec<{
-        readonly state: LeavesOf<States>;
-        readonly memory: OutsideOf<M>;
-    }, {
-        readonly state: LeavesOf<States>;
-        readonly memory: OutsideEncodedOf<M>;
-    }>;
-    readonly Emits: {
-        readonly [K in keyof Em]: Schema.Struct<Em[K]>;
-    };
-    readonly Props: Schema.Struct<Pr>;
+export type Definition<Id extends string = string> = {
+  readonly id: Id;
+  readonly persist: boolean;
+  readonly M: MemoryTokens;
+  readonly state: StateNameToken;
+  readonly S: StateTokens & { readonly root: RootToken };
+  readonly E: EventTokens;
+  readonly O: OperationHandles;
+  readonly Event: Schema.Codec<PublicEvent>;
+  readonly State: Schema.Codec<LeafState, string>;
+  readonly Input: Schema.Codec<Input>;
+  readonly Memory: Schema.Codec<Memory>;
+  readonly Snapshot: Schema.Codec<OutsideSnapshot>;
+  readonly Emits: EmitsSchemas;
+  readonly Props: Schema.Struct<PropsConfig>;
 };
 ```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+export type Definition<
+  States extends StateTree = StateTree,
+  Ev extends Readonly<Record<string, EventFields>> = Readonly<Record<string, EventFields>>,
+  In extends Readonly<Record<string, EventFields>> = Readonly<Record<string, EventFields>>,
+  M extends MemoryConfig = MemoryConfig,
+  O extends Readonly<Record<string, Bound>> = Readonly<Record<string, Bound>>,
+  Cx extends ContextConfig = ContextConfig,
+  Id extends string = string,
+  Sch extends ScheduleDecls = ScheduleDecls,
+  Tr extends Readonly<Record<string, Placed>> = Record<never, never>,
+  Fragment extends boolean = false,
+  Em extends EmitsConfig = Record<never, never>,
+  Pr extends PropsConfig = Record<never, never>,
+> = Branded<"definition"> & {
+  readonly [Declared]: Declaration<States, Ev, In, M, O, Cx, Sch, Em, Pr> & {
+    readonly traits: Tr;
+    readonly fragment: Fragment;
+  };
+  readonly id: Id;
+  readonly persist: boolean;
+  readonly M: {
+    readonly [K in keyof OutsideOf<M> & string]-?: MemoryToken<OutsideOf<M>[K], Id, ProvidedBy<States, M>>;
+  };
+  readonly state: StateNameToken<LeavesOf<States>, Id, ProvidedBy<States, M>>;
+  readonly S: StateTokens<
+    States,
+    "",
+    Id,
+    LeavesOf<States>,
+    ProvidedBy<States, M>,
+  > & {
+    readonly root: RootToken<LeavesOf<States>, NamesOf<States>>;
+  };
+  readonly E: Tokens<Ev & In, Id> & RaiseFamilies<SlotsOf<States, Tr>, MemoryOf<M>, Id>;
+  readonly O: Handles<O, MemoryOf<M>, Id, LeavesOf<States>, Partial<ContextOf<Cx>>>;
+  readonly Event: Schema.Codec<{
+    readonly [K in keyof Ev & string]: Envelope<K, PayloadOf<Ev[K]>>;
+  }[keyof Ev & string], EventEncodedOf<Ev>>;
+  readonly State: Schema.Codec<LeavesOf<States>, string>;
+  readonly Input: Schema.Codec<InputOf<M>, InputEncodedOf<M>>;
+  readonly Memory: Schema.Codec<MemoryOf<M>, MemoryEncodedOf<M>>;
+  readonly Snapshot: Schema.Codec<{
+    readonly state: LeavesOf<States>;
+    readonly memory: OutsideOf<M>;
+  }, {
+    readonly state: LeavesOf<States>;
+    readonly memory: OutsideEncodedOf<M>;
+  }>;
+  readonly Emits: {
+    readonly [K in keyof Em]: Schema.Struct<Em[K]>;
+  };
+  readonly Props: Schema.Struct<Pr>;
+};
+```
+
+</details>
+
+---
 
 ### Machine
 
@@ -374,20 +553,38 @@ once to attach rules (`Machine<D, N, false>`); both assign to `Machine<D>`.
 **Signature**
 
 ```ts
-export type Machine<D extends AnyDefinition = AnyDefinition, N extends string = never, Bare extends boolean = false> = Branded<"machine"> & {
-    readonly definition: D;
-    readonly rules: [
-        Bare
-    ] extends [
-        true
-    ] ? {
-        <const I extends string = never, const T extends string = never>(build: (tokens: MachineRuleTokens<D>) => MachineRulesResult<D, I, T>): Machine<D, I | T>;
-        <N2 extends string = never>(shared: RulesBuild<D, N2>): Machine<D, N2>;
-    } : {
-        readonly [K in N]: RuleToken<`${D["id"]}.${K}`>;
-    };
+export type Machine<D extends AnyDefinition = AnyDefinition> = {
+  readonly definition: D;
+  readonly rules: MachineRules<D>;
 };
 ```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+export type Machine<
+  D extends AnyDefinition = AnyDefinition,
+  N extends string = never,
+  Bare extends boolean = false,
+> = Branded<"machine"> & {
+  readonly definition: D;
+  readonly rules: [
+    Bare
+  ] extends [
+    true
+  ] ? {
+    <const I extends string = never, const T extends string = never>(build: (tokens: MachineRuleTokens<D>) => MachineRulesResult<D, I, T>): Machine<D, I | T>;
+    <N2 extends string = never>(shared: RulesBuild<D, N2>): Machine<D, N2>;
+  } : {
+    readonly [K in N]: RuleToken<`${D["id"]}.${K}`>;
+  };
+};
+```
+
+</details>
+
+---
 
 ### BodyTokens
 
@@ -410,14 +607,16 @@ const releaseHold = ({ O }: Flow.BodyTokens<typeof Pay>) =>
 
 ```ts
 export type BodyTokens<D extends AnyDefinition> = {
-    readonly S: D["S"];
-    readonly E: D["E"];
-    readonly O: D["O"];
-    readonly C: ContextTokens<Parts<D>["Slots"], Parts<D>["Memory"], Parts<D>["Id"]>;
-    readonly P: PropTokens<Parts<D>["Props"], Parts<D>["Memory"], Parts<D>["Id"]>;
-    readonly emits: EmitTokens<Parts<D>["Emits"], Parts<D>["Memory"], Parts<D>["Reads"], Parts<D>["Id"]>;
+  readonly S: D["S"];
+  readonly E: D["E"];
+  readonly O: D["O"];
+  readonly C: ContextTokens<Parts<D>["Slots"], Parts<D>["Memory"], Parts<D>["Id"]>;
+  readonly P: PropTokens<Parts<D>["Props"], Parts<D>["Memory"], Parts<D>["Id"]>;
+  readonly emits: EmitTokens<Parts<D>["Emits"], Parts<D>["Memory"], Parts<D>["Reads"], Parts<D>["Id"]>;
 };
 ```
+
+---
 
 ### ScheduleDecl
 
@@ -431,11 +630,13 @@ schedule.
 
 ```ts
 export type ScheduleDecl = {
-    readonly key?: Fields;
-    readonly pausedBy?: ReadonlyArray<string>;
-    readonly restartOn?: Plain;
+  readonly key?: Fields;
+  readonly pausedBy?: ReadonlyArray<string>;
+  readonly restartOn?: Plain;
 };
 ```
+
+---
 
 ### ScheduleDecls
 
@@ -448,6 +649,8 @@ A definition's schedules, by name.
 ```ts
 export type ScheduleDecls = Readonly<Record<string, ScheduleDecl>>;
 ```
+
+---
 
 ## Composition & Fragments
 
@@ -472,8 +675,51 @@ Schemas, so a helper is typed with `typeof Trait.Memory.Type`; `callbacks` names
 **Signature**
 
 ```ts
-declare function trait<const Hosted extends Events = Empty, const Ev extends Events = Empty, const In extends Events = Empty, M extends MemoryConfig = Empty, O extends OperationsOf<Id> = Empty, const Id extends string = string, const Sch extends ScheduleDecls = Empty, const Cb extends Ports<Callback | OptionalCallback> = Empty, Tr extends Readonly<Record<string, Placed>> = Empty, const Em extends EmitsConfig = Empty, const G extends Ports<GuardPort | OptionalGuard> = Empty, D extends AnyDefinition = TraitDefinition<Hosted & Ev, In, M, O, Id, Sch, Tr, Em>, B extends FragmentBody<D> = FragmentBody<D>>(config: SharedConfig<Hosted, Ev, In, M, O, Id, Sch, Cb, Tr, Em, G>, body: BodyOf<NoInfer<D>, Empty, NoInfer<Cb>, B, NoInfer<G>>): Trait<Hosted & Ev, In, M, O, Id, Sch, Cb, Tr, Em, G, never, true>
+declare function trait<Id extends string>(
+  config: {
+    readonly id: Id;
+    readonly hostEvents?: Readonly<Record<string, EventFields>>;
+    readonly events?: Readonly<Record<string, EventFields>>;
+    readonly internalEvents?: Readonly<Record<string, EventFields>>;
+    readonly memory?: MemoryConfig;
+    readonly operations?: (tokens: { readonly E: EventTokens }) => OperationsMap;
+    readonly schedules?: ScheduleDecls;
+    readonly callbacks?: Readonly<Record<string, Callback | OptionalCallback>>;
+    readonly guards?: Readonly<Record<string, GuardPort | OptionalGuard>>;
+    readonly traits?: Readonly<Record<string, Placement>>;
+    readonly emits?: EmitsConfig;
+  },
+  body: (tokens: FragmentTokens) => FragmentBody,
+): Trait<Id>
 ```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+declare function trait<
+  const Hosted extends Events = Empty,
+  const Ev extends Events = Empty,
+  const In extends Events = Empty,
+  M extends MemoryConfig = Empty,
+  O extends OperationsOf<Id> = Empty,
+  const Id extends string = string,
+  const Sch extends ScheduleDecls = Empty,
+  const Cb extends Ports<Callback | OptionalCallback> = Empty,
+  Tr extends Readonly<Record<string, Placed>> = Empty,
+  const Em extends EmitsConfig = Empty,
+  const G extends Ports<GuardPort | OptionalGuard> = Empty,
+  D extends AnyDefinition = TraitDefinition<Hosted & Ev, In, M, O, Id, Sch, Tr, Em>,
+  B extends FragmentBody<D> = FragmentBody<D>,
+>(
+  config: SharedConfig<Hosted, Ev, In, M, O, Id, Sch, Cb, Tr, Em, G>,
+  body: BodyOf<NoInfer<D>, Empty, NoInfer<Cb>, B, NoInfer<G>>,
+): Trait<Hosted & Ev, In, M, O, Id, Sch, Cb, Tr, Em, G, never, true>
+```
+
+</details>
+
+---
 
 ### subroutine
 
@@ -496,13 +742,42 @@ for its payload.
 **Signature**
 
 ```ts
+declare function subroutine<Id extends string>(
+  config: {
+    readonly id: Id;
+    readonly states?: StateTree;
+    readonly default?: string;
+    readonly hostEvents?: Readonly<Record<string, EventFields>>;
+    readonly events?: Readonly<Record<string, EventFields>>;
+    readonly internalEvents?: Readonly<Record<string, EventFields>>;
+    readonly exits?: Readonly<Record<string, Exit>>;
+    readonly callbacks?: Readonly<Record<string, Callback | OptionalCallback>>;
+    readonly guards?: Readonly<Record<string, GuardPort | OptionalGuard>>;
+    readonly memory?: MemoryConfig;
+    readonly operations?: (tokens: { readonly E: EventTokens }) => OperationsMap;
+    readonly schedules?: ScheduleDecls;
+    readonly traits?: Readonly<Record<string, Placement>>;
+    readonly emits?: EmitsConfig;
+  },
+  body: (tokens: FragmentTokens) => FragmentBody,
+): Subroutine<Id>
+```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
 declare function subroutine<const States extends StateTree = readonly [
 ], const Hosted extends Events = Empty, const Ev extends Events = Empty, const In extends Events = Empty, M extends MemoryConfig = Empty, O extends OperationsOf<Id> = Empty, const Id extends string = string, const Sch extends ScheduleDecls = Empty, const Ex extends Ports<Exit> = Empty, const Cb extends Ports<Callback | OptionalCallback> = Empty, Tr extends Readonly<Record<string, Placed>> = Empty, const Em extends EmitsConfig = Empty, const G extends Ports<GuardPort | OptionalGuard> = Empty, D extends AnyDefinition = SubroutineDefinition<States, Hosted & Ev, In, M, O, Id, Sch, Tr, Em>, B extends FragmentBody<D> = FragmentBody<D>>(config: SharedConfig<Hosted, Ev, In, M, O, Id, Sch, Cb, Tr, Em, G> & {
-    readonly states?: States;
-    readonly default?: NamesOf<States>;
-    readonly exits?: Ex;
+  readonly states?: States;
+  readonly default?: NamesOf<States>;
+  readonly exits?: Ex;
 }, body: BodyOf<NoInfer<D>, NoInfer<Ex>, NoInfer<Cb>, B, NoInfer<G>>): Subroutine<States, Hosted & Ev, In, M, O, Id, Sch, Ex, Cb, Tr, Em, G, never, true>
 ```
+
+</details>
+
+---
 
 ### Trait
 
@@ -513,195 +788,238 @@ A trait (`trait(config, body)`): a fragment of memory and handlers placed on a r
 **Signature**
 
 ```ts
-export type Trait<Hosted extends Events = Events, In extends Events = Events, M extends MemoryConfig = MemoryConfig, O extends Readonly<Record<string, Bound>> = Readonly<Record<string, Bound>>, Id extends string = string, Sch extends ScheduleDecls = ScheduleDecls, Cb extends Readonly<Record<string, Callback | OptionalCallback>> = Empty, Tr extends Readonly<Record<string, Placed>> = Empty, Em extends EmitsConfig = Empty, G extends Readonly<Record<string, GuardPort | OptionalGuard>> = Empty, N extends string = never, Bare extends boolean = false> = Branded<"fragment"> & Pick<{
-    readonly kind: "trait";
-    readonly definition: Definition<readonly [
-    ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Empty;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}["definition"], Extract<SharedDefinitionKey, keyof {
-    readonly kind: "trait";
-    readonly definition: Definition<readonly [
-    ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Empty;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}["definition"]>> & {
-    readonly "~fragment"?: {
-    readonly kind: "trait";
-    readonly definition: Definition<readonly [
-    ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Empty;
-    readonly callbacks: Cb;
-    readonly guards: G;
-};
-    readonly exits: PortTokens<"exitTo", {
-    readonly kind: "trait";
-    readonly definition: Definition<readonly [
-    ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Empty;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}["exits"], MemoryOfDefinition<{
-    readonly kind: "trait";
-    readonly definition: Definition<readonly [
-    ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Empty;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}["definition"]>, IdOf<{
-    readonly kind: "trait";
-    readonly definition: Definition<readonly [
-    ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Empty;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}>>;
-    readonly callbacks: PortTokens<"notify", {
-    readonly kind: "trait";
-    readonly definition: Definition<readonly [
-    ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Empty;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}["callbacks"], MemoryOfDefinition<{
-    readonly kind: "trait";
-    readonly definition: Definition<readonly [
-    ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Empty;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}["definition"]>, IdOf<{
-    readonly kind: "trait";
-    readonly definition: Definition<readonly [
-    ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Empty;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}>>;
-    readonly guards: GuardTokens<{
-    readonly kind: "trait";
-    readonly definition: Definition<readonly [
-    ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Empty;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}["guards"], MemoryOfDefinition<{
-    readonly kind: "trait";
-    readonly definition: Definition<readonly [
-    ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Empty;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}["definition"]>, IdOf<{
-    readonly kind: "trait";
-    readonly definition: Definition<readonly [
-    ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Empty;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}>>;
-    readonly each: <const Of extends string, const By extends string = never>(spec: {
-        readonly of: Of;
-        readonly by?: By;
-        readonly max: number;
-    }) => Placement<Fragment<{
-    readonly kind: "trait";
-    readonly definition: Definition<readonly [
-    ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Empty;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}, N, Bare>, EachOf<Of, By>>;
-    readonly resumable: () => Placement<Fragment<{
-    readonly kind: "trait";
-    readonly definition: Definition<readonly [
-    ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Empty;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}, N, Bare>>;
-    readonly resetOn: <S extends Plain>(schema: S) => Placement<Fragment<{
-    readonly kind: "trait";
-    readonly definition: Definition<readonly [
-    ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Empty;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}, N, Bare>, never, S["Type"]>;
-    readonly rules: [
-        Bare
-    ] extends [
-        true
-    ] ? <const I extends string = never, const T extends string = never>(build: (tokens: {
-    readonly kind: "trait";
-    readonly definition: Definition<readonly [
-    ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Empty;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}["kind"] extends "trait" ? TraitRuleTokens<{
-    readonly kind: "trait";
-    readonly definition: Definition<readonly [
-    ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Empty;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}["definition"]> : SubroutineRuleTokens<{
-    readonly kind: "trait";
-    readonly definition: Definition<readonly [
-    ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Empty;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}["definition"]>) => FragmentRulesResult<{
-    readonly kind: "trait";
-    readonly definition: Definition<readonly [
-    ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Empty;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}, I, T>) => Fragment<{
-    readonly kind: "trait";
-    readonly definition: Definition<readonly [
-    ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Empty;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}, I | T> : {
-        readonly [K in N]: RuleToken<`${IdOf<{
-    readonly kind: "trait";
-    readonly definition: Definition<readonly [
-    ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Empty;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}>}.${K}`>;
-    };
+export type Trait<Id extends string = string> = {
+  readonly id: Id;
+  readonly M: MemoryTokens;
+  readonly S: StateTokens;
+  readonly E: EventTokens;
+  readonly O: OperationHandles;
+  readonly callbacks: PortTokens;
+  readonly guards: GuardTokens;
+  readonly each: (spec: EachOf) => Placement;
+  readonly resumable: () => Placement;
+  readonly resetOn: <S extends Plain>(schema: S) => Placement;
+  readonly rules: (build: RulesBuildFn) => Trait<Id>;
 };
 ```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+export type Trait<
+  Hosted extends Events = Events,
+  In extends Events = Events,
+  M extends MemoryConfig = MemoryConfig,
+  O extends Readonly<Record<string, Bound>> = Readonly<Record<string, Bound>>,
+  Id extends string = string,
+  Sch extends ScheduleDecls = ScheduleDecls,
+  Cb extends Readonly<Record<string, Callback | OptionalCallback>> = Empty,
+  Tr extends Readonly<Record<string, Placed>> = Empty,
+  Em extends EmitsConfig = Empty,
+  G extends Readonly<Record<string, GuardPort | OptionalGuard>> = Empty,
+  N extends string = never,
+  Bare extends boolean = false,
+> = Branded<"fragment"> & Pick<{
+  readonly kind: "trait";
+  readonly definition: Definition<readonly [
+  ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Empty;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}["definition"], Extract<SharedDefinitionKey, keyof {
+  readonly kind: "trait";
+  readonly definition: Definition<readonly [
+  ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Empty;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}["definition"]>> & {
+  readonly "~fragment"?: {
+  readonly kind: "trait";
+  readonly definition: Definition<readonly [
+  ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Empty;
+  readonly callbacks: Cb;
+  readonly guards: G;
+};
+  readonly exits: PortTokens<"exitTo", {
+  readonly kind: "trait";
+  readonly definition: Definition<readonly [
+  ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Empty;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}["exits"], MemoryOfDefinition<{
+  readonly kind: "trait";
+  readonly definition: Definition<readonly [
+  ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Empty;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}["definition"]>, IdOf<{
+  readonly kind: "trait";
+  readonly definition: Definition<readonly [
+  ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Empty;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}>>;
+  readonly callbacks: PortTokens<"notify", {
+  readonly kind: "trait";
+  readonly definition: Definition<readonly [
+  ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Empty;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}["callbacks"], MemoryOfDefinition<{
+  readonly kind: "trait";
+  readonly definition: Definition<readonly [
+  ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Empty;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}["definition"]>, IdOf<{
+  readonly kind: "trait";
+  readonly definition: Definition<readonly [
+  ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Empty;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}>>;
+  readonly guards: GuardTokens<{
+  readonly kind: "trait";
+  readonly definition: Definition<readonly [
+  ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Empty;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}["guards"], MemoryOfDefinition<{
+  readonly kind: "trait";
+  readonly definition: Definition<readonly [
+  ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Empty;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}["definition"]>, IdOf<{
+  readonly kind: "trait";
+  readonly definition: Definition<readonly [
+  ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Empty;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}>>;
+  readonly each: <
+    const Of extends string,
+    const By extends string = never,
+  >(
+    spec: {
+    readonly of: Of;
+    readonly by?: By;
+    readonly max: number;
+  }) => Placement<Fragment<{
+  readonly kind: "trait";
+  readonly definition: Definition<readonly [
+  ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Empty;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}, N, Bare>, EachOf<Of, By>>;
+  readonly resumable: () => Placement<Fragment<{
+  readonly kind: "trait";
+  readonly definition: Definition<readonly [
+  ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Empty;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}, N, Bare>>;
+  readonly resetOn: <S extends Plain>(schema: S) => Placement<Fragment<{
+  readonly kind: "trait";
+  readonly definition: Definition<readonly [
+  ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Empty;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}, N, Bare>, never, S["Type"]>;
+  readonly rules: [
+    Bare
+  ] extends [
+    true
+  ] ? <
+    const I extends string = never,
+    const T extends string = never,
+  >(build: (tokens: {
+  readonly kind: "trait";
+  readonly definition: Definition<readonly [
+  ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Empty;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}["kind"] extends "trait" ? TraitRuleTokens<{
+  readonly kind: "trait";
+  readonly definition: Definition<readonly [
+  ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Empty;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}["definition"]> : SubroutineRuleTokens<{
+  readonly kind: "trait";
+  readonly definition: Definition<readonly [
+  ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Empty;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}["definition"]>) => FragmentRulesResult<{
+  readonly kind: "trait";
+  readonly definition: Definition<readonly [
+  ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Empty;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}, I, T>) => Fragment<{
+  readonly kind: "trait";
+  readonly definition: Definition<readonly [
+  ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Empty;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}, I | T> : {
+    readonly [K in N]: RuleToken<`${IdOf<{
+  readonly kind: "trait";
+  readonly definition: Definition<readonly [
+  ], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Empty;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}>}.${K}`>;
+  };
+};
+```
+
+</details>
+
+---
 
 ### Subroutine
 
@@ -713,174 +1031,220 @@ by its exits.
 **Signature**
 
 ```ts
-export type Subroutine<States extends StateTree = StateTree, Hosted extends Events = Events, In extends Events = Events, M extends MemoryConfig = MemoryConfig, O extends Readonly<Record<string, Bound>> = Readonly<Record<string, Bound>>, Id extends string = string, Sch extends ScheduleDecls = ScheduleDecls, Ex extends Readonly<Record<string, Exit>> = Empty, Cb extends Readonly<Record<string, Callback | OptionalCallback>> = Empty, Tr extends Readonly<Record<string, Placed>> = Empty, Em extends EmitsConfig = Empty, G extends Readonly<Record<string, GuardPort | OptionalGuard>> = Empty, N extends string = never, Bare extends boolean = false> = Branded<"fragment"> & Pick<{
-    readonly kind: "subroutine";
-    readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Ex;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}["definition"], Extract<SharedDefinitionKey, keyof {
-    readonly kind: "subroutine";
-    readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Ex;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}["definition"]>> & {
-    readonly "~fragment"?: {
-    readonly kind: "subroutine";
-    readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Ex;
-    readonly callbacks: Cb;
-    readonly guards: G;
-};
-    readonly exits: PortTokens<"exitTo", {
-    readonly kind: "subroutine";
-    readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Ex;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}["exits"], MemoryOfDefinition<{
-    readonly kind: "subroutine";
-    readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Ex;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}["definition"]>, IdOf<{
-    readonly kind: "subroutine";
-    readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Ex;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}>>;
-    readonly callbacks: PortTokens<"notify", {
-    readonly kind: "subroutine";
-    readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Ex;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}["callbacks"], MemoryOfDefinition<{
-    readonly kind: "subroutine";
-    readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Ex;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}["definition"]>, IdOf<{
-    readonly kind: "subroutine";
-    readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Ex;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}>>;
-    readonly guards: GuardTokens<{
-    readonly kind: "subroutine";
-    readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Ex;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}["guards"], MemoryOfDefinition<{
-    readonly kind: "subroutine";
-    readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Ex;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}["definition"]>, IdOf<{
-    readonly kind: "subroutine";
-    readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Ex;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}>>;
-    readonly each: <const Of extends string, const By extends string = never>(spec: {
-        readonly of: Of;
-        readonly by?: By;
-        readonly max: number;
-    }) => Placement<Fragment<{
-    readonly kind: "subroutine";
-    readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Ex;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}, N, Bare>, EachOf<Of, By>>;
-    readonly resumable: () => Placement<Fragment<{
-    readonly kind: "subroutine";
-    readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Ex;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}, N, Bare>>;
-    readonly resetOn: <S extends Plain>(schema: S) => Placement<Fragment<{
-    readonly kind: "subroutine";
-    readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Ex;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}, N, Bare>, never, S["Type"]>;
-    readonly rules: [
-        Bare
-    ] extends [
-        true
-    ] ? <const I extends string = never, const T extends string = never>(build: (tokens: {
-    readonly kind: "subroutine";
-    readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Ex;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}["kind"] extends "trait" ? TraitRuleTokens<{
-    readonly kind: "subroutine";
-    readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Ex;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}["definition"]> : SubroutineRuleTokens<{
-    readonly kind: "subroutine";
-    readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Ex;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}["definition"]>) => FragmentRulesResult<{
-    readonly kind: "subroutine";
-    readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Ex;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}, I, T>) => Fragment<{
-    readonly kind: "subroutine";
-    readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Ex;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}, I | T> : {
-        readonly [K in N]: RuleToken<`${IdOf<{
-    readonly kind: "subroutine";
-    readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-    readonly hosted: Hosted;
-    readonly exits: Ex;
-    readonly callbacks: Cb;
-    readonly guards: G;
-}>}.${K}`>;
-    };
+export type Subroutine<Id extends string = string> = {
+  readonly id: Id;
+  readonly M: MemoryTokens;
+  readonly S: StateTokens;
+  readonly E: EventTokens;
+  readonly O: OperationHandles;
+  readonly exits: PortTokens;
+  readonly callbacks: PortTokens;
+  readonly guards: GuardTokens;
+  readonly each: (spec: EachOf) => Placement;
+  readonly resumable: () => Placement;
+  readonly resetOn: <S extends Plain>(schema: S) => Placement;
+  readonly rules: (build: RulesBuildFn) => Subroutine<Id>;
 };
 ```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+export type Subroutine<
+  States extends StateTree = StateTree,
+  Hosted extends Events = Events,
+  In extends Events = Events,
+  M extends MemoryConfig = MemoryConfig,
+  O extends Readonly<Record<string, Bound>> = Readonly<Record<string, Bound>>,
+  Id extends string = string,
+  Sch extends ScheduleDecls = ScheduleDecls,
+  Ex extends Readonly<Record<string, Exit>> = Empty,
+  Cb extends Readonly<Record<string, Callback | OptionalCallback>> = Empty,
+  Tr extends Readonly<Record<string, Placed>> = Empty,
+  Em extends EmitsConfig = Empty,
+  G extends Readonly<Record<string, GuardPort | OptionalGuard>> = Empty,
+  N extends string = never,
+  Bare extends boolean = false,
+> = Branded<"fragment"> & Pick<{
+  readonly kind: "subroutine";
+  readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Ex;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}["definition"], Extract<SharedDefinitionKey, keyof {
+  readonly kind: "subroutine";
+  readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Ex;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}["definition"]>> & {
+  readonly "~fragment"?: {
+  readonly kind: "subroutine";
+  readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Ex;
+  readonly callbacks: Cb;
+  readonly guards: G;
+};
+  readonly exits: PortTokens<"exitTo", {
+  readonly kind: "subroutine";
+  readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Ex;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}["exits"], MemoryOfDefinition<{
+  readonly kind: "subroutine";
+  readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Ex;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}["definition"]>, IdOf<{
+  readonly kind: "subroutine";
+  readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Ex;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}>>;
+  readonly callbacks: PortTokens<"notify", {
+  readonly kind: "subroutine";
+  readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Ex;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}["callbacks"], MemoryOfDefinition<{
+  readonly kind: "subroutine";
+  readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Ex;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}["definition"]>, IdOf<{
+  readonly kind: "subroutine";
+  readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Ex;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}>>;
+  readonly guards: GuardTokens<{
+  readonly kind: "subroutine";
+  readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Ex;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}["guards"], MemoryOfDefinition<{
+  readonly kind: "subroutine";
+  readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Ex;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}["definition"]>, IdOf<{
+  readonly kind: "subroutine";
+  readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Ex;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}>>;
+  readonly each: <
+    const Of extends string,
+    const By extends string = never,
+  >(
+    spec: {
+    readonly of: Of;
+    readonly by?: By;
+    readonly max: number;
+  }) => Placement<Fragment<{
+  readonly kind: "subroutine";
+  readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Ex;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}, N, Bare>, EachOf<Of, By>>;
+  readonly resumable: () => Placement<Fragment<{
+  readonly kind: "subroutine";
+  readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Ex;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}, N, Bare>>;
+  readonly resetOn: <S extends Plain>(schema: S) => Placement<Fragment<{
+  readonly kind: "subroutine";
+  readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Ex;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}, N, Bare>, never, S["Type"]>;
+  readonly rules: [
+    Bare
+  ] extends [
+    true
+  ] ? <
+    const I extends string = never,
+    const T extends string = never,
+  >(build: (tokens: {
+  readonly kind: "subroutine";
+  readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Ex;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}["kind"] extends "trait" ? TraitRuleTokens<{
+  readonly kind: "subroutine";
+  readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Ex;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}["definition"]> : SubroutineRuleTokens<{
+  readonly kind: "subroutine";
+  readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Ex;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}["definition"]>) => FragmentRulesResult<{
+  readonly kind: "subroutine";
+  readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Ex;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}, I, T>) => Fragment<{
+  readonly kind: "subroutine";
+  readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Ex;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}, I | T> : {
+    readonly [K in N]: RuleToken<`${IdOf<{
+  readonly kind: "subroutine";
+  readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+  readonly hosted: Hosted;
+  readonly exits: Ex;
+  readonly callbacks: Cb;
+  readonly guards: G;
+}>}.${K}`>;
+  };
+};
+```
+
+</details>
+
+---
 
 ### Placement
 
@@ -894,20 +1258,24 @@ none).
 
 ```ts
 export type Placement<F, Each = never, R = never> = Branded<"placement"> & {
-    readonly "~placed"?: {
-        readonly fragment: F;
-        readonly each: Each;
-        readonly reset: R;
-    };
-    readonly resumable: () => Placement<F, Each, R>;
+  readonly "~placed"?: {
+    readonly fragment: F;
+    readonly each: Each;
+    readonly reset: R;
+  };
+  readonly resumable: () => Placement<F, Each, R>;
 } & ([
-    Each
+  Each
 ] extends [
-    never
+  never
 ] ? {
-    readonly resetOn: <S extends Plain>(schema: S) => Placement<F, never, S["Type"]>;
+  readonly resetOn: <S extends Plain>(
+    schema: S,
+  ) => Placement<F, never, S["Type"]>;
 } : Empty);
 ```
+
+---
 
 ### EachOf
 
@@ -920,10 +1288,12 @@ and the entry's key field `By`.
 
 ```ts
 export type EachOf<Of extends string = string, By extends string = string> = {
-    readonly of: Of;
-    readonly by: By;
+  readonly of: Of;
+  readonly by: By;
 };
 ```
+
+---
 
 ## Rules & Invariants
 
@@ -946,12 +1316,38 @@ machine reports identical rules without duplication (`RulesDiffer` stays satisfi
 **Signature**
 
 ```ts
-declare function rules<D extends AnyDefinition, const I extends string = never, const T extends string = never>(source: D, build: (tokens: MachineRuleTokens<D>) => MachineRulesResult<D, I, T>): RulesBuild<D, I | T>
+declare function rules<D extends AnyDefinition>(
+  source: D | Machine<D>,
+  build: (tokens: MachineRuleTokens<D>) => MachineRulesResult<D>,
+): RulesBuild<D>
+```
 
-declare function rules<D extends AnyDefinition, const I extends string = never, const T extends string = never>(source: Branded<"machine"> & {
-    readonly definition: D;
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+declare function rules<
+  D extends AnyDefinition,
+  const I extends string = never,
+  const T extends string = never,
+>(
+  source: D,
+  build: (tokens: MachineRuleTokens<D>) => MachineRulesResult<D, I, T>,
+): RulesBuild<D, I | T>
+
+declare function rules<
+  D extends AnyDefinition,
+  const I extends string = never,
+  const T extends string = never,
+>(
+  source: Branded<"machine"> & {
+  readonly definition: D;
 }, build: (tokens: MachineRuleTokens<D>) => MachineRulesResult<D, I, T>): RulesBuild<D, I | T>
 ```
+
+</details>
+
+---
 
 ### deny
 
@@ -969,6 +1365,8 @@ Return it from a guard that declines: `memory.ready || deny("NotReady")`.
 declare function deny(code: string): Denial
 ```
 
+---
+
 ### RuleToken
 
 `type`
@@ -984,9 +1382,11 @@ silence declared rules with compile-time ownership checks.
 
 ```ts
 export type RuleToken<Id extends string = string> = Branded<"rule"> & {
-    readonly "~rule": Id;
+  readonly "~rule": Id;
 };
 ```
+
+---
 
 ### Denial
 
@@ -998,7 +1398,7 @@ A guard's refusal: a literal code (`deny`).
 
 ```ts
 export type Denial = {
-    readonly _tag: "Flow/Denial";
-    readonly code: string;
+  readonly _tag: "Flow/Denial";
+  readonly code: string;
 };
 ```

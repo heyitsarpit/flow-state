@@ -1,6 +1,10 @@
 # API Reference
 
-Complete TypeScript reference for all six Flow State entry points (354 public exports across 14 concept pages).
+`354 exports` · `6 entry points` · `15 pages`
+
+Complete TypeScript reference for all six Flow State entry points.
+
+---
 
 ## Core (`flow-state`)
 
@@ -15,6 +19,8 @@ Complete TypeScript reference for all six Flow State entry points (354 public ex
 | [Rows & DOM Bridge](/reference/core-dom) | Operation snapshot rows, handle rows, framework-agnostic DOM bindings, and live surfaces. | `ReadRow`, `FeedFailure`, `EveryStreamRow`, `LatestStreamRow`, `StreamRow`, `WriteRow`, +12 more |
 | [Errors](/reference/core-errors) | Boundary FlowError values, structured diagnostics, codes, and safe formatting. | `FlowError`, `Diagnostic`, `Code`, `Classification`, `render`, `renderAll`, +1 more |
 
+---
+
 ## React (`flow-state/react`)
 
 `import { ... } from "flow-state/react"`
@@ -22,6 +28,8 @@ Complete TypeScript reference for all six Flow State entry points (354 public ex
 | Page | Covers | Key Exports |
 | --- | --- | --- |
 | [React](/reference/react) | Provider, SSR hydration boundary, actor hooks, and React DOM handles. | `FlowProvider`, `Hydrate`, `FlowProviderProps`, `HydrateProps`, `useActorByRef`, `useActor`, +8 more |
+
+---
 
 ## Testing (`flow-state/testing`)
 
@@ -33,6 +41,8 @@ Complete TypeScript reference for all six Flow State entry points (354 public ex
 | [Fakes & Faults](/reference/testing-fakes) | In-memory fake servers, streams, storage controls, fake errors, and mutation alphabets. | `Fake`, `FakeWorld`, `Server`, `AnyServer`, `ServiceOf`, `Endpoint`, +19 more |
 | [Property & Sweeps](/reference/testing-property) | Seeded property testing, fault pair sweeps, rule verdict evaluation, and coverage. | `propertyTest`, `generate`, `profileTables`, `samplesOf`, `print`, `PropertyTestFailed`, +32 more |
 | [Traces & Playback](/reference/testing-traces) | Trace projections, recorded evidence queries, UI playback, and live presentations. | `traceView`, `evidenceOf`, `turnsOf`, `publishedOf`, `TraceView`, `TraceViewOptions`, +38 more |
+
+---
 
 ## Inspection, Persistence & Server
 

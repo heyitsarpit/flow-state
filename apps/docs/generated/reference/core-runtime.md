@@ -1,8 +1,10 @@
 # Runtime & Actors
 
-`import { ... } from "flow-state"`
+`20 exports` · `import { ... } from "flow-state"`
 
-App assembly, runtime setup, actor handles and references, guard checks, snapshots, and timers. See the [guide](/concepts/app-and-runtime) or [API overview](/reference).
+App assembly, runtime setup, actor handles and references, guard checks, snapshots, and timers. See the [App & Runtime](/apps/app-and-runtime) guide or [API overview](/reference).
+
+---
 
 ## Apps & Runtime
 
@@ -26,10 +28,24 @@ Once per application, in `app.ts`; `runtimeSetup` takes it.
 **Signature**
 
 ```ts
-declare function app<const M extends Readonly<Record<string, AppEntry>>>(config: App<M> & {
-    readonly machines: CheckedEntries<NoInfer<M>>;
+declare function app<M extends Readonly<Record<string, AppEntry>>>(config: {
+  readonly id: string;
+  readonly machines: M;
 }): App<M>
 ```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+declare function app<const M extends Readonly<Record<string, AppEntry>>>(config: App<M> & {
+  readonly machines: CheckedEntries<NoInfer<M>>;
+}): App<M>
+```
+
+</details>
+
+---
 
 ### runtimeSetup
 
@@ -49,10 +65,32 @@ Once per host. `construct()` builds the Runtime; `ready()` starts it.
 **Signature**
 
 ```ts
-declare function runtimeSetup<A extends App>(config: PersistedSetupConfig<A>): RuntimeSetup<ServicesOf<A>, A, true>
-
-declare function runtimeSetup<A extends App>(config: PlainSetupConfig<A>): RuntimeSetup<ServicesOf<A>, A, false>
+declare function runtimeSetup<A extends App>(config: {
+  readonly app: A;
+  readonly services?: ServicesLayer<ServicesOf<A>>;
+  readonly scope?: string;
+  readonly persistence?: { readonly captureMs?: number };
+  readonly repairSlots?: number;
+  readonly checkReplays?: boolean;
+}): RuntimeSetup<ServicesOf<A>, A>
 ```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+declare function runtimeSetup<A extends App>(
+  config: PersistedSetupConfig<A>,
+): RuntimeSetup<ServicesOf<A>, A, true>
+
+declare function runtimeSetup<A extends App>(
+  config: PlainSetupConfig<A>,
+): RuntimeSetup<ServicesOf<A>, A, false>
+```
+
+</details>
+
+---
 
 ### RuntimeDefaults
 
@@ -108,23 +146,25 @@ no limit beyond the host's memory and storage quota.
 
 ```ts
 declare const RuntimeDefaults: {
-    readonly repairSlots: 4;
-    readonly forcedRepairMaxAsks: 3;
-    readonly entityGcTime: Duration.Duration;
-    readonly freeGrace: Duration.Duration;
-    readonly disposalBound: Duration.Duration;
-    readonly storageSilent: Duration.Duration;
-    readonly captureInterval: Duration.Duration;
-    readonly drainYield: 100;
-    readonly streamBatchYield: 64;
-    readonly streamIdleGrace: Duration.Duration;
-    readonly loopGuard: 5000;
-    readonly turnStorm: 10;
-    readonly slowWorkBudget: Duration.Duration;
-    readonly inspectorCapacity: 1024;
-    readonly lazyLoadTimeout: Duration.Duration;
+  readonly repairSlots: 4;
+  readonly forcedRepairMaxAsks: 3;
+  readonly entityGcTime: Duration.Duration;
+  readonly freeGrace: Duration.Duration;
+  readonly disposalBound: Duration.Duration;
+  readonly storageSilent: Duration.Duration;
+  readonly captureInterval: Duration.Duration;
+  readonly drainYield: 100;
+  readonly streamBatchYield: 64;
+  readonly streamIdleGrace: Duration.Duration;
+  readonly loopGuard: 5000;
+  readonly turnStorm: 10;
+  readonly slowWorkBudget: Duration.Duration;
+  readonly inspectorCapacity: 1024;
+  readonly lazyLoadTimeout: Duration.Duration;
 }
 ```
+
+---
 
 ### App
 
@@ -135,11 +175,15 @@ An app: every machine a Runtime may run, by key.
 **Signature**
 
 ```ts
-export type App<M extends Readonly<Record<string, AppEntry>> = Readonly<Record<string, AppEntry>>> = {
-    readonly id: string;
-    readonly machines: M;
+export type App<
+  M extends Readonly<Record<string, AppEntry>> = Readonly<Record<string, AppEntry>>,
+> = {
+  readonly id: string;
+  readonly machines: M;
 };
 ```
+
+---
 
 ### AppEntry
 
@@ -152,10 +196,12 @@ slots, each to the ref of the actor that provides it, or a lazy entry.
 
 ```ts
 export type AppEntry = Machine | {
-    readonly machine: Machine;
-    readonly context?: Readonly<Record<string, ActorRef>>;
+  readonly machine: Machine;
+  readonly context?: Readonly<Record<string, ActorRef>>;
 } | LazyEntry;
 ```
+
+---
 
 ### LazyEntry
 
@@ -178,11 +224,13 @@ For a feature whose code should stay out of the first bundle: `load` is a build-
 
 ```ts
 export type LazyEntry = {
-    readonly id: string;
-    readonly load: () => Promise<Machine>;
-    readonly context?: Readonly<Record<string, ActorRef>>;
+  readonly id: string;
+  readonly load: () => Promise<Machine>;
+  readonly context?: Readonly<Record<string, ActorRef>>;
 };
 ```
+
+---
 
 ### RuntimeSetup
 
@@ -194,13 +242,19 @@ saves.
 **Signature**
 
 ```ts
-export type RuntimeSetup<R = never, A extends App = App, P extends boolean = boolean> = {
-    readonly construct: () => Runtime<R, A>;
-    readonly "~services"?: R;
-    readonly "~app"?: A;
-    readonly "~persists"?: P;
+export type RuntimeSetup<
+  R = never,
+  A extends App = App,
+  P extends boolean = boolean,
+> = {
+  readonly construct: () => Runtime<R, A>;
+  readonly "~services"?: R;
+  readonly "~app"?: A;
+  readonly "~persists"?: P;
 };
 ```
+
+---
 
 ### Runtime
 
@@ -231,30 +285,34 @@ whole Cause; aborting the signal interrupts the Effect.
 
 ```ts
 export type Runtime<R = never, A extends App = App> = {
-    readonly "~app"?: A;
-    readonly ready: () => Effect.Effect<void, FlowError>;
-    readonly ensureActor: <D extends DefsOf<A>>(ref: ActorRef<D>) => Actor<D>;
-    readonly createActor: <D extends DefsOf<A>>(machine: Machine<D>, options: {
-        readonly input: Parts<D>["Input"];
-        readonly props?: PropsPatchOf<D>;
-    }) => LocalActor<D>;
-    readonly disposeActor: <D extends DefsOf<A>>(actor: Actor<D> | ActorRef<D>) => void;
-    readonly dispose: (options?: {
-        readonly forget?: boolean;
-    }) => Effect.Effect<void, FlowError>;
-    unsettledWrites<Ds extends DefsOf<A> = DefsOf<A>>(...exact: [
-        DefsOf<A>
-    ] extends [
-        Ds
-    ] ? [
-    ] : [
-        never
-    ]): ReadonlyArray<Unsettled<Ds>>;
-    runPromise<A, E>(effect: Effect.Effect<A, E, R>, options?: {
-        readonly signal?: AbortSignal;
-    }): Promise<A>;
+  readonly "~app"?: A;
+  readonly ready: () => Effect.Effect<void, FlowError>;
+  readonly ensureActor: <D extends DefsOf<A>>(ref: ActorRef<D>) => Actor<D>;
+  readonly createActor: <D extends DefsOf<A>>(machine: Machine<D>, options: {
+    readonly input: Parts<D>["Input"];
+    readonly props?: PropsPatchOf<D>;
+  }) => LocalActor<D>;
+  readonly disposeActor: <D extends DefsOf<A>>(
+    actor: Actor<D> | ActorRef<D>,
+  ) => void;
+  readonly dispose: (options?: {
+    readonly forget?: boolean;
+  }) => Effect.Effect<void, FlowError>;
+  unsettledWrites<Ds extends DefsOf<A> = DefsOf<A>>(...exact: [
+    DefsOf<A>
+  ] extends [
+    Ds
+  ] ? [
+  ] : [
+    never
+  ]): ReadonlyArray<Unsettled<Ds>>;
+  runPromise<A, E>(effect: Effect.Effect<A, E, R>, options?: {
+    readonly signal?: AbortSignal;
+  }): Promise<A>;
 };
 ```
+
+---
 
 ### Unsettled
 
@@ -275,8 +333,13 @@ one definition's.
 **Signature**
 
 ```ts
-export type Unsettled<Ds extends AnyDefinition = AnyDefinition> = Ds extends AnyDefinition ? UnsettledOf<Ds["id"], keyof Parts<Ds>["Operations"] & string> : never;
+export type Unsettled<Ds extends AnyDefinition =
+  AnyDefinition> = Ds extends AnyDefinition
+    ? UnsettledOf<Ds["id"], keyof Parts<Ds>["Operations"] & string>
+    : never;
 ```
+
+---
 
 ## Actors & Refs
 
@@ -301,10 +364,15 @@ field its Schema refuses.
 **Signature**
 
 ```ts
-declare function actorRef<D extends AnyDefinition, const N>(machine: Machine<D> & Shared<D>, nameOrValue: N & RefName<D, N>, options?: {
-    readonly context: ContextRefs<Parts<D>["Slots"]>;
+declare function actorRef<D extends AnyDefinition, const N>(
+  machine: Machine<D> & Shared<D>,
+  nameOrValue: N & RefName<D, N>,
+  options?: {
+  readonly context: ContextRefs<Parts<D>["Slots"]>;
 }): ActorRef<D>
 ```
+
+---
 
 ### ActorRef
 
@@ -317,11 +385,13 @@ the value that carries a machine's input fields.
 
 ```ts
 export type ActorRef<D extends AnyDefinition = AnyDefinition> = Branded<"ref"> & {
-    readonly machine: Machine<D>;
-    readonly value: unknown;
-    readonly context: Readonly<Record<string, ActorRef>>;
+  readonly machine: Machine<D>;
+  readonly value: unknown;
+  readonly context: Readonly<Record<string, ActorRef>>;
 };
 ```
+
+---
 
 ### Actor
 
@@ -340,13 +410,15 @@ name, its fragments'; it returns the listener's stop. Listening is not a use.
 
 ```ts
 export type Actor<D extends AnyDefinition = AnyDefinition> = {
-    readonly machine: Machine<D>;
-    send(event: EventOf<D>): void;
-    readonly getSnapshot: () => Option.Option<Snapshot<D, "outside">>;
-    readonly subscribe: (listener: () => void) => () => void;
-    onEmit(handlers: EmitHandlersOf<D>): () => void;
+  readonly machine: Machine<D>;
+  send(event: EventOf<D>): void;
+  readonly getSnapshot: () => Option.Option<Snapshot<D, "outside">>;
+  readonly subscribe: (listener: () => void) => () => void;
+  onEmit(handlers: EmitHandlersOf<D>): () => void;
 };
 ```
+
+---
 
 ### LocalActor
 
@@ -363,9 +435,11 @@ into its props when it is served, in its place among the actor's mail.
 
 ```ts
 export type LocalActor<D extends AnyDefinition = AnyDefinition> = Actor<D> & {
-    readonly setProps: (patch: PropsPatchOf<D>) => void;
+  readonly setProps: (patch: PropsPatchOf<D>) => void;
 };
 ```
+
+---
 
 ### PropsPatchOf
 
@@ -378,9 +452,11 @@ return it to its default.
 
 ```ts
 export type PropsPatchOf<D extends AnyDefinition> = {
-    readonly [K in keyof Parts<D>["Props"]]?: Parts<D>["Props"][K] | undefined;
+  readonly [K in keyof Parts<D>["Props"]]?: Parts<D>["Props"][K] | undefined;
 };
 ```
+
+---
 
 ## Snapshots, Guards & Timers
 
@@ -393,8 +469,16 @@ Evaluates a public event's guards against a snapshot without mutating state or r
 **Signature**
 
 ```ts
-declare function check<D extends AnyDefinition, M extends "inside" | "outside" = "inside">(snapshot: Snapshot<D, M>, event: EventOf<D>): GuardOutcome
+declare function check<
+  D extends AnyDefinition,
+  M extends "inside" | "outside" = "inside",
+>(
+  snapshot: Snapshot<D, M>,
+  event: EventOf<D>,
+): GuardOutcome
 ```
+
+---
 
 ### GuardOutcome
 
@@ -408,39 +492,60 @@ applies.
 
 ```ts
 export type GuardOutcome = Data.TaggedEnum<{
-    Allowed: {};
-    Denied: {
-        reasons: ReadonlyArray<{
-            readonly code: string;
-            readonly context: unknown;
-        }>;
-    };
-    Unhandled: {};
+  Allowed: {};
+  Denied: {
+    readonly reasons: ReadonlyArray<{ readonly code: string; readonly context: unknown }>;
+  };
+  Unhandled: {};
+}>;
+
+declare const GuardOutcome: Data.TaggedEnum.Constructor<GuardOutcome>
+```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+export type GuardOutcome = Data.TaggedEnum<{
+  Allowed: {};
+  Denied: {
+    reasons: ReadonlyArray<{
+      readonly code: string;
+      readonly context: unknown;
+    }>;
+  };
+  Unhandled: {};
 }>;
 
 declare const GuardOutcome: {
   readonly Allowed: (args: void) => {
     readonly _tag: "Allowed";
-}
+  }
   readonly Denied: (args: {
     readonly reasons: ReadonlyArray<{
-        readonly code: string;
-        readonly context: unknown;
+      readonly code: string;
+      readonly context: unknown;
     }>;
-}) => {
+  }) => {
     readonly _tag: "Denied";
     readonly reasons: ReadonlyArray<{
-        readonly code: string;
-        readonly context: unknown;
+      readonly code: string;
+      readonly context: unknown;
     }>;
-}
+  }
   readonly Unhandled: (args: void) => {
     readonly _tag: "Unhandled";
-}
-  readonly $is: <Tag extends GuardOutcome["_tag"]>(tag: Tag) => (u: unknown) => u is Extract<GuardOutcome, { readonly _tag: Tag }>
+  }
+  readonly $is: <Tag extends GuardOutcome["_tag"]>(
+    tag: Tag,
+  ) => (u: unknown) => u is Extract<GuardOutcome, { readonly _tag: Tag }>
   readonly $match: Data.TaggedEnum.Constructor<GuardOutcome>["$match"]
 }
 ```
+
+</details>
+
+---
 
 ### Snapshot
 
@@ -461,18 +566,44 @@ definition is erased: `state` is a string and `memory` and `context` are `Values
 **Signature**
 
 ```ts
-export type Snapshot<D extends AnyDefinition = AnyDefinition, View extends "inside" | "outside" = "inside"> = {
-    readonly "~definition"?: () => D;
-    readonly state: Erased<D> extends true ? string : Parts<D>["Leaves"];
-    readonly memory: Erased<D> extends true ? Values : View extends "outside" ? ShownMemory<D, Parts<D>["Outside"]> : ShownMemory<D, Parts<D>["Memory"]>;
-    readonly operations: Erased<D> extends true ? Operations : ReadonlyMap<keyof Parts<D>["Operations"] & string, ReadonlyMap<string, AnyRow>> & SnapshotOperations<Parts<D>["Operations"]>;
-    readonly lifecycle: Lifecycle;
-    readonly context: Erased<D> extends true ? Values : Parts<D>["Context"];
-    readonly props: Erased<D> extends true ? Values : Parts<D>["Props"];
-    readonly issues: ReadonlyArray<Diagnostic>;
-    readonly schedules: Erased<D> extends true ? Timers : TimersOf<D>;
+export type Snapshot<
+  D extends AnyDefinition = AnyDefinition,
+  View extends "inside" | "outside" = "inside",
+> = {
+  readonly state: LeafState<D>;
+  readonly memory: MemoryView<D, View>;
+  readonly operations: SnapshotOperations<D>;
+  readonly lifecycle: Lifecycle;
+  readonly context: ContextOf<D>;
+  readonly props: PropsOf<D>;
+  readonly schedules: TimersOf<D>;
+  readonly issues: ReadonlyArray<Issue>;
 };
 ```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+export type Snapshot<
+  D extends AnyDefinition = AnyDefinition,
+  View extends "inside" | "outside" = "inside",
+> = {
+  readonly "~definition"?: () => D;
+  readonly state: Erased<D> extends true ? string : Parts<D>["Leaves"];
+  readonly memory: Erased<D> extends true ? Values : View extends "outside" ? ShownMemory<D, Parts<D>["Outside"]> : ShownMemory<D, Parts<D>["Memory"]>;
+  readonly operations: Erased<D> extends true ? Operations : ReadonlyMap<keyof Parts<D>["Operations"] & string, ReadonlyMap<string, AnyRow>> & SnapshotOperations<Parts<D>["Operations"]>;
+  readonly lifecycle: Lifecycle;
+  readonly context: Erased<D> extends true ? Values : Parts<D>["Context"];
+  readonly props: Erased<D> extends true ? Values : Parts<D>["Props"];
+  readonly issues: ReadonlyArray<Diagnostic>;
+  readonly schedules: Erased<D> extends true ? Timers : TimersOf<D>;
+};
+```
+
+</details>
+
+---
 
 ### TimerView
 
@@ -485,12 +616,14 @@ hold reasons with its remaining milliseconds.
 
 ```ts
 export type TimerView<R extends string = string> = {
-    readonly dueAt: number;
+  readonly dueAt: number;
 } | {
-    readonly left: number;
-    readonly pausedBy: ReadonlyArray<R>;
+  readonly left: number;
+  readonly pausedBy: ReadonlyArray<R>;
 };
 ```
+
+---
 
 ### Timers
 
@@ -503,9 +636,11 @@ its key. A schedule with no armed timer is absent.
 
 ```ts
 export type Timers = Readonly<Record<string, TimerView | ReadonlyArray<{
-    readonly key: Values;
+  readonly key: Values;
 } & TimerView>>>;
 ```
+
+---
 
 ### TimersOf
 
@@ -518,12 +653,12 @@ to `TimerView`, keyed ones to sorted arrays carrying each key.
 
 ```ts
 export type TimersOf<D extends AnyDefinition> = {
-    readonly [N in keyof Parts<D>["Schedules"]]?: [
-        KeyOfDecl<Parts<D>["Schedules"][N]>
-    ] extends [
-        undefined
-    ] ? TimerView<ReasonOfDecl<Parts<D>["Schedules"][N]>> : ReadonlyArray<{
-        readonly key: KeyOfDecl<Parts<D>["Schedules"][N]>;
-    } & TimerView<ReasonOfDecl<Parts<D>["Schedules"][N]>>>;
+  readonly [N in keyof Parts<D>["Schedules"]]?: [
+    KeyOfDecl<Parts<D>["Schedules"][N]>
+  ] extends [
+    undefined
+  ] ? TimerView<ReasonOfDecl<Parts<D>["Schedules"][N]>> : ReadonlyArray<{
+    readonly key: KeyOfDecl<Parts<D>["Schedules"][N]>;
+  } & TimerView<ReasonOfDecl<Parts<D>["Schedules"][N]>>>;
 };
 ```

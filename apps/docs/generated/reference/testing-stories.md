@@ -1,8 +1,10 @@
 # Stories & Config
 
-`import { ... } from "flow-state/testing"`
+`55 exports` · `import { ... } from "flow-state/testing"`
 
-Declarative Stories, reload forks, multi-tab primitives, project config, and store contracts. See the [guide](/tooling/stories-and-fakes) or [API overview](/reference).
+Declarative Stories, reload forks, multi-tab primitives, project config, and store contracts. See the [Stories & Fakes](/testing/stories-and-fakes) guide or [API overview](/reference).
+
+---
 
 ## Stories & Reloads
 
@@ -46,81 +48,153 @@ data, and `run({ steps })` runs the same subject over another step array.
 **Signature**
 
 ```ts
-export interface Story<Names extends string = never, Ds extends AnyDefinition = AnyDefinition, RuleIds extends string = never> extends ActorWords<Story<Names, Ds, RuleIds>, Ds> {
-    readonly [StoryId]: string;
-    readonly [SubjectId]: Subject;
-    readonly id: string;
-    readonly steps: Steps<Names>;
-    readonly rules: (options: StoryRulesOptions<RuleIds>) => Story<Names, Ds, RuleIds>;
-    readonly disposeRuntime: (options?: {
-        readonly forget?: true;
-    }) => Story<Names, Ds, RuleIds>;
-    readonly world: (...words: ReadonlyArray<WorldWord | StreamWord>) => Story<Names, Ds, RuleIds>;
-    advance(duration: Duration.Input): Story<Names, Ds, RuleIds>;
-    advance(duration: Duration.Input, options: {
-        readonly suspended: true;
-    }): Story<Names, Ds, RuleIds>;
-    advance(target: {
-        readonly to: number;
-    }): Story<Names, Ds, RuleIds>;
-    advance(target: {
-        readonly next: DeadlineAddress<Ds>;
-    }): Story<Names, Ds, RuleIds>;
-    together(build: (inputs: Together<Ds>) => Together<Ds>): Story<Names, Ds, RuleIds>;
-    readonly reload: {
-        (options?: ReloadOptions): Story<Names, Ds, RuleIds>;
-        (tab?: Tab, options?: ReloadOptions): Story<Names, Ds, RuleIds>;
-    };
-    readonly closeTab: {
-        (options?: Death): Story<Names, Ds, RuleIds>;
-        (tab?: Tab, options?: Death): Story<Names, Ds, RuleIds>;
-    };
-    readonly hide: {
-        (transition?: PageTransition): Story<Names, Ds, RuleIds>;
-        (tab?: Tab, transition?: PageTransition): Story<Names, Ds, RuleIds>;
-    };
-    readonly show: {
-        (transition?: PageTransition): Story<Names, Ds, RuleIds>;
-        (tab?: Tab, transition?: PageTransition): Story<Names, Ds, RuleIds>;
-    };
-    readonly freeze: (tab?: Tab) => Story<Names, Ds, RuleIds>;
-    readonly resume: (tab?: Tab) => Story<Names, Ds, RuleIds>;
-    readonly openTab: <N extends string = never>(tab: Tab, build: (scope: TabScope<never, Ds>) => TabScope<N, Ds>) => Story<Names | N, Ds, RuleIds>;
-    readonly inTab: <N extends string = never>(tab: Tab, build: (scope: TabScope<never, Ds>) => TabScope<N, Ds>) => Story<Names | N, Ds, RuleIds>;
-    render(element: ReactElement): Story<Names, Ds, RuleIds>;
-    render(element: ReactElement, options: RenderOptions): Story<Names, Ds, RuleIds>;
-    checkpoint<N extends string>(name: N & NewName<N, Names>, options?: CheckpointAt<Ds>): Story<Names | N, Ds, RuleIds>;
-    dehydrate(label: string, options: {
-        readonly within: Duration.Input;
-    }): Story<Names, Ds, RuleIds>;
-    hydrate(source: HydrationSource<Ds>, label?: string): Story<Names, Ds, RuleIds>;
-    hydrate(label: string): Story<Names, Ds, RuleIds>;
-    readonly run: {
-        (): Promise<StoryRun<Names, Ds>>;
-        <N extends string>(options: {
-            readonly steps: Steps<N>;
-        }): Promise<StoryRun<N, Ds>>;
-        <N extends string>(options: {
-            readonly steps: Steps<N>;
-            readonly seed: number;
-        }): Promise<StoryRun<N, Ds>>;
-    };
+declare const Story: {
+  readonly app: <R, A extends App>(
+    setup: RuntimeSetup<R, A>,
+    options: {
+      readonly id: string;
+      readonly fixtures: ReadonlyArray<Fixture>;
+      readonly runRules: ReadonlyArray<Rule>;
+      readonly world?: ReadonlyArray<WorldWord | StreamWord>;
+    },
+  ) => Story<never, DefsOf<A>, RuleIdsOfApp<A>>;
+
+  readonly machine: <D extends AnyDefinition>(
+    machine: Machine<D>,
+    options: MachineOptions<D>,
+  ) => MachineStory<never, D>;
+
+  readonly fragment: <F extends Trait | Subroutine>(
+    fragment: F,
+    options: {
+      readonly id: string;
+      readonly runRules: ReadonlyArray<Rule>;
+    },
+  ) => FragmentStory<F>;
+}
+```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+export interface Story<
+  Names extends string = never,
+  Ds extends AnyDefinition = AnyDefinition,
+  RuleIds extends string = never,
+> extends ActorWords<Story<Names, Ds, RuleIds>, Ds> {
+  readonly [StoryId]: string;
+  readonly [SubjectId]: Subject;
+  readonly id: string;
+  readonly steps: Steps<Names>;
+  readonly rules: (
+    options: StoryRulesOptions<RuleIds>,
+  ) => Story<Names, Ds, RuleIds>;
+  readonly disposeRuntime: (options?: {
+    readonly forget?: true;
+  }) => Story<Names, Ds, RuleIds>;
+  readonly world: (
+    ...words: ReadonlyArray<WorldWord | StreamWord>,
+  ) => Story<Names, Ds, RuleIds>;
+  advance(duration: Duration.Input): Story<Names, Ds, RuleIds>;
+  advance(duration: Duration.Input, options: {
+    readonly suspended: true;
+  }): Story<Names, Ds, RuleIds>;
+  advance(target: {
+    readonly to: number;
+  }): Story<Names, Ds, RuleIds>;
+  advance(target: {
+    readonly next: DeadlineAddress<Ds>;
+  }): Story<Names, Ds, RuleIds>;
+  together(
+    build: (inputs: Together<Ds>) => Together<Ds>,
+  ): Story<Names, Ds, RuleIds>;
+  readonly reload: {
+    (options?: ReloadOptions): Story<Names, Ds, RuleIds>;
+    (tab?: Tab, options?: ReloadOptions): Story<Names, Ds, RuleIds>;
+  };
+  readonly closeTab: {
+    (options?: Death): Story<Names, Ds, RuleIds>;
+    (tab?: Tab, options?: Death): Story<Names, Ds, RuleIds>;
+  };
+  readonly hide: {
+    (transition?: PageTransition): Story<Names, Ds, RuleIds>;
+    (tab?: Tab, transition?: PageTransition): Story<Names, Ds, RuleIds>;
+  };
+  readonly show: {
+    (transition?: PageTransition): Story<Names, Ds, RuleIds>;
+    (tab?: Tab, transition?: PageTransition): Story<Names, Ds, RuleIds>;
+  };
+  readonly freeze: (tab?: Tab) => Story<Names, Ds, RuleIds>;
+  readonly resume: (tab?: Tab) => Story<Names, Ds, RuleIds>;
+  readonly openTab: <N extends string = never>(
+    tab: Tab,
+    build: (scope: TabScope<never, Ds>) => TabScope<N, Ds>,
+  ) => Story<Names | N, Ds, RuleIds>;
+  readonly inTab: <N extends string = never>(
+    tab: Tab,
+    build: (scope: TabScope<never, Ds>) => TabScope<N, Ds>,
+  ) => Story<Names | N, Ds, RuleIds>;
+  render(element: ReactElement): Story<Names, Ds, RuleIds>;
+  render(
+    element: ReactElement,
+    options: RenderOptions,
+  ): Story<Names, Ds, RuleIds>;
+  checkpoint<N extends string>(
+    name: N & NewName<N, Names>,
+    options?: CheckpointAt<Ds>,
+  ): Story<Names | N, Ds, RuleIds>;
+  dehydrate(label: string, options: {
+    readonly within: Duration.Input;
+  }): Story<Names, Ds, RuleIds>;
+  hydrate(
+    source: HydrationSource<Ds>,
+    label?: string,
+  ): Story<Names, Ds, RuleIds>;
+  hydrate(label: string): Story<Names, Ds, RuleIds>;
+  readonly run: {
+    (): Promise<StoryRun<Names, Ds>>;
+    <N extends string>(options: {
+      readonly steps: Steps<N>;
+    }): Promise<StoryRun<N, Ds>>;
+    <N extends string>(options: {
+      readonly steps: Steps<N>;
+      readonly seed: number;
+    }): Promise<StoryRun<N, Ds>>;
+  };
 }
 
 declare const Story: {
-    fragment: <F extends Storied>(fragment: F, options: {
-        readonly id: string;
-        readonly runRules: ReadonlyArray<Rule>;
-    }) => FragmentStory<F>;
-    machine: <D extends AnyDefinition, const N extends string = never, M extends Machine<D, N> | Machine<D, never, true> = Machine<D, N> | Machine<D, never, true>>(machine: (Machine<D, N> | Machine<D, never, true>) & M, options: MachineOptions<NoInfer<D>>) => MachineStory<never, D, RuleIdsOfMachine<M>>;
-    app: <R, A extends App, const Fx extends ReadonlyArray<Fixture>>(setup: RuntimeSetup<R, A>, options: {
-        readonly id: string;
-        readonly fixtures: Fx & Covering<R, Fx>;
-        readonly runRules: ReadonlyArray<Rule>;
-        readonly world?: ReadonlyArray<WorldWord | StreamWord>;
-    }) => Story<never, DefsOf<A>, RuleIdsOfApp<A>>;
+  fragment: <F extends Storied>(fragment: F, options: {
+    readonly id: string;
+    readonly runRules: ReadonlyArray<Rule>;
+  }) => FragmentStory<F>;
+  machine: <
+    D extends AnyDefinition,
+    const N extends string = never,
+    M extends Machine<D, N> | Machine<D, never, true> = Machine<D, N> | Machine<D, never, true>,
+  >(
+    machine: (Machine<D, N> | Machine<D, never, true>) & M,
+    options: MachineOptions<NoInfer<D>>,
+  ) => MachineStory<never, D, RuleIdsOfMachine<M>>;
+  app: <
+    R,
+    A extends App,
+    const Fx extends ReadonlyArray<Fixture>,
+  >(
+    setup: RuntimeSetup<R, A>,
+    options: {
+    readonly id: string;
+    readonly fixtures: Fx & Covering<R, Fx>;
+    readonly runRules: ReadonlyArray<Rule>;
+    readonly world?: ReadonlyArray<WorldWord | StreamWord>;
+  }) => Story<never, DefsOf<A>, RuleIdsOfApp<A>>;
 }
 ```
+
+</details>
+
+---
 
 ### forkReloads
 
@@ -152,8 +226,32 @@ the Story's own run.
 **Signature**
 
 ```ts
-declare function forkReloads<Names extends string, Ds extends AnyDefinition, E>(story: Scripted<Names, Ds, Cut<Ds>>, visit: (at: number, fork: (reload: Reload, rest: ReadonlyArray<Step>) => Effect.Effect<StoryRun<never, Ds>, RunFault>) => Effect.Effect<void, E>): Effect.Effect<StoryRun<Names, Ds, Cut<Ds>>, E | RunFault, never>
+declare function forkReloads<Names extends string, Ds extends AnyDefinition, E>(
+  story: Scripted<Names, Ds, Cut<Ds>>,
+  visit: (
+    at: number,
+    fork: (reload: Reload, rest: ReadonlyArray<Step>) => Effect.Effect<StoryRun<never, Ds>, RunFault>,
+  ) => Effect.Effect<void, E>,
+): Effect.Effect<StoryRun<Names, Ds, Cut<Ds>>, E | RunFault, never>
 ```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+declare function forkReloads<
+  Names extends string,
+  Ds extends AnyDefinition,
+  E,
+>(
+  story: Scripted<Names, Ds, Cut<Ds>>,
+  visit: (at: number, fork: (reload: Reload, rest: ReadonlyArray<Step>) => Effect.Effect<StoryRun<never, Ds>, RunFault>) => Effect.Effect<void, E>,
+): Effect.Effect<StoryRun<Names, Ds, Cut<Ds>>, E | RunFault, never>
+```
+
+</details>
+
+---
 
 ### Tab
 
@@ -185,6 +283,8 @@ export type Tab = {
 declare function Tab(name: string): Tab
 ```
 
+---
+
 ### Step
 
 `const` · `type`
@@ -202,168 +302,184 @@ machine and any envelope.
 **Signature**
 
 ```ts
+export type Step<Names extends string = string> = {
+  readonly _tag: string;
+  // Ensure, Create, Send, Advance, Together, Checkpoint, Reload, Tab, Render, Hydrate, World, ...
+};
+```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
 export type Step = Data.TaggedEnum<{
-    ensure: {
-        actor: ActorId;
-        context: Wiring;
-    };
-    create: {
-        machine: string;
-        input: Values;
-        props: Values;
-        remade: boolean;
-    };
-    props: {
-        actor: ActorId;
-        patch: Values;
-    };
-    detach: {
-        actor: ActorId;
-    };
-    send: {
-        actor: ActorId;
-        event: Envelope;
-    };
-    dispose: {
-        actor: ActorId;
-        how: "dispose" | "forget";
-    };
-    disposeRuntime: {
-        forget: boolean;
-    };
-    world: {
-        words: ReadonlyArray<WorldWord | StreamWord>;
-    };
-    advance: {
-        duration: Duration.Input;
-        suspended?: true;
-    };
-    advanceTo: {
-        to: number;
-    };
-    advanceNext: {
-        next: DeadlineMatch;
-    };
-    together: {
-        steps: ReadonlyArray<Step>;
-    };
-    setContext: {
-        actor: ActorId;
-        context: Values;
-    };
-    reload: {
-        tab: Tab;
-        reattach: boolean;
-        inflight: Inflight;
-        hide: boolean;
-        lostAcked?: number;
-    };
-    closeTab: {
-        tab: Tab;
-        inflight: Inflight;
-        hide: boolean;
-        lostAcked?: number;
-    };
-    openTab: {
-        tab: Tab;
-        steps: ReadonlyArray<Step>;
-    };
-    inTab: {
-        tab: Tab;
-        steps: ReadonlyArray<Step>;
-    };
-    hide: {
-        tab: Tab;
-        persisted: boolean;
-    };
-    show: {
-        tab: Tab;
-        persisted: boolean;
-    };
-    freeze: {
-        tab: Tab;
-    };
-    resume: {
-        tab: Tab;
-    };
-    checkpoint: {
-        name: string;
-        settled?: SettledOperation;
-    };
-    dehydrate: {
-        label: string;
-        within: Duration.Input;
-    };
-    hydrate: {
-        from: HydrateFrom;
-    };
-    emits: {
-        actor: ActorId;
-        emits: ReadonlyArray<{
-            readonly name: string;
-            readonly payload: Values;
-            readonly address: string;
-        }>;
-    };
-    render: {
-        component: string;
-        transition: boolean;
-    };
+  ensure: {
+    actor: ActorId;
+    context: Wiring;
+  };
+  create: {
+    machine: string;
+    input: Values;
+    props: Values;
+    remade: boolean;
+  };
+  props: {
+    actor: ActorId;
+    patch: Values;
+  };
+  detach: {
+    actor: ActorId;
+  };
+  send: {
+    actor: ActorId;
+    event: Envelope;
+  };
+  dispose: {
+    actor: ActorId;
+    how: "dispose" | "forget";
+  };
+  disposeRuntime: {
+    forget: boolean;
+  };
+  world: {
+    words: ReadonlyArray<WorldWord | StreamWord>;
+  };
+  advance: {
+    duration: Duration.Input;
+    suspended?: true;
+  };
+  advanceTo: {
+    to: number;
+  };
+  advanceNext: {
+    next: DeadlineMatch;
+  };
+  together: {
+    steps: ReadonlyArray<Step>;
+  };
+  setContext: {
+    actor: ActorId;
+    context: Values;
+  };
+  reload: {
+    tab: Tab;
+    reattach: boolean;
+    inflight: Inflight;
+    hide: boolean;
+    lostAcked?: number;
+  };
+  closeTab: {
+    tab: Tab;
+    inflight: Inflight;
+    hide: boolean;
+    lostAcked?: number;
+  };
+  openTab: {
+    tab: Tab;
+    steps: ReadonlyArray<Step>;
+  };
+  inTab: {
+    tab: Tab;
+    steps: ReadonlyArray<Step>;
+  };
+  hide: {
+    tab: Tab;
+    persisted: boolean;
+  };
+  show: {
+    tab: Tab;
+    persisted: boolean;
+  };
+  freeze: {
+    tab: Tab;
+  };
+  resume: {
+    tab: Tab;
+  };
+  checkpoint: {
+    name: string;
+    settled?: SettledOperation;
+  };
+  dehydrate: {
+    label: string;
+    within: Duration.Input;
+  };
+  hydrate: {
+    from: HydrateFrom;
+  };
+  emits: {
+    actor: ActorId;
+    emits: ReadonlyArray<{
+      readonly name: string;
+      readonly payload: Values;
+      readonly address: string;
+    }>;
+  };
+  render: {
+    component: string;
+    transition: boolean;
+  };
 }>;
 
 declare const Step: {
   readonly disposeRuntime: (args: {
     readonly forget: boolean;
-}) => {
+  }) => {
     readonly _tag: "disposeRuntime";
     readonly forget: boolean;
-}
+  }
   readonly world: (args: {
     readonly words: ReadonlyArray<WorldWord | StreamWord>;
-}) => {
+  }) => {
     readonly _tag: "world";
     readonly words: ReadonlyArray<WorldWord | StreamWord>;
-}
+  }
   readonly advance: (args: {
     readonly duration: Input;
     readonly suspended?: true;
-}) => {
+  }) => {
     readonly _tag: "advance";
     readonly duration: Input;
     readonly suspended?: true;
-}
+  }
   readonly reload: (options?: Partial<Omit<Extract<Step, {
     readonly _tag: "reload";
-}>, "_tag">>) => {
+  }>, "_tag">>) => {
     readonly _tag: "reload";
     readonly tab: Tab;
     readonly reattach: boolean;
     readonly inflight: Inflight;
     readonly hide: boolean;
     readonly lostAcked?: number;
-}
+  }
   readonly hide: (tab?: Tab, transition?: PageTransition) => {
     readonly _tag: "hide";
     readonly tab: Tab;
     readonly persisted: boolean;
-}
+  }
   readonly show: (tab?: Tab, transition?: PageTransition) => {
     readonly _tag: "show";
     readonly tab: Tab;
     readonly persisted: boolean;
-}
+  }
   readonly checkpoint: (args: {
     readonly name: string;
     readonly settled?: SettledOperation;
-}) => {
+  }) => {
     readonly _tag: "checkpoint";
     readonly name: string;
     readonly settled?: SettledOperation;
-}
-  readonly $is: <Tag extends Step["_tag"]>(tag: Tag) => (u: unknown) => u is Extract<Step, { readonly _tag: Tag }>
+  }
+  readonly $is: <Tag extends Step["_tag"]>(
+    tag: Tag,
+  ) => (u: unknown) => u is Extract<Step, { readonly _tag: Tag }>
   readonly $match: Data.TaggedEnum.Constructor<Step>["$match"]
 }
 ```
+
+</details>
+
+---
 
 ### StoryRun
 
@@ -382,22 +498,28 @@ answered, in step order.
 **Signature**
 
 ```ts
-export type StoryRun<Names extends string = never, Ds extends AnyDefinition = AnyDefinition, C = Cut<Ds>> = {
-    "~app"?(app: Ds): void;
-    readonly steps: ReadonlyArray<StepOf<Ds>>;
-    readonly evidence: ReadonlyArray<EvidenceIn<Ds>>;
-    readonly checkpoints: {
-        readonly [K in Names]: C;
-    };
-    readonly end: Cut<Ds>;
-    readonly frames: ReadonlyArray<Frame<Ds>>;
-    readonly tabs: TabLives;
-    readonly trace: Trace;
-    readonly disposals: ReadonlyArray<Exit.Exit<void, FlowError>>;
-    readonly reports: ReadonlyArray<Cause.Cause<unknown>>;
-    readonly payloads: Readonly<Record<string, HydrationOf<Ds>>>;
+export type StoryRun<
+  Names extends string = never,
+  Ds extends AnyDefinition = AnyDefinition,
+  C = Cut<Ds>,
+> = {
+  "~app"?(app: Ds): void;
+  readonly steps: ReadonlyArray<StepOf<Ds>>;
+  readonly evidence: ReadonlyArray<EvidenceIn<Ds>>;
+  readonly checkpoints: {
+    readonly [K in Names]: C;
+  };
+  readonly end: Cut<Ds>;
+  readonly frames: ReadonlyArray<Frame<Ds>>;
+  readonly tabs: TabLives;
+  readonly trace: Trace;
+  readonly disposals: ReadonlyArray<Exit.Exit<void, FlowError>>;
+  readonly reports: ReadonlyArray<Cause.Cause<unknown>>;
+  readonly payloads: Readonly<Record<string, HydrationOf<Ds>>>;
 };
 ```
+
+---
 
 ### MachineStory
 
@@ -409,30 +531,70 @@ the Story's first step; `send(event)`, `props(values)` and `emits([...])` act on
 **Signature**
 
 ```ts
-export type MachineStory<Names extends string, D extends AnyDefinition, RuleIds extends string = never> = Omit<Scripted<Names, D, Cut<D> & Snapshot<D>>, "run"> & {
-    rules(options: StoryRulesOptions<RuleIds>): MachineStory<Names, D, RuleIds>;
-    send(event: EventOf<D>): MachineStory<Names, D, RuleIds>;
-    props(values: PropsPatchOf<D>): MachineStory<Names, D, RuleIds>;
-    setContext(context: ContextWordOf<D>): MachineStory<Names, D, RuleIds>;
-    emits(emits: ReadonlyArray<EmitEntryOf<D>>): MachineStory<Names, D, RuleIds>;
-    world(...words: ReadonlyArray<WorldWord | StreamWord>): MachineStory<Names, D, RuleIds>;
-    advance(duration: Parameters<typeof StepData.advance>[0]["duration"]): MachineStory<Names, D, RuleIds>;
-    reload(): MachineStory<Names, D, RuleIds>;
-    render(element: ReactElement): MachineStory<Names, D, RuleIds>;
-    render(element: ReactElement, options: RenderOptions): MachineStory<Names, D, RuleIds>;
-    checkpoint<N extends string>(name: N & NewName<N, Names>): MachineStory<Names | N, D, RuleIds>;
-    readonly run: {
-        (): Promise<MachineStoryRun<Names, D>>;
-        <N extends string>(options: {
-            readonly steps: Steps<N>;
-        }): Promise<MachineStoryRun<N, D>>;
-        <N extends string>(options: {
-            readonly steps: Steps<N>;
-            readonly seed: number;
-        }): Promise<MachineStoryRun<N, D>>;
-    };
+export type MachineStory<
+  Names extends string,
+  D extends AnyDefinition,
+  RuleIds extends string = never,
+> = Omit<Scripted<Names, D, Cut<D> & Snapshot<D>>, "run"> & {
+  Names extends string,
+  D extends AnyDefinition,
+  RuleIds extends string = never,
+> = Omit<Scripted<Names, D, Cut<D> & Snapshot<D>>, "run"> & {
+  rules(options: StoryRulesOptions<RuleIds>): MachineStory<Names, D, RuleIds>;
+  send(event: EventOf<D>): MachineStory<Names, D, RuleIds>;
+  props(values: PropsPatchOf<D>): MachineStory<Names, D, RuleIds>;
+  setContext(context: ContextWordOf<D>): MachineStory<Names, D, RuleIds>;
+  // ... full shape below
+}
+```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+export type MachineStory<
+  Names extends string,
+  D extends AnyDefinition,
+  RuleIds extends string = never,
+> = Omit<Scripted<Names, D, Cut<D> & Snapshot<D>>, "run"> & {
+  rules(options: StoryRulesOptions<RuleIds>): MachineStory<Names, D, RuleIds>;
+  send(event: EventOf<D>): MachineStory<Names, D, RuleIds>;
+  props(values: PropsPatchOf<D>): MachineStory<Names, D, RuleIds>;
+  setContext(context: ContextWordOf<D>): MachineStory<Names, D, RuleIds>;
+  emits(
+    emits: ReadonlyArray<EmitEntryOf<D>>,
+  ): MachineStory<Names, D, RuleIds>;
+  world(
+    ...words: ReadonlyArray<WorldWord | StreamWord>,
+  ): MachineStory<Names, D, RuleIds>;
+  advance(
+    duration: Parameters<typeof StepData.advance>[0]["duration"],
+  ): MachineStory<Names, D, RuleIds>;
+  reload(): MachineStory<Names, D, RuleIds>;
+  render(element: ReactElement): MachineStory<Names, D, RuleIds>;
+  render(
+    element: ReactElement,
+    options: RenderOptions,
+  ): MachineStory<Names, D, RuleIds>;
+  checkpoint<N extends string>(
+    name: N & NewName<N, Names>,
+  ): MachineStory<Names | N, D, RuleIds>;
+  readonly run: {
+    (): Promise<MachineStoryRun<Names, D>>;
+    <N extends string>(options: {
+      readonly steps: Steps<N>;
+    }): Promise<MachineStoryRun<N, D>>;
+    <N extends string>(options: {
+      readonly steps: Steps<N>;
+      readonly seed: number;
+    }): Promise<MachineStoryRun<N, D>>;
+  };
 };
 ```
+
+</details>
+
+---
 
 ### MachineStoryRun
 
@@ -445,21 +607,23 @@ snapshot, its state, memory and props among it.
 
 ```ts
 export type MachineStoryRun<Names extends string, D extends AnyDefinition> = {
-    "~app"?(app: D): void;
-    readonly steps: ReadonlyArray<StepOf<D>>;
-    readonly evidence: ReadonlyArray<EvidenceIn<D>>;
-    readonly checkpoints: {
-        readonly [K in Names]: Cut<D> & Snapshot<D>;
-    };
-    readonly end: Cut<D>;
-    readonly frames: ReadonlyArray<Frame<D>>;
-    readonly tabs: TabLives;
-    readonly trace: Trace;
-    readonly disposals: ReadonlyArray<Exit.Exit<void, FlowError>>;
-    readonly reports: ReadonlyArray<Cause.Cause<unknown>>;
-    readonly payloads: Readonly<Record<string, HydrationOf<D>>>;
+  "~app"?(app: D): void;
+  readonly steps: ReadonlyArray<StepOf<D>>;
+  readonly evidence: ReadonlyArray<EvidenceIn<D>>;
+  readonly checkpoints: {
+    readonly [K in Names]: Cut<D> & Snapshot<D>;
+  };
+  readonly end: Cut<D>;
+  readonly frames: ReadonlyArray<Frame<D>>;
+  readonly tabs: TabLives;
+  readonly trace: Trace;
+  readonly disposals: ReadonlyArray<Exit.Exit<void, FlowError>>;
+  readonly reports: ReadonlyArray<Cause.Cause<unknown>>;
+  readonly payloads: Readonly<Record<string, HydrationOf<D>>>;
 };
 ```
+
+---
 
 ### FragmentStory
 
@@ -471,23 +635,32 @@ host events, and left; its exits and callbacks are the run's `Exited` and `Calle
 **Signature**
 
 ```ts
-export type FragmentStory<F extends Storied = Storied, Names extends string = never> = {
-    readonly rules: (options: StoryRulesOptions<RuleIdsOfFragment<F>>) => FragmentStory<F, Names>;
-    readonly enter: {
-        (input: F["Input"]["Type"], options: {
-            readonly subject: ResetValue;
-        }): FragmentStory<F, Names>;
-        (input: F["Input"]["Type"]): FragmentStory<F, Names>;
-    };
-    readonly send: (event: F["Event"]["Type"]) => FragmentStory<F, Names>;
-    readonly leave: () => FragmentStory<F, Names>;
-    readonly reset: KindOf<F> extends "trait" ? (subject: ResetValue) => FragmentStory<F, Names> : never;
-    guards(answers: GuardAnswersOf<F>): FragmentStory<F, Names>;
-    readonly advance: (duration: Duration.Input) => FragmentStory<F, Names>;
-    readonly checkpoint: <const N extends string>(name: N & NewName<N, Names>) => FragmentStory<F, Names | N>;
-    readonly run: () => Promise<FragmentStoryRun<F, Names>>;
+export type FragmentStory<
+  F extends Storied = Storied,
+  Names extends string = never,
+> = {
+  readonly rules: (
+    options: StoryRulesOptions<RuleIdsOfFragment<F>>,
+  ) => FragmentStory<F, Names>;
+  readonly enter: {
+    (input: F["Input"]["Type"], options: {
+      readonly subject: ResetValue;
+    }): FragmentStory<F, Names>;
+    (input: F["Input"]["Type"]): FragmentStory<F, Names>;
+  };
+  readonly send: (event: F["Event"]["Type"]) => FragmentStory<F, Names>;
+  readonly leave: () => FragmentStory<F, Names>;
+  readonly reset: KindOf<F> extends "trait" ? (subject: ResetValue) => FragmentStory<F, Names> : never;
+  guards(answers: GuardAnswersOf<F>): FragmentStory<F, Names>;
+  readonly advance: (duration: Duration.Input) => FragmentStory<F, Names>;
+  readonly checkpoint: <const N extends string>(
+    name: N & NewName<N, Names>,
+  ) => FragmentStory<F, Names | N>;
+  readonly run: () => Promise<FragmentStoryRun<F, Names>>;
 };
 ```
+
+---
 
 ### Cut
 
@@ -497,34 +670,62 @@ export type FragmentStory<F extends Storied = Storied, Names extends string = ne
 
 ```ts
 export type Cut<Ds extends AnyDefinition = AnyDefinition> = {
-    readonly now: number;
-    readonly inspection: RuntimeCut<Ds>;
-    readonly unsettled: ReadonlyArray<Unsettled<Ds>>;
-    readonly records: {
-        readonly stored: ReadonlyMap<string, string>;
-        readonly batches: ReadonlyArray<Batch>;
-        readonly loads: ReadonlyArray<Load>;
-        readonly foreign: ReadonlySet<string>;
-        readonly images: ReadonlyArray<Image>;
-        readonly clears: ReadonlyArray<Clear>;
-    };
-    readonly calls: ReadonlyArray<CallEntry & CallName>;
-    readonly tabs: TabLives;
-    readonly edge: EdgeCut;
-    readonly published: ReadonlyMap<string, Snapshot>;
-    readonly snapshotOf: (key: string) => Snapshot | undefined;
-    readonly alarms: ReadonlyArray<string>;
-    readonly entity: <F extends Fields, PK extends ReadonlyArray<keyof F & string>, V extends string>(entity: Entity<string, F, PK, V>, key: EntityKeyOf<F, PK>) => EntityRecordView<F, PK, ReadonlyArray<keyof F & string>>;
-    readonly read: {
-        <R extends ActorRef<Ds>>(ref: R): SnapshotOf<R> | undefined;
-        <I>(endpoint: EndpointHandle<I>): ReadonlyArray<CallEntry<I>>;
-        <T>(server: {
-            readonly "~server": AnyServer;
-            readonly "~truth"?: T;
-        }): T;
-    };
+  readonly now: number;
+  readonly inspection: RuntimeCut<Ds>;
+  readonly unsettled: ReadonlyArray<Unsettled<Ds>>;
+  readonly records: {
+    readonly stored: ReadonlyMap<string, string>;
+    readonly batches: ReadonlyArray<Batch>;
+    readonly loads: ReadonlyArray<Load>;
+    readonly foreign: ReadonlySet<string>;
+  // ... full shape below
+}
+```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+export type Cut<Ds extends AnyDefinition = AnyDefinition> = {
+  readonly now: number;
+  readonly inspection: RuntimeCut<Ds>;
+  readonly unsettled: ReadonlyArray<Unsettled<Ds>>;
+  readonly records: {
+    readonly stored: ReadonlyMap<string, string>;
+    readonly batches: ReadonlyArray<Batch>;
+    readonly loads: ReadonlyArray<Load>;
+    readonly foreign: ReadonlySet<string>;
+    readonly images: ReadonlyArray<Image>;
+    readonly clears: ReadonlyArray<Clear>;
+  };
+  readonly calls: ReadonlyArray<CallEntry & CallName>;
+  readonly tabs: TabLives;
+  readonly edge: EdgeCut;
+  readonly published: ReadonlyMap<string, Snapshot>;
+  readonly snapshotOf: (key: string) => Snapshot | undefined;
+  readonly alarms: ReadonlyArray<string>;
+  readonly entity: <
+    F extends Fields,
+    PK extends ReadonlyArray<keyof F & string>,
+    V extends string,
+  >(
+    entity: Entity<string, F, PK, V>,
+    key: EntityKeyOf<F, PK>,
+  ) => EntityRecordView<F, PK, ReadonlyArray<keyof F & string>>;
+  readonly read: {
+    <R extends ActorRef<Ds>>(ref: R): SnapshotOf<R> | undefined;
+    <I>(endpoint: EndpointHandle<I>): ReadonlyArray<CallEntry<I>>;
+    <T>(server: {
+      readonly "~server": AnyServer;
+      readonly "~truth"?: T;
+    }): T;
+  };
 };
 ```
+
+</details>
+
+---
 
 ### Frame
 
@@ -543,14 +744,18 @@ evidence by sequence and copies none, and never changes once recorded.
 
 ```ts
 export type Frame<Ds extends AnyDefinition = AnyDefinition> = {
-    readonly step: number;
-    readonly tab: TabOpen;
-    readonly now: number;
-    readonly cause: number;
-    readonly inspection: RuntimeCut<Ds>;
-    readonly read: <R extends ActorRef<Ds>>(ref: R) => SnapshotOf<R> | undefined;
+  readonly step: number;
+  readonly tab: TabOpen;
+  readonly now: number;
+  readonly cause: number;
+  readonly inspection: RuntimeCut<Ds>;
+  readonly read: <R extends ActorRef<Ds>>(
+    ref: R,
+  ) => SnapshotOf<R> | undefined;
 };
 ```
+
+---
 
 ### Image
 
@@ -565,12 +770,14 @@ A run notes one when either moved since the last.
 
 ```ts
 export type Image = {
-    readonly step: number;
-    readonly tab: TabOpen;
-    readonly image: string;
-    readonly stored: string;
+  readonly step: number;
+  readonly tab: TabOpen;
+  readonly image: string;
+  readonly stored: string;
 };
 ```
+
+---
 
 ### Reload
 
@@ -582,9 +789,11 @@ A reload step, the step a fork starts with.
 
 ```ts
 export type Reload = Extract<Step, {
-    readonly _tag: "reload";
+  readonly _tag: "reload";
 }>;
 ```
+
+---
 
 ### RunFault
 
@@ -599,6 +808,8 @@ ensure/dispose refused with `FlowError`.
 export type RunFault = StoryFailed | StoryFault | FlowError;
 ```
 
+---
+
 ### TabLife
 
 `type`
@@ -611,6 +822,8 @@ A tab's life in a run: shown, hidden, frozen while hidden, or gone, with its ope
 export type TabLife = "Shown" | "Hidden" | "Frozen" | "Gone";
 ```
 
+---
+
 ### TabLives
 
 `type`
@@ -621,12 +834,14 @@ Every tab a run opened, by name, with its life and its open count at that point.
 
 ```ts
 export type TabLives = {
-    readonly [name: string]: {
-        readonly life: TabLife;
-        readonly open: number;
-    };
+  readonly [name: string]: {
+    readonly life: TabLife;
+    readonly open: number;
+  };
 };
 ```
+
+---
 
 ### Scripted
 
@@ -638,23 +853,29 @@ own steps or another array of them. The helpers that run, sweep and judge Storie
 **Signature**
 
 ```ts
-export type Scripted<Names extends string = never, Ds extends AnyDefinition = AnyDefinition, C = Cut<Ds>> = {
-    readonly [StoryId]: string;
-    readonly [SubjectId]: Subject;
-    readonly id: string;
-    readonly steps: Steps<Names>;
-    readonly run: {
-        (): Promise<StoryRun<Names, Ds, C>>;
-        <N extends string>(options: {
-            readonly steps: Steps<N>;
-        }): Promise<StoryRun<N, Ds, C>>;
-        <N extends string>(options: {
-            readonly steps: Steps<N>;
-            readonly seed: number;
-        }): Promise<StoryRun<N, Ds, C>>;
-    };
+export type Scripted<
+  Names extends string = never,
+  Ds extends AnyDefinition = AnyDefinition,
+  C = Cut<Ds>,
+> = {
+  readonly [StoryId]: string;
+  readonly [SubjectId]: Subject;
+  readonly id: string;
+  readonly steps: Steps<Names>;
+  readonly run: {
+    (): Promise<StoryRun<Names, Ds, C>>;
+    <N extends string>(options: {
+      readonly steps: Steps<N>;
+    }): Promise<StoryRun<N, Ds, C>>;
+    <N extends string>(options: {
+      readonly steps: Steps<N>;
+      readonly seed: number;
+    }): Promise<StoryRun<N, Ds, C>>;
+  };
 };
 ```
+
+---
 
 ### Covering
 
@@ -667,19 +888,21 @@ names what is missing or doubled, so `Story.app` is a type error.
 
 ```ts
 export type Covering<R, Fx extends ReadonlyArray<Fixture>> = [
-    Exclude<R, Layer.Success<Fx[number]>>
+  Exclude<R, Layer.Success<Fx[number]>>
 ] extends [
-    never
+  never
 ] ? [
-    Twice<Fx>
+  Twice<Fx>
 ] extends [
-    never
+  never
 ] ? unknown : {
-    readonly "two fixtures of": Twice<Fx>;
+  readonly "two fixtures of": Twice<Fx>;
 } : {
-    readonly "no fixture for": Exclude<R, Layer.Success<Fx[number]>>;
+  readonly "no fixture for": Exclude<R, Layer.Success<Fx[number]>>;
 };
 ```
+
+---
 
 ### Fixture
 
@@ -692,6 +915,8 @@ A fixture: a Layer of the app's own services that may require only the run's fak
 ```ts
 export type Fixture = Layer.Layer<never, unknown, FakeWorld>;
 ```
+
+---
 
 ### SubjectContextOf
 
@@ -706,6 +931,8 @@ The context a machine Story's subject reads, by its declared slots: what `contex
 export type SubjectContextOf<D extends AnyDefinition> = ContextOf<Parts<D>["Slots"]>;
 ```
 
+---
+
 ### ResetValue
 
 `type`
@@ -719,6 +946,8 @@ null or undefined leaves the trait unplaced.
 export type ResetValue = unknown;
 ```
 
+---
+
 ### EventOf
 
 `type`
@@ -729,9 +958,11 @@ A public event of an actor's definition, as `send` takes it.
 
 ```ts
 export type EventOf<D extends AnyDefinition> = {
-    readonly [K in keyof Parts<D>["Public"] & string]: Envelope<K, PayloadOf<Parts<D>["Public"][K]>>;
+  readonly [K in keyof Parts<D>["Public"] & string]: Envelope<K, PayloadOf<Parts<D>["Public"][K]>>;
 }[keyof Parts<D>["Public"] & string];
 ```
+
+---
 
 ## Steps & Words
 
@@ -746,18 +977,20 @@ matches, or by a duration with the default tab's page in the background.
 
 ```ts
 export type Advance<Self, Ds extends AnyDefinition> = {
-    (duration: Duration.Input): Self;
-    (duration: Duration.Input, options: {
-        readonly suspended: true;
-    }): Self;
-    (target: {
-        readonly to: number;
-    }): Self;
-    (target: {
-        readonly next: DeadlineAddress<Ds>;
-    }): Self;
+  (duration: Duration.Input): Self;
+  (duration: Duration.Input, options: {
+    readonly suspended: true;
+  }): Self;
+  (target: {
+    readonly to: number;
+  }): Self;
+  (target: {
+    readonly next: DeadlineAddress<Ds>;
+  }): Self;
 };
 ```
+
+---
 
 ### At
 
@@ -771,6 +1004,8 @@ Where a wire word acts on a call: before the server's handler runs, or after it,
 export type At = "request" | "response";
 ```
 
+---
+
 ### CheckpointAt
 
 `type`
@@ -782,11 +1017,13 @@ publication that applied that operation's settlement in the step before.
 
 ```ts
 export type CheckpointAt<Ds extends AnyDefinition> = {
-    readonly at: {
-        readonly settled: SettledHandle<Ds>;
-    };
+  readonly at: {
+    readonly settled: SettledHandle<Ds>;
+  };
 };
 ```
+
+---
 
 ### Cleanup
 
@@ -801,6 +1038,8 @@ with a typed error.
 export type Cleanup = "dies" | "fails";
 ```
 
+---
+
 ### ControlWord
 
 `type`
@@ -814,6 +1053,8 @@ controls take.
 export type ControlWord = Data.TaggedEnum.Value<WorldWord, "control">;
 ```
 
+---
+
 ### DeadlineAddress
 
 `type`
@@ -825,13 +1066,15 @@ by name, a schedule key, or a tab, each field narrowing the match.
 
 ```ts
 export type DeadlineAddress<Ds extends AnyDefinition = AnyDefinition> = {
-    readonly actor?: ActorRef<Ds>;
-    readonly schedule?: ScheduleNameOf<Ds>;
-    readonly timer?: string;
-    readonly key?: Values;
-    readonly tab?: Tab;
+  readonly actor?: ActorRef<Ds>;
+  readonly schedule?: ScheduleNameOf<Ds>;
+  readonly timer?: string;
+  readonly key?: Values;
+  readonly tab?: Tab;
 };
 ```
+
+---
 
 ### HydrationOf
 
@@ -844,9 +1087,11 @@ stored carries too.
 
 ```ts
 export type HydrationOf<Ds extends AnyDefinition = AnyDefinition> = Envelope & {
-    readonly "~hydration"?: Ds;
+  readonly "~hydration"?: Ds;
 };
 ```
+
+---
 
 ### HydrationSource
 
@@ -859,11 +1104,13 @@ Story whose `dehydrate` stores the payload under the label the step names.
 
 ```ts
 export type HydrationSource<Ds extends AnyDefinition = AnyDefinition> = HydrationOf<Ds> | {
-    readonly id: string;
-    readonly steps: ReadonlyArray<Step>;
-    readonly [SubjectId]: Subject;
+  readonly id: string;
+  readonly steps: ReadonlyArray<Step>;
+  readonly [SubjectId]: Subject;
 };
 ```
+
+---
 
 ### Inflight
 
@@ -877,6 +1124,8 @@ Safari does; `land` applies them in issue order, as Chrome does. The dead page h
 ```ts
 export type Inflight = "abort" | "land";
 ```
+
+---
 
 ### PageTransition
 
@@ -899,7 +1148,7 @@ A plain `hide()` or `show()` changes visibility only: no pagehide or pageshow is
 
 ```ts
 export type PageTransition = {
-    readonly persisted: boolean;
+  readonly persisted: boolean;
 };
 ```
 
@@ -908,6 +1157,8 @@ export type PageTransition = {
 ```ts
 story.hide({ persisted: true }).show({ persisted: true })
 ```
+
+---
 
 ### RenderOptions
 
@@ -920,9 +1171,11 @@ inside React `startTransition` rather than committing synchronously.
 
 ```ts
 export type RenderOptions = {
-    readonly transition?: true;
+  readonly transition?: true;
 };
 ```
+
+---
 
 ### ScheduleNameOf
 
@@ -933,8 +1186,13 @@ The schedule names the definitions declare.
 **Signature**
 
 ```ts
-export type ScheduleNameOf<Ds extends AnyDefinition> = Ds extends AnyDefinition ? keyof Parts<Ds>["Schedules"] & string : never;
+export type ScheduleNameOf<Ds extends AnyDefinition> =
+  Ds extends AnyDefinition
+    ? keyof Parts<Ds>["Schedules"] & string
+    : never;
 ```
+
+---
 
 ### SettledHandle
 
@@ -947,11 +1205,13 @@ names.
 
 ```ts
 export type SettledHandle<Ds extends AnyDefinition> = Ds extends {
-    readonly O: infer O;
+  readonly O: infer O;
 } ? Extract<O[keyof O], {
-    readonly commit: unknown;
+  readonly commit: unknown;
 }> : never;
 ```
+
+---
 
 ### StoryExpect
 
@@ -964,12 +1224,14 @@ a narrowed record matching step, actor, or predicate.
 
 ```ts
 export type StoryExpect<Ids extends string = string> = StoryRuleId<Ids> | {
-    readonly rule: StoryRuleId<Ids>;
-    readonly step?: number;
-    readonly actor?: ActorRef;
-    readonly where?: (b: Broken) => boolean;
+  readonly rule: StoryRuleId<Ids>;
+  readonly step?: number;
+  readonly actor?: ActorRef;
+  readonly where?: (b: Broken) => boolean;
 };
 ```
+
+---
 
 ### StoryRuleId
 
@@ -981,8 +1243,12 @@ tooling rule (`"UnusedWireRule" | "CleanupLeft" | "PromisePending" | "Publicatio
 **Signature**
 
 ```ts
-export type StoryRuleId<Ids extends string = string> = RuleToken<Ids> | Exclude<ToolingRule, "RuleThrew" | "TerminalLeft">;
+export type StoryRuleId<Ids extends string =
+  | string> = RuleToken<Ids>
+  | Exclude<ToolingRule, "RuleThrew" | "TerminalLeft">;
 ```
+
+---
 
 ### StoryRulesOptions
 
@@ -994,10 +1260,12 @@ Options accepted by Story `.rules(...)` on `Story`, `MachineStory`, and `Fragmen
 
 ```ts
 export type StoryRulesOptions<Ids extends string = string> = {
-    readonly expectBroken?: ReadonlyArray<StoryExpect<Ids>>;
-    readonly off?: "all" | ReadonlyArray<StoryRuleId<Ids>>;
+  readonly expectBroken?: ReadonlyArray<StoryExpect<Ids>>;
+  readonly off?: "all" | ReadonlyArray<StoryRuleId<Ids>>;
 };
 ```
+
+---
 
 ### StreamWord
 
@@ -1009,45 +1277,66 @@ One deterministic fake stream control or delivery word created by `Fake.stream(.
 
 ```ts
 export type StreamWord = Data.TaggedEnum<{
-    streamEmit: {
-        streamId: string;
-        keyText: string;
-        summary: string;
-    };
-    streamLive: {
-        streamId: string;
-        keyText: string;
-        summary: string;
-    };
-    streamPing: {
-        streamId: string;
-        keyText: string;
-    };
-    streamDown: {
-        streamId: string;
-        keyText: string;
-        summary: string;
-    };
-    streamFail: {
-        streamId: string;
-        keyText: string;
-        summary: string;
-    };
-    streamClose: {
-        streamId: string;
-        keyText: string;
-    };
-    streamCatchUpPage: {
-        streamId: string;
-        keyText: string;
-        summary: string;
-    };
-    streamIgnoreAbort: {
-        streamId: string;
-        keyText: string;
-    };
+  streamEmit: {
+    streamId: string;
+    keyText: string;
+    summary: string;
+  };
+  streamLive: {
+    streamId: string;
+    keyText: string;
+  // ... full shape below
+}
+```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+export type StreamWord = Data.TaggedEnum<{
+  streamEmit: {
+    streamId: string;
+    keyText: string;
+    summary: string;
+  };
+  streamLive: {
+    streamId: string;
+    keyText: string;
+    summary: string;
+  };
+  streamPing: {
+    streamId: string;
+    keyText: string;
+  };
+  streamDown: {
+    streamId: string;
+    keyText: string;
+    summary: string;
+  };
+  streamFail: {
+    streamId: string;
+    keyText: string;
+    summary: string;
+  };
+  streamClose: {
+    streamId: string;
+    keyText: string;
+  };
+  streamCatchUpPage: {
+    streamId: string;
+    keyText: string;
+    summary: string;
+  };
+  streamIgnoreAbort: {
+    streamId: string;
+    keyText: string;
+  };
 }>;
 ```
+
+</details>
+
+---
 
 ### TabOpen
 
@@ -1060,10 +1349,12 @@ is, counted from 1. A reload is the same tab's next open.
 
 ```ts
 export type TabOpen = {
-    readonly name: string;
-    readonly open: number;
+  readonly name: string;
+  readonly open: number;
 };
 ```
+
+---
 
 ### Together
 
@@ -1076,12 +1367,17 @@ admission is held, then run in that order.
 
 ```ts
 export type Together<Ds extends AnyDefinition = AnyDefinition> = {
-    readonly steps: ReadonlyArray<Step>;
-    readonly send: <D extends Ds>(ref: ActorRef<D>, event: EventOf<D>) => Together<Ds>;
-    readonly world: (...words: ReadonlyArray<WorldWord>) => Together<Ds>;
-    readonly advance: (duration: Duration.Input) => Together<Ds>;
+  readonly steps: ReadonlyArray<Step>;
+  readonly send: <D extends Ds>(
+    ref: ActorRef<D>,
+    event: EventOf<D>,
+  ) => Together<Ds>;
+  readonly world: (...words: ReadonlyArray<WorldWord>) => Together<Ds>;
+  readonly advance: (duration: Duration.Input) => Together<Ds>;
 };
 ```
+
+---
 
 ### WorldWord
 
@@ -1095,48 +1391,69 @@ endpoints and by `Fake.storage`, never by hand.
 
 ```ts
 export type WorldWord = Data.TaggedEnum<{
-    control: {
-        server: AnyServer;
-        control: string;
-        input: Values;
-    };
-    wire: {
-        server: AnyServer;
-        endpoint: string;
-        word: "hold" | "release" | "lose" | "drop" | "never" | "duplicate" | "refuse" | "close";
-        at: At;
-        times: number;
-    };
-    late: {
-        server: AnyServer;
-        endpoint: string;
-        after: Duration.Input;
-    };
-    cleanup: {
-        server: AnyServer;
-        endpoint: string;
-        outcome: Cleanup;
-    };
-    storage: {
-        word: StorageWord;
-        reason: StorageReason;
-    };
-    stored: {
-        key: string;
-        text: string;
-    };
-    mutated: {
-        kind: MutationKind;
-    };
-    network: {
-        word: "offline" | "online";
-    };
-    lockLost: {
-        tab: Tab;
-    };
-    locksAbsent: {};
+  control: {
+    server: AnyServer;
+    control: string;
+    input: Values;
+  };
+  wire: {
+    server: AnyServer;
+    endpoint: string;
+  // ... full shape below
+}
+```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+export type WorldWord = Data.TaggedEnum<{
+  control: {
+    server: AnyServer;
+    control: string;
+    input: Values;
+  };
+  wire: {
+    server: AnyServer;
+    endpoint: string;
+    word: "hold" | "release" | "lose" | "drop" | "never" | "duplicate" | "refuse" | "close";
+    at: At;
+    times: number;
+  };
+  late: {
+    server: AnyServer;
+    endpoint: string;
+    after: Duration.Input;
+  };
+  cleanup: {
+    server: AnyServer;
+    endpoint: string;
+    outcome: Cleanup;
+  };
+  storage: {
+    word: StorageWord;
+    reason: StorageReason;
+  };
+  stored: {
+    key: string;
+    text: string;
+  };
+  mutated: {
+    kind: MutationKind;
+  };
+  network: {
+    word: "offline" | "online";
+  };
+  lockLost: {
+    tab: Tab;
+  };
+  locksAbsent: {};
 }>;
 ```
+
+</details>
+
+---
 
 ## Story Errors
 
@@ -1150,14 +1467,16 @@ A run's fault of its script, not of the app: it rejects `run()` before any verdi
 
 ```ts
 declare class StoryScriptFault extends Data.TaggedError("StoryScriptFault")<{
-    readonly problem: string;
-    readonly step: Option.Option<number>;
-    readonly now: Option.Option<number>;
-    readonly trace: Option.Option<Trace>;
+  readonly problem: string;
+  readonly step: Option.Option<number>;
+  readonly now: Option.Option<number>;
+  readonly trace: Option.Option<Trace>;
 }> {
   readonly message: string
 }
 ```
+
+---
 
 ### StoryInvalidCommand
 
@@ -1169,11 +1488,13 @@ A Story word that cannot act now, such as a release with nothing held or a detac
 
 ```ts
 declare class StoryInvalidCommand extends Data.TaggedError("StoryInvalidCommand")<Where & {
-    readonly reason: InvalidCommandReason;
+  readonly reason: InvalidCommandReason;
 }> {
   readonly message: string
 }
 ```
+
+---
 
 ### StoryFakeError
 
@@ -1185,11 +1506,13 @@ A broken fake: a route, input, handler, stream or answer the fake cannot serve.
 
 ```ts
 declare class StoryFakeError extends Data.TaggedError("StoryFakeError")<Where & {
-    readonly reason: FakeErrorReason;
+  readonly reason: FakeErrorReason;
 }> {
   readonly message: string
 }
 ```
+
+---
 
 ### SubjectAbsent
 
@@ -1206,6 +1529,8 @@ declare class SubjectAbsent extends Data.TaggedError("SubjectAbsent")<Where> {
 }
 ```
 
+---
+
 ### AmbiguousRead
 
 `class`
@@ -1219,6 +1544,8 @@ declare class AmbiguousRead extends Data.TaggedError("AmbiguousRead")<Where> {
   readonly message: string
 }
 ```
+
+---
 
 ### InvalidDuration
 
@@ -1234,6 +1561,8 @@ declare class InvalidDuration extends Data.TaggedError("InvalidDuration")<Where>
 }
 ```
 
+---
+
 ### DuplicateFixture
 
 `class`
@@ -1244,11 +1573,13 @@ Two fixtures provide one service, found before either is built.
 
 ```ts
 declare class DuplicateFixture extends Data.TaggedError("DuplicateFixture")<Where & {
-    readonly service: string;
+  readonly service: string;
 }> {
   readonly message: string
 }
 ```
+
+---
 
 ### InvalidCommandReason
 
@@ -1259,8 +1590,15 @@ Why a Story word cannot act now: reasons a tab, actor or deadline cannot answer 
 **Signature**
 
 ```ts
-export type InvalidCommandReason = "ActorAbsent" | "AlreadyEntered" | "NotEntered" | "NothingHeld" | "NoDeadline" | "NoConnection" | "RuntimeDisposed" | "TabOpen" | "TabClosed" | "TabNotOpen" | "AlreadyHidden" | "AlreadyShown" | "NotHidden" | "AlreadyFrozen" | "NotFrozen" | "TabFrozen" | "DuplicateTab" | "NotHolder";
+export type InvalidCommandReason =
+  | "ActorAbsent" | "AlreadyEntered" | "NotEntered" | "NothingHeld"
+  | "NoDeadline" | "NoConnection" | "RuntimeDisposed" | "TabOpen"
+  | "TabClosed" | "TabNotOpen" | "AlreadyHidden" | "AlreadyShown"
+  | "NotHidden" | "AlreadyFrozen" | "NotFrozen" | "TabFrozen"
+  | "DuplicateTab" | "NotHolder";
 ```
+
+---
 
 ### FakeErrorReason
 
@@ -1272,8 +1610,15 @@ a handler answering with a connection error.
 **Signature**
 
 ```ts
-export type FakeErrorReason = "NoRoute" | "InvalidInput" | "Crashed" | "UnplacedStream" | "InvalidRefusal";
+export type FakeErrorReason =
+  | "NoRoute"
+  | "InvalidInput"
+  | "Crashed"
+  | "UnplacedStream"
+  | "InvalidRefusal";
 ```
+
+---
 
 ## Project Config & Store Contract
 
@@ -1307,10 +1652,10 @@ runs; with none, each process draws its own key and the CLI warns `NoDigestKey` 
 
 ```ts
 declare function defineConfig(config: {
-    readonly apps: Config["apps"];
-    readonly stories?: ReadonlyArray<string>;
-    readonly silence?: Silence;
-    readonly digestKey?: string;
+  readonly apps: Config["apps"];
+  readonly stories?: ReadonlyArray<string>;
+  readonly silence?: Silence;
+  readonly digestKey?: string;
 }): Config
 ```
 
@@ -1324,6 +1669,8 @@ export default defineConfig({
   apps: [{ app: CheckoutApp, stories: ["features/**/*.story.ts"] }],
 })
 ```
+
+---
 
 ### storeContract
 
@@ -1361,8 +1708,14 @@ build whose scope closed refuses load, write and clear `closed`.
 **Signature**
 
 ```ts
-declare function storeContract(name: string, layer: Layer.Layer<Store, unknown, StoreScope>, runner: ContractRunner): void
+declare function storeContract(
+  name: string,
+  layer: Layer.Layer<Store, unknown, StoreScope>,
+  runner: ContractRunner,
+): void
 ```
+
+---
 
 ### Config
 
@@ -1376,16 +1729,18 @@ project root.
 
 ```ts
 export type Config = {
-    readonly [ConfigId]: typeof ConfigId;
-    readonly apps: ReadonlyArray<{
-        readonly app: App;
-        readonly stories: ReadonlyArray<string>;
-    }>;
+  readonly [ConfigId]: typeof ConfigId;
+  readonly apps: ReadonlyArray<{
+    readonly app: App;
     readonly stories: ReadonlyArray<string>;
-    readonly silence: Silence;
-    readonly digestKey: Option.Option<Redacted.Redacted<Uint8Array>>;
+  }>;
+  readonly stories: ReadonlyArray<string>;
+  readonly silence: Silence;
+  readonly digestKey: Option.Option<Redacted.Redacted<Uint8Array>>;
 };
 ```
+
+---
 
 ### Silence
 
@@ -1399,9 +1754,11 @@ the machine's or fragment's).
 
 ```ts
 export type Silence = {
-    readonly [R in SilenceableWarningReason]?: ReadonlyArray<string>;
+  readonly [R in SilenceableWarningReason]?: ReadonlyArray<string>;
 };
 ```
+
+---
 
 ### ContractRunner
 
@@ -1414,7 +1771,7 @@ The two functions of a test runner `storeContract` registers its cases with: `de
 
 ```ts
 export type ContractRunner = {
-    readonly describe: (name: string, body: () => void) => unknown;
-    readonly it: (name: string, body: () => Promise<void>) => unknown;
+  readonly describe: (name: string, body: () => void) => unknown;
+  readonly it: (name: string, body: () => Promise<void>) => unknown;
 };
 ```

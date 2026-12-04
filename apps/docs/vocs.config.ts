@@ -29,11 +29,24 @@ const stripStandaloneJsx = (prose: string) =>
     .replaceAll(/^<([A-Z][A-Za-z0-9_.]*)(?:\s[^>]*)?>[\s\S]*?<\/\1>[ \t]*$/gmu, "")
     .replaceAll(/^<[A-Z][A-Za-z0-9_.]*(?:\s[\s\S]*?)?\/>[ \t]*$/gmu, "");
 
+const DETAILS_DIRECTIVE_RE = /^:::details\[([^\]]+)\]\n([\s\S]*?)\n:::[ \t]*$/gmu;
+
+const restoreDetailsHtml = (text: string) =>
+  text.replaceAll(
+    DETAILS_DIRECTIVE_RE,
+    (_full, summary: string, body: string) =>
+      `<details>\n<summary>${summary}</summary>\n${body}\n</details>`,
+  );
+
 const cleanMarkdownPage = (markdown: string) => {
-  const rebuilt = markdown
-    .split(FENCE_BLOCK)
-    .map((chunk, index) => (index % 2 === 1 ? stripShikiInFence(chunk) : stripStandaloneJsx(chunk)))
-    .join("");
+  const rebuilt = restoreDetailsHtml(
+    markdown
+      .split(FENCE_BLOCK)
+      .map((chunk, index) =>
+        index % 2 === 1 ? stripShikiInFence(chunk) : stripStandaloneJsx(chunk),
+      )
+      .join(""),
+  );
 
   return `${rebuilt.replaceAll(/\n{3,}/gu, "\n\n").trimEnd()}\n`;
 };
@@ -59,29 +72,26 @@ const isSummaryParagraphLine = (trimmed: string) =>
   !trimmed.startsWith("<") &&
   !/^\d+\.\s/u.test(trimmed);
 
-const firstSummarySentence = (markdown: string) => {
-  const paragraph: Array<string> = [];
-  let inFence = false;
+const DIRECTIVE_BLOCK = /^(:{3,})[a-zA-Z][^\n]*\n[\s\S]*?^\1[ \t]*$/gmu;
 
-  for (const line of markdown.split("\n")) {
+const stripNonSummaryBlocks = (markdown: string) =>
+  markdown.replaceAll(FENCE_BLOCK, "").replaceAll(DIRECTIVE_BLOCK, "");
+
+const firstSummaryParagraph = (markdown: string) => {
+  const paragraph: Array<string> = [];
+
+  for (const line of stripNonSummaryBlocks(markdown).split("\n")) {
     const trimmed = line.trim();
 
-    if (/^(?:```|~~~)/u.test(trimmed)) {
-      inFence = !inFence;
-      continue;
-    }
-
-    if (inFence) continue;
-
-    if (isSummaryParagraphLine(trimmed)) {
-      paragraph.push(trimmed);
-      continue;
-    }
-
-    if (paragraph.length > 0) break;
+    if (isSummaryParagraphLine(trimmed)) paragraph.push(trimmed);
+    else if (paragraph.length > 0) break;
   }
 
-  const plain = plainSummaryText(paragraph.join(" "));
+  return paragraph.join(" ");
+};
+
+const firstSummarySentence = (markdown: string) => {
+  const plain = plainSummaryText(firstSummaryParagraph(markdown));
 
   if (plain === "") return undefined;
 
@@ -148,39 +158,9 @@ const interactiveComponents = [
     "Interactive diagram — Recursive fragments: traits and subroutines nest arbitrarily deep while forwarding host events and typed exits up the hierarchy.",
   ),
   componentSummary(
-    "./src/components/machine-stepper.tsx",
-    "MachineStepper",
-    "Interactive diagram — Nested states and history: step Play, Pause, Stop, and Resume on Player (OFF / ON.PLAYING / ON.PAUSED) to see S.ON.history restore the last active child.",
-  ),
-  componentSummary(
-    "./src/components/concurrency-demo.tsx",
-    "ConcurrencyDemo",
-    "Interactive diagram — Write concurrency lanes: compare reject, serialize, cancel, and latest on Deposit when overlapping clicks settle, decline (REFUSED), or drop (CHECKING).",
-  ),
-  componentSummary(
-    "./src/components/multiplex-hub-diagram.tsx",
-    "MultiplexHubDiagram",
-    "Interactive diagram — Multiplexed streams: multiple widgets subscribe by key over a single shared WebSocket hub, opening once and ref-counting teardown.",
-  ),
-  componentSummary(
-    "./src/components/schedule-timeline-demo.tsx",
-    "ScheduleTimelineDemo",
-    "Interactive diagram — Declarative schedules: step virtual time across Debounce (300ms restartOn) and RetryCooldown (5s armOn) timers.",
-  ),
-  componentSummary(
-    "./src/components/theme-context-demo.tsx",
-    "ThemeContextDemo",
-    "Interactive diagram — Cross-actor context: toggling parent Theme (AUTO / LIGHT / DARK) synchronously updates Deposit's Flow.context views.",
-  ),
-  componentSummary(
     "./src/components/presentation-demo.tsx",
     "PresentationDemo",
     "Interactive diagram — Story presentation playback: step through timed definePresentation scenes driving the UI directly from a Story.",
-  ),
-  componentSummary(
-    "./src/components/persistence-tabs-demo.tsx",
-    "PersistenceTabsDemo",
-    "Interactive diagram — Multi-tab persistence: Tab 1 owns IndexedDB writes and recovers Restored / lostAcked across reloads while Tab 2 runs unpersisted.",
   ),
   componentSummary(
     "./src/components/writes-lanes-card.tsx",
@@ -229,6 +209,87 @@ const interactiveComponents = [
   ),
 ];
 
+type HastNode = {
+  type?: string;
+  tagName?: string;
+  value?: string;
+  properties?: Record<string, unknown>;
+  children?: Array<HastNode>;
+};
+
+// RETURN_TYPE: recursive HAST text aggregation across child nodes.
+const textOfHast = (node: HastNode): string =>
+  node.type === "text" ? (node.value ?? "") : (node.children ?? []).map(textOfHast).join("");
+
+const EYEBROW_RE = /^(?:When to use|Details|Gotchas|See|Signature|Examples?(?:\s+[—:-].+)?)$/u;
+
+const isEyebrowParagraph = (node: HastNode) => {
+  const kids = node.children ?? [];
+  const only = kids.length === 1 ? kids[0] : undefined;
+
+  return (
+    node.type === "element" &&
+    node.tagName === "p" &&
+    only?.type === "element" &&
+    only.tagName === "strong" &&
+    EYEBROW_RE.test(textOfHast(only).trim())
+  );
+};
+
+const isBadgeChild = (child: HastNode) =>
+  (child.type === "element" && child.tagName === "code") ||
+  (child.type === "text" && /^[\s·]*$/u.test(child.value ?? ""));
+
+const isBadgesParagraph = (node: HastNode) => {
+  const kids = node.children ?? [];
+
+  return (
+    node.type === "element" &&
+    node.tagName === "p" &&
+    kids.some((child) => child.type === "element" && child.tagName === "code") &&
+    kids.every(isBadgeChild)
+  );
+};
+
+const referenceAttrFor = (node: HastNode, prevTag = "") => {
+  if (node.tagName !== "p") return undefined;
+
+  if (prevTag === "h1") return "data-fs-ref-meta";
+
+  if ((prevTag === "h3" || prevTag === "h4") && isBadgesParagraph(node)) return "data-fs-badges";
+
+  if (isEyebrowParagraph(node)) return "data-fs-eyebrow";
+
+  return undefined;
+};
+
+const markReferenceElements = (nodes: Array<HastNode>) => {
+  let prevTag = "";
+
+  for (const node of nodes) {
+    if (node.type !== "element") continue;
+
+    const attr = referenceAttrFor(node, prevTag);
+
+    if (attr !== undefined) {
+      node.properties ??= {};
+      node.properties[attr] = "";
+    }
+
+    if (node.children !== undefined) markReferenceElements(node.children);
+
+    prevTag = node.tagName ?? "";
+  }
+};
+
+const rehypeReferenceAnatomy = () => (tree: HastNode, vfile: { readonly path?: string }) => {
+  const filePath = (vfile.path ?? "").replaceAll("\\", "/");
+
+  if (!filePath.includes("/pages/reference/")) return;
+
+  if (tree.children !== undefined) markReferenceElements(tree.children);
+};
+
 const config: Config = defineConfig({
   title: "Flow State",
   description: "Sync network outcomes with frontend state management in one TypeScript runtime.",
@@ -242,6 +303,7 @@ const config: Config = defineConfig({
     { text: "API Reference", link: "/reference" },
   ],
   markdown: {
+    rehypePlugins: [rehypeReferenceAnatomy],
     output: {
       validation: "fail",
       components: interactiveComponents,
@@ -259,41 +321,78 @@ const config: Config = defineConfig({
       },
     },
   },
+  redirects: [
+    { source: "/concepts/machines", destination: "/machines/states-and-events", status: 301 },
+    { source: "/concepts/operations", destination: "/network/writes", status: 301 },
+    { source: "/concepts/streams", destination: "/network/streams", status: 301 },
+    { source: "/concepts/guards-schedules-rules", destination: "/machines/guards", status: 301 },
+    { source: "/concepts/fragments-and-context", destination: "/machines/fragments", status: 301 },
+    { source: "/concepts/app-and-runtime", destination: "/apps/app-and-runtime", status: 301 },
+    { source: "/concepts/react", destination: "/apps/react", status: 301 },
+    {
+      source: "/tooling/stories-and-fakes",
+      destination: "/testing/stories-and-fakes",
+      status: 301,
+    },
+    { source: "/tooling/testing-and-invariants", destination: "/testing/testing", status: 301 },
+    { source: "/tooling/presentations", destination: "/testing/presentations", status: 301 },
+    { source: "/tooling/inspection-and-cli", destination: "/testing/cli", status: 301 },
+    { source: "/production/ssr-and-lazy", destination: "/production/ssr", status: 301 },
+  ],
   sidebar: [
     {
       text: "Start Here",
       items: [
         { text: "What is Flow State?", link: "/" },
         { text: "Getting Started", link: "/getting-started" },
+        { text: "Thinking in States", link: "/thinking-in-states" },
+        { text: "Effect Basics", link: "/effect-basics" },
       ],
     },
     {
-      text: "Core Concepts",
+      text: "Machines",
       items: [
-        { text: "Machines", link: "/concepts/machines" },
-        { text: "App & Runtime", link: "/concepts/app-and-runtime" },
-        { text: "React", link: "/concepts/react" },
-        { text: "Syncing Network Data", link: "/concepts/operations" },
-        { text: "Streams & Shared Sockets", link: "/concepts/streams" },
-        { text: "Guards, Schedules & Invariants", link: "/concepts/guards-schedules-rules" },
-        { text: "Composition: Fragments & Context", link: "/concepts/fragments-and-context" },
+        { text: "States & Events", link: "/machines/states-and-events" },
+        { text: "Guards", link: "/machines/guards" },
+        { text: "Schedules", link: "/machines/schedules" },
+        { text: "Rules", link: "/machines/rules" },
+        { text: "Fragments", link: "/machines/fragments" },
       ],
     },
     {
-      text: "Verification & Tooling",
+      text: "Network Data",
       items: [
-        { text: "Stories & Fakes", link: "/tooling/stories-and-fakes" },
-        { text: "Testing, Rules & Property Runs", link: "/tooling/testing-and-invariants" },
-        { text: "Presentations & the UI Bridge", link: "/tooling/presentations" },
-        { text: "Static Analysis, Inspection & the CLI", link: "/tooling/inspection-and-cli" },
+        { text: "Reads", link: "/network/reads" },
+        { text: "Writes", link: "/network/writes" },
+        { text: "Streams", link: "/network/streams" },
+        { text: "Entities & Domains", link: "/network/domains" },
       ],
     },
     {
-      text: "Production & Operations",
+      text: "Apps & React",
       items: [
-        { text: "Persistence, Reload & Second Tabs", link: "/production/persistence" },
-        { text: "Server Rendering & Lazy Features", link: "/production/ssr-and-lazy" },
-        { text: "Errors & Diagnostics", link: "/production/errors" },
+        { text: "App & Runtime", link: "/apps/app-and-runtime" },
+        { text: "React", link: "/apps/react" },
+        { text: "Context", link: "/apps/context" },
+      ],
+    },
+    {
+      text: "Testing",
+      items: [
+        { text: "Stories & Fakes", link: "/testing/stories-and-fakes" },
+        { text: "Testing", link: "/testing/testing" },
+        { text: "Presentations", link: "/testing/presentations" },
+        { text: "CLI", link: "/testing/cli" },
+        { text: "Inspection", link: "/testing/inspection" },
+      ],
+    },
+    {
+      text: "Production",
+      items: [
+        { text: "Persistence", link: "/production/persistence" },
+        { text: "Server Rendering", link: "/production/ssr" },
+        { text: "Privacy", link: "/production/privacy" },
+        { text: "Errors", link: "/production/errors" },
       ],
     },
     {

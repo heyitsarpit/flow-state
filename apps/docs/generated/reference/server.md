@@ -1,8 +1,10 @@
 # Server
 
-`import { ... } from "flow-state/server"`
+`3 exports` · `import { ... } from "flow-state/server"`
 
-Request-scoped server capture and Hydration payloads for SSR. See the [guide](/production/ssr-and-lazy) or [API overview](/reference).
+Request-scoped server capture and Hydration payloads for SSR. See the [Server Rendering](/production/ssr) guide or [API overview](/reference).
+
+---
 
 ## Request Capture & Hydration
 
@@ -36,8 +38,14 @@ elsewhere each call is its own request.
 **Signature**
 
 ```ts
-declare function dehydrate<R, A extends App>(setup: RuntimeSetup<R, A, false>, prepare: (runtime: Runtime<R, A>) => void, options: DehydrateOptions): Promise<Hydration<A>>
+declare function dehydrate<R, A extends App>(
+  setup: RuntimeSetup<R, A, false>,
+  prepare: (runtime: Runtime<R, A>) => void,
+  options: DehydrateOptions,
+): Promise<Hydration<A>>
 ```
+
+---
 
 ### DehydrateOptions
 
@@ -50,10 +58,12 @@ an inspector sink attached before the Runtime is ready.
 
 ```ts
 export type DehydrateOptions = {
-    readonly within: Duration.Input;
-    readonly inspector?: (record: InspectorRecord) => void;
+  readonly within: Duration.Input;
+  readonly inspector?: (record: InspectorRecord) => void;
 };
 ```
+
+---
 
 ### Hydration
 
@@ -75,6 +85,6 @@ Runtime that took another request's payload, refuses it.
 
 ```ts
 export type Hydration<A extends App = App> = Envelope & {
-    readonly "~hydration"?: DefsOf<A>;
+  readonly "~hydration"?: DefsOf<A>;
 };
 ```

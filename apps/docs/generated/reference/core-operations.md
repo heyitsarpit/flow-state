@@ -1,8 +1,10 @@
 # Operations & Feeds
 
-`import { ... } from "flow-state"`
+`35 exports` · `import { ... } from "flow-state"`
 
-Reads, writes, live streams, commit outcomes, multiplex hubs, and operation contract types. See the [guide](/concepts/operations) or [API overview](/reference).
+Reads, writes, live streams, commit outcomes, multiplex hubs, and operation contract types. See the [Writes](/network/writes) guide or [API overview](/reference).
+
+---
 
 ## Reads, Writes & Streams
 
@@ -20,16 +22,45 @@ In a `*.contracts.ts` file, once per server read; a definition maps its endings 
 **Signature**
 
 ```ts
-declare function resource<const F extends Fields, const Key extends KeyFields<F>, A, E, const S extends Services, R extends ServiceIds<S>>(config: {
-    readonly id: string;
-    readonly input: F;
-    readonly key: Key;
-    readonly services: S;
-    readonly staleTime: Duration.Input;
-    readonly gcTime: Duration.Input;
-    readonly lookup: (input: StructType<F>) => Effect.Effect<A, E, R>;
+declare function resource<F extends Fields, A, E, R>(config: {
+  readonly id: string;
+  readonly input: F;
+  readonly key: KeyFields<F>;
+  readonly services: Services;
+  readonly staleTime: Duration.Input;
+  readonly gcTime: Duration.Input;
+  readonly persist?: boolean;
+  readonly output?: Schema.Codec<A>;
+  readonly lookup: (input: StructType<F>) => Effect.Effect<A, E, R>;
+}): Resource<F, A, E, R>
+```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+declare function resource<
+  const F extends Fields,
+  const Key extends KeyFields<F>,
+  A,
+  E,
+  const S extends Services,
+  R extends ServiceIds<S>,
+>(
+  config: {
+  readonly id: string;
+  readonly input: F;
+  readonly key: Key;
+  readonly services: S;
+  readonly staleTime: Duration.Input;
+  readonly gcTime: Duration.Input;
+  readonly lookup: (input: StructType<F>) => Effect.Effect<A, E, R>;
 } & PersistOptions<A>): Resource<F, A, E, R, Key>
 ```
+
+</details>
+
+---
 
 ### transaction
 
@@ -50,19 +81,58 @@ carries the same id and input.
 **Signature**
 
 ```ts
-declare function transaction<const F extends Fields, const Key extends KeyFields<F>, A, E, const S extends Services, R extends ServiceIds<S>, P = never, const C extends Concurrency = Concurrency, const Idem extends Idempotency<F> = "attempt">(config: {
-    readonly id: string;
-    readonly input: F;
-    readonly key: Key;
-    readonly concurrency: C;
-    readonly services: S;
-    readonly idempotency?: Idem;
-    readonly progress?: ProgressSchema<P>;
-    readonly output?: OutputSchema<A>;
-    readonly guarded?: boolean;
-    readonly commit: (input: StructType<F>, context: CommitContextOf<F, Key, P>) => Effect.Effect<A, E, R>;
+declare function transaction<F extends Fields, A, E, R, P = never>(config: {
+  readonly id: string;
+  readonly input: F;
+  readonly key: KeyFields<F>;
+  readonly concurrency: "reject" | "latest" | "serialize" | "cancel";
+  readonly services: Services;
+  readonly idempotency?: "attempt" | keyof F;
+  readonly progress?: ProgressSchema<P>;
+  readonly output?: OutputSchema<A>;
+  readonly guarded?: boolean;
+  readonly commit: (
+    input: StructType<F>,
+    context: CommitContextOf<F, KeyFields<F>, P>,
+  ) => Effect.Effect<A, E, R>;
+}): Transaction<F, A, E, R>
+```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+declare function transaction<
+  const F extends Fields,
+  const Key extends KeyFields<F>,
+  A,
+  E,
+  const S extends Services,
+  R extends ServiceIds<S>,
+  P = never,
+  const C extends Concurrency = Concurrency,
+  const Idem extends Idempotency<F> = "attempt",
+>(
+  config: {
+  readonly id: string;
+  readonly input: F;
+  readonly key: Key;
+  readonly concurrency: C;
+  readonly services: S;
+  readonly idempotency?: Idem;
+  readonly progress?: ProgressSchema<P>;
+  readonly output?: OutputSchema<A>;
+  readonly guarded?: boolean;
+  readonly commit: (
+    input: StructType<F>,
+    context: CommitContextOf<F, Key, P>,
+  ) => Effect.Effect<A, E, R>;
 }): Transaction<F, A, E, R, Key, P, C, Idem>
 ```
+
+</details>
+
+---
 
 ### stream
 
@@ -78,24 +148,77 @@ Bind inside a definition's `operations` using `.outcomes(...)` and place in acti
 **Signature**
 
 ```ts
-declare function stream<const In extends SchemaSpec, const Out extends SchemaSpec, const Key extends ReadonlyArray<string>, const S extends Services, const Pos extends string, SubE, CatchUpE>(config: StreamFlatConfig<In, Out, Key, S, "every", Pos, SubE, {
-    readonly position: Pos & (keyof SpecType<NoInfer<Out>> & string);
-    readonly catchUp: (input: SpecType<In>, cursor: {
-        readonly from: SpecType<Out>[keyof SpecType<Out> & Pos] | undefined;
-        readonly next: string | undefined;
-    }) => Effect<CatchUpResult<SpecType<Out>, SpecType<Out>[keyof SpecType<Out> & Pos]>, CatchUpE, ServiceIds<S>>;
+declare function stream<In extends SchemaSpec, Out extends SchemaSpec, E, R>(config: {
+  readonly id: string;
+  readonly input: In;
+  readonly output: Out;
+  readonly key: ReadonlyArray<string>;
+  readonly services: Services;
+  readonly delivers: "every" | "latest";
+  readonly position?: keyof SpecType<Out> & string;
+  readonly subscribe: (
+    input: SpecType<In>,
+    cursor: { readonly from: unknown; readonly attempt: number },
+  ) => Stream.Stream<SpecType<Out> | FeedSignal, E, R>;
+  readonly catchUp?: (
+    input: SpecType<In>,
+    cursor: { readonly from: unknown; readonly next: string | undefined },
+  ) => Effect.Effect<CatchUpResult<SpecType<Out>>, E, R>;
+  readonly reconnect?: ReconnectConfig<E>;
+  readonly idleTime?: Duration.Input;
+}): StreamContract<SpecType<In>, SpecType<Out>, KeyRecord, E, R>
+```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+declare function stream<
+  const In extends SchemaSpec,
+  const Out extends SchemaSpec,
+  const Key extends ReadonlyArray<string>,
+  const S extends Services,
+  const Pos extends string,
+  SubE,
+  CatchUpE,
+>(
+  config: StreamFlatConfig<In, Out, Key, S, "every", Pos, SubE, {
+  readonly position: Pos & (keyof SpecType<NoInfer<Out>> & string);
+  readonly catchUp: (input: SpecType<In>, cursor: {
+    readonly from: SpecType<Out>[keyof SpecType<Out> & Pos] | undefined;
+    readonly next: string | undefined;
+  }) => Effect<CatchUpResult<SpecType<Out>, SpecType<Out>[keyof SpecType<Out> & Pos]>, CatchUpE, ServiceIds<S>>;
 } & ReconnectPair<CatchUpE | SubE>>): StreamContract<SpecType<In>, SpecType<Out>, StreamKeyRecord<SpecType<In>, Key>, SubE | CatchUpE, ServiceIds<S>, "every", Pos, true>
 
-declare function stream<const In extends SchemaSpec, const Out extends SchemaSpec, const Key extends ReadonlyArray<string>, const S extends Services, const Pos extends string = never, SubE = never>(config: StreamFlatConfig<In, Out, Key, S, "every", Pos, SubE, {
-    readonly position?: Pos & (keyof SpecType<NoInfer<Out>> & string);
-    readonly catchUp?: undefined;
+declare function stream<
+  const In extends SchemaSpec,
+  const Out extends SchemaSpec,
+  const Key extends ReadonlyArray<string>,
+  const S extends Services,
+  const Pos extends string = never,
+  SubE = never,
+>(
+  config: StreamFlatConfig<In, Out, Key, S, "every", Pos, SubE, {
+  readonly position?: Pos & (keyof SpecType<NoInfer<Out>> & string);
+  readonly catchUp?: undefined;
 } & ReconnectPair<SubE>>): StreamContract<SpecType<In>, SpecType<Out>, StreamKeyRecord<SpecType<In>, Key>, SubE, ServiceIds<S>, "every", Pos, false>
 
-declare function stream<const In extends SchemaSpec, const Out extends SchemaSpec, const Key extends ReadonlyArray<string>, const S extends Services, SubE = never>(config: StreamFlatConfig<In, Out, Key, S, "latest", never, SubE, {
-    readonly position?: undefined;
-    readonly catchUp?: undefined;
+declare function stream<
+  const In extends SchemaSpec,
+  const Out extends SchemaSpec,
+  const Key extends ReadonlyArray<string>,
+  const S extends Services,
+  SubE = never,
+>(
+  config: StreamFlatConfig<In, Out, Key, S, "latest", never, SubE, {
+  readonly position?: undefined;
+  readonly catchUp?: undefined;
 } & ReconnectPair<SubE>>): StreamContract<SpecType<In>, SpecType<Out>, StreamKeyRecord<SpecType<In>, Key>, SubE, ServiceIds<S>, "latest", never, false>
 ```
+
+</details>
+
+---
 
 ### Outcome
 
@@ -113,11 +236,13 @@ plain error is a failure; a defect is unknown `Defect`.
 
 ```ts
 declare const Outcome: {
-    success: <A>(value: A) => Effect.Effect<A, never, never>;
-    failure: <E>(error: E) => Effect.Effect<never, OutcomeFailure<E>, never>;
-    unknown: <E>(error: E) => Effect.Effect<never, OutcomeUnknown<E>, never>;
+  success: <A>(value: A) => Effect.Effect<A, never, never>;
+  failure: <E>(error: E) => Effect.Effect<never, OutcomeFailure<E>, never>;
+  unknown: <E>(error: E) => Effect.Effect<never, OutcomeUnknown<E>, never>;
 }
 ```
+
+---
 
 ### Feed
 
@@ -130,16 +255,53 @@ for Flow streams.
 
 ```ts
 declare namespace Feed {
+  export const live: <Pos = never>(
+    options?: LiveOptions<Pos>,
+  ) => FeedSignal<Pos>
+  export const ping: FeedSignal<never>
+  export const down: (reason?: string) => FeedSignal
+  export const more: <A, Pos = never>(result: {
+    readonly items: ReadonlyArray<A>;
+    readonly next: string;
+    readonly through?: Pos;
+  }) => CatchUpResult<A, Pos>
+  export const done: <A, Pos = never>(result: {
+    readonly items: ReadonlyArray<A>;
+    readonly proof?: string;
+    readonly through?: Pos;
+  }) => CatchUpResult<A, Pos>
+  export const gone: <A, Pos = never>(result: {
+    readonly reason: string;
+    readonly items?: ReadonlyArray<A>;
+    readonly through?: Pos;
+  }) => CatchUpResult<A, Pos>
+  export const callback: <A, E = never, R = never>(
+    f: (queue: Queue<A, E | Done>) => Effect.Effect<unknown, E, R | Scope>,
+    options?: CallbackOptions,
+  ) => Stream.Stream<A, E, Exclude<R, Scope>>
+  export const multiplex: <K, A, E = never, Pos = never, R = never>(
+    config: MultiplexConfig<K, A, E, Pos, R>,
+  ) => Effect.Effect<MultiplexHub<K, A, E, Pos>, never, Scope | Exclude<R, Scope>>
+}
+```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+declare namespace Feed {
   export type Signal<Pos = never> = FeedSignalBody<Pos> & {
-      readonly [FeedSignalId]?: true;
+    readonly [FeedSignalId]?: true;
   };
   export type CatchUpResult<A, Pos = never> = CatchUpResultBody<A, Pos> & {
-      readonly [CatchUpResultId]?: true;
+    readonly [CatchUpResultId]?: true;
   };
   export type MultiplexHub<K, A, E = never, Pos = never> = {
-      readonly stream: (key: K) => Stream.Stream<A | FeedSignal<Pos>, E>;
+    readonly stream: (key: K) => Stream.Stream<A | FeedSignal<Pos>, E>;
   };
-  export const live: <Pos = never>(options?: LiveOptions<Pos>) => FeedSignal<Pos>
+  export const live: <Pos = never>(
+    options?: LiveOptions<Pos>,
+  ) => FeedSignal<Pos>
   export const ping: FeedSignal<never>
   export const down: () => FeedSignal
   export const down: (reason: string) => FeedSignal
@@ -147,24 +309,38 @@ declare namespace Feed {
     readonly items: ReadonlyArray<A>;
     readonly next: string;
     readonly through?: Pos | undefined;
-}) => CatchUpResult<A, Pos>
+  }) => CatchUpResult<A, Pos>
   export const done: <A = never, Pos = never>(result: {
     readonly items: ReadonlyArray<A>;
     readonly proof?: string | undefined;
     readonly through?: Pos | undefined;
-}) => CatchUpResult<A, Pos>
+  }) => CatchUpResult<A, Pos>
   export const gone: <A = never, Pos = never>(result: {
     readonly reason: string;
     readonly items?: ReadonlyArray<A> | undefined;
     readonly through?: Pos | undefined;
-}) => CatchUpResult<A, Pos>
-  export const callback: <A, E = never, R = never>(f: (queue: Queue<A, E | Done>) => Effect.Effect<unknown, E, R | Scope>, options?: {
+  }) => CatchUpResult<A, Pos>
+  export const callback: <
+    A,
+    E = never,
+    R = never,
+  >(f: (queue: Queue<A, E | Done>) => Effect.Effect<unknown, E, R | Scope>, options?: {
     readonly bufferSize?: number | undefined;
     readonly strategy?: "sliding" | "dropping" | "suspend" | undefined;
-}) => Stream.Stream<A, E, Exclude<R, Scope>>
-  export const multiplex: <K = never, A = never, E = never, Pos = never, R = never>(config: MultiplexConfig<K, A, E, Pos, R>) => Effect.Effect<MultiplexHub<K, A, E, Pos>, never, Scope | Exclude<R, Scope>>
+  }) => Stream.Stream<A, E, Exclude<R, Scope>>
+  export const multiplex: <
+    K = never,
+    A = never,
+    E = never,
+    Pos = never,
+    R = never,
+  >(
+    config: MultiplexConfig<K, A, E, Pos, R>,
+  ) => Effect.Effect<MultiplexHub<K, A, E, Pos>, never, Scope | Exclude<R, Scope>>
 }
 ```
+
+</details>
 
 #### Feed.Signal
 
@@ -176,7 +352,7 @@ Lifecycle signal union emitted by a stream `subscribe` source.
 
 ```ts
 export type Signal<Pos = never> = FeedSignalBody<Pos> & {
-    readonly [FeedSignalId]?: true;
+  readonly [FeedSignalId]?: true;
 };
 ```
 
@@ -190,7 +366,7 @@ Return union of a stream `catchUp` handler.
 
 ```ts
 export type CatchUpResult<A, Pos = never> = CatchUpResultBody<A, Pos> & {
-    readonly [CatchUpResultId]?: true;
+  readonly [CatchUpResultId]?: true;
 };
 ```
 
@@ -204,9 +380,11 @@ Scoped hub handle returned by [`Feed.multiplex`](#feed).
 
 ```ts
 export type MultiplexHub<K, A, E = never, Pos = never> = {
-    readonly stream: (key: K) => Stream.Stream<A | FeedSignal<Pos>, E>;
+  readonly stream: (key: K) => Stream.Stream<A | FeedSignal<Pos>, E>;
 };
 ```
+
+---
 
 ### OutcomeFailure
 
@@ -218,9 +396,11 @@ A commit's definite failure, as `Outcome.failure` marks it.
 
 ```ts
 declare class OutcomeFailure<E> extends Data.TaggedError("Flow/Failure")<{
-    readonly error: E;
+  readonly error: E;
 }> {}
 ```
+
+---
 
 ### OutcomeUnknown
 
@@ -232,9 +412,11 @@ A commit's unknown ending, as `Outcome.unknown` marks it: the write may have hap
 
 ```ts
 declare class OutcomeUnknown<E> extends Data.TaggedError("Flow/Unknown")<{
-    readonly error: E;
+  readonly error: E;
 }> {}
 ```
+
+---
 
 ## Contract & Outcome Types
 
@@ -247,23 +429,69 @@ A server read, declared once: inert until a machine looks it up.
 **Signature**
 
 ```ts
-export type Resource<F extends Fields = Fields, A = never, E = never, R = never, Key extends ReadonlyArray<string> = ReadonlyArray<keyof F & string>> = {
-    readonly kind: "resource";
-    readonly id: string;
-    readonly input: Schema.Struct<F>;
-    readonly key: Key;
-    readonly services: Services;
-    readonly staleTime: Duration.Input;
-    readonly gcTime: Duration.Input;
-    readonly lookup: (input: StructType<F>) => Effect.Effect<A, E, R>;
-    readonly get: (snapshot: SnapshotOfAny, input: StructType<F>) => ReadRow<A, E, KeyRecord<F, Key>> | undefined;
-    readonly outcomes: <Id extends string = string, const X extends ReadEndings<E, A, Id, MapperContext<StructType<F>, KeyRecord<F, Key>, undefined>> = ReadEndings<E, A, Id, MapperContext<StructType<F>, KeyRecord<F, Key>, undefined>>>(endings: X) => Bound<"read", R, StructType<F>, KeyRecord<F, Key>, Id, never, Concurrency, A, E> & (X extends {
-        readonly value: unknown;
-    } ? Placed<A> : LookedUp);
-    readonly set: <const K extends KeyRecord<F, Key>>(key: K & Exactly<K, KeyRecord<F, Key>>, value: A) => ReadWrite;
-    readonly update: <const K extends KeyRecord<F, Key>>(key: K & Exactly<K, KeyRecord<F, Key>>, update: (current: Readonly<A>) => A) => ReadWrite;
+export type Resource<F extends Fields, A, E, R, Key> = {
+  readonly kind: "resource";
+  readonly id: string;
+  readonly input: Schema.Struct<F>;
+  readonly key: Key;
+  readonly services: Services;
+  readonly staleTime: Duration.Input;
+  readonly gcTime: Duration.Input;
+  readonly lookup: (input: StructType<F>) => Effect.Effect<A, E, R>;
+  readonly get: (snapshot: Snapshot, input: StructType<F>) => ReadRow<A, E> | undefined;
+  readonly outcomes: (endings: ReadEndings<E, A>) => Bound;
+  readonly set: (key: KeyRecord<F, Key>, value: A) => ReadWrite;
+  readonly update: (
+    key: KeyRecord<F, Key>,
+    update: (current: Readonly<A>) => A,
+  ) => ReadWrite;
 };
 ```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+export type Resource<
+  F extends Fields = Fields,
+  A = never,
+  E = never,
+  R = never,
+  Key extends ReadonlyArray<string> = ReadonlyArray<keyof F & string>,
+> = {
+  readonly kind: "resource";
+  readonly id: string;
+  readonly input: Schema.Struct<F>;
+  readonly key: Key;
+  readonly services: Services;
+  readonly staleTime: Duration.Input;
+  readonly gcTime: Duration.Input;
+  readonly lookup: (input: StructType<F>) => Effect.Effect<A, E, R>;
+  readonly get: (
+    snapshot: SnapshotOfAny,
+    input: StructType<F>,
+  ) => ReadRow<A, E, KeyRecord<F, Key>> | undefined;
+  readonly outcomes: <
+    Id extends string = string,
+    const X extends ReadEndings<E, A, Id, MapperContext<StructType<F>, KeyRecord<F, Key>, undefined>> = ReadEndings<E, A, Id, MapperContext<StructType<F>, KeyRecord<F, Key>, undefined>>,
+  >(
+    endings: X) => Bound<"read", R, StructType<F>, KeyRecord<F, Key>, Id, never, Concurrency, A, E> & (X extends {
+    readonly value: unknown;
+  } ? Placed<A> : LookedUp);
+  readonly set: <const K extends KeyRecord<F, Key>>(
+    key: K & Exactly<K, KeyRecord<F, Key>>,
+    value: A,
+  ) => ReadWrite;
+  readonly update: <const K extends KeyRecord<F, Key>>(
+    key: K & Exactly<K, KeyRecord<F, Key>>,
+    update: (current: Readonly<A>) => A,
+  ) => ReadWrite;
+};
+```
+
+</details>
+
+---
 
 ### Transaction
 
@@ -274,23 +502,64 @@ A server write, declared once: inert until a machine commits it.
 **Signature**
 
 ```ts
-export type Transaction<F extends Fields = Fields, A = never, E = never, R = never, Key extends ReadonlyArray<string> = ReadonlyArray<keyof F & string>, P = never, C extends Concurrency = Concurrency, Idem extends Idempotency<F> = "attempt"> = {
-    readonly kind: "transaction";
-    readonly id: string;
-    readonly guarded: boolean;
-    readonly input: Schema.Struct<F>;
-    readonly key: Key;
-    readonly concurrency: C;
-    readonly services: Services;
-    readonly idempotency: Idempotency<F>;
-    readonly Attempt: AttemptSchema<F, Key>;
-    readonly commit: (input: StructType<F>, context: CommitContextOf<F, Key, P>) => Effect.Effect<A, E, R>;
-    readonly outcomes: {
-        <Id extends string = string>(endings: WriteEndings<E, A, Id, MapperContext<StructType<F>, KeyRecord<F, Key>, Attempt<StructType<F>, KeyRecord<F, Key>>, P>>): Bound<"write", R, StructType<F>, KeyRecord<F, Key>, Id, P, C, never, never, KeyedByOf<F, Idem>>;
-        <Id extends string = string>(endings: WriteEndings<E, A, Id, MapperContext<StructType<F>, KeyRecord<F, Key>, Attempt<StructType<F>, KeyRecord<F, Key>>, P>>, options: WriteOptions<A, StructType<F>>): Bound<"write", R, StructType<F>, KeyRecord<F, Key>, Id, P, C, never, never, KeyedByOf<F, Idem>>;
-    };
+export type Transaction<F extends Fields, A, E, R, Key, P = never> = {
+  readonly kind: "transaction";
+  readonly id: string;
+  readonly guarded: boolean;
+  readonly input: Schema.Struct<F>;
+  readonly key: Key;
+  readonly concurrency: Concurrency;
+  readonly services: Services;
+  readonly idempotency: Idempotency<F>;
+  readonly Attempt: AttemptSchema<F, Key>;
+  readonly commit: (
+    input: StructType<F>,
+    context: CommitContextOf<F, Key, P>,
+  ) => Effect.Effect<A, E, R>;
+  readonly outcomes: (
+    endings: WriteEndings<E, A>,
+    options?: WriteOptions<A, StructType<F>>,
+  ) => Bound;
 };
 ```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+export type Transaction<
+  F extends Fields = Fields,
+  A = never,
+  E = never,
+  R = never,
+  Key extends ReadonlyArray<string> = ReadonlyArray<keyof F & string>,
+  P = never,
+  C extends Concurrency = Concurrency,
+  Idem extends Idempotency<F> = "attempt",
+> = {
+  readonly kind: "transaction";
+  readonly id: string;
+  readonly guarded: boolean;
+  readonly input: Schema.Struct<F>;
+  readonly key: Key;
+  readonly concurrency: C;
+  readonly services: Services;
+  readonly idempotency: Idempotency<F>;
+  readonly Attempt: AttemptSchema<F, Key>;
+  readonly commit: (
+    input: StructType<F>,
+    context: CommitContextOf<F, Key, P>,
+  ) => Effect.Effect<A, E, R>;
+  readonly outcomes: {
+    <Id extends string = string>(endings: WriteEndings<E, A, Id, MapperContext<StructType<F>, KeyRecord<F, Key>, Attempt<StructType<F>, KeyRecord<F, Key>>, P>>): Bound<"write", R, StructType<F>, KeyRecord<F, Key>, Id, P, C, never, never, KeyedByOf<F, Idem>>;
+    <Id extends string = string>(endings: WriteEndings<E, A, Id, MapperContext<StructType<F>, KeyRecord<F, Key>, Attempt<StructType<F>, KeyRecord<F, Key>>, P>>, options: WriteOptions<A, StructType<F>>): Bound<"write", R, StructType<F>, KeyRecord<F, Key>, Id, P, C, never, never, KeyedByOf<F, Idem>>;
+  };
+};
+```
+
+</details>
+
+---
 
 ### StreamContract
 
@@ -302,41 +571,75 @@ Stream contract returned by [`stream`](#stream). Bind it inside a definition's `
 **Signature**
 
 ```ts
-export type StreamContract<I, A, K, E, R, Del extends "every" | "latest", Pos extends string, HasCatchUp extends boolean> = {
-    readonly kind: "stream";
-    readonly id: string;
-    readonly input: Schema.Codec<I, Values>;
-    readonly output: Schema.Codec<A, unknown>;
-    readonly key: ReadonlyArray<string>;
-    readonly services: Services;
-    readonly delivers: Del;
-    readonly position: Option.Option<Pos>;
-    readonly outcomes: Del extends "every" ? <Id extends string = string, VF extends string = string, F extends NoInfer<VF> | false = false>(endings: {
-        readonly fills: F;
-        readonly value: Ending<A, Id, StreamContext<I, K>, VF>;
-        readonly missed: {
-            readonly Unproven: Ending<Record<never, never>, Id, StreamContext<I, K>, VF>;
-            readonly Lost: Ending<Record<never, never>, Id, StreamContext<I, K>, VF>;
-            readonly Reset: Ending<Record<never, never>, Id, StreamContext<I, K>, VF>;
-        };
-        readonly failure: {
-            readonly [T in FailureTag<E> | FeedFailure["_tag"]]: Ending<FailureEventType<E, T>, Id, StreamContext<I, K>, VF>;
-        };
-    } & (HasCatchUp extends true ? {
-        readonly pages?: Ending<ReadonlyArray<A>, Id, StreamContext<I, K>, VF>;
-    } : {
-        readonly pages?: never;
-    })) => Bound<"stream", R, I, K, Id, never, "reject", A, E, never, Del, Pos, F> : <Id extends string = string>(endings: {
-        readonly value?: Ending<A, Id, StreamContext<I, K>>;
-        readonly failure?: {
-            readonly [T in FailureTag<E> | FeedFailure["_tag"]]?: Ending<FailureEventType<E, T>, Id, StreamContext<I, K>> | Ignore;
-        };
-        readonly fills?: never;
-        readonly missed?: never;
-        readonly pages?: never;
-    }) => Bound<"stream", R, I, K, Id, never, "reject", A, E, never, "latest", never, false>;
+export type StreamContract<I, A, K, E, R, Del, Pos, HasCatchUp> = {
+  readonly kind: "stream";
+  readonly id: string;
+  readonly input: Schema.Codec<I, Values>;
+  readonly output: Schema.Codec<A, unknown>;
+  readonly key: ReadonlyArray<string>;
+  readonly services: Services;
+  readonly delivers: Del;
+  readonly position: Option.Option<Pos>;
+  readonly outcomes: (endings: StreamEndings<I, A, K, E, Pos, HasCatchUp>) => Bound;
 };
 ```
+
+<details>
+<summary>Full TypeScript signature</summary>
+
+```ts
+export type StreamContract<
+  I,
+  A,
+  K,
+  E,
+  R,
+  Del extends "every" | "latest",
+  Pos extends string,
+  HasCatchUp extends boolean,
+> = {
+  readonly kind: "stream";
+  readonly id: string;
+  readonly input: Schema.Codec<I, Values>;
+  readonly output: Schema.Codec<A, unknown>;
+  readonly key: ReadonlyArray<string>;
+  readonly services: Services;
+  readonly delivers: Del;
+  readonly position: Option.Option<Pos>;
+  readonly outcomes: Del extends "every" ? <
+    Id extends string = string,
+    VF extends string = string,
+    F extends NoInfer<VF> | false = false,
+  >(endings: {
+    readonly fills: F;
+    readonly value: Ending<A, Id, StreamContext<I, K>, VF>;
+    readonly missed: {
+      readonly Unproven: Ending<Record<never, never>, Id, StreamContext<I, K>, VF>;
+      readonly Lost: Ending<Record<never, never>, Id, StreamContext<I, K>, VF>;
+      readonly Reset: Ending<Record<never, never>, Id, StreamContext<I, K>, VF>;
+    };
+    readonly failure: {
+      readonly [T in FailureTag<E> | FeedFailure["_tag"]]: Ending<FailureEventType<E, T>, Id, StreamContext<I, K>, VF>;
+    };
+  } & (HasCatchUp extends true ? {
+    readonly pages?: Ending<ReadonlyArray<A>, Id, StreamContext<I, K>, VF>;
+  } : {
+    readonly pages?: never;
+  })) => Bound<"stream", R, I, K, Id, never, "reject", A, E, never, Del, Pos, F> : <Id extends string = string>(endings: {
+    readonly value?: Ending<A, Id, StreamContext<I, K>>;
+    readonly failure?: {
+      readonly [T in FailureTag<E> | FeedFailure["_tag"]]?: Ending<FailureEventType<E, T>, Id, StreamContext<I, K>> | Ignore;
+    };
+    readonly fills?: never;
+    readonly missed?: never;
+    readonly pages?: never;
+  }) => Bound<"stream", R, I, K, Id, never, "reject", A, E, never, "latest", never, false>;
+};
+```
+
+</details>
+
+---
 
 ### Ending
 
@@ -348,14 +651,21 @@ Where one ending goes: an event token (`E.Voided`) or one with a payload mapper
 **Signature**
 
 ```ts
-export type Ending<V = unknown, Id extends string = string, C = unknown, VF extends string = string> = Branded<"event" | "mapping"> & {
-    readonly ending: {
-        readonly event: string;
-    };
-    readonly "~maps"?: (value: V, context: C) => Values;
-    readonly "~definition"?: Id;
+export type Ending<
+  V = unknown,
+  Id extends string = string,
+  C = unknown,
+  VF extends string = string,
+> = Branded<"event" | "mapping"> & {
+  readonly ending: {
+    readonly event: string;
+  };
+  readonly "~maps"?: (value: V, context: C) => Values;
+  readonly "~definition"?: Id;
 } & ValidFillsMark<VF>;
 ```
+
+---
 
 ### UnknownEnding
 
@@ -366,10 +676,16 @@ An unknown ending's target: an uncertain event, taking Flow's [`Flow.Unknown`](/
 **Signature**
 
 ```ts
-export type UnknownEnding<Id extends string = string, C = unknown, V = Flow.Unknown> = Ending<V, Id, C> & {
-    readonly "~uncertain": true;
+export type UnknownEnding<
+  Id extends string = string,
+  C = unknown,
+  V = Flow.Unknown,
+> = Ending<V, Id, C> & {
+  readonly "~uncertain": true;
 };
 ```
+
+---
 
 ### WriteEndings
 
@@ -385,14 +701,16 @@ tag record with required `otherwise`. Every mapper also takes `C`, the call's [`
 
 ```ts
 export type WriteEndings<E, A, Id extends string = string, C = unknown> = {
-    readonly success: Ending<A, Id, C>;
-    readonly failure: {
-        readonly [T in FailureTag<E>]: Ending<FailureOf<E, T>, Id, C> | Ignore;
-    };
-    readonly notSent?: Ending<Flow.NotSent, Id, NotSentContext<C>> | Ignore;
-    readonly unknown: UnknownMapping<Id, C>;
+  readonly success: Ending<A, Id, C>;
+  readonly failure: {
+    readonly [T in FailureTag<E>]: Ending<FailureOf<E, T>, Id, C> | Ignore;
+  };
+  readonly notSent?: Ending<Flow.NotSent, Id, NotSentContext<C>> | Ignore;
+  readonly unknown: UnknownMapping<Id, C>;
 };
 ```
+
+---
 
 ### WriteOptions
 
@@ -405,12 +723,14 @@ input, each named by `resource.set(key, value)` or `resource.update(key, update)
 
 ```ts
 export type WriteOptions<A, I> = {
-    readonly writes?: (success: {
-        readonly value: A;
-        readonly input: I;
-    }) => ReadonlyArray<ReadWrite>;
+  readonly writes?: (success: {
+    readonly value: A;
+    readonly input: I;
+  }) => ReadonlyArray<ReadWrite>;
 };
 ```
+
+---
 
 ### MapperContext
 
@@ -428,16 +748,18 @@ For a bound contract `B`, `MapperContext<BoundInput<B>, BoundKey<B>>`.
 
 ```ts
 export type MapperContext<I, K, A = Attempt<I, K>, P = never> = {
-    readonly input: I;
-    readonly attempt: A;
-    readonly progress: [
-        P
-    ] extends [
-        never
-    ] ? undefined : P | undefined;
-    readonly key: K;
+  readonly input: I;
+  readonly attempt: A;
+  readonly progress: [
+    P
+  ] extends [
+    never
+  ] ? undefined : P | undefined;
+  readonly key: K;
 };
 ```
+
+---
 
 ### ReadEndings
 
@@ -459,6 +781,8 @@ whether the value is the placement's `placeholder`. A read declares one of the t
 export type ReadEndings<E, A, Id extends string = string, C = unknown> = (LookupEndings<A, Id, C> | PlacedEndings<A, Id, C>) & ReadFailures<E, Id, C>;
 ```
 
+---
+
 ### ReadFailures
 
 `type`
@@ -469,14 +793,16 @@ A read's failure mappings: each of its own failure tags, and Flow's `Defect` and
 
 ```ts
 export type ReadFailures<E, Id extends string = string, C = unknown> = {
-    readonly failure: {
-        readonly [T in FailureTag<E>]: Ending<FailureOf<E, T>, Id, C> | Ignore;
-    } & {
-        readonly Defect?: Ending<unknown, Id, C> | Ignore;
-        readonly Interrupted?: Ending<unknown, Id, C> | Ignore;
-    };
+  readonly failure: {
+    readonly [T in FailureTag<E>]: Ending<FailureOf<E, T>, Id, C> | Ignore;
+  } & {
+    readonly Defect?: Ending<unknown, Id, C> | Ignore;
+    readonly Interrupted?: Ending<unknown, Id, C> | Ignore;
+  };
 };
 ```
+
+---
 
 ### LookupEndings
 
@@ -488,10 +814,12 @@ A looked-up read's data mapping: `success`, the lookup's answer.
 
 ```ts
 export type LookupEndings<A, Id extends string = string, C = unknown> = {
-    readonly success: Ending<A, Id, C>;
-    readonly value?: never;
+  readonly success: Ending<A, Id, C>;
+  readonly value?: never;
 };
 ```
+
+---
 
 ### PlacedEndings
 
@@ -503,10 +831,12 @@ A placed read's data mapping: `value`, each change of the data its placement sho
 
 ```ts
 export type PlacedEndings<A, Id extends string = string, C = unknown> = {
-    readonly value: Ending<A, Id, C & PlacedContext>;
-    readonly success?: never;
+  readonly value: Ending<A, Id, C & PlacedContext>;
+  readonly success?: never;
 };
 ```
+
+---
 
 ### PlacedContext
 
@@ -519,9 +849,11 @@ placement's `placeholder` for a key that has no data yet.
 
 ```ts
 export type PlacedContext = {
-    readonly placeholder: boolean;
+  readonly placeholder: boolean;
 };
 ```
+
+---
 
 ### PersistOptions
 
@@ -534,13 +866,15 @@ saved data is written and read back by, whose type is the lookup's value.
 
 ```ts
 export type PersistOptions<A> = {
-    readonly persist?: false;
-    readonly output?: OutputSchema<A>;
+  readonly persist?: false;
+  readonly output?: OutputSchema<A>;
 } | {
-    readonly persist: true;
-    readonly output: OutputSchema<A>;
+  readonly persist: true;
+  readonly output: OutputSchema<A>;
 };
 ```
+
+---
 
 ### Attempt
 
@@ -561,16 +895,18 @@ encoded Attempt in an event or memory field.
 
 ```ts
 export type Attempt<I = Values, K = Values> = {
-    readonly id: AttemptId;
-    readonly operation: string;
-    readonly key: K;
-    readonly input: I;
-    readonly retryCount: number;
-    readonly mayHaveApplied: boolean;
+  readonly id: AttemptId;
+  readonly operation: string;
+  readonly key: K;
+  readonly input: I;
+  readonly retryCount: number;
+  readonly mayHaveApplied: boolean;
 };
 
 declare const Attempt: Schema.Codec<Attempt>
 ```
+
+---
 
 ### ReadWrite
 
@@ -585,13 +921,15 @@ needs no current value to apply.
 
 ```ts
 export type ReadWrite = {
-    readonly contract: string;
-    readonly key: Values;
-    readonly keyText: Result.Result<string, string>;
-    readonly update: (current: unknown) => unknown;
-    readonly replaces: boolean;
+  readonly contract: string;
+  readonly key: Values;
+  readonly keyText: Result.Result<string, string>;
+  readonly update: (current: unknown) => unknown;
+  readonly replaces: boolean;
 };
 ```
+
+---
 
 ### CommitOptions
 
@@ -605,9 +943,11 @@ starting turn's memory and event, each named by `resource.set(key, value)` or
 
 ```ts
 export type CommitOptions<M, P> = {
-    readonly optimistic?: (input: SelectArg<M, P>) => ReadonlyArray<ReadWrite>;
+  readonly optimistic?: (input: SelectArg<M, P>) => ReadonlyArray<ReadWrite>;
 };
 ```
+
+---
 
 ## Stream & Multiplex Types
 
@@ -622,9 +962,11 @@ keepalive ping, or clean server-initiated shutdown.
 
 ```ts
 export type FeedSignal<Pos = never> = FeedSignalBody<Pos> & {
-    readonly [FeedSignalId]?: true;
+  readonly [FeedSignalId]?: true;
 };
 ```
+
+---
 
 ### CatchUpResult
 
@@ -636,9 +978,11 @@ Page result returned by a positioned `"every"` stream's `catchUp` effect.
 
 ```ts
 export type CatchUpResult<A, Pos = never> = CatchUpResultBody<A, Pos> & {
-    readonly [CatchUpResultId]?: true;
+  readonly [CatchUpResultId]?: true;
 };
 ```
+
+---
 
 ### LiveOptions
 
@@ -650,11 +994,13 @@ Options passed to `Feed.live(...)`.
 
 ```ts
 export type LiveOptions<Pos = never> = {
-    readonly proof?: string;
-    readonly head?: Pos;
-    readonly restartAt?: Pos;
+  readonly proof?: string;
+  readonly head?: Pos;
+  readonly restartAt?: Pos;
 };
 ```
+
+---
 
 ### StreamContext
 
@@ -666,10 +1012,12 @@ Context passed to stream outcome mappers: resolved actor `input` and picked `key
 
 ```ts
 export type StreamContext<I, K> = {
-    readonly input: I;
-    readonly key: K;
+  readonly input: I;
+  readonly key: K;
 };
 ```
+
+---
 
 ### ReconnectBackoff
 
@@ -681,12 +1029,14 @@ Exponential backoff descriptor accepted by stream `reconnect.schedule`.
 
 ```ts
 export type ReconnectBackoff = {
-    readonly base: Duration.Input;
-    readonly factor?: number;
-    readonly max?: Duration.Input;
-    readonly attempts?: number;
+  readonly base: Duration.Input;
+  readonly factor?: number;
+  readonly max?: Duration.Input;
+  readonly attempts?: number;
 };
 ```
+
+---
 
 ### ReconnectConfig
 
@@ -698,10 +1048,12 @@ Stream reconnect policy paired with `idleTime`.
 
 ```ts
 export type ReconnectConfig<E> = {
-    readonly while?: (error: E) => boolean;
-    readonly schedule?: ReconnectScheduleSpec;
+  readonly while?: (error: E) => boolean;
+  readonly schedule?: ReconnectScheduleSpec;
 };
 ```
+
+---
 
 ### ReconnectScheduleSpec
 
@@ -713,8 +1065,12 @@ Schedule accepted by stream `reconnect.schedule`: exponential backoff parameters
 **Signature**
 
 ```ts
-export type ReconnectScheduleSpec = ReconnectBackoff | Schedule.Schedule<any>;
+export type ReconnectScheduleSpec =
+  | ReconnectBackoff
+  | Schedule.Schedule<any>;
 ```
+
+---
 
 ### MultiplexConfig
 
@@ -726,11 +1082,13 @@ Configuration passed to `Feed.multiplex`.
 
 ```ts
 export type MultiplexConfig<K, A, E = never, Pos = never, R = never> = {
-    readonly key: MultiplexKeySchema<K>;
-    readonly linger?: number;
-    readonly connect: MultiplexConnectFn<K, A, E, Pos, R>;
+  readonly key: MultiplexKeySchema<K>;
+  readonly linger?: number;
+  readonly connect: MultiplexConnectFn<K, A, E, Pos, R>;
 };
 ```
+
+---
 
 ### MultiplexConnectContext
 
@@ -742,13 +1100,15 @@ Context passed to a `Feed.multiplex` `connect` effect.
 
 ```ts
 export type MultiplexConnectContext<K, A, E = never, Pos = never> = {
-    readonly activeKeys: () => ReadonlyArray<K>;
-    readonly add: (listener: (key: K) => void) => void;
-    readonly remove: (listener: (key: K) => void) => void;
-    readonly emit: MultiplexEmit<K, A, E, Pos>;
-    readonly signal: AbortSignal;
+  readonly activeKeys: () => ReadonlyArray<K>;
+  readonly add: (listener: (key: K) => void) => void;
+  readonly remove: (listener: (key: K) => void) => void;
+  readonly emit: MultiplexEmit<K, A, E, Pos>;
+  readonly signal: AbortSignal;
 };
 ```
+
+---
 
 ### MultiplexEmit
 
@@ -760,14 +1120,16 @@ Emit surface passed to a `Feed.multiplex` connection handler.
 
 ```ts
 export type MultiplexEmit<K, A, E = never, Pos = never> = {
-    readonly to: (key: K, item: A) => void;
-    readonly live: {
-        (signal: LiveOptions<Pos>): void;
-        (signal: LiveOptions<Pos>, key: K): void;
-    };
-    readonly fail: (error: E) => void;
+  readonly to: (key: K, item: A) => void;
+  readonly live: {
+    (signal: LiveOptions<Pos>): void;
+    (signal: LiveOptions<Pos>, key: K): void;
+  };
+  readonly fail: (error: E) => void;
 };
 ```
+
+---
 
 ### MultiplexHub
 
@@ -779,6 +1141,6 @@ Shared multiplexed stream hub produced by `Feed.multiplex`.
 
 ```ts
 export type MultiplexHub<K, A, E = never, Pos = never> = {
-    readonly stream: (key: K) => Stream.Stream<A | FeedSignal<Pos>, E>;
+  readonly stream: (key: K) => Stream.Stream<A | FeedSignal<Pos>, E>;
 };
 ```
