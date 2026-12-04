@@ -6,7 +6,7 @@ import { type EntityMeta, FieldPatch, Instruction } from "./core/entity-meta.ts"
 import { entityReaderOf } from "./core/entity-snapshot.ts";
 import type { CheckReason } from "./core/checks.ts";
 import { FieldSchema, intakeWithCause } from "./core/intake.ts";
-import { door, entry } from "./entry.ts";
+import { builder, door, entry } from "./entry.ts";
 import { slot } from "./handles.ts";
 import { flowError, invalid, raise, refuseWithCause } from "./error.ts";
 import type {
@@ -19,7 +19,7 @@ import type {
   RecordRefs,
   VersionField,
 } from "./entity-types.ts";
-import { internalsOf, made } from "./made.ts";
+import { internalsOf, made, madeOf } from "./made.ts";
 
 export type {
   AnyEntity,
@@ -61,7 +61,15 @@ export const inputRefsOf = (names: ReadonlyArray<string>) =>
  */
 // FLOW_STATE_ALLOW_UNKNOWN: any operand a condition was given.
 export const isFieldRef = (value: unknown): value is { readonly field: string } =>
-  Predicate.hasProperty(value, FIELD_REF) && Predicate.hasProperty(value, "field");
+  Result.getOrElse(
+    Result.try(
+      () =>
+        Predicate.hasProperty(value, FIELD_REF) &&
+        Predicate.hasProperty(value, "field") &&
+        Predicate.isString(value.field),
+    ),
+    () => false,
+  );
 
 /**
  * Whether a value is an input ref a read's refs gave.
@@ -91,12 +99,55 @@ const refuse = (id: string, field: string, reason: CheckReason) =>
 // The owner of every order term: terms belong to no definition.
 const ORDER = Symbol.for("flow-state/OrderTerm");
 
-const termOf =
-  (direction: "asc" | "desc") =>
-  <N extends string, T>(field: FieldRef<N, T>) =>
-    made("orderTerm", ORDER, { field: field.field, direction }, direction);
+type LazyOrderTerm = () => { readonly field: string; readonly direction: "asc" | "desc" };
 
-const orderOps: OrderOps = { asc: termOf("asc"), desc: termOf("desc") };
+const termOf = (direction: "asc" | "desc") =>
+  builder(direction, <N extends string, T>(field: FieldRef<N, T>) =>
+    made<"orderTerm", { readonly "~field"?: N; readonly direction: "asc" | "desc" }, LazyOrderTerm>(
+      "orderTerm",
+      ORDER,
+      { direction },
+      () => {
+        if (!isFieldRef(field))
+          raise(flowError([invalid(["entity", "order"], "WrongKind", { about: "fieldRef" })]));
+
+        return { field: field.field, direction };
+      },
+    ),
+  );
+
+const decodeOrderTerms = (id: string, built: Held) => {
+  if (!Array.isArray(built)) return refuse(id, "order", "WrongKind");
+
+  return built.map((term) =>
+    Result.match(madeOf<LazyOrderTerm>("orderTerm")(term, []), {
+      onSuccess: (card) => card.internals(),
+      onFailure: () => refuse(id, "order", "WrongKind"),
+    }),
+  );
+};
+
+/**
+ * Orders a field ascending in {@link Entity.order}.
+ *
+ * **When to use**
+ *
+ * Inside `Entity.order((record) => [asc(record.rank), asc(record.id)])`, or via the second
+ * parameter's `{ asc, desc }`.
+ */
+export const asc = termOf("asc");
+
+/**
+ * Orders a field descending in {@link Entity.order}.
+ *
+ * **When to use**
+ *
+ * Inside `Entity.order((record) => [desc(record.createdAt), asc(record.id)])`, or via the second
+ * parameter's `{ asc, desc }`.
+ */
+export const desc = termOf("desc");
+
+const orderOps: OrderOps = { asc, desc };
 
 // A field patch's function, of the record beneath and the write's input.
 const isComputed = (value: Held): value is (beneath: Values, input: Held) => Held =>
@@ -223,10 +274,7 @@ export const entity = door<
     order: entry(
       `${id}.order`,
       (build: (record: Values, ops: OrderOps) => ReadonlyArray<OrderTermOf<string>>) => {
-        const terms = build(fieldRefsOf(names), orderOps).map((t) => ({
-          field: t.field,
-          direction: t.direction,
-        }));
+        const terms = decodeOrderTerms(id, build(fieldRefsOf(names), orderOps));
 
         const last = terms.at(-1);
         const named = new Set(terms.map((t) => t.field));

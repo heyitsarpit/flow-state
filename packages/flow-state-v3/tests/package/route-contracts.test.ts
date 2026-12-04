@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { Effect, Layer, Predicate, Schema } from "effect";
+import { Effect, Layer, Predicate, Result, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import * as Root from "../../src/index.ts";
 import * as InspectRoute from "../../src/host/inspect.ts";
@@ -122,11 +122,49 @@ describe("package route contracts and installed form metadata (Package O1-O3)", 
   });
 
   it("Package O1; Operations O3: root exports Attempt as a Schema value alongside asc and desc builders", () => {
-    const rootExports = new Map<string, unknown>(Object.entries(Root));
+    expect(Schema.isSchema(Root.Attempt)).toBe(true);
+    expect(Predicate.isFunction(Root.asc)).toBe(true);
+    expect(Predicate.isFunction(Root.desc)).toBe(true);
 
-    expect(Schema.isSchema(rootExports.get("Attempt"))).toBe(true);
-    expect(Predicate.isFunction(rootExports.get("asc"))).toBe(true);
-    expect(Predicate.isFunction(rootExports.get("desc"))).toBe(true);
+    const decoded = Schema.decodeUnknownResult(Root.Attempt)({
+      id: "att-00000000000000000000000000000001-1",
+      operation: "save",
+      key: { id: "k1" },
+      input: { id: "k1", title: "ok" },
+      retryCount: 0,
+      mayHaveApplied: false,
+    });
+
+    expect(Result.isSuccess(decoded)).toBe(true);
+
+    const badId = Schema.decodeUnknownResult(Root.Attempt)({
+      id: "not-valid",
+      operation: "save",
+      key: {},
+      input: {},
+      retryCount: 0,
+      mayHaveApplied: false,
+    });
+
+    expect(Result.isFailure(badId)).toBe(true);
+
+    const AttemptDef = Root.definition({
+      id: "PkgRoute/AttemptDef",
+      states: ["Idle"],
+      events: { Retry: { attempt: Root.Attempt } },
+      memory: { last: Schema.optionalKey(Root.Attempt) },
+    });
+
+    expect(AttemptDef.id).toBe("PkgRoute/AttemptDef");
+
+    const Score = Root.entity({
+      id: "PkgRoute/Score",
+      fields: { id: Schema.String, score: Schema.Number },
+      primaryKey: ["id"],
+    });
+
+    expect(() => Score.order((r) => [Root.asc(r.score), Root.desc(r.id)])).not.toThrow();
+    expect(() => Score.order((r) => loose([Root.asc(r.score)]))).toThrow(Root.FlowError);
   });
 
   it("Package O3: removed surfaces and separate error classes have no alias or export on any route", () => {

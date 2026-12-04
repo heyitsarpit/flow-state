@@ -79,7 +79,7 @@ export type RecordRefs<F extends Fields> = {
  * One term of a record order.
  */
 export type OrderTermOf<N extends string> = Branded<"orderTerm"> & {
-  readonly field: N;
+  readonly "~field"?: N;
   readonly direction: "asc" | "desc";
 };
 

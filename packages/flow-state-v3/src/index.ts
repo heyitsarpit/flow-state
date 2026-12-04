@@ -5,7 +5,7 @@ export { resource, transaction } from "./contract.ts";
 
 export { stream } from "./contract-streams.ts";
 
-export { entity } from "./entity.ts";
+export { asc, desc, entity } from "./entity.ts";
 
 export type {
   AnyEntity,
@@ -89,7 +89,9 @@ export type {
   ReadFailures,
 } from "./contract-reads.ts";
 
-export type { Attempt, ReadWrite } from "./core/compiled.ts";
+export { Attempt } from "./contract-attempt.ts";
+
+export type { ReadWrite } from "./core/compiled.ts";
 
 export type { CommitOptions } from "./handle-types.ts";
 

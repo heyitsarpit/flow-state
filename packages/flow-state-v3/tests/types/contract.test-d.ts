@@ -3,7 +3,7 @@ import { describe, expectTypeOf, it } from "vite-plus/test";
 import {
   actorRef,
   app,
-  type Attempt,
+  Attempt,
   definition,
   Flow,
   type Machine,
@@ -312,5 +312,20 @@ describe("Compile R18: a context slot keeps its provider, and wiring is typed by
     });
 
     expectTypeOf(right.machines.cart.context.shopper).toEqualTypeOf(shopper);
+  });
+
+  it("Package O1; Operations O3: Attempt is exported as both Schema value and generic type", () => {
+    const RetryDef = definition({
+      id: "types/attempt-schema",
+      states: ["Idle"],
+      events: { Retry: { attempt: Attempt } },
+      memory: { last: Schema.optionalKey(Attempt), seeded: Flow.input(Attempt) },
+    });
+
+    expectTypeOf<typeof Attempt.Type>().toExtend<Attempt>();
+    expectTypeOf<typeof RetryDef.Memory.Type.last>().toEqualTypeOf<
+      typeof Attempt.Type | undefined
+    >();
+    expectTypeOf<typeof RetryDef.Memory.Type.seeded>().toEqualTypeOf<typeof Attempt.Type>();
   });
 });

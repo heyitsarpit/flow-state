@@ -130,6 +130,12 @@ describe("entity (EntityStore R12, T11; acceptance's snippet)", () => {
     expectTypeOf(
       Card.order((card, { desc }) => [desc(card.position), desc(card.id)]),
     ).toEqualTypeOf<Root.EntityOrder<"Types/Card">>();
+    expectTypeOf(Card.order((card) => [Root.asc(card.position), Root.desc(card.id)])).toEqualTypeOf<
+      Root.EntityOrder<"Types/Card">
+    >();
+
+    // @ts-expect-error EntityStore R7: IncompleteOrderTail via root asc without primary key
+    Card.order((card) => [Root.asc(card.position)]);
 
     // @ts-expect-error EntityStore R7: IncompleteOrderTail, the primary key is missing at the tail
     Card.order((card, { asc }) => [asc(card.position)]);
