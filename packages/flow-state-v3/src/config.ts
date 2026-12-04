@@ -362,11 +362,7 @@ const SetupConfig = Schema.Struct({
     // FLOW_STATE_ALLOW_UNKNOWN: each machine entry is checked by app's own findings, next.
     machines: Schema.Record(Schema.String, Schema.Unknown),
   }).annotate({ about: "setupApp" }),
-  services: Schema.optionalKey(
-    Schema.declare(Layer.isLayer).annotate({
-      about: "servicesLayer",
-    }),
-  ),
+  services: Schema.optionalKey(Schema.declare(Layer.isLayer).annotate({ about: "servicesLayer" })),
   scope: Schema.optionalKey(Schema.String.check(Schema.isNonEmpty()).annotate({ about: "scope" })),
   repairSlots: Schema.optionalKey(
     Schema.Int.check(Schema.isGreaterThan(0)).annotate({ about: "repairSlots" }),
@@ -381,16 +377,17 @@ const SetupConfig = Schema.Struct({
       ),
     }),
   ),
-}).check(
-  Schema.makeFilter(
-    (setup) => {
-      if (setup.persistence === undefined || setup.scope !== undefined) return undefined;
-
-      return { path: ["scope"], issue: new SchemaIssue.MissingKey(undefined) };
-    },
-    { about: "scopeWithPersistence" },
-  ),
-);
+})
+  .annotate({ about: "setupFields" })
+  .check(
+    Schema.makeFilter(
+      (setup) =>
+        setup.persistence === undefined || setup.scope !== undefined
+          ? undefined
+          : { path: ["scope"], issue: new SchemaIssue.MissingKey(undefined) },
+      { about: "scopeWithPersistence" },
+    ),
+  );
 
 /**
  * Lifts and decodes a Runtime setup cleanly once.

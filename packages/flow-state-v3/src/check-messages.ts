@@ -1,6 +1,6 @@
 import type { Code, DetailsOf, OwnDetails } from "./core/catalog.ts";
 import type { CheckReason, Subject } from "./core/checks.ts";
-import { SUBJECT_HELP } from "./check-subjects.ts";
+import { SUBJECT_HELP, unknownFieldHelp } from "./check-subjects.ts";
 import { CODE_ROW_WORDINGS, UNUSED_WORDINGS, WALK_WORDINGS } from "./walk-messages.ts";
 
 /**
@@ -107,8 +107,8 @@ const CHECK_MESSAGES = {
     said(`${where(path)} is not of the kind it must be`, SUBJECT_HELP[about ?? "configuration"]),
   MissingField: (path, { about }) =>
     said(missingSummary(path, about), SUBJECT_HELP[about ?? "configuration"]),
-  UnknownField: (path, { about }) =>
-    said(`${where(path)} is not a field here`, SUBJECT_HELP[about ?? "configuration"]),
+  UnknownField: (path, details) =>
+    said(`${where(path)} is not a field here`, unknownFieldHelp(path, details)),
   ForeignToken: (path, { about }) =>
     said(
       `${where(path)} is not this definition's`,

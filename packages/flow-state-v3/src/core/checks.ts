@@ -236,6 +236,7 @@ export const Subject = Schema.Literals([
   "repairSlots",
   "checkReplays",
   "scopeWithPersistence",
+  "setupFields",
   "appFields",
   "contextSchema",
   "contextReads",

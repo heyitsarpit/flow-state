@@ -1,3 +1,5 @@
+import { Predicate } from "effect";
+import type { DetailsOf } from "./core/catalog.ts";
 import type { Subject } from "./core/checks.ts";
 
 /**
@@ -76,6 +78,8 @@ export const SUBJECT_HELP = {
   repairSlots: "Give repairSlots a positive whole number.",
   checkReplays: "Give checkReplays true or false.",
   scopeWithPersistence: "Give persistence a scope.",
+  setupFields:
+    "Write a setup with app and optional services, scope, persistence, repairSlots and checkReplays.",
   appFields: "Write an app as { id, machines }.",
   contextSchema:
     "Read a token, Flow.context(X.M.field), or derive: Flow.context(Schema, { reads, select }).",
@@ -109,3 +113,68 @@ export const SUBJECT_HELP = {
   instruction: "Build the instruction with Entity.patch, delete, delta or row.",
   where: "Build the condition with and, or, not, eq and the other combinators.",
 } as const satisfies Record<Subject, string>;
+
+const REMOVED_FIELD_HELP = new Map<string, string>([
+  ["storage", "Use persistence on runtimeSetup and provide a Store Layer in services."],
+  ["ttl", "Use staleTime and gcTime instead of ttl."],
+  ["cacheTime", "Use gcTime instead of cacheTime."],
+  ["onDone", "Use exits (Flow.exit) instead of onDone."],
+  ["final", "Use exits (Flow.exit) instead of final."],
+  ["onSuccess", "Use outcomes (contract.outcomes({ ... })) instead of onSuccess."],
+  ["onError", "Use outcomes (contract.outcomes({ ... })) instead of onError."],
+  ["onSettled", "Use outcomes (contract.outcomes({ ... })) instead of onSettled."],
+  ["refetchInterval", "Use schedules instead of refetchInterval."],
+  ["poll", "Use schedules instead of poll."],
+  ["retry", "Use Effect Schedule retry inside the operation's commit or lookup instead of retry."],
+  [
+    "retries",
+    "Use Effect Schedule retry inside the operation's commit or lookup instead of retries.",
+  ],
+  [
+    "retryDelay",
+    "Use Effect Schedule retry inside the operation's commit or lookup instead of retryDelay.",
+  ],
+  ["queryKey", "Use key instead of queryKey."],
+  ["mutationKey", "Use key instead of mutationKey."],
+  ["queryFn", "Use lookup instead of queryFn."],
+  ["mutationFn", "Use commit instead of mutationFn."],
+  ["views", "Use useView from flow-state/react instead of views."],
+  ["registeredViews", "Use useView from flow-state/react instead of registeredViews."],
+  ["actions", "Use updateMemory and effects in transition handlers instead of actions."],
+  ["assign", "Use updateMemory in transition handlers instead of assign."],
+  ["lease", "Leases are removed; runtime ownership and disposal replace lease."],
+  ["useShallow", "Use useView selector equality instead of useShallow."],
+  ["useResource", "Use useView or useActor snapshots instead of useResource."],
+  ["children", "Pass child states directly or use Flow.state(children, { traits }) instead."],
+]);
+
+/**
+ * Action help for an `UnknownField` diagnostic, adding the replacement when a removed field name
+ * is recognized.
+ */
+export const unknownFieldHelp = (
+  path: ReadonlyArray<string | number>,
+  details: DetailsOf<"InvalidConfiguration">,
+) => {
+  const base = SUBJECT_HELP[details.about ?? "configuration"];
+  const tail = path.at(-1);
+  const field = details.name ?? (Predicate.isString(tail) ? tail : undefined);
+
+  if (field === undefined) return base;
+
+  if (field === "initial") {
+    const hint =
+      details.about === "definitionFields"
+        ? "Use Flow.initial on memory fields (or default on the machine body) instead of initial."
+        : "Use default instead of initial.";
+
+    return `${hint} ${base}`;
+  }
+
+  if (field === "persist" && details.about === "setupFields")
+    return `Use persistence on runtimeSetup (and persist: true on definition) instead of persist. ${base}`;
+
+  const replacement = REMOVED_FIELD_HELP.get(field);
+
+  return replacement === undefined ? base : `${replacement} ${base}`;
+};
