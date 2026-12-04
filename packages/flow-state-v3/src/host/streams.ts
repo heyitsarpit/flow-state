@@ -1,6 +1,6 @@
 import { Context, Deferred, Effect, Exit, Option, Pull, Stream } from "effect";
 import {
-  type CatchUpResult as PureCatchUpResult,
+  type FeedCatchUpResult,
   type FeedSignal,
   FeedSignalTag,
   isFeedSignal,
@@ -30,7 +30,7 @@ export namespace Feed {
   /**
    * Return union of a stream `catchUp` handler.
    */
-  export type CatchUpResult<A, Pos = never> = PureCatchUpResult<A, Pos>;
+  export type CatchUpResult<A, Pos = never> = FeedCatchUpResult<A, Pos>;
 
   /**
    * Scoped hub handle returned by {@link Feed.multiplex}.

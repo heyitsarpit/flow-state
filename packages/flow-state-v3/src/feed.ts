@@ -48,12 +48,17 @@ interface CatchUpResultType extends Data.TaggedEnum.WithGenerics<2> {
 const CatchUpTag = Data.taggedEnum<CatchUpResultType>();
 
 /**
- * Page result returned by a positioned `"every"` stream's `catchUp` effect.
+ * Shared catch-up page union carried by both root `CatchUpResult` and `Feed.CatchUpResult`.
  */
-export type CatchUpResult<A, Pos = never> = CatchUpResultBody<A, Pos> & {
+export type FeedCatchUpResult<A, Pos = never> = CatchUpResultBody<A, Pos> & {
   // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- non-enumerable symbol marker present on Feed constructors
   readonly [CatchUpResultId]?: true;
 };
+
+/**
+ * Page result returned by a positioned `"every"` stream's `catchUp` effect.
+ */
+export type CatchUpResult<A, Pos = never> = FeedCatchUpResult<A, Pos>;
 
 // RETURN_TYPE: intersects CatchUpResultId symbol brand onto TaggedEnum body without cast.
 const markCatchUp = <A, Pos>(value: CatchUpResultBody<A, Pos>): CatchUpResult<A, Pos> => {
