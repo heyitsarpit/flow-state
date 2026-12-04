@@ -10,11 +10,45 @@ complete (no `…`).
 Shows orthogonal actors (`Network` + `DocSync`) coordinated via `Flow.context` and
 `onContext`, separating resumable `STABLE` states from both transient `SAVING` and
 context-dependent `QUEUED_OFFLINE` so `.history` never resumes a dead write or a stale
-offline queue.
+offline queue. Every entry into `SAVING` commits the `serialize` save; `Pause` cancels it and
+lands in `PAUSED_UNCERTAIN`, which sinks the save's late endings.
 
 ```ts
-import { Duration, Schema } from "effect";
-import { actorRef, app, definition, deny, Flow, machine } from "flow-state";
+import { Context, Duration, Effect, Schema } from "effect";
+import {
+  actorRef,
+  app,
+  definition,
+  deny,
+  Flow,
+  machine,
+  Outcome,
+  transaction,
+} from "flow-state";
+
+export class NoResponse extends Schema.TaggedError<NoResponse>()("NoResponse", {}) {}
+
+export class DocsApi extends Context.Service<
+  DocsApi,
+  {
+    readonly save: (
+      input: { readonly docId: string; readonly text: string },
+      options: { readonly idempotencyKey: string },
+    ) => Effect.Effect<void, NoResponse>;
+  }
+>()("app/DocsApi") {}
+
+export const saveDoc = transaction({
+  id: "app/saveDoc",
+  input: { docId: Schema.String, text: Schema.String },
+  key: ["docId"],
+  concurrency: "serialize",
+  services: [DocsApi],
+  commit: (input, { attempt }) =>
+    DocsApi.use((api) => api.save(input, { idempotencyKey: attempt.id })).pipe(
+      Effect.catchTag("NoResponse", (e) => Outcome.unknown(e)),
+    ),
+});
 
 export const Network = definition({
   id: "app/Network",
@@ -59,37 +93,42 @@ export const DocSync = definition({
     draft: Flow.initial(Schema.String, ""),
   },
   context: {
-    online: Flow.context(Schema.Boolean, {
-      reads: { state: Network.state },
-      select: ({ state }) => state === "ONLINE",
-    }),
+    online: Flow.context(Network.S.ONLINE),
   },
   schedules: { debounce: { restartOn: Schema.String } },
+  operations: ({ E }) => ({
+    saveDoc: saveDoc.outcomes({ success: E.Saved, failure: {}, unknown: E.SaveUnsure }),
+  }),
 });
 
-export const DocSyncMachine = machine(DocSync, ({ S, E, C }) => ({
+export const DocSyncMachine = machine(DocSync, ({ S, E, C, O }) => ({
   default: S.ACTIVE,
   onContext: [C.online.change({ event: E.NetworkChanged.from((online) => ({ online })) })],
+  on: { NetworkChanged: {} },
   states: {
     PAUSED_STABLE: {
       // Safe: only entered from SYNCED / DIRTY / UNCERTAIN.
       on: { Resume: S.ACTIVE.STABLE.history },
     },
     PAUSED_QUEUED: {
-      // Safe: re-checks live context.online on Resume instead of blindingly re-entering QUEUED_OFFLINE.
+      // Safe: re-checks context.online on Resume rather than blindly re-entering QUEUED_OFFLINE.
       on: {
         Resume: [
           {
             guard: [({ context }) => context.online || deny("StillOffline")],
             target: S.ACTIVE.SAVING.CLEAN_IN_FLIGHT,
+            actions: [
+              O.saveDoc.commit(({ memory }) => ({ docId: memory.docId, text: memory.draft })),
+            ],
           },
           { target: S.ACTIVE.QUEUED_OFFLINE },
         ],
       },
     },
     PAUSED_UNCERTAIN: {
-      // Safe: Pause interrupted SAVING; force explicit reconciliation.
-      on: { Resume: S.ACTIVE.STABLE.UNCERTAIN },
+      // Safe: Pause cancelled an in-flight save; force explicit reconciliation, and sink its
+      // late endings.
+      on: { Resume: S.ACTIVE.STABLE.UNCERTAIN, Saved: {}, SaveUnsure: {} },
     },
     ACTIVE: {
       default: S.ACTIVE.STABLE,
@@ -120,6 +159,9 @@ export const DocSyncMachine = machine(DocSync, ({ S, E, C }) => ({
                   {
                     guard: [({ context }) => context.online || deny("Offline")],
                     target: S.ACTIVE.SAVING.CLEAN_IN_FLIGHT,
+                    actions: [
+                      O.saveDoc.commit(({ memory }) => ({ docId: memory.docId, text: memory.draft })),
+                    ],
                   },
                   { target: S.ACTIVE.QUEUED_OFFLINE },
                 ],
@@ -142,12 +184,21 @@ export const DocSyncMachine = machine(DocSync, ({ S, E, C }) => ({
             NetworkChanged: {
               guard: [({ event }) => event.online || deny("StillOffline")],
               target: S.ACTIVE.SAVING.CLEAN_IN_FLIGHT,
+              actions: [
+                O.saveDoc.commit(({ memory }) => ({ docId: memory.docId, text: memory.draft })),
+              ],
             },
           },
         },
         SAVING: {
           default: S.ACTIVE.SAVING.CLEAN_IN_FLIGHT,
-          on: { Pause: S.PAUSED_UNCERTAIN, SaveUnsure: S.ACTIVE.STABLE.UNCERTAIN },
+          on: {
+            Pause: {
+              target: S.PAUSED_UNCERTAIN,
+              actions: [O.saveDoc.cancel(({ memory }) => ({ docId: memory.docId }))],
+            },
+            SaveUnsure: S.ACTIVE.STABLE.UNCERTAIN,
+          },
           states: {
             CLEAN_IN_FLIGHT: {
               on: {

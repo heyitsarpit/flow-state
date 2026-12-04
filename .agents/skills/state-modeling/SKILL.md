@@ -75,11 +75,12 @@ Choose the smallest structure that fits:
 | Resume the last child after a detour | **History** | Only across a stable detour: never back into an interrupted write, or a state an outside change made stale. |
 | Reusable multi-step flow | **Sub-flow with typed exits** | Owns its states; the host must handle every exit and clean up if it leaves early. |
 | Reusable data, timers and handlers | **Stateless behaviour** | No finite states; scope it to the state that needs it. |
-| Independent lifecycles | **Separate actors** | Without parallel regions, orthogonal lifecycles are separate actors. |
+| Independent lifecycles | **Parallel regions, separate actors, or separate slices** | Split orthogonal lifecycles rather than multiplying states. |
 
-A 1-state actor is valid only when it truly has one mode forever: a view holding filter,
-query and selection, or a view that only subscribes. A transition to its own state re-enters
-it, restarting its timers and subscriptions; staying put means no transition.
+- **State × Interruption matrix:** before coding, decide what every interruption (cancel,
+  pause, disconnect, delete, auth lock) does in every state, terminal ones included.
+- A 1-state actor is valid only with one mode forever (filter/query/selection, a pure
+  subscription). Targeting your own state re-enters it, restarting its timers.
 
 ### 3. Classify data
 
@@ -87,7 +88,8 @@ it, restarting its timers and subscriptions; staying put means no transition.
   of snapshots).
 - **No derived values:** no count beside a list, no `isEmpty`, no joined text beside its
   chunks, no `visibleItems`.
-- **Explicit absence:** an option or nullable type, never a magic `""`.
+- **Explicit absence:** an option or nullable type, never a magic `""` for an absent id or
+  token (an empty text input like `draft: ""` is a valid value).
 - A value captured at a moment (the price quoted at submit) is a fact, not a copy.
 - Ids, time and randomness come from outside the reducer, so a replay gives the same result.
 
@@ -97,14 +99,15 @@ it, restarting its timers and subscriptions; staying put means no transition.
   state (`SetStatus`, `GoToStep2`). Handing in outside data (`TokenIssued`) is fine.
 - **Internal events are results:** of writes, reads, timers, subscriptions. Transitions start
   writes, timers and subscriptions as declared effects; their results come back as events.
-  A server's answer is never a user event (`LayoutSaved`, `Connected` are internal).
+  The end of work (a server answer, a finished download) is never a user event.
 - **Map every ending honestly, both ways:** an answer the server gave (an error body, an
   `ok: false`) is a refusal; only a lost answer is unknown.
 - **An unknown write result is its own state** (`UNCERTAIN`), owned by whoever offers the
-  retry/discard choice; if no one does, the record store marks the record uncertain. Never
-  fold it into failure. Your own cancel is not a lost answer: leave the state when you cancel.
-- **One-shot outputs** (toast, analytics, focus) are emitted, not stored. A stored banner must
-  belong to one state and be cleared on edit, recovery or exit — never a shared `notice`.
+  retry/discard choice or runs a bounded reconciliation loop; if no one does, the record store
+  marks the record uncertain. Never fold it into failure. Your own cancel is not a lost answer:
+  leave the state when you cancel.
+- **One-shot outputs** (toast, analytics, focus) are emitted or returned as effects, not
+  stored. A stored banner belongs to one state and clears on exit — never a shared `notice`.
 
 ### 5. Separate guards from states; pick async policies
 
@@ -117,15 +120,16 @@ it, restarting its timers and subscriptions; staying put means no transition.
   idempotent latest-wins writes.
 - **Tell three endings apart:** refused by the server, never sent (the policy declined it),
   unknown (the connection dropped).
-- **Let the runtime do the bookkeeping:** no hand-built busy flag (with a silent fallback it
-  drops work; pick a policy), no request ids where a newer read supersedes the older one.
+- **Don't duplicate runtime bookkeeping:** when your runtime enforces write policies or
+  supersedes older reads, skip hand-built busy flags and request ids; otherwise fence stale
+  results with a connection/attempt token or explicit cancellation.
 - **A write you may retry carries an idempotency key**, minted once per attempt and reused
   on every retry, so a retry after an unknown result cannot charge twice.
 - **A result answers the input it was asked with:** drop or re-check it if that input moved
   on (a coupon checked against an older cart).
 - **Lifetimes:** timers and subscriptions belong to the state that owns them, so leaving it
   stops them. Keep a deadline (`expiresAt`), not a tick counter. A write outlives its state:
-  when you leave, cancel it if it can be cancelled; a write that can't be undone (a charge)
+  when you leave, cancel it if it can be cancelled; a write that can't be undone (a charge, a flash)
   blocks the exit or leaves into a state that still waits for its answer. Deleting an item
   ends its writes and the references other actors hold to it (selection, pins).
 
@@ -152,6 +156,8 @@ field is written and read.
 | **Live Feed / Presence** | One actor per channel | `OFFLINE`, `CONNECTING`, `LIVE`, `DEGRADED` |
 | **Auth + Idle Lock** | One session actor; features read it | `SIGNED_OUT`, `SIGNING_IN`, `{ SIGNED_IN: [ACTIVE, REFRESHING] }`, `LOCKED`, `UNLOCKING` |
 | **Offline & Sync Queue** | Network actor + sync actor | `SYNCED`, `DIRTY`, `SYNCING`, `UNCERTAIN`, `CONFLICT` |
+| **Protocol / Link Session** | Radio/link actor + per-peer session | `{ PRE_COMMIT: [CONNECTING, HANDSHAKING, TRANSFERRING] }`, `{ POST_COMMIT: [COMMITTING, UNCERTAIN] }`, `DONE` |
+| **Shared Resource Arbiter** | One arbiter actor + N peer actors | Arbiter: `AVAILABLE`, `EXHAUSTED` (slots held are data); peers: `WAITING`, `ACTIVE` |
 
 Examples: [actor boundaries](references/examples/actor-boundaries.md),
 [reading another actor and safe history](references/examples/context-and-history.md),
