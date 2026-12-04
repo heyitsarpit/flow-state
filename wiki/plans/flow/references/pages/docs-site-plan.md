@@ -121,8 +121,15 @@ chars, and API Reference sub-page titles stay `<= 18` chars.
   2. **Collapsed `"Effect note"`** where Flow depends on the detail: `Schema.TaggedError`, `catchTag`,
      `Schema.Redacted`, `withDecodingDefaultKey`.
   3. **Link only:** `Stream`, `Schedule`, `Scope`, `Effect.gen`, error-channel combinators.
-- **For AI readers** [decided: user 2026-12-04]: generate `/llms.txt` and `/llms-full.txt` as clean Markdown stripped
-  of JSX widget noise, paired with `At a glance` contracts, self-contained openers, and collapsed runnable proof files.
+- **For AI readers** [decided: user 2026-12-04]: rely on Vocs 2.12's built-in `Plugins.llms` (`/llms.txt`,
+  `/llms-full.txt`, and per-page `.md` endpoints) paired with `markdown.output` card serializers in
+  code:apps/docs/vocs.config.ts#interactiveComponents so interactive cards emit clean text summaries for AI readers,
+  alongside `At a glance` contracts, self-contained openers, and collapsed runnable proof files.
+- **Vocs features** [decided: user 2026-12-04]: use native Vocs 2.12 features instead of custom wrappers or raw
+  blockquotes: `CodeGroup` (`:::code-group` for before/after comparisons, package managers, and browser vs test tabs),
+  `Callout` (`:::warning` / `:::tip` / `:::info` for Pitfalls and experimental banners), `Steps` (`::::steps` for
+  walkthroughs), `Terminal` (`:::terminal` for CLI blocks), `FileTree` (`:::file-tree` for project layouts),
+  `redirects` for renamed routes, `topNav`, and selective `Twoslash` where hover types clarify inference.
 
 ### 1.5 Verified Current-Docs Fixes & Out-of-Scope Package Proposals
 
@@ -721,10 +728,10 @@ Sidebar group **`API Reference`** (13 chars):
   - **Network / time:** left = client, right = server, the gap = the wire; a timer is a draining bar inside its state.
   - **Outcome:** mark where the wire or timer lands: `✓` success, `✗` refused or cancelled, `?` unknown,
     `⊘` not sent. Color only repeats the mark (green `✓`, red `✗`, amber `?` `⊘`) so cards read in greyscale.
-    Replace `"↻"` `"done"` in code:apps/docs/src/components/diagram-kit.tsx#STATUS_GLYPH with `"✓"`.
+    Use `✓` for success (never `"↻"`), as implemented in code:apps/docs/src/components/diagram-kit.tsx#OutcomeMark.
 - **Cut from every card** [decided: user 2026-12-04]:
-  - code:apps/docs/src/components/diagram-kit.tsx#DiagramLegend;
-  - code:apps/docs/src/components/diagram-kit.tsx#StateTile grids;
+  - `DiagramLegend`;
+  - `StateTile` grids;
   - event and attempt logs (`AttemptLogList`);
   - raw `WriteRow` flags;
   - manual server-reply buttons (`200 OK`, `422 Declined`);
@@ -765,28 +772,25 @@ Pages not listed (`Thinking in States`, `Effect Basics`, `App & Runtime`, `React
 
 ### 5.3 Card kit [proposed: agent lead 2026-12-04]
 
-Shared primitives in code:apps/docs/src/components/diagram-kit.tsx replace
-code:apps/docs/src/components/diagram-kit.tsx#DiagramCard and
-code:apps/docs/src/components/diagram-kit.tsx#StateTile, preserving `useHydrated` SSR placeholders and greyscale-safe
-mark tokens in code:apps/docs/src/pages/_root.css:
+Shared primitives in code:apps/docs/src/components/diagram-kit.tsx replace legacy `DiagramCard` and `StateTile`
+components, preserving `useHydrated` SSR placeholders, `usePrefersReducedMotion`, and greyscale-safe mark tokens in
+code:apps/docs/src/pages/_root.css:
 
-- **`CardFrame` (replaces `DiagramCard`):** renders the outer `<figure>` with at most 3 stage elements, 1 `ControlBar`,
-  1 `CodeLineStrip`, and 1 `CaptionLine`. Drops `DiagramLegend`, header `CardStatus` chrome, mode switchers, and
-  `Play / Pause / Step` bars. With `prefers-reduced-motion`, auto-play loops downgrade to an explicit trigger.
-- **`StateBox` (replaces `StateTile` grids):** sharp UPPERCASE rectangle (`SENDING`, `CHECKING`, `OFF`); filled when
-  active, hairline when inactive; supports nested child `StateBox` placement (`ON` enclosing `PLAYING` and `PAUSED`), an
-  optional remembered-child indicator (`history`), and an optional internal draining timer bar driven by `useNow`.
-- **`WireTrack` (replaces `AttemptLogList` / `WriteRow` dumps):** client-to-server wire or stacked lane track (`reject`,
-  `latest`, `serialize`, `cancel`) with moving attempt dot and optional click-to-cut wire interaction.
-- **`OutcomeMark`:** renders the terminal mark where a wire or timer lands (`✓` success, `✗` refused/cancelled, `?`
-  unknown, `⊘` not sent); color reinforces the glyph without carrying meaning alone, replacing `↻` in
-  code:apps/docs/src/components/diagram-kit.tsx#STATUS_GLYPH.
-- **`CaptionLine`:** single dynamic sentence (`aria-live="polite"`) describing the result of the latest click or timer
-  tick.
-- **`CodeLineStrip` (replaces multi-line `CodeStrip`):** shows 1 or 2 live code lines directly under the stage,
-  highlighting whichever line matches the current state or outcome.
-- **`ControlBar`:** holds the card's 1 verb button (dispatching across stacked variants where needed) plus `Reset`,
-  which bumps a `<FlowProvider key={version}>` key to dispose and remount a clean `Runtime`.
+- **code:apps/docs/src/components/diagram-kit.tsx#CardShell (replaces `DiagramCard`):** renders the outer `<figure>`
+  with at most 3 stage elements, 1 action button + `Reset` (which bumps a `<FlowProvider key={version}>` key to remount
+  a clean `Runtime`), at most 2 highlighted live code lines (`CardCodeLine`), and a single dynamic `aria-live="polite"`
+  caption sentence. Drops `DiagramLegend`, header `CardStatus` chrome, mode switchers, and `Play / Pause / Step` bars.
+- **code:apps/docs/src/components/diagram-kit.tsx#StateBox (replaces `StateTile` grids):** sharp UPPERCASE rectangle
+  (`SENDING`, `CHECKING`, `OFF`); filled when active, hairline when inactive; supports nested child `StateBox` placement
+  (`ON` enclosing `PLAYING` and `PAUSED`), an optional `historyMark`, and a `DrainingBar` slot driven by `useNow`.
+- **code:apps/docs/src/components/diagram-kit.tsx#WireTrack (replaces `AttemptLogList` / `WriteRow` dumps):**
+  client-to-server wire or stacked lane track (`reject`, `latest`, `serialize`, `cancel`) with moving attempt dot and
+  optional click-to-cut wire interaction.
+- **code:apps/docs/src/components/diagram-kit.tsx#DrainingBar:** timer bar rendered inside a `StateBox` showing
+  remaining window ms without separate timeline chrome.
+- **code:apps/docs/src/components/diagram-kit.tsx#OutcomeMark:** renders the terminal mark where a wire or timer lands
+  (`✓` success, `✗` refused/cancelled, `?` unknown, `⊘` not sent); color reinforces the glyph without carrying
+  meaning alone.
 
 **Browser-safe machine wiring (without `"flow-state/testing"`):** code:apps/docs/vite.config.ts#flowStateDocsPlugin
 forbids importing `"flow-state/testing"` in browser modules. Every interactive card therefore drives a real `flow-state`
@@ -811,8 +815,8 @@ machine through a hand-controlled Effect `Layer` inside `useMemo`:
 
 1. **Phase 1 — Foundation (Fixes + Bank module + Card kit):**
    - Apply the Section 1.5 and Section 4.1 fixes (`operations.mdx` 4 lanes, `reference.ts` `"Errors"` title and
-     `guideLink`s, `inspect.ts` doc comment, cross-page `Cart`/`Deposit`/`Account` drift, and `/llms.txt` +
-     `/llms-full.txt` build output).
+     `guideLink`s, `inspect.ts` doc comment, cross-page `Cart`/`Deposit`/`Account` drift, `redirects` for renamed
+     routes, and `markdown.output` serializers in code:apps/docs/vocs.config.ts#interactiveComponents).
    - Create `apps/docs/examples/bank/` and verify `nub run test` passes `examples.test.ts` on it.
    - Implement the Part 5.3 Card kit in code:apps/docs/src/components/diagram-kit.tsx.
 2. **Phase 2 — Core entry loop (`/` + `Getting Started` + `Writes`):**

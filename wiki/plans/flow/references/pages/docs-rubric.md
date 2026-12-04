@@ -10,10 +10,15 @@ budgets, 6-part page anatomy, three-tier Effect rules, Bank examples, and Card k
 (@page.docs-site-plan#thesis, @page.docs-site-plan#exact-guide-count-and-sidebar-budget,
 @page.docs-site-plan#one-canonical-domain, @page.docs-site-plan#six-part-page-anatomy,
 @page.docs-site-plan#tone-and-code-rules, @page.docs-site-plan#effect-in-three-tiers,
-@page.docs-site-plan#for-ai-readers, @page.docs-site-plan#budget, and @page.docs-site-plan#53-card-kit). Four parallel
-Hydrogen reviewers score each page on seven 0–3 criteria (max 21) and return `file:line` findings. Once scores reach
-`>= 18/21` with zero `0`s, fresh Hydrogen agents undergo blind comprehension interviews—including a **3-second
-single-click screenshot test** on interactive illustrations—using only the docs.
+@page.docs-site-plan#for-ai-readers, @page.docs-site-plan#vocs-features, @page.docs-site-plan#budget, and
+@page.docs-site-plan#53-card-kit). Four parallel Hydrogen reviewers score each page on seven 0–3 criteria (max 21) and
+return `file:line` findings. Once scores reach `>= 18/21` with zero `0`s, fresh Hydrogen agents undergo blind
+comprehension interviews—including a **3-second single-click screenshot test** on interactive illustrations—using
+only the docs.
+
+- **Vocs components & AI output** [decided: user 2026-12-04]: every review checks that guides use native Vocs 2.12
+  `Callout`, `CodeGroup`, `Steps`, `Terminal`, and `FileTree` instead of raw blockquotes or duplicated code fences, and
+  emit clean `markdown.output` text summaries (@page.docs-site-plan#vocs-features).
 
 ## Review rubric (0–3 per criterion, max 21) [proposed: agent lead 2026-12-04]
 
@@ -46,23 +51,25 @@ Inspired by `react.dev/learn`, `react.dev/reference/react`, `effect.website/docs
      results.
    - **3 (Strong):** reads like `react.dev`: natural Bank names, clean imports, string durations early, `// →`
      outputs, zero test clutter.
-5. **Page anatomy & readability** (@page.docs-site-plan#six-part-page-anatomy):
+5. **Page anatomy & readability** (@page.docs-site-plan#six-part-page-anatomy,
+   @page.docs-site-plan#vocs-features):
    - **0 (Fails):** missing 6-part anatomy, keeps `"In this guide, you will learn:"` box, or raw CLI walls outside
      `<details>`.
-   - **1 (Weak):** formulaic labels or headings phrased as API nouns instead of reader goals / pitfall symptoms.
+   - **1 (Weak):** formulaic labels, API-noun headings instead of reader goals / symptoms, or raw blockquotes /
+     duplicated fences where `Callout`, `CodeGroup`, `Steps`, `Terminal`, or `FileTree` fit.
    - **2 (Good):** 6-part rhythm (Hook, Visual, collapsed `At a glance`, goal tasks, symptom `Pitfalls`, `Recap` +
-     file).
-   - **3 (Strong):** effortless human pacing (`/` honored as comprehensive one-pager), crisp `<details>` CLI blocks,
-     verbatim runnable file.
+     file), using native Vocs components cleanly.
+   - **3 (Strong):** effortless human pacing (`/` honored as comprehensive one-pager), crisp Vocs directives and
+     `<details>` CLI blocks, verbatim runnable file.
 6. **Accuracy, caveats & AI readiness** (@page.docs-site-plan#for-ai-readers):
    - **0 (Fails):** invents unbuilt APIs (`Story.machine.setContext`, `advance({ next: { key } })`, `entity.match`) or
      omits critical limits.
    - **1 (Weak):** accurate core APIs, but omits @task.V3.T171 experimental note, v1 persistence limits, or
      `At a glance` contracts.
    - **2 (Good):** 100% built v3 APIs; accurate @task.V3.T171 / v1 persistence caveats; upfront contracts + runnable
-     file present.
-   - **3 (Strong):** verified against `packages/flow-state-v3` & `apps/docs/examples/`; clear human & `/llms.txt` /
-     `/llms-full.txt` contracts with zero drift.
+     file + `markdown.output` card summary present.
+   - **3 (Strong):** verified against `packages/flow-state-v3` & `apps/docs/examples/`; clear human & `Plugins.llms`
+     (`/llms.txt`, `/llms-full.txt`, `.md`) + `markdown.output` serialization with zero drift.
 7. **Site fit, scope & handoff** (@page.docs-site-plan#exact-guide-count-and-sidebar-budget):
    - **0 (Fails):** breaks sidebar budget (`<= 13` / `<= 19` / `<= 18`), mixes `> 1` domain/page, or dumps advanced
      features early.
@@ -82,9 +89,11 @@ Inspired by `react.dev/learn`, `react.dev/reference/react`, `effect.website/docs
    `Play/Pause/Step`).
 2. **Page anatomy & prose editor** (Criteria 3 & 5): verify the **6-part page anatomy** (Hook -> Illustration ->
    collapsed `At a glance` -> goal-titled Task sections -> symptom-headed Pitfalls -> `Recap` + Next/Reference +
-   collapsed verbatim runnable file; flag any `"In this guide, you will learn"` box), enforce `<= 2` API names per
-   sentence, 2nd-person/present-tense/contractions/1-idea-per-paragraph voice, bug-before-mechanism order, `<details>`
-   CLI outputs, common-20% depth (rest linked to Reference), and `/` honoring @page.docs-site-plan#home-page-one-pager.
+   collapsed verbatim runnable file; flag any `"In this guide, you will learn"` box), confirm guides use native Vocs
+   `Callout`, `CodeGroup`, `Steps`, `Terminal`, and `FileTree` instead of raw blockquotes or duplicated code fences
+   (@page.docs-site-plan#vocs-features), enforce `<= 2` API names per sentence, 2nd-person/present-tense/
+   contractions/1-idea-per-paragraph voice, bug-before-mechanism order, `<details>` CLI outputs, common-20% depth (rest
+   linked to Reference), and `/` honoring @page.docs-site-plan#home-page-one-pager.
 3. **Code exposition & Bank domain reviewer** (Criterion 4): verify self-contained `<= 15`-line opening example with
    imports, all code blocks `<= 20` lines, canonical `apps/docs/examples/bank/` names (`<= 1` domain/page, no
    `b`/`e`/`m` abbreviations), imports on each section's first block, single highlighted idea, results as `// →`
@@ -96,8 +105,9 @@ Inspired by `react.dev/learn`, `react.dev/reference/react`, `effect.website/docs
    code:apps/docs/scripts/reference.ts#conceptRoutes), verify @task.V3.T171 experimental/evolving notes on
    `Entities & Domains` and shipped v1 single-writer / second-tab-unpersisted limits (@plan.Persistence.O7,
    @task.V3.T27) on `Persistence`, check **AI-readability** (self-contained first example + `At a glance` contracts +
-   collapsed verbatim runnable proof + clean Markdown for `/llms.txt` / `/llms-full.txt`), and verify sidebar budgets
-   (`<= 13` / `<= 19` / `<= 18`), inline cross-links, and progressive disclosure.
+   collapsed verbatim runnable proof + clean `markdown.output` card serialization for `Plugins.llms` `/llms.txt` /
+   `/llms-full.txt` / `.md` in code:apps/docs/vocs.config.ts), and verify sidebar budgets (`<= 13` / `<= 19` / `<= 18`),
+   `redirects` for renamed routes, inline cross-links, and progressive disclosure.
 
 ## Blind comprehension & 3-second screenshot interviews
 
