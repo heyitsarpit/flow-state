@@ -66,9 +66,10 @@ requirements
 
     R10  Public calls are doors
         source  @plan.Diagnostics.O1; @plan.Diagnostics.O4.
-        must    No public call throws anything but a `FlowError`, and a copy of a value is never taken for one Flow
-                made. Every outside value is read once into a copy and decoded; a body that gets a value gets the taken
-                copy or one with no readable member.
+        must    No public call throws anything but a `FlowError` (with explicit persistence exception `claimPersistence`
+                returning `Effect<PersistenceStatus, StorageFailure>`, `@spec.Host.R24`), and a copy of a value is never
+                taken for one Flow made. Every outside value is read once into a copy and decoded; a body that gets a
+                value gets the taken copy or one with no readable member.
                 **Flow-made recognition** [decided: user 2026-11-21] answered "B" to how a Flow-made value is 
                 recognised: `Symbol.for(
                 "flow-state/Made")` on one shared frozen prototype, plus the owner compare. Reverse: a `WeakMap`.
@@ -131,12 +132,13 @@ requirements
         must    `Flow.NotSent` and `Flow.Unknown` are runtime values, not types only: each a tagged union by `_tag`
                 (`Match.tag` and its own `match` work on it) with a constructor per tag, and each a Schema that
                 encodes and decodes every tag with its fields. `Flow.NotSent`'s tags are `Decline`'s (`ModuleDisabled`
-                joins with the entity store's module defect, @task.V3.T171); `Flow.Unknown`'s are `Unknown`'s nine,
-                `Abandoned` included (@spec.EntityStore Q7). **One value, the Schema's tagged union** [decided: agent 
-                requirements
-                2026-11-28] each is a `Schema.TaggedUnion`, whose Type is today's tagged enum. Why: Effect's one value
-                that is both the Schema and the matcher; no second list of tags. Reverse: a `Data.taggedEnum` beside a
-                separate Schema.
+                joins with the entity store's module defect, @task.V3.T171); `Flow.Unknown`'s are `Unknown`'s nine
+                (`Outcome` + the 8 Flow-produced tags in `SYSTEM_UNKNOWN_TAGS` / `ENDINGS.unknown`, `Abandoned`
+                included, `core/vocabulary.ts:87-122`; @spec.EntityStore.Q7). **One value, the Schema's tagged
+                union** [decided: agent requirements 2026-11-28] each is a `Schema.TaggedUnion`, whose Type is today's
+                tagged enum. Why:
+                Effect's one value that is both the Schema and the matcher; no second list of tags. Reverse: a
+                `Data.taggedEnum` beside a separate Schema.
                 `ReservedReason` is not a check: an author's failure tag may spell any name, a Flow tag's included
                 (@plan.Operations.O3, the user's W1 option B, 2026-11-12); @plan.CommandLine.O5 and
                 @plan.Diagnostics.O2 still list it, a Plan edit for the user.
@@ -267,8 +269,9 @@ open
         outcome  Answered in @spec.Hydration.R7: the younger entry wins, never over a pending write or lookup, and
                  @R12 and @I24 hold for restored entries only.
 
-    Q14  `CleanupFailed` as a lasting issue is minor: a quarantined ref (`driver.ts:81`) is host state; whether the
-        snapshot shows it through `issuesOf` or beside it was not traced.
+    Q14  `CleanupFailed` as a lasting issue is minor: a quarantined ref (`records.ts` / `world.kept`, old
+        pre-refactor `driver.ts` note) is host/record state; whether the snapshot shows it through `issuesOf` or beside
+        it was not traced.
         outcome  **Not an issue** [decided: agent orchestrator 2026-11-22] not an issue. Why: the catalog row is
                  `issue: false, report: true`, and an issue needs a standing cause in core state (R6), while a 
                  quarantined ref is host
@@ -337,7 +340,7 @@ model
     StateInventory = every state of this module, its only writer, its readers and what survives a reload. Positions
         and call ids are never saved. The clock is `tx.env.now`, the one clock of a step; every `at` and `since` is
         that value.
-        Lane, displaced head  today's (`world.ts:331-408`). Owner and only writer: `cells.ts#table` through
+        Lane, displaced head  today's (`world.ts:300-408`). Owner and only writer: `cells.ts#table` through
             `lane-moves`. Readers: as today. Saved: as `Records` says for a head.
         Owed row  today's, plus `input` and `refusal`. Writer: `ledger.ts`. Readers: `serveEnding`, the issue view,
             capture. Saved: `input` yes; `refusal` never.
@@ -351,14 +354,14 @@ model
             Readers: the issue view, inspection. Saved: never.
         A source's last outcome `outcomes` of `Changes`. Writer: the applier, row C2. Reader: the issue view. Saved: no.
         Issues  none: derived. Writer: `issues-of.ts`, a pure read. Readers: snapshot, inspection, rules. Saved: never.
-        Catalog  static. Owner: `error.ts#CATALOG`. Readers: every code union.
+        Catalog  static. Owner: `core/catalog.ts#CATALOG`. Readers: every code union.
         Public registry  absent, a door, a made value of a kind. Writer: `entry.ts` (write once). Readers: `madeOf`,
             the surface walk.
         Trust of an outside value  `Unread`, taken, refused. Writer: `intake.ts#intake`. Readers: door bodies.
 
     CallbackInputs = what each user callback receives and what its throw becomes. No callback of this module receives
         the clock, a position or an id other than `attempt.id`.
-        `commit(input, { attempt })`  the taken input; the Attempt (`core/compiled.ts:322-329`). A throw, synchronous
+        `commit(input, { attempt })`  the taken input; the Attempt (`core/compiled.ts:285-316`). A throw, synchronous
             or a die: `CallResult.Defect`, an unknown ending.
         `lookup(input)`  the taken input, which is the entry's key. A throw: `CallResult.Defect`, the read's `Defect`
             ending.
@@ -370,7 +373,8 @@ model
             throw: as above.
         a placement's `select`  `readsOf(incarnation, scope, "committed")` of `Changes`. A throw: `Placement.select`
             is `Failed`, keeping the last key.
-        an input selector of a member  `readsOf(..., "after")`. A throw: the turn's refusal, as today (`turn.ts:158`).
+        an input selector of a member  `readsOf(..., "after")`. A throw: the turn's refusal (`turn.ts:134-154` / `:158`
+            `NAMES_NONE`).
         a release (an Effect finalizer)  Effect's own arguments. A throw: a failed cleanup; its Owner hears the
             Cause, which reaches `failureOf`.
 
@@ -381,7 +385,7 @@ model
         // NEW: Position. Never saved.
         type Position = number & Brand.Brand<"Position">;
 
-        // existing (`core/tx.ts:188-191`): `att-<seed>-<n>`. The rule is new: the seed differs for every boot.
+        // existing (`core/tx.ts:260-264`): `att-<seed>-<n>`. The rule is new: the seed differs for every boot.
         type AttemptId = string & Brand.Brand<"AttemptId">;
 
         // NEW: one per (contract id, key text), per Runtime. world.entries: Map<contract, Map<keyText, Entry>>
@@ -433,7 +437,9 @@ model
         `Pick<I, Key[number]>`.
 
     DerivedTypes = each public type and its source.
-        a mapper's `value`  the contract's `commit` or `lookup` return: `A`, `FailureOf<E, T>` (`contract.ts:84`).
+        a mapper's `value` the contract's `commit` or `lookup` return: `A`, `FailureOf<E, T>` 
+            (`contract-types.ts:130-133`,
+            re-exported `contract.ts:50`).
         a mapper's `{ input, key }`  the contract's `input` fields and its `key` tuple: `{ input: I; key: Pick<I, K> }`.
         `ReadFailure`, `NotSentWhy`, `IssueCode`, `ReportCode`, `Reason`  `CATALOG` and `ENDINGS`.
         a read's `key`  its `input`: for a `resource`, `K` is every field of `I` (open Q1).
@@ -463,9 +469,10 @@ model
         I. A throw in a user callback (a mapper; `resetOn` under `Begin`; a `lookup` or `commit` that throws
             synchronously; a placement's select): one point each, all read by the issue view.
         Debt, still one by one: the ending reasons Flow itself writes (`Restored`, `Defect`, `Interrupted`) are a
-        hand-written list in the catalog; the list of doors is found by the surface walk, not by a type; the `throw`
-        sites become values one by one (`driver.ts:396`, `schedule-steps.ts:27`), and the lint that keeps them out is
-        `Types`'.
+        hand-written list in the catalog; the list of doors is found by the surface walk, not by a type; the host 
+            `throw`
+        sites (`host/owners/schedule-steps.ts:27`, `driver.ts` boundary) become values one by one, and the lint that
+        keeps them out is `Types`'.
 
 invariants
     I1  `again` only while Running and behind. At most one trailing request. [@R3]
@@ -554,8 +561,8 @@ invariants
 
 operations
     settled(call, result)
-        requires  The host settles each call it started exactly once (`owners.ts:197` ends a task of a closing Owner
-                  as `Interrupted`).
+        requires  The host settles each call it started exactly once (`owners.ts:286-340` ends tasks of a closing Owner
+                  as `Interrupted`, reporting `OwnerRecord.Task` `191-198`).
         ensures   Routes the result by where the call is; this is the one place that decides who hears an answer.
                   In `releasing`: removed from it, its alarm cleared, evidence `Released`. An entry's `Running`
                   request: that entry's Settled cell. A lane head on the wire, a displaced head, or a forgotten sent
@@ -668,7 +675,7 @@ algorithm
         A call has one home from its start to its end. Release is the only move from an entry to `releasing`, and it
         makes the entry Idle in the same step, so a late answer cannot find an entry that is not waiting for it. A
         released call's answer is dropped; a Fail or Die its cleanup left is not: the call's Owner hears it through
-        `judge` (`owners.ts:53`) and reports it as today (`Input.CleanupFailed`, the host's report), and from there it
+        `judge` (`owners.ts:62`) and reports it as today (`Input.CleanupFailed`, the host's report), and from there it
         reaches `failureOf`.
 
     Entry table. Derived, never stored:
@@ -757,9 +764,10 @@ algorithm
         a release that ended in failure: `CleanupFailed`; evidence when found; `failureOf`'s `cleanups`.
         the Runtime's own close still running at its bound: `ReleaseOverdue`; `failureOf`'s `overdue` list, at the
             path of the Owner still closing.
-        `CleanupOverdue` (`close.ts:181`) is deleted. A cleanup that fails after `dispose()` already listed it overdue
-        goes to the host's report, as today. A write's `Cancelling` head is not in `releasing`: the lane row is the
-        write's own signal.
+        removed as `CleanupOverdue` (pre-refactor close wait; `close.ts` deleted). A cleanup that failed after 
+            `dispose()`
+        already listed it overdue goes to the host's report, as today. A write's `Cancelling` head is not in
+        `releasing`: the lane row is the write's own signal.
 
     Rows. The refusal is on the row. Only `afterTry` writes it. By the row's delivery and the try
         (Heard | Unmapped | Refused { refusal }):
@@ -774,12 +782,12 @@ algorithm
         failure or not sent closes that unknown row as evidence `Replaced`, then the row is added. An unknown after a
         final answer is not reachable: a final answer removes the head, and only a head on the wire or held is
         answered. The head stays `Held` and the row is its unknown, so the saved head's unknown encodes one row and is
-        not a projection. `Origin.HeldAtStart` (`ledger.ts:140`) and its once-guard go: `Records`' own `admit` derives
-        the `Restored` unknown. Four inverted tests wait on this (`restore.test.ts:86, 98`,
-        `cells/structure.test.ts:25`, `transfers/bank-app.test.ts:79`).
-        The Attempt id stays `att-<seed>-<n>`. `Host.sessionSeed` is fresh for every boot (`host.ts:25`; at least 128
-        random bits in a browser, the tab's name and open count in a Story, `testing/run.ts:132`). A restored Attempt
-        keeps its saved id. What `Records` still owes is two tabs of one store (@task.V3.T28).
+        not a projection. `Origin.HeldAtStart` (removed from `ledger.ts`) and its once-guard go: `Records`' own `admit`
+        derives the `Restored` unknown. Four inverted tests wait on this (`restore.test.ts:86, 98`,
+        `cells/structure.test.ts:24, 30-35`, `transfers/bank-app.test.ts:80-84`).
+        The Attempt id stays `att-<seed>-<n>`. `Host.sessionSeed` is fresh for every boot (`host.ts:49`; at least 128
+        random bits in a browser, the tab's name and open count in a Story, `testing/run.ts:395`). A restored Attempt
+        keeps its saved id. What `Records` still owes is two tabs of one store (@task.V3.T27).
         Row before publish. An ending's turn is computed first and applied as one of `Changes`' changes; the
         applier's row C4 calls `afterTry` and row C6 publishes. `serveEnding` publishes nothing itself. Change `Turn`
         with an ending: row C2 as `Changes`; C4 `afterTry(row, Heard)`. `Refused` with `ending` some: row C2 writes
@@ -815,37 +823,43 @@ algorithm
         NoPersistence retry, multi-tab domain writes, & fenced acknowledgement (@proposal.multitab-coherent-handover):
             When `!persisted(actor)` because persistence failed/unconfigured OR `world.ownership` is `"Second"` /
             `"Fenced"`:
-            - Initial `flush` (`!resend`) and `cells.ts:327` `Acknowledging` `Stored -> Move.Send` on a `persist:
-                true` commit are blocked, routing instead through `Acknowledging` `Refused -> Move.EndUnsent`
-                (`cells.ts:339`) declining `NotSent { NoPersistence }` (`Bug 2C` fixed!).
+            - Initial `flush` (`!resend`), `cells.ts:327` `Acknowledging` `Stored -> Move.Send`, AND `cells.ts:331`
+                `Recapturing` `Stored -> Move.Resend()` on a `persist: true` commit are blocked, routing instead
+                through `Refused -> Move.EndUnsent` (`cells.ts:339` on `!sentBefore`: declining `NotSent {
+                NoPersistence }`) or `Move.HoldRefused` (`cells.ts:343` when `sentBefore === true`, keeping `Held`
+                and settling `Unknown { StorageFailure }`) so `"Fenced"` NEVER fires wire retries! (`Bug 2C` fixed:
+                under `world.ownership === "Fenced"`, even pre-fence disk-landed `[t, true]` `Stored` replayed by
+                `Edge.close()` routes through `Bug 2C` because the new `Owner` already inherited that `Out` record as
+                `Restored` on disk, preventing split-brain duplicate wire POSTs!)
             - If `sentBefore === true` (`Held` `O.x.retry()` or `cells.ts:343` `Recapturing` `Refused ->
                 Move.HoldRefused`) when `"Fenced"` or `!persisted`, NEVER emit `NotSent` (would lie about a request
                 already on wire); keep `Held` + settle `Unknown { StorageFailure }` so in-memory ending matches
                 IDB `Restored` (`R2`).
             - When `world.ownership` is `"Second"` or `"Fenced"` (multi-tab persistence exists on the app), shared
-                `Domain` writes (`operation.domainWrite.isSome()`) also decline `NotSent { NoPersistence }` regardless 
-                    of
-                actor `persist` (`EntityStore.I2`); single-tab `ownership === "SingleTab"` keeps `persist: false` domain
-                writes enabled.
+                `Domain` writes (`operation.domainWrite.isSome()`) also decline `NotSent { NoPersistence }` on
+                `!sentBefore`, and if `sentBefore === true` (`O.x.retry()` on a previously sent `Held` head, whether
+                `persist: true` or `persist: false`) route identically via `Move.HoldRefused` (`Held` + `Unknown {
+                StorageFailure }`, NEVER emitting `NotSent`) (`@spec.Host.I44`, `@spec.Host.R7`); single-tab
+                `ownership === "SingleTab"` keeps `persist: false` domain writes enabled.
 
         NoPersistence / Incarnated order at Boot and Promote (`@spec.WriteLanes` / T115): `incarnations.install`
             populates owed rows silently before `ensure(..., "wake")` (`Incarnated`), then emits derived
             `Ended(Restored)` and `RowWaits` strictly after `Incarnated` and before `ledger.start` (`RowQueued`),
             tagged by step origin so same-step `serve.drain()` runtime endings never collide under `atStart`.
 
-    Guards read one view. `lanes.viewOf` (`core/lanes.ts:355`) stays the only reader of a lane for a guard, a member
-        (`retry`, `cancel`) and `O.x.get`. Its lane is found by the part's subject (`subjectOf` of `Changes`), the
-        operation and the key's canonical text, so a guard in a fragment reads its own copy's lane. The view is derived
-        from the lane's head (`HeadShape` of `Records`) and stored nowhere. They exist in the code
-        (`src/tokens.ts:127-136`, `src/core/turn.ts:186-195`) and keep their public shape.
+    Guards read one view. `lanes.viewOf` (`core/lanes.ts:528-555`) stays the only reader of a lane for a guard, a
+        member (`retry`, `cancel`) and `O.x.get`. Its lane is found by the part's subject (`subjectOf` of `Changes`),
+        the operation and the key's canonical text, so a guard in a fragment reads its own copy's lane. The view is
+        derived from the lane's head (`HeadShape` of `Records`) and stored nowhere. They exist in the code
+        (`src/tokens.ts:117`, `src/core/turn.ts:27-36, 183-195`) and keep their public shape.
         no lane: `Idle`; `idle` passes; `retryable({ times })` declines, `NothingToResend`.
         head `"Out"` (every phase but `Held`): `InFlight`; `idle` declines, `InFlight`; `retryable` declines,
             `InFlight`.
         head `"Held"` (its one unknown, heard or not): `Held { retryCount }`; `idle` declines, `Uncertain`;
             `retryable` passes when `retryCount < times`, else declines, `RetryLimit`.
-        `retryCount` is the head's saved count (`HeadShape.retryCount`); each resend adds one (`lane-moves.ts:280`), so
-        it survives a reload. `retryable` has a keyed form and a keyless form (`tokens.ts:128-135`); both read the
-        same view. A guard reads the lanes as they were before the turn: `runTurn` writes nothing, and a turn's own
+        `retryCount` is the head's saved count (`HeadShape.retryCount`); each resend adds one (`lane-moves.ts:406-407`),
+        so it survives a reload. `retryable` has a keyed form and a keyless form (`src/tokens.ts:117`); both read
+        the same view. A guard reads the lanes as they were before the turn: `runTurn` writes nothing, and a turn's own
         actions land in row C3. A key callback that throws is row W7 of `Changes` (`GuardDefect`, the guard's slot).
 
     Occasions that do not compare.
@@ -876,39 +890,46 @@ algorithm
         `RecordUndecodable`, `StorageFailure`: `Record`; `world.quarantined`, `world.withheld` (as today); gone by
             `Records`.
         A `resetOn` that throws under `Begin` is `outcomes[Slot { at, slot: "resetOn" }]`; the slot keeps its last
-        value. `IssueSource.Creation` (`incarnations.ts:42`) and `IssueSource.Operation` are deleted. `StoredSource`
+        value. `IssueSource.Creation` and `IssueSource.Operation` are deleted (`incarnations.ts`). `StoredSource`
         cannot hold `Ending`, `Schedule`, `Entry`, `Placement`, `Call` or `Record`: a stored copy of a derived issue
         does not type-check. An entry's state is shared by its holders, as its data is: a slot that joins a key whose
         last answer failed shows that failure until a success lands. The view takes `now` for one row only. No row of
         `Changes`' applier compares issue lists.
 
-    Catalog. One catalog, in `error.ts`; every other list is a derived type.
+    Catalog. One catalog, in `core/catalog.ts`; every other list is a derived type.
 
         ```ts
-        // NEW: class and surfaces per code.   existing: the codes.   dropped: DIAGNOSTIC_OF, snapshot.ts#issueOf's rule
+        // `CATALOG` shape matches `core/catalog.ts:24-29`: `{ class, report, reasons, details }` (`IssueCode` lives in
+        // `core/vocabulary.ts:52-57`, intentionally excluding `OwnershipLost`, which surfaces via `PersistenceStatus`
+        // & `Act.Reported`).
         const CATALOG = {
-            Defect:             { class: "Defect",  issue: true,  report: false, reasons: [] },
-            InvalidTurn:        { class: "Failure", issue: true,  report: false, reasons: [] },
-            GuardDefect:        { class: "Defect",  issue: true,  report: false, reasons: [] },
-            StorageFailure:     { class: "Failure", issue: true,  report: true,
-                // a store's four ("failed": the store was called), then why a forget called no store
-                reasons: ["quota", "closed", "aborted", "failed",
-                    "unbooted", "unloaded", "unsaved", "overdue", "late", "stopped"] },
-            CleanupFailed:      { class: "ByCause", issue: false, report: true,  reasons: [] },
-            ReleaseOverdue:     { class: "Failure", issue: true,  report: true,  reasons: [] },    // NEW
-            RecordUndecodable: { class: "Failure", issue: true,  report: true,  reasons: [/* Records' Reason tags */] },
-            InvariantViolation: { class: "Defect",  issue: false, report: false, reasons: [] },    // NEW
+            Defect:             { class: "Defect",  report: false, reasons: [], details: named },
+            InvalidTurn:        { class: "Failure", report: false, reasons: [], details: named },
+            GuardDefect:        { class: "Defect",  report: false, reasons: [], details: named },
+            StorageFailure:     { class: "Failure", report: true,
+                // a store's five ("failed": the store was called), then why a forget called no store
+                reasons: ["quota", "closed", "fenced", "aborted", "failed",
+                    "unbooted", "unloaded", "unsaved", "overdue", "late", "stopped"],
+                details: issue },
+            CleanupFailed:      { class: "ByCause", report: true,  reasons: [], details: named },
+            ReleaseOverdue:     { class: "Failure", report: false, reasons: [], details: issue },    // catalog.ts:182
+            ModuleDisabled:     { class: "Failure", report: true,  reasons: [], details: issue },    // NEW (Rev 3)
+            OwnershipLost: { class: "Failure", report: true,  reasons: [], details: named },    // NEW (@task.V3.T27)
+            RecordUndecodable: { class: "Failure", report: true,  reasons: [], details: unread }, // catalog.ts:172
+            InvariantViolation: { class: "Defect",  report: false, reasons: [], details: named },    // NEW
             // InvalidConfiguration: reasons is `keyof typeof CHECKS` of `Types`, derived, never copied
-            // ... one row per code of today's `Code`; `Changes`' list repair is one more row with `report: true`
+            // ... one row per code of `core/catalog.ts` (`core/evidence.ts` / `Act` already holds `InvalidUpdate`,
+            // `Stale`, `ContestedField`, `HiddenOrder`, `VersionRequiredOnDelta`, `PredictionFault`, `RecordHeld`,
+            // `RepairOverdue`, `GuardContradicted`, & `ReadReplaced`)
         } as const;
         type Code = keyof typeof CATALOG;
-        type IssueCode = { [C in Code]: (typeof CATALOG)[C]["issue"] extends true ? C : never }[Code];
         type ReportCode = { [C in Code]: (typeof CATALOG)[C]["report"] extends true ? C : never }[Code];
 
-        // NEW: every reason an ending can carry that Flow itself writes; the contract's own tags join by type.
+        // NEW: every reason an ending can carry that Flow itself writes; matches `core/vocabulary.ts` (`Decline` +
+        // `SYSTEM_UNKNOWN_TAGS` + read failures; `"ModuleDisabled"` joins `Decline` on EntityStore failure).
         const ENDINGS = {
             unknown: [
-                "Defect", "Interrupted", "Restored", "StorageFailure", "TimeoutError",
+                "Defect", "Interrupted", "Restored", "StorageFailure", "Disposed",
                 "Cancelled", "StillUnknown", "Abandoned",
             ],
             notSent: [
@@ -920,19 +941,20 @@ algorithm
         ```
 
         Classification has one rule, `CATALOG[code].class`; `ByCause` reads the diagnostic's own Cause (a die is a
-        Defect, a fail a Failure, interrupts only an Interruption). `error.ts#classify` (80-86) and
-        `snapshot.ts#issueOf` (150) become it. A literal that names a store refusal appears once (`StorageFailure`);
+        Defect, a fail a Failure, interrupts only an Interruption). `core/catalog.ts#classify` and
+        `snapshot.ts#issueOf` become it. A literal that names a store refusal appears once (`StorageFailure`);
         the lane's evidence kinds and the port's error reuse it by type. The rename table for saved text, handed to
         `Records` as data and applied by a format step that reads no definition: `{ StorageRefused: "StorageFailure" }`
         for `reason` and `why` (`stories/storage.test.ts:54` pins the old text).
         `SavedEnding`, per contract, the exact union the ledger emits: `{ success, value }` by the contract's `output`
         codec; `{ failure, reason: tag, value }` by its error codec; `{ unknown, reason }` and `{ notSent, why }` by
         `ENDINGS`, with no value. A contract with no declared codec keeps today's canonical form and its fallback to
-        unknown `Restored` (`record.ts:107`); see open Q7.
+        unknown `Restored`; see open Q7.
 
-    A failure crossing cleanup. `failureOf(body, cleanups, overdue, primary)`. `judge` (`owners.ts:53`, called at
-        `:212`) stays the one classifier of an Exit, in its order: any interrupt is Interrupted, else any die is Died,
-        else Failed. Every reason it finds beside an interrupt that is not an interrupt is, together, one cleanup, the
+    A failure crossing cleanup. `failureOf(body, cleanups, overdue, primary)`. `judge` (`host/owners/owners.ts:62`,
+        called at `:312`) stays the one classifier of an Exit, in its order: any interrupt is Interrupted, else any
+        die is Died, else Failed. Every reason it finds beside an interrupt that is not an interrupt is, together, one 
+            cleanup, the
         first one (`besideOf`; today's `cleanupOf` keeps that Cause whole). The caller awaits each cleanup's Exit or
         lists it as overdue, and never drops a race's loser. `cleanups` are in phase order (work, forget, services),
         and inside a phase in the Owner tree's close order (children first), never in the order they happened to end.
@@ -981,8 +1003,8 @@ algorithm
         false: `WrongKind`. true, another kind: `WrongKind`.
         true, this kind, another definition's owner: `ForeignToken` (today's owner compare).
         true, this kind, this owner: the internals.
-        `intake` is lift then decode. Today's `boundary.ts#admitted` reads `given[n]` again after `walk.is`
-        (`boundary.ts:528-541`), so it is replaced, not reused. The same `intake` checks a lookup's input, a commit's
+        `intake` is lift then decode. Today's `boundary.ts` (`boundary.ts:535`) walks once on the call stack until its
+        budget is reached (`admitted` legacy double-read was replaced), so `intake` checks a lookup's input, a commit's
         input and, with `output`, a call's value. A contract's `staleTime` and `gcTime` are durations of zero or more,
         checked by its door's Schema.
         `InvariantViolation` from the core stops the Runtime, as today's `defect` does through the driver.
@@ -1048,7 +1070,7 @@ algorithm
                 ...slotsOf(inc).flatMap(entryIssue), ...placementIssues(inc),
                 ...keysHeldBy(inc).filter(k => releasingOf(k).some(overdue(now))).map(callIssue), ...recordIssues(inc)]
 
-        failureOf(body, cleanups, overdue, primary):            -- host/failures.ts
+        failureOf(body, cleanups, overdue, primary):            -- host/owners/failure.ts
             j = judge(body); cs = [...toArray(besideOf(body) at body's path), ...cleanups] -- every non-interrupt reason
             tail = [...cs.map(cleanupFailed), ...overdue.map(releaseOverdue)]
             match j.ending:
@@ -1091,7 +1113,7 @@ composition
             source again and issues of two keys of one operation collide. These are accepted into `Changes`' rows.
         - `Records`: its answers to this module: `SavedEnding` by the catalog (`ENDINGS` and the contract's codecs);
             one unknown per Attempt (the unknown table); the install table for saved entries; the Attempt id rule (the
-            seed differs for every boot), with two tabs of one store left to @task.V3.T28; hydrate against restore is
+            seed differs for every boot), with two tabs of one store left to @task.V3.T27; hydrate against restore is
             @spec.Hydration.R7's. The `HeadShape` unknown encodes one row.
         - `Types` (handed): a mapper's `(value, { input, key })` infers from the contract through `outcomes`;
             `Bound<"read">` without `concurrency`, a `resource`'s `K` equal to its input's fields, and
@@ -1150,37 +1172,32 @@ rules
 
 realization typescript
     Casts and unknowns in the area, today and after:
-        `contract.ts:247` `trusted` (`input as A`): a read's input is "checked by type only" today; removed:
-            `intake` returns the typed copy, for a commit and a lookup alike.
-        `contract.ts:256` `trustedAttempt`: restores `Attempt<I, K>` from `Compiled`; kept, justified: one of the
-            erasures `Types` owns.
-        `contract.ts:60` `context: unknown`: no mapper reads it; removed: `MapperContext<I, K>`.
-        `contract.ts:70` `ErasedEnding = Ending<never>`: every `Ending<V>` assigns to it; kept, justified: the one
-            restore is `serveEnding`'s call of `from`.
-        `handles.ts:30` `erase`: restores the callback's parameter; kept, justified: `Types`.
-        `entry.ts:46` `wrapped as F`: the door's public type; kept, the one cast of a door; the type comes from
-            `Types`' `derive.ts`.
+        `intake` input validation: replaces unchecked `input as A` casts (`contract.ts` pre-refactor); `intake` returns
+            the typed copy for commits and lookups alike.
+        `contract-types.ts` `ErasedEnding` (`:88`), `attemptSchemaOf`, & `MapperContext` (`:352`): restores
+            `Attempt<I, K>` / `Ending<V>` from `Compiled` and replaces `context: unknown` where read; kept, justified
+            (`Types` erasures).
+        `handles.ts` / `entry.ts`: kept, justified single-point facade boundary types (`Types` / `derive.ts`).
         `Owed.value: unknown`, `Entry.data.value`: a call's value; kept: decoded by the contract's `output` at the
             boundary when declared.
         `Bound`'s defaults `R = unknown`, `I = Values`: erased in `Compiled`; kept; `Bound<"read">` loses
-            `concurrency` (`compiled-parts.ts:74`).
+            `concurrency` (`compiled.ts`).
 
     Cost. Sizes: W waiters of one entry, S slots and placements of one life, Q rows of one identity. By reading, not
     measured; the bench decides. After, against today:
         lookup, refetch, cancel: O(1): `slots[life][operation]`, `entries[contract][key]`. Today O(all reads):
-            `lanes.ts:125-133`.
-        the end of a life: O(S). Today O(all reads): `incarnations.ts:301-302`.
+            `lanes.ts`.
+        the end of a life: O(S). Today O(all reads): `incarnations.ts`.
         a settled read: O(W): one row per waiter. Today O(1) plus a drop.
         invalidate or clear by a partial key: O(entries of that contract). n/a today.
         `issuesOf`: O(Q + S), plus the releasing calls of held keys. Today a stored list.
-        disposal: O(lives x S) through `End`; lanes unchanged. Today `reads` replaced (`disposal.ts:85`); all lanes.
-        owed rows at a start or end: O(Q): one write per pass. Today O(Q^2): one `setRows` per row
-            (`ledger.ts:328-411`).
+        disposal: O(lives x S) through `End`; lanes unchanged. Today `reads` replaced (`disposal.ts`); all lanes.
+        owed rows at a start or end: O(Q): one write per pass. Today O(Q^2): one `setRows` per row (`ledger.ts`).
         Indexes, each written by the owner of its fact in the same step and checked by `Changes`' `indexDrift`:
         `callHome` (call to entry), `slotsOfEntry`, `placementsOfEntry`, `releasingOfEntry`, and the two nested maps of
         the types. Holds are the sum of two set sizes and the data layer's count. Hot-path allocations: an Ask of a
-        fresh entry allocates one row; a join allocates nothing. The lane queue's spread per enqueue
-        (`lane-moves.ts:230`) and per dequeue (`:189`) stays: O(queue), and the bench decides.
+        fresh entry allocates one row; a join allocates nothing. The lane queue's spread per enqueue and per dequeue
+        (`lane-moves.ts:295, 347`) stays: O(queue), and the bench decides.
 
     Principles held or traded:
         One owner per state: held; `entries.ts` for the three read states; the ledger for rows; `failureOf` for the
@@ -1274,27 +1291,26 @@ tests
                 pass today; no test states it.
             8. A guard in a fragment reads its own copy's lane; `retryable({ times: 2 })` declines `RetryLimit` after 
                 two
-                resends, also after a reload (`home/machines/room.ts:93`, `shop/machines/cart.ts:142`,
-                `transfers/machines/transfers.ts:59`, `command-palette/machines/palette.ts:168`,
-                `services/shop/machines/pay.ts:281`, keyless).
+                resends, also after a reload (`home/machines/room.ts:153`, `shop/machines/cart.ts:141`,
+                `transfers/machines/transfers.ts:59`, `command-palette/machines/palette.ts:204, 234`,
+                `services/shop/machines/pay.ts:243, 255, 384`, keyless).
             The four inverted restore tests wait on the one-unknown rule (`restore.test.ts:86, 98`,
-            `cells/structure.test.ts:25`, `transfers/bank-app.test.ts:79`). Tests that pin a changed behaviour:
-            `cleanups.test.ts:313-334, 368`, `close.test.ts:206-227` (`CleanupOverdue` goes), `close.test.ts:192-204` 
-                (the
-            codes of a dispose with a forget), `cleanups.test.ts:435-491` (a defect plus a cleanup failure),
-            `payment-retry.test.ts:153` (a lookup no longer interrupts the one before it), `rules/commits.ts:146-155` (a
-            replaced lookup's evidence), `stories/storage.test.ts:54` (the rename). T99's rules (unbound lanes, 
-                consumers
-            before providers, `RuntimeDisposed`) are untouched. [@I11, @I13, @I16, @I21, @I23, @I24]
+            `cells/structure.test.ts:25`, `transfers/bank-app.test.ts:80`). Tests that pin a changed behaviour:
+            `actors/close.test.ts:192-227` (helpers `notesStory`, `disposal`, `codesIn`, `firstCauseIn`),
+            `actors/close.test.ts:253-450` (`ReleaseOverdue`, `CleanupFailed` causes, `dispose({ forget: true })`),
+            `shop/cleanups.test.ts:49`, `tests/write-lanes/payment-retry.test.ts:153` (a lookup no longer interrupts 
+                the one before it),
+            `rules/commits.ts:146-155` (a replaced lookup's evidence), `stories/storage.test.ts:54` (the rename). T99's
+            rules (unbound lanes, consumers before providers, `RuntimeDisposed`) are untouched. [@I11, @I13, @I16, @I21,
+            @I23, @I24]
     T5  Planted faults: an issue cleared by another key's ending; a refusal kept after its row closes; publish before 
         the row moves; a behind result that lands; a join when behind; two calls for one entry; no release at the last
             hold; overdue early or kept after the end; a second unknown row for one Attempt; an Attempt id without the
             seed; a lookup input unchecked; a timeout mapped as a failure; a cleanup's Cause squashed; a race's loser
             dropped; a function on a made face; a body that reads the raw argument again; `guard-reads-other-subject` 
                 (the
-            lookup ignores the subject); `retryable-ignores-count`. Faults that target deleted code go with it:
-            `newer-lookup-unsuperseded` (`rule-faults.ts:163`). [@I4, @I7, @I11, @I13, @I14, @I15, @I16, @I17, @I19,
-            @I21]
+            lookup ignores the subject); `retryable-ignores-count`. Faults that target deleted code go with it.
+            [@I4, @I7, @I11, @I13, @I14, @I15, @I16, @I17, @I19, @I21]
     T6  Types and doors: two-sided type tests for the mapper's inference through `outcomes`, a read's key naming every
             input field, `Cause.TimeoutError` excluded from a write's `E`, and a stored `Ending`, `Schedule`, `Entry`,
             `Placement`, `Call` or `Record` source that does not compile; the hostile table for doors (a copy, another
@@ -1313,8 +1329,8 @@ tests
             `Cancelling` cells against a success, a failure and the interruption. Still owed after Story
             frames (@task.V3.T29, red held pending): a displaced `Cancelling` call answering success applies its
             success writes; the host sees only the call effect's own Exit, and an interrupt that lands after
-            an uninterruptible port call answered ends it interrupted, so the answer must be caught at the
-            wire [proposed: agent builder 2026-11-29]. Type pins:
+            an uninterruptible port call answered ends it interrupted, so the
+            **wire interception** [proposed: agent builder 2026-11-29] catches answers at the wire. Type pins:
             the option takes its own contract's Attempt or `null`, not another's or a string. [@I26, @I27, @I28]
     T9  Flow's values: every tag of `Flow.NotSent` and `Flow.Unknown` built, matched by `Match.tag`, encoded and 
         decoded back. [@I29]

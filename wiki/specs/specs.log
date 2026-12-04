@@ -1252,3 +1252,33 @@ note 2026-12-01T14:26:47Z
     @spec.EntityStore, @spec.Records, @spec.Hydration & @spec.Operations (@task.V3.T171, @task.V3.T172): FORMAT 10,
     Answer Gone|Denied, .pick/.fields/.where/.carries/.alsoChanges/invalidateAll, T172 StillUnknown & Bug 5C,
     O(affected) SnapshotDeps, R13 MergeTable, Dormant Retain.
+
+note 2026-12-04T00:56:38Z
+    Round 3 convergence (@spec.Host, @spec.EntityStore, @spec.Records, @spec.Hydration, @spec.Operations,
+    @spec.Inspection; @task.V3.T27, @task.V3.T171, @task.V3.T172): selector SnapshotDeps, pauseAndDrain,
+    Suspended fold, priorClaim, Confirming/RepairAsk split, chainGen, isPeerObserved, S4 sync, fenced.
+
+note 2026-12-04T01:23:55Z
+    Round 4 convergence (@spec.Host, @spec.EntityStore, @spec.Records, @spec.Hydration, @spec.Operations,
+    @spec.Inspection; @task.V3.T27, @task.V3.T171, @task.V3.T172): publishedCut cell, Entity.isDeleted,
+    DerivedAnswerView, PlacedReadHandle.clear, CHECKS/CATALOG/Evidence split, Tombstone.version.
+
+note 2026-12-04T01:49:07Z
+    Round 5 convergence (@spec.Host, @spec.EntityStore, @spec.Records, @spec.Hydration, @spec.Operations,
+    @spec.Inspection; @task.V3.T27, @task.V3.T171, @task.V3.T172): lastError uniform on AnswerView/DerivedAnswerView,
+    SavedAnswer.value?, pauseAndDrain + Acknowledging/Suspended Store fixes, Confirming/RepairChain exits.
+
+note 2026-12-04T02:09:47Z
+    Round 6 convergence (@spec.Host, @spec.EntityStore, @spec.Records, @spec.Operations; @task.V3.T27, @task.V3.T171,
+    @task.V3.T172): Store Disposed vs Closed, Edge idempotent Closed + StoreLost first on Frozen EdgeLost,
+    OwnershipCoordinator totals, hidden Resume zero deferredAnswers, I10 k>=1 Gone/Denied, T27 vs T28.
+
+note 2026-12-04T02:36:14Z
+    Round 7 convergence (@spec.Host, @spec.EntityStore, @spec.Records, @spec.Operations; @task.V3.T27, @task.V3.T171,
+    @task.V3.T172): Claiming storeLoadStarted split, Edge.promote(), Second Store.suspend + scopeEpoch, show(persisted),
+    ForcedRepair ok&&!present, RepairChain Page1Land(own)+k=1 Gone, Pick recordLacks Dropped, publish/timer order.
+
+note 2026-12-04T03:35:00Z
+    Rounds 8-12 (@spec.Host, @spec.EntityStore, @spec.Records, @spec.Operations, @spec.Inspection, @spec.Hydration;
+    @task.V3.T27, @task.V3.T171, @task.V3.T172): disposal forget/Edge Inactive-Resume/Claiming-Frozen fixes,
+    ReadObserved/RecordQueue/AnswerTable/Adopt/StepDownSecond parity, & cross-doc S25/catalog/citation convergence.

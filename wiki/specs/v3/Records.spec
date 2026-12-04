@@ -118,8 +118,12 @@ requirements
 
     R18  The data layer's records
         source  @plan.EntityDomains.O1, @plan.EntityDomains.O3.
-        must    An entry, an entity record and a claim are saved as stated in `algorithm`, Data layer records. A cache
-                record carries no obligation: every failure is `Discard`, the only fate that removes bytes.
+        must    An entry, an entity record, an answer, and a claim are saved as stated in `algorithm`, Data layer 
+                records. A
+                cache record carries no obligation: structural, canonical, key, `entry/*`, `answer/*`, or `Tombstone`
+                failures are `Discard` (the only fate that removes whole cache records), whereas per-field schema or
+                version drift inside `SavedEntity.Held` drops or resets only that field cleanly (`Dropped` / `Starts`
+                per `EntityRefRows`, never discarding healthy sibling fields).
 
     R19  The definition fingerprint never admits
         source  @plan.Persistence.O5.
@@ -232,7 +236,7 @@ model
         - A newer format's encoder (a rollback to this build): `Kept(Newer)` for the whole identity, never read,
             never written.
         - A lost suffix of batches (a crash before the acknowledgement): nothing to do. Each batch is atomic
-            (`host/store.ts:43-47`) and one capture is one batch, so every prefix is a store an encoder left.
+            (`host/store.ts:37-38`) and one capture is one batch, so every prefix is a store an encoder left.
         - A format 5 or older build writing after a format 6 build: not in the model. Formats 1 to 5 were never
             released; a group holding both `work` and legacy keys is kept, not read.
         - A second tab on another build: not in the model. One Runtime writes a scope at a time.
@@ -274,32 +278,32 @@ model
     StateInventory = Each state has one owner and one writer.
         S1  store text of a key: absent or text. Owner `persist.ts` `capture`. Writers capture, forget. Reader the
             boot's admission. Saved: it is the store.
-        S2  fate of a key: `Fate`. Owner `core/fate.ts` (new). Writers boot, adopt, hydrate, forget. Readers capture,
-            ensure, send, inspection. Not saved: re-derived each boot.
-        S3  `World.records`: decoded positions not yet started. Owner fate. Writers boot, adopt; consumed by ensure.
-            Readers ensure, `dehydrate`. Not saved.
-        S4  `World.dormant`: per record key of a lazy machine not adopted, its stored text; adoption runs
-            `structure` and `admit` on its closure's texts. **Texts, not groups** [decided: agent builder
-            2026-11-28] Why: no reader needs the structure before adoption, and one text per key is the fact.
-            Reverse: keep the structured group. Owner fate. Writers boot, hydrate; consumed by adopt. Readers adopt, 
-                forget, the entity store (claims only). Not saved.
-        S5  carried parts: per identity, verbatim JSON by place. Owner fate. Writers boot, adopt. Readers the work
-            encoder, cancel, forget. Re-emitted in place.
+        S2  fate of a key: `Fate` (`core/fate.ts` pure admission/fate rules; stored in `World.kept`, owned by boot,
+            adopt, hydrate, forget). Readers capture, ensure, send, inspection. Not saved: re-derived each boot.
+        S3  `World.records`: decoded positions not yet started. Writers `incarnations.ts` (`boot`, `adopt`); consumed by
+            `ensure`. Readers `ensure`, `dehydrate`. Not saved.
+        S4  `World.dormant`: per record key of a lazy machine not adopted, its stored text (`incarnations.ts` writes
+            from `admit` and clears on `adopt`). **Texts, not groups** [decided: agent builder 2026-11-28] Why: no
+            reader needs the structure before adoption, and one text per key is the fact. Reverse: keep the structured
+            group. Readers `adopt`, `forget`, and the entity store (`dormantCache` / `dormantClaims` in
+            `entity-store.ts`). Not saved.
+        S5  carried parts: per identity, verbatim JSON by place (`World.carried`, written by `boot`, `adopt`, cleared
+            by `cancel`/`forget`). Readers the work encoder, cancel, forget. Re-emitted in place.
         S6  marks: keys to write. Owner `persist.ts`. Writers setters, the turn's `apply`, `install`. Reader capture.
             Not saved.
-        S7 `FORMAT`: 10 (Format 6-8 positions/work/bookmarks, Format 9 entity claims, Format 10 normalized answers and
-            confirmed Absent fields, @proposal.entity-store-rev3) [decided: agent design-lead 2026-12-01]. Why: unified
-            envelope format over live FORMAT = 9 in `record-shape.ts`. Reverse: keep format 9 without SavedAnswer.
-            Owner `core/record-shape.ts` (imported by `entity-record.ts`). Writer a build. Readers codec, steps.
-            In every envelope.
+        S7  **`FORMAT = 10`** [decided: agent design-lead 2026-12-01] unified envelope format (`6-8`
+            positions/work/bookmarks, `9` entity claims, `10` normalized answers and confirmed `Absent` fields,
+            `@proposal.entity-store-rev3`). Why: unified envelope format over live `FORMAT = 9` in `record-shape.ts`.
+            Reverse: keep format 9 without `SavedAnswer`. Owner `core/record-shape.ts` (imported by
+            `entity-record.ts`). Writer a build. Readers codec, steps. In every envelope.
         S8  shape stamp: text per machine. Owner `core/stamp.ts` (`stampOf`). Writer compile. Readers envelope encoder,
             report code, hydrate's refusal. In every envelope.
         S9  a head's unknown: absent or `{ ending, kept }`. Owner the ledger (`Operations`). Writers boot derivation,
             the wire, a heard turn. Readers `Start`, the work encoder. Saved in the head.
-        S10 reports: `FieldDropped`, `RecordShapeChanged`, `RecordUndecodable`, `ObligationCarried`, `RecordKept`,
-            `RecordNotPersisted`, `UnboundLane`, `HoldWithoutRecord`, `OldVersionActor`, `RestoreMissingInput`.
-            One function of a group's fates, its derived heads and its stamp gives each key's codes (R22's table). 
-                Derived; nobody writes them. Readers evidence, CLI, and `Operations`' `recordIssues`,
+        S10 reports: `FieldDropped`, `EntityDiscarded`, `RecordShapeChanged`, `RecordUndecodable`, `ObligationCarried`,
+            `RecordKept`, `RecordNotPersisted`, `UnboundLane`, `HoldWithoutRecord`, `OldVersionActor`,
+            `RestoreMissingInput`. One function of a group's fates, its derived heads and its stamp gives each key's
+            codes (R22's table). Derived; nobody writes them. Readers evidence, CLI, and `Operations`' `recordIssues`,
             which shows as an issue only a report its catalog row marks `issue: true` (`RecordUndecodable`). Not saved.
         Not this Spec's state, but saved through it: memory, timers (`Schedules`), instances (`Changes`), lanes and
         rows (`Operations`), entries and entity records (the entity store). Each crosses as a typed value with a codec
@@ -309,7 +313,7 @@ model
     CallbackInputs = The boot's admission and the encoder run user code only inside Schemas.
         - A Schema's decode (memory field, name, input, key, selection, ending, slot value, entry `output`, entity
             field): called by stage 2 per leaf, with that leaf's JSON only. A throw or failure: that leaf "does not
-            read", its row of the reference table; `decodeBy` catches a throw (`record-format.ts:34-41`).
+            read", its row of the reference table (`codec.ts#decodeCanonical`, `record.ts`).
         - A Schema's encode (the same leaves): called by `encodeStore` per changed leaf, with that leaf's value only.
             A throw or failure: `UnencodableValue`; the identity is withheld, as today (`persist.ts:410`).
         - `reads.resume`, delays, `keys`, reasons: never called by the boot's admission; `wake` calls them after
@@ -325,12 +329,12 @@ model
             Legacy: { kind: "lane" | "owed"; owner: OwnerText; tail: string };   // read by step 5 only
         }>;
         type CacheKey = Data.TaggedEnum<{
-            Entry: { contract: string; keyText: string };      // entry/<contract>|<key text> (resource rows)
+            Entry: { contract: string; text: string };         // entry/<contract>|<text> (matches core/record-key.ts)
             Entity: { entity: string; keyText: string };       // entity/<entity>|<key text>
             Answer: { domain: string; entry: string; keyText: string }; // answer/<domain>|<entry>|<key text> (NEW)
         }>;
-        // A name escapes "%", "/" and "|" (`world.ts:49-60`); a machine id does not. So: cut a legacy lane key at
-        // its first "|" (the tail follows), then split the owner at its last "/".
+        // A name escapes "%", "/" and "|" (`record-key.ts:24-34`); a machine id does not. So: cut a legacy lane key
+        // at its first "|" (the tail follows), then split the owner at its last "/".
         type OwnerText = { machine: string; nameText: string };
 
         // NEW: one envelope for every kind. `shape` is absent only on a stepped record.
@@ -346,7 +350,7 @@ model
             slots: { [slot: string]: SlotShape };              // CHANGED: was context + seen + baselines
             graph: { [owner: string]: { [slot: string]: ProviderShape } };   // existing: providers' own wiring
             instances: { [address: string]: InstanceShape };   // NEW: by address; no id, no place
-            bookmarks?: { [operation: string]: { [keyText: string]: Json } };   // streams (@spec.Streams R11)
+            bookmarks?: { [operation: string]: { [keyText: string]: Json } };   // streams (@spec.Streams.R11)
         };
         type ScheduleMap = { [name: string]: TimerShape | ReadonlyArray<TimerShape> };   // keyed: key-text order
         type ProviderShape = { machine: string; name: string };
@@ -410,14 +414,15 @@ model
         type SavedEntityField =
             | { value: Json; version?: Json }
             | { absent: true; version?: Json };                // confirms optional Absent field without losing presence
+        // Dispatched by CacheKey kind (`entry/*`, `entity/*`, `answer/*`), NOT `_tag` on SavedEntry/SavedAnswer
         type CacheShape =
-            | { _tag: "Entry"; data: Json; at: number }        // plain `resource` cached read
-            | { _tag: "Held"; fields: { [name: string]: SavedEntityField } }
-            | { _tag: "Tombstone"; version: Json }             // versioned tombstones only; versionless stay RAM-only
+            | { data: Json; at: number }                       // SavedEntry (`entry/*`, record-shape.ts:370)
+            | { _tag: "Held"; fields: { [name: string]: SavedEntityField } }   // SavedEntity (`entity/*`)
+            | { _tag: "Tombstone"; version: Json }             // versioned Tombstone (`entity/*`); versionless RAM-only
             | {
-                _tag: "Answer";
-                state: "Landed" | "Gone" | "Denied";
+                state: "Landed" | "Gone" | "Denied";           // SavedAnswer (`answer/*`); Pending never persists
                 tag?: string;
+                value?: Json;                                  // confirmed output for `.derivedFrom` when Landed
                 pages: ReadonlyArray<{
                     cursor: Json | null;
                     next: Json | null;
@@ -425,7 +430,7 @@ model
                     parts: { [entityId: string]: ReadonlyArray<string> };
                 }>;
                 at: number;
-                };                                               // normalized domain read cache; Pending never persists
+                };
 
         // NEW: the typed side. Brands have one constructor each: a Schema decode built from Compiled, or the mint.
         type ActorRef = { machine: MachineId; name: ActorName };
@@ -441,10 +446,11 @@ model
             | { _tag: "Subject"; subject: string }
             | { _tag: "Contract"; subject: string; contract: string }
             | { _tag: "Lane"; subject: string; contract: string; keyText: string }
+            | { _tag: "Displaced"; subject: string; contract: string; keyText: string } // admit-work.ts:211-223
             | { _tag: "Row"; after: number }; // the count of read rows before it: order among rows holds
         type Carried = ReadonlyArray<{ place: Place; json: Json; why: "Retired" | "Unread" }>;
 
-        // NEW: core/fate.ts
+        // NEW: core/fate.ts (pure classification rules)
         type Fate = Data.TaggedEnum<{                                // each with `detail`: what failed
             Reset: { why: "Structure" | "State" | "Memory" };            // position only
             Kept: { why: "Foreign" | "Newer" | "Orphan" | "Name" | "Structure" | "NotPersisted" };   // CHANGED: last
@@ -455,8 +461,11 @@ model
         Reverse: the five-member union.
         type Source = Data.TaggedEnum<{
             Boot: {};
-            SecondReadOnly: {};                                    // NEW: read-only peer load (`@spec.Host`)
-            Promote: { entries: ReadonlyArray<EntryId> };          // NEW: Second -> Owner clean promotion
+            SecondReadOnly: { bootClaim: number };                 // NEW: read-only peer load (`@spec.Host`)
+            Promote: {                                             // NEW: Second -> Owner clean promotion
+                records: ReadonlyMap<string, string>; claim: number; priorClaim: number;
+                interveningClaimed: boolean; bootClaim: number;
+            };
             Adopt: { entries: ReadonlyArray<EntryId> };
             Hydrate: { token: Token };
         }>;
@@ -467,7 +476,7 @@ model
     ResultTypes =
         type Structured = {
             groups: ReadonlyMap<string, Group>;          // by owner text, in code-unit order
-            cache: ReadonlyMap<string, CacheShape>;      // entry and entity records
+            cache: ReadonlyMap<string, CacheShape>;      // entry, entity, and answer cache records
             fates: ReadonlyMap<string, Fate>;            // keys stage 1 already settled: Kept, Reset, Discard
         };
         type Group = { owner: OwnerText; position: Option<PositionShape>; work: Option<WorkShape>;
@@ -476,6 +485,7 @@ model
             records: ReadonlyMap<IdentityKey, Position>; work: ReadonlyMap<IdentityKey, Work>;
             dormant: ReadonlyMap<string, Group>; fates: ReadonlyMap<string, Fate>;
             entries: ReadonlyArray<SavedEntry>; entities: ReadonlyArray<SavedEntity>;
+            answers: ReadonlyArray<SavedAnswer>;
         };
         `World.quarantined` becomes `World.kept: ReadonlyMap<string, Fate>`; `capture` is its only reader on the
         write path.
@@ -534,8 +544,9 @@ invariants
     I17  Steps read no definition. A step's output is a function of the group's raw JSON and owner text only; what it
         cannot derive it leaves absent. [@R12]
 
-    I18  Position names dropped, obligations carried. A `Dropped` cell exists only for a position-side part or a claim;
-        no work-side part of an owed ending is ever `Dropped`. [@R1, @R15]
+    I18  Position names dropped, obligations carried, cache fields recoverable. A `Dropped` cell exists only for
+        a position-side part, a `SavedEntity.Held` field (`EntityRefRows` rows 3–4), or a claim; no work-side part of
+        an owed ending is ever `Dropped`. [@R1, @R15]
 
     I19  A hydrate payload holds no work kind. [@R9, @R18]
 
@@ -588,6 +599,10 @@ algorithm
 
     structure(stored):
         for (key, text) in stored, by code units:
+            if CacheKey.is(key):
+                json = decodeCanonical(text)          else fates[key] = Kept? no -> Discard; continue
+                n = formatOf(json, k) above FORMAT -> fates[key] = Kept(Newer); continue // cache keys never use ownerOf
+                putCache(k, n, json); continue
             k = RecordKey.decode(key)                 else fates[key] = Kept(Foreign); continue
             json = decodeCanonical(text)              else failed[key] = side(k); continue
             n = formatOf(json, k) above FORMAT -> newer.add(ownerOf(k)); bad -> failed[key] = side(k)
@@ -613,12 +628,17 @@ algorithm
                 any ResetRecord -> Reset(why); else Live { dropped, dirty: stepped or any Dropped or Starts }
             work:     resolve each WorkShape map; nothing resets; unread parts -> carried at their Place
                 apply table Lanes and rows; Live { dirty: stepped or any Dropped or any derivation }
-        for c in s.cache: resolve by the Cache rows; any failure -> Discard
+        for c in s.cache: resolve by Cache rows (per-field Dropped / Starts inside SavedEntity.Held per EntityRefRows;
+            whole-record / entry / answer / Tombstone failure -> Discard)
 
     install(a, source):                           // incarnations.ts `boot`, CHANGED; adoption calls it too
         Boot: World.records, lanes, rows, kept, dormant, carried <- a   // one replace per map; rows built once
+        SecondReadOnly: load read-only `persist: true` snapshots, confirmed entities, valid answers, & `Dormant`; mark
+            loaded entities `uncertain` via saved `Held` claims WITHOUT opening `RecordQueue`s or dirty marks!
+        Promote: reconcile `persist: true` incarnations from IDB (`incarnations.ts`), drop `ramOnly*` on
+            `priorClaim > bootClaim`, preserve local `persist: false` active `RecordQueue`s, and start ledger once
         Adopt: each map gains the closure's identities and `dormant` loses them; no other identity's entry changes
-        mark every key that is Live and dirty, and every Discard
+        mark every key that is Live and dirty (skipped on `SecondReadOnly`!), and every Discard
         hand entries to the entry store and entity records to the entity store's judge, with the source
         for each identity with a Live position that is owed anything: ensure(actor, wake)
         // reports are derived from a.fates and carried, one per key per boot
@@ -631,7 +651,7 @@ algorithm
             a work key also removes its group's legacy keys
 
     resolve(row, saved, declared) is one loop over a saved map's entries and one over the declared names the map
-        lacks; the row gives the cell for each. The walkers are iterative (`codec-faults.ts` `walker-on-call-stack`),
+        lacks; the row gives the cell for each. The walkers are iterative (`core/boundary.ts:538` `walkerOf`),
         so depth is bounded by the text, not the call stack.
 
     Where the boot's admission writes derived forms: it derives; it does not write. A derivation that changes a head, a
@@ -643,7 +663,7 @@ algorithm
     Stage 1: structure. Per key, in code-unit order. The first failing row gives the key its result, which only row 4
         may replace.
         1  the key decodes by `RecordKey` and encodes back to the same text                  fails as Kept(Foreign)
-        2  the text is canonical JSON (`codec.ts:328` `decodeCanonical`: no BOM, no duplicate key, byte-equal back)
+        2  the text is canonical JSON (`codec.ts:361` `decodeCanonical`: no BOM, no duplicate key, byte-equal back)
             fails as fail(side)
         3  `format` is an integer from 1 to `FORMAT`; a `work` or `position` key is in `[6..FORMAT]` (`[1..5]`
             legacy steps via `OlderFormat`)                         above FORMAT: Kept(Newer); else fail(side)
@@ -663,7 +683,7 @@ algorithm
     Format plan. One number, `FORMAT = 10` (stepped from production `FORMAT = 9` after `EntityStore` Rev 3), for every
         kind. `envelopeOf` accepts `[6, 7, 8, 9, 10]`; cache envelopes (`Entry`, `Entity`, `Answer`) accept `[9, 10]`.
         One table, total by type:
-        // CHANGED: was `stepsTo`, a switch for actor records only (`actor-record.ts:348-370`).
+        // CHANGED: was `stepsTo`, a switch for actor records only (`actor-record.ts:192-276`).
         type RawGroup = { position?: Json; work?: Json; lanes: ReadonlyMap<string, Json>; owed?: Json };
         type GroupStep = (g: RawGroup, owner: OwnerText) => Result.Result<RawGroup, "Position" | "Work">;
         const steps: { readonly [N in OlderFormat]: GroupStep };   // OlderFormat = 1 | 2 | 3 | 4 | 5
@@ -679,8 +699,8 @@ algorithm
             reads it. What it cannot derive it leaves absent; the reference table's "the record lacks
             it" column then decides, as for a definition edit.
         - A step's failure names its side; the other side goes on.
-        - Steps 1 to 4 keep today's actor steps and are the identity on lanes and owed rows, which is what the code
-            does today by reading them with the current Schema (`record.ts:35, 48`).
+        - Steps 1 to 4 keep today's actor steps (`core/actor-record.ts:192-214` `stepFour`, `:220-296`
+            `stepThree..toFive`; lanes/owed decode directly via current Schemas).
         - Step 5 to 6 is the whole plan. Nothing else bumps the number. From format 5 to format 6:
             `machine`, `name`, `operation` in content: compared with the key, then dropped; a mismatch fails the step.
             content at the top level: under `body`; `shape` absent.
@@ -749,9 +769,12 @@ algorithm
             happen. Ensure, send, wake: an ensure holds the machine, so it adopts (@spec.Host.R20) and the group is
             judged then; a send drops `NotAdopted`; no wake: what the group owes waits in its bytes. Leaves by:
             adoption, judged then by this table.
-        Discard  When: an entry or entity record fails any stage, or names a removed contract or entity. Bytes:
-            removed by the next capture. Capture: removes. Ensure, send, wake: reads as absent. Leaves by: the next
-            capture.
+        Discard  When: an `entry/*`, `answer/*`, or `Tombstone` record fails any stage, an `entity/*` record fails
+            structure, name, or primary key decode, or a cache record names a removed contract or entity (per-field
+            schema/version evolution inside `SavedEntity.Held` drops/resets only that field via `EntityRefRows` rows 
+                3–4,
+            never discarding healthy sibling fields). Bytes: removed by the next capture. Capture: removes. Ensure,
+            send, wake: reads as absent. Leaves by: the next capture.
 
     Reference table. Every map of a `Shape` is a reference to the definition and has exactly one row. The type forces
         it:
@@ -805,14 +828,18 @@ algorithm
         work `claims` `entity`, `keyText`: that claim Dropped / Dropped / Never / Dormant.
         work `claims` `kind`, `fields`: that claim Dropped / Dropped / Never / Never (`Patch` stripping `lacksName`
             fields to empty drops that claim).
-        work `claims` `basedOn`: that claim Dropped / Dropped / Starts (`None`) / Never
-            (`basedOn` decodes/encodes via `meta.version` JSON codec preserving `Date` and `bigint`).
+        work `claims` `basedOn`: that field Dropped (`None`) / Dropped (`None`) / Starts (`None`) / Never
+            (`basedOn` decodes/encodes via `meta.version` JSON codec preserving `Date` and `bigint`; corrupt or
+            `lacksName` clears only `basedOn -> None` while keeping the `SavedClaim` intact).
         Cache:
         entry contract, key text, `data`: Discard / Discard / Never / Dormant.
         entity name, key text: Discard / Discard / Never / Dormant.
-        entity field: that field Dropped / Dropped / Starts: absent (`Keep` on unspecified Pick) / Never.
+        entity field: that field Dropped / Dropped / Dropped (`unfetched` on Pick; only `{ absent: true }` starts
+            Absent) / Never.
+        entity field version: that field's version Dropped / that field's version Dropped / Starts (unversioned
+            field) / Never.
         entity `Tombstone` version: Discard / Discard / Discard / Dormant.
-        answer domain, entry, key text, `pages`: Discard / Discard / Never / Dormant.
+        answer domain, entry, key text, `value?`, `tag?`, `pages`: Discard / Discard / Never / Dormant.
         `Schedules`' decode rows 8 to 10 (an edited `restartOn`, a saved `firing`, `Refused`) need no row: those
         fields are structure and are kept as saved. Rows 11 and 12 are `wake`'s. A name saved as evidence (a
         failure's `{ code, slot }`) is text and is never looked up.
@@ -875,8 +902,8 @@ algorithm
 
     Occasions that do not compare. One rule: an install fires nothing. The differences it skips are compared once, by
         a named later occasion:
-        - a saved `seen` against the provider's current value: the subject's `Start` (the wave at
-            `incarnations.ts:156-165`); for hydrate, the same `Start` compare (@spec.Hydration.R10).
+        - a saved `seen` against the provider's current value: the subject's `Start` (the ensure wave at
+            `incarnations.ts:83-168`); for hydrate, the same `Start` compare (@spec.Hydration.R10).
         - a saved selection against a fresh `restartOn` read: `wake` changes no baseline; the owner raises `Context`
             after it (`Schedules`, `Changes`).
         - a saved timer against the clock: `wake` (`Schedules`).
@@ -888,11 +915,40 @@ algorithm
         store's. Columns: a live incarnation exists / a restored record exists, not started / the identity is
         `Dormant` / none.
         position, `Source.Boot`: impossible / impossible / impossible / install.
+        position, `Source.SecondReadOnly` (`Cmd+Click` / busy `Second` tab boot, `@spec.Host.R7`): impossible /
+            install read-only snapshot (without dirtying or emitting `Ended(Restored)`) / keep `Dormant` / install
+            read-only snapshot.
+        work, `Source.SecondReadOnly`: impossible / read `Held` claims to mark loaded entities `uncertain: true` and
+            surface `remoteHeldKeys` without entering `RecordQueue`s, `ForcedRepair`, or dirty marks / `dormantClaims` /
+            no-op.
+        entry | entity field, `Source.SecondReadOnly`: impossible / install confirmed entities & valid-`gcTime`
+            answers read-only / keep `dormantCache` / install read-only.
+        position, `Source.Promote` (`Second -> Owner` after `Store.load` returns `{ records, claim, priorClaim,
+            interveningClaimed, bootClaim }`):
+            reconcile `persist: true` incarnations (`uses`, `schedules`, `streams`, `context`) from IDB 
+                (`incarnations.ts`)
+            while preserving local `persist: false` active actors & handles / install promoted snapshot / install
+            kept dormant closure on adopt / install.
+        work, `Source.Promote`: reconcile owed/held lanes (`ledger.start`, `Incarnated -> Ended(Restored)`) while
+            preserving `persist: false` active `RecordQueue` slots intact (`StepDownSecond` released `persisted(actor)`
+            RAM `Held`/`WaitRecord` claims cleanly into `remoteHeldKeys` on yield; `@spec.Host.I44`) / restore queues &
+            forced repairs / `dormantClaims` / no-op.
+        entry | entity field, `Source.Promote`: compare `priorClaim > bootClaim || interveningClaimed` (reading
+            `bootClaim` from `Source.Promote` / `world.entityStore.bootClaim` stored by `Boot`/`SecondReadOnly`/
+            `ScopeCleared`) to drop `ramOnly*`, else merge monotonically over local confirmed truth & enqueue placed
+            `Marked("peer") || Marked("resume")` non-`.staleOnChange()` answers into `RepairHeap` (`SavedAnswer`
+            installs `landedAt = at` with `staleAfter = Marked("resume")` so restored reads start stale per
+            `@spec.Operations.R12`) / install / `dormantCache` / install.
         position, `Source.Adopt`: impossible: an `Inactive` entry has no incarnation / impossible: its groups are
-            `Dormant`, never restored records / install, adding to the World and leaving `dormant` (`install`, Adopt);
-            an owed identity is woken once / install. **Adopt installs dormant groups** [decided: agent requirements
-            2026-11-28] Why: "impossible" in the `Dormant` column left adoption no row, so a held ending under a
-            dormant record had no way out. Reverse: none wanted.
+            `Dormant`, never restored records / when `world.ownership === "Owner" | "SingleTab"`: install, adding to
+            the World and leaving `dormant` (`install`, Adopt; `lane-adopt.ts` calls `retargetHeldLane` for adopted
+            `Held` lanes); an owed identity is woken once; when `world.ownership === "Second" | "Fenced" | "Disabled"`:
+            apply `Source.SecondReadOnly` semantics over the dormant closure (install entities/answers read-only and
+            record dormant `Held` claims in `remoteHeldKeys` + `uncertain: true` without joining `RecordQueue`s,
+            starting `ForcedRepair`, or emitting `Ended(Restored)`, deferring lane reconciliation until `Promote`) /
+            install. **Adopt installs dormant groups** [decided: agent requirements 2026-11-28] Why: "impossible" in
+            the `Dormant` column left adoption no row, so a held ending under a dormant record had no way out.
+            Reverse: none wanted.
         position, `Source.Hydrate` (@spec.Hydration.R7, its MergeTable): keep the World's / keep the saved when
             `Live`, else install the hydrated / the piece waits beside the saved text; at
             adoption the saved wins / install.
@@ -900,7 +956,11 @@ algorithm
             impossible.
         entry: `younger` by client-clock `at`, never over a pending write or lookup / `younger` / waits / install
             (@spec.Hydration.R7).
-        entity field: the merge table / the merge table / n/a / install.
+        answer: keep client pages/state marking `Marked("hydrate")` when differing (`Pending` installs SSR `Landed`/
+            `Gone`/`Denied`) / discard corrupt else install / stage per `S4` (updating on newer) -> merge at `Adopt`
+            / install fresh (`@spec.Hydration.R13`).
+        entity field: `Hydration.R13` merge table / merge table against confirmed base / stage per-field via
+            `compareEntityVersion` (`S4`) -> merge at `Adopt` / install.
         A hydrate payload is @spec.Hydration.R3's envelope `{ app, digest, scope, token, capturedAt, pieces,
         omitted }` around position texts in this format. The request gate (@spec.Hydration.R6) runs before `admit`.
 
@@ -908,7 +968,8 @@ algorithm
         - Entry (`persist: true` requires `output`): `entry/<contract>|<keyText>`, body `{ data, at }`. `data` is by
             the contract's `output` codec (`resource` cached reads).
         - Answer (`persist: true`): `answer/<domain>|<entry>|<keyText>`, `SavedAnswer` body `{ state: "Landed" | "Gone"
-            | "Denied", tag?, pages, at }`; `Pending` never persists (`@proposal.entity-store-rev3`).
+            | "Denied", tag?, value?, pages, at }` (`value?: Json` for `.derivedFrom`); `Pending` never persists
+            (`@proposal.entity-store-rev3`).
         - Entity record: `entity/<entity>|<keyText>`, body `Held` (`SavedEntityField`: `{ value, version? } | {
             absent: true, version? }`) or `Tombstone` (`{ version }`, persisted iff versioned). No position is saved;
             no claim value or prediction is saved.
@@ -916,9 +977,14 @@ algorithm
             `fields`, and `basedOn` encoded/decoded via `meta.version` JSON codec (`Date`/`bigint` preserved);
             `kind === "Patch" => fields.length > 0`. Read in stage 1 without the machine so `Dormant` records mark
             loaded entities `uncertain: true` without blocking queues or asking repairs (`@spec.EntityStore`).
-        - Bookmarks are the position's map of stream positions by operation and key text (@spec.Streams R11, Q3).
-        - A cache record (`Entry`, `Entity`, `Answer`) carries no obligation: every decode failure is `Discard`, while
-            unloaded lazy records classify `Dormant` (`world.dormantCache`).
+        - Bookmarks are the position's map of stream positions by operation and key text (@spec.Streams.R11,
+            @spec.Streams.Q3).
+        - A cache record (`entry/*`, `answer/*`, `Tombstone`) carries no obligation: structural, canonical, key,
+            `entry/*`, `answer/*`, or `Tombstone` decode failures are `Discard`, unloaded lazy records classify 
+                `Dormant`
+            (`world.dormantCache`), and single-field schema/version evolution inside `SavedEntity.Held` drops or resets
+            only that field cleanly (`Dropped` / `Starts` per `EntityRefRows` rows 3–4, preserving healthy sibling
+            fields).
 
     The definition fingerprint. One function, three uses. The stamp never admits anything; decode does.
         // NEW: core/stamp.ts (`stampOf`: lint refuses "shape" in a symbol's name)
@@ -946,7 +1012,8 @@ algorithm
 composition
     flow
         Boot, adoption and hydrate converge on one path: `structure`, `admit`, `install`. Capture is the one writer.
-        `fate.ts` owns S2 to S5. The boot's admission needs no machine for stage 1; stage 2 needs only `Compiled.saved`.
+        `fate.ts` owns pure S2 to S5 rules (`entity-store.ts` / `incarnations.ts` own runtime `dormantCache` &
+        `dormantClaims`). The boot's admission needs no machine for stage 1; stage 2 needs only `Compiled.saved`.
 
         Offers
             `structure`, `admit`, `install`, `Fate`, `RefRows`: the one admission path for boot, adoption and hydrate.
@@ -982,7 +1049,8 @@ composition
                 accepted once, here; `Operations` cites it.
             (d) `Origin.HeldAtStart` and the once-guard go.
             (e) The entry store's `at`, age and `gcTime`.
-            (f) Attempt ids are never reused across Runtimes (@task.V3.T28 owes it).
+            (f) Attempt ids are never reused across Runtimes (@task.V3.T27 owes two-tab uniqueness; @task.V3.T28 
+                shipped per-boot `host.ts:49`).
             (g) Hydrate's activation compares context as restore's `Start` wave does: one rule (@spec.Hydration.R10).
             The retry and idle guards read one view derived from a lane's head (`HeadShape`) and stored nowhere.
 
@@ -993,19 +1061,20 @@ composition
 
         Tasks. @task.V3.T92 builds the codec (Stage 1, Format plan, Reference table, Lanes and rows; it owns no state);
             @task.V3.T56 owns Fates (quarantine's exits included), the fingerprint and the `persist` row;
-            @task.V3.T48 owns `Dormant` and `Source.Adopt`; @task.V3.T115 owns `Source.Hydrate` and the
-            precedence table;
-            @task.V3.T28 owns the store adapters; @task.V3.T124 owns the cache rows; @task.V3.T125 and @task.V3.T126 own
-            the entity records and claims. No Task's scope is changed here.
+            @task.V3.T48 owns `Dormant` and `Source.Adopt`; @task.V3.T115 owns `Source.Hydrate` and the precedence
+            table; @task.V3.T28 owns the shipped store adapters; @task.V3.T27 owns multi-tab stores & cross-runtime
+            Attempt uniqueness; @task.V3.T124 owns the cache rows; @task.V3.T125, @task.V3.T126, and @task.V3.T171 own
+            the entity records, claims, `FORMAT = 10`, and `SavedAnswer`/`Absent` rows. No Task's scope is changed
+            here.
 
 rules
     batch  "Heard" and its record change land in one batch with the turn's own position write: one capture is one
            `Store.write` and an identity's keys are never split across batches (`persist.ts` `byIdentity`,
-           `write-ahead-scope.test.ts:28`). [@R2]
+           `tests/write-lanes/write-ahead-scope.test.ts:28`). [@R2]
     order  At a `Start`, endings are delivered in this order: rows in saved order, then the rows derived from queues
-           and displaced lists, then heads' unknowns, lanes in key order. This is today's order
-           (`ledger.ts:338-378`) with one change: an unknown from the wire not yet heard at capture is told with the
-           heads. [@R16]
+           and displaced lists, then heads' unknowns, lanes in key order. This is today's order (`ledger.ts:535` /
+           `incarnations.ts:432-466`) with one change: an unknown from the wire not yet heard at capture is told with
+           the heads. [@R16]
     wake   `install` wakes an identity only when its position is `Live` and its work owes something after table Lanes
            and rows. With a position that is `Reset` or absent, what it is owed waits for the ensure that starts it,
            as a disposed identity's rows do today (`incarnations.ts:455-466`). Boot and adoption run the same
@@ -1014,22 +1083,24 @@ rules
 realization typescript
     Brands, one constructor each. `MachineId`, `ActorName`, `StateName`, `ContractName`, `KeyText`, `AttemptId`,
         `SubjectAddress`, `ShapeStamp`: each is made only by a Schema decode built from `Compiled` or by the mint.
-        `restoredLaneId` and `restoredAttemptId` (`world.ts:41`) are deleted. `brandedAs` on the T92 branch is the
-        cast this forbids.
+        `restoredLaneId` and `restoredAttemptId` (already deleted from `world.ts`) stay absent. `brandedAs` on the T92
+        branch is the cast this forbids.
     Derived, not hand-written. The typed side of `PositionShape` derives from the definition: `memory` from the
         declared fields, `schedules` from the declared schedules (`Schedules`' `TimerShape`, typed `Scheduled`), 
             `slots` from declared
         context, `instances` from fragment slots. The types Spec proves the derivation; this Spec states it.
     `Compiled.saved` (new): one struct holding every codec a record reads.
-    Public types touched: `Store`, `StoreWrite`, `StoreScope` unchanged. `persist: true` unchanged. The boot reports
-        gain `ObligationCarried`, `RecordKept` and `RecordNotPersisted`; `LaneRekeyed` and `LaneRekeyCollision` never
-        exist.
-    Casts and `unknown`s in the area: `decodeBy(value: unknown)` (`record-format.ts:36`) stays, as the one entry of
-        stored JSON. The `FLOW_STATE_ALLOW_UNKNOWN` sites in `record.ts` go with their functions. The six `no-id-text`
-        suppressions in `record.ts` go: key text is read only in `record-key.ts`.
+    Public types touched: `Store` (`{ loadReadOnly?, suspend?, verifyClaim?, close? }`, `Transaction(mode)`, `load`
+        widened in TypeScript to `ReadonlyMap<string, string> | StoreLoadResult` so custom adapters without
+        `priorClaim` / `scopeEpoch` keep compiling cleanly); `StoreWrite`, `StoreScope`, and `persist: true`
+        unchanged. The boot reports gain `ObligationCarried`, `RecordKept` and `RecordNotPersisted`; `LaneRekeyed`
+        and `LaneRekeyCollision` never exist.
+    Casts and `unknown`s in the area: `decodeCanonical(value: unknown)` (`codec.ts`, `record.ts`) stays, as the one
+        entry of stored JSON. The `FLOW_STATE_ALLOW_UNKNOWN` sites in `record.ts` go with their functions. The six
+        `no-id-text` suppressions in `record.ts` go: key text is read only in `record-key.ts`.
     Core style. The core uses `Schema`, `Result`, `Option`, `Data` only; no Effect runtime.
     Cost. Sizes: `K` keys, `B` stored bytes, `b` bytes of one record, `L` lanes and `R` rows of one identity.
-        `structure`: `O(B + K log K)`; one parse and one re-encode per text, as today (`codec.ts:328`), plus one body
+        `structure`: `O(B + K log K)`; one parse and one re-encode per text, as today (`codec.ts:361`), plus one body
             re-encode for row 7; the sort is the store's key order.
         `admit`: `O(B)` for loaded machines; one `resolve` per map; a dormant group costs its structure only.
         `install`'s rows: `O(R)` per identity; today `O(R^2)`, since `ledger.restore` replaces the list per row.

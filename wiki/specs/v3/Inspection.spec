@@ -2,10 +2,10 @@ spec Inspection
 status        proposed
 basis         Pre-coding analysis, to follow as best-guess guidance and revisable whenever building shows it wrong;
               each change and its reason is recorded in wiki/specs/specs.log. Written from @plan.Inspection and the
-              first slice in `src/host/inspect.ts`.
+              first slice in `src/host/inspect.ts` & `src/host/inspect-cut.ts`.
 location      packages/flow-state-v3/src/host
-provides      inspect, Model, attachInspector, InspectorBuffer, InspectorRecord, trace.export, trace.import, render,
-              appFingerprint
+provides      inspect, Model, PersistenceStatus, attachInspector, InspectorBuffer, InspectorRecord, trace.export,
+              trace.import, render, appFingerprint
 derives_from  [
               @plan.Inspection.O1,
               @plan.Inspection.O2,
@@ -93,21 +93,23 @@ requirements
                 `state`, `props`, `revision`, `mailbox` depth, `schedules` (a running one with `dueAt`, a paused one
                 with `left` and `pausedBy`), `placements`, fragment `incarnations` (`active` or `frozen`), `issues`
                 and `uses`; `lanes` by identity (the first slice's fields plus binding and the releasing mark);
-                `owed` endings; `releasing` calls, each with its operation, key and `age` (now minus release), and
-                `overdue` exactly while @spec.Operations.I11 says so; `resources` (entry key, state, holds);
-                `streams` (per session: operation, key, state, drop, proof, losses, bookmark, filled, counters and
-                `flags`, R14); `domains` (per entity: `confirmedFields`, `unconfirmedFields`, `contestedFields`,
-                `existence`, `activeClaims`, `queuedWrites`, `marks`, `forcedRepair`; per domain read answer: `state`
-                `Pending | Landed | Gone | Denied`, `tag?`, `stale`, `staleAfter`, `landedAt`, `hasMore`, `error?`,
-                `pages`, `run`, `placedBy`; `listen` pending echoes — fixing `entity/` prefix split); `persistence`
-                (`Persisted`, `NoPersistence`, `SecondTabNoPersistence`, or `OwnershipLost`); `timers`; `lazyEntries`.
+                `releasing` calls, each with its operation, key and `age` (now minus release), and `overdue` derived
+                strictly from `releaseAge >= disposalBound` (@spec.Operations.I11; never timer/alarm absence, fixing
+                `inspect-cut.ts:403`); `resources` (entry key, state, holds); `streams` (per session: operation, key,
+                state, drop, proof, losses, raw unredacted `last`/`bookmark` matching `read(ref)` per R5 — fixing
+                in-process redaction at `inspect-cut.ts:415-431` — filled, counters and `flags`, R14); `domains` (per
+                entity: `confirmedFields`, `unconfirmedFields`, `contestedFields`, `existence`, `activeClaims`,
+                `queuedWrites`, `marks`, `forcedRepair`; per domain read answer: `state` `Pending | Landed | Gone |
+                Denied`, `tag?`, `stale`, `staleAfter`, `landedAt`, `hasMore`, `error?`, `lastError?`, `pages`, `run`,
+                `placedBy`; `listen` pending echoes — fixing `entity/` prefix split); `persistence` (`Persisted`,
+                `NoPersistence`, `SecondTabNoPersistence`, or `OwnershipLost`); `timers`; `lazyEntries`.
                 Hydration provenance is @task.V3.T116's.
                 Case: transfers mid-checkout with a transfer held and a released call past its bound: the cut lists the
                 lane `Held`, the releasing call with its age and `overdue: true`; the wrong ending is a cut that
                 omits the released call because no snapshot shows it.
 
     R6  The cut is passive and reads only committed state
-        source  @plan.Inspection.O1; @plan.Inspection.V2; @spec.Stories.R12.
+        source  @plan.Inspection.O1; @plan.Inspection.V2; @spec.Host.R12.
         must    `inspect(runtime)` is synchronous; it starts no work, adopts nothing, touches no storage, emits no
                 evidence and leaves `sequence` unchanged; two reads at one point, at one instant, are equal (a test
                 pins the clock, since the cut carries `now`). Called while a turn is
@@ -208,7 +210,7 @@ requirements
                 source (samples, sweeps) is not a way out (Q11). Error messages and pretty Causes (`Cause.pretty`) are 
                 digested on every printed path: Story
                 failure and verdict summaries, `story run` and `flow trace`; a raw Cause stays in process
-                (@spec.Diagnostics R9). No fixture has a sensitive constant in a domain
+                (@spec.Diagnostics.R9). No fixture has a sensitive constant in a domain
                 condition until the entity domains (@task.V3.T171), so `render(model)`'s constant rule has no red.
                 Case: the checkout's card number `4242 4242 4242 4242`: raw in `read(ref)` and the checkpoint's
                 `inspection`; `hmac:` plus 64 hex in the buffer, the callback, the export and `render(trace,
@@ -286,12 +288,12 @@ requirements
                 Case: a root import that pulls `host/inspect.ts` through the testing route: the check names the chain.
 
     R16  Each inspection code is catalogued
-        source  @plan.Diagnostics.O2; @plan.Inspection.O2 to O6.
+        source  @plan.Diagnostics.O2; @plan.Inspection.O2 to @plan.Inspection.O6.
         must    `CATALOG` has `CodecMalformed` (reasons `utf8`, `json`, `nonCanonical`, `cycle`, `negativeZero`,
                 `nonFinite`, `loneSurrogate`, `notPlain`, `sparse`), `CodecSchemaMismatch`, `TypeFactsUnavailable`,
                 `InvalidInspectorCapacity`, `InspectorAlreadyAttached`, `InspectorSinkFailed`, `InvalidTraceRecord`,
-                `InvalidLifecycleTransition`, `InvalidStoryEvidence` and `ArtifactIdentityMismatch`, each classed
-                `Failure`, and `EvidenceUnavailable`, which no FlowError carries.
+                `InvalidLifecycleTransition`, `InvalidStoryEvidence`, `ArtifactIdentityMismatch`, and `NoDigestKey`,
+                each classed `Failure`, and `EvidenceUnavailable`, which no FlowError carries.
                 Case: `CATALOG.InspectorSinkFailed.class` is `"Failure"`; the wrong ending is a code outside the catalog
                 (a Flow defect).
 
@@ -353,7 +355,7 @@ open
         Story's inputs raw, so the printed Story replays. Why: it is the developer's own test data written back to
         their repository; a digest would not replay. Reverse: print sensitive inputs as a named placeholder.
 
-    Q12  Resolved for `persistence` and `domains` (`T27`, `T171`) [decided: agent design-lead 2026-12-01]:
+    Q12  **`RuntimeCut.persistence` and `RuntimeCut.domains` (`T27`, `T171`)** [decided: agent design-lead 2026-12-01]
         `RuntimeCut.persistence` widens to `PersistenceStatus` (`"Persisted" | "SecondTabNoPersistence" |
         "OwnershipLost" | "NoPersistence"`), derived from `world.ownership` (eliminating `evidence.secondTab()`).
         `RuntimeCut.domains` exposes full `{ entities, answers, listen }` (fixing the `"entity/"` prefix bug in

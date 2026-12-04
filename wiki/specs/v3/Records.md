@@ -107,35 +107,35 @@ question 13's one stated trade.
 Verdicts: keep, change, delete. "Callers" says who is affected. Coders use this to know which code is redundant or
 to be superseded.
 
-| Code                                                                                             | Verdict        | Why; callers                                                                                |
-| ------------------------------------------------------------------------------------------------ | -------------- | ------------------------------------------------------------------------------------------- |
-| `codec.ts` `decodeCanonical`, `encodeCanonical`, `parseCanonical`                                | keep           | stage 1 row 2; `decodeCanonical`'s one caller is `record.ts:415`                            |
-| `record-format.ts` `FORMAT`, `Format`                                                            | change         | 6; `Format` becomes `1..FORMAT` as a type for the step table                                |
-| `record-format.ts` `decodeBy`, `textOf`, `reasonOf`                                              | keep           | the leaf decode; callers `record.ts`, `actor-record.ts`                                     |
-| `record-format.ts` `ActorJson`, `actorOf`                                                        | delete         | identity is not in content                                                                  |
-| `record.ts` `decodeRecords`, `identityIn`, `rowOf`, `rowsRecord`, `laneRecord`, `keyNamesItself` | delete         | replaced by `structure` and `admit`; one caller, `incarnations.ts:424`                      |
-| `record.ts` `encodeLane`, `encodeOwed`, `rowJson`                                                | change         | one work encoder; callers `persist.ts` `laneWrite`, `owedWrite`                             |
-| `actor-record.ts` `encodeActor`, `decodeActor`                                                   | change         | the position codec over `PositionShape`; callers `persist.ts`, `record.ts`                  |
-| `actor-record.ts` `stepsTo`, steps 1 to 3                                                        | keep as rows   | rows of `steps`                                                                             |
-| `actor-record.ts` `stepFour` (`:376-400`)                                                        | change         | reads the machine today; becomes definition-free                                            |
-| `identity.ts` `decodeName`, `inputOfName`                                                        | keep           | the only maker of `ActorName`; callers `record.ts:393`, `incarnations.ts:259`               |
-| `world.ts` `actorKey`, `laneId`, `restoredLaneId`, `restoredAttemptId`                           | change, delete | encoders of `RecordKey`; the two `restored*` casts go                                       |
-| `world.ts` `Quarantine`, `World.quarantined`                                                     | change         | `Fate`, `World.kept`; `Quarantine` names two things today (`world.ts:524`, `driver.ts:79`)  |
-| `persist.ts` `capture`, `byIdentity`, `withhold`                                                 | change         | filters by fate; a `work` write removes its legacy keys                                     |
-| `persist.ts` `markMailbox` (`:345-351`), `graphOf` (`:76-96`)                                    | change, keep   | mark from the tx's touched rows; `graph` stays (H2)                                         |
-| `persist.ts` `laneWrite`, `owedWrite`, `actorWrite`, `liveText`                                  | change         | two writes per identity; the memo stays                                                     |
-| the boot's writes (`saveOwed`, `saveLane`, `incarnations.ts:446-456`)                            | delete         | `install` marks keys and `encodeStore` is the one writer                                    |
-| `ledger.ts` `restore`, `start` (`:338-412`)                                                      | change         | rows built once; the head's unknown from its slot; `Origin.HeldAtStart` goes (`Operations`) |
-| `incarnations.ts` `boot` (`:423`), `reportUnbound`                                               | change         | `install`; `UnboundLane` stays a derived report                                             |
-| `schedule-plan.ts` `savedTimersOf`, `schedule-restore.ts`                                        | change         | `Schedules`' decode table through the reference rows                                        |
-| `vocabulary.ts` `SavedTimer`, `ReadFailure`                                                      | change         | `TimerShape`; `ReadFailure` codes become fate reasons                                       |
-| `host/store.ts`, `host/platform/indexeddb.ts`, `host/edge.ts` (one batch out)                    | keep           | the contract the fault model relies on                                                      |
-| `host/close.ts` forget                                                                           | keep           | removes every key of the scope or identity                                                  |
-| `tests/rules/records.ts` `recordKinds`                                                           | change         | gains I1 and I2                                                                             |
-| the error catalog (`CATALOG`)                                                                    | change         | one more row, `RecordNotPersisted` (class Failure, issue false, report true)                |
+| Code                                                                                                 | Verdict        | Why; callers                                                                                           |
+| ---------------------------------------------------------------------------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------ |
+| `codec.ts` `decodeCanonical`, `encodeCanonical`, `parseCanonical`                                    | keep           | stage 1 row 2; `decodeCanonical` called via `record.ts`                                                |
+| `record-shape.ts` `FORMAT` (from deleted `record-format.ts`)                                         | change         | 10 (`FORMAT = 10` for `SavedAnswer` & `Absent`); `Format` steps `1..FORMAT`                            |
+| `codec.ts` `reasonOf`, `record.ts` `textOf` (replacing `record-format.ts` leaf helpers)              | keep           | canonical leaf decode/encode (`codec.ts#reasonOf`, `record.ts#textOf`)                                 |
+| `ActorJson`, `actorOf` (`record-format.ts`, deleted)                                                 | deleted        | identity is not in content; `record-format.ts` already absorbed into `record-shape.ts`/`codec.ts`      |
+| `record.ts` `textOf`, `encodePositionWithReport`, `encodePosition`                                   | change         | position/text codec helpers; `incarnations.ts:438` already calls `admit`                               |
+| `record-work.ts` (`encodeWork` `:426`, `savedRow` `:254`, `displacedOf` `:369`)                      | change         | unified work encoder (`LaneJson` / `WorkParts`); callers `persist.ts` `actorWrite`, `workWrite`        |
+| `actor-record.ts` `stepFour` (`:192-214`), `stepThree..toFive` (`:220-296`)                          | change         | reads the machine today; becomes definition-free rows of `steps`                                       |
+| `identity.ts` `decodeName`, `inputOfName`                                                            | keep           | the only maker of `ActorName`; callers `record-key.ts`, `incarnations.ts`                              |
+| `world.ts` `actorKey`, `laneId`, `restoredLaneId`, `restoredAttemptId`                               | change, delete | encoders of `RecordKey`; the two `restored*` casts go                                                  |
+| `world.ts` `Quarantine`, `World.quarantined`                                                         | change         | `Fate`, `World.kept`; `Quarantine` names two things today (`world.ts`, `driver.ts#touched`)            |
+| `persist.ts` `capture`, `byIdentity`, `withhold`                                                     | change         | filters by fate; a `work` write removes its legacy keys                                                |
+| `persist.ts` `markMailbox`, `graphOf`                                                                | change, keep   | mark from the tx's touched rows (`persist.ts`); `graph` stays (H2)                                     |
+| `persist.ts` `actorWrite` (`:200`), `workWrite` (`:219`), `liveText`                                 | change         | two writes per identity; the memo stays                                                                |
+| the boot's writes (`saveOwed`, `saveLane`, `incarnations.ts`)                                        | delete         | `install` marks keys and `encodeStore` is the one writer                                               |
+| `ledger.ts` `restore`, `start`                                                                       | change         | rows built once; the head's unknown from its slot; `Origin.HeldAtStart` goes (`Operations`)            |
+| `incarnations.ts` `boot`, `reportUnbound`                                                            | change         | `install`; `UnboundLane` stays a derived report                                                        |
+| `schedule-plan.ts` `savedTimersOf`, `schedule-restore.ts`                                            | change         | `Schedules`' decode table through the reference rows                                                   |
+| `vocabulary.ts` `SavedTimer`, `ReadFailure`                                                          | change         | `TimerShape`; `ReadFailure` codes become fate reasons                                                  |
+| `record-shape.ts` (`:10, 370`), `admit-work.ts` (`:207-239` `displaced`)                             | change         | `FORMAT = 10`, `SavedEntry`/`SavedAnswer`, `{ absent: true }`, `SavedClaim` `basedOn`                  |
+| `host/store.ts`, `host/platform/indexeddb.ts`, `host/edge.ts` (`Inactive`, `Suspended`, multi-batch) | change         | `Store.{loadReadOnly,suspend,verifyClaim,close}`, `Edge` multi-batch/`onQuiet`/`urgent` (@task.V3.T27) |
+| `host/close.ts` forget                                                                               | keep           | removes every key of the scope or identity (`clearAll` bumps `claim + 1` & `scopeEpoch + 1`)           |
+| `tests/rules/records.ts` `recordKinds`                                                               | change         | gains I1 and I2                                                                                        |
+| the error catalog (`CATALOG`)                                                                        | change         | one more row, `RecordNotPersisted` (class Failure, issue false, report true)                           |
 
-The code audit counts 75 lines of record code to drop; this design deletes the hand checks of `decodeRecords` (about
-200 lines) and adds `record-key.ts`, `fate.ts`, `shape.ts`.
+The code audit drops redundant inline checks in favor of `EntityRefRows` totality (including `SavedEntity.Held`
+per-field `Dropped` / `Starts` evolution without whole-record discard) and `FORMAT = 10` codecs (`record-key.ts`,
+`fate.ts`, `record-shape.ts`).
 
 ## 5. Seams with other Specs
 
@@ -257,7 +257,7 @@ Each now has a home:
   fails on every format 5 text); the step table with the `lanes/upgrade-5-to-6` Story; `fate.ts` and the
   reference table, one map at a time, each with its mutation row; `capture`'s fate filter; then the stamp.
 - **First failing checks:** `shop/told-once` (today's `it.fails`), `shop/answer-beside-hold`, `shop/bound-to-local`
-  (today's `it.fails` at `restore.test.ts:327`), and I2 over the generated mutations.
+  (`tests/restore/restore.test.ts:353`), and I2 over the generated mutations.
 - **Where a review pays:** once, after the `Shape` types and `RefRows` compile and before any Story is written, by
   an adversary allowed only the tables. An adversary found 22 items in seven minutes from the tables alone.
 - **Generator before samples:** build the mutation generator (Spec `tests`, Alphabet) first; hand-picked forged
