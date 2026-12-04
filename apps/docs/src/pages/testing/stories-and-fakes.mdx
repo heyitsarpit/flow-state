@@ -27,6 +27,7 @@ flowchart LR
 ```ts
 import { Exit, Schema } from "effect";
 import { Fake } from "flow-state/testing";
+class NoResponse extends Schema.TaggedError<NoResponse>()("NoResponse", { why: Schema.String }) {}
 const Truth = Schema.Struct({ balance: Schema.Number });
 const req = { cents: Schema.Number };
 const add = (cur: { balance: number }, arg: { cents: number }) => {
@@ -38,7 +39,7 @@ export const BankServer = Fake.server("BankServer", {
   truth: Truth,
   initial: { balance: 0 }, // [!code hl]
   endpoints: { deposit },
-  lost: () => new Error("lost"),
+  lost: () => new NoResponse({ why: "lost" }),
 });
 ```
 
@@ -109,16 +110,22 @@ export const Deposit = definition({
   id: "Bank/Deposit",
   states: ["OPEN", "SENDING", "DONE", "CHECKING"],
   events: { Send: { cents: Schema.Number } },
-  internalEvents: { Done: {}, Busy: {}, Unsure: Flow.uncertain({}) },
+  internalEvents: { Done: {}, Busy: {}, Unsure: Flow.uncertain({}), AutoReset: {} },
+  schedules: { autoReset: {} },
   memory: {},
   operations: ({ E }) => ({
     deposit: deposit.outcomes({ success: E.Done, failure: {}, notSent: E.Busy, unknown: E.Unsure }),
   }),
 });
 
-export const DepositMachine = machine(Deposit, ({ S, O }) => ({
+export const DepositMachine = machine(Deposit, ({ S, E, O }) => ({
   default: S.OPEN,
-  on: { Done: S.DONE, Busy: S.SENDING, Unsure: S.CHECKING },
+  on: {
+    Done: S.DONE,
+    Busy: S.SENDING,
+    Unsure: { target: S.CHECKING, actions: [O.deposit.cancel] },
+    AutoReset: S.OPEN,
+  },
   states: {
     OPEN: {
       on: {
@@ -129,7 +136,9 @@ export const DepositMachine = machine(Deposit, ({ S, O }) => ({
       },
     },
     SENDING: {},
-    DONE: {},
+    DONE: {
+      schedules: { autoReset: { schedule: "5 seconds", send: E.AutoReset } },
+    },
     CHECKING: {},
   },
 }));
@@ -324,8 +333,6 @@ A fragment Story tracks whether the stand-in host is inside the fragment: `.ente
 ```ts
 // Stories and fakes
 
-// Prose: TBD
-
 import assert from "node:assert/strict";
 import { Context, Effect, Exit, Layer, Schema } from "effect";
 import {
@@ -339,8 +346,6 @@ import {
   transaction,
 } from "flow-state";
 import { Fake, Story } from "flow-state/testing";
-
-// Prose: TBD
 
 // Example: the service the app calls
 export class NoResponse extends Schema.TaggedError<NoResponse>()("NoResponse", {
@@ -356,15 +361,12 @@ export class BankApi extends Context.Service<
   }
 >()("Docs/BankApi") {}
 
-// Prose: TBD
-
 // Example: the real port over fetch, which a Story replaces
 const BankLive = (origin: string) =>
   Layer.succeed(
     BankApi,
     BankApi.of({
       deposit: ({ cents }) =>
-        // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: the bank is reached with fetch
         Effect.tryPromise({
           try: async () => {
             const response = await fetch(`${origin}/deposits`, {
@@ -380,8 +382,6 @@ const BankLive = (origin: string) =>
         }),
     }),
   );
-
-// Prose: TBD
 
 // Example: a fake server that stands in for the bank, and the port fake over it
 export const Bank = Fake.server("Bank", {
@@ -406,8 +406,6 @@ export const BankFake = Layer.effect(
   BankApi,
   Effect.map(Bank, (bank) => BankApi.of({ deposit: bank.deposit })),
 );
-
-// Prose: TBD
 
 // Example: the machine under test
 export const deposit = transaction({
@@ -468,8 +466,6 @@ export const bankSetup = runtimeSetup({
 const bankStory = (id: string) =>
   Story.app(bankSetup, { id, fixtures: [BankFake], runRules: [] }).ensure(account);
 
-// Prose: TBD
-
 // Example: hold the bank's answer, then let it through
 export const held = bankStory("bank/held")
   .world(Bank.deposit.hold())
@@ -490,8 +486,6 @@ assert.equal(heldRun.checkpoints.landed.read(account)?.state, "DONE");
 assert.equal(heldRun.checkpoints.landed.read(Bank).balance, 500);
 
 assert.equal(heldRun.checkpoints.landed.read(Bank.deposit).length, 1);
-
-// Prose: TBD
 
 // Example: lose the answer after the bank took the deposit
 export const lost = bankStory("bank/lost")

@@ -26,7 +26,7 @@ const CODE_LINES: ReadonlyArray<CardCodeLine> = [
   },
   {
     id: "ending",
-    code: "notSent: E.Busy // reject skips off-wire; latest/cancel replace; serialize queues",
+    code: "notSent: E.Busy // reject drops · latest/cancel replace · serialize",
     tone: "ok",
   },
 ];

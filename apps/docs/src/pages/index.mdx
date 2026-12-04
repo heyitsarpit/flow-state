@@ -36,8 +36,8 @@ const Deposit = definition({
     Done: {},
     Refused: { code: Schema.String },
     Busy: {},
-    Unsure: Flow.uncertain({}),
-  }, // [!code hl]
+    Unsure: Flow.uncertain({}), // [!code hl]
+  },
   memory: { lastCents: Flow.initial(Schema.Number, 0) },
 });
 ```

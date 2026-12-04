@@ -138,7 +138,7 @@ Read a running actor's `Snapshot` synchronously with `actor.getSnapshot()` (`Opt
 import { Effect } from "effect";
 import { actorRef, app, runtimeSetup } from "flow-state";
 
-export const playerActor = actorRef(PlayerMachine, "main");
+export const playerActor = actorRef(PlayerMachine, { trackId: "track-1" });
 const setup = runtimeSetup({ app: app({ id: "media", machines: { player: PlayerMachine } }) });
 const runtime = setup.construct();
 await Effect.runPromise(runtime.ready());
@@ -147,7 +147,7 @@ await Effect.runPromise(runtime.ready());
 </details>
 
 ```ts
-const actor = runtime.ensureActor(playerActor, { input: { trackId: "track-1" } });
+const actor = runtime.ensureActor(playerActor);
 actor.send(Player.E.Play());
 
 const snapshot = actor.getSnapshot();

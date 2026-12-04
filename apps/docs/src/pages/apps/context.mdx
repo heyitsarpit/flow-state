@@ -33,7 +33,11 @@ export const Theme = definition({
 export const ThemeMachine = machine(Theme, ({ S }) => ({
   default: S.AUTO,
   on: { SystemChanged: { updateMemory: ({ event }) => ({ system: event.system }) } },
-  states: { AUTO: { on: { Toggle: S.DARK } }, DARK: { on: { Toggle: S.LIGHT } } }, // [!code hl]
+  states: {
+    AUTO: { on: { Toggle: S.DARK } }, // [!code hl]
+    LIGHT: { on: { Toggle: S.DARK } },
+    DARK: { on: { Toggle: S.LIGHT } },
+  },
 }));
 ```
 
@@ -155,7 +159,7 @@ export const DepositCoordinator: Machine<typeof Deposit> = machine(Deposit, ({ S
   states: {
     READY: {
       on: {
-        Submit: { actions: [send(() => mainTheme, Theme.E.Choose({ mode: "dark" }))] }, // [!code hl]
+        Submit: { actions: [send(() => mainTheme, Theme.E.Toggle())] }, // [!code hl]
       },
     },
     HIGH_CONTRAST: {},

@@ -136,12 +136,17 @@ export const Deposit = definition({
   id: "Bank/Deposit",
   states: ["EDITING", "SENDING", "DONE", "REFUSED", "CHECKING"], // [!code hl]
   events: { Send: { cents: Schema.Number }, Reset: {} },
-  internalEvents: { Done: {}, Refused: {}, Busy: {}, Unsure: Flow.uncertain({}) },
+  internalEvents: {
+    Done: {},
+    Refused: { code: Schema.String },
+    Busy: {},
+    Unsure: Flow.uncertain({}),
+  },
   memory: { draft: Flow.initial(Schema.String, "500"), refusal: Flow.initial(Schema.String, "") },
   operations: ({ E }) => ({
     deposit: deposit.outcomes({
       success: E.Done,
-      failure: { Declined: E.Refused },
+      failure: { Declined: E.Refused.from((e) => ({ code: e.code })) },
       notSent: E.Busy,
       unknown: E.Unsure,
     }),
@@ -151,7 +156,7 @@ export const Deposit = definition({
 
 :::
 
-Because `"OPEN"` handles `Send` and the write runs with `"reject"` concurrency, a double-click can never double-charge or corrupt the refusal banner.
+Because `"EDITING"` handles `Send` and the write runs with `"reject"` concurrency, a double-click can never double-charge or corrupt the refusal banner.
 
 ## Pitfalls
 

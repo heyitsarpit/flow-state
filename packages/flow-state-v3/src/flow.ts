@@ -468,7 +468,7 @@ export const Flow = {
 // oxlint-disable-next-line typescript/no-namespace -- declaration merging exposes Flow.Unknown and Flow.Ignore types beside the Flow value
 export namespace Flow {
   /**
-   * The eight ways a write's outcome can be uncertain.
+   * The nine ways a write's outcome can be uncertain.
    */
   export type Unknown = CoreUnknown;
 

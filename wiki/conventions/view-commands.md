@@ -69,5 +69,5 @@ XState v5's `emit` and `actor.on` (`codebases/xstate/packages/core/src/createAct
 
 ## Status
 
-`emits`, `emit`, `useOnEmit` and `actor.onEmit` are accepted, not built
-(@plan.Machines.O2, @spec.Turn.R29).
+Built: `emits`, `emit`, `useOnEmit`, and `actor.onEmit` (`code:packages/flow-state-v3/src/host/emits.ts`,
+`code:packages/flow-state-v3/src/host/react.ts`, `code:packages/flow-state-v3/src/react/index.ts`).

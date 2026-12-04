@@ -74,7 +74,55 @@ function PersistenceStaticStage() {
     <div className="fs-stage-3col">
       <StateBox name="TAB 1 · OWNER" active tone="mark" meta='Cart [tea] · Search "matcha"' />
       <StateBox name="STORE" tone="ok" meta="saved [tea]" />
-      <StateBox name="TAB 2" dashed tone="warn" meta='Cart [] · Search ""' />
+      <StateBox name="TAB 2" dashed tone="warn" meta="Cart [] · no persistence" />
+    </div>
+  );
+}
+
+function PersistenceLiveStage({
+  tab1Runtime,
+  tab2Runtime,
+  storeSnap,
+  reloaded,
+  busy,
+}: {
+  readonly tab1Runtime: ShopRuntime | undefined;
+  readonly tab2Runtime: ShopRuntime | undefined;
+  readonly storeSnap: StoreSnapshot;
+  readonly reloaded: boolean;
+  readonly busy: boolean;
+}) {
+  if (!busy && (tab1Runtime === undefined || tab2Runtime === undefined)) {
+    return <PersistenceStaticStage />;
+  }
+
+  const storeTone = storeSnap.keys.length > 0 ? "ok" : "neutral";
+  const storeMark = reloaded ? "ok" : undefined;
+
+  return (
+    <div className="fs-stage-3col">
+      {tab1Runtime !== undefined ? (
+        <FlowProvider runtime={tab1Runtime}>
+          <TabLiveView title="TAB 1 · OWNER" primary reloaded={reloaded} />
+        </FlowProvider>
+      ) : (
+        <StateBox name="TAB 1 · OWNER" meta="reloading..." />
+      )}
+
+      <StateBox
+        name="STORE"
+        tone={storeTone}
+        mark={storeMark}
+        meta={`saved ${storeSnap.rawPreview}`}
+      />
+
+      {tab2Runtime !== undefined ? (
+        <FlowProvider runtime={tab2Runtime}>
+          <TabLiveView title="TAB 2" primary={false} reloaded={false} />
+        </FlowProvider>
+      ) : (
+        <StateBox name="TAB 2" dashed tone="warn" meta="Cart [] · no persistence" />
+      )}
     </div>
   );
 }
@@ -214,7 +262,9 @@ function LivePersistenceTabs({
     }
   };
 
-  const ready = tab1Runtime !== undefined;
+  const ready = tab1Runtime !== undefined && tab2Runtime !== undefined;
+  const actionLabel = busy ? "Reloading..." : "Reload Tab 1";
+  const activeCodeIds = reloaded ? ["persist", "ephemeral"] : ["persist"];
 
   const caption = reloaded
     ? 'Tab 1 reloaded: persisted Cart restored [tea] from Store (✓), ephemeral Search reset to "", and Tab 2 stayed isolated.'
@@ -224,40 +274,23 @@ function LivePersistenceTabs({
     <CardShell
       label="Two browser tabs sharing one persistence store"
       action={{
-        label: busy ? "Reloading..." : "Reload Tab 1",
+        label: actionLabel,
         disabled: busy || !ready,
         onClick: () => void reloadTab1(),
       }}
       resetDisabled={!reloaded || busy}
       onReset={onReset}
       codeLines={CODE_LINES}
-      activeCodeIds={reloaded ? ["persist", "ephemeral"] : ["persist"]}
+      activeCodeIds={activeCodeIds}
       caption={caption}
     >
-      <div className="fs-stage-3col">
-        {tab1Runtime !== undefined ? (
-          <FlowProvider runtime={tab1Runtime}>
-            <TabLiveView title="TAB 1 · OWNER" primary reloaded={reloaded} />
-          </FlowProvider>
-        ) : (
-          <StateBox name="TAB 1 · OWNER" meta="booting..." />
-        )}
-
-        <StateBox
-          name="STORE"
-          tone={storeSnap.keys.length > 0 ? "ok" : "neutral"}
-          mark={reloaded ? "ok" : undefined}
-          meta={`saved ${storeSnap.rawPreview}`}
-        />
-
-        {tab2Runtime !== undefined ? (
-          <FlowProvider runtime={tab2Runtime}>
-            <TabLiveView title="TAB 2" primary={false} reloaded={false} />
-          </FlowProvider>
-        ) : (
-          <StateBox name="TAB 2" dashed tone="warn" meta="SecondTabNoPersistence" />
-        )}
-      </div>
+      <PersistenceLiveStage
+        tab1Runtime={tab1Runtime}
+        tab2Runtime={tab2Runtime}
+        storeSnap={storeSnap}
+        reloaded={reloaded}
+        busy={busy}
+      />
     </CardShell>
   );
 }

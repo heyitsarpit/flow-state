@@ -1,7 +1,7 @@
 # Entities & Domains
 
-:::warning[Experimental & evolving (`@task.V3.T171`)]
-The normalized entity store is **experimental** while Rev 3 API updates (`@task.V3.T171`) are queued. Known v1 caveats in the shipped code today:
+:::warning[Experimental & evolving]
+The normalized entity store is **experimental** while Rev 3 API updates are queued. Known v1 caveats in the shipped code today:
 
 - `Domain.entry.get` returns `{ pages, stale }` rather than the upcoming tagged union (`Pending` / `Landed` / `Gone` / `Denied`).
 - Partial entity picks, `Entity.where`, `Entity.isDeleted`, field-scoped PATCH tracking, and `invalidateAll` aren't built yet; `serverMatches` takes 1 argument.
@@ -113,9 +113,10 @@ export const BankTransfers = domain("Bank", {
     .gone("NotFound"),
   list: read(listTransfers)
     .list(Transfer, ({ output }) => output.items)
-    .where(({ record, input }) =>
-      and(eq(record.account, input.account), eq(record.status, input.status)),
-    ) // [!code hl]
+    .where(
+      ({ record, input }) =>
+        and(eq(record.account, input.account), eq(record.status, input.status)), // [!code hl]
+    )
     .orderBy(transferOrder)
     .pagedBy("cursor", ({ output }) => output.nextCursor),
 });
@@ -129,6 +130,7 @@ import { cancelTransfer, Transfer, transferEvents } from "./bank";
 
 export const TransferOps = domain("BankOps", {
   cancel: write(cancelTransfer)
+    .one(Transfer)
     .predicts(({ input }) => Transfer.patch({ id: input.id }, { status: "cancelled" })) // [!code hl]
     .confirms(({ input, output }) =>
       Transfer.delete({ id: input.id }, { version: output.revision }),
@@ -139,13 +141,18 @@ export const TransferOps = domain("BankOps", {
 });
 ```
 
-Bind `BankTransfers.outcomes(...)` inside your definition's `operations` map. If a machine only reads or listens, pass `BankTransfers` directly in `operations` without mapping write endings:
+Bind `TransferOps.outcomes(...)` inside your definition's `operations` map alongside `BankTransfers`. If a machine only reads or listens, pass `BankTransfers` directly in `operations` without mapping write endings:
 
 ```ts
 // Inside definition({ ... }):
 operations: ({ E }) => ({
-  Transfers: BankTransfers.outcomes({ // [!code hl]
-    cancel: { success: E.Cancelled, failure: { Declined: E.Failed }, unknown: E.Unsure },
+  Transfers: BankTransfers,
+  TransferOps: TransferOps.outcomes({ // [!code hl]
+    cancel: {
+      success: E.Cancelled,
+      failure: { Declined: E.Failed.from((e) => ({ code: e.code })) },
+      unknown: E.Unsure,
+    },
   }),
 }),
 ```
@@ -158,10 +165,9 @@ Inside your machine, subscribe to lists with `O.Transfers.list.subscribe` and re
 import { BankTransfers } from "./bank";
 
 // Inside a transition: fetch the next page (cursor is omitted automatically)
-const moreAction = O.Transfers.list.more(({ memory }) => ({
-  account: memory.account,
-  status: memory.status,
-})); // [!code hl]
+const moreAction = O.Transfers.list.more(
+  ({ memory }) => ({ account: memory.account, status: memory.status }), // [!code hl]
+);
 
 // Outside transitions, project assembled pages from a snapshot:
 const pages = (snapshot: { readonly state: string }) =>
@@ -294,13 +300,17 @@ export const Ledger = definition({
   id: "Bank/Ledger",
   states: ["READY"],
   events: { Cancel: { id: Schema.String } },
-  internalEvents: { Cancelled: {}, Failed: {}, Unsure: Flow.uncertain({}) },
+  internalEvents: {
+    Cancelled: {},
+    Failed: { code: Schema.String },
+    Unsure: Flow.uncertain({}),
+  },
   memory: { account: Flow.initial(Schema.String, "main") },
   operations: ({ E }) => ({
     Transfers: BankTransfers.outcomes({
       cancel: {
         success: E.Cancelled,
-        failure: { Declined: E.Failed },
+        failure: { Declined: E.Failed.from((e) => ({ code: e.code })) },
         unknown: E.Unsure,
       },
     }),

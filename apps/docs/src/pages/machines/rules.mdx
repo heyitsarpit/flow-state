@@ -117,8 +117,8 @@ export const FullDepositMachine = machine(DepositWithDone, ({ S }) => ({
 })).rules(({ S, E, turn }) => ({
   invariants: { AmountNeverNegative: ({ memory }) => memory.lastCents >= 0 },
   turns: {
-    ResetReturnsToOpen: turn({ on: E.Reset, check: ({ after }) => after.state === "OPEN" }),
-  }, // [!code hl]
+    ResetReturnsToOpen: turn({ on: E.Reset, check: ({ after }) => after.state === "OPEN" }), // [!code hl]
+  },
   terminals: [S.DONE], // [!code hl]
 }));
 ```

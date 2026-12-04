@@ -46,5 +46,5 @@ TanStack Query's experimental `broadcastQueryClient`; Zustand and Redux use the 
 
 ## Status
 
-Deferred: cross-tab sync is out of version 1 (FlowState C2) and listed in
-@revisit.revisit. Emits are accepted, not built.
+Deferred: cross-tab sync is out of version 1 (FlowState C2) and listed in @revisit.revisit. Built: `emits`, `emit`, and
+`actor.onEmit` (`code:packages/flow-state-v3/src/host/emits.ts`, `code:packages/flow-state-v3/src/host/react.ts`).

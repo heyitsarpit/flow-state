@@ -35,12 +35,12 @@ const ssrApp = app({
 const CODE_LINES: ReadonlyArray<CardCodeLine> = [
   {
     id: "dehydrate",
-    code: 'const payload = await dehydrate(setup, (rt) => rt.ensureActor(account).send(...), { within: "1 second" });',
+    code: 'const payload = await dehydrate(setup, seed, { within: "1 second" });',
     tone: "mark",
   },
   {
     id: "hydrate",
-    code: "<FlowProvider setup={setup}><Hydrate payload={payload}><ClientView /></Hydrate></FlowProvider>",
+    code: "<Hydrate payload={payload}><ClientView /></Hydrate> // under Flow",
     tone: "ok",
   },
 ];

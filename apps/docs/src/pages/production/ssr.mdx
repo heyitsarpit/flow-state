@@ -27,8 +27,18 @@ import { Schema } from "effect";
 import { actorRef, app, definition, Flow, machine, runtimeSetup } from "flow-state";
 import { dehydrate, type Hydration } from "flow-state/server";
 const memory = { balance: Flow.initial(Schema.Number, 500) };
-const Account = definition({ id: "Bank/Account", states: ["READY"], events: {}, memory });
-const AccountMachine = machine(Account, ({ S }) => ({ default: S.READY, states: { READY: {} } }));
+const Account = definition({
+  id: "Bank/Account",
+  states: ["READY"],
+  events: { SetBalance: { dollars: Schema.Number } },
+  memory,
+});
+const AccountMachine = machine(Account, ({ S }) => ({
+  default: S.READY,
+  states: {
+    READY: { on: { SetBalance: { updateMemory: ({ event }) => ({ balance: event.dollars }) } } },
+  },
+}));
 const bankApp = app({ id: "bank", machines: { account: AccountMachine } });
 const accountActor = actorRef(AccountMachine, "main");
 const setup = runtimeSetup({ app: bankApp, scope: "req-1" });
@@ -57,11 +67,8 @@ function AccountBalance() {
 }
 
 export function AccountPage({ payload }: { readonly payload: Hydration<typeof bankApp> }) {
-  const hydrated = (
-    <Hydrate payload={payload}>
-      <AccountBalance />
-    </Hydrate>
-  ); // [!code hl]
+  const content = <AccountBalance />;
+  const hydrated = <Hydrate payload={payload}>{content}</Hydrate>; // [!code hl]
   return <FlowProvider setup={clientSetup}>{hydrated}</FlowProvider>;
 }
 ```
@@ -153,16 +160,12 @@ Any actor holding `Schema.Redacted` or `.annotate({ sensitive: true })` fieldsâ€
 ```tsx
 // Dehydrate on the server, hydrate on the client
 
-// Prose: TBD
-
 import assert from "node:assert/strict";
 import { Schema } from "effect";
 import { act } from "react";
 import { actorRef, app, definition, Flow, machine, runtimeSetup } from "flow-state";
 import { FlowProvider, Hydrate, useActorByRef, useView } from "flow-state/react";
 import { dehydrate } from "flow-state/server";
-
-// Prose: TBD
 
 // Example: a machine and a setup that saves nothing
 export const Counter = definition({
@@ -188,8 +191,6 @@ export const counterSetup = runtimeSetup({
   scope: "counter",
 });
 
-// Prose: TBD
-
 // Example: capture one request's data
 export const payload = await dehydrate(
   counterSetup,
@@ -198,8 +199,6 @@ export const payload = await dehydrate(
   },
   { within: "1 second" },
 );
-
-// Prose: TBD
 
 // Example: show it on the client, then use it
 const Total = () => {

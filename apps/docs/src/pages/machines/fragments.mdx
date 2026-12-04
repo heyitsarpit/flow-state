@@ -60,8 +60,8 @@ export const Debounce = trait(
   },
   ({ E }) => ({
     schedules: {
-      wait: { schedule: "300 millis", restartOn: ({ memory }) => memory.draft, send: E.Settle },
-    }, // [!code hl]
+      wait: { schedule: "300 millis", restartOn: ({ memory }) => memory.draft, send: E.Settle }, // [!code hl]
+    },
     on: {
       Input: { updateMemory: ({ event }) => ({ draft: event.value }) },
       Settle: { updateMemory: ({ memory }) => ({ value: memory.draft }) },

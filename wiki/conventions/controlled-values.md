@@ -49,5 +49,5 @@ React's controlled inputs; ui-sdk's `follow` and `setOptions`, which let state r
 
 ## Status
 
-Props and emits are accepted, not built
-(@plan.Machines.O7, @plan.Machines.O2).
+Built: props, `onProps`, `emits`, `emit`, `useOnEmit`, and `actor.onEmit`
+(`code:packages/flow-state-v3/src/react/index.ts`, `code:packages/flow-state-v3/src/host/emits.ts`).

@@ -44,6 +44,8 @@ data, and `run({ steps })` runs the same subject over another step array.
   checkpoint name, a handler or control that throws, a tab that does not boot or stays busy, a
   Runtime step after `disposeRuntime`) rejects with `StoryScriptFault`.
 - A fixture must not resume a fiber from a host Promise: a run never yields to the host.
+- Not built yet: `advance({ next: { key } })`, `Story.machine`'s `context` option and
+  `setContext` throw defects when used.
 
 **Signature**
 
@@ -923,7 +925,11 @@ export type Fixture = Layer.Layer<never, unknown, FakeWorld>;
 `type`
 
 The context a machine Story's subject reads, by its declared slots: what `context` and
-`setContext` take, each slot as the value its provider would publish.
+`setContext` will take once built, each slot as the value its provider would publish.
+
+**Gotchas**
+
+- Not built yet: passing `context` to `Story.machine` or calling `setContext` throws a defect.
 
 **Signature**
 
@@ -972,6 +978,10 @@ export type EventOf<D extends AnyDefinition> = {
 
 How a Story moves time: by a duration, to an instant, to the next running deadline an address
 matches, or by a duration with the default tab's page in the background.
+
+**Gotchas**
+
+- Not built yet: `advance({ next: { key } })` throws a defect.
 
 **Signature**
 
@@ -1060,7 +1070,11 @@ export type ControlWord = Data.TaggedEnum.Value<WorldWord, "control">;
 `type`
 
 What `advance({ next })` matches: the earliest running deadline of an actor, a schedule or timer
-by name, a schedule key, or a tab, each field narrowing the match.
+by name, or a tab, each field narrowing the match.
+
+**Gotchas**
+
+- Not built yet: passing `key` (`advance({ next: { key } })`) throws a defect.
 
 **Signature**
 

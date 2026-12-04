@@ -63,12 +63,12 @@ const badgeRef = actorRef(BalanceBadgeMachine, "badge");
 const CODE_LINES: ReadonlyArray<CardCodeLine> = [
   {
     id: "decl",
-    code: "context: { mode: Flow.context(Theme.state), isDark: Flow.context(Theme.S.DARK) }",
+    code: "mode: Flow.context(Theme.state), isDark: Flow.context(Theme.S.DARK)",
     tone: "mark",
   },
   {
     id: "wire",
-    code: "button: { machine: DepositButtonMachine, context: { mode: themeRef, isDark: themeRef } }",
+    code: "context: { mode: themeRef, isDark: themeRef } // wired on button",
     tone: "ok",
   },
 ];

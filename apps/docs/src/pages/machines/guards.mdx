@@ -82,12 +82,17 @@ export const VerifiedDeposit = definition({
   operations: ({ E }) => ({
     deposit: deposit.outcomes({
       success: E.Done,
-      failure: { Declined: E.Refused },
+      failure: { Declined: E.Refused.from((e) => ({ code: e.code })) },
       notSent: E.Busy,
       unknown: E.Unsure,
     }),
   }),
-  internalEvents: { Done: {}, Refused: {}, Busy: {}, Unsure: Flow.uncertain({}) },
+  internalEvents: {
+    Done: {},
+    Refused: { code: Schema.String },
+    Busy: {},
+    Unsure: Flow.uncertain({}),
+  },
 });
 ```
 
@@ -120,7 +125,7 @@ Operation guards like `O.deposit.idle` check write-lane status directly. Call `O
 
 ## Preview button eligibility in your UI
 
-Instead of duplicating guard math inside React `disabled` props, pass any `Snapshot` and event to `check(snapshot, event)`. Match the `"Denied"` variant with `GuardOutcome.$is("Denied")` to read its denial reasons cleanly:
+Instead of duplicating guard math inside React `disabled` props, pass any `Snapshot` and event to `check(snapshot, event)`. Treat anything other than `GuardOutcome.$is("Allowed")` as blocked (both `"Denied"` and `"Unhandled"` in the current state), and check `GuardOutcome.$is("Denied")` to read `outcome.reasons`:
 
 <details>
 <summary>Show depositActor setup</summary>
@@ -141,11 +146,12 @@ function DepositButton({ cents }: { readonly cents: number }) {
   const actor = useActorByRef(depositActor, {});
   const snapshot = useView(actor, (snap) => snap);
   const outcome = check(snapshot, Deposit.E.Send({ cents })); // [!code hl]
-  const denied = GuardOutcome.$is("Denied")(outcome); // [!code hl]
+  const blocked = !GuardOutcome.$is("Allowed")(outcome); // [!code hl]
+  const reason = GuardOutcome.$is("Denied")(outcome) ? outcome.reasons[0]?.code : undefined;
 
   return (
-    <button disabled={denied} onClick={() => actor.send(Deposit.E.Send({ cents }))}>
-      {denied ? `Blocked: ${outcome.reasons[0]?.code}` : `Deposit $${cents / 100}`}
+    <button disabled={blocked} onClick={() => actor.send(Deposit.E.Send({ cents }))}>
+      {reason !== undefined ? `Blocked: ${reason}` : `Deposit $${cents / 100}`}
     </button>
   );
 }

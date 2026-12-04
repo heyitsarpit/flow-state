@@ -42,7 +42,7 @@ const doorRef = actorRef(DoorMachine, "door");
 const CODE_LINES: ReadonlyArray<CardCodeLine> = [
   {
     id: "guard",
-    code: 'Enter: { guard: [({ event }) => event.code === "1234" || deny("WrongCode")],',
+    code: 'Enter: { guard: [(c) => c.event.code === "1234" || deny("WrongCode")],',
     tone: "err",
   },
   {

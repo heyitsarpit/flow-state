@@ -16,7 +16,7 @@ import { createLostReplyController } from "./concurrency-machine";
 const CODE_LINES: ReadonlyArray<CardCodeLine> = [
   {
     id: "send",
-    code: 'const deposit = transaction({ concurrency: "reject", commit }); // → SENDING → DONE',
+    code: 'transaction({ concurrency: "reject", commit }) // → SENDING → DONE',
     tone: "mark",
   },
   {

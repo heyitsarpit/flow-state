@@ -287,7 +287,7 @@ export type FragmentBody<D extends AnyDefinition> = {
  * tokens, such as one that builds an action several handlers share.
  *
  * ```ts
- * const releaseHold = ({ O }: Flow.BodyTokens<typeof Pay>) =>
+ * const releaseHold = ({ O }: BodyTokens<typeof Pay>) =>
  *   O.void.commit(({ memory }) => ({ intentId: memory.intentId }))
  * ```
  */

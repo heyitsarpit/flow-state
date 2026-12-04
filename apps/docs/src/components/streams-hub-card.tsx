@@ -16,12 +16,12 @@ type WidgetView = {
 const CODE_LINES: ReadonlyArray<CardCodeLine> = [
   {
     id: "hub",
-    code: "Feed.multiplex({ key: Schema.Struct({ symbol: Schema.String }), linger: 0, connect })",
+    code: "Feed.multiplex({ key: SymbolKey, linger: 0, connect }) // 1 socket/key",
     tone: "ok",
   },
   {
     id: "sub",
-    code: "WATCHING: { activities: [O.price.subscribe(({ memory }) => ({ symbol: memory.symbol }))] }",
+    code: "activities: [O.price.subscribe((c) => ({ symbol: c.memory.symbol }))]",
     tone: "mark",
   },
 ];

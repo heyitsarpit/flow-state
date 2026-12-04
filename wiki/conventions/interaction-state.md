@@ -63,4 +63,5 @@ XState's tiles example sends only mouse milestones and resets hover with `assign
 
 ## Status
 
-Uses only built or planned features: local actors, schedules, `Flow.state` traits.
+Built: local actors (`useActor`), schedules, and `Flow.state` traits (`code:packages/flow-state-v3/src/react/index.ts`,
+`code:packages/flow-state-v3/src/definition.ts`, `code:packages/flow-state-v3/src/flow.ts`).

@@ -21,7 +21,7 @@ const CODE_LINES: ReadonlyArray<CardCodeLine> = [
   },
   {
     id: "on",
-    code: "ON: { default: S.ON.PLAYING, on: { Stop: S.OFF } } // Pause / Resume inside ON",
+    code: "ON: { default: S.ON.PLAYING, on: { Stop: S.OFF } } // Pause in ON",
     tone: "ok",
   },
 ];

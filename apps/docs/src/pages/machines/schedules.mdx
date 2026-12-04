@@ -25,14 +25,17 @@ import { definition, machine } from "flow-state";
 export const Deposit = definition({
   id: "Bank/Deposit",
   states: ["DONE", "OPEN"],
-  events: {},
+  events: { Reset: {} },
   internalEvents: { AutoReset: {} },
   schedules: { autoReset: {} }, // [!code hl]
 });
 export const DepositMachine = machine(Deposit, ({ S, E }) => ({
   default: S.DONE,
-  on: { AutoReset: S.OPEN },
-  states: { DONE: { schedules: { autoReset: { schedule: "5 seconds", send: E.AutoReset } } } },
+  on: { AutoReset: S.OPEN, Reset: S.OPEN },
+  states: {
+    DONE: { schedules: { autoReset: { schedule: "5 seconds", send: E.AutoReset } } },
+    OPEN: {},
+  },
 }));
 ```
 
@@ -66,7 +69,9 @@ import { machine } from "flow-state";
 
 export const RetryMachine = machine(RetryDeposit, ({ S, E }) => ({
   default: S.REFUSED,
+  on: { Cooled: S.OPEN },
   states: {
+    OPEN: {},
     REFUSED: {
       schedules: {
         cooldown: {

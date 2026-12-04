@@ -78,12 +78,17 @@ export const Deposit = definition({
   id: "Bank/Deposit",
   states: ["OPEN", "SENDING", "DONE", "REFUSED", "CHECKING"],
   events: { Send: { cents: Schema.Number } },
-  internalEvents: { Done: {}, Refused: {}, Busy: {}, Unsure: Flow.uncertain({}) },
+  internalEvents: {
+    Done: {},
+    Refused: { code: Schema.String },
+    Busy: {},
+    Unsure: Flow.uncertain({}),
+  },
   memory: {},
   operations: ({ E }) => ({
     deposit: deposit.outcomes({
       success: E.Done,
-      failure: { Declined: E.Refused },
+      failure: { Declined: E.Refused.from((e) => ({ code: e.code })) },
       notSent: E.Busy, // [!code hl]
       unknown: E.Unsure,
     }),
@@ -169,6 +174,7 @@ export const DepositMachine = machine(Deposit, ({ S, O }) => ({
   on: {
     Done: S.DONE, // → "DONE"
     Refused: S.REFUSED, // → "REFUSED"
+    Busy: S.SENDING,
     Unsure: { target: S.CHECKING, actions: [O.deposit.cancel] }, // [!code hl]
   },
   states: {
@@ -180,6 +186,10 @@ export const DepositMachine = machine(Deposit, ({ S, O }) => ({
         },
       },
     },
+    SENDING: {},
+    DONE: {},
+    REFUSED: {},
+    CHECKING: {},
   },
 }));
 ```
@@ -192,7 +202,7 @@ Each write attempt supplies a deterministic `attempt` ID for server deduplicatio
 
 ```ts
 import { Effect, Schema } from "effect";
-import { transaction } from "flow-state";
+import { Outcome, transaction } from "flow-state";
 import { BankApi } from "./bank";
 
 export const deposit = transaction({
@@ -206,16 +216,22 @@ export const deposit = transaction({
   services: [BankApi],
   commit: (input, { attempt, basedOn, progress }) => {
     progress(0.5); // → WriteRow.progress === 0.5
-    return BankApi.use((bank) => bank.deposit({ ...input, key: attempt.id, ifMatch: basedOn }));
+    return BankApi.use((bank) =>
+      bank.deposit({ ...input, key: attempt.id, ifMatch: basedOn }),
+    ).pipe(
+      Effect.flatMap(Outcome.success),
+      Effect.catchTag("Declined", Outcome.failure),
+      Effect.catchTag("NoResponse", Outcome.unknown),
+    );
   },
 });
 ```
 
 Your machine's write handle `O.deposit` offers four extra controls for real-world edge cases:
 
-- **Guarded retries:** dispatch `O.deposit.retry` inside an ending handler, guarded by `O.deposit.retryable({ times: 2 })` (or check `O.deposit.idle(key)` before starting conflicting writes).
+- **Guarded retries:** dispatch `O.deposit.retry` inside an ending handler, guarded by `O.deposit.retryable({ times: 2 })` (or check `O.deposit.idle(({ memory }) => ({ account: memory.account }))` before starting conflicting writes).
 - **Optimistic read updates:** pass `optimistic` as the second option on `O.deposit.commit` so [reads](/network/reads) update immediately and roll back on failure.
-- **Targeted cancellation:** pass `{ attempt }` when cancelling from a notice so dismissing an older toast never aborts a newer transfer.
+- **Targeted cancellation:** pass a second option — `O.deposit.cancel(({ memory }) => ({ account: memory.account }), { attempt: ({ memory }) => memory.lastAttempt })` — when cancelling from a notice so dismissing an older toast never aborts a newer transfer.
 - **Keep alive on abandon:** inside reusable [fragments](/machines/fragments), pass `{ onDispose: false }` to `O.deposit.cancel` so a write can finish after its owner unmounts.
 
 ## Pitfalls
@@ -235,7 +251,7 @@ Leaving transport errors in the Effect failure channel tells Flow State the bank
 ### Dismissing an old notice cancelled a newer transfer
 
 :::warning
-Calling `O.deposit.cancel(key)` alone aborts whichever write currently heads that lane. Save the `attempt` ID from the outcome context and pass `{ attempt }` to `cancel` so old banners miss newer flights.
+Calling `O.deposit.cancel(({ memory }) => ({ account: memory.account }))` alone aborts whichever write currently heads that lane. Save the `Attempt` from the outcome context and pass both selectors — `O.deposit.cancel(({ memory }) => ({ account: memory.account }), { attempt: ({ memory }) => memory.lastAttempt })` — so old banners miss newer flights.
 :::
 
 ## Recap

@@ -307,7 +307,7 @@ declare namespace Flow {
 
 `type`
 
-The eight ways a write's outcome can be uncertain.
+The nine ways a write's outcome can be uncertain.
 
 **Signature**
 
@@ -599,7 +599,7 @@ To type a helper written apart from its `machine(definition, body)` call that ta
 tokens, such as one that builds an action several handlers share.
 
 ```ts
-const releaseHold = ({ O }: Flow.BodyTokens<typeof Pay>) =>
+const releaseHold = ({ O }: BodyTokens<typeof Pay>) =>
   O.void.commit(({ memory }) => ({ intentId: memory.intentId }))
 ```
 

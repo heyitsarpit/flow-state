@@ -29,8 +29,9 @@ no machine code.
 **Gotchas**
 
 - A batch out is the persistence edge's, not the Runtime's state, so the cut does not show it.
-- This first slice covers actors, lanes, owed endings, timers, uses, lazy entries and the
-  lifecycle only; reading an app is not built.
+- On an app whose machines include an inline function guard, `inspect(app)` rejects with
+  `TypeFactsUnavailable` because runtime inspection has no compile-time type facts; use
+  `flow graph` or `flow explain` to inspect models and denial codes with type facts.
 
 **Signature**
 

@@ -162,8 +162,6 @@ That's intentional: `render` and `renderAll` convert control characters, line se
 ```ts
 // FlowError and Diagnostic
 
-// Prose: TBD
-
 import assert from "node:assert/strict";
 import { Effect, Layer, Result, Schema } from "effect";
 import {
@@ -178,10 +176,7 @@ import {
   runtimeSetup,
 } from "flow-state";
 
-// Prose: TBD
-
 // Example: catch the FlowError a call raises, and print it safely
-// Codes: errors.md
 export const Counter = definition({
   id: "Docs/ErrorCounter",
   states: ["IDLE"],
@@ -204,8 +199,6 @@ assert.ok(refused.failure instanceof FlowError);
 assert.ok(refused.failure.diagnostics.every((diagnostic) => diagnostic instanceof Diagnostic));
 
 assert.ok(renderAll(refused.failure, "terse").includes(refused.failure.code));
-
-// Prose: TBD
 
 // Example: read a failure at the boundary of a Runtime
 export const bootFails = Effect.gen(function* () {

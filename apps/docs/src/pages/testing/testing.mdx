@@ -56,11 +56,15 @@ Confirm that your test suite actually triggered every declared rule by passing f
 
 ```ts
 import { ruleCoverage, Story } from "flow-state/testing";
-import { bankRules, bankSetup, Deposit, depositActor } from "./bank";
+import { BankFake, bankRules, bankSetup, Deposit, depositActor } from "./bank";
 
-const valid = await Story.app(bankSetup, { id: "bank/valid", fixtures: [], runRules: bankRules })
+const valid = await Story.app(bankSetup, {
+  id: "bank/valid",
+  fixtures: [BankFake],
+  runRules: bankRules,
+})
   .ensure(depositActor)
-  .send(depositActor, Deposit.E.Send({ cents: 500 }))
+  .send(Deposit.E.Send({ cents: 500 }))
   .run();
 
 const coverage = ruleCoverage([valid]); // [!code hl]
@@ -115,13 +119,14 @@ function StatusBadge() {
   return <span>{useView(actor, (snapshot) => snapshot.state)}</span>;
 }
 
+const element = (
+  <FlowProvider setup={bankSetup}>
+    <StatusBadge />
+  </FlowProvider>
+);
 const base = Story.app(bankSetup, { id: "bank/ui", fixtures: [BankFake], runRules: bankRules });
 const uiRun = await base
-  .render(
-    <FlowProvider setup={bankSetup}>
-      <StatusBadge />
-    </FlowProvider>,
-  ) // [!code hl]
+  .render(element) // [!code hl]
   .send(depositActor, Deposit.E.Send({ cents: 500 }))
   .run();
 traceView(uiRun).events.some((event) => event.kind === "commit"); // → true
@@ -183,8 +188,6 @@ When a generated seed leaves work pending past `quietWithin` (default 1 minute) 
 ```ts
 // Rules, generated runs and traces
 
-// Prose: TBD
-
 import assert from "node:assert/strict";
 import { Schema } from "effect";
 import { actorRef, app, definition, Flow, machine, runtimeSetup } from "flow-state";
@@ -198,8 +201,6 @@ import {
   StoryFailed,
   traceView,
 } from "flow-state/testing";
-
-// Prose: TBD
 
 // Example: a machine with a rule that must always hold
 export const Meter = definition({
@@ -235,8 +236,6 @@ export const meterSetup = runtimeSetup({
 const meterStory = (id: string) =>
   Story.app(meterSetup, { id, fixtures: [], runRules: [] }).ensure(meter);
 
-// Prose: TBD
-
 // Example: a Story fails when a rule breaks, unless it expects the break
 const drops = meterStory("meter/drops").send(meter, Meter.E.Drop());
 
@@ -248,8 +247,6 @@ export const dropsExpected = meterStory("meter/drops-expected")
 await assert.rejects(drops.run(), StoryFailed);
 
 await dropsExpected.run();
-
-// Prose: TBD
 
 // Example: read which rules a set of runs exercised
 export const ticks = meterStory("meter/ticks")
@@ -264,8 +261,6 @@ const coverage = ruleCoverage([ticked]);
 assert.equal(coverage.exercised, coverage.total);
 
 assert.ok(coverage.total > 0);
-
-// Prose: TBD
 
 // Example: say what a person can do, and draw runs from it by seed
 export const samples = samplesOf({
@@ -307,8 +302,6 @@ await assert.rejects(
   propertyTest(dropSamples, { profile: "usual", properties: [], seeds: [1] }),
   PropertyTestFailed,
 );
-
-// Prose: TBD
 
 // Example: print a run as Story code to paste, and read it as data
 const printed = print(samples, "meter/printed", ticks.steps);

@@ -23,12 +23,12 @@ import {
 const CODE_LINES: ReadonlyArray<CardCodeLine> = [
   {
     id: "wait",
-    code: 'wait: { schedule: "300 millis", restartOn: ({ memory }) => memory.presses, send: E.Settle }',
+    code: 'wait: { schedule: "300 millis", restartOn: (c) => c.memory.presses }',
     tone: "mark",
   },
   {
     id: "settle",
-    code: "Settle: { updateMemory: ({ memory }) => ({ settledCount: memory.presses }) }",
+    code: "Settle: { updateMemory: (c) => ({ settledCount: c.memory.presses }) }",
     tone: "ok",
   },
 ];

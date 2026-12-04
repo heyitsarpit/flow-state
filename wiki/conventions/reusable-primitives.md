@@ -90,7 +90,10 @@ that create XState machines.
 
 ## Status
 
-Built: `definition`, `machine`, `transaction`, `outcomes`. Accepted, not built: props, emits, mappers reading
-`{ input }`. Unverified: a generic contract passing through `definition()` with exhaustive `failure:` typing; check it
-when the first example is written
-(`ui-primitives-decisions` Q8; full text: git show 3a84b878:wiki/plans/flow/references/proposals/2026-11-16-ui-primitives-decisions.md).
+Built: `definition`, `machine`, `transaction`, `outcomes`, props, `emits`, and ending mappers receiving
+`{ input, key, attempt, progress }` (`code:packages/flow-state-v3/src/core/serve.ts`,
+`code:packages/flow-state-v3/src/react/index.ts`, `code:packages/flow-state-v3/src/host/emits.ts`). Unverified: a
+generic contract passing through `definition()` with exhaustive `failure:` typing; check it when the first example is
+written
+(`ui-primitives-decisions` Q8; full text:
+`git show 3a84b878:wiki/plans/flow/references/proposals/2026-11-16-ui-primitives-decisions.md`).

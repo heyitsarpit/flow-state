@@ -59,6 +59,9 @@ export type MachineStory<
   rules(options: StoryRulesOptions<RuleIds>): MachineStory<Names, D, RuleIds>;
   send(event: EventOf<D>): MachineStory<Names, D, RuleIds>;
   props(values: PropsPatchOf<D>): MachineStory<Names, D, RuleIds>;
+  /**
+   * Not built yet: calling `setContext` throws a defect.
+   */
   setContext(context: ContextWordOf<D>): MachineStory<Names, D, RuleIds>;
   emits(emits: ReadonlyArray<EmitEntryOf<D>>): MachineStory<Names, D, RuleIds>;
   world(...words: ReadonlyArray<WorldWord | StreamWord>): MachineStory<Names, D, RuleIds>;
@@ -81,7 +84,11 @@ export type MachineStory<
 
 /**
  * The context a machine Story's subject reads, by its declared slots: what `context` and
- * `setContext` take, each slot as the value its provider would publish.
+ * `setContext` will take once built, each slot as the value its provider would publish.
+ *
+ * **Gotchas**
+ *
+ * - Not built yet: passing `context` to `Story.machine` or calling `setContext` throws a defect.
  */
 export type SubjectContextOf<D extends AnyDefinition> = ContextOf<Parts<D>["Slots"]>;
 
@@ -115,6 +122,11 @@ type MachineOptions<D extends AnyDefinition> = ContextOption<D> & {
  * The subject is made from `input` and `props` by the Story's first step, a local actor no ref
  * names. A reload makes it again from its props as the Story last set them, since props are never
  * saved. Each checkpoint shows the subject's snapshot beside the run's cut.
+ *
+ * **Gotchas**
+ *
+ * - Not built yet: passing the `context` option to `Story.machine` or calling `setContext` throws a
+ *   defect.
  */
 export const machineStory = entry(
   "Story.machine",

@@ -54,6 +54,6 @@ TanStack Query's `onSuccess(data, variables)`
 
 ## Status
 
-Mappers receiving `{ input, key, attempt }` is in the Plan (Operations O3) but not built: today they get only the
-value (`packages/flow-state-v3/src/core/serve.ts`). Props are accepted, not built
-(@plan.Machines.O7).
+Built: ending mappers receive `(value, { input, key, attempt, progress })`
+(`code:packages/flow-state-v3/src/core/serve.ts`, `code:packages/flow-state-v3/src/contract-types.ts#MapperContext`),
+and props are built (`code:packages/flow-state-v3/src/react/index.ts`).

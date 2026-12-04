@@ -179,7 +179,7 @@ Flow State checks that `id` matches the lazy machine's `definition.id` and valid
 ### Runtime fails when creating an unregistered machine
 
 :::warning
-Every machine passed to `ensureActor` or `createActor` (including local actors from `useActor`) must appear in `app`. Keeping all machines registered eagerly or as `{ id, load }` entries ensures static checks cover the whole app.
+Every actor ref passed to `ensureActor` and every machine passed to `createActor` (including local actors from `useActor`) must have its machine registered in `app`. Keeping all machines registered eagerly or as `{ id, load }` entries ensures static checks cover the whole app.
 :::
 
 ### Closing a tab still lost an uncertain deposit

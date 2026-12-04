@@ -160,6 +160,9 @@ export const DepositMachine = machine(Deposit, ({ S, O }) => ({
       ],
       on: { Refresh: { actions: [O.balance.refetch] } },
     },
+    OFFLINE: {
+      on: { Refresh: S.OPEN },
+    },
   },
 }));
 ```
@@ -177,8 +180,7 @@ import { accountBalance } from "./bank";
 O.deposit.commit(({ memory, event }) => ({ account: memory.account, cents: event.cents }), {
   optimistic: ({ memory, event }) => [
     accountBalance.update({ account: memory.account }, (current) => ({
-      // [!code hl]
-      cents: current.cents + event.cents, // → 5500 immediately
+      cents: current.cents + event.cents, // → 5500 immediately // [!code hl]
     })),
   ],
 });
@@ -187,8 +189,8 @@ O.deposit.commit(({ memory, event }) => ({ account: memory.account, cents: event
 When a write changes data in ways the client shouldn't guess, use `O.balance.invalidate` to mark matching keys stale so active views refetch. On sign-out, dispatch `O.balance.clear` inside your machine to wipe cached entries immediately:
 
 ```ts
-// Inside DepositMachine handlers:
-Deposited: { actions: [O.balance.invalidate(({ memory }) => ({ account: memory.account }))] }, // [!code hl]
+// Inside DepositMachine handlers (when Deposit declares Done / SignOut):
+Done: { actions: [O.balance.invalidate(({ memory }) => ({ account: memory.account }))] }, // [!code hl]
 SignOut: { actions: [O.balance.clear(({ memory }) => ({ account: memory.account }))] },
 ```
 
@@ -211,11 +213,14 @@ function AccountBalanceBadge() {
 
   return Option.match(row, {
     onNone: () => <span>Loading...</span>,
-    onSome: (entry) => (
-      <span>
-        ${(entry.data?.cents ?? 0) / 100} {entry._tag === "Refreshing" && "(updating)"}
-      </span>
-    ),
+    onSome: (entry) =>
+      entry.data === undefined ? (
+        <span>Loading...</span>
+      ) : (
+        <span>
+          ${entry.data.cents / 100} {entry._tag === "Refreshing" && "(updating)"}
+        </span>
+      ),
   });
 }
 ```
