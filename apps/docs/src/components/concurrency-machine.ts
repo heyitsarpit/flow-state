@@ -64,7 +64,7 @@ const makeLaneDeposit = (lane: Lane, runVersion: number) => {
     internalEvents: {
       Done: { balance: Schema.Number },
       Refused: { code: Schema.String },
-      Busy: { why: Schema.String },
+      NotSent: { why: Schema.String },
       Unsure: Flow.uncertain({}),
     },
     memory: {
@@ -75,7 +75,7 @@ const makeLaneDeposit = (lane: Lane, runVersion: number) => {
       deposit: tx.outcomes({
         success: E.Done.from((done) => ({ balance: done.balance })),
         failure: { Declined: E.Refused.from((error) => ({ code: error.code })) },
-        notSent: E.Busy.from((error) => ({ why: error._tag })),
+        notSent: E.NotSent.from((error) => ({ why: error._tag })),
         unknown: E.Unsure,
       }),
     }),
@@ -89,7 +89,7 @@ const makeLaneDeposit = (lane: Lane, runVersion: number) => {
         updateMemory: ({ event }) => ({ confirmedDollars: event.balance }),
       },
       Refused: S.READY,
-      Busy: { updateMemory: ({ memory }) => ({ busyCount: memory.busyCount + 1 }) },
+      NotSent: { updateMemory: ({ memory }) => ({ busyCount: memory.busyCount + 1 }) },
       Unsure: S.CHECKING,
       Reset: {
         target: S.READY,

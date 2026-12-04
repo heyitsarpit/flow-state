@@ -65,6 +65,7 @@ export const doubleClickAbsorbed = bankStory("bank/double-click-absorbed")
   .checkpoint("done");
 // [!endregion double-click]
 
+// [!region verifies-and-deposits]
 export const verifiesAndDeposits = bankStory("bank/verifies-and-deposits")
   .send(depositActor, Deposit.E.Review({ cents: 500 }))
   .send(depositActor, Deposit.E.Verify())
@@ -73,17 +74,30 @@ export const verifiesAndDeposits = bankStory("bank/verifies-and-deposits")
   .checkpoint("retriedCode")
   .send(depositActor, Deposit.E.Submit({ code: "1234" }))
   .checkpoint("done");
+// [!endregion verifies-and-deposits]
 
+// [!region dismisses-unsure]
 export const dismissesUnsure = bankStory("bank/dismisses-unsure")
   .world(BankServer.deposit.drop({ at: "response" }))
   .send(depositActor, Deposit.E.Send({ cents: 500 }))
   .checkpoint("checking")
   .send(depositActor, Deposit.E.Dismiss())
   .checkpoint("dismissed");
+// [!endregion dismisses-unsure]
 
+// [!region rechecks-on-schedule]
 export const rechecksAfterThreeSeconds = bankStory("bank/rechecks-on-schedule")
   .world(BankServer.deposit.drop({ at: "response" }))
   .send(depositActor, Deposit.E.Send({ cents: 500 }))
   .checkpoint("checking")
   .advance("3 seconds")
   .checkpoint("done");
+// [!endregion rechecks-on-schedule]
+
+// [!region refused]
+export const refusedAndDismissed = bankStory("bank/refused")
+  .send(depositActor, Deposit.E.Send({ cents: 60_000 }))
+  .checkpoint("refused")
+  .send(depositActor, Deposit.E.Dismiss())
+  .checkpoint("dismissed");
+// [!endregion refused]

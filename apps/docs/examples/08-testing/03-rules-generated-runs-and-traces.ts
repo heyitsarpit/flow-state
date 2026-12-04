@@ -15,8 +15,6 @@ import {
   traceView,
 } from "flow-state/testing";
 
-// Prose: TBD
-
 // Example: a machine with a rule that must always hold
 export const Meter = definition({
   id: "Docs/RuledMeter",
@@ -51,8 +49,6 @@ export const meterSetup = runtimeSetup({
 const meterStory = (id: string) =>
   Story.app(meterSetup, { id, fixtures: [], runRules: [] }).ensure(meter);
 
-// Prose: TBD
-
 // Example: a Story fails when a rule breaks, unless it expects the break
 const drops = meterStory("meter/drops").send(meter, Meter.E.Drop());
 
@@ -64,8 +60,6 @@ export const dropsExpected = meterStory("meter/drops-expected")
 await assert.rejects(drops.run(), StoryFailed);
 
 await dropsExpected.run();
-
-// Prose: TBD
 
 // Example: read which rules a set of runs exercised
 export const ticks = meterStory("meter/ticks")
@@ -80,8 +74,6 @@ const coverage = ruleCoverage([ticked]);
 assert.equal(coverage.exercised, coverage.total);
 
 assert.ok(coverage.total > 0);
-
-// Prose: TBD
 
 // Example: say what a person can do, and draw runs from it by seed
 export const samples = samplesOf({
@@ -123,8 +115,6 @@ await assert.rejects(
   propertyTest(dropSamples, { profile: "usual", properties: [], seeds: [1] }),
   PropertyTestFailed,
 );
-
-// Prose: TBD
 
 // Example: print a run as Story code to paste, and read it as data
 const printed = print(samples, "meter/printed", ticks.steps);

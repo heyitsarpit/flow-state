@@ -1,7 +1,5 @@
 // Start
 
-// Prose: TBD
-
 import assert from "node:assert/strict";
 import { Effect, Option, Schema } from "effect";
 import { actorRef, app, definition, Flow, machine, runtimeSetup } from "flow-state";
@@ -11,12 +9,8 @@ import { inspect } from "flow-state/inspect";
 import { layerIndexedDb } from "flow-state/persistence";
 import { dehydrate } from "flow-state/server";
 
-// Prose: TBD
-
 // Example: the six routes
 void [FlowProvider, useActor, Story, inspect, layerIndexedDb, dehydrate];
-
-// Prose: TBD
 
 // Example: a counter machine
 export const Counter = definition({
@@ -37,13 +31,9 @@ export const CounterMachine = machine(Counter, ({ S }) => ({
   },
 }));
 
-// Prose: TBD
-
 // Example: an app and its setup
 export const counterApp = app({ id: "counter", machines: { counter: CounterMachine } });
 export const counterSetup = runtimeSetup({ app: counterApp });
-
-// Prose: TBD
 
 // Example: send an event to an actor
 export const counter = actorRef(CounterMachine, "counter");
@@ -56,8 +46,6 @@ export const addOne = Effect.gen(function* () {
   assert.equal(Option.getOrThrow(runtime.ensureActor(counter).getSnapshot()).memory.total, 1);
   yield* runtime.dispose();
 });
-
-// Prose: TBD
 
 // Example: a Story of the counter app
 export const addsUp = Story.app(counterSetup, { id: "counter/adds-up", fixtures: [], runRules: [] })

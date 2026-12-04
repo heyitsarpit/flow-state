@@ -1,7 +1,5 @@
 // Context, fragments and rules
 
-// Prose: TBD
-
 import assert from "node:assert/strict";
 import { Schema } from "effect";
 import {
@@ -16,8 +14,6 @@ import {
   trait,
 } from "flow-state";
 import { Story } from "flow-state/testing";
-
-// Prose: TBD
 
 // Example: a machine that reads another machine's memory
 export const Account = definition({
@@ -59,8 +55,6 @@ export const NoteMachine = machine(Note, ({ S }) => ({
   },
 }));
 
-// Prose: TBD
-
 // Example: wire the context in the app
 export const me = actorRef(AccountMachine, "me");
 
@@ -90,8 +84,6 @@ const saved = await notes.run();
 
 assert.equal(saved.checkpoints.saved.read(note)?.memory.saved, "ada: hello");
 
-// Prose: TBD
-
 // Example: a trait reused by a machine
 export const Tally = trait(
   {
@@ -116,8 +108,6 @@ export const PageMachine = machine(Page, ({ S }) => ({
   default: S.SHOWN,
   states: { SHOWN: {} },
 }));
-
-// Prose: TBD
 
 // Example: a subroutine that exits with a result
 export const Upload = subroutine(
@@ -174,8 +164,6 @@ export const uploads = Story.app(
 const uploaded = await uploads.run();
 
 assert.equal(uploaded.checkpoints.done.read(uploader)?.state, "DONE");
-
-// Prose: TBD
 
 // Example: rules that must always hold
 export const Meter = definition({

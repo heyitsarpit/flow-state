@@ -1,14 +1,10 @@
 // Provider and views
 
-// Prose: TBD
-
 import assert from "node:assert/strict";
 import { Schema } from "effect";
 import { act } from "react";
 import { actorRef, app, definition, Flow, machine, runtimeSetup } from "flow-state";
 import { FlowProvider, useActorByRef, useView } from "flow-state/react";
-
-// Prose: TBD
 
 // Example: a machine for a component to show
 export const Counter = definition({
@@ -35,8 +31,6 @@ export const counterSetup = runtimeSetup({
   app: app({ id: "react-counter", machines: { counter: CounterMachine } }),
 });
 
-// Prose: TBD
-
 // Example: a component that reads a view and sends an event
 const Total = () => {
   const actor = useActorByRef(counter, {});
@@ -45,16 +39,12 @@ const Total = () => {
   return <button onClick={() => actor.send(Counter.E.Add({ by: 1 }))}>{total}</button>;
 };
 
-// Prose: TBD
-
 // Example: mount it under a provider
 export const screen = (
   <FlowProvider setup={counterSetup}>
     <Total />
   </FlowProvider>
 );
-
-// Prose: TBD
 
 // Example: click it and read the text
 export const interactScreen = async (container: HTMLElement) => {

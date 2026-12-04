@@ -17,9 +17,6 @@ export {
   QuickPreset,
   QuickPresetMachine,
   RetryCooldown,
-  Theme,
-  themeActor,
-  ThemeMachine,
   VerifyCode,
   type DepositInput,
 } from "./runtime.ts";

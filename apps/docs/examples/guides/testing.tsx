@@ -1,7 +1,8 @@
 // Testing guide
-// [!region full]
 import assert from "node:assert/strict";
 import { Effect } from "effect";
+import { ProofFailed } from "./parts/proof.ts";
+// [!region full]
 import { useActorByRef, useView } from "flow-state/react";
 import { propertyTest, ruleCoverage, samplesOf, Story, traceView } from "flow-state/testing";
 import { bankSetup, Deposit, depositActor, DepositMachine } from "../bank/index.ts";
@@ -55,12 +56,17 @@ export const bankSamples = samplesOf({
 });
 // [!endregion property-samples]
 
+// [!region property-run]
+const runSeeds = () =>
+  propertyTest(bankSamples, { profile: "usual", properties: [noUnhandled], seeds: [1, 2, 3] });
+// [!endregion property-run]
+
 // [!region render-story]
 function StatusBadge() {
   const actor = useActorByRef(depositActor, {});
   const state = useView(actor, (snap) => snap.state);
 
-  return <span data-testid="badge">{state}</span>;
+  return <span>{state}</span>;
 }
 
 export const renderedUiStory = Story.app(bankSetup, {
@@ -74,33 +80,42 @@ export const renderedUiStory = Story.app(bankSetup, {
   .checkpoint("settled");
 // [!endregion render-story]
 
+// [!region coverage-check]
+const coverageOfRun = async () => ruleCoverage([await fullCoverageStory.run()]);
+// [!endregion coverage-check]
+
+// [!region trace-view]
+const viewOfRun = async () => {
+  const run = await fullCoverageStory.run();
+
+  return traceView(run, { step: { from: 0, to: 2 }, actor: "Bank/Deposit" });
+};
+// [!endregion trace-view]
+// [!endregion full]
+
 export const proveTestingGuide = Effect.gen(function* () {
-  // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: Story.run returns a Promise
-  const valid = yield* Effect.tryPromise({
-    try: () => fullCoverageStory.run(),
-    catch: (error) => new Error(String(error)),
+  // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: the helpers return Promises
+  const coverage = yield* Effect.tryPromise({
+    try: coverageOfRun,
+    catch: (error) => new ProofFailed({ message: String(error) }),
   });
 
-  const coverage = ruleCoverage([valid]); // [!code hl]
   assert.equal(coverage.exercised, coverage.total);
   assert.deepEqual(coverage.unseen, []);
 
   // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: propertyTest returns a Promise
   const propResult = yield* Effect.tryPromise({
-    try: () =>
-      propertyTest(bankSamples, {
-        profile: "usual",
-        properties: [],
-        seeds: [1, 2, 3],
-      }),
-    catch: (error) => new Error(String(error)),
+    try: runSeeds,
+    catch: (error) => new ProofFailed({ message: String(error) }),
   });
 
   assert.equal(propResult.completedRuns, 3);
 
-  // [!region trace-view]
-  const view = traceView(valid, { step: { from: 0, to: 2 }, actor: "Bank/Deposit" }); // [!code hl]
+  // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: the helper returns a Promise
+  const view = yield* Effect.tryPromise({
+    try: viewOfRun,
+    catch: (error) => new ProofFailed({ message: String(error) }),
+  });
+
   assert.ok(view.events.length > 0);
-  // [!endregion trace-view]
 });
-// [!endregion full]

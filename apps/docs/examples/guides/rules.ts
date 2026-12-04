@@ -1,125 +1,127 @@
 // Rules guide
 // [!region full]
 import { Schema } from "effect";
-import { actorRef, app, definition, Flow, machine, rules, runtimeSetup } from "flow-state";
+import { actorRef, app, definition, deny, Flow, machine, rules, runtimeSetup } from "flow-state";
 import { Story } from "flow-state/testing";
+import { BankFake, bankSetup, Deposit, DepositMachine, depositActor } from "../bank/index.ts";
 import { noUnhandled } from "../bank/parts/stories.ts";
 
-// [!region basic-rule]
-export const BasicDeposit = definition({
-  id: "Guide/RulesBasicDeposit",
-  states: ["OPEN", "DONE"],
-  events: { Send: { cents: Schema.Number } },
-  memory: { lastCents: Flow.initial(Schema.Number, 0) },
-});
-
-export const BasicDepositMachine = machine(BasicDeposit, ({ S }) => ({
-  default: S.OPEN,
-  on: { Send: { target: S.DONE, updateMemory: ({ event }) => ({ lastCents: event.cents }) } },
-})).rules(() => ({
-  invariants: { AmountNeverNegative: ({ memory }) => memory.lastCents >= 0 }, // [!code hl]
-}));
-// [!endregion basic-rule]
-
-// [!region state-rule]
-export const CheckedDeposit = definition({
-  id: "Guide/RulesCheckedDeposit",
-  states: ["OPEN", "DONE"],
-  events: { Send: { cents: Schema.Number } },
-  memory: { lastCents: Flow.initial(Schema.Number, 0) },
-});
-
-export const CheckedDepositMachine = machine(CheckedDeposit, ({ S }) => ({
-  default: S.OPEN,
-  states: {
-    OPEN: {
-      on: { Send: { target: S.DONE, updateMemory: ({ event }) => ({ lastCents: event.cents }) } },
-    },
-    DONE: {},
-  },
-})).rules(({ S }) => ({
-  invariants: {
-    PositiveWhenDone: { in: S.DONE, check: ({ memory }) => memory.lastCents > 0 }, // [!code hl]
-  },
-}));
-// [!endregion state-rule]
-
-// [!region full-deposit]
-export const Deposit = definition({
-  id: "Guide/RulesFullDeposit",
-  states: [{ OPEN: ["EDITING", "REVIEW"] }, "DONE"],
-  events: { Review: { cents: Schema.Number }, Send: { cents: Schema.Number }, Reset: {} },
-  memory: { lastCents: Flow.initial(Schema.Number, 0) },
-});
-
-// [!region shared-rules]
-export const depositRules = rules(Deposit, ({ S, E, turn }) => ({
-  invariants: { AmountNeverNegative: ({ memory }) => memory.lastCents >= 0 },
-  turns: {
-    ResetReturnsToOpen: turn({ on: E.Reset, check: ({ after }) => after.state === "OPEN.EDITING" }), // [!code hl]
-  },
-  terminals: [S.DONE], // [!code hl]
-}));
-// [!endregion shared-rules]
-
-export const DepositMachine = machine(Deposit, ({ S }) => ({
-  default: S.OPEN,
-  states: {
-    OPEN: {
-      default: S.OPEN.EDITING,
-      on: {
-        Send: { target: S.DONE, updateMemory: ({ event }) => ({ lastCents: event.cents }) },
-        Reset: S.OPEN.EDITING,
-      },
-      states: {
-        EDITING: {
-          on: {
-            Review: {
-              target: S.OPEN.REVIEW,
-              updateMemory: ({ event }) => ({ lastCents: event.cents }),
-            },
-          },
-        },
-        REVIEW: {},
-      },
-    },
-    DONE: {},
-  },
-})).rules(depositRules);
-// [!endregion full-deposit]
-
-// [!region stories]
-export const depositActor = actorRef(DepositMachine, "main");
-
-export const bankSetup = runtimeSetup({
-  app: app({ id: "guide/rules", machines: { deposit: DepositMachine } }),
-});
-
-export const validDeposit = Story.app(bankSetup, {
-  id: "guide-rules/valid",
-  fixtures: [],
-  runRules: [noUnhandled],
-})
-  .ensure(depositActor)
-  .send(depositActor, Deposit.E.Review({ cents: 500 }))
-  .send(depositActor, Deposit.E.Reset())
-  .send(depositActor, Deposit.E.Send({ cents: 500 }))
-  .checkpoint("done");
-
+// [!region negative-story]
 export const catchesNegative = Story.app(bankSetup, {
   id: "guide-rules/negative",
-  fixtures: [],
+  fixtures: [BankFake],
   runRules: [noUnhandled],
 })
   .ensure(depositActor)
   .send(depositActor, Deposit.E.Review({ cents: -100 }))
   .rules({ expectBroken: [DepositMachine.rules.AmountNeverNegative] }); // [!code hl]
-// [!endregion stories]
+// [!endregion negative-story]
 
-export const extraRulesSetup = runtimeSetup({
-  app: app({
-    id: "guide/rules-extra",
-    machines: { basic: BasicDepositMachine, checked: CheckedDepositMachine },
-  }),
+// [!region pin-lock-def]
+export const PinLock = definition({
+  id: "Guide/PinLock",
+  states: ["ACTIVE", "LOCKED"],
+  events: { Fail: {}, Succeed: {} },
+  memory: { failures: Flow.initial(Schema.Number, 0) },
 });
+// [!endregion pin-lock-def]
+
+// [!region lock-rules]
+export const lockRules = rules(PinLock, ({ S, E, turn }) => ({
+  invariants: {
+    LockedMeansFailed: { in: S.LOCKED, check: ({ memory }) => memory.failures >= 1 }, // [!code hl]
+  },
+  turns: {
+    FailCountsOne: turn({
+      on: E.Fail,
+      check: ({ before, after }) => after.memory.failures === before.memory.failures + 1,
+    }),
+  },
+  terminals: [S.LOCKED], // [!code hl]
+}));
+// [!endregion lock-rules]
+
+// [!region pin-lock-machine]
+const lockAfter = (limit: number) =>
+  machine(PinLock, ({ S }) => ({
+    default: S.ACTIVE,
+    states: {
+      ACTIVE: {
+        on: {
+          Fail: [
+            {
+              guard: [({ memory }) => memory.failures + 1 >= limit || deny("StillTrying")],
+              target: S.LOCKED,
+              updateMemory: ({ memory }) => ({ failures: memory.failures + 1 }),
+            },
+            { updateMemory: ({ memory }) => ({ failures: memory.failures + 1 }) },
+          ],
+          Succeed: { updateMemory: () => ({ failures: 0 }) },
+        },
+      },
+      LOCKED: {},
+    },
+  })).rules(lockRules);
+
+export const PinLockMachine = lockAfter(3);
+export const StrictPinLockMachine = lockAfter(1);
+
+export const ForgetfulPinLockMachine = machine(PinLock, ({ S }) => ({
+  default: S.ACTIVE,
+  states: {
+    ACTIVE: {
+      on: {
+        Fail: { target: S.LOCKED }, // locks but forgets to count the failure // [!code hl]
+        Succeed: { updateMemory: () => ({ failures: 0 }) },
+      },
+    },
+    LOCKED: {},
+  },
+})).rules(lockRules);
+// [!endregion pin-lock-machine]
+
+// [!region lock-story]
+const lockActor = actorRef(PinLockMachine, "main");
+
+const lockSetup = runtimeSetup({
+  app: app({ id: "guide/pin-lock", machines: { lock: PinLockMachine } }),
+});
+
+export const locksAfterThree = Story.app(lockSetup, {
+  id: "guide-rules/locks",
+  fixtures: [],
+  runRules: [noUnhandled],
+})
+  .ensure(lockActor)
+  .send(lockActor, PinLock.E.Fail())
+  .send(lockActor, PinLock.E.Fail())
+  .send(lockActor, PinLock.E.Succeed())
+  .checkpoint("cleared")
+  .send(lockActor, PinLock.E.Fail())
+  .send(lockActor, PinLock.E.Fail())
+  .send(lockActor, PinLock.E.Fail())
+  .checkpoint("locked");
+// [!endregion lock-story]
+
+// [!region broken-lock-story]
+const forgetfulActor = actorRef(ForgetfulPinLockMachine, "main");
+
+const forgetfulSetup = runtimeSetup({
+  app: app({ id: "guide/forgetful-pin-lock", machines: { lock: ForgetfulPinLockMachine } }),
+});
+
+export const catchesForgetfulLock = Story.app(forgetfulSetup, {
+  id: "guide-rules/forgetful",
+  fixtures: [],
+  runRules: [noUnhandled],
+})
+  .ensure(forgetfulActor)
+  .send(forgetfulActor, PinLock.E.Fail())
+  .rules({
+    expectBroken: [
+      ForgetfulPinLockMachine.rules.LockedMeansFailed, // [!code hl]
+      ForgetfulPinLockMachine.rules.FailCountsOne,
+    ],
+  });
+// [!endregion broken-lock-story]
 // [!endregion full]

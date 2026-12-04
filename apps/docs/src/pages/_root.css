@@ -208,6 +208,21 @@
   background: var(--fs-paper);
 }
 
+/* Dark mode: the sheet stays behind figures and chrome but is dimmed under prose. */
+:root[data-vocs-theme="dark"]:not([data-fs-grid="figures"], [data-fs-grid="off"])
+  [data-v-content]
+  :is(p, li, h1, h2, h3, h4, table, blockquote) {
+  background: color-mix(in oklch, var(--fs-paper) 82%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-vocs-theme="light"], [data-fs-grid="figures"], [data-fs-grid="off"])
+    [data-v-content]
+    :is(p, li, h1, h2, h3, h4, table, blockquote) {
+    background: color-mix(in oklch, var(--fs-paper) 82%, transparent);
+  }
+}
+
 body::before {
   content: "";
   position: fixed;

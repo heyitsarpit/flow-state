@@ -1,16 +1,22 @@
 // Context guide
+import { Effect, Option } from "effect";
+import { ProofFailed } from "./parts/proof.ts";
+
 // [!region full]
-import assert from "node:assert/strict";
-import { Effect, Option, Schema } from "effect";
+import { Schema } from "effect";
 import { actorRef, app, definition, deny, Flow, machine, runtimeSetup, send } from "flow-state";
 import { Theme, ThemeMachine } from "../bank/parts/theme.ts";
 
 // [!region context-def]
-export const Deposit = definition({
-  id: "Guide/ContextDeposit",
-  states: ["READY", "LOCKED"],
-  events: { Submit: {} },
-  memory: { submitted: Flow.initial(Schema.Number, 0) },
+export const Statement = definition({
+  id: "Guide/Statement",
+  states: ["SHOWING", "COLLAPSED"],
+  events: { Collapse: {}, Expand: {}, UseLight: {} },
+  internalEvents: { Repaint: {} },
+  memory: {
+    paper: Flow.initial(Schema.Literals(["light", "dark"]), "light"),
+    repaints: Flow.initial(Schema.Number, 0),
+  },
   context: {
     mode: Flow.context(Theme.state), // [!code hl]
     isDark: Flow.context(Schema.Boolean, {
@@ -21,76 +27,72 @@ export const Deposit = definition({
 });
 // [!endregion context-def]
 
-// [!region on-context-machine]
-export const DepositMachine = machine(Deposit, ({ S, E, C }) => ({
-  default: S.READY,
-  onContext: [C.isDark.change({ when: (dark) => dark, event: E.Submit })], // fires only on change // [!code hl]
-  states: {
-    READY: {
-      on: {
-        Submit: {
-          guard: [({ context }) => context.mode !== "DARK" || deny("BlockedInDarkMode")],
-          updateMemory: ({ memory }) => ({ submitted: memory.submitted + 1 }),
-        },
-      },
-    },
-    LOCKED: {},
-  },
-}));
-// [!endregion on-context-machine]
-
 // [!region actors-and-wiring]
 export const mainTheme = actorRef(ThemeMachine, "main");
 export const vipTheme = actorRef(ThemeMachine, "vip");
+// [!endregion actors-and-wiring]
 
-export const bankApp = app({
+// [!region statement-machine]
+export const StatementMachine = machine(Statement, ({ S, E, C }) => ({
+  default: S.SHOWING,
+  onContext: [C.isDark.change({ when: () => true, event: E.Repaint })], // fires only on change // [!code hl]
+  on: {
+    Repaint: {
+      updateMemory: ({ memory, context }) => ({
+        paper: context.isDark === true ? "dark" : "light",
+        repaints: memory.repaints + 1,
+      }),
+    },
+  },
+  states: {
+    SHOWING: {
+      on: {
+        Collapse: S.COLLAPSED,
+        UseLight: {
+          guard: [({ context }) => context.mode !== "LIGHT" || deny("AlreadyLight")],
+          actions: [send(() => mainTheme, Theme.E.Choose({ mode: "light" }))], // [!code hl]
+        },
+      },
+    },
+    COLLAPSED: { on: { Expand: S.SHOWING } },
+  },
+}));
+// [!endregion statement-machine]
+
+// [!region app-wiring]
+export const statementApp = app({
   id: "guide/context",
   machines: {
     theme: ThemeMachine,
-    deposit: { machine: DepositMachine, context: { mode: mainTheme, isDark: mainTheme } }, // [!code hl]
+    statement: { machine: StatementMachine, context: { mode: mainTheme, isDark: mainTheme } }, // [!code hl]
   },
 });
 
-export const vipDeposit = actorRef(DepositMachine, "vip", {
+export const vipStatement = actorRef(StatementMachine, "vip", {
   context: { mode: vipTheme, isDark: vipTheme },
 });
-// [!endregion actors-and-wiring]
 
-// [!region coordinator-machine]
-export const DepositCoordinator = machine(Deposit, ({ S }) => ({
-  default: S.READY,
-  states: {
-    READY: {
-      on: {
-        Submit: { actions: [send(() => mainTheme, Theme.E.Choose({ mode: "dark" }))] }, // [!code hl]
-      },
-    },
-    LOCKED: {},
-  },
-}));
-// [!endregion coordinator-machine]
+export const statementSetup = runtimeSetup({ app: statementApp });
+// [!endregion app-wiring]
 
-export const depositActor = actorRef(DepositMachine, "main");
-export const bankSetup = runtimeSetup({ app: bankApp });
-
-export const coordinatorSetup = runtimeSetup({
-  app: app({
-    id: "guide/context-coordinator",
-    machines: {
-      theme: ThemeMachine,
-      coordinator: { machine: DepositCoordinator, context: { mode: mainTheme, isDark: mainTheme } },
-    },
-  }),
-});
+export const statementActor = actorRef(StatementMachine, "main");
+// [!endregion full]
 
 export const program = Effect.gen(function* () {
-  const runtime = bankSetup.construct();
+  const runtime = statementSetup.construct();
   yield* runtime.ready();
   const theme = runtime.ensureActor(mainTheme);
-  const deposit = runtime.ensureActor(depositActor);
-  theme.send(Theme.E.Choose({ mode: "light" }));
-  deposit.send(Deposit.E.Submit());
-  assert.equal(Option.getOrThrow(deposit.getSnapshot()).memory.submitted, 1);
+  const statement = runtime.ensureActor(statementActor);
+  const paper = () => Option.getOrThrow(statement.getSnapshot()).memory;
+  theme.send(Theme.E.Choose({ mode: "dark" }));
+
+  if (paper().paper !== "dark" || paper().repaints !== 1)
+    return yield* new ProofFailed({ message: "the statement did not repaint dark" });
+
+  statement.send(Statement.E.UseLight());
+
+  if (paper().paper !== "light" || paper().repaints !== 2)
+    return yield* new ProofFailed({ message: "UseLight did not repaint light" });
+
   yield* runtime.dispose();
 });
-// [!endregion full]

@@ -1,13 +1,9 @@
 // App and Runtime
 
-// Prose: TBD
-
 import assert from "node:assert/strict";
 import { Context, Effect, Layer, Option, Schema } from "effect";
 import { actorRef, app, definition, Flow, machine, runtimeSetup, transaction } from "flow-state";
 import { Story } from "flow-state/testing";
-
-// Prose: TBD
 
 // Example: a service a write needs, and the Layer that provides it
 export class Mailer extends Context.Service<
@@ -25,8 +21,6 @@ export const welcome = transaction({
   services: [Mailer],
   commit: (input) => Mailer.use((mailer) => mailer.send(input.to)),
 });
-
-// Prose: TBD
 
 // Example: a machine, an app and a setup that provides its services
 export const Signup = definition({
@@ -61,8 +55,6 @@ export const SignupMachine = machine(Signup, ({ S, O }) => ({
 export const signupApp = app({ id: "signup", machines: { signup: SignupMachine } });
 export const signupSetup = runtimeSetup({ app: signupApp, services: MailerLive });
 
-// Prose: TBD
-
 // Example: address an actor by ref and send it an event
 export const Room = definition({
   id: "Docs/Room",
@@ -94,8 +86,6 @@ export const lounge = actorRef(RoomMachine, { name: "lounge" });
 export const roomsApp = app({ id: "rooms", machines: { room: RoomMachine } });
 export const roomsSetup = runtimeSetup({ app: roomsApp });
 
-// Prose: TBD
-
 // Example: start a Runtime, send, read the snapshot and dispose
 export const enters = Effect.gen(function* () {
   const runtime = roomsSetup.construct();
@@ -113,8 +103,6 @@ export const enters = Effect.gen(function* () {
   yield* runtime.dispose();
 });
 
-// Prose: TBD
-
 // Example: see what a disposal leaves unsettled
 export const disposes = Effect.gen(function* () {
   const runtime = roomsSetup.construct();
@@ -126,8 +114,6 @@ export const disposes = Effect.gen(function* () {
 
   yield* runtime.dispose();
 });
-
-// Prose: TBD
 
 // Example: a Story of the rooms, ended with a disposed Runtime
 export const closes = Story.app(roomsSetup, { id: "rooms/closes", fixtures: [], runRules: [] })

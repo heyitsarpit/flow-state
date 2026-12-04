@@ -1,200 +1,76 @@
 // React guide
-// [!region full]
-import assert from "node:assert/strict";
 import { act } from "react";
-import { Effect, Schema } from "effect";
-import { actorRef, app, definition, deny, Flow, machine, runtimeSetup } from "flow-state";
-import {
-  FlowProvider,
-  handle,
-  useActor,
-  useActorByRef,
-  useNow,
-  useOnEmit,
-  useView,
-} from "flow-state/react";
-import {
-  Deposit,
-  depositActor,
-  DepositMachine,
-  QuickPreset,
-  QuickPresetMachine,
-  ThemeMachine,
-  themeActor,
-} from "../bank/index.ts";
-import { BankLive } from "../bank/parts/api.ts";
-import { MAIN_ACCOUNT } from "../bank/parts/deposit.ts";
-import { PresetButton, rowStatus } from "../bank/parts/views.tsx";
+import { ProofFailed } from "./parts/proof.ts";
 
-// [!region pay-overview]
-export const Pay = definition({
-  id: "Guide/ReactPay",
-  states: ["IDLE", "PAID"],
-  events: { Pay: {} },
+// [!region full]
+import { actorRef, app, definition, Flow, machine, runtimeSetup } from "flow-state";
+import { FlowProvider, useActorByRef, useNow, useOnEmit, useView } from "flow-state/react";
+
+// [!region cooldown-machine]
+export const Cooldown = definition({
+  id: "Guide/Cooldown",
+  states: ["COOLING", "READY"],
+  events: { Fail: {} },
+  internalEvents: { Cooled: {} },
+  emits: { Ready: {} },
+  schedules: { cooldown: {} },
   memory: {},
 });
 
-export const PayMachine = machine(Pay, ({ S }) => ({
-  default: S.IDLE,
-  states: { IDLE: { on: { Pay: S.PAID } }, PAID: {} },
-}));
-
-export const payActor = actorRef(PayMachine, "main");
-
-export const paySetup = runtimeSetup({
-  app: app({ id: "guide/react-pay", machines: { pay: PayMachine } }),
-});
-
-function PayButton() {
-  const actor = useActorByRef(payActor, {});
-  const state = useView(actor, (snapshot) => snapshot.state); // [!code hl]
-
-  return (
-    <button onClick={() => actor.send(Pay.E.Pay())}>{state === "PAID" ? "Paid" : "Pay $5"}</button>
-  );
-}
-// [!endregion pay-overview]
-
-// [!region cooldown-summary]
-export const DepositSummary = definition({
-  id: "Guide/DepositSummary",
-  states: ["READY", "COOLING"],
-  events: { Cooled: {} },
-  emits: { Ready: {} },
-  memory: { totalCents: Flow.initial(Schema.Number, 0) },
-});
-
-export const DepositSummaryMachine = machine(DepositSummary, ({ S, emits }) => ({
+export const CooldownMachine = machine(Cooldown, ({ S, E, emits }) => ({
   default: S.COOLING,
   states: {
-    COOLING: { on: { Cooled: { target: S.READY, emit: [emits.Ready()] } } },
-    READY: {},
+    COOLING: {
+      schedules: { cooldown: { schedule: "5 seconds", armOn: [Flow.entry], send: E.Cooled } },
+      on: { Cooled: { target: S.READY, emit: [emits.Ready()] } },
+    },
+    READY: { on: { Fail: S.COOLING } },
   },
 }));
 
-export const summaryActor = actorRef(DepositSummaryMachine, "main");
+export const cooldownActor = actorRef(CooldownMachine, "main");
 
-export const summarySetup = runtimeSetup({
-  app: app({ id: "guide/react-summary", machines: { summary: DepositSummaryMachine } }),
+export const cooldownSetup = runtimeSetup({
+  app: app({ id: "guide/react-cooldown", machines: { cooldown: CooldownMachine } }),
 });
+// [!endregion cooldown-machine]
 
-// [!region cooldown-banner]
-function CooldownBanner({
-  deadlineMs,
-  onReady,
-}: {
-  readonly deadlineMs: number;
-  readonly onReady: () => void;
-}) {
-  const actor = useActorByRef(summaryActor, {});
-  const now = useNow("1 second"); // number | null // [!code hl]
+// [!region retry-banner]
+function RetryBanner({ onReady }: { readonly onReady: () => void }) {
+  const actor = useActorByRef(cooldownActor, {});
+  const state = useView(actor, (snapshot) => snapshot.state); // [!code hl]
 
   useOnEmit(actor, { Ready: onReady });
-  const secondsLeft = now === null ? 0 : Math.max(0, Math.ceil((deadlineMs - now) / 1000));
 
-  return <span>{secondsLeft > 0 ? `Retry in ${secondsLeft}s` : "Ready"}</span>;
+  return <span>{state === "COOLING" ? "Cooling down" : "Ready"}</span>;
 }
-// [!endregion cooldown-banner]
-// [!endregion cooldown-summary]
+// [!endregion retry-banner]
 
-// [!region preset-panel]
-function DepositPanel() {
-  const actor = useActorByRef(depositActor, {});
-  const state = useView(actor, (s) => s.state);
+// [!region status-clock]
+function StatusClock() {
+  const now = useNow("1 second"); // number | null // [!code hl]
 
-  const status = useView(actor, (s) =>
-    rowStatus(Deposit.O.deposit.get(s.operations, MAIN_ACCOUNT)),
-  );
-
-  const props = handle(actor, { onClick: Deposit.E.Review({ cents: 500 }) });
-
-  return (
-    <div>
-      <button {...props}>{state}</button>
-      <PresetButton
-        cents={500}
-        disabled={status === "Pending"}
-        onPick={(cents) => actor.send(Deposit.E.Send({ cents }))}
-      />
-      <CooldownBanner deadlineMs={0} onReady={() => undefined} />
-    </div>
-  );
+  return <time>{now === null ? "" : new Date(now).toLocaleTimeString()}</time>;
 }
-// [!endregion preset-panel]
+// [!endregion status-clock]
 
-export const reactPanelSetup = runtimeSetup({
-  app: app({
-    id: "guide/react-panel",
-    machines: {
-      theme: ThemeMachine,
-      deposit: { machine: DepositMachine, context: { mode: themeActor, isDark: themeActor } },
-      quickPreset: QuickPresetMachine,
-      summary: DepositSummaryMachine,
-    },
-  }),
-  services: BankLive,
-});
-
-// Also exercise local QuickPresetMachine props directly for full guide verification
-export const LocalPreset = definition({
-  id: "Guide/LocalPreset",
-  states: ["IDLE", "ARMED"],
-  events: { Click: {}, Disarm: {} },
-  props: {
-    cents: Schema.Number.pipe(Schema.withDecodingDefaultKey(Effect.succeed(500))),
-    disabled: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
-  },
-  emits: { Picked: { cents: Schema.Number } },
-  memory: {},
-});
-
-export const LocalPresetMachine = machine(LocalPreset, ({ S, E, P, emits }) => ({
-  default: S.IDLE,
-  onProps: [P.disabled.change({ when: (now) => now, event: E.Disarm })],
-  on: { Disarm: S.IDLE },
-  states: {
-    IDLE: {
-      on: {
-        Click: { guard: [({ props }) => !props.disabled || deny("Disabled")], target: S.ARMED },
-      },
-    },
-    ARMED: {
-      on: {
-        Click: {
-          target: S.IDLE,
-          emit: [emits.Picked.from(({ props }) => ({ cents: props.cents }))],
-        },
-      },
-    },
-  },
-}));
-
-export const localSetup = runtimeSetup({
-  app: app({ id: "guide/react-local", machines: { local: LocalPresetMachine } }),
-});
-
-function LocalPresetButton() {
-  const actor = useActor(LocalPresetMachine, { props: { cents: 500, disabled: false } });
-  const state = useView(actor, (s) => s.state);
-
-  return <button onClick={() => actor.send(LocalPreset.E.Click())}>{state}</button>;
-}
-
-export const reactView = (
-  <FlowProvider setup={reactPanelSetup}>
-    <DepositPanel />
+// [!region cooldown-view]
+export const cooldownView = (
+  <FlowProvider setup={cooldownSetup}>
+    <RetryBanner onReady={() => undefined} />
+    <StatusClock />
   </FlowProvider>
 );
-
-export const interactReactView = async (container: Element) => {
-  const buttons = [...container.querySelectorAll("button")];
-  const preset = buttons.find((b) => b.textContent.includes("$5"));
-  assert.ok(preset);
-  await act(async () => {
-    preset.click();
-  });
-  assert.ok(preset.textContent.includes("Confirm $5?"));
-  assert.ok(PayButton.name.length > 0 && LocalPresetButton.name.length > 0);
-  assert.ok(QuickPreset.id.length > 0 && QuickPresetMachine.definition.id.length > 0);
-};
+// [!endregion cooldown-view]
 // [!endregion full]
+
+export const interactCooldownView = async (container: Element) => {
+  await act(async () => {
+    await Promise.resolve();
+  });
+
+  if (container.textContent.includes("Cooling down") === false)
+    throw new ProofFailed({
+      message: `the banner did not start cooling: ${container.textContent}`,
+    });
+};

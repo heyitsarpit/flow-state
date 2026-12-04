@@ -1,7 +1,5 @@
 // Reads, writes and honest endings
 
-// Prose: TBD
-
 import assert from "node:assert/strict";
 import { Context, Effect, Layer, Schema } from "effect";
 import {
@@ -16,8 +14,6 @@ import {
   transaction,
 } from "flow-state";
 import { Story } from "flow-state/testing";
-
-// Prose: TBD
 
 // Example: a service that can fail to answer
 export class NoResponse extends Schema.TaggedError<NoResponse>()("NoResponse", {}) {}
@@ -34,8 +30,6 @@ export const CatalogLive = Layer.succeed(Catalog, {
     Effect.succeed(["shoes", "shorts", "socks"].filter((product) => product.startsWith(q))),
 });
 
-// Prose: TBD
-
 // Example: declare a read
 export const suggestions = resource({
   id: "Docs/suggestions",
@@ -49,8 +43,6 @@ export const suggestions = resource({
       Effect.map((found) => ({ suggestions: found })),
     ),
 });
-
-// Prose: TBD
 
 // Example: read it into a machine
 export const SearchBox = definition({
@@ -116,8 +108,6 @@ assert.equal(searched.checkpoints.typed.read(box)?.state, "IDLE");
 
 assert.deepEqual(searched.checkpoints.typed.read(box)?.memory.suggestions, ["shoes", "shorts"]);
 
-// Prose: TBD
-
 // Example: declare writes, one that queues and one that replaces
 export const upload = transaction({
   id: "Docs/upload",
@@ -136,8 +126,6 @@ export const rename = transaction({
   services: [],
   commit: (input) => Effect.sleep("1 second").pipe(Effect.as({ title: input.title })),
 });
-
-// Prose: TBD
 
 // Example: choose a lane by the write's concurrency
 export const Library = definition({
@@ -210,8 +198,6 @@ assert.deepEqual(laned.checkpoints.second.read(library)?.memory.uploads, ["a.txt
 
 assert.equal(laned.checkpoints.second.read(library)?.memory.title, "Final");
 
-// Prose: TBD
-
 // Example: a write whose answer can be lost
 export class Declined extends Schema.TaggedError<Declined>()("Declined", { code: Schema.String }) {}
 
@@ -231,8 +217,6 @@ export const deposit = transaction({
       Effect.catchTag("NoResponse", (error) => Outcome.unknown(error)),
     ),
 });
-
-// Prose: TBD
 
 // Example: tell a refusal from a write that may have been sent
 export const Deposit = definition({

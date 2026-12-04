@@ -38,10 +38,12 @@ When a transition breaks one of your machine's invariants (see [Rules](/machines
 
 </details>
 
-Confirm that your test suite actually triggered every declared rule by passing finished runs to `ruleCoverage`. Running `fullCoverageStory` (which both sends and resets) exercises all `3` rules on `DepositMachine` (`exercised: 3`, `total: 3`, `unseen: []`):
+Confirm that your test suite actually triggered every declared rule by passing finished runs to `ruleCoverage`. Running `fullCoverageStory` (which both sends and resets) exercises all `3` rules on `DepositMachine` (`exercised: 3`, `total: 3`, `unseen: []`, checked by the proof file):
 
 ```ts
 // [!include examples/guides/testing.tsx:coverage-run]
+
+// [!include examples/guides/testing.tsx:coverage-check]
 ```
 
 ## Explore interleavings with `propertyTest` and `pairSweep`
@@ -52,10 +54,16 @@ Hand-written tests check scenarios you anticipated; `propertyTest` draws random 
 // [!include examples/guides/testing.tsx:property-samples]
 ```
 
+Then run the seeds against the rules you care about (here the `noUnhandled` rule from [Stories & Fakes](/testing/stories-and-fakes)):
+
+```ts
+// [!include examples/guides/testing.tsx:property-run]
+```
+
 When a seed fails a rule, `propertyTest` shrinks the sequence to its shortest failing prefix and rejects with `PropertyTestFailed`. Use `print(bankSamples, "bank/repro", steps)` to emit copy-pasteable `Story.app(...)` TypeScript code for that exact sequence.
 
 :::tip
-Need exhaustive coverage across write lifecycle states? Call `pairSweep(bankSamples, { properties: bankRules, seeds: [1], stopAt: PHASES })` to test fault injections (`FAULTS`) across write phases (`"OnWire"`, `"Acknowledging"`, `"Held"`). See `generate` and `profileTables` in [Property & Sweeps](/reference/testing-property).
+Need exhaustive coverage across write lifecycle states? Call `pairSweep(bankSamples, { properties: [noUnhandled], seeds: [1], stopAt: PHASES })` to test fault injections (`FAULTS`) across write phases (`"OnWire"`, `"Acknowledging"`, `"Held"`). See `generate` and `profileTables` in [Property & Sweeps](/reference/testing-property).
 :::
 
 ## Test real React commits inside a Story with `Story.render`
@@ -107,10 +115,10 @@ When a generated seed leaves work pending past `quietWithin` (default 1 minute) 
 - **Reference:** [Property & Sweeps](/reference/testing-property) and [Traces & Playback](/reference/testing-traces).
 
 <details>
-<summary>Full runnable example (08-testing/03-rules-generated-runs-and-traces.ts)</summary>
+<summary>Full runnable example (guides/testing.tsx)</summary>
 
 ```ts
-// [!include examples/08-testing/03-rules-generated-runs-and-traces.ts:full]
+// [!include examples/guides/testing.tsx:full]
 ```
 
 </details>

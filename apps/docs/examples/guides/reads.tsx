@@ -1,81 +1,15 @@
 // Reads guide
 // [!region full]
-import assert from "node:assert/strict";
-import { act } from "react";
-import { Context, Effect, Layer, Option, Schema } from "effect";
-import {
-  actorRef,
-  app,
-  definition,
-  Flow,
-  machine,
-  Outcome,
-  ReadRow,
-  resource,
-  runtimeSetup,
-  transaction,
-} from "flow-state";
+import { Effect, Layer, Option, Schema, Stream } from "effect";
+import { actorRef, app, definition, Flow, machine, ReadRow, runtimeSetup } from "flow-state";
 import { FlowProvider, useActorByRef, useView } from "flow-state/react";
-
-// [!region balance-resource]
-export class NoResponse extends Schema.TaggedError<NoResponse>()("NoResponse", {
-  why: Schema.String,
-}) {}
-
-export class BankApi extends Context.Service<
-  BankApi,
-  {
-    readonly balance: (account: string) => Effect.Effect<{ readonly cents: number }, NoResponse>;
-    readonly deposit: (input: {
-      readonly account: string;
-      readonly cents: number;
-    }) => Effect.Effect<{ readonly cents: number }, NoResponse>;
-  }
->()("Guide/ReadsBankApi") {}
-
-export const accountBalance = resource({
-  id: "Guide/balance",
-  input: { account: Schema.String },
-  key: ["account"], // [!code hl]
-  staleTime: "1 minute",
-  gcTime: "5 minutes",
-  services: [BankApi],
-  lookup: ({ account }) => BankApi.use((bank) => bank.balance(account)),
-});
-// [!endregion balance-resource]
-
-// [!region reads-live]
-const Balance = Schema.Struct({ cents: Schema.Number });
-
-export const BankLive = Layer.succeed(BankApi, {
-  balance: (account) =>
-    // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: wraps fetch
-    Effect.tryPromise({
-      try: async () =>
-        Schema.decodeUnknownSync(Balance)(await (await fetch(`/api/accounts/${account}`)).json()),
-      catch: (error) => new NoResponse({ why: String(error) }),
-    }),
-  deposit: ({ cents }) => Effect.succeed({ cents }),
-});
-// [!endregion reads-live]
-
-export const readsDeposit = transaction({
-  id: "Guide/readsDeposit",
-  input: { account: Schema.String, cents: Schema.Number },
-  key: ["account"],
-  concurrency: "reject",
-  services: [BankApi],
-  commit: (input) =>
-    BankApi.use((bank) => bank.deposit(input)).pipe(
-      Effect.flatMap(Outcome.success),
-      Effect.catchTag("NoResponse", Outcome.unknown),
-    ),
-});
+import { accountBalance, BankApi, deposit } from "../bank/index.ts";
+import { alreadySending, whyUnsure } from "../bank/parts/deposit.ts";
 
 // [!region deposit-def]
-export const Deposit = definition({
+export const ReadsDeposit = definition({
   id: "Guide/ReadsDeposit",
-  states: ["OPEN", "DONE", "CHECKING"],
+  states: ["OPEN", "DONE", "REFUSED", "CHECKING"],
   events: {
     Switch: { account: Schema.String },
     Refresh: {},
@@ -83,38 +17,56 @@ export const Deposit = definition({
     Dismiss: {},
   },
   internalEvents: {
-    BalanceLoaded: { cents: Schema.Number },
-    Offline: {},
+    BalanceLoaded: {},
+    Offline: { why: Schema.String },
     Done: {},
-    Unsure: Flow.uncertain({}),
+    Refused: { code: Schema.String },
+    NotSent: { why: Schema.String },
+    Unsure: Flow.uncertain({ why: Schema.String }),
   },
   memory: {
     account: Flow.initial(Schema.String, "main"),
-    balanceCents: Flow.initial(Schema.Number, 0),
+    offlineWhy: Flow.initial(Schema.String, ""),
+    refusalCode: Flow.initial(Schema.String, ""),
   },
   operations: ({ E }) => ({
     balance: accountBalance.outcomes({
-      value: E.BalanceLoaded.from((balance) => ({ cents: balance.cents })), // [!code hl]
-      failure: { NoResponse: E.Offline, Defect: E.Offline, Interrupted: E.Offline },
+      value: E.BalanceLoaded, // [!code hl]
+      failure: {
+        NoResponse: E.Offline.from((error) => ({ why: error.why })),
+        Defect: E.Offline.from(() => ({ why: "Defect" })),
+        Interrupted: E.Offline.from(() => ({ why: "Interrupted" })),
+      },
     }),
-    deposit: readsDeposit.outcomes({ success: E.Done, failure: {}, unknown: E.Unsure }),
+    deposit: deposit.outcomes({
+      success: E.Done,
+      failure: { Declined: E.Refused.from((error) => ({ code: error.code })) },
+      notSent: E.NotSent.from((reason) => ({ why: reason._tag })),
+      unknown: E.Unsure.from(whyUnsure),
+    }),
   }),
 });
 // [!endregion deposit-def]
 
 // [!region deposit-machine]
-export const DepositMachine = machine(Deposit, ({ S, O }) => ({
+const byAccount = ({ memory }: { readonly memory: { readonly account: string } }) => ({
+  account: memory.account,
+});
+
+export const ReadsDepositMachine = machine(ReadsDeposit, ({ S, O }) => ({
   default: S.OPEN,
   on: {
-    BalanceLoaded: { updateMemory: ({ event }) => ({ balanceCents: event.cents }) },
-    Offline: {},
+    BalanceLoaded: {},
+    Offline: { updateMemory: ({ event }) => ({ offlineWhy: event.why }) },
     Done: S.DONE,
-    Unsure: S.CHECKING,
+    Refused: { target: S.REFUSED, updateMemory: ({ event }) => ({ refusalCode: event.code }) },
+    NotSent: [{ guard: [alreadySending] }, { target: S.REFUSED }],
+    Unsure: { target: S.CHECKING, updateMemory: ({ event }) => ({ offlineWhy: event.why }) },
   },
   states: {
     OPEN: {
       activities: [
-        O.balance.subscribe(({ memory }) => ({ account: memory.account }), {
+        O.balance.subscribe(byAccount, {
           placeholder: ({ previous }) => previous?.data, // [!code hl]
         }),
       ],
@@ -142,79 +94,96 @@ export const DepositMachine = machine(Deposit, ({ S, O }) => ({
     // [!region invalidate-clear]
     DONE: {
       on: {
-        Dismiss: {
-          target: S.OPEN,
-          actions: [O.balance.invalidate(({ memory }) => ({ account: memory.account }))],
-        }, // [!code hl]
+        Dismiss: { target: S.OPEN, actions: [O.balance.invalidate(byAccount)] }, // [!code hl]
       },
     },
-    // [!endregion invalidate-clear]
+    REFUSED: { on: { Dismiss: S.OPEN } },
     CHECKING: {
       on: {
         Dismiss: {
           target: S.OPEN,
-          actions: [O.balance.clear(({ memory }) => ({ account: memory.account }))],
+          actions: [O.deposit.cancel(byAccount), O.balance.clear(byAccount)], // [!code hl]
         },
       },
     },
+    // [!endregion invalidate-clear]
   },
 }));
 // [!endregion deposit-machine]
 
-export const depositActor = actorRef(DepositMachine, "main");
-export const readsApp = app({ id: "guide/reads", machines: { deposit: DepositMachine } });
-
-const fakeReadsLayer = Layer.succeed(BankApi, {
+const DemoBank = Layer.succeed(BankApi, {
   balance: () => Effect.succeed({ cents: 5_000 }),
   deposit: ({ cents }) => Effect.succeed({ cents }),
+  feed: () => Stream.empty,
 });
 
-export const bankSetup = runtimeSetup({ app: readsApp, services: fakeReadsLayer });
-
-// [!region balance-header]
-function BalanceHeader() {
-  const actor = useActorByRef(depositActor, {});
-  const cents = useView(actor, (snapshot) => snapshot.memory.balanceCents); // [!code hl]
-
-  return <span>Balance: ${cents / 100}</span>;
-}
-// [!endregion balance-header]
+export const readsSetup = runtimeSetup({
+  app: app({ id: "guide/reads", machines: { reads: ReadsDepositMachine } }),
+  services: DemoBank,
+});
 
 // [!region balance-badge]
-function AccountBalanceBadge({ account }: { readonly account: string }) {
-  const actor = useActorByRef(depositActor, {});
-  const row = useView(actor, (snap) => Deposit.O.balance.get(snap.operations, { account })); // [!code hl]
+const readsActor = actorRef(ReadsDepositMachine, "main");
+
+function BalanceBadge({ account }: { readonly account: string }) {
+  const reads = useActorByRef(readsActor, {});
+  const row = useView(reads, (snap) => ReadsDeposit.O.balance.get(snap.operations, { account })); // [!code hl]
+  const why = useView(reads, (snap) => snap.memory.offlineWhy);
+  const offline = () => <span>Offline: {why}</span>;
 
   return Option.match(row, {
-    onNone: () => <span>Not loaded</span>,
+    onNone: () => <span>Loading...</span>,
     onSome: (entry) =>
       ReadRow.$match(entry, {
         Pending: () => <span>Loading...</span>,
-        Ready: ({ data, predicted }) => (
-          <span>
-            ${(data?.cents ?? 0) / 100}
-            {predicted ? "*" : ""}
-          </span>
-        ),
+        Ready: ({ data }) => <span>${(data?.cents ?? 0) / 100}</span>,
         Refreshing: ({ data }) => <span>${(data?.cents ?? 0) / 100} (refreshing)</span>,
-        Failure: () => <span>Offline</span>,
-        Defect: () => <span>Error</span>,
-        Interrupted: () => <span>Interrupted</span>,
+        Failure: offline,
+        Defect: offline,
+        Interrupted: offline,
       }),
   });
 }
 // [!endregion balance-badge]
 
+// [!region reads-view]
+function ReadsScreen() {
+  const reads = useActorByRef(readsActor, {});
+  const account = useView(reads, (snap) => snap.memory.account);
+
+  const refusal = useView(reads, (snap) =>
+    snap.state === "REFUSED" ? snap.memory.refusalCode : "",
+  );
+
+  const other = account === "main" ? "savings" : "main";
+
+  return (
+    <div>
+      <BalanceBadge account={account} />
+      <BalanceBadge account={account} />
+      <button onClick={() => reads.send(ReadsDeposit.E.Switch({ account: other }))}>
+        Show {other}
+      </button>
+      {refusal === "" ? null : <p>The bank refused it: {refusal}</p>}
+    </div>
+  );
+}
+
 export const readsView = (
-  <FlowProvider setup={bankSetup}>
-    <BalanceHeader />
-    <AccountBalanceBadge account="main" />
+  <FlowProvider setup={readsSetup}>
+    <ReadsScreen />
   </FlowProvider>
 );
+// [!endregion reads-view]
+// [!endregion full]
+
+import { act } from "react";
+import { ProofFailed } from "./parts/proof.ts";
 
 export const interactReadsView = async (container: Element) => {
-  await act(async () => {
-    assert.ok(container.textContent.includes("Balance:"));
-  });
+  await act(async () => {});
+
+  if (!/Loading\.\.\.|\$50/u.test(container.textContent)) {
+    throw new ProofFailed({ message: `Expected a balance, got "${container.textContent}"` });
+  }
 };
-// [!endregion full]

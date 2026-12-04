@@ -1,6 +1,5 @@
 // Domains guide
 // [!region full]
-import assert from "node:assert/strict";
 import { Context, Effect, Layer, Option, Schema, Stream } from "effect";
 import {
   actorRef,
@@ -21,6 +20,8 @@ import {
   transaction,
   write,
 } from "flow-state";
+import { FlowProvider, useActorByRef, useView } from "flow-state/react";
+import { alreadySending } from "../bank/parts/deposit.ts";
 
 // [!region transfer-entity]
 export const Transfer = entity({
@@ -153,7 +154,7 @@ export const BankTransfers = domain("Bank", {
 
 // [!region transfer-ops]
 export const TransferOps = domain("BankOps", {
-  cancel: write(cancelTransfer)
+  cancelTransfer: write(cancelTransfer)
     .one(Transfer)
     .predicts(({ input }) => Transfer.patch({ id: input.id }, { status: "cancelled" })) // [!code hl]
     .confirms(({ input, output }) =>
@@ -167,33 +168,45 @@ export const TransferOps = domain("BankOps", {
 
 export const Ledger = definition({
   id: "Guide/Ledger",
-  states: ["VIEWING"],
-  events: { More: {}, Cancel: { id: Schema.String } },
-  internalEvents: { Cancelled: {}, Failed: { code: Schema.String }, Unsure: Flow.uncertain({}) },
+  states: [{ VIEWING: ["LISTING", "CANCELLED", "REFUSED", "CHECKING"] }],
+  events: { More: {}, Cancel: { id: Schema.String }, Retry: {}, Dismiss: {} },
+  internalEvents: {
+    Cancelled: {},
+    Failed: { code: Schema.String },
+    NotSent: { why: Schema.String },
+    Unsure: Flow.uncertain({}),
+  },
   memory: {
     account: Flow.initial(Schema.String, "main"),
     status: Flow.initial(TransferStatus, "pending"),
+    cancelId: Flow.initial(Schema.String, ""),
+    refusalCode: Flow.initial(Schema.String, ""),
   },
   // [!region domain-ops]
   operations: ({ E }) => ({
     Transfers: BankTransfers,
     TransferOps: TransferOps.outcomes({
-      // [!code hl]
-      cancel: {
+      cancelTransfer: {
         success: E.Cancelled,
-        failure: { Declined: E.Failed.from((e) => ({ code: e.code })) },
-        unknown: E.Unsure,
+        failure: { Declined: E.Failed.from((error) => ({ code: error.code })) },
+        notSent: E.NotSent.from((reason) => ({ why: reason._tag })),
+        unknown: E.Unsure, // [!code hl]
       },
     }),
   }),
   // [!endregion domain-ops]
 });
 
+// [!region ledger-machine]
+const byCancelling = ({ memory }: { readonly memory: { readonly cancelId: string } }) => ({
+  id: memory.cancelId,
+});
+
 export const LedgerMachine = machine(Ledger, ({ S, O }) => ({
   default: S.VIEWING,
-  on: { Cancelled: {}, Failed: {}, Unsure: {} },
   states: {
     VIEWING: {
+      default: S.VIEWING.LISTING,
       activities: [
         O.Transfers.list.subscribe(({ memory }) => ({
           account: memory.account,
@@ -212,11 +225,93 @@ export const LedgerMachine = machine(Ledger, ({ S, O }) => ({
           ],
         },
         // [!endregion more-action]
-        Cancel: { actions: [O.TransferOps.cancel.commit(({ event }) => ({ id: event.id }))] },
+      },
+      states: {
+        LISTING: {
+          on: {
+            Cancelled: S.VIEWING.CANCELLED,
+            Failed: {
+              target: S.VIEWING.REFUSED,
+              updateMemory: ({ event }) => ({ refusalCode: event.code }),
+            },
+            NotSent: [
+              { guard: [alreadySending] },
+              {
+                target: S.VIEWING.REFUSED,
+                updateMemory: ({ event }) => ({ refusalCode: event.why }),
+              },
+            ],
+            Unsure: S.VIEWING.CHECKING,
+            Cancel: {
+              guard: [O.TransferOps.cancelTransfer.idle(({ event }) => ({ id: event.id }))],
+              updateMemory: ({ event }) => ({ cancelId: event.id }),
+              actions: [
+                O.TransferOps.cancelTransfer.commit(({ event }) => ({ id: event.id })), // [!code hl]
+              ],
+            },
+          },
+        },
+        CANCELLED: { on: { Dismiss: S.VIEWING.LISTING } },
+        REFUSED: { on: { Dismiss: S.VIEWING.LISTING } },
+        CHECKING: {
+          on: {
+            Retry: {
+              guard: [O.TransferOps.cancelTransfer.retryable(byCancelling, { times: 2 })],
+              target: S.VIEWING.LISTING,
+              actions: [O.TransferOps.cancelTransfer.retry(byCancelling)],
+            },
+            Dismiss: {
+              target: S.VIEWING.LISTING,
+              actions: [O.TransferOps.cancelTransfer.cancel(byCancelling)],
+            },
+          },
+        },
       },
     },
   },
 }));
+// [!endregion ledger-machine]
+
+export const ledgerActor = actorRef(LedgerMachine, "main");
+
+// [!region ledger-notice]
+function CancelTransfer({ id }: { readonly id: string }) {
+  const ledger = useActorByRef(ledgerActor, {});
+  const state = useView(ledger, (snapshot) => snapshot.state);
+  const code = useView(ledger, (snapshot) => snapshot.memory.refusalCode);
+  const dismiss = <button onClick={() => ledger.send(Ledger.E.Dismiss())}>Dismiss</button>;
+
+  if (state === "VIEWING.CANCELLED") {
+    return (
+      <div>
+        <p>Transfer cancelled.</p>
+        {dismiss}
+      </div>
+    );
+  }
+
+  if (state === "VIEWING.REFUSED") {
+    return (
+      <div>
+        <p>The bank refused it: {code}</p>
+        {dismiss}
+      </div>
+    );
+  }
+
+  if (state === "VIEWING.CHECKING") {
+    return (
+      <div>
+        <p>No answer from the bank. The transfer may or may not be cancelled.</p>
+        <button onClick={() => ledger.send(Ledger.E.Retry())}>Try again</button>
+        {dismiss}
+      </div>
+    );
+  }
+
+  return <button onClick={() => ledger.send(Ledger.E.Cancel({ id }))}>Cancel transfer</button>;
+}
+// [!endregion ledger-notice]
 
 export const TransfersLive = Layer.succeed(TransfersApi, {
   getById: (id) =>
@@ -230,28 +325,45 @@ export const TransfersLive = Layer.succeed(TransfersApi, {
   events: () => Stream.empty,
 });
 
-export const ledgerActor = actorRef(LedgerMachine, "main");
-
 export const domainsSetup = runtimeSetup({
   app: app({ id: "guide/domains", machines: { ledger: LedgerMachine } }),
   services: TransfersLive,
 });
+
+export const ledgerNotice = (
+  <FlowProvider setup={domainsSetup}>
+    <CancelTransfer id="tx-1" />
+  </FlowProvider>
+);
+
+// [!endregion full]
 
 export const program = Effect.gen(function* () {
   const runtime = domainsSetup.construct();
   yield* runtime.ready();
   const actor = runtime.ensureActor(ledgerActor);
   const snapshot = actor.getSnapshot();
-  assert.ok(Option.isSome(snapshot));
+
+  if (Option.isNone(snapshot)) return yield* new ProofFailed({ message: "Expected a snapshot" });
 
   // [!region list-get]
   const pages = BankTransfers.list.get(snapshot.value, {
     account: "main",
     status: "pending",
   })?.pages;
-
   // [!endregion list-get]
-  assert.ok(pages === undefined || Array.isArray(pages));
+
+  if (pages !== undefined && !Array.isArray(pages)) {
+    return yield* new ProofFailed({ message: "Expected pages to be an array" });
+  }
+
   yield* runtime.dispose();
 });
-// [!endregion full]
+
+import { ProofFailed } from "./parts/proof.ts";
+
+export const interactLedgerNotice = async (container: Element) => {
+  if (container.textContent !== "Cancel transfer") {
+    throw new ProofFailed({ message: `Expected the button, got "${container.textContent}"` });
+  }
+};

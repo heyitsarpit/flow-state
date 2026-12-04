@@ -12,14 +12,16 @@ npx flow trace bank/lost-deposit --issues
 ```text
 story bank/lost-deposit · 1 tab · only issues
 
-step 2 · send Bank/Deposit[main] Send { cents: 500 }
-  ╰─ deposit: BankServer.deposit ended unknown -> Unsure
+step 2 · send Bank/Deposit[main] Send {cents:500}
+  !  deposit: BankServer.deposit got no response (dropped), ending unknown -> Unsure
 
 ────────────────────────────────────────────────────────────────────────────────────────────
-✓ passed · 2 turns · 0 denials · 0 issues · 1 unknown ending (step 2, deposit)
+✓ passed · 1 unknown ending (step 2, deposit)
 ```
 
 </details>
+
+The text `--issues` view also lists unknown endings (a lost reply is worth a look), but the JSON `summary` counts them under `unknowns`, so its `issues` stays `0` for this Story.
 
 <details>
 <summary>At a glance: config, global flags & exit codes</summary>
@@ -42,7 +44,7 @@ Create a `flow.config.ts` file next to your `package.json` pointing to your expo
 - +src
   - app.ts `exports bankApp`
 - +stories
-  - deposit.story.ts `exports lostDeposit, heldDeposit`
+  - deposit.story.ts `exports lostDeposit`
 
 :::
 
@@ -87,10 +89,20 @@ $ npx flow graph --app bank --format mermaid
 flowchart LR
     subgraph Bank
         Bank_Deposit["Bank/Deposit<br/>OPEN ... CHECKING"]
+        Bank_QuickPreset["Bank/QuickPreset<br/>IDLE, ARMED"]
     end
+    subgraph Operations
+        op_Bank_balance[["Bank/balance"]]
+        op_Bank_deposit[["Bank/deposit"]]
+        op_Bank_balanceFeed[["Bank/balanceFeed"]]
+    end
+    op_Bank_balance -- "reads balance" --> Bank_Deposit
+    Bank_Deposit -- "commits deposit" --> op_Bank_deposit
+    op_Bank_balanceFeed -- "streams feed" --> Bank_Deposit
 ```
 
-Legend: dotted = context; arrow = writes / reads
+Legend: dotted arrow is a context read (reader on the arrowhead), plain arrow is a commit, double box is an operation.
+No arrow is drawn for a send: its target is chosen when a turn runs, so the chart cannot know it.
 ````
 
 </details>
@@ -117,12 +129,12 @@ story bank/lost-deposit · app bank
 
 steps
   0  ensure Bank/Deposit[main]
-  1  world BankServer.deposit.drop {at:"response"}
+  1  world BankServer.deposit drop at response
   2  send Bank/Deposit[main] Send {cents:500}
   3  checkpoint checking
 
 fake servers
-  │ BankServer  balance(account), deposit(account, cents, key)
+  ╰─ BankServer  balance(account), deposit(account, cents, key)
 ────────────────────────────────────────────────────────────────────────────────────────────
 ✓ bank/lost-deposit · 4 steps · 1 checkpoint (checking) · 1 fake server
 
@@ -130,9 +142,10 @@ $ npx flow story run bank/lost-deposit
 story bank/lost-deposit
 
 checkpoints
-  ╰─ checking  @0ms  Bank/Deposit[main] CHECKING
+  ╰─ checking  @0ms  ! 1 unsettled
+     Bank/Deposit[main] CHECKING
 ────────────────────────────────────────────────────────────────────────────────────────────
-✓ passed · 4 steps · 2 turns · 0 denials · 1 unknown ending · 1 checkpoint
+✓ passed · 4 steps · 3 turns · 0 denials · 1 unknown ending · 1 checkpoint (1 with unsettled work)
 ```
 
 </details>
@@ -147,6 +160,8 @@ npx flow trace bank/lost-deposit --at checking
 npx flow trace bank/lost-deposit --issues --format json
 ```
 
+Actor keys print as `Bank/Deposit[main]` in text and as `Bank/Deposit/main` in JSON; `--actor` matches a substring, so `Bank/Deposit` finds both.
+
 <details>
 <summary>Sample output: flow trace --issues --format json</summary>
 
@@ -160,22 +175,71 @@ npx flow trace bank/lost-deposit --issues --format json
       "story": "bank/lost-deposit",
       "tabs": ["main:1"],
       "steps": 4,
-      "turns": 2,
+      "turns": 3,
       "denials": 0,
       "issues": 0,
       "unknowns": 1
     },
-    "steps": [],
+    "steps": [
+      {
+        "step": 2,
+        "seq": 11,
+        "now": 0,
+        "tab": "main:1",
+        "label": "send Bank/Deposit[main] Send {cents:500}",
+        "turnCount": 2,
+        "issueCount": 0
+      }
+    ],
     "checkpoints": [
       {
         "name": "checking",
-        "seq": 14,
+        "seq": 25,
         "step": 3,
         "now": 0,
-        "actors": { "Bank/Deposit/main": { "state": "CHECKING", "memory": {} } }
+        "actors": {
+          "Bank/Deposit/main": {
+            "state": "CHECKING",
+            "memory": {
+              "balanceCents": 0,
+              "balanceBeforeCents": 0,
+              "lastCents": 500,
+              "refusalCode": "",
+              "lastError": "lost"
+            }
+          }
+        }
       }
     ],
-    "events": []
+    "events": [
+      {
+        "seq": 17,
+        "step": 2,
+        "now": 0,
+        "tab": "main:1",
+        "kind": "request",
+        "server": "BankServer",
+        "endpoint": "deposit",
+        "status": "dropped at response",
+        "input": {
+          "account": "hmac:7fae009271187319db0850e5bb449e90e889eeef00c0421094c56977e14a9ab8",
+          "cents": "hmac:ad8cadea1dadf534cf0a30f8fc9cef646f415edbce7001a71ee59968b6c02960",
+          "key": "deposit#1"
+        }
+      },
+      {
+        "seq": 19,
+        "step": 2,
+        "now": 0,
+        "tab": "main:1",
+        "kind": "ended",
+        "actor": "Bank/Deposit/main",
+        "op": "deposit",
+        "attempt": "deposit#1",
+        "channel": "unknown",
+        "reason": "NoResponse"
+      }
+    ]
   },
   "diagnostics": []
 }

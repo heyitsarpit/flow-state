@@ -10,18 +10,71 @@ import { WritesLanesCard } from "../components/writes-lanes-card";
 
 Most UI bugs happen when network writes overlap or a reply disappears on the wire—Flow State fixes that by treating your UI states and network outcomes as one typed graph. Want to build your first working button right away? Jump straight to [Getting Started](/getting-started), or follow the Bank Deposit tour below to see every piece in action.
 
+The same deposit button twice, first with TanStack Query and `useState`, then in Flow State: same endpoint, same buttons, same outcomes.
+
 :::code-group
 
 ```tsx [Before: useMutation + useState]
-const [cents, setCents] = useState(500);
-const [mayHaveLanded, setMayHaveLanded] = useState(false); // [!code hl]
-const mutation = useMutation({
-  mutationFn: postDeposit,
-  onError: (err) => {
-    if (err instanceof NetworkError) setMayHaveLanded(true);
-  },
-});
-// Double-clicks slip through before render; flags disagree on reset.
+class Declined extends Error {
+  constructor(readonly code: string) {
+    super(code);
+  }
+}
+
+function DepositButton() {
+  const queryClient = useQueryClient();
+  const attempt = useRef(crypto.randomUUID());
+  const [mayHaveLanded, setMayHaveLanded] = useState(false);
+
+  const mutation = useMutation({
+    mutationFn: async (cents: number) => {
+      const res = await fetch("/api/accounts/main/deposits", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Idempotency-Key": attempt.current },
+        body: JSON.stringify({ cents }),
+      });
+
+      if (res.status === 422) throw new Declined("limit");
+
+      if (!res.ok) throw new Error(String(res.status));
+    },
+    onSuccess: () => {
+      attempt.current = crypto.randomUUID();
+      setMayHaveLanded(false);
+    },
+    onError: (error) => setMayHaveLanded(!(error instanceof Declined)),
+  });
+
+  const dismiss = () => {
+    setMayHaveLanded(false);
+    mutation.reset();
+  };
+
+  return (
+    <div>
+      <button disabled={mutation.isPending} onClick={() => mutation.mutate(500)}>
+        {mutation.isPending ? "Depositing..." : "Deposit $5"}
+      </button>
+      {mutation.isSuccess && <p>Deposited.</p>}
+      {mutation.error instanceof Declined && (
+        <div>
+          <p>The bank refused it: {mutation.error.code}</p>
+          <button onClick={dismiss}>Dismiss</button>
+        </div>
+      )}
+      {mayHaveLanded && (
+        <div>
+          <p>No answer from the bank. Your deposit may or may not have gone through.</p>
+          <button onClick={() => queryClient.invalidateQueries({ queryKey: ["balance"] })}>
+            Check balance
+          </button>
+          <button onClick={() => mutation.mutate(500)}>Try again</button>
+          <button onClick={dismiss}>Dismiss</button>
+        </div>
+      )}
+    </div>
+  );
+}
 ```
 
 ```tsx [After: Flow State]
@@ -29,6 +82,12 @@ const mutation = useMutation({
 ```
 
 :::
+
+The Before is what a careful team ships, and it still keeps three bugs:
+
+- **A second click can slip through.** `isPending` only disables the button after React re-renders, and a second `DepositButton` has its own mutation. The After's `concurrency: "reject"` lane refuses the overlap on the write itself, and the `Send` guard `O.deposit.idle` keeps the machine out of it.
+- **"Check balance" settles nothing.** It refetches a query, and `mayHaveLanded` stays set until the customer reads the number. In the After, `CHECKING` re-reads the balance by itself and moves to `DONE` once the deposit shows.
+- **Two stores can disagree.** `mutation` and `mayHaveLanded` are separate, so a stale flag can sit beside a success. The After has one state: `unknown: E.Unsure` is the only way into `CHECKING`.
 
 ## Model states and Effect seams
 
@@ -38,16 +97,18 @@ Instead of burying control flow inside boolean flags, put finite modes in `state
 // [!include examples/bank/parts/api.ts:errors-and-port]
 ```
 
+The `Deposit` definition lists every state, event, memory field and operation the feature has:
+
+```ts
+// [!include examples/bank/parts/deposit.ts:deposit-def]
+```
+
 ## States, events, and memory
 
 Every machine splits pure structure (`definition`) from transitions (`machine`), so Flow State can check your entire app graph before a single line executes. Compound states group shared handlers, while `Flow.initial` keeps typed memory across turns — see [States & Events](/machines/states-and-events).
 
 ```ts
-// [!include examples/guides/start-here.tsx:intro-def]
-```
-
-```ts
-// [!include examples/guides/start-here.tsx:intro-machine]
+// [!include examples/bank/parts/deposit.ts:open-state]
 ```
 
 ## Guards, schedules, and rules
@@ -55,15 +116,17 @@ Every machine splits pure structure (`definition`) from transitions (`machine`),
 Guards return `deny("Reason")` instead of silently swallowing clicks, while declarative `schedules` cancel automatically when their owning state exits. Declare `rules(...)` on a machine definition to check invariants and before-and-after transitions on every run — see [Guards](/machines/guards), [Schedules](/machines/schedules), and [Rules](/machines/rules).
 
 ```ts
-// [!include examples/guides/start-here.tsx:guarded-machine]
+// [!include examples/bank/parts/deposit.ts:already-sending]
+
+// [!include examples/bank/parts/deposit.ts:deposit-not-sent]
 ```
 
 ```ts
-// [!include examples/guides/start-here.tsx:timed-machine]
+// [!include examples/bank/parts/deposit.ts:done-state]
 ```
 
 ```ts
-// [!include examples/guides/start-here.tsx:deposit-rules]
+// [!include examples/bank/parts/deposit.ts:rules-block]
 ```
 
 ## Compose with traits and subroutines
@@ -79,7 +142,7 @@ Plain JavaScript helpers hide timers and guards from static checks, so Flow Stat
 ```
 
 ```ts
-// [!include examples/guides/start-here.tsx:verified-machine]
+// [!include examples/bank/parts/deposit.ts:verifying-state]
 ```
 
 ## Reads, writes, streams, and domains
@@ -104,7 +167,7 @@ Keep network reads and live feeds outside machines using `resource` and [Effect 
 Map those outcomes inside `operations` on your definition. Then run one-shot `actions` on transitions, or keep `activities` active in a state:
 
 ```ts
-// [!include examples/guides/start-here.tsx:ops-def-only]
+// [!include examples/bank/parts/deposit.ts:deposit-ops]
 ```
 
 ## Apps, React, and context
@@ -116,8 +179,17 @@ Combine machines into one `app`, and supply live services (`BankLive`, built wit
 ```
 
 ```tsx
-// [!include examples/bank/parts/views.tsx:deposit-button]
+// [!include examples/bank/parts/views.tsx:deposit-outcome]
 ```
+
+<details>
+<summary>The whole Deposit machine</summary>
+
+```ts
+// [!include examples/bank/parts/deposit.ts:deposit-machine]
+```
+
+</details>
 
 ## Stories, testing, presentations, and CLI
 
@@ -138,8 +210,6 @@ A `Story` replays an inert script against your real setup and a stateful `Fake.s
 
 ```ts
 // [!include examples/bank/parts/stories.ts:lost-deposit]
-
-// [!include examples/guides/start-here.tsx:lost-deposit-run]
 ```
 
 :::terminal
@@ -176,8 +246,10 @@ npx flow story run bank/lost-deposit
 story bank/lost-deposit
 
 checkpoints
-  ╰─ checking  @0ms  Bank/Deposit[main] CHECKING · Bank/Theme[main] AUTO
-✓ passed · 4 steps · 3 turns · 0 denials · 1 issue · 1 checkpoint
+  ╰─ checking  @0ms  ! 1 unsettled
+     Bank/Deposit[main] CHECKING
+────────────────────────────────────────────────────────────────────────────────────────────
+✓ passed · 4 steps · 3 turns · 0 denials · 1 unknown ending · 1 checkpoint (1 with unsettled work)
 ```
 
 </details>

@@ -1,7 +1,5 @@
 // Events, guards and timers
 
-// Prose: TBD
-
 import assert from "node:assert/strict";
 import { Duration, Effect, Schema } from "effect";
 import {
@@ -15,8 +13,6 @@ import {
   transaction,
 } from "flow-state";
 import { Story } from "flow-state/testing";
-
-// Prose: TBD
 
 // Example: events with payloads and an emit
 export const Cart = definition({
@@ -66,8 +62,6 @@ assert.equal(ordered.checkpoints.ordered.read(cart)?.state, "CHECKED_OUT");
 
 assert.equal(ordered.checkpoints.ordered.read(cart)?.memory.items, 2);
 
-// Prose: TBD
-
 // Example: refuse an event with a reason
 export const Door = definition({
   id: "Docs/Door",
@@ -114,8 +108,6 @@ assert.equal(entered.checkpoints.refused.read(door)?.state, "LOCKED");
 
 assert.equal(entered.checkpoints.open.read(door)?.state, "OPEN");
 
-// Prose: TBD
-
 // Example: a timer that fires once
 export const Toast = definition({
   id: "Docs/Toast",
@@ -160,8 +152,6 @@ assert.equal(timed.checkpoints.shown.read(toast)?.state, "SHOWN");
 
 assert.equal(timed.checkpoints.hidden.read(toast)?.state, "HIDDEN");
 
-// Prose: TBD
-
 // Example: a write that can fail
 export class Declined extends Schema.TaggedError<Declined>()("Declined", { code: Schema.String }) {}
 
@@ -174,8 +164,6 @@ export const pay = transaction({
   commit: (input) =>
     input.orderId === "" ? Effect.fail(new Declined({ code: "empty" })) : Effect.void,
 });
-
-// Prose: TBD
 
 // Example: map each ending of the write to an event
 export const Checkout = definition({

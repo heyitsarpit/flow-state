@@ -5,7 +5,7 @@ export function Footer() {
   return (
     <>
       <ScrollActivity />
-      <ThemeLab />
+      {import.meta.env.DEV ? <ThemeLab /> : null}
     </>
   );
 }

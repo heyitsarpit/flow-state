@@ -44,7 +44,7 @@ declare module "vite-plus/test" {
 
   export { expectTypeOf } from "expect-type";
   export const inject: <K extends keyof ProvidedContext>(key: K) => ProvidedContext[K];
-  export const describe: TestApi;
+  export const afterEach: (body: () => void | Promise<void>) => void;  export const describe: TestApi;
   export const expect: ExpectApi;
   export const it: ItApi;
   // Only a fresh module registry, for a test that loads a second copy of a package; no mocking.

@@ -15,8 +15,6 @@ import {
   runtimeSetup,
 } from "flow-state";
 
-// Prose: TBD
-
 // Example: catch the FlowError a call raises, and print it safely
 // Codes: errors.md
 export const Counter = definition({
@@ -41,8 +39,6 @@ assert.ok(refused.failure instanceof FlowError);
 assert.ok(refused.failure.diagnostics.every((diagnostic) => diagnostic instanceof Diagnostic));
 
 assert.ok(renderAll(refused.failure, "terse").includes(refused.failure.code));
-
-// Prose: TBD
 
 // Example: read a failure at the boundary of a Runtime
 export const bootFails = Effect.gen(function* () {

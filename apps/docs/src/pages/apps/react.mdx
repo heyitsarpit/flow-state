@@ -25,7 +25,13 @@ _Components subscribe atomically to shared or local actors without `useEffect` s
 Wrap your app—or a single feature section—in `<FlowProvider>`. It constructs your runtime once on mount, shares it across siblings, and disposes it cleanly when unmounted.
 
 ```tsx
-// [!include examples/guides/react.tsx:pay-overview]
+// [!include examples/bank/parts/views.tsx:bank-view]
+```
+
+`DepositPanel` is the component inside it; it reads the shared deposit actor and renders one `PresetButton` per amount:
+
+```tsx
+// [!include examples/bank/parts/views.tsx:deposit-panel]
 ```
 
 Pass `setup` to `<FlowProvider>` when React should own the runtime lifecycle. Pass `runtime` when you manage disposal yourself, or pass `surface` from `surfaceOf(runtime)`.
@@ -38,7 +44,7 @@ Choose between shared and component-local hooks based on how long the actor's st
 - **`useActorByRef(ref)`** (with no second argument) observes an already-live actor without starting it, returning `null` if absent.
 - **`useActor(Machine, options)`** creates a local actor tied to one component instance inside `.map(...)`, passing `input` for `Flow.input` fields alongside reactive `props`.
 
-Say you render `$5`, `$10`, and `$25` preset buttons where each needs two clicks (_"click once to arm, click again to confirm"_) and disarms automatically when `disabled` flips `true`. Compare `useEffect` prop syncing against `useActor`:
+Say you render `$5` and `$10` preset buttons where each needs two clicks (_"click once to arm, click again to confirm"_) and disarms automatically when `disabled` flips `true`. Compare `useEffect` prop syncing against `useActor`:
 
 :::code-group
 
@@ -92,7 +98,7 @@ Declare `props` and `emits` on `QuickPreset` using [`Schema`](/effect-basics) (t
 <summary>Show setup</summary>
 
 ```tsx
-// [!include examples/guides/react.tsx:cooldown-summary]
+// [!include examples/guides/react.tsx:cooldown-machine]
 ```
 
 </details>
@@ -108,26 +114,34 @@ Keep component updates surgical and side-effect timing predictable with four Rea
 
 :::code-group
 
-```tsx [Before: useEffect flag dance]
-function CooldownBanner({ cooled, onReady }: { cooled: boolean; onReady: () => void }) {
-  const [notified, setNotified] = useState(false);
+```tsx [Before: useEffect timer]
+function RetryBanner({ onReady }: { readonly onReady: () => void }) {
+  const [cooling, setCooling] = useState(true);
 
   useEffect(() => {
-    if (cooled && !notified) {
-      setNotified(true);
-      onReady(); // can double-fire in Strict Mode or drift on resets
-    }
-  }, [cooled, notified, onReady]);
+    const timer = setTimeout(() => {
+      setCooling(false);
+      onReady(); // a new onReady identity restarts the timer
+    }, 5000);
 
-  return null;
+    return () => clearTimeout(timer);
+  }, [onReady]);
+
+  return <span>{cooling ? "Cooling down" : "Ready"}</span>;
 }
 ```
 
-```tsx [After: useOnEmit + useNow]
-// [!include examples/guides/react.tsx:cooldown-banner]
+```tsx [After: useView + useOnEmit]
+// [!include examples/guides/react.tsx:retry-banner]
 ```
 
 :::
+
+After a failed retry the `Cooldown` machine returns to `COOLING` on `Fail` and arms its five-second schedule again, so the banner never needs its own timer. The clock is a separate component that reads `useNow`:
+
+```tsx
+// [!include examples/guides/react.tsx:status-clock]
+```
 
 ## Pitfalls
 

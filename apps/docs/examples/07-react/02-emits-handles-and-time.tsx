@@ -1,7 +1,5 @@
 // Emits, handles and time
 
-// Prose: TBD
-
 import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
 import { Schema } from "effect";
@@ -16,8 +14,6 @@ import {
   useOnEmit,
   useView,
 } from "flow-state/react";
-
-// Prose: TBD
 
 // Example: a component that hears a machine's emit
 export const Picker = definition({
@@ -72,8 +68,6 @@ export const interactQuantityView = async (container: HTMLElement) => {
   assert.equal(button.textContent, "6");
 };
 
-// Prose: TBD
-
 // Example: spread a handle on an element, so its events become sends
 export const Lamp = definition({
   id: "Docs/Lamp",
@@ -122,8 +116,6 @@ export const interactSwitchView = async (container: HTMLElement) => {
 
   assert.equal(button.textContent, "ON");
 };
-
-// Prose: TBD
 
 // Example: show the Runtime's time
 const Clock = () => {

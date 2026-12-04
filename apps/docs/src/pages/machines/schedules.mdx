@@ -9,7 +9,7 @@ A `setTimeout` inside `useEffect` loves to outlive its screen—firing seconds a
 <details>
 <summary>At a glance</summary>
 
-- **Imports:** `actorRef`, `app`, `definition`, `Flow`, `machine`, `runtimeSetup` from `flow-state`; `useNow`, `useActorByRef`, `useView` from `flow-state/react`; `Story`, `type Rule` from `flow-state/testing`; `Schema`, `Duration`, `Schedule` from `effect`.
+- **Imports:** `definition`, `machine`, `Flow`, `runtimeSetup` from `flow-state`; `useNow`, `useActorByRef`, `useView` from `flow-state/react`; `Story` from `flow-state/testing`; `Schema` (and `Duration`, `Schedule`) from `effect`; the Bank's `depositActor`, `accountBalance`.
 - **Effect types used:** `Duration.Input` (human string delays like `"5 seconds"` or `"300 millis"`), `Schedule.Schedule` (for backoff or repeated firing).
 - **Runtime rules:** Every schedule is declared on `definition.schedules` first; timers auto-cancel the instant their owning state exits; Story `.advance("5 seconds")` moves the virtual clock deterministically in sub-milliseconds.
 
@@ -17,61 +17,75 @@ A `setTimeout` inside `useEffect` loves to outlive its screen—firing seconds a
 
 ## Auto-cancel deadlines when a state exits
 
-Declare schedule names in `definition.schedules`, then attach each timer to its owning state. Entering `DONE` arms the timer automatically, and leaving that state cancels it cleanly:
+Declare schedule names in `definition.schedules` (the Bank's `Deposit` declares `recheck` and `autoReset`), then attach each timer to its owning state. Entering `DONE` arms the timer automatically, and leaving that state cancels it cleanly:
 
 ```ts
-// [!include examples/guides/schedules.tsx:auto-reset]
+// [!include examples/bank/parts/deposit.ts:done-state]
 ```
 
-When `DONE` transitions back to `OPEN`—whether via `AutoReset` or an explicit user event—the pending timer disappears with zero manual `clearTimeout` calls.
+When `DONE` transitions back to `OPEN.EDITING`, whether through `AutoReset` or the root `Reset`, the pending timer disappears with zero manual `clearTimeout` calls. The Story below fast-forwards the five seconds:
+
+```ts
+// [!include examples/bank/parts/stories.ts:auto-resets]
+```
 
 ## Arm, disarm, and restart timers on events
 
-Control event-driven timers with `armOn` and `disarmOn` inside a state's schedule map. Add `restartOn` when events should reset the countdown:
-
-- **Retry cooldown:** wait for `E.Failed` before counting down five seconds, or clear early on `E.Cancel`:
+Control event-driven timers with `armOn` inside a state's schedule map. `CHECKING` arms its `recheck` timer on entry and re-arms it on every `Recheck`, so each tick reads the balance again (`invalidate` then `lookup`) and the first read that covers the deposit settles it into `DONE`:
 
 ```ts
-// [!include examples/guides/schedules.tsx:retry-cooldown]
+// [!include examples/bank/parts/deposit.ts:checking-state]
 ```
 
-- **Debounced input:** declare a `restartOn` key using [Effect `Schema`](https://effect.website/docs/schema/introduction) (like Zod), then return the watched value so every keystroke resets the window:
+Fast-forwarding three seconds triggers one recheck and settles the lost deposit:
 
 ```ts
-// [!include examples/guides/schedules.tsx:draft-debounce]
+// [!include examples/bank/parts/stories.ts:rechecks-on-schedule]
 ```
 
-Pass `[Flow.entry, E.Failed]` to `armOn` when a timer should start on entry and re-arm on an event.
+Fragments carry timers too. `RetryCooldown` starts a five-second cooldown on `Failed` and blocks `Retry` with a denial until `Cooled` arrives:
+
+```ts
+// [!include examples/bank/parts/fragments.ts:retry-cooldown]
+```
+
+Add `restartOn` when events should reset the countdown. `Debounce` declares a `restartOn` key using [Effect `Schema`](https://effect.website/docs/schema/introduction) (like Zod) and returns the watched draft, so every keystroke resets the 300 millisecond window:
+
+```ts
+// [!include examples/bank/parts/fragments.ts:debounce]
+```
+
+Pass `[Flow.entry, E.Recheck]` to `armOn` when a timer should start on entry and re-arm on an event. `restartOn` already arms the timer, so only `Flow.entry` may appear beside it.
 
 ## Configure dynamic delays, backoff, and keyed or paused timers
 
-For dynamic delays or retries, pass a callback returning a duration string (`"500 millis"`) or an [Effect `Schedule`](https://effect.website/docs/schedule/introduction) under `schedule`:
+For dynamic delays or retries, give `schedule` a duration string (`"500 millis"`) or an [Effect `Schedule`](https://effect.website/docs/schedule/introduction) such as `Schedule.exponential("200 millis")`.
+
+Declare `key` and `pausedBy` fields in your schedule declaration. Then configure per-key `keys` or `paused` predicates on the state to freeze countdowns while offline. This sketch polls each account's balance every 30 seconds, and each tick re-reads it through the Bank's `accountBalance` resource:
 
 ```ts
-// [!include examples/guides/schedules.tsx:reconcile]
+// [!include examples/guides/schedules.tsx:polled-def]
 ```
-
-Declare `key` and `pausedBy` fields in your schedule declaration. Then configure per-key `keys` or `paused` predicates on the state to freeze countdowns while offline:
 
 ```ts
-// [!include examples/guides/schedules.tsx:polled]
+// [!include examples/guides/schedules.tsx:polled-machine]
 ```
 
-Use `E.PollAccount.from(({ key }) => ({ account: key.account }))` so each timer key maps onto the typed event payload. Paused timers show `{ left, pausedBy }` on `snapshot.schedules` instead of `{ dueAt }`.
-
-## Show live countdowns and fast-forward test clocks
-
-Never call `Date.now()` directly inside components—it freezes under virtual Story clocks. Read `useNow("100 millis")` alongside `snapshot.schedules`, and fast-forward tests cleanly in Stories:
+`E.PollAccount.from(({ key }) => ({ account: key.account }))` maps each timer key onto the typed event payload, and `SetOffline` flips the `Offline` pause. A failed read marks the balance `stale` instead of throwing it away, and the view below shows both. Paused timers show `{ left, pausedBy }` on `snapshot.schedules` instead of `{ dueAt }`.
 
 ```tsx
-// [!include examples/guides/schedules.tsx:setup-and-badge]
+// [!include examples/guides/schedules.tsx:poller-view]
 ```
 
-```ts
-// [!include examples/guides/schedules.tsx:timed-story]
+## Show live countdowns
+
+Never call `Date.now()` directly inside components: it freezes under virtual Story clocks. Read `useNow("100 millis")` alongside `snapshot.schedules`:
+
+```tsx
+// [!include examples/guides/schedules.tsx:auto-reset-badge]
 ```
 
-`TimerView` exposes `dueAt` only while running, so checking `"dueAt" in timer` safely narrows before subtracting `now`. Running `autoResets.run()` advances the virtual clock by five seconds and leaves `autoResetActor` in `"OPEN"` at the `"reset"` checkpoint.
+`TimerView` exposes `dueAt` only while running, so checking `"dueAt" in timer` safely narrows before subtracting `now`.
 
 Explore full timer types across the Reference:
 
@@ -82,7 +96,7 @@ Explore full timer types across the Reference:
 
 :::warning[A timer never fired because the state exited first]
 
-Every schedule belongs to the state where it's declared. If any handler moves out of `DONE` before `"5 seconds"` elapses, the runtime cancels the timer automatically.
+Every schedule belongs to the state where it's declared. If any handler moves out of `DONE` before `"5 seconds"` elapses (or out of `CHECKING` before its recheck), the runtime cancels the timer automatically.
 
 :::
 
@@ -101,8 +115,8 @@ Stories and presentations run on Effect's deterministic test clock, where `Date.
 ## Recap
 
 - Declare schedules on `definition` and attach them to the owning state so exits cancel timers automatically.
-- Use `armOn` and `disarmOn` for event cooldowns, and add `restartOn` for debounces.
-- Reach for `Effect.Schedule`, per-key timers, and pause predicates for retries and offline freezes.
+- Use `armOn` for event cooldowns and rechecks, and add `restartOn` for debounces.
+- Reach for an Effect `Schedule`, per-key timers, and pause predicates for retries and offline freezes.
 - Read live time via `useNow` and test time deterministically via `.advance("5 seconds")`.
 
 **Next:** [Rules](/machines/rules) · [Stories & Fakes](/testing/stories-and-fakes) · **Reference:** [Core Machines](/reference/core-machines) · [Runtime & Actors](/reference/core-runtime)

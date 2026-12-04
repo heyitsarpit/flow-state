@@ -17,6 +17,8 @@ Boolean flags drift easily into impossible combinations—a media player ends up
 
 ## Separate machine shape from transitions
 
+This page uses a media player, not the Bank, because states, memory and nesting read clearest on something you can hear. The Bank's own `Deposit` machine appears from [Getting Started](/getting-started) on.
+
 Every machine splits into a `definition` shape and a `machine` of transitions. Describe fields with [Effect `Schema`](https://effect.website/docs/schema/introduction) (like Zod) so static tools inspect your graph before boot:
 
 ```ts
@@ -33,7 +35,7 @@ Memory holds quantities, inputs, and secrets alongside your current state. Wrap 
 // [!include examples/guides/states-and-events.ts:player-memory]
 ```
 
-Handlers return partial updates inside `updateMemory`, merging only the fields you change while leaving the rest intact.
+`Play` writes `plays` and the private `streamKey`; `Rename` reads `streamKey` into the public `note`. Handlers return partial updates inside `updateMemory`, merging only the fields you change while leaving the rest intact.
 
 ## Nest states, remember the active child, and re-enter
 

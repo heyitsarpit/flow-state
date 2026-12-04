@@ -1,5 +1,10 @@
 // Persistence guide
-import assert from "node:assert/strict";
+import { ProofFailed } from "./parts/proof.ts";
+import { storeCases, storeRunner } from "./parts/store-runner.ts";
+
+const { describe, it } = storeRunner;
+
+// [!region full]
 import { Effect, Layer, Option, Schema } from "effect";
 import { actorRef, app, definition, Flow, machine, runtimeSetup } from "flow-state";
 import {
@@ -28,6 +33,8 @@ export const CartMachine = machine(Cart, ({ S }) => ({
     },
   },
 }));
+
+export const cart = actorRef(CartMachine, "main");
 // [!endregion cart-def]
 
 export const Search = definition({
@@ -48,13 +55,16 @@ export const shopApp = app({
 });
 
 // [!region browser-setup]
-export const browserSetup = runtimeSetup({
-  app: shopApp,
-  scope: "user-42",
-  persistence: { captureMs: 0 },
-  services: layerIndexedDb(), // [!code hl]
-});
+const browserSetupFor = (userId: string) =>
+  runtimeSetup({
+    app: shopApp,
+    scope: `user-${userId}`, // one scope per signed-in user
+    persistence: {},
+    services: layerIndexedDb(), // [!code hl]
+  });
 // [!endregion browser-setup]
+
+export const browserSetup = browserSetupFor("42");
 
 // [!region test-setup]
 export const testSetup = runtimeSetup({
@@ -66,17 +76,16 @@ export const testSetup = runtimeSetup({
 // [!endregion test-setup]
 
 // [!region sign-out]
-export const signOut = Effect.gen(function* () {
-  const runtime = testSetup.construct();
-  yield* runtime.ready();
-  yield* runtime.dispose({ forget: true }); // [!code hl]
-});
+const signOut = (runtime: ReturnType<typeof browserSetup.construct>) =>
+  Effect.gen(function* () {
+    runtime.ensureActor(cart).send(Cart.E.Add({ sku: "mug" })); // the cart holds a mug
+    yield* runtime.dispose({ forget: true }); // [!code hl]
+  });
 // [!endregion sign-out]
 
-export const cart = actorRef(CartMachine, "main");
+// [!region multi-tab]
 const second = Tab("second");
 
-// [!region multi-tab]
 export const multiTabStory = Story.app(testSetup, {
   id: "guide-persistence/tabs",
   fixtures: [],
@@ -152,30 +161,25 @@ export const layerMapStore = Layer.effect(
 // [!endregion custom-store]
 
 // [!region verify-store]
-const registerStoreContract = (
-  describeFn: (name: string, body: () => void) => void,
-  itFn: (name: string, body: () => Promise<void>) => void,
-) => {
-  storeContract("map store", layerMapStore, { describe: describeFn, it: itFn }); // [!code hl]
-};
+// import { describe, it } from "vitest";
+storeContract("map store", layerMapStore, { describe, it }); // [!code hl]
 // [!endregion verify-store]
-
-const cases: Array<() => Promise<void>> = [];
-
-registerStoreContract(
-  (_name, body) => body(),
-  (_name, body) => void cases.push(body),
-);
+// [!endregion full]
 
 export const provePersistence = Effect.gen(function* () {
-  for (const runCase of cases) {
+  const runtime = testSetup.construct();
+
+  yield* runtime.ready();
+  yield* signOut(runtime);
+
+  for (const runCase of storeCases) {
     // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: storeContract cases return Promises
     yield* Effect.tryPromise({
       try: () => runCase(),
-      catch: (error) =>
-        new StorageFailure({ reason: error instanceof Error ? "failed" : "failed" }),
+      catch: (error) => new ProofFailed({ message: String(error) }),
     });
   }
 
-  assert.ok(cases.length > 0);
+  if (storeCases.length === 0)
+    return yield* new ProofFailed({ message: "storeContract registered nothing" });
 });

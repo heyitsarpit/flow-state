@@ -1,7 +1,10 @@
 // Privacy guide
-import assert from "node:assert/strict";
-import { Effect, Redacted, Schema } from "effect";
-import { actorRef, app, definition, Flow, machine, runtimeSetup } from "flow-state";
+import { Effect } from "effect";
+import { ProofFailed } from "./parts/proof.ts";
+
+// [!region full]
+import { Redacted, Schema } from "effect";
+import { actorRef, app, definition, deny, Flow, machine, runtimeSetup } from "flow-state";
 import { dehydrate } from "flow-state/server";
 import { defineConfig, Story, traceView } from "flow-state/testing";
 
@@ -14,15 +17,19 @@ export const CardEntry = definition({
       cardNumber: Schema.Redacted(Schema.String),
       holder: Schema.String.annotate({ sensitive: true }),
     },
+    TypeCvv: { cvv: Schema.Redacted(Schema.String) },
+    Pay: {},
+    Clear: {},
   },
   memory: {
     cardNumber: Flow.initial(Schema.Redacted(Schema.String), Redacted.make("")), // [!code hl]
     holder: Flow.initial(Schema.String.annotate({ sensitive: true }), ""),
-    cvvDraft: Flow.private(Flow.initial(Schema.String, "")),
+    cvvDraft: Flow.private(Flow.initial(Schema.Redacted(Schema.String), Redacted.make(""))),
   },
 });
 // [!endregion card-def]
 
+// [!region card-machine]
 export const CardEntryMachine = machine(CardEntry, ({ S }) => ({
   default: S.EMPTY,
   states: {
@@ -34,21 +41,55 @@ export const CardEntryMachine = machine(CardEntry, ({ S }) => ({
         },
       },
     },
-    ENTERED: {},
+    ENTERED: {
+      on: {
+        TypeCvv: { updateMemory: ({ event }) => ({ cvvDraft: event.cvv }) },
+        Pay: {
+          guard: [
+            ({ memory }) => Redacted.value(memory.cvvDraft).length === 3 || deny("CvvMissing"),
+          ],
+          updateMemory: () => ({ cvvDraft: Redacted.make("") }),
+        },
+        Clear: {
+          target: S.EMPTY,
+          updateMemory: () => ({
+            cardNumber: Redacted.make(""),
+            holder: "",
+            cvvDraft: Redacted.make(""),
+          }),
+        },
+      },
+    },
   },
 }));
 
 export const cardActor = actorRef(CardEntryMachine, "main");
 export const cardApp = app({ id: "guide/privacy", machines: { card: CardEntryMachine } });
 export const cardSetup = runtimeSetup({ app: cardApp });
+// [!endregion card-machine]
 
 // [!region digest-config]
-export const privacyConfig = defineConfig({
-  apps: [{ app: cardApp, stories: ["src/**/*.stories.ts"] }],
-  digestKey: "0123456789abcdef".repeat(4), // [!code hl]
-});
+const digestKey = process.env.FLOW_DIGEST_KEY;
+
+const apps = [{ app: cardApp, stories: ["src/**/*.stories.ts"] }];
+
+export const privacyConfig =
+  digestKey === undefined ? defineConfig({ apps }) : defineConfig({ apps, digestKey }); // [!code hl]
 // [!endregion digest-config]
 
+// [!region dehydrate-private]
+const dehydrateCard = () =>
+  dehydrate(
+    cardSetup,
+    (runtime) => {
+      const actor = runtime.ensureActor(cardActor);
+      actor.send(CardEntry.E.Enter({ cardNumber: Redacted.make("4242"), holder: "Ada" })); // [!code hl]
+    },
+    { within: "1 second" },
+  );
+// [!endregion dehydrate-private]
+
+// [!region trace-view]
 export const enteredStory = Story.app(cardSetup, {
   id: "guide-privacy/entered",
   fixtures: [],
@@ -56,36 +97,34 @@ export const enteredStory = Story.app(cardSetup, {
 })
   .ensure(cardActor)
   .send(cardActor, CardEntry.E.Enter({ cardNumber: Redacted.make("4242"), holder: "Ada" }))
-  .checkpoint("entered");
+  .send(cardActor, CardEntry.E.TypeCvv({ cvv: Redacted.make("xyz") }))
+  .send(cardActor, CardEntry.E.Pay())
+  .checkpoint("paid");
+
+const traceJson = (run: Awaited<ReturnType<typeof enteredStory.run>>) =>
+  JSON.stringify(traceView(run)); // [!code hl]
+// [!endregion trace-view]
+
+// [!endregion full]
 
 export const provePrivacy = Effect.gen(function* () {
-  // [!region dehydrate-private]
   // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: dehydrate returns a Promise
   const payload = yield* Effect.tryPromise({
-    try: () =>
-      dehydrate(
-        cardSetup,
-        (runtime) => {
-          const actor = runtime.ensureActor(cardActor);
-          actor.send(CardEntry.E.Enter({ cardNumber: Redacted.make("4242"), holder: "Ada" })); // [!code hl]
-        },
-        { within: "1 second" },
-      ),
-    catch: (error) => new Error(String(error)),
+    try: dehydrateCard,
+    catch: (error) => new ProofFailed({ message: String(error) }),
   });
-  // [!endregion dehydrate-private]
 
   // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: Story.run returns a Promise
   const enteredRun = yield* Effect.tryPromise({
     try: () => enteredStory.run(),
-    catch: (error) => new Error(String(error)),
+    catch: (error) => new ProofFailed({ message: String(error) }),
   });
 
-  // [!region trace-view]
-  const view = traceView(enteredRun);
-  const json = JSON.stringify(view); // [!code hl]
-  // [!endregion trace-view]
+  const json = traceJson(enteredRun);
 
-  assert.ok(!json.includes("4242") && !json.includes("Ada"));
-  assert.ok(!JSON.stringify(payload).includes("4242"));
+  if (json.includes("4242") || json.includes("Ada") || json.includes("xyz"))
+    return yield* new ProofFailed({ message: "the trace shows a secret" });
+
+  if (JSON.stringify(payload).includes("4242"))
+    return yield* new ProofFailed({ message: "the payload shows the card number" });
 });

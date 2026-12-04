@@ -11,6 +11,7 @@ import {
   lostDeposit,
   rechecksAfterThreeSeconds,
   reconcilesOnCheck,
+  refusedAndDismissed,
   verifiesAndDeposits,
 } from "../examples/bank/parts/stories.ts";
 import { bankView, interactBankView, rowStatus } from "../examples/bank/parts/views.tsx";
@@ -132,6 +133,17 @@ describe("canonical Bank module proof", () => {
     expect(
       dismissed ? rowStatus(Deposit.O.deposit.get(dismissed.operations, MAIN_ACCOUNT)) : "",
     ).toBe("Idle");
+  });
+
+  it("refuses a deposit over the limit, then Dismiss reopens editing", async () => {
+    const run = await refusedAndDismissed.run();
+    assertCleanRun(run);
+
+    const refused = run.checkpoints.refused.read(depositActor);
+    expect(refused?.state).toBe("REFUSED");
+    expect(refused?.memory.refusalCode).toBe("limit");
+    expect(run.checkpoints.dismissed.read(depositActor)?.state).toBe("OPEN.EDITING");
+    expect(run.checkpoints.dismissed.read(BankServer).balance).toBe(0);
   });
 
   it("mounts and interacts with bankView React panel cleanly", async () => {

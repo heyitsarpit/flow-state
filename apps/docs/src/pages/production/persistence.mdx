@@ -20,13 +20,13 @@ Reloading the browser mid-flow usually destroys in-memory drafts or—worse—le
 
 ## Opt specific machines into storage with `persist: true`
 
-Keep transient UI inputs like search queries ephemeral while saving durable drafts like a shopping cart. Add `persist: true` to the machine's `definition`:
+This page uses a shopping cart instead of the Bank deposit, because the Bank deposit is not a draft worth restoring. Keep transient UI inputs like search queries ephemeral while saving durable drafts like a shopping cart. Add `persist: true` to the machine's `definition`:
 
 ```ts
 // [!include examples/guides/persistence.ts:cart-def]
 ```
 
-Choose `layerIndexedDb()` in production (which opens a dedicated per-app database by default) and `layerMemory()` with `persistence: { captureMs: 0 }` in tests so writes flush immediately instead of coalescing on the 5-second default interval:
+Choose `layerIndexedDb()` in production (which opens a dedicated per-app database by default) with one `scope` per signed-in user, and `layerMemory()` with `persistence: { captureMs: 0 }` in tests so writes flush immediately instead of coalescing on the 5-second default interval:
 
 :::code-group
 
@@ -46,7 +46,7 @@ To persist fetched read cache entries independently of actors, pass `{ persist: 
 
 If the browser reloads while a write is still in flight, Flow State never blindly repeats the remote request. On restore, queued commits that never left the client end as `NotSent` (`Restored`), while already acknowledged writes whose reply was lost restore as `unknown` (`Restored`) so your machine moves to its checking or recovery state honestly.
 
-When a user signs out, pass `{ forget: true }` to `runtime.dispose(...)` so every record in that scope is cleared before ownership releases:
+When a user signs out, pass `{ forget: true }` to `runtime.dispose(...)` on the signed-in user's runtime (the one built from `browserSetup` above; here the cart holds a mug) so every record in that scope is cleared before ownership releases:
 
 ```ts
 // [!include examples/guides/persistence.ts:sign-out]
@@ -74,7 +74,7 @@ Test multi-tab and lock scenarios deterministically using `Tab` and `.openTab(..
 
 ## Build and verify a custom `Store` with `storeContract`
 
-For native or server environments like SQLite in Electron or AsyncStorage in React Native, implement the Effect `Store` service (`load`, `write(batch)`, `clear`) reading `{ app, scope }` from `StoreScope`. Map backend errors to `StorageFailure({ reason })` (`"quota"`, `"closed"`, `"aborted"`, `"fenced"`, or `"failed"`), then verify your `Layer` with `storeContract`:
+For native or server environments like SQLite in Electron or AsyncStorage in React Native, implement the Effect `Store` service (`load`, `write(batch)`, `clear`) reading `{ app, scope }` from `StoreScope`. Map backend errors to `StorageFailure({ reason })` (`"quota"`, `"closed"`, `"aborted"`, `"fenced"`, or `"failed"`), then verify your `Layer` with `storeContract`, passing your test runner's `describe` and `it`:
 
 :::code-group
 
@@ -95,7 +95,7 @@ For native or server environments like SQLite in Electron or AsyncStorage in Rea
 
 </details>
 
-`storeContract` registers 17 contract tests verifying atomic multi-key writes, issue ordering, fencing across reopened scopes, exact UTF‑8/1MB string preservation, and `closed` refusal after disposal.
+`storeContract` registers the contract's cases, verifying atomic multi-key writes, issue ordering, fencing across reopened scopes, exact text preservation (including a one-megabyte string), and `closed` refusal after disposal.
 
 ## Pitfalls
 
@@ -127,10 +127,10 @@ Shared actors of `persist: true` machines require durable attempt storage before
 - **Reference:** [Persistence](/reference/persistence) and [Stories & Config](/reference/testing-stories).
 
 <details>
-<summary>Full runnable example (05-persistence/01-persist-and-restore.ts)</summary>
+<summary>Full runnable example</summary>
 
 ```ts
-// [!include examples/05-persistence/01-persist-and-restore.ts:full]
+// [!include examples/guides/persistence.ts:full]
 ```
 
 </details>

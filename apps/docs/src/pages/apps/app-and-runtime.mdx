@@ -15,8 +15,8 @@ _One static graph checks services and context wires up front, then one runtime d
 <summary>At a glance</summary>
 
 - **Core (`flow-state`):** `app`, `actorRef`, `runtimeSetup`, `RuntimeDefaults`, `surfaceOf`, `definition`, `machine`, `Flow`.
-- **Effect (`effect`):** `Context`, `Effect`, `Layer`, `Option`, `Schema`.
-- **Effect roles:** `Schema` validates inputs; `Context.Service` declares ports; `Layer` supplies implementations; `Effect` wraps lifecycle steps; `Option` holds optional snapshots.
+- **Effect (`effect`):** `Context`, `Effect`, `Layer`, `Schema`.
+- **Effect roles:** `Schema` validates inputs; `Context.Service` declares ports; `Layer` supplies implementations; `Effect` wraps lifecycle steps.
 - **Rules:** register every machine in `app`; `actorRef` rejects machines with React `props`; lazy `{ id, load }` entries must match `definition.id` and load within `lazyLoadTimeout` (`10 seconds`).
 
 </details>
@@ -26,18 +26,18 @@ _One static graph checks services and context wires up front, then one runtime d
 A machine is a blueprint; an actor is a running instance inside a runtime. Register every machine in `app` so Flow State verifies context links and service ports before rendering, then name shared instances with `actorRef` using [`Schema`](/effect-basics) to validate inputs.
 
 ```ts
-// [!include examples/guides/app-and-runtime.ts:runtime-machine]
+// [!include examples/bank/runtime.ts:actors-and-app]
 ```
 
-Pass a string ID (like `"main"`) when a machine has no `Flow.input` fields, or pass the exact input object—such as `actorRef(DepositMachine, { account: "checking" })`—when it does. Sending `Deposit.E.Send({ cents: 500 })` to `checkingDeposit` leaves a separate `{ account: "savings" }` ref untouched while staying in `OPEN` during flight and closing every outcome in `DONE`, `REFUSED`, or `CHECKING` (`Retry` / `Dismiss`).
+`depositActor` is the one shared deposit actor, named `"main"`: pass a string ID when a machine has no `Flow.input` fields, or the exact input object when it has some. Sending `Deposit.E.Send({ cents: 500 })` to it stays in `OPEN` during flight and closes every outcome in `DONE`, `REFUSED` or `CHECKING` (`Retry` / `Dismiss`).
 
 <details>
 <summary>Show setup</summary>
 
-Here [`Context.Service`](/effect-basics) declares the API port, `Schema.TaggedError` types network drops (`NoResponse`), `Layer` supplies `BankLive`, and `transaction` maps `Outcome.success` and `Outcome.unknown`:
+Here [`Context.Service`](/effect-basics) declares the API port and `Schema.TaggedError` types the failures (`Declined`, `NoResponse`):
 
 ```ts
-// [!include examples/guides/app-and-runtime.ts:tagged-api]
+// [!include examples/bank/parts/api.ts:errors-and-port]
 ```
 
 </details>
@@ -47,8 +47,10 @@ Here [`Context.Service`](/effect-basics) declares the API port, `Schema.TaggedEr
 Machines talk to APIs through service ports listed in `services` instead of importing `fetch` directly. Supply one Effect [`Layer`](/effect-basics) (wiring live implementations into your service ports) inside `runtimeSetup` to satisfy every machine at once.
 
 ```ts
-// [!include examples/guides/app-and-runtime.ts:app-setup]
+// [!include examples/bank/parts/api.ts:live]
 ```
+
+`bankSetup` (shown above) hands that `BankLive` layer to the app, so the same machines run against it.
 
 In React, pass `bankSetup` to [`<FlowProvider>`](/apps/react) so the provider constructs and cleans up the runtime automatically. In tests, replace `BankLive` with a fake layer without editing any machine or component.
 
@@ -57,11 +59,11 @@ In React, pass `bankSetup` to [`<FlowProvider>`](/apps/react) so the provider co
 
 If `services` fails during `runtime.ready()`, the returned [`Effect`](/effect-basics) rejects with that boot error so `<FlowProvider>` surfaces it cleanly (see [Errors](/production/errors)). `RuntimeDefaults` exports operational bounds:
 
-- `freeGrace` (`100 millis`) before an unmounted provider disposes its runtime
+- `freeGrace` (`100 millis`) how long a shared actor free of uses and work lives before it ends
 - `disposalBound` (`5 seconds`) for graceful runtime teardown
 - `lazyLoadTimeout` (`10 seconds`) for hydrated lazy entries
-- `entityGcTime` (`5 minutes`) for unused entity eviction
-- `loopGuard` (`5000`) for synchronous `send` chains
+- `entityGcTime` (`5 minutes`) for keeping a confirmed entity record no answer, claim or mark holds
+- `loopGuard` (`5000`) events one admitted event's turns may send before a runaway chain is refused
 
 </details>
 
@@ -81,7 +83,7 @@ Call `runtime.ensureActor` for named shared refs, or `runtime.createActor` for d
 
 ### 3. Check unsettled writes before closing
 
-Call `runtime.unsettledWrites()` inside `beforeunload` or logout handlers to see **`"InFlight"`** or uncertain **`"Held"`** lanes.
+Call `runtime.unsettledWrites()` (the example returns each lane's state) inside `beforeunload` or logout handlers to see **`"InFlight"`** or uncertain **`"Held"`** lanes.
 
 ### 4. Dispose cleanly
 
@@ -93,7 +95,7 @@ Run `yield* runtime.dispose()` when finished, passing `{ forget: true }` when pe
 // [!include examples/guides/app-and-runtime.ts:lifecycle]
 ```
 
-To attach non-React DOM handlers with `connect`, call `surfaceOf(runtime)` to get the cached [`Surface`](/reference/core-dom). In the snippet above, [`Option`](/effect-basics) wraps snapshots safely so missing actors never crash silently.
+To attach non-React DOM handlers with `connect`, call `surfaceOf(runtime)` to get the cached [`Surface`](/reference/core-dom).
 
 ## Splitting the app
 

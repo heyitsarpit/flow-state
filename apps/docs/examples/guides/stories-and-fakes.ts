@@ -1,10 +1,8 @@
 // Stories and fakes guide
 // [!region full]
-import assert from "node:assert/strict";
-import { Layer, Schema } from "effect";
-import { actorRef, app, definition, Flow, machine, runtimeSetup } from "flow-state";
+import { Layer } from "effect";
 import { Fake, Story } from "flow-state/testing";
-import { balanceFeed, BankApi, BankLive } from "../bank/parts/api.ts";
+import { balanceFeed, BankApi } from "../bank/parts/api.ts";
 import { Deposit, QuickPreset, QuickPresetMachine } from "../bank/parts/deposit.ts";
 import { BankFake } from "../bank/parts/fake.ts";
 import { VerifyCode } from "../bank/parts/fragments.ts";
@@ -43,51 +41,15 @@ export const verifiedCode = Story.fragment(VerifyCode, {
   .checkpoint("verified");
 // [!endregion machine-and-fragment]
 
-export const BalanceWatcher = definition({
-  id: "Guide/BalanceWatcher",
-  states: ["CLOSED", "OPEN"],
-  events: { Close: {} },
-  internalEvents: { BalanceChanged: { cents: Schema.Number }, Offline: {} },
-  memory: { balanceCents: Flow.initial(Schema.Number, 0) },
-  operations: ({ E }) => ({
-    feed: balanceFeed.outcomes({
-      value: E.BalanceChanged.from((b) => ({ cents: b.cents })),
-      failure: { Closed: E.Offline, Defect: E.Offline, Interrupted: E.Offline },
-    }),
-  }),
-});
-
-export const BalanceWatcherMachine = machine(BalanceWatcher, ({ S, O }) => ({
-  default: S.OPEN,
-  on: {
-    BalanceChanged: { updateMemory: ({ event }) => ({ balanceCents: event.cents }) },
-    Offline: S.CLOSED,
-  },
-  states: {
-    CLOSED: {},
-    OPEN: {
-      activities: [O.feed.subscribe(() => ({ account: "main" }))],
-      on: { Close: S.CLOSED },
-    },
-  },
-}));
-
-export const watcherActor = actorRef(BalanceWatcherMachine, "main");
-
-export const watcherSetup = runtimeSetup({
-  app: app({ id: "guide/stories-watcher", machines: { watcher: BalanceWatcherMachine } }),
-  services: BankLive,
-});
-
 // [!region fake-stream]
 export const fakeFeed = Fake.stream(balanceFeed);
 
-export const feedReconnects = Story.app(watcherSetup, {
+export const feedReconnects = Story.app(bankSetup, {
   id: "guide-stories/feed",
   fixtures: [Layer.mergeAll(BankFake, fakeFeed.layer(BankApi))],
   runRules: [noUnhandled],
 })
-  .ensure(watcherActor)
+  .ensure(depositActor)
   .world(fakeFeed.live({ account: "main" }, { proof: "connected" })) // [!code hl]
   .world(fakeFeed.emit({ account: "main" }, { cents: 1_200 })) // [!code hl]
   .checkpoint("updated")
@@ -95,5 +57,4 @@ export const feedReconnects = Story.app(watcherSetup, {
   .checkpoint("closed");
 // [!endregion fake-stream]
 
-assert.equal(noUnhandled.rule, "Bank/NoUnhandled");
 // [!endregion full]

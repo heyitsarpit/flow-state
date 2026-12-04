@@ -23,9 +23,6 @@ export {
   NoResponse,
   QuickPreset,
   QuickPresetMachine,
-  Theme,
-  themeActor,
-  ThemeMachine,
   VerifyCode,
 } from "../bank/index.ts";
 

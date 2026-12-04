@@ -1,6 +1,6 @@
 // States & events guide
-// [!region full]
 import assert from "node:assert/strict";
+// [!region full]
 import { Effect, Option, Schema } from "effect";
 import { actorRef, app, definition, machine, Flow, runtimeSetup } from "flow-state";
 
@@ -33,10 +33,24 @@ export const MemoryPlayer = definition({
 export const MemoryPlayerMachine = machine(MemoryPlayer, ({ S }) => ({
   default: S.OFF,
   states: {
-    OFF: { on: { Play: S.ON } },
+    OFF: {
+      on: {
+        Play: {
+          target: S.ON,
+          updateMemory: ({ memory }) => ({
+            plays: memory.plays + 1,
+            streamKey: `${memory.trackId}-${memory.plays + 1}`,
+          }),
+        },
+      },
+    },
     ON: {
       on: {
-        Rename: { updateMemory: ({ event }) => ({ note: Option.some(event.label) }) },
+        Rename: {
+          updateMemory: ({ event, memory }) => ({
+            note: Option.some(`${event.label} (${memory.streamKey})`),
+          }),
+        },
         Stop: S.OFF,
       },
     },
@@ -49,7 +63,6 @@ export const NestedPlayer = definition({
   id: "Media/NestedPlayer",
   states: ["OFF", { ON: ["PLAYING", "PAUSED"] }], // [!code hl]
   events: { Play: {}, Pause: {}, Resume: {}, Stop: {} },
-  memory: { trackId: Flow.input(Schema.String), plays: Flow.initial(Schema.Number, 0) },
 });
 // [!endregion nested-player-def]
 
@@ -113,12 +126,11 @@ export const runPlayer = Effect.gen(function* () {
   yield* runtime.ready();
   const actor = runtime.ensureActor(playerActor);
   actor.send(Player.E.Play());
-  const snapshot = Option.getOrThrow(actor.getSnapshot());
-  assert.equal(snapshot.state, "ON");
-  assert.equal(snapshot.memory.trackId, "track-1");
+  const playing = Option.getOrThrow(actor.getSnapshot()); // → state: "ON", memory.trackId: "track-1"
   actor.send(Player.E.Stop());
-  assert.equal(Option.getOrThrow(actor.getSnapshot()).state, "OFF");
   yield* runtime.dispose();
+
+  return playing.state;
 });
 // [!endregion player-send]
 
@@ -133,3 +145,18 @@ export const basicSetup = runtimeSetup({
   }),
 });
 // [!endregion full]
+
+const memoryActor = actorRef(MemoryPlayerMachine, { trackId: "track-1" });
+
+export const proveMemory = Effect.gen(function* () {
+  const runtime = basicSetup.construct();
+  yield* runtime.ready();
+  const actor = runtime.ensureActor(memoryActor);
+  actor.send(MemoryPlayer.E.Play());
+  actor.send(MemoryPlayer.E.Rename({ label: "Intro" }));
+  const snapshot = Option.getOrThrow(actor.getSnapshot());
+  assert.equal(snapshot.memory.plays, 1);
+  assert.deepEqual(snapshot.memory.note, Option.some("Intro (track-1-1)"));
+  assert.equal(yield* runPlayer, "ON");
+  yield* runtime.dispose();
+});

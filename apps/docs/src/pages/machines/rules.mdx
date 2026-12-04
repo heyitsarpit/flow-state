@@ -1,6 +1,6 @@
 # Rules
 
-A quick refactor adds one handler that drops `lastCents` below zero or skips cleaning up a refusal, and your unit tests stay green simply because none of them asserted that exact field after that step. Attaching `.rules(...)` turns business laws into automatic checks evaluated on every transition of every Story and generated property run.
+A quick refactor adds one handler that lets `lastCents` go below zero or skips cleaning up a refusal, and your unit tests stay green simply because none of them asserted that exact field after that step. Attaching `.rules(...)` turns business laws into automatic checks evaluated on every transition of every Story and generated property run.
 
 :::info[How .rules(...) checks every turn]
 
@@ -14,11 +14,10 @@ A quick refactor adds one handler that drops `lastCents` below zero or skips cle
 :::
 
 <details>
-<summary>Sample StoryFailed report when an invariant breaks</summary>
+<summary>Sample StoryFailed message when an invariant breaks</summary>
 
 ```text
-StoryFailed: rule "Guide/RulesFullDeposit.AmountNeverNegative" broke at step 2
-  actor: deposit:main · state: OPEN.REVIEW · memory: { lastCents: -100 }
+StoryFailed: Bank/Deposit.AmountNeverNegative returned false at step 1
 ```
 
 </details>
@@ -26,31 +25,21 @@ StoryFailed: rule "Guide/RulesFullDeposit.AmountNeverNegative" broke at step 2
 <details>
 <summary>At a glance</summary>
 
-- **Imports:** `definition`, `machine`, `rules`, `type RuleToken` from `flow-state`; `Story`, `StoryFailed`, `verdictOf`, `ruleCoverage`, `type Rule`, `type ToolingRule` from `flow-state/testing`; `Schema` from `effect`.
+- **Imports:** `definition`, `machine`, `rules`, `deny`, `Flow` from `flow-state`; `Story` from `flow-state/testing`; `Schema` from `effect`; the Bank's `Deposit`, `DepositMachine`, `depositActor`, `bankSetup`.
 - **Effect types used:** `Schema` (machine definition).
 - **Runtime rules:** `.rules(...)` runs automatically in every `Story` and `propertyTest`; invariant callbacks see `{ state, memory, props, operations, schedules }` (never `context`), while `turns` `before` also sees `context`; `.rules(...)` can only be attached once per machine.
 
 </details>
 
-## Assert invariants on every turn or inside one state
+## Assert invariants on every turn
 
-Chain `.rules(...)` onto a compiled machine to declare invariants that hold after every turn. Use [Effect `Schema`](https://effect.website/docs/schema/introduction) (like Zod) to type the memory fields your rules inspect:
-
-```ts
-// [!include examples/guides/rules.ts:basic-rule]
-```
-
-Scope an invariant to a single state with `{ in: S.X, check }` when a condition only holds while that state is active:
+Chain `.rules(...)` onto a compiled machine to declare invariants that hold after every turn. The Bank's `DepositMachine` ends with this block: two invariants over `memory`, and a `turns` rule that checks before-and-after across one event:
 
 ```ts
-// [!include examples/guides/rules.ts:state-rule]
+// [!include examples/bank/parts/deposit.ts:rules-block]
 ```
 
-Any `Story` whose transition violates `AmountNeverNegative` fails immediately with `StoryFailed` and points to the exact step.
-
-## Check before-and-after transitions and end states
-
-While invariants check one snapshot, `turns` assert before-and-after rules across an event. Add `terminals` when a state must remain final:
+`AmountNeverNegative` can fail: `Review` stores whatever amount it is given, so a `Review` of `-100` breaks it. Any `Story` whose transition violates it fails immediately with `StoryFailed` and points to the exact step. To prove a negative test catches a broken rule, pass its `RuleToken` to `.rules({ expectBroken: [...] })` ([Testing](/testing/testing)):
 
 <details>
 <summary>Show noUnhandled rule</summary>
@@ -62,26 +51,40 @@ While invariants check one snapshot, `turns` assert before-and-after rules acros
 </details>
 
 ```ts
-// [!include examples/guides/rules.ts:full-deposit]
+// [!include examples/guides/rules.ts:negative-story]
 ```
 
-Notice `Reset` lives inside `OPEN.on` rather than at the machine root so `DONE` is never exited once reached and `terminals: [S.DONE]` always holds.
+## Scope invariants to a state and declare end states
 
-To prove a negative test catches a broken rule, pass its `RuleToken` to `.rules({ expectBroken: [...] })` ([Testing](/testing/testing)):
+The Deposit has no final state: `DONE` resets itself. A PIN lock does, so this section uses a small `Guide/PinLock` machine. Describe its fields with [Effect `Schema`](https://effect.website/docs/schema/introduction) (like Zod):
 
 ```ts
-// [!include examples/guides/rules.ts:stories]
+// [!include examples/guides/rules.ts:pin-lock-def]
 ```
 
-## Reuse shared rule sets across variants
-
-When multiple machine variants compile from the same `definition`, extract their laws once with `rules(Definition, ...)` so every variant shares identical checks (as `DepositMachine` does above with `.rules(depositRules)`):
+Scope an invariant to a single state with `{ in: S.X, check }` when a condition only holds while that state is active. Add `terminals` when a state must remain final. Extract the laws once with `rules(Definition, ...)` so every machine compiled from the same `definition` shares identical checks:
 
 ```ts
-// [!include examples/guides/rules.ts:shared-rules]
+// [!include examples/guides/rules.ts:lock-rules]
 ```
 
-TypeScript binds `depositRules` to `Deposit` at compile time—attaching it to any other definition fails type checking.
+TypeScript binds `lockRules` to `PinLock` at compile time: attaching it to any other definition fails type checking. A function builds the two correct variants, which differ only in how many failures lock the account; a third, `ForgetfulPinLockMachine`, locks without counting the failure, so both `LockedMeansFailed` and `FailCountsOne` can catch it:
+
+```ts
+// [!include examples/guides/rules.ts:pin-lock-machine]
+```
+
+`LOCKED` has no handlers, so `terminals: [S.LOCKED]` always holds. This Story clears the failures once, then locks the account:
+
+```ts
+// [!include examples/guides/rules.ts:lock-story]
+```
+
+The forgetful machine breaks both laws on its first `Fail`, and `expectBroken` makes the Story pass only when exactly those rules trip:
+
+```ts
+// [!include examples/guides/rules.ts:broken-lock-story]
+```
 
 Explore related rule types in the Reference:
 
@@ -104,7 +107,7 @@ Invariants inspect only the actor's own snapshot—never cross-actor `context`. 
 
 :::warning[A Story fails with TerminalLeft]
 
-Listing a state in `terminals` asserts that once an actor enters it, no transition leaves. Keep `Reset` scoped inside `OPEN.on` rather than at the machine root so `DONE` cannot be exited, or remove `DONE` from `terminals`.
+Listing a state in `terminals` asserts that once an actor enters it, no transition leaves. A variant that adds an `Unlock` handler to `LOCKED` trips it; remove `LOCKED` from `terminals` or the handler.
 
 :::
 

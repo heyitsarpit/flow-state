@@ -8,8 +8,6 @@ import { actorRef, app, definition, Flow, machine, runtimeSetup } from "flow-sta
 import { FlowProvider, Hydrate, useActorByRef, useView } from "flow-state/react";
 import { dehydrate } from "flow-state/server";
 
-// Prose: TBD
-
 // Example: a machine and a setup that saves nothing
 export const Counter = definition({
   id: "Docs/ServerCounter",
@@ -34,8 +32,6 @@ export const counterSetup = runtimeSetup({
   scope: "counter",
 });
 
-// Prose: TBD
-
 // Example: capture one request's data
 export const payload = await dehydrate(
   counterSetup,
@@ -44,8 +40,6 @@ export const payload = await dehydrate(
   },
   { within: "1 second" },
 );
-
-// Prose: TBD
 
 // Example: show it on the client, then use it
 const Total = () => {

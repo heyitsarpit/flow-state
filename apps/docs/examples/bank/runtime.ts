@@ -2,7 +2,6 @@
 import { actorRef, app, runtimeSetup } from "flow-state";
 import { BankLive } from "./parts/api.ts";
 import { DepositMachine, QuickPresetMachine } from "./parts/deposit.ts";
-import { ThemeMachine } from "./parts/theme.ts";
 
 export {
   accountBalance,
@@ -20,17 +19,13 @@ export { Deposit, DepositMachine, QuickPreset, QuickPresetMachine } from "./part
 
 export { Debounce, RetryCooldown, VerifyCode } from "./parts/fragments.ts";
 
-export { Theme, ThemeMachine } from "./parts/theme.ts";
-
 // [!region actors-and-app]
-export const themeActor = actorRef(ThemeMachine, "main");
 export const depositActor = actorRef(DepositMachine, "main");
 
 export const bankApp = app({
   id: "bank",
   machines: {
-    theme: ThemeMachine,
-    deposit: { machine: DepositMachine, context: { mode: themeActor, isDark: themeActor } },
+    deposit: DepositMachine,
     quickPreset: QuickPresetMachine,
   },
 });

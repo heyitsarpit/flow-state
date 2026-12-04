@@ -13,8 +13,6 @@ import {
 } from "flow-state/persistence";
 import { Story, storeContract } from "flow-state/testing";
 
-// Prose: TBD
-
 // Example: a machine that is saved, and one that is not
 export const Cart = definition({
   id: "Docs/Cart",
@@ -48,8 +46,6 @@ export const SearchMachine = machine(Search, ({ S }) => ({
 export const cart = actorRef(CartMachine, "cart");
 export const search = actorRef(SearchMachine, "search");
 
-// Prose: TBD
-
 // Example: choose a scope and a store in the setup
 export const shopApp = app({ id: "shop", machines: { cart: CartMachine, search: SearchMachine } });
 
@@ -67,8 +63,6 @@ const browserSetup = runtimeSetup({
   persistence: { captureMs: 0 },
 });
 
-// Prose: TBD
-
 // Example: the same app over the browser's IndexedDB, reloaded
 export const browserReloads = Story.app(browserSetup, {
   id: "shop/browser-reloads",
@@ -84,8 +78,6 @@ export const browserReloads = Story.app(browserSetup, {
 const browserReloaded = await browserReloads.run();
 
 assert.deepEqual(browserReloaded.checkpoints.after.read(cart)?.memory.skus, ["tea"]);
-
-// Prose: TBD
 
 // Example: reload and see what came back
 export const reloads = Story.app(shopSetup, { id: "shop/reloads", fixtures: [], runRules: [] })
@@ -108,8 +100,6 @@ assert.equal(reloaded.checkpoints.before.read(search)?.memory.text, "sh");
 
 assert.equal(reloaded.checkpoints.after.read(search)?.memory.text, "");
 
-// Prose: TBD
-
 // Example: close the Runtime and forget what it saved
 export const forgets = Story.app(shopSetup, { id: "shop/forgets", fixtures: [], runRules: [] })
   .ensure(cart)
@@ -126,8 +116,6 @@ const forgotten = await forgets.run();
 assert.deepEqual(forgotten.checkpoints.saved.read(cart)?.memory.skus, ["tea"]);
 
 assert.deepEqual(forgotten.checkpoints.forgotten.read(cart)?.memory.skus, []);
-
-// Prose: TBD
 
 // Example: a custom store over a Map
 const scopes = new Map<string, { records: Map<string, string>; claim: number }>();

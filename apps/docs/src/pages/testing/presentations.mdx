@@ -25,14 +25,14 @@ Pair any existing Story with an ordered list of scenes and optional pacing rules
 // [!include examples/guides/presentations.tsx:presentation-def]
 ```
 
-Pass `pacing: { speed: 1, minDwell: "120 millis", maxWait: "500 millis" }` when fine-tuning scene speed and transitions; `switchTour.scenes.length; // → 1`.
+Pass `pacing: { speed: 1, minDwell: "120 millis", maxWait: "500 millis" }` when fine-tuning scene speed and transitions. The scene's `at` must name a checkpoint the Story records (`"checking"` here, from the Bank's `lost-deposit` Story).
 
 ## Wire controls with `handle` so players can spotlight them
 
 Inline callbacks like `onClick={() => actor.send(...)}` work at runtime, but a presentation player has no way to tell _which_ button sends _which_ event. Spread `handle(actor, rows, userProps?)` onto any element to bind single or multiple React event props while registering the element's DOM ref for playback:
 
 ```tsx
-// [!include examples/guides/presentations.tsx:switch-panel]
+// [!include examples/guides/presentations.tsx:send-button]
 ```
 
 When you pass a third `userProps` argument, your event callback runs first on every interaction. Inside that event callback, call `handle.skip(event)` to cancel the actor send (for example, after validation), or check `handle.presenting(event)` to skip side effects like analytics and navigation during playback.
@@ -51,11 +51,11 @@ Sometimes an element shows status for a keyboard shortcut, background timer, or 
 
 ## Render live stages and spot UI gaps
 
-Mount a presentation in React using `<StoryPlayer>`, or inspect a single checkpoint with `<StoryFrame>`. For vanilla DOM stages, drive `play` alongside `frameSurface`, listening for missing or mismatched controls via `onReport`:
+Mount a presentation in React using `<StoryPlayer>`, or inspect a single checkpoint with `<StoryFrame frame={frame}>`. For vanilla DOM stages, drive `play` alongside `frameSurface`, listening for missing or mismatched controls via `onReport`:
 
 :::code-group
 
-```tsx [StoryPlayer & StoryFrame]
+```tsx [StoryPlayer]
 // [!include examples/guides/presentations.tsx:story-player]
 ```
 
@@ -96,10 +96,10 @@ Under `<StoryPlayer>`, `handle.callback` re-registers on each render of a new fr
 - **Reference:** [Traces & Playback](/reference/testing-traces), [React](/reference/react), and [Rows & DOM Bridge](/reference/core-dom).
 
 <details>
-<summary>Full runnable example (08-testing/04-presentations.tsx)</summary>
+<summary>Full runnable example (guides/presentations.tsx)</summary>
 
 ```tsx
-// [!include examples/08-testing/04-presentations.tsx:full]
+// [!include examples/guides/presentations.tsx:full]
 ```
 
 </details>

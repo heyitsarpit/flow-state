@@ -1,13 +1,9 @@
 // Streams and a shared connection
 
-// Prose: TBD
-
 import assert from "node:assert/strict";
 import { Context, Effect, Layer, Schema, Stream } from "effect";
 import { actorRef, app, definition, Feed, Flow, machine, runtimeSetup, stream } from "flow-state";
 import { Fake, Story } from "flow-state/testing";
-
-// Prose: TBD
 
 // Example: one socket that serves every symbol
 export const Quote = Schema.Struct({ symbol: Schema.String, cents: Schema.Number });
@@ -56,8 +52,6 @@ const MarketLive = (url: string) =>
     }),
   );
 
-// Prose: TBD
-
 // Example: declare a stream of the latest price
 export const price = stream({
   id: "Docs/price",
@@ -71,8 +65,6 @@ export const price = stream({
       Stream.flatMap((market) => market.stream({ symbol: input.symbol })),
     ),
 });
-
-// Prose: TBD
 
 // Example: subscribe to it while a state is active
 export const Ticker = definition({
@@ -119,8 +111,6 @@ export const tickerSetup = runtimeSetup({
   app: app({ id: "ticker", machines: { ticker: TickerMachine } }),
   services: MarketLive("wss://market.example/ws"),
 });
-
-// Prose: TBD
 
 // Example: a Story over a fake stream
 export const fakePrice = Fake.stream(price);

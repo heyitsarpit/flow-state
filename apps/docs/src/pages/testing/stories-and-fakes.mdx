@@ -127,7 +127,9 @@ When testing a `stream` operation (see [Streams](/network/streams)), `Fake.strea
 // [!include examples/guides/stories-and-fakes.ts:fake-stream]
 ```
 
-You can simulate missed catch-up pages with `fakeFeed.catchUpPage(key, page)` or heartbeats with `ping(key)`. Simulate temporary outages with `down(key, reason)` or hung teardown with `ignoreAbort(key)` plus `close(key)`.
+The Deposit machine subscribes to `balanceFeed` while it is `OPEN`, so each emitted frame arrives as `BalanceLoaded`.
+
+`balanceFeed` delivers `"latest"`, so it has no catch-up pages; a stream that delivers ordered history (see [Streams](/network/streams)) also takes `fakeFeed.catchUpPage(key, page)`. Send heartbeats with `ping(key)`. Simulate temporary outages with `down(key, reason)` or hung teardown with `ignoreAbort(key)` plus `close(key)`.
 
 ## Pitfalls
 
@@ -158,10 +160,10 @@ A fragment Story tracks whether the stand-in host is inside the fragment: `.ente
 - **Reference:** [Stories & Config](/reference/testing-stories) and [Fakes & Faults](/reference/testing-fakes).
 
 <details>
-<summary>Full runnable example (08-testing/01-stories-and-fakes.ts)</summary>
+<summary>Full runnable example (guides/stories-and-fakes.ts)</summary>
 
 ```ts
-// [!include examples/08-testing/01-stories-and-fakes.ts:full]
+// [!include examples/guides/stories-and-fakes.ts:full]
 ```
 
 </details>

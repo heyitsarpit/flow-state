@@ -10,7 +10,7 @@ The normalized entity store is **experimental** while Rev 3 API updates are queu
 For everyday single-key reads and writes, start with [Reads](/network/reads) and [Writes](/network/writes).
 :::
 
-You display a bank transfer in both a recent-transfers list and a detail drawer; when the customer cancels that transfer, the drawer updates optimistically while the list keeps showing `"pending"` until a full reload.
+The Bank's `Deposit` touches one record, so this page uses a small transfers ledger of its own (`Transfer`, `Ledger`) to show lists. You display a bank transfer in both a recent-transfers list and a detail drawer; when the customer cancels that transfer, the drawer updates optimistically while the list keeps showing `"pending"` until a full reload.
 
 ```text
   RECENT LIST   ─┐
@@ -35,13 +35,13 @@ _Normalized entities store each record once by primary key so reads, writes, and
 Declare each record shape once using `entity` with a `primaryKey` and [`Schema`](/effect-basics) (to validate fields at boundaries). Add a numeric `version` field so writes and live updates never overwrite newer server state out of order.
 
 ```ts
-// [!include examples/guides/domains.ts:transfer-entity]
+// [!include examples/guides/domains.tsx:transfer-entity]
 ```
 
 Declare reusable sort projections with `Transfer.order`, sorting largest `cents` first with `desc(t.cents)` and breaking ties with `asc(t.id)`. Both `asc` and `desc` sort numeric fields, `Date` fields, or primary keys:
 
 ```ts
-// [!include examples/guides/domains.ts:transfer-order]
+// [!include examples/guides/domains.tsx:transfer-order]
 ```
 
 `Transfer` also exposes normalized update and read helpers:
@@ -57,7 +57,7 @@ Declare reusable sort projections with `Transfer.order`, sorting largest `cents`
 Here [`Context.Service`](/effect-basics) declares the API port, [`Effect`](/effect-basics) wraps async calls, [`Option`](/effect-basics) carries optional `basedOn` versions, and `Layer` provides test or live handlers:
 
 ```ts
-// [!include examples/guides/domains.ts:transfer-contracts]
+// [!include examples/guides/domains.tsx:transfer-contracts]
 ```
 
 </details>
@@ -67,20 +67,30 @@ Here [`Context.Service`](/effect-basics) declares the API port, [`Effect`](/effe
 A `domain` groups related queries, optimistic mutations, and sequenced streams around your shared entities. Every matching list and derived count stays consistent automatically across views.
 
 ```ts
-// [!include examples/guides/domains.ts:bank-transfers]
+// [!include examples/guides/domains.tsx:bank-transfers]
 ```
 
 Set `guarded: true` on write contracts so [`commit`](/network/writes) receives the entity's known version inside `basedOn` (`Option`). On the domain entry, attach `.predicts` for instant optimistic patches and `.confirms` when the server returns the final revision.
 
 ```ts
-// [!include examples/guides/domains.ts:transfer-ops]
+// [!include examples/guides/domains.tsx:transfer-ops]
 ```
 
-Bind `TransferOps.outcomes(...)` inside your definition's `operations` map alongside `BankTransfers`. If a machine only reads or listens, pass `BankTransfers` directly in `operations` without mapping write endings:
+Bind `TransferOps.outcomes(...)` inside your definition's `operations` map alongside `BankTransfers`, mapping every ending of the write: `success`, `failure`, `notSent` and `unknown`. If a machine only reads or listens, pass `BankTransfers` directly in `operations` without mapping write endings:
 
 ```ts
 // Inside Ledger definition({ ... }):
-// [!include examples/guides/domains.ts:domain-ops]
+// [!include examples/guides/domains.tsx:domain-ops]
+```
+
+Each ending gets its own state in `Ledger`, and every state has an exit: `CANCELLED` and `REFUSED` take `Dismiss`, `CHECKING` takes `Retry` (guarded by `retryable`) or `Dismiss`, which cancels the held write. `Cancel` is guarded by `idle`, and a `notSent` of `"Rejected"` (a second click while one is in flight) is absorbed in place.
+
+```ts
+// [!include examples/guides/domains.tsx:ledger-machine]
+```
+
+```tsx
+// [!include examples/guides/domains.tsx:ledger-notice]
 ```
 
 ## Filter, sort, and paginate collections
@@ -89,10 +99,10 @@ Inside your machine, subscribe to lists with `O.Transfers.list.subscribe` and re
 
 ```ts
 // Inside a transition: fetch the next page (cursor is omitted automatically)
-// [!include examples/guides/domains.ts:more-action]
+// [!include examples/guides/domains.tsx:more-action]
 
 // Outside transitions, project assembled pages from a snapshot:
-// [!include examples/guides/domains.ts:list-get]
+// [!include examples/guides/domains.tsx:list-get]
 ```
 
 Every `where` filter evaluates locally as `Yes`, `No`, or `Maybe` so Flow State knows which lists need repair after a write:
@@ -136,7 +146,7 @@ Writes coordinated by a `domain` forbid `"cancel"` concurrency and call-site `op
 <summary>Full runnable example</summary>
 
 ```ts
-// [!include examples/guides/domains.ts:full]
+// [!include examples/guides/domains.tsx:full]
 ```
 
 </details>

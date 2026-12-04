@@ -1,13 +1,9 @@
 // Memory and states
 
-// Prose: TBD
-
 import assert from "node:assert/strict";
 import { Effect, Option, Schema } from "effect";
 import { actorRef, app, definition, Flow, machine, runtimeSetup } from "flow-state";
 import { Story } from "flow-state/testing";
-
-// Prose: TBD
 
 // Example: initial, input and private memory
 export const Device = definition({
@@ -26,8 +22,6 @@ export const DeviceMachine = machine(Device, ({ S }) => ({
   states: { READY: {} },
 }));
 
-// Prose: TBD
-
 // Example: nested states
 export const Player = definition({
   id: "Docs/Player",
@@ -35,8 +29,6 @@ export const Player = definition({
   events: { Play: {}, Pause: {}, Resume: {}, Stop: {} },
   memory: { plays: Flow.initial(Schema.Number, 0) },
 });
-
-// Prose: TBD
 
 // Example: transitions and history
 export const PlayerMachine = machine(Player, ({ S }) => ({
@@ -53,8 +45,6 @@ export const PlayerMachine = machine(Player, ({ S }) => ({
     },
   },
 }));
-
-// Prose: TBD
 
 // Example: read the snapshot
 export const player = actorRef(PlayerMachine, "player");
@@ -75,8 +65,6 @@ export const where = Effect.gen(function* () {
 
   return `${snapshot.state} ${snapshot.memory.plays}`;
 });
-
-// Prose: TBD
 
 // Example: a Story of the player
 export const plays = Story.app(playerSetup, { id: "player/plays", fixtures: [], runRules: [] })

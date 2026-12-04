@@ -1,14 +1,10 @@
 // Reloads, hydration and tabs
 
-// Prose: TBD
-
 import assert from "node:assert/strict";
 import { Context, Effect, Layer, Schema } from "effect";
 import { actorRef, app, definition, Flow, machine, resource, runtimeSetup } from "flow-state";
 import { layerMemory } from "flow-state/persistence";
 import { Fake, Story, Tab } from "flow-state/testing";
-
-// Prose: TBD
 
 // Example: a saved machine in a persisted setup
 export const Cart = definition({
@@ -42,8 +38,6 @@ export const shopSetup = runtimeSetup({
 const shopStory = (id: string) =>
   Story.app(shopSetup, { id, fixtures: [], runRules: [] }).ensure(cart);
 
-// Prose: TBD
-
 // Example: reload while the store holds a write, and choose what the dying tab's write becomes
 export const reloadsAborting = shopStory("shop/reload-abort")
   .send(cart, Cart.E.Add({ sku: "tea" }))
@@ -66,8 +60,6 @@ const landed = await reloadsLanding.run();
 assert.deepEqual(aborted.checkpoints.reloaded.read(cart)?.memory.skus, ["tea"]);
 
 assert.deepEqual(landed.checkpoints.reloaded.read(cart)?.memory.skus, ["tea", "jam"]);
-
-// Prose: TBD
 
 // Example: a read the server can capture
 export class Catalog extends Context.Service<
@@ -120,8 +112,6 @@ export const SearchBoxMachine = machine(SearchBox, ({ S, O }) => ({
 
 export const box = actorRef(SearchBoxMachine, "box");
 
-// Prose: TBD
-
 // Example: render on the server, then open the page with the server's data
 export const searchApp = app({ id: "search", machines: { box: SearchBoxMachine } });
 
@@ -157,8 +147,6 @@ export const opened = Story.app(clientSetup, {
 const hydrated = await opened.run();
 
 assert.deepEqual(hydrated.checkpoints.opened.read(box)?.memory.suggestions, ["shoes", "shorts"]);
-
-// Prose: TBD
 
 // Example: open the shop in a second tab
 const second = Tab("second");

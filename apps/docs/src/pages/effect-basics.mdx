@@ -18,7 +18,7 @@ Calling `fetch` straight inside a UI handler collapses HTTP refusals, dropped co
 <details>
 <summary>At a glance</summary>
 
-- **Imports:** `Schema`, `Effect`, `Context`, `Layer` (plus optional `Duration`, `Schedule`, `Stream`, `Option`) from `effect`; `actorRef`, `app`, `definition`, `Flow`, `machine`, `Outcome`, `runtimeSetup`, `transaction` from `flow-state`.
+- **Imports:** `Schema`, `Effect`, `Context`, `Layer` (plus optional `Duration`, `Schedule`, `Stream`) from `effect`; `Outcome`, `runtimeSetup`, `transaction` from `flow-state`; the Bank's `BankApi`, `Balance`, `bankApp` from its module.
 - **Effect types used:** `Schema.Struct`, `Schema.TaggedError`, `Effect.Effect<A, E, R>`, `Context.Service`, `Layer.Layer<S, E, R>`.
 - **Runtime rules:** Machines themselves are pure synchronous TypeScript—never call `Effect.gen` or `fetch` inside a machine transition; keep Effect at `resource`, `transaction`, `stream`, and `runtimeSetup` boundaries.
 
@@ -29,10 +29,10 @@ Calling `fetch` straight inside a UI handler collapses HTTP refusals, dropped co
 `Schema` (like Zod, see the [Effect Schema docs](https://effect.website/docs/schema/introduction)) describes machine `memory` and payload shapes so Flow State validates events and serializes state automatically:
 
 ```ts
-// [!include examples/guides/effect-basics.ts:schemas]
+// [!include examples/guides/effect-basics.ts:decode-balance]
 ```
 
-Define domain failures and transport failures as distinct classes with `Schema.TaggedError`. That way, your write never confuses a bank refusal with a dropped wire:
+`Balance` is the Bank's `Schema.Struct({ cents: Schema.Number })`; decoding anything else fails with a typed `ParseError`. Define domain failures and transport failures as distinct classes with `Schema.TaggedError`. That way, your write never confuses a bank refusal with a dropped wire:
 
 ```ts
 // [!include examples/bank/parts/api.ts:errors]
@@ -47,16 +47,16 @@ Define domain failures and transport failures as distinct classes with `Schema.T
 
 ## Wrap async work and classify errors
 
-[Effect](https://effect.website) is a lazy description of async work whose success and error types stay visible. Wrap `fetch` at the boundary with `Effect.tryPromise` so rejected promises become a typed failure instead of `unknown`:
+[Effect](https://effect.website) is a lazy description of async work whose success and error types stay visible. `BankLive` wraps `fetch` at the boundary with `Effect.tryPromise` so rejected promises become a typed `NoResponse` instead of `unknown`:
 
 ```ts
-// [!include examples/guides/effect-basics.ts:post-deposit]
+// [!include examples/bank/parts/api.ts:live]
 ```
 
-Inside a `transaction` commit, pipe that call through `Effect.catchTag`. Flow State separates definite refusals from uncertain drops through `Outcome`:
+Inside a `transaction` commit, pipe the call through `Effect.catchTag`. Flow State separates definite refusals from uncertain drops through `Outcome`:
 
 ```ts
-// [!include examples/guides/effect-basics.ts:run-deposit]
+// [!include examples/bank/parts/api.ts:deposit-tx]
 ```
 
 <details>
@@ -71,13 +71,13 @@ Handling `Declined` clears it from the error channel, and handling `NoResponse` 
 [`Context.Service`](https://effect.website/docs/requirements-management/services) declares an API interface without hardcoding `fetch` or any test mock. Operations list `BankApi` in `services`, then read it at runtime:
 
 ```ts
-// [!include examples/guides/effect-basics.ts:port]
+// [!include examples/bank/parts/api.ts:port]
 ```
 
-A [`Layer`](https://effect.website/docs/requirements-management/layers) supplies the concrete implementation for that port. Use `Layer.succeed` for plain browser objects like `fetch`, or `Layer.effect` when wiring tests:
+A [`Layer`](https://effect.website/docs/requirements-management/layers) supplies the concrete implementation for that port. `BankLive` above is one; a test passes another `Layer.succeed` to `runtimeSetup` and the same machines run without a network:
 
 ```ts
-// [!include examples/guides/effect-basics.ts:live]
+// [!include examples/guides/effect-basics.ts:swap-layer]
 ```
 
 ## Choose readable durations before schedules

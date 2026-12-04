@@ -6,8 +6,6 @@ import { Schema } from "effect";
 import { actorRef, app, definition, Flow, machine, runtimeSetup } from "flow-state";
 import { defineConfig, Story } from "flow-state/testing";
 
-// Prose: TBD
-
 // Example: an app and a Story the command line can find
 export const Counter = definition({
   id: "Docs/CliCounter",
@@ -37,8 +35,6 @@ export const addsUp = Story.app(runtimeSetup({ app: counterApp }), {
   .send(counter, Counter.E.Add({ by: 2 }))
   .checkpoint("added");
 
-// Prose: TBD
-
 // Example: flow.config.ts, the project's apps and where their Stories are
 export const config = defineConfig({
   apps: [{ app: counterApp, stories: ["stories/*.ts"] }],
@@ -46,33 +42,23 @@ export const config = defineConfig({
 
 assert.equal(config.apps[0]?.app.id, "counter");
 
-// Prose: TBD
-
 // Example: check every app in the config
 // flow check
 // flow check --app counter --format json
-
-// Prose: TBD
 
 // Example: explain a code, a machine or a state's handling of an event
 // flow explain SchemaValidation
 // flow explain Docs/CliCounter
 // flow explain Docs/CliCounter IDLE Add
 
-// Prose: TBD
-
 // Example: print an app's structure as text, JSON or Mermaid
 // flow graph --app counter
 // flow graph --app counter --format mermaid
-
-// Prose: TBD
 
 // Example: list, describe and run Stories
 // flow story list
 // flow story describe counter/adds-up
 // flow story run counter/adds-up
-
-// Prose: TBD
 
 // Example: print a Story's trace, narrowed to a step, an actor or its issues
 // flow trace counter/adds-up

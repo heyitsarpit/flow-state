@@ -4,19 +4,19 @@ Boolean flags start simple (`isPending` or `isChecking`), then silently allow im
 
 :::info[One lifecycle, two buckets]
 
-| Question                                         | Goes in `states`             | Goes in `memory`               |
-| :----------------------------------------------- | :--------------------------- | :----------------------------- |
-| Changes which button clicks or events are legal? | **Yes** (`OPEN`, `CHECKING`) | No                             |
-| Rules out invalid combinations?                  | **Yes** (mutually exclusive) | No                             |
-| Owns a timer or live feed?                       | **Yes** (cancels on exit)    | No                             |
-| Holds a draft, count, timestamp, or ID?          | No                           | **Yes** (`lastCents`, `draft`) |
+| Question                                         | Goes in `states`             | Goes in `memory`                     |
+| :----------------------------------------------- | :--------------------------- | :----------------------------------- |
+| Changes which button clicks or events are legal? | **Yes** (`OPEN`, `CHECKING`) | No                                   |
+| Rules out invalid combinations?                  | **Yes** (mutually exclusive) | No                                   |
+| Owns a timer or live feed?                       | **Yes** (cancels on exit)    | No                                   |
+| Holds a draft, count, timestamp, or ID?          | No                           | **Yes** (`lastCents`, `refusalCode`) |
 
 :::
 
 <details>
 <summary>At a glance</summary>
 
-- **Imports:** `definition`, `machine`, `Flow`, `Outcome`, `transaction`, `actorRef`, `app`, `runtimeSetup` from `flow-state`; `Context`, `Effect`, `Layer`, `Option`, `Schema` from `effect`.
+- **Imports:** `runtimeSetup` from `flow-state`; `FlowProvider` from `flow-state/react`; `Effect`, `Layer`, `Stream`, `Option`, `Schema` from `effect`; the Bank's `BankApi`, `bankApp` and `DepositButton`.
 - **Effect types used:** `Schema`, `Option` (explicit absence instead of empty string sentinels).
 - **Runtime rules:** One actor owns one lifecycle; never duplicate a field across two owners or store derived counts beside a list; mark uncertain write results as their own `CHECKING` state.
 
@@ -24,10 +24,10 @@ Boolean flags start simple (`isPending` or `isChecking`), then silently allow im
 
 ## Separate finite states from memory data
 
-Start with your finite modes in `states` before touching `memory`, typing fields with [Effect `Schema`](https://effect.website/docs/schema/introduction) (like Zod). Starting from data fields produces a single-state machine with hidden state machines buried inside guards.
+Start with your finite modes in `states` before touching `memory`, typing fields with [Effect `Schema`](https://effect.website/docs/schema/introduction) (like Zod). Starting from data fields produces a single-state machine with hidden state machines buried inside guards. The Bank's `Deposit` lists five top-level states (`OPEN` with `EDITING` and `REVIEW`, `VERIFYING`, `DONE`, `REFUSED`, `CHECKING`) and keeps only raw facts in `memory`:
 
 ```ts
-// [!include examples/guides/thinking-in-states.tsx:step1-model]
+// [!include examples/bank/parts/deposit.ts:deposit-def]
 ```
 
 Store only raw facts inside `memory`—never store derived counts or flags beside a list. Use `Schema.Option` for absent IDs instead of magic empty strings.
@@ -55,7 +55,7 @@ When reviewing a reducer, store, or machine, watch for these hidden state machin
 
 ## Refactor a TanStack form with flags into explicit states
 
-Consider a bank deposit form built with `useMutation` and `useState`. Four flags create 16 possible combinations even though only four modes are legal, and double-clicks slip through before React re-renders:
+Consider the Bank's deposit button built with `useMutation` and `useState`. Four flags create 16 possible combinations even though only four modes are legal, and double-clicks slip through before React re-renders:
 
 <details>
 <summary>Show deposit transaction</summary>
@@ -68,40 +68,53 @@ Consider a bank deposit form built with `useMutation` and `useState`. Four flags
 
 </details>
 
-```ts
-// [!include examples/guides/thinking-in-states.tsx:deposit-def]
-```
-
 :::code-group
 
 ```tsx [Before: TanStack useMutation + flags]
-function DepositForm() {
-  const [draft, setDraft] = useState("500");
+function DepositButton() {
+  const [done, setDone] = useState(false);
   const [refusedCode, setRefusedCode] = useState<string | null>(null);
   const [uncertain, setUncertain] = useState(false); // [!code hl]
   const deposit = useMutation({
     mutationFn: postDeposit,
     onMutate: () => setRefusedCode(null),
+    onSuccess: () => setDone(true),
     onError: (err) => (err.isNetwork ? setUncertain(true) : setRefusedCode(err.code)),
   });
+
   return (
-    <form onSubmit={() => !deposit.isPending && deposit.mutate(Number(draft))}>
-      <input value={draft} onChange={(event) => setDraft(event.target.value)} />
-      {refusedCode && <p>Declined: {refusedCode}</p>}
-      {uncertain && <p>Checking balance…</p>}
-      <button disabled={deposit.isPending}>Deposit</button>
-    </form>
+    <div>
+      <button disabled={deposit.isPending} onClick={() => deposit.mutate(500)}>
+        {deposit.isPending ? "Depositing..." : "Deposit $5"}
+      </button>
+      {done && <p>Deposited.</p>}
+      {refusedCode && (
+        <div>
+          <p>The bank refused it: {refusedCode}</p>
+          <button onClick={() => setRefusedCode(null)}>Dismiss</button>
+        </div>
+      )}
+      {uncertain && (
+        <div>
+          <p>No answer from the bank. Your deposit may or may not have gone through.</p>
+          <button onClick={() => deposit.mutate(500)}>Try again</button>
+          <button onClick={() => setUncertain(false)}>Dismiss</button>
+        </div>
+      )}
+    </div>
   );
 }
 ```
 
 ```tsx [After: Flow State]
-// [!include examples/guides/thinking-in-states.tsx:after-form]
+// [!include examples/bank/parts/views.tsx:deposit-button]
+
+// [!include examples/bank/parts/views.tsx:deposit-outcome]
 ```
 
 :::
 
-Because `"OPEN"` handles `Send` with `O.deposit.idle` and `"reject"` concurrency, a double-click can never double-charge or corrupt the refusal banner.
+Because `"OPEN"` handles `Send` with `O.deposit.idle` and `"reject"` concurrency, a double-click can never double-charge or corrupt the refusal banner, and `REFUSED` and `CHECKING` each carry the buttons that leave them.
 
 Stay in `"OPEN"` for ordinary writes and derive the loading label from `rowStatus(Def.O.<op>.get(...))` while the operation row is `"Pending"`. Promote `Pending` to an explicit `SENDING` state only when that state owns an in-flight `Abort` handler or a slow-wire warning timer. Otherwise, staying in `"OPEN"` with `O.<op>.idle` handles double-clicks and keeps the machine graph small.
 

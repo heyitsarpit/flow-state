@@ -10,7 +10,7 @@ Copying a 300ms input debounce or a 4-state verification dialog across multiple 
 <details>
 <summary>At a glance</summary>
 
-- **Imports:** `trait`, `subroutine`, `Flow`, `deny`, `definition`, `machine` from `flow-state`; `Story`, `evidenceOf`, `type Rule` from `flow-state/testing`; `Schema` from `effect`.
+- **Imports:** `trait`, `subroutine`, `Flow`, `deny` from `flow-state`; `Story` from `flow-state/testing`; `Schema` from `effect`; the Bank's `VerifyCode`, `Deposit`, `bankSetup`.
 - **Effect types used:** `Schema` (fragment fields, `resetOn` key schema).
 - **Runtime rules:** Traits have no `states` and live alongside host states; subroutines own finite `states` and leave via exhaustive typed `exits`; host transitions leaving a mounted subroutine early skip `exits` and trigger `whenAbandoned`.
 
@@ -29,19 +29,23 @@ Pick the smaller fragment shape that matches whether the shared piece needs its 
 
 ## Share stateless behavior alongside host states
 
-A `trait` bundles event handlers with its own `memory` and timers (typed with [Effect `Schema`](https://effect.website/docs/schema/introduction), like Zod). Start with a simple draft-tracking trait:
-
-```ts
-// [!include examples/guides/fragments.ts:draft-sync]
-```
-
-Add `internalEvents` and a wait timer in Bank's `Debounce` trait so input settles after 300 milliseconds without keystrokes:
+A `trait` bundles event handlers with its own `memory` and timers (typed with [Effect `Schema`](https://effect.website/docs/schema/introduction), like Zod). The Bank's `Debounce` trait takes a host `Input`, keeps the latest `draft`, and settles it into `value` after 300 milliseconds without keystrokes (a settle that changes nothing is denied as `Unchanged`):
 
 ```ts
 // [!include examples/bank/parts/fragments.ts:debounce]
 ```
 
-Mount traits at root `traits` or inside `Flow.state(["EDITING"], { traits })`. Use `Flow.callback` and `Flow.guard` when a fragment needs to notify or ask its host cleanly.
+The host mounts it inside `Flow.state(["EDITING", "REVIEW"], { traits: { amount: Debounce } })` in its `states` list, and forwards its own `Input` to the trait with `raise: [E.amount.Input.from(...)]`:
+
+```ts
+// [!include examples/bank/parts/deposit.ts:deposit-def]
+```
+
+```ts
+// [!include examples/bank/parts/deposit.ts:open-state]
+```
+
+Mount traits at root `traits` or inside `Flow.state([...], { traits })`. Use `Flow.callback` and `Flow.guard` when a fragment needs to notify or ask its host cleanly.
 
 ## Isolate multi-step workflows with typed exits
 
@@ -51,17 +55,17 @@ A `subroutine` encapsulates its own `states` and typed exits (`Flow.exit`). Host
 // [!include examples/bank/parts/fragments.ts:verify-code]
 ```
 
-Mount `{ VERIFYING: VerifyCode }` on your definition, then map its `exits` and forward host events—including `Sent: { raise: [E.VERIFYING.Sent] }`—inside `DepositMachine`:
+The host mounts `{ VERIFYING: VerifyCode }` in the `Deposit` definition above, then maps its `exits` and forwards host events, including `Sent: { raise: [E.VERIFYING.Sent] }`:
 
 ```ts
-// [!include examples/guides/fragments.ts:host-def]
+// [!include examples/bank/parts/deposit.ts:verifying-state]
 ```
+
+Forwarding `Sent` advances `VerifyCode` from `SENDING` to `AWAITING` so `Submit` can complete and exit `Verified` back into the transaction (while `Cancelled` and `Locked` return to `S.OPEN.EDITING`). A host Story drives the cancel path end to end:
 
 ```ts
-// [!include examples/guides/fragments.ts:host-machine]
+// [!include examples/guides/fragments.ts:host-cancels]
 ```
-
-Forwarding `Sent` with `Sent: { raise: [E.VERIFYING.Sent] }` advances `VerifyCode` from `SENDING` to `AWAITING` so `Submit` can complete and exit `Verified` to `S.DONE` (while `Cancelled` and `Locked` return to `S.OPEN.EDITING`).
 
 ## Compose recursively, scale copies, and test alone
 
@@ -80,7 +84,7 @@ Scale a fragment over a host memory list or control resets without writing boile
 <summary>Show noUnhandled rule</summary>
 
 ```ts
-// [!include examples/guides/fragments.ts:no-unhandled]
+// [!include examples/bank/parts/stories.ts:no-unhandled]
 ```
 
 </details>
@@ -89,7 +93,15 @@ Scale a fragment over a host memory list or control resets without writing boile
 // [!include examples/guides/fragments.ts:verify-alone]
 ```
 
-Running `verifyAlone.run()` finishes with `Exited("Verified")` evidence at the `"verified"` checkpoint.
+Running `verifyAlone.run()` finishes with `Exited("Verified")` evidence at the `"verified"` checkpoint. The other two exits get their own Stories: `Cancel` exits `Cancelled`, and five wrong codes reach `LOCKED`, which `Cancel` leaves through `Locked`:
+
+```ts
+// [!include examples/guides/fragments.ts:cancel-alone]
+```
+
+```ts
+// [!include examples/guides/fragments.ts:lock-alone]
+```
 
 Explore fragment APIs across the Reference:
 

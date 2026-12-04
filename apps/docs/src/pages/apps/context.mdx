@@ -10,8 +10,8 @@ A global `Theme` switch flips from `"LIGHT"` to `"DARK"`, and downstream widgets
 <summary>At a glance</summary>
 
 - **Core (`flow-state`):** `definition`, `machine`, `Flow`, `actorRef`, `app`, `runtimeSetup`, `send`, `deny`, `type Machine`.
-- **Effect (`effect`):** `Effect`, `Option`, `Schema`.
-- **Effect roles:** `Schema` validates context types; `Option` reads snapshots cleanly; `Effect` runs standalone programs.
+- **Effect (`effect`):** `Schema`.
+- **Effect roles:** `Schema` validates context types and memory.
 - **Rules:** derived `reads` share one provider; handler `context` is `Partial`; annotate mutual sends with `Machine<typeof Def>`; `loopGuard` caps send chains at `5000`.
 
 </details>
@@ -24,7 +24,7 @@ Copying parent state into child stores via `useEffect` lags by a render and drif
 // [!include examples/bank/parts/theme.ts:theme-full]
 ```
 
-Child definitions declare `context` slots in two ways:
+A `Statement` screen is the child here: it paints its paper light or dark from the theme. Its definition declares `context` slots in two ways:
 
 - **Direct read:** pass `Theme.state` for `"AUTO" | "LIGHT" | "DARK"`, `Theme.S.DARK` for a boolean, or `Theme.M.system` for a memory field.
 - **Derived selector:** pass a [`Schema`](/effect-basics) plus `reads` and `select` to compute one typed value from multiple fields on the same parent.
@@ -33,53 +33,40 @@ Child definitions declare `context` slots in two ways:
 // [!include examples/guides/context.ts:context-def]
 ```
 
-Every field in one `reads` object must belong to a single parent definition (`OneProvider`). If a child depends on two different parent machines—such as `Theme` and `Account`—declare two separate keys under `context`.
-
-<details>
-<summary>Show setup</summary>
-
-```ts
-// [!include examples/bank/parts/theme.ts:theme-def]
-
-// [!include examples/bank/parts/theme.ts:theme-machine]
-```
-
-</details>
+Every field in one `reads` object must belong to a single parent definition (`OneProvider`). If a child depends on two different parent machines—such as `Theme` and an account—declare two separate keys under `context`.
 
 ## Wire parent actors without coupling definitions
 
-Notice `Deposit` declares _what_ shape it reads from `Theme`, not _which actor instance_ supplies it. Wire concrete parent refs once inside `app`, keeping `DepositMachine` decoupled and trivial to test.
+Notice `Statement` declares _what_ shape it reads from `Theme`, not _which actor instance_ supplies it. Wire concrete parent refs once inside `app`, keeping `StatementMachine` decoupled and trivial to test.
 
 ```ts
 // [!include examples/guides/context.ts:actors-and-wiring]
+```
+
+The app maps both slots to `mainTheme`; `vipStatement` overrides them with `vipTheme`:
+
+```ts
+// [!include examples/guides/context.ts:app-wiring]
 ```
 
 You can override the app-wide wire for any specific actor using `{ context }` on `actorRef` (or when calling `createActor`). Static verification (`flow check`) checks every wire before your code ever boots.
 
 ## React to parent changes and send commands
 
-Inside guards and transitions, read `context` directly. Because a context value can be `undefined` before an optional parent boots, guard against absence cleanly (for example checking `context.mode !== "DARK"`):
+Inside guards and transitions, read `context` directly. A context value can be `undefined` before an optional parent boots, so the machine compares `context.isDark === true`. Root-level `onContext` watches a slot with `C.isDark.change` and sends `Repaint` only when the resolved value changes; `Repaint` then writes `paper` and counts `repaints`. When the child needs another actor to act, `UseLight` returns `send(to, event)` (here `send(() => mainTheme, Theme.E.Choose({ mode: "light" }))`) in `actions`: the guard reads `context.mode` and refuses with `AlreadyLight` when the theme is already `LIGHT`; otherwise the theme switches to light, which changes `isDark` and repaints the statement. `Collapse` and `Expand` keep the statement's two states reachable from each other.
 
 ```ts
-// [!include examples/guides/context.ts:on-context-machine]
+// [!include examples/guides/context.ts:statement-machine]
 ```
 
-Root-level `onContext` watches slots with `C.isDark.change` and compares values automatically—firing only when the resolved value changes, receiving `(current, previous, { memory })`.
-
-When a child needs to trigger work on another actor, return `send(to, event)` (such as `send(() => mainTheme, Theme.E.Choose({ mode: "dark" }))`) inside a transition's `actions` array:
-
-```ts
-// [!include examples/guides/context.ts:coordinator-machine]
-```
-
-Annotating `Machine<typeof Deposit>` breaks TypeScript's circular type check whenever two machines send events to each other. Synchronous `send` chains stop at `RuntimeDefaults.loopGuard` (`5000`); context updates and `onContext` waves never count toward that limit.
+Annotating `Machine<typeof Definition>` breaks TypeScript's circular type check whenever two machines send events to each other. Synchronous `send` chains stop at `RuntimeDefaults.loopGuard` (`5000`); context updates and `onContext` waves never count toward that limit.
 
 ## Pitfalls
 
 ### TypeScript rejects `reads` from two different parent definitions
 
 :::warning
-A single derived `Flow.context` slot can only read fields from one parent definition. Split dependencies on `Theme` and `Account` into separate keys under `context`.
+A single derived `Flow.context` slot can only read fields from one parent definition. Split dependencies on `Theme` and an account into separate keys under `context`.
 :::
 
 ### Mutual `send(to, event)` triggers a TypeScript circular error

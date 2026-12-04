@@ -1,13 +1,9 @@
 // Lazy machines
 
-// Prose: TBD
-
 import assert from "node:assert/strict";
 import { Schema } from "effect";
 import { actorRef, app, definition, machine, runtimeSetup } from "flow-state";
 import { Story } from "flow-state/testing";
-
-// Prose: TBD
 
 // Example: a machine kept in a module of its own
 export const Panel = definition({
@@ -26,8 +22,6 @@ export const PanelMachine = machine(Panel, ({ S }) => ({
 }));
 
 export const panel = actorRef(PanelMachine, "panel");
-
-// Prose: TBD
 
 // Example: list it as an id and a loader, so its code loads when it is first used
 export const Board = definition({
@@ -54,8 +48,6 @@ export const boardApp = app({
 });
 
 export const boardSetup = runtimeSetup({ app: boardApp });
-
-// Prose: TBD
 
 // Example: a Story that opens the panel when it is first needed
 export const opensPanel = Story.app(boardSetup, {

@@ -1,0 +1,1281 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Docs card kit</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      /* VOICE: the Flow State docs themselves: quiet paper, ink, one blue mark; teaching, not selling.
+   IDEA: a lab notebook plate: the bank screen on the left, a recorded time tape on the right.
+   PICTURE: each card is a working mechanism; the click happens on the bank UI.
+   COLOUR and TYPE: the docs tokens (paper, ink, mark blue / chalk yellow); Source Serif titles, Geist, Geist Mono.
+   LAYOUT: one column of cards at docs width (~760px), each with UI left, tape right; stacks under 640px. */
+      :root {
+        color-scheme: light dark;
+        --paper: light-dark(hsl(72 18% 93%), oklch(0.255 0.022 165));
+        --deep: light-dark(hsl(72 16% 89.5%), oklch(0.225 0.02 165));
+        --surface: light-dark(hsl(72 20% 97%), oklch(0.29 0.022 165));
+        --ink: light-dark(hsl(150 10% 17%), oklch(0.93 0.012 100));
+        --soft: light-dark(hsl(150 8% 30%), oklch(0.84 0.012 100));
+        --muted: light-dark(hsl(150 8% 38%), oklch(0.72 0.015 120));
+        --mark: light-dark(oklch(0.47 0.13 252), oklch(0.89 0.12 95));
+        --mark-ink: light-dark(#fff, oklch(0.25 0.02 165));
+        --wash: light-dark(oklch(0.47 0.13 252 / 9%), oklch(0.89 0.12 95 / 12%));
+        --rule: light-dark(hsl(150 8% 76%), oklch(0.36 0.02 165));
+        --strong: light-dark(hsl(150 8% 58%), oklch(0.5 0.025 165));
+        --ok: light-dark(#1f5c47, #bde3a9);
+        --warn: light-dark(#86561c, #f0d27a);
+        --err: light-dark(#a4442c, #eaa98d);
+        --serif: "Source Serif 4", Georgia, serif;
+        --sans: "Geist", system-ui, sans-serif;
+        --mono: "Geist Mono", ui-monospace, Menlo, monospace;
+      }
+      :root[data-theme="light"] {
+        color-scheme: light;
+      }
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+        min-width: 0;
+      }
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--soft);
+        font: 16px/1.6 var(--sans);
+        overflow-x: clip;
+      }
+      main {
+        max-width: 800px;
+        margin: 0 auto;
+        padding: clamp(28px, 5vw, 64px) max(4vw, 16px) 80px;
+      }
+      h1 {
+        font: 600 clamp(32px, 5vw, 44px)/1.08 var(--serif);
+        color: var(--ink);
+        margin: 0 0 12px;
+        text-wrap: balance;
+      }
+      h2 {
+        font: 600 22px/1.2 var(--serif);
+        color: var(--ink);
+        margin: 56px 0 6px;
+      }
+      p {
+        margin: 0 0 14px;
+        max-width: 66ch;
+      }
+      .note {
+        font-size: 14px;
+        color: var(--muted);
+      }
+      code {
+        font: 14px var(--mono);
+      }
+      .kit {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+        gap: 8px 20px;
+        margin: 18px 0 0;
+        padding: 16px 18px;
+        border: 1px solid var(--rule);
+        border-radius: 6px;
+        background: var(--deep);
+        font-size: 14px;
+      }
+      .kit b {
+        color: var(--ink);
+        font: 500 13px var(--mono);
+      }
+      /* card */
+      .card {
+        margin: 16px 0 8px;
+        border: 1px solid var(--rule);
+        border-radius: 8px;
+        background: var(--deep);
+        overflow: hidden;
+      }
+      .q {
+        display: flex;
+        align-items: baseline;
+        gap: 12px;
+        padding: 14px 16px 0;
+      }
+      .q h3 {
+        flex: 1;
+        margin: 0;
+        font: 600 18px/1.3 var(--serif);
+        color: var(--ink);
+      }
+      .reset {
+        width: 32px;
+        height: 32px;
+        border: 1px solid var(--rule);
+        border-radius: 50%;
+        background: none;
+        color: var(--muted);
+        font: 16px var(--sans);
+        cursor: pointer;
+      }
+      .reset:hover {
+        color: var(--ink);
+        border-color: var(--strong);
+      }
+      .body {
+        display: grid;
+        grid-template-columns: minmax(0, 220px) minmax(0, 1fr);
+        gap: 16px;
+        padding: 14px 16px;
+      }
+      @media (max-width: 640px) {
+        .body {
+          grid-template-columns: 1fr;
+        }
+      }
+      .body.wide {
+        grid-template-columns: 1fr;
+      }
+      .row-ui {
+        flex-direction: row;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .row-ui .ghost {
+        padding: 0 14px;
+      }
+      .ui {
+        background: var(--surface);
+        border: 1px solid var(--rule);
+        border-radius: 8px;
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        box-shadow: 0 1px 0 var(--rule);
+      }
+      .ui .bar {
+        display: flex;
+        justify-content: space-between;
+        font: 12px var(--mono);
+        color: var(--muted);
+      }
+      .ui .bal {
+        font: 600 26px/1 var(--sans);
+        color: var(--ink);
+        font-variant-numeric: tabular-nums;
+      }
+      .btn {
+        min-height: 40px;
+        border: 0;
+        border-radius: 6px;
+        background: var(--mark);
+        color: var(--mark-ink);
+        font: 500 15px var(--sans);
+        cursor: pointer;
+        transition: transform 0.08s;
+      }
+      .btn:active {
+        transform: translateY(1px);
+      }
+      .btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      .btn:focus-visible,
+      .reset:focus-visible,
+      .seg button:focus-visible,
+      .ghost:focus-visible {
+        outline: 2px solid var(--mark);
+        outline-offset: 2px;
+      }
+      .ghost {
+        min-height: 34px;
+        border: 1px solid var(--rule);
+        border-radius: 6px;
+        background: none;
+        color: var(--soft);
+        font: 14px var(--sans);
+        cursor: pointer;
+      }
+      .ghost:hover {
+        border-color: var(--strong);
+        color: var(--ink);
+      }
+      .seg {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 4px;
+      }
+      .seg button {
+        min-height: 34px;
+        border: 1px solid var(--rule);
+        border-radius: 5px;
+        background: none;
+        color: var(--soft);
+        font: 13px var(--sans);
+        cursor: pointer;
+      }
+      .seg button[aria-pressed="true"] {
+        border-color: var(--mark);
+        background: var(--wash);
+        color: var(--ink);
+      }
+      .sw {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 14px;
+        cursor: pointer;
+      }
+      .sw input {
+        width: 18px;
+        height: 18px;
+        accent-color: var(--mark);
+      }
+      .msg {
+        font-size: 13px;
+        min-height: 20px;
+        color: var(--muted);
+      }
+      /* trail */
+      .trail {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+        margin-bottom: 12px;
+      }
+      .pill {
+        font: 500 12px var(--mono);
+        padding: 4px 9px 4px 20px;
+        border: 1px solid var(--rule);
+        border-radius: 99px;
+        color: var(--muted);
+        position: relative;
+        transition: all 0.3s;
+      }
+      .pill::before {
+        content: "";
+        position: absolute;
+        left: 8px;
+        top: 50%;
+        width: 6px;
+        height: 6px;
+        margin-top: -3px;
+        border-radius: 50%;
+        border: 1px solid var(--rule);
+      }
+      .pill.was {
+        color: var(--soft);
+        border-color: var(--strong);
+      }
+      .pill.now {
+        color: var(--ink);
+        border-color: var(--ink);
+      }
+      .pill.now::before {
+        background: var(--ink);
+        border-color: var(--ink);
+      }
+      .arrow {
+        color: var(--strong);
+        font-size: 12px;
+      }
+      /* tape */
+      .tape {
+        display: grid;
+        gap: 10px;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 96px minmax(0, 1fr) 80px;
+        align-items: center;
+        gap: 8px;
+      }
+      .res {
+        white-space: nowrap;
+      }
+      .row .lab {
+        font: 500 12px var(--mono);
+        color: var(--ink);
+        line-height: 1.25;
+      }
+      .row .lab small {
+        display: block;
+        font: 11px var(--sans);
+        color: var(--muted);
+      }
+      .track {
+        position: relative;
+        height: 26px;
+        border-bottom: 1px solid var(--rule);
+      }
+      .seg-bar {
+        position: absolute;
+        bottom: 6px;
+        height: 8px;
+        border-radius: 4px;
+        background: var(--wash);
+        border: 1px solid var(--mark);
+      }
+      .seg-bar.q {
+        border-style: dashed;
+        background: none;
+      }
+      .seg-bar.sm {
+        height: 6px;
+      }
+      .mk.sm {
+        width: 14px;
+        height: 14px;
+        font-size: 10px;
+      }
+      .track.tall {
+        height: 44px;
+      }
+      .mk {
+        position: absolute;
+        bottom: 1px;
+        transform: translateX(-50%);
+        font: 600 14px var(--mono);
+        line-height: 1;
+        width: 18px;
+        height: 18px;
+        display: grid;
+        place-items: center;
+        border-radius: 50%;
+        background: var(--surface);
+        border: 1px solid currentColor;
+      }
+      .ok {
+        color: var(--ok);
+      }
+      .err {
+        color: var(--err);
+      }
+      .warn {
+        color: var(--warn);
+      }
+      .gray {
+        color: var(--muted);
+      }
+      .res {
+        font: 12px var(--mono);
+        text-align: right;
+        color: var(--ink);
+      }
+      .axis {
+        display: flex;
+        justify-content: space-between;
+        font: 11px var(--mono);
+        color: var(--muted);
+        margin-left: 104px;
+        margin-right: 88px;
+      }
+      .foot {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        align-items: baseline;
+        padding: 10px 16px;
+        border-top: 1px solid var(--rule);
+        font: 13px var(--mono);
+        color: var(--ink);
+      }
+      .foot a {
+        color: var(--mark);
+        font: 13px var(--sans);
+        white-space: nowrap;
+      }
+      /* wire */
+      .wire {
+        position: relative;
+        height: 56px;
+        margin: 4px 0 12px;
+        display: grid;
+        grid-template-columns: auto 1fr auto;
+        align-items: center;
+        gap: 8px;
+        font: 12px var(--mono);
+      }
+      .wire .line {
+        position: relative;
+        height: 2px;
+        background: var(--rule);
+      }
+      .dot {
+        position: absolute;
+        top: -5px;
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        background: var(--mark);
+        transform: translateX(-50%);
+        opacity: 0;
+      }
+      .cut {
+        position: absolute;
+        top: -12px;
+        left: 60%;
+        font-size: 16px;
+        color: var(--err);
+        opacity: 0;
+        transition: opacity 0.2s;
+      }
+      .node {
+        padding: 6px 8px;
+        border: 1px solid var(--rule);
+        border-radius: 6px;
+        background: var(--surface);
+        color: var(--ink);
+      }
+      .ring {
+        width: 22px;
+        height: 22px;
+      }
+      .code2 {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+        gap: 1px;
+        background: var(--rule);
+        border-top: 1px solid var(--rule);
+      }
+      .code2 pre {
+        margin: 0;
+        padding: 10px 14px;
+        background: var(--deep);
+        font: 12.5px/1.7 var(--mono);
+        color: var(--muted);
+        overflow-x: auto;
+      }
+      .code2 pre span {
+        display: block;
+        white-space: pre;
+        padding: 0 6px;
+        border-radius: 3px;
+        transition:
+          background 0.25s,
+          color 0.25s;
+      }
+      .code2 .cap {
+        font: 11px var(--sans);
+        color: var(--muted);
+        padding: 0 6px 4px;
+      }
+      .code2 span.on {
+        background: var(--wash);
+        color: var(--ink);
+        box-shadow: inset 2px 0 0 var(--mark);
+      }
+      @media (max-width: 640px) {
+        .code2 {
+          grid-template-columns: 1fr;
+        }
+      }
+      .pele-box {
+        border: 1px solid var(--rule);
+        border-radius: 8px;
+        background: var(--deep);
+        padding: 16px;
+        margin: 16px 0 8px;
+      }
+      .pele-box .tabs {
+        display: flex;
+        gap: 4px;
+        margin-bottom: 12px;
+      }
+      .pele-box .tabs button {
+        min-height: 32px;
+        padding: 0 12px;
+        border: 1px solid var(--rule);
+        border-radius: 5px;
+        background: none;
+        color: var(--soft);
+        font: 13px var(--sans);
+        cursor: pointer;
+      }
+      .pele-box .tabs button[aria-pressed="true"] {
+        border-color: var(--mark);
+        background: var(--wash);
+        color: var(--ink);
+      }
+      .pele-box .fig {
+        overflow-x: auto;
+      }
+      .pele-box .fig svg {
+        max-width: 100%;
+        height: auto;
+        display: block;
+        margin: 0 auto;
+      }
+      .pele {
+        --pele-bg: transparent;
+        --pele-fg: var(--ink);
+        --pele-surface: var(--surface);
+        --pele-border: var(--strong);
+        --pele-accent: var(--mark);
+        --pele-font: var(--mono);
+      }
+      .legend {
+        font-size: 13px;
+        color: var(--muted);
+        margin-top: 10px;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+        }
+      }
+    </style>
+    <script id="pele-js" src="https://cdn.jsdelivr.net/npm/pele@1.6.0/dist/pele.global.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>One card kit for the Flow State docs</h1>
+      <p>
+        Mockups for <code>docs-illustrations</code>. Every card asks one question, puts the gesture
+        on a small piece of the Bank screen, and records what happens on a time tape. No code strip:
+        <em>Code ↓</em> jumps to the code the page already shows.
+      </p>
+      <div class="kit">
+        <div><b>Question</b><br />the bug, asked plainly</div>
+        <div><b>Bank UI</b><br />the gesture lives here</div>
+        <div><b>State trail</b><br />outlined pills, ink dot = now</div>
+        <div><b>Tape</b><br />one row per lane or approach</div>
+        <div>
+          <b>Marks</b><br /><span class="ok">✓</span> landed <span class="err">✗</span> failed
+          <span class="gray">⊘</span> refused <span class="warn">↺</span> replaced
+          <span class="warn">?</span> unknown
+        </div>
+        <div><b>Narration</b><br />one live line, in the machine's words</div>
+      </div>
+
+      <h2>Home: every ending lands</h2>
+      <p class="note">
+        Replaces the lanes card on <code>/</code>. Pick the bank's answer, then deposit. Each answer
+        lands on its own named state.
+      </p>
+      <section class="card" id="c1">
+        <div class="q">
+          <h3>The bank can answer four ways. Where does each one land?</h3>
+          <button class="reset" aria-label="Reset">↺</button>
+        </div>
+        <div class="body">
+          <div class="ui">
+            <div class="bar"><span>Checking ··4417</span><span>Bank</span></div>
+            <div class="bal" data-bal>$100.00</div>
+            <div class="seg" role="group" aria-label="The bank's answer">
+              <button aria-pressed="true" data-a="ok">Bank says OK</button
+              ><button aria-pressed="false" data-a="decline">Bank declines</button>
+              <button aria-pressed="false" data-a="twice">Clicked twice</button
+              ><button aria-pressed="false" data-a="lost">Reply lost</button>
+            </div>
+            <button class="btn" data-go>Deposit $5</button>
+          </div>
+          <div>
+            <div class="trail" data-trail></div>
+            <div class="tape">
+              <div class="row">
+                <div class="lab">deposit<small>reject lane</small></div>
+                <div class="track" data-track></div>
+                <div class="res" data-res></div>
+              </div>
+            </div>
+            <div class="axis">
+              <span>0s</span><span>1s</span><span>2s</span><span>3s</span><span>4s</span>
+            </div>
+          </div>
+        </div>
+        <div class="foot">
+          <span data-say>Pick an answer, then Deposit $5.</span><a href="#c1">Code ↓</a>
+        </div>
+      </section>
+
+      <h2>Writes: four lanes, one double click</h2>
+      <p class="note">
+        The card you liked, without the code strip. Click Deposit yourself as fast as you like, or
+        use 3× fast. Each lane answers the overlap differently, and each row says what it costs.
+      </p>
+      <section class="card" id="c2">
+        <div class="q">
+          <h3>You click Deposit three times on a slow connection. How many charges?</h3>
+          <button class="reset" aria-label="Reset">↺</button>
+        </div>
+        <div class="body wide">
+          <div class="ui row-ui">
+            <div class="bar" style="flex-direction: column">
+              <span>Savings</span><span>slow 3G · 1.5 s a request</span>
+            </div>
+            <span style="flex: 1"></span>
+            <button class="ghost" data-fast>3× fast</button>
+            <button class="btn" data-go style="padding: 0 18px">Deposit $500</button>
+          </div>
+          <div>
+            <div class="tape" data-lanes></div>
+            <div class="axis" style="margin-left: 104px">
+              <span>0s</span><span>2s</span><span>4s</span><span>6s</span>
+            </div>
+          </div>
+        </div>
+        <div class="foot">
+          <span data-say>Click Deposit $500, then click it again before it lands.</span
+          ><a href="#c2">Code ↓</a>
+        </div>
+      </section>
+
+      <h2>Schedules: the timer dies with its screen</h2>
+      <p class="note">
+        Replaces the black box. Deposit, then leave before the 5 s "back to form" timer fires.
+        Fast-forward is the Story's virtual clock.
+      </p>
+      <section class="card" id="c3">
+        <div class="q">
+          <h3>The user leaves before the timer fires. What does the timer do?</h3>
+          <button class="reset" aria-label="Reset">↺</button>
+        </div>
+        <div class="body">
+          <div class="ui">
+            <div class="bar"><span>Deposit</span><span data-scr>OPEN</span></div>
+            <div
+              data-view
+              style="
+                min-height: 58px;
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                color: var(--ink);
+              "
+            >
+              Amount $5
+            </div>
+            <button class="btn" data-go>Deposit $5</button>
+            <button class="ghost" data-ff disabled>Fast-forward 5 s</button>
+          </div>
+          <div>
+            <div class="tape">
+              <div class="row">
+                <div class="lab">setTimeout<small>in useEffect</small></div>
+                <div class="track" data-t="a"></div>
+                <div class="res" data-r="a"></div>
+              </div>
+              <div class="row">
+                <div class="lab">schedules<small>on DONE</small></div>
+                <div class="track" data-t="b"></div>
+                <div class="res" data-r="b"></div>
+              </div>
+            </div>
+            <div class="axis">
+              <span>0s</span><span>1s</span><span>2s</span><span>3s</span><span>4s</span
+              ><span>5s</span>
+            </div>
+          </div>
+        </div>
+        <div class="foot">
+          <span data-say>Deposit $5 to start the 5 s timer.</span><a href="#c3">Code ↓</a>
+        </div>
+      </section>
+
+      <h2>Getting Started and Writes: the reply is lost</h2>
+      <p class="note">
+        Replaces "click the wire mid-flight" with a visible switch. The bank gets the money either
+        way; only the handling differs.
+      </p>
+      <section class="card" id="c4">
+        <div class="q">
+          <h3>The deposit lands, but the reply never comes back. What does the user see?</h3>
+          <button class="reset" aria-label="Reset">↺</button>
+        </div>
+        <div class="body">
+          <div class="ui">
+            <label class="sw"><input type="checkbox" checked data-drop /> Drop the reply</label>
+            <button class="btn" data-go>Deposit $5</button>
+            <div class="msg" data-ui></div>
+          </div>
+          <div>
+            <div class="wire">
+              <span class="node">App</span>
+              <div class="line">
+                <span class="dot" data-dot></span><span class="cut" data-cut>✂</span>
+              </div>
+              <span class="node">Bank <b data-bank>$100</b></span>
+            </div>
+            <div class="tape">
+              <div class="row">
+                <div class="lab">useMutation</div>
+                <div class="track" data-t="a"></div>
+                <div class="res" data-r="a"></div>
+              </div>
+              <div class="row">
+                <div class="lab">Flow</div>
+                <div class="track" data-t="b"></div>
+                <div class="res" data-r="b"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="code2" aria-label="The code that just ran">
+          <pre
+            data-col="a"
+          ><span class="cap">useMutation</span><span data-s="send">useMutation({ mutationFn: postDeposit,</span><span data-s="fail">  onError: () =&gt; toast("Deposit failed") })</span></pre>
+          <pre
+            data-col="b"
+          ><span class="cap">Flow · bank/deposit.ts</span><span data-s="send">actions: [O.deposit.commit(byInput)],</span><span data-s="unk">unknown: E.Unsure,  // → Unsure: S.CHECKING</span><span data-s="chk">CHECKING: { on: { BalanceLoaded: settled → S.DONE } }</span></pre>
+        </div>
+        <div class="foot">
+          <span data-say>Deposit $5 with the reply dropped.</span><a href="#c4">Code ↓</a>
+        </div>
+      </section>
+
+      <h2>Static diagrams: drawn by Pele from the real machine</h2>
+      <p class="note">
+        Mermaid source rendered with Pele and themed with the docs tokens. In the docs, the source
+        comes from <code>flow graph --format mermaid</code> on the Bank app, so a diagram cannot
+        drift from its machine. The toggle shows what a trait and a subroutine add when Flow
+        compiles them into the one graph.
+      </p>
+      <div class="pele-box" id="d1">
+        <div class="tabs" role="group" aria-label="View">
+          <button aria-pressed="true" data-v="authored">As you write it</button
+          ><button aria-pressed="false" data-v="compiled">As flow check sees it</button>
+        </div>
+        <div class="fig pele" data-fig></div>
+        <p class="legend" data-legend></p>
+      </div>
+      <p class="note">
+        Page maps (App &amp; Runtime, React, Reads, Testing…) replace today's ASCII art and broken
+        Mermaid with the same renderer:
+      </p>
+      <div class="pele-box" id="d2"><div class="fig pele" data-fig></div></div>
+      <p class="note" style="margin-top: 40px">
+        The other eight cards (Guards, States &amp; Events, Fragments, Streams, Context,
+        Persistence, Server Rendering, Presentations) use the same parts; their designs are in the
+        proposal's table.
+      </p>
+    </main>
+    <script>
+      {
+        const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const $ = (root, s) => root.querySelector(s);
+        const wait = (ms) => new Promise((r) => setTimeout(r, reduce ? 0 : ms));
+        const pct = (t, span) => Math.min(100, (t / span) * 100);
+        const mark = (glyph, cls, leftPct, title, lane) => {
+          const m = document.createElement("span");
+          m.className = "mk " + cls + (lane != null ? " sm" : "");
+          if (lane != null) {
+            m.style.bottom = "auto";
+            m.style.top = 1 + lane * 13 + "px";
+          }
+          m.textContent = glyph;
+          m.style.left = leftPct + "%";
+          m.title = title;
+          return m;
+        };
+        const bar = (from, to, span, dashed, lane) => {
+          const b = document.createElement("span");
+          b.className = "seg-bar" + (dashed ? " q" : "") + (lane != null ? " sm" : "");
+          if (lane != null) {
+            b.style.bottom = "auto";
+            b.style.top = 5 + lane * 13 + "px";
+          }
+          b.style.left = pct(from, span) + "%";
+          b.style.width = Math.max(1, pct(to, span) - pct(from, span)) + "%";
+          return b;
+        };
+        const money = (c) => "$" + (c / 100).toFixed(2);
+
+        /* Card 1: every ending lands */
+        {
+          const c = document.getElementById("c1");
+          const states = ["OPEN", "DONE", "REFUSED", "CHECKING"];
+          let answer = "ok",
+            run = 0,
+            bal = 10000;
+          const trail = $(c, "[data-trail]"),
+            track = $(c, "[data-track]"),
+            say = $(c, "[data-say]");
+          const draw = (path) => {
+            trail.innerHTML = states
+              .map((s) => {
+                const cls = path.at(-1) === s ? "now" : path.includes(s) ? "was" : "";
+                return `<span class="pill ${cls}">${s}</span>`;
+              })
+              .join("");
+          };
+          const reset = () => {
+            run++;
+            bal = 10000;
+            track.innerHTML = "";
+            $(c, "[data-res]").textContent = "";
+            $(c, "[data-bal]").textContent = money(bal);
+            $(c, "[data-go]").disabled = false;
+            draw(["OPEN"]);
+            say.textContent = "Pick an answer, then Deposit $5.";
+          };
+          c.querySelectorAll(".seg button").forEach((b) =>
+            b.addEventListener("click", () => {
+              c.querySelectorAll(".seg button").forEach((x) =>
+                x.setAttribute("aria-pressed", String(x === b)),
+              );
+              answer = b.dataset.a;
+              reset();
+            }),
+          );
+          $(c, ".reset").addEventListener("click", reset);
+          $(c, "[data-go]").addEventListener("click", async () => {
+            const me = ++run,
+              go = $(c, "[data-go]");
+            go.disabled = true;
+            track.innerHTML = "";
+            const S = 4000,
+              res = $(c, "[data-res]");
+            say.textContent = "Send: commit deposit({ cents: 500 })";
+            track.append(bar(0, 1200, S));
+            if (answer === "twice") {
+              await wait(400);
+              if (me !== run) return;
+              track.append(mark("⊘", "gray", pct(400, S), "second click refused"));
+              say.textContent = "Second click: notSent Rejected — absorbed, still OPEN";
+            }
+            await wait(answer === "twice" ? 800 : 1200);
+            if (me !== run) return;
+            if (answer === "ok" || answer === "twice") {
+              bal += 500;
+              track.append(mark("✓", "ok", pct(1200, S), "landed"));
+              draw(["OPEN", "DONE"]);
+              res.textContent = "DONE";
+              say.textContent = "success → Done → DONE. One charge.";
+            }
+            if (answer === "decline") {
+              track.append(mark("✗", "err", pct(1200, S), "declined"));
+              draw(["OPEN", "REFUSED"]);
+              res.textContent = "REFUSED";
+              say.textContent = 'failure Declined { code: "Limit" } → REFUSED, with the code kept.';
+            }
+            if (answer === "lost") {
+              bal += 500;
+              track.append(mark("?", "warn", pct(1200, S), "no reply"));
+              draw(["OPEN", "CHECKING"]);
+              res.textContent = "CHECKING";
+              say.textContent = "unknown → CHECKING (Flow.uncertain). Re-reading the balance…";
+              await wait(1400);
+              if (me !== run) return;
+              track.append(bar(1400, 2400, S, true));
+              await wait(1000);
+              if (me !== run) return;
+              track.append(mark("✓", "ok", pct(2600, S), "balance shows it"));
+              draw(["OPEN", "CHECKING", "DONE"]);
+              res.textContent = "DONE";
+              say.textContent = "Balance shows +$5 → DONE. Nobody charged twice.";
+            }
+            $(c, "[data-bal]").textContent = money(bal);
+          });
+          reset();
+        }
+
+        /* Card 2: four lanes */
+        {
+          const c = document.getElementById("c2");
+          const lanes = [
+            ["reject", "deposits"],
+            ["latest", "settings"],
+            ["serialize", "transfers"],
+            ["cancel", "renames"],
+          ];
+          const host = $(c, "[data-lanes]"),
+            say = $(c, "[data-say]"),
+            SPAN = 6000,
+            DUR = 1500;
+          let t0 = 0,
+            L = [],
+            timer = 0;
+          host.innerHTML = lanes
+            .map(
+              ([n, use]) =>
+                `<div class="row"><div class="lab">"${n}"<small>for ${use}</small></div><div class="track tall" data-l="${n}"></div><div class="res" data-c="${n}"></div></div>`,
+            )
+            .join("");
+          const reset = () => {
+            cancelAnimationFrame(timer);
+            t0 = 0;
+            L = lanes.map(([n]) => ({ n, a: [] }));
+            render();
+            say.textContent = "Click Deposit $500, then click it again before it lands.";
+          };
+          const now = () => performance.now() - t0;
+          const start = (lane, a, t) => {
+            a.start = t;
+            a.end = t + DUR;
+            lane.fly = a;
+          };
+          const step = (t) => {
+            for (const lane of L) {
+              const f = lane.fly;
+              if (f && t >= f.end && !f.r) {
+                f.r = "ok";
+                lane.fly = null;
+              }
+              if (!lane.fly) {
+                const next = lane.a.find((a) => a.start == null && !a.r);
+                if (next) start(lane, next, Math.max(t, next.t));
+              }
+            }
+          };
+          const click = (at) => {
+            if (!t0) t0 = performance.now();
+            const t = at ?? now();
+            step(t);
+            for (const lane of L) {
+              const a = { t, start: null, end: null, r: null };
+              const busy = lane.fly && !lane.fly.r;
+              if (!busy) {
+                start(lane, a, t);
+              } else if (lane.n === "reject") {
+                a.r = "refused";
+                a.start = t;
+                a.end = t;
+              } else if (lane.n === "latest") {
+                lane.a
+                  .filter((x) => x.start == null && !x.r)
+                  .forEach((x) => {
+                    x.r = "replaced";
+                    x.end = t;
+                  });
+              } else if (lane.n === "cancel") {
+                lane.fly.r = "aborted";
+                lane.fly.end = t;
+                lane.fly = null;
+                start(lane, a, t);
+              }
+              lane.a.push(a);
+            }
+            loop();
+          };
+          const glyph = {
+            ok: ["✓", "ok", "landed"],
+            refused: ["⊘", "gray", "refused: Rejected"],
+            replaced: ["↺", "warn", "replaced while queued"],
+            aborted: ["✗", "err", "aborted in flight"],
+          };
+          const render = () => {
+            const t = t0 ? now() : 0;
+            for (const lane of L) {
+              const tr = $(host, `[data-l="${lane.n}"]`);
+              tr.innerHTML = "";
+              lane.a.forEach((a, i) => {
+                if (a.r === "refused") {
+                  tr.append(
+                    mark(...glyph.refused.slice(0, 2), pct(a.t, SPAN), glyph.refused[2], i),
+                  );
+                  return;
+                }
+                if (a.start == null && !a.r) {
+                  tr.append(bar(a.t, t, SPAN, true, i));
+                  return;
+                }
+                if (a.r === "replaced") {
+                  tr.append(bar(a.t, a.end, SPAN, true, i));
+                  tr.append(
+                    mark(...glyph.replaced.slice(0, 2), pct(a.end, SPAN), glyph.replaced[2], i),
+                  );
+                  return;
+                }
+                if (a.start != null) {
+                  if (a.start > a.t) tr.append(bar(a.t, a.start, SPAN, true, i));
+                  const end = a.r ? a.end : Math.min(t, a.end);
+                  tr.append(bar(a.start, end, SPAN, false, i));
+                  if (a.r)
+                    tr.append(mark(...glyph[a.r].slice(0, 2), pct(a.end, SPAN), glyph[a.r][2], i));
+                }
+              });
+              const n = lane.a.filter((a) => a.r === "ok").length;
+              $(host, `[data-c="${lane.n}"]`).textContent = lane.a.length
+                ? `${n} charge${n === 1 ? "" : "s"}`
+                : "";
+            }
+          };
+          const loop = () => {
+            cancelAnimationFrame(timer);
+            const tick = () => {
+              step(now());
+              render();
+              const busy = L.some((l) => l.fly || l.a.some((a) => a.start == null && !a.r));
+              if (busy && now() < SPAN) timer = requestAnimationFrame(tick);
+              else
+                say.textContent =
+                  "reject 1 · latest 2 (first, last) · serialize 3 · cancel 1 (last)";
+            };
+            tick();
+          };
+          $(c, "[data-go]").addEventListener("click", () => {
+            click();
+            say.textContent = "Overlapping clicks: watch each lane decide.";
+          });
+          $(c, "[data-fast]").addEventListener("click", () => {
+            reset();
+            click(0);
+            click(400);
+            click(800);
+            say.textContent = "Three clicks, 400 ms apart: watch each lane decide.";
+          });
+          $(c, ".reset").addEventListener("click", reset);
+          reset();
+        }
+
+        /* Card 3: schedules */
+        {
+          const c = document.getElementById("c3");
+          const say = $(c, "[data-say]"),
+            go = $(c, "[data-go]"),
+            ff = $(c, "[data-ff]"),
+            view = $(c, "[data-view]"),
+            scr = $(c, "[data-scr]");
+          const S = 5000;
+          let t0 = 0,
+            left = null,
+            raf = 0,
+            phase = "open",
+            offset = 0;
+          const ta = $(c, '[data-t="a"]'),
+            tb = $(c, '[data-t="b"]'),
+            ra = $(c, '[data-r="a"]'),
+            rb = $(c, '[data-r="b"]');
+          const ring = (f) =>
+            `<svg class="ring" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="9" fill="none" stroke="var(--rule)" stroke-width="2"/><circle cx="11" cy="11" r="9" fill="none" stroke="var(--mark)" stroke-width="2" stroke-dasharray="${56.5 * (1 - f)} 56.5" transform="rotate(-90 11 11)"/></svg>`;
+          const reset = () => {
+            cancelAnimationFrame(raf);
+            t0 = 0;
+            left = null;
+            offset = 0;
+            phase = "open";
+            ta.innerHTML = tb.innerHTML = ra.textContent = rb.textContent = "";
+            go.textContent = "Deposit $5";
+            go.disabled = false;
+            ff.disabled = true;
+            scr.textContent = "OPEN";
+            view.innerHTML = "Amount $5";
+            say.textContent = "Deposit $5 to start the 5 s timer.";
+          };
+          const now = () => performance.now() - t0 + offset;
+          const draw = () => {
+            const t = Math.min(S, now());
+            ta.innerHTML = tb.innerHTML = "";
+            ta.append(bar(0, t, S));
+            tb.append(bar(0, left == null ? t : left, S));
+            if (left != null) tb.append(mark("⊘", "gray", pct(left, S), "cancelled on exit"));
+            if (phase === "done")
+              view.innerHTML = `${ring(t / S)}<span>Deposited $5<br><small style="color:var(--muted)">back to form in ${Math.ceil((S - t) / 1000)} s</small></span>`;
+            if (t >= S) {
+              ta.append(mark(left != null ? "✗" : "✓", left != null ? "err" : "ok", 100, "fired"));
+              ra.textContent = left != null ? "fired late" : "fired";
+              if (left == null) {
+                tb.append(mark("✓", "ok", 100, "fired"));
+                rb.textContent = "fired";
+                scr.textContent = "OPEN";
+                view.innerHTML = "Amount $5";
+                say.textContent = "Stayed on screen: both timers fire and return to the form.";
+              } else {
+                rb.textContent = "cancelled";
+                say.textContent =
+                  "useEffect's timer fired into a screen that is gone; the schedule died with DONE.";
+              }
+              go.disabled = true;
+              ff.disabled = true;
+              return;
+            }
+            raf = requestAnimationFrame(draw);
+          };
+          go.addEventListener("click", () => {
+            if (phase === "open") {
+              phase = "done";
+              t0 = performance.now();
+              scr.textContent = "DONE";
+              go.textContent = "Leave screen";
+              ff.disabled = false;
+              say.textContent = "DONE arms autoReset: 5 seconds.";
+              draw();
+            } else if (left == null) {
+              left = now();
+              phase = "left";
+              scr.textContent = "gone";
+              view.innerHTML = "<span style='color:var(--muted)'>Navigated to Accounts</span>";
+              go.disabled = true;
+              say.textContent =
+                "Left DONE: the schedule is cancelled. The setTimeout is still counting…";
+            }
+          });
+          ff.addEventListener("click", () => {
+            offset += S;
+            say.textContent = 'Virtual clock: advance("5 seconds") — no real waiting.';
+          });
+          $(c, ".reset").addEventListener("click", reset);
+          reset();
+        }
+
+        /* Card 4: lost reply */
+        {
+          const c = document.getElementById("c4");
+          const say = $(c, "[data-say]"),
+            go = $(c, "[data-go]"),
+            dot = $(c, "[data-dot]"),
+            cut = $(c, "[data-cut]"),
+            bank = $(c, "[data-bank]"),
+            ui = $(c, "[data-ui]");
+          const ta = $(c, '[data-t="a"]'),
+            tb = $(c, '[data-t="b"]'),
+            ra = $(c, '[data-r="a"]'),
+            rb = $(c, '[data-r="b"]');
+          const S = 4000;
+          let run = 0;
+          const hl = (...ids) =>
+            c
+              .querySelectorAll(".code2 [data-s]")
+              .forEach((l) => l.classList.toggle("on", ids.includes(l.dataset.s)));
+          const move = async (from, to, ms) => {
+            dot.style.transition = "none";
+            dot.style.left = from + "%";
+            dot.style.opacity = 1;
+            dot.offsetWidth;
+            dot.style.transition = `left ${reduce ? 0 : ms}ms linear`;
+            dot.style.left = to + "%";
+            await wait(ms);
+          };
+          const reset = () => {
+            run++;
+            dot.style.opacity = 0;
+            cut.style.opacity = 0;
+            bank.textContent = "$100";
+            ta.innerHTML = tb.innerHTML = ra.textContent = rb.textContent = ui.textContent = "";
+            go.disabled = false;
+            c.querySelectorAll(".code2 .on").forEach((l) => l.classList.remove("on"));
+            say.textContent = "Deposit $5 with the reply dropped.";
+          };
+          go.addEventListener("click", async () => {
+            reset();
+            const me = run;
+            go.disabled = true;
+            const drop = $(c, "[data-drop]").checked;
+            say.textContent = "Request on the wire…";
+            hl("send");
+            ta.append(bar(0, 900, S));
+            tb.append(bar(0, 900, S));
+            await move(0, 100, 900);
+            if (me !== run) return;
+            bank.textContent = "$105";
+            say.textContent = "The bank booked it: $105.";
+            if (drop) {
+              await move(100, 60, 400);
+              if (me !== run) return;
+              dot.style.opacity = 0;
+              cut.style.opacity = 1;
+              say.textContent = "The reply was cut on the way back.";
+              await wait(500);
+              if (me !== run) return;
+              ta.append(mark("✗", "err", pct(1400, S), "Deposit failed"));
+              ra.textContent = "“failed”";
+              ui.textContent = "useMutation says: Deposit failed. Try again?";
+              hl("fail", "unk");
+              tb.append(mark("?", "warn", pct(1400, S), "unknown → CHECKING"));
+              rb.textContent = "CHECKING";
+              await wait(900);
+              if (me !== run) return;
+              tb.append(bar(1700, 2700, S, true));
+              say.textContent = "Flow: unknown → CHECKING, re-reading the balance…";
+              hl("fail", "chk");
+              await wait(1000);
+              if (me !== run) return;
+              tb.append(mark("✓", "ok", pct(2900, S), "balance shows the deposit"));
+              rb.textContent = "DONE";
+              say.textContent =
+                "useMutation invites a second charge. Flow saw $105 and landed in DONE.";
+            } else {
+              await move(100, 0, 900);
+              dot.style.opacity = 0;
+              if (me !== run) return;
+              ta.append(mark("✓", "ok", pct(1800, S), "ok"));
+              tb.append(mark("✓", "ok", pct(1800, S), "ok"));
+              ra.textContent = rb.textContent = "done";
+              say.textContent = "The reply arrived: both end the same. Turn the switch on.";
+            }
+          });
+          $(c, ".reset").addEventListener("click", reset);
+          reset();
+        }
+      }
+    </script>
+    <script>
+      {
+        const authored = `stateDiagram-v2
+  direction LR
+  [*] --> OPEN
+  OPEN --> VERIFYING: Verify
+  VERIFYING --> OPEN: Verified / Cancelled / Locked
+  OPEN --> DONE: Done
+  OPEN --> REFUSED: Refused
+  OPEN --> CHECKING: Unsure
+  CHECKING --> DONE: balance shows it
+  note right of OPEN: trait amount = Debounce
+  note right of VERIFYING: subroutine VerifyCode`;
+        const compiled = `stateDiagram-v2
+  direction LR
+  [*] --> OPEN
+  state OPEN {
+    direction LR
+    EDITING --> REVIEW: Review
+  }
+  OPEN --> VERIFYING: Verify
+  state VERIFYING {
+    direction LR
+    SENDING_CODE --> AWAITING: Sent
+    AWAITING --> AWAITING: wrong code
+    AWAITING --> LOCKED: 4th miss
+  }
+  VERIFYING --> OPEN: Verified / Cancelled / Locked
+  OPEN --> DONE: Done
+  OPEN --> REFUSED: Refused
+  OPEN --> CHECKING: Unsure
+  CHECKING --> DONE: balance shows it`;
+        const legends = {
+          authored:
+            "You write two plug-ins: a trait adds memory and a timer to OPEN; a subroutine becomes the single state VERIFYING with three typed exits.",
+          compiled:
+            "Flow inlines both: VERIFYING's own states appear inside it; the trait's memory (amount.draft, amount.value) and timer (amount.wait) live on OPEN. One graph, checked as a whole.",
+        };
+        const map = `flowchart LR
+  A["app({ machines })"] --> S["runtimeSetup({ app, services })"]
+  S --> C["construct()"] --> R["ready()"] --> E["ensureActor(ref)"] --> U["unsettledWrites()"] --> D["dispose()"]`;
+        const draw = (box, src) => {
+          const fig = box.querySelector("[data-fig]");
+          if (!window.pele) {
+            fig.textContent = "Pele did not load (offline preview).";
+            return;
+          }
+          try {
+            fig.innerHTML = window.pele.render(src, { fontSize: 14 }).svg;
+          } catch (e) {
+            fig.textContent = String(e.message || e);
+          }
+        };
+        const d1 = document.getElementById("d1");
+        const show = (v) => {
+          d1.querySelectorAll(".tabs button").forEach((b) =>
+            b.setAttribute("aria-pressed", String(b.dataset.v === v)),
+          );
+          draw(d1, v === "authored" ? authored : compiled);
+          d1.querySelector("[data-legend]").textContent = legends[v];
+        };
+        d1.querySelectorAll(".tabs button").forEach((b) =>
+          b.addEventListener("click", () => show(b.dataset.v)),
+        );
+        show("authored");
+        draw(document.getElementById("d2"), map);
+      }
+    </script>
+  </body>
+</html>

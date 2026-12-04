@@ -7,8 +7,6 @@ import { actorRef, app, definition, Flow, machine, runtimeSetup } from "flow-sta
 import { attachInspector, inspect, render } from "flow-state/inspect";
 import { Story, traceView } from "flow-state/testing";
 
-// Prose: TBD
-
 // Example: a card entry whose number and holder are sensitive
 export const CardEntry = definition({
   id: "Docs/CardEntry",
@@ -50,16 +48,12 @@ export const entered = CardEntry.E.Enter({
   holder: "Ada Lovelace",
 });
 
-// Prose: TBD
-
 // Example: read an app's structure without running it
 const model = await inspect(cardApp);
 
 assert.match(render(model, "text"), /Docs\/CardEntry/u);
 
 assert.match(render(model, "mermaid"), /EMPTY/u);
-
-// Prose: TBD
 
 // Example: read a live Runtime and watch its evidence
 export const live = Effect.gen(function* () {
@@ -79,8 +73,6 @@ export const live = Effect.gen(function* () {
 
   yield* runtime.dispose();
 });
-
-// Prose: TBD
 
 // Example: a Story over the card entry
 export const typesCard = Story.app(cardSetup, { id: "cards/types", fixtures: [], runRules: [] })

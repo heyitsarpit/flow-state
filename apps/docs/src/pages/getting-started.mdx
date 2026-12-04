@@ -39,7 +39,7 @@ bun add flow-state effect react react-dom
 
 ### Build a working Deposit button first
 
-Start with pure state and events before adding any network plumbing. Declare your shapes in a `definition` (backed by [Effect `Schema`](https://effect.website/docs/schema/introduction), like Zod) and wire transitions below:
+Start with pure state and events before adding any network plumbing. Declare your shapes in a `definition` (backed by [Effect `Schema`](https://effect.website/docs/schema/introduction), like Zod) and wire transitions below. This is a small teaching machine; the Bank's real `Deposit` comes in the next step:
 
 ```ts
 // [!include examples/guides/getting-started.tsx:step1-machine]
@@ -53,7 +53,7 @@ Connect that machine to React through `actorRef` and `runtimeSetup`. Wrap your a
 // [!include examples/guides/getting-started.tsx:step1-button]
 ```
 
-Clicking the button now moves the deposit actor from `"EDITING"` to `"DONE"`.
+Clicking the button moves the actor from `"EDITING"` to `"DONE"`, and clicking again sends `Reset` back to `"EDITING"`.
 
 ### Move the API call out of React
 
@@ -85,24 +85,49 @@ Wrap the call in a `transaction` using `"reject"` concurrency so double-clicks d
 
 </details>
 
-Extend `Deposit` with `internalEvents`, marking uncertain replies via `Flow.uncertain`. Next, map outcomes and wire handlers inside your machine:
+The Bank module's `Deposit` machine ties those pieces together. First its operations: each ending of the write becomes an event, and `notSent` carries the reason so a refused click never looks like a failed deposit:
 
 ```ts
-// [!include examples/guides/getting-started.tsx:step2-def]
+// [!include examples/bank/parts/deposit.ts:deposit-ops]
+```
+
+Sending is allowed only while no write is in flight. `Send` starts the write, and a dropped reply (`Unsure`) lands in `CHECKING`, where the user can check the balance, try again or dismiss:
+
+```ts
+// [!include examples/bank/parts/deposit.ts:send-handler]
 ```
 
 ```ts
-// [!include examples/guides/getting-started.tsx:step2-machine]
+// [!include examples/bank/parts/deposit.ts:checking-state]
+```
+
+<details>
+<summary>Show the whole Deposit definition and machine</summary>
+
+```ts
+// [!include examples/bank/parts/deposit.ts:deposit-def]
 ```
 
 ```ts
-// [!include examples/guides/getting-started.tsx:step2-runtime]
+// [!include examples/bank/parts/deposit.ts:deposit-machine]
 ```
 
-Pass `BankLive` into `runtimeSetup`, and update your button component to show a checking message when state reaches `"CHECKING"`:
+</details>
+
+Register the machine in an `app` and pass `BankLive` into `runtimeSetup`:
+
+```ts
+// [!include examples/bank/runtime.ts:actors-and-app]
+```
+
+Then render every ending, each with a way out: `DONE` resets itself, `REFUSED` has `Dismiss`, `CHECKING` has `Check balance`, `Try again` and `Dismiss`:
 
 ```tsx
-// [!include examples/guides/getting-started.tsx:deposit-button]
+// [!include examples/bank/parts/views.tsx:deposit-button]
+```
+
+```tsx
+// [!include examples/bank/parts/views.tsx:deposit-outcome]
 ```
 
 ### Prove double-click safety and dropped replies
@@ -126,8 +151,12 @@ Replace your live API in tests with a stateful `Fake.server` that tracks real se
 
 ```ts
 // [!include examples/bank/parts/stories.ts:lost-deposit]
+```
 
-// [!include examples/guides/getting-started.tsx:step3-run]
+A dropped reply is not the end of the story. The user dismisses the uncertain deposit, and the machine returns to editing:
+
+```ts
+// [!include examples/bank/parts/stories.ts:dismisses-unsure]
 ```
 
 Try the interactive card at the top of this page: trigger a deposit, then click **✂ Cut reply** to watch that same dropped-reply recovery live.
@@ -163,8 +192,9 @@ npx flow check
 <summary>Output: npx flow check</summary>
 
 ```text
-bank          ✓ 0 errors, 0 warnings
-────────────────────────────────────────────────────────────────────────
+bank  ✓ 0 errors, 0 warnings
+
+────────────────────────────────────────────────────────────────────────────────────────────
 ✓ 1 app checked · 0 errors, 0 warnings
 ```
 

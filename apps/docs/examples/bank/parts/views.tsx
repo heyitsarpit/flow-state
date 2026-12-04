@@ -37,7 +37,7 @@ export type PresetProps = {
 export function PresetButton({ cents, disabled, onPick }: PresetProps) {
   const preset = useActor(QuickPresetMachine, { props: { cents, disabled } }); // [!code hl]
   const state = useView(preset, (snapshot) => snapshot.state);
-  const label = state === "ARMED" ? `Confirm $${cents / 100}?` : `$${cents / 100}`; // → "$5" → "Confirm $5?"
+  const label = state === "ARMED" ? `Confirm $${cents / 100}?` : `$${cents / 100}`;
 
   useOnEmit(preset, { Picked: ({ cents: chosen }) => onPick(chosen) });
 
@@ -49,10 +49,40 @@ export function PresetButton({ cents, disabled, onPick }: PresetProps) {
 }
 // [!endregion preset-button]
 
+// [!region deposit-outcome]
+export function DepositOutcome() {
+  const actor = useActorByRef(depositActor, {});
+  const state = useView(actor, (s) => s.state);
+  const refusal = useView(actor, (s) => s.memory.refusalCode);
+  const lastError = useView(actor, (s) => s.memory.lastError);
+
+  if (state === "DONE") return <p>Deposited.</p>;
+
+  if (state === "REFUSED")
+    return (
+      <div>
+        <p>The bank refused it: {refusal}</p>
+        <button onClick={() => actor.send(Deposit.E.Dismiss())}>Dismiss</button>
+      </div>
+    );
+
+  if (state === "CHECKING")
+    return (
+      <div>
+        <p>No answer from the bank ({lastError}). Your deposit may or may not have gone through.</p>
+        <button onClick={() => actor.send(Deposit.E.CheckBalance())}>Check balance</button>
+        <button onClick={() => actor.send(Deposit.E.Retry())}>Try again</button>
+        <button onClick={() => actor.send(Deposit.E.Dismiss())}>Dismiss</button>
+      </div>
+    );
+
+  return lastError === "" ? null : <p>Balance unavailable: {lastError}</p>;
+}
+// [!endregion deposit-outcome]
+
 // [!region deposit-button]
 export function DepositButton() {
   const actor = useActorByRef(depositActor, {});
-  const state = useView(actor, (s) => s.state); // [!code hl]
 
   const status = useView(actor, (s) =>
     rowStatus(Deposit.O.deposit.get(s.operations, MAIN_ACCOUNT)),
@@ -60,15 +90,16 @@ export function DepositButton() {
 
   const blocked = useView(
     actor,
-    (s) => !GuardOutcome.$is("Allowed")(check(s, Deposit.E.Send({ cents: 500 }))),
+    (s) => !GuardOutcome.$is("Allowed")(check(s, Deposit.E.Send({ cents: 500 }))), // [!code hl]
   );
 
-  if (state === "CHECKING") return <p>Check account balance</p>; // [!code hl]
-
   return (
-    <button disabled={blocked} onClick={() => actor.send(Deposit.E.Send({ cents: 500 }))}>
-      {status === "Pending" ? "Depositing..." : "Deposit $5"}
-    </button>
+    <div>
+      <button disabled={blocked} onClick={() => actor.send(Deposit.E.Send({ cents: 500 }))}>
+        {status === "Pending" ? "Depositing..." : "Deposit $5"}
+      </button>
+      <DepositOutcome />
+    </div>
   );
 }
 // [!endregion deposit-button]
@@ -76,48 +107,21 @@ export function DepositButton() {
 // [!region deposit-panel]
 export function DepositPanel() {
   const actor = useActorByRef(depositActor, {});
-  const state = useView(actor, (s) => s.state);
   const balance = useView(actor, (s) => s.memory.balanceCents);
-
-  const status = useView(actor, (s) =>
-    rowStatus(Deposit.O.deposit.get(s.operations, MAIN_ACCOUNT)),
-  );
-
-  const blocked = useView(
-    actor,
-    (s) => !GuardOutcome.$is("Allowed")(check(s, Deposit.E.Send({ cents: 500 }))),
-  );
+  const open = useView(actor, (s) => s.state.startsWith("OPEN"));
 
   return (
     <section>
-      <p data-testid="state">{state}</p>
-      <p data-testid="status">{status}</p>
-      <p data-testid="balance">{balance}</p>
-      <PresetButton
-        cents={500}
-        disabled={blocked}
-        onPick={(cents) => actor.send(Deposit.E.Send({ cents }))}
-      />
-      <button
-        type="button"
-        disabled={blocked}
-        onClick={() => actor.send(Deposit.E.Send({ cents: 500 }))}
-      >
-        {status === "Pending" ? "Depositing..." : "Deposit $5"}
-      </button>
-      {state === "CHECKING" && (
-        <div>
-          <button type="button" onClick={() => actor.send(Deposit.E.CheckBalance())}>
-            Check Balance
-          </button>
-          <button type="button" onClick={() => actor.send(Deposit.E.Retry())}>
-            Retry
-          </button>
-          <button type="button" onClick={() => actor.send(Deposit.E.Dismiss())}>
-            Dismiss
-          </button>
-        </div>
-      )}
+      <p>Balance: ${balance / 100}</p>
+      {[500, 1000].map((cents) => (
+        <PresetButton
+          key={cents}
+          cents={cents}
+          disabled={!open}
+          onPick={(chosen) => actor.send(Deposit.E.Send({ cents: chosen }))}
+        />
+      ))}
+      <DepositOutcome />
     </section>
   );
 }
@@ -129,19 +133,19 @@ export const bankView = (
     <DepositPanel />
   </FlowProvider>
 );
+// [!endregion bank-view]
 
 export async function interactBankView(container: Element) {
-  const buttons = [...container.querySelectorAll("button")];
-  const preset = buttons.find((button) => button.textContent.includes("$5"));
+  const preset = [...container.querySelectorAll("button")].find(
+    (button) => button.textContent === "$5",
+  );
 
-  if (!preset) throw new Error("Expected $5 PresetButton");
+  if (!preset) throw new Error("Expected the $5 PresetButton");
 
   await act(async () => {
     preset.click();
   });
 
-  if (!preset.textContent.includes("Confirm $5?")) {
+  if (preset.textContent !== "Confirm $5?")
     throw new Error(`Expected armed PresetButton, got "${preset.textContent}"`);
-  }
 }
-// [!endregion bank-view]

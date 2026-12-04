@@ -5,6 +5,7 @@ import { Predicate } from "effect";
 export type MdastNode = {
   type?: string;
   value?: string;
+  meta?: string | null;
   children?: Array<MdastNode>;
 };
 
@@ -231,6 +232,25 @@ export const expandCodeIncludes = (code: string, fromFile: string, docsRoot: str
   return expanded;
 };
 
+const EXISTING_TITLE_RE = /\[[^\]]+\]/u;
+const INCLUDE_SPEC_RE = /\[!include\s+([^\]]+?)\s*\]/gu;
+
+const includedFiles = (code: string) => {
+  const files: Array<string> = [];
+
+  for (const match of code.matchAll(INCLUDE_SPEC_RE)) {
+    const { fileRef } = parseIncludeSpec((match[1] ?? "").trim());
+    const file = fileRef
+      .replace(/^apps\/docs\//u, "")
+      .replace(/^examples\//u, "")
+      .replace(/^bank\/parts\//u, "bank/");
+
+    if (!files.includes(file)) files.push(file);
+  }
+
+  return files;
+};
+
 const visitCodeNodes = (node: MdastNode, onCode: (codeNode: MdastNode) => void) => {
   if (node.type === "code") {
     onCode(node);
@@ -241,13 +261,55 @@ const visitCodeNodes = (node: MdastNode, onCode: (codeNode: MdastNode) => void) 
   for (const child of node.children ?? []) visitCodeNodes(child, onCode);
 };
 
+const usesBank = (node: MdastNode, bankBlocks: ReadonlySet<MdastNode>): boolean => {
+  if (bankBlocks.has(node)) return true;
+
+  return (node.children ?? []).some((child) => usesBank(child, bankBlocks));
+};
+
 export const makeRemarkExamplesInclude =
   (docsRoot: string) => () => (tree: MdastNode, vfile: { readonly path?: string }) => {
     const fromFile = vfile.path ?? docsRoot;
+    const bankBlocks = new Set<MdastNode>();
 
     visitCodeNodes(tree, (codeNode) => {
       if (!Predicate.isString(codeNode.value)) return;
 
+      const files = includedFiles(codeNode.value);
+
       codeNode.value = expandCodeIncludes(codeNode.value, fromFile, docsRoot);
+
+      if (files.length === 0) return;
+
+      if (files.some((file) => file.startsWith("bank/"))) bankBlocks.add(codeNode);
+
+      const meta = codeNode.meta ?? "";
+
+      if (!EXISTING_TITLE_RE.test(meta)) codeNode.meta = `${meta} [${files.join(", ")}]`.trim();
+    });
+
+    if (fromFile.endsWith("/bank.mdx") || tree.children === undefined) return;
+
+    const first = tree.children.findIndex((child) => usesBank(child, bankBlocks));
+
+    if (first === -1) return;
+
+    tree.children.splice(first, 0, {
+      type: "paragraph",
+      children: [
+        { type: "text", value: "Bank names in these blocks (" },
+        { type: "inlineCode", value: "Deposit" },
+        { type: "text", value: ", " },
+        { type: "inlineCode", value: "O.deposit" },
+        { type: "text", value: ", " },
+        { type: "inlineCode", value: "BankApi" },
+        { type: "text", value: ") are defined in the " },
+        {
+          type: "link",
+          url: "/bank",
+          children: [{ type: "text", value: "Bank example" }],
+        } as MdastNode,
+        { type: "text", value: "; each block's title is its file." },
+      ],
     });
   };

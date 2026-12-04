@@ -20,7 +20,10 @@ export const Debounce = trait(
     },
     on: {
       Input: { updateMemory: ({ event }) => ({ draft: event.value }) },
-      Settle: { updateMemory: ({ memory }) => ({ value: memory.draft }) },
+      Settle: {
+        guard: [({ memory }) => memory.draft !== memory.value || deny("Unchanged")],
+        updateMemory: ({ memory }) => ({ value: memory.draft }),
+      },
     },
   }),
 );

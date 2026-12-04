@@ -360,6 +360,7 @@ const config: Config = defineConfig({
       items: [
         { text: "What is Flow State?", link: "/" },
         { text: "Getting Started", link: "/getting-started" },
+        { text: "Bank Example", link: "/bank" },
         { text: "Thinking in States", link: "/thinking-in-states" },
         { text: "Effect Basics", link: "/effect-basics" },
       ],

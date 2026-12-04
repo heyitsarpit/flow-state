@@ -1,108 +1,81 @@
 // SSR guide
-import assert from "node:assert/strict";
-import { act } from "react";
-import { Redacted, Schema } from "effect";
-import { actorRef, app, definition, Flow, machine, runtimeSetup } from "flow-state";
-import { FlowProvider, Hydrate, useActorByRef, useView } from "flow-state/react";
+import { ProofFailed } from "./parts/proof.ts";
+
+// [!region full]
 import { dehydrate, type Hydration } from "flow-state/server";
+import { FlowProvider, Hydrate, useActorByRef, useView } from "flow-state/react";
 import { Story } from "flow-state/testing";
+import { bankApp, BankFake, bankSetup, Deposit, depositActor } from "../bank/index.ts";
+import { cardActor, cardSetup } from "./privacy.ts";
 
 // [!region server-dehydrate]
-export const Account = definition({
-  id: "Guide/SsrAccount",
-  states: ["READY"],
-  events: { SetBalance: { cents: Schema.Number } },
-  memory: { balanceCents: Flow.initial(Schema.Number, 12_500) },
-});
-
-export const AccountMachine = machine(Account, ({ S }) => ({
-  default: S.READY,
-  states: {
-    READY: {
-      on: { SetBalance: { updateMemory: ({ event }) => ({ balanceCents: event.cents }) } },
-    },
-  },
-}));
-
-export const accountActor = actorRef(AccountMachine, "main");
-export const bankApp = app({ id: "guide/ssr-bank", machines: { account: AccountMachine } });
-export const setup = runtimeSetup({ app: bankApp });
-
-const runDehydrate = () =>
+const dehydrateDraft = () =>
   dehydrate(
-    setup,
-    (runtime) => void runtime.ensureActor(accountActor), // [!code hl]
+    bankSetup,
+    (runtime) => runtime.ensureActor(depositActor).send(Deposit.E.Review({ cents: 500 })), // [!code hl]
     { within: "1 second" },
   );
 // [!endregion server-dehydrate]
 
 // [!region client-hydrate]
-function AccountBalance() {
-  const actor = useActorByRef(accountActor, {});
-  const cents = useView(actor, (snapshot) => snapshot.memory.balanceCents);
+function DraftBanner() {
+  const actor = useActorByRef(depositActor, {});
+  const state = useView(actor, (snapshot) => snapshot.state);
+  const cents = useView(actor, (snapshot) => snapshot.memory.lastCents);
 
-  return <span>Balance: ${cents / 100}</span>;
+  return <span>{state === "OPEN.REVIEW" ? `Reviewing $${cents / 100}` : "Nothing to review"}</span>;
 }
 
-function AccountPage({ payload }: { readonly payload: Hydration<typeof bankApp> }) {
-  const hydrated = <Hydrate payload={payload}>{<AccountBalance />}</Hydrate>; // [!code hl]
-
-  return <FlowProvider setup={setup}>{hydrated}</FlowProvider>;
+function DepositPage({ payload }: { readonly payload: Hydration<typeof bankApp> }) {
+  return (
+    <FlowProvider setup={bankSetup}>
+      <Hydrate payload={payload}>
+        <DraftBanner />
+      </Hydrate>
+    </FlowProvider>
+  );
 }
 // [!endregion client-hydrate]
 
 // [!region redacted-card]
-export const Card = definition({
-  id: "Guide/SsrCard",
-  states: ["EMPTY"],
-  events: {},
-  memory: {
-    cardNumber: Flow.initial(Schema.Redacted(Schema.String), Redacted.make("")),
-  },
-});
-
-export const CardMachine = machine(Card, ({ S }) => ({ default: S.EMPTY, states: { EMPTY: {} } }));
-export const cardActor = actorRef(CardMachine, "main");
-
-export const cardSetup = runtimeSetup({
-  app: app({ id: "guide/ssr-card", machines: { card: CardMachine } }),
-});
-
-const runSafePayload = () =>
+const dehydrateCard = () =>
   dehydrate(cardSetup, (runtime) => void runtime.ensureActor(cardActor), { within: "1 second" });
 // [!endregion redacted-card]
 
 // [!region story-hydration]
-export const ssrStorySetup = runtimeSetup({ app: bankApp });
-
-export const renderedStory = Story.app(ssrStorySetup, {
+export const renderedStory = Story.app(bankSetup, {
   id: "guide-ssr/render",
-  fixtures: [],
+  fixtures: [BankFake],
   runRules: [],
 })
-  .ensure(accountActor)
+  .ensure(depositActor)
+  .send(depositActor, Deposit.E.Review({ cents: 500 }))
   .dehydrate("page", { within: "1 second" }); // [!code hl]
 
-const initialHydration: Hydration<typeof bankApp> = await runDehydrate();
-
-export const openedStory = Story.app(ssrStorySetup, {
+export const openedStory = Story.app(bankSetup, {
   id: "guide-ssr/open",
-  fixtures: [],
+  fixtures: [BankFake],
   runRules: [],
 })
   .hydrate(renderedStory, "page") // [!code hl]
-  .send(accountActor, Account.E.SetBalance({ cents: 20_000 }))
-  .checkpoint("updated");
+  .send(depositActor, Deposit.E.Send({ cents: 500 }))
+  .checkpoint("deposited");
 // [!endregion story-hydration]
+// [!endregion full]
 
-export const ssrView = <AccountPage payload={initialHydration} />;
+const initialHydration = await dehydrateDraft();
 
-export const interactSsrView = async (container: HTMLElement) => {
-  assert.ok(container.textContent.includes("$125"));
-  const safe = await runSafePayload();
-  assert.ok(JSON.stringify(safe).length > 0);
-  await act(async () => {
-    const ran = await openedStory.run();
-    assert.equal(ran.checkpoints.updated.read(accountActor)?.memory.balanceCents, 20_000);
-  });
+export const ssrView = <DepositPage payload={initialHydration} />;
+
+export const interactSsrView = async (container: Element) => {
+  if (container.textContent.includes("Reviewing $5") === false)
+    throw new ProofFailed({ message: `the draft was not hydrated: ${container.textContent}` });
+
+  const card = await dehydrateCard();
+
+  if (card.omitted.length === 0)
+    throw new ProofFailed({ message: "the card actor was not omitted from the payload" });
+
+  if (JSON.stringify(card).includes("4242"))
+    throw new ProofFailed({ message: "the payload holds the card number" });
 };

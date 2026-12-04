@@ -34,10 +34,16 @@ Each marker solves a different problem depending on whether your React UI needs 
 | **`dehydrate`**       | Kept unless schema also sensitive           | —                                             | Omitted (`payload.omitted`)     | Omitted (`payload.omitted`)      |
 | **`persist`**         | Saved faithfully on device                  | —                                             | Saved faithfully on device      | Saved faithfully on device       |
 
-Declare privacy directly on `CardEntry` using the marker that fits each field:
+This page uses a card form instead of the Bank deposit, because the deposit holds nothing sensitive. Declare privacy directly on `CardEntry` using the marker that fits each field; `cvvDraft` is both private and `Redacted`, so neither the UI snapshot nor an inspector buffer shows it:
 
 ```ts
 // [!include examples/guides/privacy.ts:card-def]
+```
+
+`Enter` writes the card number and holder, `TypeCvv` writes `cvvDraft`, and only `cvvDraft` is read back: the `Pay` guard fails with `CvvMissing` until a three-digit code is typed. `Clear` empties the form again:
+
+```ts
+// [!include examples/guides/privacy.ts:card-machine]
 ```
 
 <details>
@@ -51,7 +57,7 @@ Declare privacy directly on `CardEntry` using the marker that fits each field:
 
 Every sensitive field—plus any substring or number quoted inside error messages, emits, or `Request` inputs—leaves the process as a keyed HMAC‑SHA‑256 digest (`hmac:` + 64 lowercase hex characters in JSON/API output, or `#xxxx` 4-hex in terminal `flow trace` text). Equal secrets under the same key produce identical digests so you can trace correlation without exposing raw PII.
 
-By default, each live Runtime mints a fresh random key in memory (`attachInspector`) and the CLI warns once with `NoDigestKey`. To produce repeatable digests across CI runs in Stories and `flow trace`, pass a `>= 32`-byte lowercase hex key from an environment variable in `flow.config.ts`:
+By default, each live Runtime mints a fresh random key in memory (`attachInspector`) and the CLI warns once with `NoDigestKey`. To produce repeatable digests across CI runs in Stories and `flow trace`, pass a `>= 32`-byte lowercase hex key from the `FLOW_DIGEST_KEY` environment variable in `flow.config.ts`; never commit it:
 
 ```ts
 // [!include examples/guides/privacy.ts:digest-config]
@@ -104,10 +110,10 @@ Without `digestKey` in `flow.config.ts`, Flow generates a new ephemeral key per 
 - **Reference:** [Inspect](/reference/inspect) and [Errors](/reference/core-errors).
 
 <details>
-<summary>Full runnable example (09-inspect/01-inspect-and-sensitive-values.ts)</summary>
+<summary>Full runnable example</summary>
 
 ```ts
-// [!include examples/09-inspect/01-inspect-and-sensitive-values.ts:full]
+// [!include examples/guides/privacy.ts:full]
 ```
 
 </details>

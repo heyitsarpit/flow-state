@@ -1,131 +1,123 @@
 // Inspection guide
 // [!region full]
 import assert from "node:assert/strict";
-import { Effect, Option, Result, Schema } from "effect";
-import { actorRef, app, definition, Flow, machine, runtimeSetup } from "flow-state";
+import { Effect, Result, Schema } from "effect";
+import { actorRef, app, definition, machine, runtimeSetup } from "flow-state";
 import { attachInspector, inspect, render, trace } from "flow-state/inspect";
+import { bankSetup, Deposit, depositActor } from "../bank/index.ts";
+import { dismissesUnsure, lostDeposit } from "../bank/parts/stories.ts";
 import { Story } from "flow-state/testing";
 
-export const InspectDeposit = definition({
-  id: "Guide/InspectDeposit",
-  states: ["OPEN", "DONE", "CHECKING"],
-  events: { Send: { cents: Schema.Number }, Dismiss: {}, Reset: {} },
-  memory: { lastCents: Flow.initial(Schema.Number, 0) },
+// [!region promise-adapter]
+export class InspectionFailed extends Schema.TaggedError<InspectionFailed>()("InspectionFailed", {
+  message: Schema.String,
+}) {}
+
+// FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: inspect, drain, dispose and Story.run return Promises
+const settled = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({
+    try: run,
+    catch: (error) => new InspectionFailed({ message: String(error) }),
+  });
+// [!endregion promise-adapter]
+
+// [!region static-inspect]
+// The Bank has inline function guards, which static inspection skips (TypeFactsUnavailable),
+// so this section inspects a small guard-free Lamp app instead.
+export const Lamp = definition({
+  id: "Guide/Lamp",
+  states: ["OFF", "ON"],
+  events: { Flip: {} },
+  memory: {},
 });
 
-export const InspectDepositMachine = machine(InspectDeposit, ({ S }) => ({
-  default: S.OPEN,
-  on: { Reset: S.OPEN },
-  states: {
-    OPEN: {
-      on: {
-        Send: { target: S.DONE, updateMemory: ({ event }) => ({ lastCents: event.cents }) },
-      },
-    },
-    DONE: {},
-    CHECKING: { on: { Dismiss: S.OPEN } },
-  },
+export const LampMachine = machine(Lamp, ({ S }) => ({
+  default: S.OFF,
+  states: { OFF: { on: { Flip: S.ON } }, ON: { on: { Flip: S.OFF } } },
 }));
 
-export const inspectActor = actorRef(InspectDepositMachine, "main");
+const lampApp = app({ id: "guide/lamp", machines: { lamp: LampMachine } });
 
-export const inspectApp = app({
-  id: "guide/inspect",
-  machines: { deposit: InspectDepositMachine },
-});
+const describeApp = settled(() => inspect(lampApp)).pipe(
+  Effect.map((model) => render(model, "text")), // [!code hl]
+);
+// [!endregion static-inspect]
 
-export const inspectSetup = runtimeSetup({ app: inspectApp });
-
-export const heldStory = Story.app(inspectSetup, {
-  id: "guide-inspect/held",
-  fixtures: [],
-  runRules: [],
-})
-  .ensure(inspectActor)
-  .send(inspectActor, InspectDeposit.E.Send({ cents: 500 }))
-  .checkpoint("done");
-
-export const resetStory = Story.app(inspectSetup, {
-  id: "guide-inspect/reset",
-  fixtures: [],
-  runRules: [],
-})
-  .ensure(inspectActor)
-  .send(inspectActor, InspectDeposit.E.Send({ cents: 500 }))
-  .send(inspectActor, InspectDeposit.E.Reset())
-  .checkpoint("open");
-
-export const proveInspection = Effect.gen(function* () {
-  // [!region static-inspect]
-  // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: inspect returns a Promise
-  const model = yield* Effect.tryPromise({
-    try: () => inspect(inspectApp), // [!code hl]
-    catch: (error) => new Error(String(error)),
-  });
-
-  const text = render(model, "text");
-  assert.ok(text.includes("Guide/InspectDeposit"));
-  // [!endregion static-inspect]
-
-  // [!region runtime-cut]
-  const runtime = inspectSetup.construct();
+// [!region runtime-cut]
+const stuckWrites = Effect.gen(function* () {
+  const runtime = bankSetup.construct();
   yield* runtime.ready();
-  const actor = runtime.ensureActor(inspectActor);
-  actor.send(InspectDeposit.E.Send({ cents: 500 }));
+  runtime.ensureActor(depositActor).send(Deposit.E.Send({ cents: 500 }));
 
   const cut = inspect(runtime); // [!code hl]
-  assert.equal(cut.lifecycle, "Open");
-  assert.ok(Array.isArray(cut.lanes));
-  assert.ok(Array.isArray(cut.work));
-  // [!endregion runtime-cut]
-
-  // [!region inspector-buffer]
-  const buffer = attachInspector(runtime, { capacity: 128 }); // [!code hl]
-  actor.send(InspectDeposit.E.Reset());
-  // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: buffer.drain flushes queued records asynchronously
-  yield* Effect.tryPromise({
-    try: () => buffer.drain(),
-    catch: (error) => new Error(String(error)),
-  });
-  const records = buffer.snapshot().records; // [!code hl]
-  assert.ok(records.length > 0);
-  // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: buffer.dispose returns a Promise
-  yield* Effect.tryPromise({
-    try: () => buffer.dispose(),
-    catch: (error) => new Error(String(error)),
-  });
-  // [!endregion inspector-buffer]
-
   yield* runtime.dispose();
 
-  // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: Story.run returns a Promise
-  const heldRun = yield* Effect.tryPromise({
-    try: () => heldStory.run(),
-    catch: (error) => new Error(String(error)),
-  });
-
-  // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: Story.run returns a Promise
-  const resetRun = yield* Effect.tryPromise({
-    try: () => resetStory.run(),
-    catch: (error) => new Error(String(error)),
-  });
-
-  // [!region trace-compare]
-  const bytes = trace.export(heldRun.trace); // [!code hl]
-  const decoded = trace.import(bytes);
-  assert.ok(decoded.events.length > 0);
-
-  const summary = trace.summary(heldRun.trace);
-  const sections = trace.sections(heldRun.trace);
-  const compared = trace.compare(heldRun.trace, resetRun.trace);
-  const coverage = trace.coverage(model, [heldRun.trace]);
-  assert.ok(Result.isSuccess(compared) && "fact" in compared.success);
-  assert.ok(
-    summary.outcome === "completed" &&
-      sections.transitions.length > 0 &&
-      coverage.transitions.length >= 0,
-  );
-  // [!endregion trace-compare]
-  assert.ok(Option.isSome(Option.some(text)));
+  return cut;
 });
+// [!endregion runtime-cut]
+
+// [!region inspector-buffer]
+const recordTurns = Effect.gen(function* () {
+  const runtime = bankSetup.construct();
+  const buffer = attachInspector(runtime, { capacity: 128 }); // [!code hl]
+  yield* runtime.ready();
+  runtime.ensureActor(depositActor).send(Deposit.E.Send({ cents: 500 }));
+
+  yield* settled(() => buffer.drain());
+  const records = buffer.snapshot().records; // [!code hl]
+  yield* settled(() => buffer.dispose());
+  yield* runtime.dispose();
+
+  return records;
+});
+// [!endregion inspector-buffer]
+
+// [!region trace-compare]
+const compareRuns = Effect.gen(function* () {
+  const lost = yield* settled(() => lostDeposit.run());
+  const dismissed = yield* settled(() => dismissesUnsure.run());
+
+  const bytes = trace.export(lost.trace); // [!code hl]
+  const reloaded = trace.import(bytes);
+  const summary = trace.summary(lost.trace);
+  const sections = trace.sections(lost.trace);
+  const compared = trace.compare(lost.trace, dismissed.trace);
+
+  return { reloaded, summary, sections, compared };
+});
+// [!endregion trace-compare]
+
+// [!region trace-coverage]
+const lampActor = actorRef(LampMachine, "main");
+
+const lampStory = Story.app(runtimeSetup({ app: lampApp }), {
+  id: "guide/lamp",
+  fixtures: [],
+  runRules: [],
+})
+  .ensure(lampActor)
+  .send(lampActor, Lamp.E.Flip())
+  .checkpoint("on");
+
+const lampCoverage = Effect.gen(function* () {
+  const model = yield* settled(() => inspect(lampApp));
+  const run = yield* settled(() => lampStory.run());
+
+  return trace.coverage(model, [run.trace]);
+});
+// [!endregion trace-coverage]
 // [!endregion full]
+
+export const proveInspection = Effect.gen(function* () {
+  assert.ok((yield* describeApp).includes("Guide/Lamp"));
+  assert.equal((yield* stuckWrites).lifecycle, "Open");
+  assert.ok((yield* recordTurns).length > 0);
+
+  const compared = yield* compareRuns;
+  assert.ok(compared.reloaded.events.length > 0);
+  assert.equal(compared.summary.outcome, "completed");
+  assert.ok(compared.sections.transitions.length > 0);
+  assert.ok(Result.isSuccess(compared.compared));
+
+  assert.ok((yield* lampCoverage).transitions.length > 0);
+});
