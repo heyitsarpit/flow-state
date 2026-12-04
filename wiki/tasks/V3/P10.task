@@ -37,7 +37,7 @@ description
 tasks
     T50
         title       Package routes and installed form
-        status      in_progress
+        status      review
         priority    medium
         blocked_by  [@task.V3.T23]
         satisfies   [@plan.FlowState.O2, @plan.Package.O1, @plan.Package.O2, @plan.Package.O3]
@@ -84,6 +84,24 @@ tasks
             isolation/removed-surface/dts/planted-fault checks. Next: 1) commit red checks for K01-K09 & audit items, 2)
             fix package.json/server stub/CATALOG/Attempt/asc+desc/exports & dts isolation, 3) expand
             check-packed-consumer.mjs, prove planted fault, verify & hand over.
+        comment     2026-12-04T01:27:17Z
+            Verified at 366de66cba0c206763edab3f7f0a734d8951b8cc. Red->green commits: 225c08d1c -> 969cbace0 ->
+            0faa4cf94 -> c860d5f55 -> 305e87632 -> 366de66cb. K01-K09 & audits: 6 closed ESM routes + flow bin; Attempt
+            Schema + asc/desc at root (audit #26,owned); ServerOnlyImport Defect in CATALOG + two-sided pin (audit-2
+            #18); ./server conditions (react-server, browser<node, default) + Vite browser/default tree-shake stub; dist
+            .mjs/.d.mts closures isolated via tsconfig.pack.json & DAG codeSplitting (K04, audit-2 #5); effect 4.1.4 +
+            optional react/react-dom ^18.0.0 || ^19.0.0 using React 18+ APIs (K05, D1, D2); sideEffects:false & 0 import
+            side effects (K06); strict/isolatedModules/isolatedDeclarations tsc skipLibCheck:false with & without React
+            (K07); no removed aliases (K08); InvalidConfiguration replacement help (K09). Audit row 36: no-bare-export &
+            rules-argument stay internal in tools/flow-state-lint/ (nub run lint:rules exit 0). Planted-fault proof:
+            node ./scripts/check-packed-consumer.mjs --tarball <missing-./server.tgz> exited 1: exports must expose
+            exact closed routes ., ./inspect, ./persistence, ./react, ./server, ./testing, got ., ./inspect,
+            ./persistence, ./react, ./testing. Gates: vp check packages/flow-state-v3 (0 err, 0 warn, 1669 files),
+            check:effect (0), lint:rules (0), build (0, 16 apps flow check + React/no-React tsc/runtime ok), full test
+            unpiped (passed=28820 failed=0 skipped=41 errors=1 exit=1 solely on out-of-scope
+            apps/docs/scripts/generate.test.ts unassigned exports asc/desc). Reviewer focus: vite.config.ts pack DAG
+            groups, tsconfig.pack.json, package.json ./server order, FeedCatchUpResult alias fix,
+            check-packed-consumer.mjs, and assigning asc/desc in apps/docs/.
     T39
         title       Release as far as the user asks
         status      draft
