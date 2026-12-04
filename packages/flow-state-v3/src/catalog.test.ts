@@ -30,6 +30,7 @@ const RUNTIME_ONLY = [
 const PLAN_CODES = [
   "DehydratePersistentSetup",
   "DehydrateUnsettled",
+  "ServerOnlyImport",
   "ConcurrentCapture",
   "DehydrateCommitInFlight",
   "HydrateOutsideProvider",
@@ -177,7 +178,6 @@ const PLAN_STORY = [
 // Words Diagnostics O2 lists for features not built yet: server rendering's import check and the
 // entity store's declaration checks. Each moves to its home list when its feature adds it.
 const PLAN_UNBUILT = [
-  "ServerOnlyImport",
   "HiddenFilter",
   "UndeclaredEffect",
   "InputDecodeFailed",
@@ -295,6 +295,16 @@ describe("one catalog (Operations R13, I18; Diagnostics R7)", () => {
   it("Diagnostics O2: InvariantViolation is a code, classed Defect", () => {
     expect(Errors.Code.literals).toContain("InvariantViolation");
     expect(Errors.CATALOG.InvariantViolation.class).toBe("Defect");
+  });
+
+  it("Diagnostics O2; Package O1: ServerOnlyImport is a code, classed Defect", () => {
+    expect(Errors.Code.literals).toContain("ServerOnlyImport");
+
+    const row = new Map<string, { readonly class: string }>(Object.entries(Errors.CATALOG)).get(
+      "ServerOnlyImport",
+    );
+
+    expect(row?.class).toBe("Defect");
   });
 
   it("Operations R13: one rule classifies: a code's class is its catalog row's, and only ByCause rows read a Cause", () => {
