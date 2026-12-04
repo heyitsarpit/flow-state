@@ -1,184 +1,5 @@
 log V3
 
-note 2026-11-28T16:31:45Z
-    @task.V3.T172 requirements committed (d3ba01e47): Operations R16-R19, 15 claims, 20 reds; a stale give-up cancels
-    the next push today. Orchestrator ruled 5 calls on T172; handler/guard design-or-cut goes to the user. Review
-    started.
-
-note 2026-11-28T16:58:48Z
-    @task.V3.T172 requirements PASS (b0acf6b02): 26 reds, 13 must-nots, 4 it.fails. Building lead started.
-
-note 2026-11-28T18:03:14Z
-    Evicted 4 notes older than 2026-11-25 (naive eviction, the user, 2026-11-26); commit
-    391c78b04 holds them.
-
-note 2026-11-28T18:03:15Z
-    @task.V3.T172 done: close review PASS (391c78b04); owed items routed to T29, T171, T174; page
-    T172-operations-claims. Next slice: @task.V3.T173 (runtime and boot guards).
-
-note 2026-11-28T18:38:46Z
-    @task.V3.T173 requirements committed (74a8d4f65): Records R22-R23, Host R22-R23, Operations R17-R18; 12 reds.
-    Orchestrator kept the whole-capture refusal and accepted RuntimeDefaults.turnStorm; audit-2 item 3 routed in. Review
-    next.
-
-note 2026-11-28T19:00:02Z
-    @task.V3.T173 requirements PASS (666981e60): 15 reds; B1's 'double send' was two requests, but shop's Checkout/Pay
-    charges twice after PAID (fixture bug, fixed in the build). Building lead started.
-
-note 2026-11-28T19:48:49Z
-    Evicted 1 notes older than 2026-11-25 (naive eviction, the user, 2026-11-26); commit
-    b0754f1fd holds them.
-
-note 2026-11-28T19:48:50Z
-    @task.V3.T173 done: close review PASS, owed fixes at b0754f1fd; page T173-runtime-guards. Next: @task.V3.T170 (CLI
-    format, no requirements phase: one builder and one close review).
-
-note 2026-11-28T20:34:03Z
-    @task.V3.T170 done (close PASS after fixes at 4774440be). T164 starts before T154 while the user picks the graph
-    format; drafts for T31 Q1/Q2 are in references/cli-formats/drafts/.
-
-note 2026-11-28T21:02:44Z
-    @task.V3.T164 done by the Haiku swarm (f8a990da2): 855 _tag comparisons to 0, both lint rules on; page written.
-    Next: @task.V3.T49 inspection (requirements lead).
-
-note 2026-11-28T21:06:22Z
-    User accepted the CLI outputs (T31 round): mockups 07-13 approved in references/cli-formats/ with the noise budget;
-    --app off run and trace (CommandLine edit); exit 130/143 into T154. T31 now builds 07-10; T154 builds 11-13.
-
-note 2026-11-28T21:39:22Z
-    @task.V3.T49 requirements committed (1c17b7f39): new @spec.Inspection, 27 claims, 79 reds. Orchestrator ruled Q1,
-    Q4, public names and deviations; Q6 (trace.import as Result) left for the user. Review next.
-
-note 2026-11-28T22:11:00Z
-    @task.V3.T49 requirements PASS (11f602371): 98 checks, 96 red. Building lead started.
-
-note 2026-11-28T23:52:04Z
-    @task.V3.T49 built and in review (a8afd53d2): 96/98 inspection checks, 2 moved out; builder names open leaks
-    (non-string values, props, tab-name inputs). Close review started.
-
-note 2026-11-29T00:06:15Z
-    @task.V3.T49 close review ISSUES (e0265f0b7): redaction leaks on many paths, third blocking round in that area; one
-    redesign ordered (digest by Schema position, one owner, platform crypto). Fresh builder started.
-
-note 2026-11-29T01:36:35Z
-    Evicted 6 notes older than 2026-11-26 (naive eviction, the user, 2026-11-26); commit
-    485697851 holds them.
-
-note 2026-11-29T01:36:36Z
-    @task.V3.T49 done: close re-review PASS (6eeb8a1d4); Safari attended run owed; flaky cut test routed to T29; page
-    T49-inspection. Next: @task.V3.T154 (graph and explain on inspect(app)).
-
-note 2026-11-29T02:37:52Z
-    @task.V3.T154 built (890a8c92b): graph and explain render inspect(app) per mockups 05, 11-13; exit 130/143; full
-    suite down from about 50 baseline failures to 2 (one owned by T29, one load timeout). Close review started.
-
-note 2026-11-29T02:58:42Z
-    Evicted 1 notes older than 2026-11-26 (naive eviction, the user, 2026-11-26); commit
-    761ccaea1 holds them.
-
-note 2026-11-29T02:58:43Z
-    @task.V3.T154 done: close re-review PASS (761ccaea1); suite baseline reds cleared (1 left, T29's trace --at);
-    Mermaid render owed to an attended check; page written. Next: @task.V3.T29 (rest of Story and Fake).
-
-note 2026-11-29T03:35:26Z
-    User approved pele (MIT, local, synchronous Mermaid to SVG) as a dev dependency for tests; render checks recorded on
-    @task.V3.T31 (CLI and inspect render) and @task.V3.T33 (docs Mermaid).
-
-note 2026-11-29T03:43:42Z
-    @task.V3.T29 requirements committed (50faad136): Stories R19-R30, 38 claims, 46 reds. Orchestrator kept one slice
-    and accepted the moves and words; Pending D7 merge waits on the user. Requirements review next.
-
-note 2026-11-29T03:44:15Z
-    @task.V3.T175 created, deferred by the user: the user's own pass over every CLI output, with the trace noise, Q15
-    over-redaction and NoDigestKey findings recorded as inputs.
-
-note 2026-11-29T03:52:00Z
-    @task.V3.T29 requirements review ISSUES (ff10956b8): Promise adapters in the step, R24 frame capture, suspended
-    advance order, two weak checks. Fix round sent to the requirements lead.
-
-note 2026-11-29T04:02:35Z
-    @task.V3.T29 requirements PASS (6f0e75fe5): 53 reds. Building lead started; the noise-budget red moves to T31.
-
-note 2026-11-29T05:32:26Z
-    @task.V3.T29 built (4d2677602): 48/53 reds, full suite 0 failures; 5 pending items proposed as moves; frames push
-    one suite to 3.8 GB of 4 GB. Close review started.
-
-note 2026-11-29T05:42:19Z
-    @task.V3.T29 close review ISSUES (d2a8a9d9e): artifact renderer, stream errors, R24 timing, frame memory, drain cap.
-    Fresh builder started; displaced-cancel answer routed to @task.V3.T37; setContext seam and R5 macrotask wait for the
-    user.
-
-note 2026-11-29T06:33:39Z
-    @task.V3.T29 close fix round (3f6c9c271): 5 blockers fixed, full suite 0 failures, frames' memory 3.0 -> 1.67 GB
-    heap; back to review.
-
-note 2026-11-29T06:42:35Z
-    @task.V3.T29 re-review ISSUES (d4d0bd3f2): forked runs never drain (latent lost Promise ending), frame version lag,
-    CleanupLeft reuse. Fix round 2 sent; the R5 drain cost and quiet-hop rule go to the user.
-
-note 2026-11-29T06:50:38Z
-    @task.V3.T29 fix round 2 (f9c0ec345): forks drain, frame version after bump, PromisePending rule; full suite 0
-    failures; back to review.
-
-note 2026-11-29T06:52:53Z
-    Evicted 8 notes older than 2026-11-26 (naive eviction, the user, 2026-11-26); commit
-    88a6540e7 holds them.
-
-note 2026-11-29T06:52:54Z
-    @task.V3.T29 done: close re-review PASS (88a6540e7), full suite green; page T29-story-and-fake. Next: @task.V3.T174
-    (check and code triage).
-
-note 2026-11-29T07:31:56Z
-    Evicted 1 notes older than 2026-11-26 (naive eviction, the user, 2026-11-26); commit
-    713f6ff4b holds them.
-
-note 2026-11-29T07:31:57Z
-    @task.V3.T174 done: close PASS (2a609282f), UnresolvedHold made an error and 11 fixtures fixed (fd0c13b65); page
-    written. Next: @task.V3.T115 (hydrate, requirements lead).
-
-note 2026-11-29T08:14:07Z
-    @task.V3.T115 requirements committed (0271dab90): new @spec.Hydration, H4 merge decided, 54 reds; orchestrator ruled
-    the late-hydrate Story form and small words; Hydration Q1 (LazyFeatures O4 wording) waits on the user. Review next.
-
-note 2026-11-29T08:31:42Z
-    User approved Hydration Q1: @plan.LazyFeatures.O4 now adopts at the first holding call; background loads only warm
-    code.
-
-note 2026-11-29T08:44:07Z
-    @task.V3.T115 requirements PASS (1f6bc9620): 61 reds. Building lead started.
-
-note 2026-11-29T09:49:52Z
-    @task.V3.T115 built (4cf09fc0c): 61 reds green, full suite 0 failures, ./server route packed; close review started.
-
-note 2026-11-29T10:46:31Z
-    Evicted 8 notes older than 2026-11-26 (naive eviction, the user, 2026-11-26); commit
-    624f83561 holds them.
-
-note 2026-11-29T10:46:43Z
-    T115 closed: dehydrate, hydrate and the one merge table; page T115-server-data. Its review's write-lane bug went
-    to T27 with a repro; two reds and <Hydrate>'s hold went to T116. Next: T30's requirements.
-
-note 2026-11-29T13:13:47Z
-    Evicted 5 notes older than 2026-11-26 (naive eviction, the user, 2026-11-26); commit
-    39297ebef holds them.
-
-note 2026-11-29T13:13:48Z
-    T30 closed: React props, useOnEmit, selector failures, useNow, lazy reads; page T30-react-bindings. Chrome 68/68;
-    Safari, the InvalidProps name and the React Story tier wait on the user. Next: T116.
-
-note 2026-11-29T15:35:03Z
-    Evicted 9 notes older than 2026-11-26 (naive eviction, the user, 2026-11-26); commit
-    f129b6b20 holds them.
-
-note 2026-11-29T15:35:03Z
-    T116 closed: <Hydrate>, one hold owner, replay after end, three real hosts under test:next; page
-    T116-hydrate-boundary. Q2 wording and Safari wait on the user. Next: T108.
-
-note 2026-11-29T19:48:31Z
-    Run paused by the user at 97% weekly usage. T108 stays in review with a resume note: a red split and a Strict Mode
-    count check left, then its close; publication.test.ts ordering bug under nub run test is being checked against
-    1576de65f.
-
 note 2026-12-01T08:15:07Z
     Run resumed at 543c3e063 on flow-rewrite; 0 live agents, clean tree. Current: @task.V3.T108 (review), T33/T34 wait
     on user criteria. Risk: none; starting T108 small fix re-review of 33fe6c84b.
@@ -254,3 +75,16 @@ note 2026-12-01T15:36:24Z
     Run paused by the user (approaching 5-hour limit). 0 live agents; cron & caffeinate stopped. T108, T178, T176, T177,
     T31 closed today. Next on resume: @task.V3.T50 (in_progress, gap inventory saved) and Design Lead Review Round 3 at
     9dcf9695b.
+
+note 2026-12-04T00:25:43Z
+    Run resumed at ef04cf782 on flow-rewrite; 0 live agents, clean tree (untracked examples/). Starting @task.V3.T50
+    Building Lead and Multi-Tab & Entity Store Design Lead (Review Round 3 from 9dcf9695b).
+
+note 2026-12-04T01:35:12Z
+    T50 closed: 6 closed ESM routes, ./server ServerOnlyImport stub + CATALOG pin, sideEffects false, peers, root
+    Attempt/asc/desc, packed tarball gate; page T50-package-routes. Loop held per user (waiting for Design Lead, then
+    messaging Docs).
+
+note 2026-12-04T01:35:12Z
+    Evicted 45 notes older than 2026-12-01 (naive eviction, the user, 2026-11-26); commit
+    1c8c171e9 holds them.
