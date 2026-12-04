@@ -1,6 +1,7 @@
 ---
 proposal docs-academic-figures
-status proposed agent reviewer 2026-12-05
+status accepted user 2026-12-05
+    proposed agent reviewer 2026-12-05
 description Proposes a textbook look for every docs figure and card: Harel statecharts drawn by Pele, ink line art, numbered captions; Fragments is the worked example.
 ---
 # Docs figures in a textbook style (2026-12-05)
@@ -8,7 +9,7 @@ description Proposes a textbook look for every docs figure and card: Harel state
 **Bottom line:** draw every machine as a Harel statechart (the notation UML state machines standardise) with Pele's
 `stateDiagram-v2`, set every figure as ink line art on the page with a numbered caption, and restyle the cards as
 interactive figures in the same ink. Fragments is the worked example (section 3); a Pele spike already renders it.
-Nothing here is decided; the questions are in section 6. It changes the look in
+The user chose A on all four questions in section 6. It changes the look in
 @proposal.docs-illustrations sections 2 and 4, not the behaviour.
 
 ## 1. The look
@@ -132,15 +133,15 @@ The behaviour (@proposal.docs-illustrations section 2) stays; only the dress cha
 - **Code strip as a listing:** mono with line numbers, titled `Listing n.` in small caps; the active line gets a `▸`
   in the margin and weight, not a fill. No wrapping inside an identifier: a column too narrow stacks instead.
 
-## 6. Questions for the user
+## 6. Decisions
 
-1. **The look.** A: adopt sections 1–2 for static figures. B: adopt only the Harel notation, keep today's panels and
+1. **The look.** [decided: user 2026-12-05] A. A: adopt sections 1–2 for static figures. B: adopt only the Harel notation, keep today's panels and
    colours. _Recommend A._
-2. **Cards.** You liked the current card styling earlier. A: restyle the cards too (section 5), in the Round B fix
+2. **Cards.** [decided: user 2026-12-05] A. You liked the current card styling earlier. A: restyle the cards too (section 5), in the Round B fix
    round, so Round C's seven cards are built once in the new dress. B: keep today's card look; only figures change.
    _Recommend A_, since one visual language across figures and cards is what makes it read as a textbook.
-3. **Figure numbers.** A: per page, cited in prose. B: no numbers, caption text only. _Recommend A._
-4. **Width.** A: figures may break out to 760px. B: fit 690px by tightening layout. _Recommend A._
+3. **Figure numbers.** [decided: user 2026-12-05] A. A: per page, cited in prose. B: no numbers, caption text only. _Recommend A._
+4. **Width.** [decided: user 2026-12-05] A. A: figures may break out to 760px. B: fit 690px by tightening layout. _Recommend A._
 
 ## 7. Rollout, if accepted
 

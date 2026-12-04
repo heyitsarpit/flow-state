@@ -28,12 +28,14 @@ import type {
   Tick,
 } from "../src/components/card-recording.ts";
 
-type View = ReturnType<typeof traceView>;
+// The full view: only it carries each attempt's own id, which the default rows leave out.
+const traceOf = (run: Parameters<typeof traceView>[0]) => traceView(run, { all: true });
+
+type View = ReturnType<typeof traceOf>;
 
 type TraceEvent = View["events"][number];
 
-// The full view: only it carries each attempt's own id, which the default rows leave out.
-const traceOf = (run: Parameters<typeof traceView>[0]) => traceView(run, { all: true });
+type TaskEvent = Extract<TraceEvent, { readonly kind: "task" }>;
 
 // Each card starts its rows this far apart on the shared clock.
 const STAGGER_MS = 400;
@@ -591,7 +593,7 @@ const schedules = async (): Promise<Recording> => {
   const interrupted =
     started?.kind === "task"
       ? view.events.find(
-          (event) =>
+          (event): event is TaskEvent =>
             event.kind === "task" && event.task === started.task && event.phase === "Interrupted",
         )
       : undefined;
