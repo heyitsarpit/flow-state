@@ -113,6 +113,10 @@ tasks
               every example executes in `nub run test` (a Story run, a booted app or a happy-dom mount), the `npm pack`
               check runs them against the packed package, and freshness fails on a stale page; each fails on a planted
               fault. Why: valid, executable examples first. Reverse: type-check only.
+        comment     2026-12-04T12:31:28Z
+            Active docs overhaul criteria and site plan live in @page.docs-site-plan and @page.docs-rubric (the
+            2026-12-04 docs proposals are merged into @page.docs-site-plan). The pele Mermaid check remains open until
+            docs emit Mermaid.
     T34
         title       Docs sections written and ruled
         status      in_progress
@@ -139,3 +143,7 @@ tasks
             - [decided: user 2026-11-30] For now only page titles and code examples are written, no prose: each page is
               its title plus valid, copyable examples built from the fixtures. Why: examples are mechanical and
               checkable; the prose waits for a later round. Reverse: write full sections.
+        comment     2026-12-04T12:31:29Z
+            Docs overhaul builds from @page.docs-site-plan (25 guides, 15 flat /reference/* pages, canonical Bank
+            proofs, Card kit, Part 6 build order) and is judged against @page.docs-rubric (21-point scale, 4 Hydrogen
+            angles, 3-second + blind checks).
