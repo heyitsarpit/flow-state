@@ -1,10 +1,16 @@
-import { SchedulesBarCard } from "../../components/schedules-bar-card";
+import { SchedulesCard } from "../../components/schedules-card";
 
 # Schedules
 
-A `setTimeout` inside `useEffect` loves to outlive its screen—firing seconds after the user navigated back or submitted a fresh deposit—while unit tests stall waiting for real clocks. Declare timers as `schedules` on the state that owns them so Flow State cancels them automatically on exit and fast-forwards them in tests.
+A `setTimeout` started in a mutation callback outlives its screen—firing seconds after the user left or submitted a fresh deposit—while unit tests stall waiting for real clocks. Declare timers as `schedules` on the state that owns them so Flow State cancels them automatically on exit and fast-forwards them in tests.
 
-<SchedulesBarCard />
+<SchedulesCard />
+
+The Before the card plays sets its timer in `onSuccess`. Nothing ties that timer to the screen, so leaving cannot cancel it:
+
+```tsx
+// [!include examples/cards/parts/before-timer.tsx:before-timer]
+```
 
 <details>
 <summary>At a glance</summary>

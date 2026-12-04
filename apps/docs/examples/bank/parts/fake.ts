@@ -52,6 +52,18 @@ export const BankServer = Fake.server("BankServer", {
       },
     }),
   },
+  controls: {
+    seed: Fake.control(
+      { cents: Schema.Number },
+      (
+        truth: { readonly balance: number; readonly receipts: Readonly<Record<string, number>> },
+        { cents },
+      ) => ({
+        ...truth,
+        balance: cents,
+      }),
+    ),
+  },
   lost: () => new NoResponse({ why: "lost" }),
 });
 // [!endregion bank-server]

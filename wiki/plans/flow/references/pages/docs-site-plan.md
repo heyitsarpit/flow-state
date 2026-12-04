@@ -120,7 +120,7 @@ chars, and API Reference sub-page titles stay `<= 18` chars.
 
 - **One canonical domain** [decided: user 2026-12-04]: **Bank** is the default domain everywhere.
   - Names stay stable site-wide and live in `apps/docs/examples/bank/` (**to create** from
-    code:apps/docs/examples/01-start/02-bank-walkthrough.tsx and code:apps/docs/src/components/concurrency-machine.ts:
+    code:apps/docs/examples/01-start/02-bank-walkthrough.tsx and the old concurrency card machine (deleted):
     `Deposit`, `deposit`, `BankApi`, `VerifyCode`, etc.). Pages may show smaller subsets, never a different meaning
     under the same name. Because code:apps/docs/scripts/pages.ts#pagesOf discovers every directory under
     `apps/docs/examples/`, files inside `bank/` must follow code:apps/docs/prove/prove.ts#prove (line-1 `// Title`
@@ -921,7 +921,7 @@ machine through a hand-controlled Effect `Layer` inside `useMemo`:
 
 - **Provider setup:** construct `runtimeSetup({ app, services })` and mount `<FlowProvider setup={...}>` (or pass
   separate `Runtime` handles via `<FlowProvider runtime={...}>` for multi-tab persistence cards).
-- **Request/response wires:** follow code:apps/docs/src/components/concurrency-machine.ts using
+- **Request/response wires:** a live card wire uses
   `Layer.succeed(Service, { op: (input) => Effect.callback((resume) => ...) })` so a timed or scripted handler settles
   normal clicks automatically while cutting the wire calls `resume(Effect.fail(new NoResponse(...)))`, and returning
   `Effect.sync(cancel)` handles `"cancel"` and `"latest"` fiber interruptions cleanly.

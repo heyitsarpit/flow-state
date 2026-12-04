@@ -1610,6 +1610,301 @@ nav[data-v-sidebar] {
   color: var(--fs-ink);
 }
 
+/* CardKit: one button plays a recorded run on a tape, with narration and the code that ran */
+
+.fs-kit-question {
+  flex: 1 1 16rem;
+  margin: 0;
+  font-family: var(--fs-serif);
+  font-size: 1.02rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--fs-ink);
+}
+
+.fs-kit .fs-card-controls {
+  border-bottom: 1px solid var(--fs-rule);
+}
+
+.fs-kit .fs-card-stage {
+  display: grid;
+  gap: 1rem;
+}
+
+.fs-kit .fs-card-stage[data-figure="true"] {
+  grid-template-columns: minmax(0, 13rem) minmax(0, 1fr);
+  align-items: start;
+}
+
+.fs-kit .fs-card-caption {
+  min-height: 3.1rem;
+  border-bottom: 1px solid var(--fs-rule);
+}
+
+.fs-kit-code {
+  display: grid;
+  gap: 1px;
+  background: var(--fs-rule);
+  font-family: var(--fs-mono);
+  font-size: 0.76rem;
+}
+
+.fs-kit-code .fs-card-code {
+  border-bottom: 0;
+}
+
+.fs-kit-record {
+  min-height: 2.4rem;
+  margin: 0;
+  padding: 0.5rem 1.1rem;
+  border-bottom: 1px solid var(--fs-rule);
+  font-family: var(--fs-mono);
+  font-size: 0.74rem;
+  line-height: 1.45;
+  color: var(--fs-ink-muted);
+}
+
+.fs-kit-code-title {
+  margin-bottom: 0.2rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--fs-ink-muted);
+}
+
+.fs-tape {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.fs-tape-row {
+  display: grid;
+  grid-template-columns: 6.6rem minmax(0, 1fr) var(--fs-tape-result, 5.6rem);
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--fs-rule);
+  background: var(--fs-paper);
+}
+
+.fs-tape-label {
+  display: grid;
+  gap: 0.1rem;
+  font-family: var(--fs-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--fs-ink);
+}
+
+.fs-tape-label small {
+  font-size: 0.66rem;
+  font-weight: 400;
+  color: var(--fs-ink-muted);
+}
+
+.fs-tape-subs {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.fs-tape-track {
+  position: relative;
+  height: 1.75rem;
+  margin-inline: 0.75rem;
+}
+
+.fs-tape-rail {
+  position: absolute;
+  inset-inline: -0.75rem;
+  top: 50%;
+  height: 1px;
+  background: var(--fs-rule);
+}
+
+.fs-tape-tickline {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px dashed var(--fs-ink-muted);
+}
+
+.fs-tape-bar {
+  position: absolute;
+  top: 50%;
+  height: 0.5rem;
+  margin-top: -0.25rem;
+  border: 1px solid var(--fs-mark);
+  background: var(--fs-mark-wash);
+  transition: width 700ms linear;
+}
+
+.fs-tape-bar[data-kind="queued"] {
+  border-style: dashed;
+  border-color: var(--fs-ink-muted);
+  background: transparent;
+}
+
+.fs-tape-bar[data-source="scripted"] {
+  border-color: var(--fs-ink-muted);
+  background: transparent;
+}
+
+.fs-tape-mark {
+  position: absolute;
+  top: 50%;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  margin-top: -0.75rem;
+  padding: 0;
+  transform: translateX(-50%);
+  border: 1.5px solid currentColor;
+  background: var(--fs-paper);
+  font-family: var(--fs-mono);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.fs-tape-mark[data-tone="ok"] {
+  background: var(--fs-ok-wash);
+  color: var(--fs-ok);
+}
+
+.fs-tape-mark[data-tone="err"] {
+  background: var(--fs-err-wash);
+  color: var(--fs-err);
+}
+
+.fs-tape-mark[data-tone="warn"] {
+  background: var(--fs-warn-wash);
+  color: var(--fs-warn);
+}
+
+.fs-tape-mark[data-tone="muted"] {
+  color: var(--fs-ink-muted);
+}
+
+.fs-tape-mark:hover,
+.fs-tape-mark:focus-visible {
+  z-index: 3;
+}
+
+.fs-tape-mark:focus-visible {
+  outline: 2px solid var(--fs-mark);
+  outline-offset: 3px;
+}
+
+.fs-tape-mark::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 0.45rem);
+  left: 50%;
+  display: none;
+  width: max-content;
+  max-width: 14rem;
+  padding: 0.3rem 0.5rem;
+  transform: translateX(-50%);
+  border: 1px solid var(--fs-rule-strong);
+  background: var(--fs-paper-deep);
+  font-size: 0.7rem;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--fs-ink);
+  white-space: normal;
+  text-align: left;
+}
+
+.fs-tape-mark[data-edge="end"]::after {
+  left: auto;
+  right: -0.4rem;
+  transform: none;
+}
+
+.fs-tape-mark:hover::after,
+.fs-tape-mark:focus-visible::after {
+  display: block;
+}
+
+.fs-tape-result {
+  font-family: var(--fs-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: right;
+  color: var(--fs-ink);
+}
+
+.fs-tape-result small {
+  display: block;
+  font-size: 0.66rem;
+  font-weight: 400;
+  color: var(--fs-ink-muted);
+}
+
+.fs-tape-result[data-tone="ok"] {
+  color: var(--fs-ok);
+}
+
+.fs-tape-result[data-tone="warn"] {
+  color: var(--fs-warn);
+}
+
+.fs-tape-result[data-tone="err"] {
+  color: var(--fs-err);
+}
+
+.fs-tape-axis-row {
+  padding-block: 0;
+  border: 0;
+  background: transparent;
+}
+
+.fs-tape-axis {
+  position: relative;
+  height: 2rem;
+  margin-inline: 0.75rem;
+  font-family: var(--fs-mono);
+  font-size: 0.66rem;
+  color: var(--fs-ink-muted);
+}
+
+.fs-tape-axis > span {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+}
+
+.fs-tape-axis > .fs-tape-tick {
+  top: 1rem;
+  padding: 0 0.3rem;
+  border: 1px solid var(--fs-ink-muted);
+  background: var(--fs-paper);
+  color: var(--fs-ink);
+  white-space: nowrap;
+}
+
+.fs-tape-axis > .fs-tape-tick[data-edge="end"] {
+  transform: translateX(-100%);
+}
+
+.fs-kit-figure {
+  display: grid;
+  gap: 0.5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fs-tape-bar {
+    transition: none;
+  }
+}
+
 /* StateBox: sharp UPPERCASE box; filled when active */
 
 .fs-sbox {
@@ -2275,5 +2570,27 @@ button.fs-sbox:focus-visible {
   .fs-lane-row {
     grid-template-columns: 5rem minmax(0, 1fr) auto;
     gap: 0.45rem;
+  }
+
+  .fs-kit .fs-card-stage[data-figure="true"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fs-tape-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.25rem 0.5rem;
+  }
+
+  .fs-tape-subs {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .fs-tape-axis-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fs-tape-axis-row > span {
+    display: none;
   }
 }

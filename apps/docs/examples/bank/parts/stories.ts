@@ -101,3 +101,55 @@ export const refusedAndDismissed = bankStory("bank/refused")
   .send(depositActor, Deposit.E.Dismiss())
   .checkpoint("dismissed");
 // [!endregion refused]
+
+// The docs cards replay these runs: each seeds $100, reads it, and ends on a checkpoint the card
+// reads the bank's own truth from.
+const seeded = (id: string) =>
+  bankStory(id)
+    .world(BankServer.seed({ cents: 10_000 }))
+    .send(depositActor, Deposit.E.Refresh())
+    .checkpoint("start");
+
+export const SLOW_WIRE = "1500 millis";
+
+const slowDeposit = () => BankServer.deposit.late(SLOW_WIRE);
+
+export const endingOk = seeded("bank/ending-ok")
+  .world(slowDeposit())
+  .send(depositActor, Deposit.E.Send({ cents: 500 }))
+  .advance(SLOW_WIRE)
+  .checkpoint("end");
+
+export const endingDeclined = seeded("bank/ending-declined")
+  .world(slowDeposit())
+  .send(depositActor, Deposit.E.Send({ cents: 60_000 }))
+  .advance(SLOW_WIRE)
+  .checkpoint("end");
+
+export const endingClickedTwice = seeded("bank/ending-clicked-twice")
+  .world(slowDeposit())
+  .send(depositActor, Deposit.E.Send({ cents: 500 }))
+  .advance("400 millis")
+  .send(depositActor, Deposit.E.Send({ cents: 500 }))
+  .advance("1100 millis")
+  .checkpoint("end");
+
+export const endingReplyLost = seeded("bank/ending-reply-lost")
+  .world(BankServer.deposit.hold())
+  .send(depositActor, Deposit.E.Send({ cents: 500 }))
+  .advance(SLOW_WIRE)
+  .world(BankServer.deposit.lose())
+  .checkpoint("landed")
+  .advance("3 seconds")
+  .checkpoint("end");
+
+export const leavesBeforeTheTimer = seeded("bank/leaves-before-the-timer")
+  .world(slowDeposit())
+  .send(depositActor, Deposit.E.Send({ cents: 500 }))
+  .advance(SLOW_WIRE)
+  .checkpoint("done")
+  .advance("2 seconds")
+  .send(depositActor, Deposit.E.Reset())
+  .checkpoint("left")
+  .advance("4 seconds")
+  .checkpoint("end");

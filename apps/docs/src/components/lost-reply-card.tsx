@@ -1,204 +1,92 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
-import { FlowProvider, useActorByRef, useView } from "flow-state/react";
+import { codeColumn, regionLine } from "./card-code";
+import { CardKit, type KitRow, type RowResult } from "./card-kit";
 import {
-  type CardCodeLine,
-  CardShell,
-  type OutcomeKind,
-  StateBox,
-  useHydrated,
-  usePrefersReducedMotion,
-  WireTrack,
-} from "./diagram-kit";
-import { createLostReplyController } from "./concurrency-machine";
+  BANK_STATE,
+  BEFORE_STATE,
+  factKey,
+  HOP_MS,
+  type Note,
+  recordingOf,
+} from "./card-recording";
+import { StateBox } from "./diagram-kit";
+import recorded from "../../generated/cards/lost-reply.json";
 
-const CODE_LINES: ReadonlyArray<CardCodeLine> = [
-  {
-    id: "send",
-    code: 'transaction({ concurrency: "reject", commit }) // → SENDING → DONE',
-    tone: "mark",
-  },
-  {
-    id: "unknown",
-    code: 'Effect.catchTag("NoResponse", (e) => Outcome.unknown(e)) // → CHECKING',
-    tone: "warn",
-  },
+const recording = recordingOf(recorded);
+
+const DEPOSIT = "bank/parts/deposit.ts";
+
+const COLUMNS = [
+  codeColumn("Before: useMutation", [
+    {
+      id: "on-error",
+      code: regionLine("cards/parts/before-deposit.tsx", "before-deposit", "onError:"),
+      tone: "warn",
+    },
+  ]),
+  codeColumn("Flow", [
+    { id: "unknown", code: regionLine(DEPOSIT, "deposit-outcomes", "unknown:"), tone: "warn" },
+    {
+      id: "checking",
+      code: regionLine(DEPOSIT, "deposit-machine", "Unsure: {", 1),
+      tone: "warn",
+    },
+    { id: "settle", code: regionLine(DEPOSIT, "checking-state", "target: S.DONE"), tone: "ok" },
+  ]),
 ];
 
-const clientToneFor = (state: string) => {
-  if (state === "DONE") return "ok" as const;
+const ROWS: ReadonlyArray<KitRow> = [
+  { id: "react", label: "useMutation", hint: "the Before" },
+  { id: "flow", label: "Flow", hint: "deposit actor" },
+];
 
-  if (state === "CHECKING") return "warn" as const;
+const start = recording.facts.find((fact) => fact.row === "bank" && fact.at === 0)?.value ?? "";
 
-  if (state === "SENDING") return "mark" as const;
-
-  return "neutral" as const;
-};
-
-const CLIENT_MARK = new Map<string, OutcomeKind>([
-  ["DONE", "ok"],
-  ["CHECKING", "warn"],
+const TONES = new Map<string, RowResult["tone"]>([
+  [BANK_STATE.DONE, "ok"],
+  [BANK_STATE.CHECKING, "warn"],
+  [BEFORE_STATE.noAnswer, "warn"],
 ]);
 
-const wireStatusFor = (state: string) => {
-  if (state === "SENDING") return "sending" as const;
+const result = (row: string, facts: ReadonlyMap<string, string>) => {
+  const state = facts.get(factKey(row, "state"));
 
-  if (state === "DONE") return "ok" as const;
-
-  if (state === "CHECKING") return "cut" as const;
-
-  return "idle" as const;
+  return { text: state ?? "", tone: TONES.get(state ?? "") };
 };
 
-function LostReplyStage({
-  state,
-  serverCents,
-  canCut,
-  onCut,
-}: {
-  readonly state: string;
-  readonly serverCents: number;
-  readonly canCut: boolean;
-  readonly onCut: () => void;
-}) {
-  let clientMeta = "client";
+const say = ({ key, args }: Note) => {
+  if (key === "lost")
+    return `The bank took the deposit (${args["after"] ?? ""}), but the reply was lost. React got no answer; Flow went to CHECKING.`;
 
-  if (state === "SENDING") clientMeta = "waiting for reply";
-  else if (state === "DONE") clientMeta = "confirmed $500";
-  else if (state === "CHECKING") clientMeta = "may have landed";
+  if (key === "settled")
+    return "React could only say no answer. Flow re-read the balance and settled in DONE.";
 
-  return (
-    <div className="fs-stage-3col">
-      <StateBox
-        name={state}
-        active
-        tone={clientToneFor(state)}
-        mark={CLIENT_MARK.get(state)}
-        meta={clientMeta}
-      />
-
-      <WireTrack
-        status={wireStatusFor(state)}
-        cutLabel="✂ Cut reply"
-        onCut={canCut ? onCut : undefined}
-      />
-
-      <StateBox
-        name="BANK"
-        active={serverCents > 0}
-        tone={serverCents > 0 ? "ok" : "neutral"}
-        mark={serverCents > 0 ? "ok" : undefined}
-        meta={`$${serverCents}`}
-      />
-    </div>
-  );
-}
-
-function LiveLostReply({
-  controller,
-  tick,
-  onReset,
-}: {
-  readonly controller: ReturnType<typeof createLostReplyController>;
-  readonly tick: number;
-  readonly onReset: () => void;
-}) {
-  const actor = useActorByRef(controller.ref, {});
-  const state = useView(actor, (s) => s.state);
-
-  void tick;
-
-  const serverCents = controller.serverCents;
-  const canSend = state === "READY";
-  const canCut = state === "SENDING" && controller.canCut;
-
-  let caption =
-    "Click Deposit $500, then click the wire mid-flight to see what happens when a reply drops.";
-
-  let activeCodeIds: ReadonlyArray<string> = ["send"];
-
-  if (state === "SENDING") {
-    caption = "Bank received $500 and sent a reply — click ✂ Cut reply on the wire to drop it.";
-    activeCodeIds = ["send"];
-  } else if (state === "DONE") {
-    caption = "Reply arrived safely: client moved to DONE (✓) and bank balance is $500.";
-    activeCodeIds = ["send"];
-  } else if (state === "CHECKING") {
-    caption = "Reply dropped mid-wire, so client landed in CHECKING (?) while the bank holds $500.";
-    activeCodeIds = ["unknown"];
-  }
-
-  return (
-    <CardShell
-      label="Dropped network reply leaves client in CHECKING while bank committed $500"
-      action={{
-        label: "Deposit $500",
-        disabled: !canSend,
-        onClick: () => actor.send(controller.Def.E.Send({ tag: 1, dollars: 500 })),
-      }}
-      resetDisabled={state === "READY"}
-      onReset={onReset}
-      codeLines={CODE_LINES}
-      activeCodeIds={activeCodeIds}
-      caption={caption}
-    >
-      <LostReplyStage
-        state={state}
-        serverCents={serverCents}
-        canCut={canCut}
-        onCut={controller.cutWire}
-      />
-    </CardShell>
-  );
-}
-
-function LiveLostReplyHost() {
-  const reducedMotion = usePrefersReducedMotion();
-  const [runVersion, setRunVersion] = useState(0);
-  const [tick, setTick] = useState(0);
-  const reducedRef = useRef<boolean>(reducedMotion);
-  reducedRef.current = reducedMotion;
-
-  const controller = useMemo(
-    () =>
-      createLostReplyController(
-        runVersion,
-        () => (reducedRef.current ? 2400 : 1800),
-        () => setTick((n) => n + 1),
-      ),
-    [runVersion],
-  );
-
-  return (
-    <FlowProvider key={runVersion} setup={controller.setup}>
-      <LiveLostReply
-        controller={controller}
-        tick={tick}
-        onReset={() => setRunVersion((v) => v + 1)}
-      />
-    </FlowProvider>
-  );
-}
+  return `Deposit sent. The bank shows ${args["before"] ?? ""}.`;
+};
 
 export function LostReplyCard() {
-  const hydrated = useHydrated();
-
-  if (!hydrated) {
-    return (
-      <CardShell
-        label="Dropped network reply leaves client in CHECKING while bank committed $500"
-        action={{ label: "Deposit $500", disabled: true, onClick: () => undefined }}
-        resetDisabled
-        onReset={() => undefined}
-        codeLines={CODE_LINES}
-        activeCodeIds={["send"]}
-        caption="Click Deposit $500, then click the wire mid-flight to see what happens when a reply drops."
-      >
-        <LostReplyStage state="READY" serverCents={0} canCut={false} onCut={() => undefined} />
-      </CardShell>
-    );
-  }
-
-  return <LiveLostReplyHost />;
+  return (
+    <CardKit
+      label="A deposit lands but its reply is lost: the Before shows no answer, Flow checks and settles"
+      question="The deposit lands, but the reply never comes back. What does the user see?"
+      action="Deposit $5"
+      idle="Deposit $5 sends one deposit whose reply is lost on the way back."
+      recording={recording}
+      rows={ROWS}
+      say={say}
+      result={result}
+      columns={COLUMNS}
+      hopMs={HOP_MS["lost-reply"]}
+      resultWidth="6.6rem"
+      figure={(facts) => (
+        <StateBox
+          name="BANK"
+          active={facts.has(factKey("bank", "bank"))}
+          tone="neutral"
+          meta={facts.get(factKey("bank", "bank")) ?? start}
+        />
+      )}
+    />
+  );
 }

@@ -1,0 +1,126 @@
+{
+  "card": "schedules",
+  "axisMs": 6500,
+  "spans": [
+    {
+      "id": "scripted:deposit",
+      "reason": "success",
+      "row": "deposit",
+      "sub": 0,
+      "clickAt": 0,
+      "sentAt": 0,
+      "endAt": 1500,
+      "mark": "ok",
+      "record": "ended · success · at 1.5 s",
+      "source": "trace"
+    },
+    {
+      "id": "scripted:react",
+      "reason": "never cleared",
+      "row": "react",
+      "sub": 0,
+      "clickAt": 1500,
+      "sentAt": 1500,
+      "endAt": 6500,
+      "mark": "err",
+      "record": "scripted · setTimeout(…, 5000) is never cleared · at 6.5 s",
+      "source": "scripted"
+    },
+    {
+      "id": "45",
+      "reason": "Interrupted",
+      "row": "flow",
+      "sub": 0,
+      "clickAt": 1500,
+      "sentAt": 1500,
+      "endAt": 3500,
+      "mark": "denied",
+      "record": "task · autoReset alarm Interrupted by the exit · at 3.5 s",
+      "source": "trace"
+    }
+  ],
+  "facts": [
+    {
+      "at": 0,
+      "row": "flow",
+      "kind": "state",
+      "value": "OPEN"
+    },
+    {
+      "at": 1500,
+      "row": "flow",
+      "kind": "state",
+      "value": "DONE"
+    },
+    {
+      "at": 3500,
+      "row": "flow",
+      "kind": "state",
+      "value": "OPEN"
+    },
+    {
+      "at": 3500,
+      "row": "flow",
+      "kind": "state",
+      "value": "disarmed on exit"
+    },
+    {
+      "at": 1500,
+      "row": "react",
+      "kind": "state",
+      "value": "timer set"
+    },
+    {
+      "at": 3500,
+      "row": "react",
+      "kind": "state",
+      "value": "timer still set"
+    },
+    {
+      "at": 6500,
+      "row": "react",
+      "kind": "state",
+      "value": "fired after leaving"
+    }
+  ],
+  "ticks": [
+    {
+      "at": 3500,
+      "label": "user left",
+      "record": "turn · Reset exits DONE · at 3.5 s"
+    }
+  ],
+  "notes": [
+    {
+      "at": 0,
+      "key": "sent",
+      "args": {},
+      "lights": []
+    },
+    {
+      "at": 1500,
+      "key": "done",
+      "args": {},
+      "lights": [
+        "arm",
+        "react-timer"
+      ]
+    },
+    {
+      "at": 3500,
+      "key": "left",
+      "args": {},
+      "lights": [
+        "exit"
+      ]
+    },
+    {
+      "at": 6500,
+      "key": "fired",
+      "args": {},
+      "lights": [
+        "react-timer"
+      ]
+    }
+  ]
+}

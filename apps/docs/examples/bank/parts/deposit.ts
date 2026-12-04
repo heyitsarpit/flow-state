@@ -66,10 +66,14 @@ export const Deposit = definition({
       },
     }),
     deposit: deposit.outcomes({
+      // [!region deposit-outcomes]
       success: E.Done,
-      failure: { Declined: E.Refused.from((error) => ({ code: error.code })) },
+      failure: {
+        Declined: E.Refused.from((error) => ({ code: error.code })),
+      },
       notSent: E.NotSent.from((reason) => ({ why: reason._tag })), // [!code hl]
       unknown: E.Unsure.from(whyUnsure),
+      // [!endregion deposit-outcomes]
     }),
     feed: balanceFeed.outcomes({
       value: E.BalanceLoaded.from((b) => ({ cents: b.cents })),
@@ -111,7 +115,10 @@ export const DepositMachine = machine(Deposit, ({ S, E, O }) => ({
       { target: S.REFUSED, updateMemory: ({ event }) => ({ refusalCode: event.why }) },
     ],
     // [!endregion deposit-not-sent]
-    Unsure: { target: S.CHECKING, updateMemory: ({ event }) => ({ lastError: event.why }) },
+    Unsure: {
+      target: S.CHECKING,
+      updateMemory: ({ event }) => ({ lastError: event.why }),
+    },
     Offline: { updateMemory: ({ event }) => ({ lastError: event.why }) },
     Reset: { target: S.OPEN.EDITING, actions: [O.deposit.cancel(byMain)] },
   },

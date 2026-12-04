@@ -106,10 +106,10 @@ balance is real.
 - **Button:** `Deposit $5`.
 - **Plays:** one shared bank line (`$100`) and two rows, the page's own Before (`useMutation` with its
   `Idempotency-Key`) and `Flow`. The request reaches the bank; the bank line reads `$105`; the reply is lost (`?`).
-  The React row ends `✗ "Deposit failed"`; the Flow row goes `? → CHECKING`, re-reads, ends `✓ DONE`. No scripted
-  retry.
-- **End frame:** bank `$105`; React says "failed", Flow says "done". Narration: "React said 'failed' for a deposit
-  that landed; Flow checked, then said done."
+  The React row ends `? "No answer from the bank"`; the Flow row goes `? → CHECKING`, re-reads, ends `✓ DONE`.
+  No scripted retry.
+- **End frame:** bank `$105`; React says "no answer", Flow says "done". Narration: "React could only say
+  'no answer'; Flow re-read the balance, then said done."
 - **Code:** two columns: the Before's `onError` line | `unknown: E.Unsure` · `Unsure: S.CHECKING` ·
   `BalanceLoaded … S.DONE`.
 
@@ -218,7 +218,8 @@ The user rates this card's behaviour as decent. Keep the four lane rows and the 
 
 **Renderer:** [Pele](https://pele.run/) (`pele` on npm, MIT). A remark plugin renders every ` ```mermaid ` fence to
 inline SVG at build (`render(source).svg`, which needs no DOM); add `pele` to `apps/docs` devDependencies. The
-plain-Markdown output keeps the Mermaid source. Theme with Pele's CSS variables mapped to the docs tokens (`--pele-fg: var(--fs-ink)`,
+plain-Markdown output keeps the Mermaid source. Theme with Pele's CSS variables mapped to the docs tokens
+(`--pele-fg: var(--fs-ink)`,
 `--pele-border: var(--fs-rule-strong)`, `--pele-surface: var(--fs-paper-deep)`, `--pele-accent: var(--fs-mark)`,
 `--pele-font: var(--fs-mono)`), so light and dark switch without re-rendering. This also fixes the four Mermaid
 blocks that fail in dev today.
@@ -288,3 +289,7 @@ code before use.
   rather than the diagrams. Rejected: the scroll fade (the local/scroll gradients already hide it without overflow),
   the duplicate CLI text beside its rendering (wanted), guard hints in edge labels. Two package gaps found: the
   `flow graph` legend calls every plain arrow a commit, and the guarded `NotSent` clause is dropped from the graph.
+- **Round B review** (four Haiku sidecars and a live check): the lost-reply React row ends `? no answer`, matching the
+  page's Before; the Schedules Before is the common `onSuccess: () => setTimeout(…)` idiom, not a `useEffect` with
+  cleanup, which would not misfire; lane results are counted in each lane's own terms, since a cancelled call may
+  still reach a real server. The rest went to one fix round.

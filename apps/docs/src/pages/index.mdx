@@ -1,11 +1,11 @@
 import { FragmentsToggle } from "../components/fragments-toggle";
-import { WritesLanesCard } from "../components/writes-lanes-card";
+import { EveryEndingCard } from "../components/every-ending-card";
 
 # What is Flow State?
 
-**Every way a feature can end is a named state you handle.** A feature in Flow State is an actor that owns one lifecycle, so clicks, replies, timeouts, dropped connections, and blocked double-clicks all arrive as typed events and the machine decides where each one lands.
+**Every way a feature can end is a named state you handle.** A feature in Flow State is an actor that owns one lifecycle, so the bank saying OK, the bank declining, a double-click and a reply lost on the wire all arrive as typed events, and the machine decides which named state each one lands in.
 
-<WritesLanesCard />
+<EveryEndingCard />
 
 Most UI bugs happen when network writes overlap or a reply disappears on the wire—Flow State fixes that by treating your UI states and network outcomes as one typed graph. Want to build your first working button right away? Jump straight to [Getting Started](/getting-started), or follow the Bank Deposit tour below to see every piece in action.
 
@@ -14,66 +14,7 @@ The same deposit button twice, first with TanStack Query and `useState`, then in
 :::code-group
 
 ```tsx [Before: useMutation + useState]
-class Declined extends Error {
-  constructor(readonly code: string) {
-    super(code);
-  }
-}
-
-function DepositButton() {
-  const queryClient = useQueryClient();
-  const attempt = useRef(crypto.randomUUID());
-  const [mayHaveLanded, setMayHaveLanded] = useState(false);
-
-  const mutation = useMutation({
-    mutationFn: async (cents: number) => {
-      const res = await fetch("/api/accounts/main/deposits", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Idempotency-Key": attempt.current },
-        body: JSON.stringify({ cents }),
-      });
-
-      if (res.status === 422) throw new Declined("limit");
-
-      if (!res.ok) throw new Error(String(res.status));
-    },
-    onSuccess: () => {
-      attempt.current = crypto.randomUUID();
-      setMayHaveLanded(false);
-    },
-    onError: (error) => setMayHaveLanded(!(error instanceof Declined)),
-  });
-
-  const dismiss = () => {
-    setMayHaveLanded(false);
-    mutation.reset();
-  };
-
-  return (
-    <div>
-      <button disabled={mutation.isPending} onClick={() => mutation.mutate(500)}>
-        {mutation.isPending ? "Depositing..." : "Deposit $5"}
-      </button>
-      {mutation.isSuccess && <p>Deposited.</p>}
-      {mutation.error instanceof Declined && (
-        <div>
-          <p>The bank refused it: {mutation.error.code}</p>
-          <button onClick={dismiss}>Dismiss</button>
-        </div>
-      )}
-      {mayHaveLanded && (
-        <div>
-          <p>No answer from the bank. Your deposit may or may not have gone through.</p>
-          <button onClick={() => queryClient.invalidateQueries({ queryKey: ["balance"] })}>
-            Check balance
-          </button>
-          <button onClick={() => mutation.mutate(500)}>Try again</button>
-          <button onClick={dismiss}>Dismiss</button>
-        </div>
-      )}
-    </div>
-  );
-}
+// [!include examples/cards/parts/before-deposit.tsx:before-deposit]
 ```
 
 ```tsx [After: Flow State]
@@ -82,11 +23,12 @@ function DepositButton() {
 
 :::
 
-The Before is what a careful team ships, and it still keeps three bugs:
+The Before is what a careful team ships, and it still keeps four bugs:
 
 - **A second click can slip through.** `isPending` only disables the button after React re-renders, and a second `DepositButton` has its own mutation. The After's `concurrency: "reject"` lane refuses the overlap on the write itself, and the `Send` guard `O.deposit.idle` keeps the machine out of it.
 - **"Check balance" settles nothing.** It refetches a query, and `mayHaveLanded` stays set until the customer reads the number. In the After, `CHECKING` re-reads the balance by itself and moves to `DONE` once the deposit shows.
-- **Two stores can disagree.** `mutation` and `mayHaveLanded` are separate, so a stale flag can sit beside a success. The After has one state: `unknown: E.Unsure` is the only way into `CHECKING`.
+- **A new click reuses an old key.** `attempt` rotates only in `onSuccess`, so after **Dismiss** or a refusal the next deposit sends the Idempotency-Key of an attempt that may have landed, and a server that de-duplicates answers with the old result. The After mints an attempt for every `Send`.
+- **Two stores hold one answer.** `mayHaveLanded` clears only in `onSuccess` and `onError`, so while a retry is pending the "No answer" panel stays up beside "Depositing...". The After has one state: `unknown: E.Unsure` is the only way into `CHECKING`.
 
 ## Model states and Effect seams
 

@@ -1,0 +1,242 @@
+{
+  "card": "writes-lanes",
+  "axisMs": 4500,
+  "spans": [
+    {
+      "row": "reject",
+      "sub": 0,
+      "source": "trace",
+      "clickAt": 0,
+      "id": "deposit#1",
+      "reason": "success",
+      "sentAt": 0,
+      "endAt": 1500,
+      "mark": "ok",
+      "record": "ended · success · at 1.5 s"
+    },
+    {
+      "row": "reject",
+      "sub": 1,
+      "source": "trace",
+      "clickAt": 400,
+      "id": "36",
+      "reason": "Rejected",
+      "sentAt": null,
+      "endAt": 400,
+      "mark": "denied",
+      "record": "ended · notSent Rejected · at 0.4 s"
+    },
+    {
+      "row": "reject",
+      "sub": 2,
+      "source": "trace",
+      "clickAt": 800,
+      "id": "60",
+      "reason": "Rejected",
+      "sentAt": null,
+      "endAt": 800,
+      "mark": "denied",
+      "record": "ended · notSent Rejected · at 0.8 s"
+    },
+    {
+      "row": "latest",
+      "sub": 0,
+      "source": "trace",
+      "clickAt": 0,
+      "id": "save#1",
+      "reason": "success",
+      "sentAt": 0,
+      "endAt": 1500,
+      "mark": "ok",
+      "record": "ended · success · at 1.5 s"
+    },
+    {
+      "row": "latest",
+      "sub": 1,
+      "source": "trace",
+      "clickAt": 400,
+      "id": "67",
+      "reason": "Superseded",
+      "sentAt": null,
+      "endAt": 800,
+      "mark": "superseded",
+      "record": "lane · Superseded · at 0.8 s"
+    },
+    {
+      "row": "latest",
+      "sub": 2,
+      "source": "trace",
+      "clickAt": 800,
+      "id": "save#2",
+      "reason": "success",
+      "sentAt": 1500,
+      "endAt": 3000,
+      "mark": "ok",
+      "record": "ended · success · at 3.0 s"
+    },
+    {
+      "row": "serialize",
+      "sub": 0,
+      "source": "trace",
+      "clickAt": 0,
+      "id": "transfer#1",
+      "reason": "success",
+      "sentAt": 0,
+      "endAt": 1500,
+      "mark": "ok",
+      "record": "ended · success · at 1.5 s"
+    },
+    {
+      "row": "serialize",
+      "sub": 1,
+      "source": "trace",
+      "clickAt": 400,
+      "id": "transfer#2",
+      "reason": "success",
+      "sentAt": 1500,
+      "endAt": 3000,
+      "mark": "ok",
+      "record": "ended · success · at 3.0 s"
+    },
+    {
+      "row": "serialize",
+      "sub": 2,
+      "source": "trace",
+      "clickAt": 800,
+      "id": "transfer#3",
+      "reason": "success",
+      "sentAt": 3000,
+      "endAt": 4500,
+      "mark": "ok",
+      "record": "ended · success · at 4.5 s"
+    },
+    {
+      "row": "cancel",
+      "sub": 0,
+      "source": "trace",
+      "clickAt": 0,
+      "id": "rename#1",
+      "reason": "Cancelled",
+      "sentAt": 0,
+      "endAt": 400,
+      "mark": "cancelled",
+      "record": "ended · unknown Cancelled · at 0.4 s"
+    },
+    {
+      "row": "cancel",
+      "sub": 1,
+      "source": "trace",
+      "clickAt": 400,
+      "id": "rename#2",
+      "reason": "Cancelled",
+      "sentAt": 400,
+      "endAt": 800,
+      "mark": "cancelled",
+      "record": "ended · unknown Cancelled · at 0.8 s"
+    },
+    {
+      "row": "cancel",
+      "sub": 2,
+      "source": "trace",
+      "clickAt": 800,
+      "id": "rename#3",
+      "reason": "success",
+      "sentAt": 800,
+      "endAt": 2300,
+      "mark": "ok",
+      "record": "ended · success · at 2.3 s"
+    }
+  ],
+  "facts": [
+    {
+      "at": 1500,
+      "row": "reject",
+      "kind": "landed",
+      "value": "1"
+    },
+    {
+      "at": 1500,
+      "row": "latest",
+      "kind": "landed",
+      "value": "1"
+    },
+    {
+      "at": 3000,
+      "row": "latest",
+      "kind": "landed",
+      "value": "2"
+    },
+    {
+      "at": 1500,
+      "row": "serialize",
+      "kind": "landed",
+      "value": "1"
+    },
+    {
+      "at": 3000,
+      "row": "serialize",
+      "kind": "landed",
+      "value": "2"
+    },
+    {
+      "at": 4500,
+      "row": "serialize",
+      "kind": "landed",
+      "value": "3"
+    },
+    {
+      "at": 2300,
+      "row": "cancel",
+      "kind": "landed",
+      "value": "1"
+    }
+  ],
+  "ticks": [],
+  "notes": [
+    {
+      "at": 0,
+      "key": "first",
+      "args": {},
+      "lights": [
+        "reject",
+        "latest",
+        "serialize",
+        "cancel"
+      ]
+    },
+    {
+      "at": 400,
+      "key": "second",
+      "args": {},
+      "lights": [
+        "reject",
+        "cancel"
+      ]
+    },
+    {
+      "at": 800,
+      "key": "third",
+      "args": {},
+      "lights": [
+        "reject",
+        "latest",
+        "cancel"
+      ]
+    },
+    {
+      "at": 1500,
+      "key": "landing",
+      "args": {},
+      "lights": [
+        "latest",
+        "serialize"
+      ]
+    },
+    {
+      "at": 4500,
+      "key": "all",
+      "args": {},
+      "lights": []
+    }
+  ]
+}

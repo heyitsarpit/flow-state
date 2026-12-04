@@ -3,7 +3,7 @@ import { LostReplyCard } from "../../components/lost-reply-card";
 
 # Writes
 
-A customer clicks **Deposit $5** and the server reply drops mid-flight: a `catch` block says _"Failed — try again."_ while the bank has already taken the money. Click twice on a slow connection and both requests hit the bank.
+A customer clicks **Deposit $5** and the server reply drops mid-flight: a `catch` block says _"Try again."_ while the bank has already taken the money. Click twice on a slow connection and both requests hit the bank.
 
 <LostReplyCard />
 
@@ -78,29 +78,7 @@ Stay in `OPEN` while the write is in flight and read the write's row from the sn
 :::code-group
 
 ```tsx [Before: useMutation]
-function DepositButton() {
-  const [mayHaveLanded, setMayHaveLanded] = useState(false);
-  const mutation = useMutation({
-    mutationFn: (cents: number) => postDeposit(cents), // throws Declined on 422
-    onError: (error) => setMayHaveLanded(!(error instanceof Declined)),
-    onSuccess: () => setMayHaveLanded(false),
-  });
-
-  return (
-    <div>
-      <button disabled={mutation.isPending} onClick={() => mutation.mutate(500)}>
-        {mutation.isPending ? "Depositing..." : "Deposit $5"}
-      </button>
-      {mutation.isSuccess && <p>Deposited.</p>}
-      {mutation.error instanceof Declined && <p>The bank refused it: {mutation.error.code}</p>}
-      {mayHaveLanded && (
-        <p>
-          No answer from the bank. <button onClick={() => mutation.mutate(500)}>Try again</button>
-        </p>
-      )}
-    </div>
-  );
-}
+// [!include examples/cards/parts/before-deposit.tsx:before-deposit]
 ```
 
 ```tsx [After: row status]
@@ -111,10 +89,10 @@ function DepositButton() {
 
 :::
 
-The Before handles refusals and lost replies, and still keeps three bugs:
+The Before shows the same buttons as the After and still keeps three bugs:
 
-- **The lost-reply flag outlives the write.** `mayHaveLanded` is set in `onError` and cleared only by a success, so a retry that is refused leaves both messages up. In the After, `CHECKING` is one state and `Dismiss` is the only way to leave it besides settling.
-- **"Try again" can double-charge.** It posts again with no knowledge of the first attempt. `O.deposit.retry` reuses the attempt id as the idempotency key, so the server answers the repeat from its receipt.
+- **A new deposit can reuse an old key.** `attempt` rotates only in `onSuccess`. After **Dismiss**, or after a refusal, the next click sends the Idempotency-Key of an attempt that may have landed, and a server that de-duplicates answers with the old result. The After mints an attempt for every `Send`.
+- **Check balance settles nothing.** It refetches a query and leaves `mayHaveLanded` set until the customer compares the number with the deposit. The After's `CHECKING` re-reads the balance on its own, as the lost-reply card plays, and moves to `DONE` once the deposit shows.
 - **Disabled is a render-time guess.** `isPending` lags a click made before React re-renders. The After's `blocked` comes from `check(...)` on the `Send` guard, so the button is disabled by the same rule that refuses the event.
 
 ## When clicks overlap, pick a lane

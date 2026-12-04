@@ -20,8 +20,12 @@ describe("the generated docs files", () => {
     expect(wanted.has("errors.md")).toBe(false);
   });
 
-  it("emit the Bank's diagrams, its CLI print and its example regions", () => {
+  it("emit the Bank's diagrams, its CLI print, its example regions and the cards' recordings", () => {
     expect([...wanted.keys()].filter((path) => !path.startsWith("reference/")).sort()).toEqual([
+      "cards/every-ending.json",
+      "cards/lost-reply.json",
+      "cards/schedules.json",
+      "cards/writes-lanes.json",
       "cli/graph-bank.txt",
       "diagrams/bank-app.mmd",
       "diagrams/bank-deposit.mmd",

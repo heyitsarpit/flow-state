@@ -171,14 +171,19 @@ const interactiveComponents = [
     "Interactive diagram — Story presentation playback: step through timed definePresentation scenes driving the UI directly from a Story.",
   ),
   componentSummary(
+    "./src/components/every-ending-card.tsx",
+    "EveryEndingCard",
+    "Interactive card — Every ending lands: one click plays four deposits (bank says OK, over the limit, clicked twice, reply lost) and each lands on a named state.",
+  ),
+  componentSummary(
     "./src/components/writes-lanes-card.tsx",
     "WritesLanesCard",
-    "Interactive card — Write concurrency lanes: trigger rapid Deposit clicks across reject, latest, serialize, and cancel lanes in parallel.",
+    "Interactive card — Write concurrency lanes: one click sends three fast clicks through the reject, latest, serialize and cancel lanes and tallies the charges.",
   ),
   componentSummary(
     "./src/components/lost-reply-card.tsx",
     "LostReplyCard",
-    "Interactive card — Dropped server reply: cut the wire mid-flight to move Deposit into CHECKING (Flow.uncertain) while the server holds the committed balance.",
+    "Interactive card — Reply lost on the wire: one click plays a deposit that lands while its reply is lost; the Before shows no answer, Flow goes CHECKING then DONE.",
   ),
   componentSummary(
     "./src/components/player-history-card.tsx",
@@ -191,9 +196,9 @@ const interactiveComponents = [
     "Interactive card — Named deny guards: submit an invalid PIN to watch the guard wall reject the transition and keep state unchanged.",
   ),
   componentSummary(
-    "./src/components/schedules-bar-card.tsx",
-    "SchedulesBarCard",
-    "Interactive card — Restarting schedule bar: press a key inside EDITING to arm and restart the 300ms Debounce countdown via restartOn.",
+    "./src/components/schedules-card.tsx",
+    "SchedulesCard",
+    "Interactive card — The timer dies with its screen: one click deposits then leaves; the setTimeout fires after leaving, the schedule on DONE is disarmed on exit.",
   ),
   componentSummary(
     "./src/components/streams-hub-card.tsx",
