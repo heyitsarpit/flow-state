@@ -88,3 +88,11 @@ note 2026-12-04T01:35:12Z
 note 2026-12-04T01:35:12Z
     Evicted 45 notes older than 2026-12-01 (naive eviction, the user, 2026-11-26); commit
     1c8c171e9 holds them.
+
+note 2026-12-04T08:23:18Z
+    Multi-Tab & Entity Store Design Lead finalized (13 wiki files committed, wk check valid). All subagents, cron, and
+    caffeinate stopped to protect weekly quota.
+
+note 2026-12-04T08:35:11Z
+    Queued @task.V3.T171 (Entity Store Rev 3) and @task.V3.T27 (Multi-tab handover + live sync) as drafts from
+    05a86902d; nothing started while user works on docs manually.

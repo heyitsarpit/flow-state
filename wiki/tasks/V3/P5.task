@@ -17,12 +17,14 @@ description
     **Order:** @task.V3.T169, @task.V3.T98, @task.V3.T114, @task.V3.T106, @task.V3.T25, @task.V3.T24, @task.V3.T28,
     @task.V3.T48, @task.V3.T172, @task.V3.T173, @task.V3.T170, @task.V3.T164, @task.V3.T49, @task.V3.T154, @task.V3.T29,
     @task.V3.T174, @task.V3.T115, @task.V3.T30, @task.V3.T116, @task.V3.T108, @task.V3.T178, @task.V3.T176,
-    @task.V3.T177, @task.V3.T31, @task.V3.T27 (deferred: @task.V3.T171): the fixture catalog's steps 11 to 18 (T108,
-    split from T30, waits on its proposal); T31 moved before T27 (the user, 2026-12-01) now that CLI mockups are
-    accepted and multi-tab comes later. T98 (construction trust, moved here from P9 by hand, the user, 2026-11-25; wk
-    has no move) comes first: every feature builds on constructed values. Streams come before the entity store, and lazy
-    features (T48) before server data (T115); re-planned by the breakdown review, the orchestrator, 2026-11-20. A
-    `blocked_by` link is a real dependency only; where several Tasks are ready, take the earliest in this order.
+    @task.V3.T177, @task.V3.T31, @task.V3.T171, @task.V3.T27: the fixture catalog's steps 11 to 18 (T108, split from
+    T30, waits on its proposal); T31 ran before T171/T27 (the user, 2026-12-01); T171 and T27 are queued drafts
+    finalized at 05a86902d (the user, 2026-12-04: wait until manual docs work finishes; T171 runs before T27 so live
+    cross-tab entity sync builds on Entity Store Rev 3). T98 (construction trust, moved here from P9 by hand, the user,
+    2026-11-25; wk has no move) comes first: every feature builds on constructed values. Streams come before the entity
+    store, and lazy features (T48) before server data (T115); re-planned by the breakdown review, the orchestrator,
+    2026-11-20. A `blocked_by` link is a real dependency only; where several Tasks are ready, take the earliest in
+    this order.
 
     **Verified by:** per feature, Story tests, run rules and compile-time tests written from its Spec;
     skill:check-runtime where users touch it; skill:check-task per Task.
@@ -272,41 +274,50 @@ tasks
             - Correctness: @spec.EntityStore applies in full (fixture apps, Story plus the Story of the wrong ending,
               two-sided type pins, a Story of the wrong ending per new runtime rule).
     T27
-        title       Multi-tab
+        title       Multi-tab coordinated persistence, handover, and live entity sync
         status      draft
         priority    medium
 
-        blocked_by  [@T28, @task.V3.T112]
+        blocked_by  [@T28, @task.V3.T112, @T171]
         satisfies   [@plan.Persistence.O7]
         description
-            Build scope ownership across tabs: the real host Web Lock (@spec.Host.R7), `pageshow`, and two-tab Stories.
-            The tab world (`openTab`, `closeTab`), death and the fake `navigator.locks` are @task.V3.T112's.
+            Build multi-tab coordinated persistence, cooperative handover, read-only `Cmd+Click`, bfcache/freeze
+            handling, and live cross-tab confirmed entity sync from @proposal.multitab-coherent-handover (finalized at
+            commit `05a86902d`): `OwnershipCoordinator`, `PersistenceStatus`, `Runtime.persistenceStatus()`,
+            `Runtime.claimPersistence(options?)`, React `usePersistenceStatus()` / `useClaimPersistence()`, `Store`
+            widening (`StoreLoadResult`, `loadReadOnly`, `suspend`, `verifyClaim`, `close`), `TabChannel` live confirmed
+            entity sync, `pageshow`/`freeze`/`resume` lifecycle, `RuntimeCut.persistence` with `OwnershipLost` in
+            `CATALOG`, and Story/Fake multi-tab words (`Fake.locks.{silentLose,reject}`, `Fake.storage.failComplete`,
+            `focus`, `openTab({ hidden })`, `claimPersistence`, `hide`/`show({ persisted })`).
 
-            **Read first:** @plan.Persistence.O7, @plan.Runtime.O7; @spec.Host.R7, @spec.Host.I11, @spec.Host.I12 (open
-            @spec.Host.Q3; code:wiki/specs/v3/Host.md).
+            **Read first:** @proposal.multitab-coherent-handover,
+            code:wiki/plans/flow/references/pages/2026-12-01-multitab-entity-api-changes.md, @spec.Host
+            (code:wiki/specs/v3/Host.md), @spec.Records (code:wiki/specs/v3/Records.md), @spec.Inspection,
+            @plan.Persistence.O7, @plan.Runtime.O7.
 
-            The linked Spec is pre-coding analysis: follow it as best-guess guidance for how to build, not a strict
-            contract; it should help a lot. Where building shows it wrong, fix the Spec and log the change
-            in `wiki/specs/specs.log`.
+            The linked Specs are finalized design guides (commit `05a86902d`): where building shows a rule wrong, fix
+            the Spec and log the change in `wiki/specs/specs.log`.
 
-            **Supersedes:** none; `onHidden` in `platform/browser.ts` is kept and `pageshow` is added (Host companion,
-            section 4).
+            **Supersedes:** @proposal.tab-takeover; replaces the write-once `evidence-log.secondTab()` latch with status
+            derived from `world.ownership`, keeps `onHidden` in `platform/browser.ts`, and adds `pageshow`/`freeze`.
         acceptance
-            - @spec.Host.R7 holds on production, shown by Stories with two tabs.
+            - @proposal.multitab-coherent-handover and @spec.Host multi-tab / ownership / handover / bfcache / freeze /
+              `TabChannel` requirements hold on production, proven by multi-tab Stories (including 3+ tabs, background
+              `Cmd+Click`, reload, `freeze`/`resume`, `bfcache` `pageshow`, `claimPersistence({ steal })`, and
+              `navigator.locks` absent).
             - Fixtures first (@convention.fixtures): step 14 of @convention.fixture-catalog: `pay`, `session`, `draft`
               gain the features, scenarios and sources of their rows; each scenario red before the build, and the step's
               cells marked used at the close.
-            - Types: none. It builds the Web Lock, `pageshow` and two-tab Stories on existing words.
+            - Types: `PersistenceStatus`, `PersistenceClaimOptions`, `Runtime.persistenceStatus`,
+              `Runtime.claimPersistence`, `usePersistenceStatus`, `useClaimPersistence`, `RuntimeCut["persistence"]`,
+              `CATALOG.OwnershipLost`, widened `Store` (`StoreLoadResult`, `loadReadOnly`, `suspend`, `verifyClaim`,
+              `close`), and new `Fake.locks` / `Fake.storage` / Story steps, each with a no-annotation user snippet,
+              pinned two-sided in `tests/types/` under @convention.public-types (PT1 to PT8).
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
-              would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
-              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
-              follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
-              Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
-              two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
-              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
-              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Host.R7,
-              @spec.Host.I11, @spec.Host.I12; the Invariants its tests check after every step are @spec.Host.I11 and
-              @spec.Host.I12 (tests T1, T2, T7–T9).
+              would write it; see @convention.fixture-catalog); a Story tests that fixture's feature, plus the Spec's
+              Story of the wrong ending for each new runtime rule; a test runs each Story; tests cover @spec.Host
+              ownership, handover, fencing, and `TabChannel` requirements and invariants (including @spec.Host.R7,
+              @spec.Host.I11, @spec.Host.I12, and @spec.Records adoption/step-down invariants).
             - From @task.V3.T115's close review: a reloaded tab's boot restores a second tab's live Attempt outside a
               start and breaks @spec.WriteLanes.I3 (`src/core/step.ts` Boot, `src/core/incarnations.ts` install; or the
               checker in `tests/rules/places.ts`, which keys a start by actor name only). Repro on persisted
@@ -318,6 +329,10 @@ tasks
             [deferred: user 2026-12-01] "i don't have time for multi tab, will think of it later". Multi-tab
             (@proposal.tab-takeover, Q0-Q5) stays deferred; T31 runs next after T177. Reopen if: the user decides
             multi-tab scope.
+        comment     2026-12-04T08:33:00Z
+            Queued draft (the user, 2026-12-04): finalized via @proposal.multitab-coherent-handover and @spec.Host /
+            @spec.Records at commit 05a86902d; do not start until the user finishes manual docs work and
+            @task.V3.T171 closes.
     T48
         title       Lazy features
         status      done
@@ -1493,48 +1508,59 @@ tasks
             - `nub run check` (0 errors, 0 warnings) and `nub run test` pass with updated CLI/trace tests.
 
     T171
-        title       Entity store redesign
+        title       Entity store redesign (Rev 3)
         status      draft
         priority    high
         description
-            Build the entity store redesign from @proposal.entity-store-redesign: answers hold keys not raw output
-            (`Pending | Landed | Gone | Denied`), `invalidatedAt` split from `staleAfter`, stored `Absent` fields,
-            deletes apart from `.denied` revocation, one owner per entity state, and the new words
-            (`serverMatches(input, fields)`, `.staleOnChange()`, `.carries`, `.gone(tags)`, `.denied(tags)`, `.one(E,
-            at?)`, `Entity.pick`, `Entity.fields`, `.alsoChanges`).
+            Build Entity Store Rev 3 from @proposal.entity-store-rev3 (finalized at commit `05a86902d`, superseding
+            @proposal.entity-store-redesign): normalized `AnswerView` (`Pending | Landed | Gone | Denied` with
+            `lastError?`) and `DerivedAnswerView`, `landedAt` split from `staleAfter`, confirmed `Absent` vs partial
+            `Pick` `missing`, versioned `SavedEntity.Tombstone` + `Entity.isDeleted` + overloaded `Entity.delete`,
+            `EntityView.contested`, `Entity.pick`, `Entity.where`, `write(tx).fields`, `read(c).one(E | Pick, at?)`,
+            `.carries`, `.alsoChanges`, `.staleOnChange()`, `.denied(tags)`, `.gone(tags)`, `serverMatches(input,
+            fields)`, chainable `ReadList.unordered()`, `O.<Domain>.invalidateAll`, `SnapshotDeps` `publishedCut`
+            reactivity, `FORMAT 10` persistence + Hydration R13 merge table, `RuntimeCut.domains` inspection, and
+            @task.V3.T172's displaced-settle `StillUnknown` fix.
 
-            **Partly accepted.** [deferred: user 2026-11-28] "we should write this down as a partial accepted task, the
-            task will be deferred, we'll take it on later". Its answers Q1-Q9 are decided (tagged in the proposal);
-            Revision 2 (0f1721cf1) answers the first review's six blockers (@proposal.entity-store-redesign-review) and
-            has not been re-reviewed. Reopen if: the user takes it up; start with the second re-review of Revision 2,
-            then requirements.
+            **Read first:** @proposal.entity-store-rev3,
+            code:wiki/plans/flow/references/pages/2026-12-01-multitab-entity-api-changes.md, @spec.EntityStore
+            (code:wiki/specs/v3/EntityStore.md), @spec.Hydration, @spec.Records (code:wiki/specs/v3/Records.md),
+            @spec.Operations, @spec.Inspection, @plan.EntityDomains.
 
-            **Read first:** @proposal.entity-store-redesign, @proposal.entity-store-redesign-review,
-            @proposal.entity-gaps-review, @proposal.entity-gaps, @proposal.plan-delivery-audit (EntityDomains rows),
-            @plan.EntityDomains, @spec.EntityStore.
+            **Claims named by @proposal.plan-delivery-audit** (rows 1-5, 11, 14, 15, 17, 37) and
+            @proposal.plan-delivery-audit-2 (item 7), carried here: `confirms` applies `Patch` and `Row`; a read clears
+            omitted fields; `stale` is real; `alsoChanges` with `Entity.all`, `Entity.where`, `Entity.fields`;
+            `serverMatches` over record fields; an unversioned delta or mapper throw is dropped with `UserClosure`; lane
+            `hasMore`; `Entity.pick`, `.one(Entity, at?)`, `.list(Entity, at)`; `InputDecodeFailed` and
+            `ModuleDisabled`; C1 never predicts membership; `O.<Domain>.<entry>.clear` contract matches
+            @spec.EntityStore and @proposal.entity-store-rev3.
 
-            **Risk:** the shipped store still has the confirmed drifts until this lands (`confirms` drops `Patch`/`Row`,
-            omitted fields kept, `stale` always false, `serverMatches` without fields, no `disposeEntityStore`);
-            @task.V3.T115's hydrate installs records into it.
-
-            **Claims named by @proposal.plan-delivery-audit** (rows 1-5, 11, 14, 15, 17, 37), routed here and deferred
-            with this Task: `confirms` applies `Patch` and `Row`; a read clears omitted fields; `stale` is real;
-            `alsoChanges` with `Entity.all`, `Entity.where`, `Entity.fields`; `serverMatches` over record fields; an
-            unversioned delta or mapper throw is dropped with `UserClosure`; lane `hasMore`; `Entity.pick`,
-            `.one(Entity, at?)`, `.list(Entity, at)`; `InputDecodeFailed` and `ModuleDisabled`; a test asserting C1
-            never predicts membership.
-            - Claims named by @proposal.plan-delivery-audit-2 (item 7): `clear` is refused on a domain-fed read (a check
-              reason and a `.test-d.ts` pin); writes allow `invalidate` only. Each holds, or is moved out with a
-              recorded reason.
-
-            **Owed from @task.V3.T172's close review:** the displaced settle path hands the entity store the raw channel
-            instead of `StillUnknown`, so a write that may have applied releases its held marks and queued writes as if
-            it had failed; the redesign's response-kind table owns the fix.
+            **Owed from @task.V3.T172's close review:** displaced settle hands `StillUnknown` (not raw channel) to the
+            entity store so held marks and queued writes are not released as if failed.
+        acceptance
+            - @proposal.entity-store-rev3 and @spec.EntityStore / @spec.Hydration / @spec.Records / @spec.Operations /
+              @spec.Inspection requirements and invariants hold on production, including `FORMAT 10` persistence/reload,
+              `T115` entity merge rows + `T116` entity-hydration proof, `T172` `StillUnknown` displaced settle,
+              `SnapshotDeps` `publishedCut` reactivity, and `RuntimeCut.domains`.
+            - All @proposal.plan-delivery-audit (rows 1-5, 11, 14, 15, 17, 37) and audit-2 (item 7) claims hold with
+              explicit tests.
+            - Types: `Entity.pick` / `EntityPick`, `Entity.where` / `EntityPredicate`, `Entity.isDeleted`, overloaded
+              `Entity.delete`, `write(tx).fields`, `read(c).one`, `.derivedFrom` (`DerivedAnswerView`), `.carries`,
+              `.alsoChanges`, `.staleOnChange`, `.denied`, `.gone`, `serverMatches(input, fields)`,
+              `ReadList.unordered`, `O.<Domain>.invalidateAll`, `AnswerView` (`Pending | Landed | Gone | Denied`),
+              `EntityView.contested`, `CATALOG.ModuleDisabled`, and `RuntimeCut.domains`, each with a no-annotation user
+              snippet, pinned two-sided in `tests/types/` under @convention.public-types (PT1 to PT8).
+            - Correctness: fixture apps exercise Entity Store Rev 3 end to end (@convention.fixture-catalog); each new
+              runtime rule has a Story and a Story of its wrong ending; `nub run check`, `nub run build`, and full `nub
+              run test` pass.
         comment     2026-11-28T12:43:22Z
             [decided: user 2026-11-28] T171 also owns the entity rows of @task.V3.T115's merge table (transfer of
             confirmed entity data, pages, hasMore and staleness; version merge, contested-field and
             stale-with-cause-hydrate rows), added to T115's merge module, plus @task.V3.T116's entity-hydration proof.
             Why: split from T115 so hydration is not built twice. Reverse: T115 builds them.
+        comment     2026-12-04T08:33:00Z
+            Queued draft (the user, 2026-12-04): finalized via @proposal.entity-store-rev3 and @spec.EntityStore /
+            @spec.Hydration / @spec.Records at commit 05a86902d; do not start until the user finishes manual docs work.
 
     T172
         title       Operations claims: cancel by attempt, outcome values, passive get, key checks
