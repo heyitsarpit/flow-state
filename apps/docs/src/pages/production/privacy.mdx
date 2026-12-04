@@ -4,13 +4,15 @@ Logging a raw credit card number in a CI trace, leaking a cardholder's name thro
 
 ```mermaid
 flowchart LR
-  accDescr: CardEntry reaches three boundaries. useView and persist keep it as written, dehydrate leaves sensitive actors out, and traces and the inspector show hmac digests.
-  D["CardEntry"]:::hot -- "useView · persist" --> U["as written"]
+  accTitle: Where a CardEntry field goes
+  accDescr: CardEntry reaches four surfaces. useView strips private fields and wraps Redacted ones. persist saves it faithfully on the device. dehydrate leaves sensitive actors out of the payload. Traces and the inspector show hmac digests.
+  D["CardEntry"]:::hot -- useView --> U["private stripped<br/>Redacted wrapper"]
+  D -- persist --> P["saved faithfully"]
   D -- dehydrate --> S["payload.omitted"]:::warn
   D -- "traceView · attachInspector" --> T["hmac: digest"]:::ok
 ```
 
-A `CardEntry` field stays as written on the device, stays out of the server payload, and shows as a digest in traces.
+A `CardEntry` field reaches the UI without its private parts, stays whole on the device, stays out of the server payload, and shows as a digest in traces.
 
 <details>
 <summary>At a glance: imports, Effect types & rules</summary>

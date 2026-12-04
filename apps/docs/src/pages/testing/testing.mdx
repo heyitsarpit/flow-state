@@ -4,6 +4,7 @@ Hand-written unit tests only catch the interleavings you remembered to write—t
 
 ```mermaid
 flowchart LR
+  accTitle: Story runs, verdicts and traces
   accDescr: samplesOf feeds propertyTest, which runs Stories. Each Story.run gives a verdict from verdictOf and a trace from traceView.
   S["samplesOf"] -- propertyTest --> R["Story.run()"]:::hot
   R -- verdictOf --> V["verdict"]:::ok

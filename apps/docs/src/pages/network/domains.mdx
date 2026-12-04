@@ -14,6 +14,7 @@ The Bank's `Deposit` touches one record, so this page uses a small transfers led
 
 ```mermaid
 flowchart LR
+  accTitle: One stored Transfer for the list and the drawer
   accDescr: The recent-transfers list and the detail drawer both read one stored Transfer. A cancel patches it at once with predicts, and the server's revision confirms it.
   L["list"] -- Transfer --> S["Transfer<br/>revision"]:::hot
   D["byId"] -- Transfer --> S

@@ -10,7 +10,8 @@ import { expandCodeIncludes } from "./remark-include.ts";
 import { renderDiagram } from "./remark-pele.ts";
 
 const pagesRoot = join(docsRoot, "src", "pages");
-const FENCE_RE = /^```mermaid\n([\s\S]*?)\n```$/gmu;
+// A fence marked ```mermaid wide is wide by design: the page puts it in a scrolling details.
+const FENCE_RE = /^```mermaid( wide)?\n([\s\S]*?)\n```$/gmu;
 const MAX_NODES = 8;
 const MAX_WIDTH = 690;
 
@@ -26,10 +27,9 @@ const pagesUnder = (dir: string): ReadonlyArray<string> =>
 const fencesOf = (page: string) =>
   [...readFileSync(page, "utf8").matchAll(FENCE_RE)].map((match) => ({
     page: page.slice(pagesRoot.length + 1),
-    source: expandCodeIncludes(match[1] ?? "", page, docsRoot),
-    // The Bank/Deposit state diagram is 1950px wide and sits in a scrolling details.
-    wideByDesign: (match[1] ?? "").includes("generated/diagrams/bank-deposit.mmd"),
-    generated: (match[1] ?? "").includes("[!include generated/"),
+    source: expandCodeIncludes(match[2] ?? "", page, docsRoot),
+    wideByDesign: match[1] !== undefined,
+    generated: (match[2] ?? "").includes("[!include generated/"),
   }));
 
 const fences = pagesUnder(pagesRoot).flatMap(fencesOf);
@@ -41,26 +41,29 @@ describe("the static diagrams", () => {
 
   for (const [index, fence] of fences.entries()) {
     describe(`${fence.page} #${index + 1}`, () => {
-      const svg = renderDiagram(fence.source, `t${index}`);
+      const diagram = renderDiagram(fence.source, `t${index}`);
 
-      it("draws with an alt line", () => {
-        expect(svg).toContain("<desc");
+      it("draws with a name and an alt line", () => {
+        expect(diagram.html).toContain("<title");
+        expect(diagram.html).toContain("<desc");
+        expect(diagram.html).toContain('role="img"');
       });
 
       it.skipIf(fence.generated)("has at most eight nodes", () => {
-        const first = svg.split("</svg>")[0] ?? "";
+        const first = diagram.html.split("</svg>")[0] ?? "";
 
         expect((first.match(/class="pele-node /gu)?.length ?? 0) <= MAX_NODES).toBe(true);
       });
 
       it.skipIf(fence.wideByDesign)("fits the page column", () => {
-        expect(Number(/ width="(\d+)"/u.exec(svg)?.[1]) <= MAX_WIDTH).toBe(true);
+        expect(diagram.width <= MAX_WIDTH).toBe(true);
       });
     });
   }
 
-  it("refuses a diagram without an alt line", () => {
-    expect(() => renderDiagram("flowchart LR\n  a --> b", "x")).toThrow("accDescr");
+  it("refuses a diagram without a name or an alt line", () => {
+    expect(() => renderDiagram("flowchart LR\n  accDescr: x\n  a --> b", "x")).toThrow("accTitle");
+    expect(() => renderDiagram("flowchart LR\n  accTitle: x\n  a --> b", "x")).toThrow("accDescr");
   });
 
   it("names Fragments states that exist in the Bank code", () => {
@@ -71,12 +74,10 @@ describe("the static diagrams", () => {
       join(docsRoot, "examples", "bank", "diagrams", "fragments-compiled.mmd"),
       "utf8",
     );
-    const names = [...compiled.matchAll(/\["(?:OPEN\.)?([A-Z_]+)"\]/gu)].map(
-      (match) => match[1] ?? "",
-    );
+    const names = [...compiled.matchAll(/\["([A-Z_]+)"\]/gu)].map((match) => match[1] ?? "");
 
     expect(names).toContain("SENDING_CODE");
 
-    for (const name of names) expect(code).toContain(name);
+    for (const name of names) expect(new RegExp(`\\b${name}\\b`, "u").test(code)).toBe(true);
   });
 });

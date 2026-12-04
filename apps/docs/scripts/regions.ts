@@ -29,7 +29,7 @@ export const regionsJson = () => {
   const files = sourcesUnder(bankRoot).flatMap((file) => {
     const name = `bank/${file.slice(bankRoot.length + 1)}`;
     const regions = regionsOf(readFileSync(file, "utf8"), name);
-    const entries = Object.entries(regions).sort(([a], [b]) => a.localeCompare(b));
+    const entries = Object.entries(regions).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
 
     return entries.length === 0
       ? []

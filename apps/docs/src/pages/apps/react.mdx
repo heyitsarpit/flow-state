@@ -4,10 +4,12 @@ A `useEffect` syncs changing props into component state one render late, a paren
 
 ```mermaid
 flowchart LR
-  accDescr: FlowProvider holds the runtime. useActorByRef mounts the shared depositActor and useView reads it. useActor makes a local QuickPreset and useOnEmit reacts to its emits.
+  accTitle: React hooks around Flow actors
+  accDescr: FlowProvider holds the runtime. useActorByRef mounts the shared depositActor and useView reads it. PresetButton makes its own QuickPreset with useActor, reads it with useView and reacts to its emits with useOnEmit.
   F["FlowProvider"]:::hot -- depositActor --> A["useActorByRef"]
   A --> V["useView"]
-  F -- QuickPreset --> U["useActor"]
+  P["PresetButton"] -- QuickPreset --> U["useActor"]
+  U --> W["useView"]
   U --> O["useOnEmit"]
 ```
 

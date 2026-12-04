@@ -228,19 +228,21 @@ blocks that fail in dev today.
 generated file the pages include, so diagrams cannot drift. The same config produces the CLI outputs the pages
 print. Each generated diagram gets an alt line.
 
-**Rules:** at most 8 nodes (a labelled group counts as one); edge labels are event names; no sentences inside a
-figure (a legend line goes under it); type `≥ 13px`; names match the code on the page; colours from the card palette
-(accent for the current path, ok, warn and err for endings).
+**Rules:** at most 8 nodes (a labelled group counts as one); in a state diagram, edge labels are the events that
+cause the move (a guard hint in brackets is allowed); in a flowchart, an edge label is the call or relation; no
+sentences inside a figure (a legend line goes under it); type `≥ 13px`; names match the code on the page; colours
+from the card palette (accent for the current path, ok, warn and err for endings); an `accTitle` and an `accDescr`
+line each. Generated diagrams are the CLI's real output and follow its own format.
 
-| Where                                         | Today                                           | Becomes                                                                                                    |
-| --------------------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Fragments, `/`                                | `FragmentsDiagram`, `RecursiveFragmentsDiagram` | The toggle diagram above. Rename `VerifyCode`'s `SENDING` to `SENDING_CODE`; regenerate docs.              |
-| App & Runtime                                 | ASCII                                           | Flowchart: `app` → `runtimeSetup` → `construct` → `ready` → `ensureActor` → `unsettledWrites` → `dispose`. |
-| React                                         | ASCII                                           | Flowchart: `FlowProvider` → `useActorByRef` → `useView`; `useActor` → `useOnEmit`.                         |
-| Reads                                         | ASCII                                           | Flowchart: two views → one cached read (key, fresh, kept) → `BankApi.balance`.                             |
-| Domains                                       | ASCII                                           | Flowchart: list and drawer → normalized store → server confirm.                                            |
-| Privacy, Stories & Fakes, Inspection, Testing | Mermaid (broken in dev)                         | The same diagrams through Pele, trimmed to the rules.                                                      |
-| CLI                                           | Hand-written graph output                       | Real `flow graph` output as text, with its Pele rendering beside it.                                       |
+| Where                                         | Today                                           | Becomes                                                                                       |
+| --------------------------------------------- | ----------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Fragments, `/`                                | `FragmentsDiagram`, `RecursiveFragmentsDiagram` | The toggle diagram above. Rename `VerifyCode`'s `SENDING` to `SENDING_CODE`; regenerate docs. |
+| App & Runtime                                 | ASCII                                           | Flowchart LR: `construct` →(`ready()`) `ensureActor` → `unsettledWrites` → `dispose`.         |
+| React                                         | ASCII                                           | Flowchart: `FlowProvider` → `useActorByRef` → `useView`; `useActor` → `useOnEmit`.            |
+| Reads                                         | ASCII                                           | Flowchart: two views → one cached read (key, fresh, kept) → `BankApi.balance`.                |
+| Domains                                       | ASCII                                           | Flowchart: list and drawer → normalized store → server confirm.                               |
+| Privacy, Stories & Fakes, Inspection, Testing | Mermaid (broken in dev)                         | The same diagrams through Pele, trimmed to the rules.                                         |
+| CLI                                           | Hand-written graph output                       | Real `flow graph` output as text, with its Pele rendering beside it.                          |
 
 ## 5. Before and After
 
@@ -281,3 +283,8 @@ code before use.
   exist); Context and Persistence use card-only definitions; Persistence Tab 2 is a static panel.
 - **Rejected:** restoring the lanes card on `/` (the intro line is reworded instead); counting the Fragments toggle as
   a second card control (it is the one button).
+- **Round A review** (four Haiku sidecars on commit `80096139d`): the truth, accessibility and code-quality findings
+  were accepted and sent as one fix round. The rule that flowchart edges must be event names was changed (above)
+  rather than the diagrams. Rejected: the scroll fade (the local/scroll gradients already hide it without overflow),
+  the duplicate CLI text beside its rendering (wanted), guard hints in edge labels. Two package gaps found: the
+  `flow graph` legend calls every plain arrow a commit, and the guarded `NotSent` clause is dropped from the graph.

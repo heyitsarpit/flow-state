@@ -4,8 +4,9 @@ Individual features work fine in isolation, until widgets hardcode `fetch`, spaw
 
 ```mermaid
 flowchart LR
+  accTitle: Runtime lifecycle
   accDescr: A runtime's life in four steps. construct builds it from bankSetup and ready boots its services, ensureActor names actors, unsettledWrites lists work still waiting, and dispose ends it.
-  C["construct"]:::hot --> E["ensureActor"]
+  C["construct<br/>ready"]:::hot --> E["ensureActor"]
   E --> U["unsettledWrites"]
   U --> D["dispose"]
 ```

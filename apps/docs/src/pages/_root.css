@@ -1066,18 +1066,21 @@ nav[data-v-sidebar] {
   --pele-fg: var(--fs-ink);
   --pele-muted: var(--fs-ink-muted);
   --pele-line: var(--fs-ink-muted);
-  --pele-border: var(--fs-rule-strong);
+  --pele-border: var(--fs-ink-muted);
   --pele-surface: var(--fs-paper-deep);
   --pele-surface-alt: var(--fs-mark-wash);
   --pele-accent: var(--fs-mark);
   --pele-font: var(--fs-mono);
   --pele-font-mono: var(--fs-mono);
+  --pele-error: var(--fs-err);
+  --pele-critical: var(--fs-err);
+  --pele-fg-on-light: var(--fs-ink);
+  --pele-fg-on-dark: var(--fs-paper);
   --pele-radius: 6px;
 
   margin-block: 1.75rem 0.5rem;
   padding: 1.25rem 1.5rem;
   border: 1px solid var(--fs-rule);
-  background: var(--fs-paper-deep);
   overflow-x: auto;
 
   /* Scroll hints: a fade at each edge that still has more, hidden once the end is reached. */
@@ -1093,6 +1096,11 @@ nav[data-v-sidebar] {
     var(--fs-paper-deep);
 }
 
+.fs-diagram:focus-visible {
+  outline: 2px solid var(--fs-mark);
+  outline-offset: 2px;
+}
+
 .fs-diagram svg {
   display: block;
   max-width: none;
@@ -1104,8 +1112,10 @@ nav[data-v-sidebar] {
   display: none;
 }
 
+/* Narrow is under 748px; MAX_NARROW_HEIGHT in scripts/remark-pele.ts holds the same fact. The wide
+   wrapper exists only when the narrow copy does. */
 @media (max-width: 747px) {
-  .fs-diagram-wide:has(+ .fs-diagram-narrow) {
+  .fs-diagram-wide {
     display: none;
   }
 
@@ -1149,39 +1159,36 @@ nav[data-v-sidebar] {
   margin-top: 0.6rem;
 }
 
-/* The two panels sit in two grid rows; the shown one takes the height, so the page never keeps
-   room for the taller diagram while the shorter one shows. */
-.fs-diagram-toggle-stack {
-  display: grid;
-  grid-template-rows: 1fr 0fr;
-  transition: grid-template-rows 200ms ease;
-}
-
-.fs-diagram-toggle-stack[data-view="compiled"] {
-  grid-template-rows: 0fr 1fr;
-}
-
+/* Each panel is a one-row grid: the shown one takes its content's height and the other shrinks
+   to nothing, so the page never keeps room for the taller diagram. */
 .fs-diagram-toggle-panel {
+  display: grid;
+  grid-template-rows: 1fr;
   min-width: 0;
-  min-height: 0;
-  overflow: hidden;
+  opacity: 1;
+  transition:
+    grid-template-rows 200ms ease,
+    opacity 200ms ease;
+}
+
+.fs-diagram-toggle-panel[inert] {
+  grid-template-rows: 0fr;
   opacity: 0;
   visibility: hidden;
   transition:
+    grid-template-rows 200ms ease,
     opacity 200ms ease,
     visibility 0s linear 200ms;
 }
 
-.fs-diagram-toggle-panel[data-active="true"] {
-  opacity: 1;
-  visibility: visible;
-  transition: opacity 200ms ease;
+.fs-diagram-toggle-body {
+  min-height: 0;
+  overflow: hidden;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fs-diagram-toggle-stack,
   .fs-diagram-toggle-panel,
-  .fs-diagram-toggle-panel[data-active="true"] {
+  .fs-diagram-toggle-panel[inert] {
     transition: none;
   }
 }

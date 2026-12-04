@@ -4,9 +4,10 @@ Two widgets on the same Bank screen ask for your checking balance at once: the s
 
 ```mermaid
 flowchart LR
-  accDescr: Two views read the same accountBalance cache slot, keyed by account. The slot stays fresh for one minute, is kept five minutes after the last reader leaves, and asks BankApi.balance only when it must.
-  H["header"] --> C["accountBalance<br/>key: account<br/>staleTime 1 minute<br/>gcTime 5 minutes"]:::hot
-  B["balance"] --> C
+  accTitle: Two views share one cached read
+  accDescr: Two BalanceBadge views read ReadsDeposit.O.balance. They share one cache slot, keyed by account, fresh for one minute and kept five minutes after the last reader leaves. The slot asks BankApi.balance only when it must.
+  H["BalanceBadge"] --> C["accountBalance<br/>key: account<br/>staleTime 1 minute<br/>gcTime 5 minutes"]:::hot
+  B["BalanceBadge"] --> C
   C -- lookup --> A["BankApi.balance"]
 ```
 

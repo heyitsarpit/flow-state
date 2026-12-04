@@ -19,44 +19,47 @@ export type Graphs = {
 const SECTION_RE = /^## (.+)\n\n```mermaid\n([\s\S]*?)\n```$/gmu;
 const STATE_RE = /^\s*state "([^"]+)" as /gmu;
 
+// Through the root `flow` script, so the CLI starts the way a person starts it.
 const run = () =>
-  execFileSync(
-    "bun",
-    [
-      "--cwd",
-      "packages/flow-state-v3",
-      "src/host/cli/bin.ts",
-      "graph",
-      "--project-root",
-      docsRoot,
-      "--format",
-      "mermaid",
-    ],
-    { cwd: repoRoot, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] },
-  );
+  execFileSync("nub", ["run", "flow", "graph", "--project-root", docsRoot, "--format", "mermaid"], {
+    cwd: repoRoot,
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+    timeout: 120_000,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
 
-// The alt line a diagram needs, taken from its own text so it cannot drift from it. No `;` or `#`:
-// Mermaid reads both as syntax.
-const altOf = (id: string, kind: Graph["kind"], source: string) => {
-  const arrows = source
-    .split("\n")
-    .filter((line) => line.includes("-->") || line.includes("--")).length;
+const ARROW_RE = /^\s*(?!\[\*\])\S+.*(?:-->|---)/u;
+
+// The title and alt line a diagram needs, taken from its own text so they cannot drift from it.
+// Only real transitions count, not the `[*]` start arrows. No `;` or `#`: Mermaid reads both as
+// syntax.
+const labelsOf = (id: string, kind: Graph["kind"], source: string) => {
+  const arrows = source.split("\n").filter((line) => ARROW_RE.test(line)).length;
 
   if (kind === "machine") {
     const states = [...source.matchAll(STATE_RE)].map((match) => match[1] ?? "");
 
-    return `State diagram of ${id}. States ${states.join(", ")}. ${arrows} transitions between them.`;
+    return {
+      title: `${id} state diagram`,
+      alt: `State diagram of ${id}. States ${states.join(", ")}. ${arrows} transitions between them.`,
+    };
   }
 
   const boxes = [...source.matchAll(/\["([^"<]+)/gu)].map((match) => match[1] ?? "");
 
-  return `Wiring of the ${id} app. Boxes ${boxes.join(", ")}. ${arrows} links between them.`;
+  return {
+    title: `${id} app wiring`,
+    alt: `Wiring of the ${id} app. Boxes ${boxes.join(", ")}. ${arrows} links between them.`,
+  };
 };
 
 const withAlt = (id: string, kind: Graph["kind"], source: string) => {
   const [first = "", ...rest] = source.split("\n");
 
-  return [first, `    accDescr: ${altOf(id, kind, source)}`, ...rest].join("\n");
+  const { title, alt } = labelsOf(id, kind, source);
+
+  return [first, `    accTitle: ${title}`, `    accDescr: ${alt}`, ...rest].join("\n");
 };
 
 let cached: Graphs | undefined;
@@ -70,6 +73,20 @@ export const bankGraphs = (): Graphs => {
 
   const output = run();
   const sections = [...output.matchAll(SECTION_RE)];
+  const headings = output.match(/^## /gmu)?.length ?? 0;
+
+  const kinds = sections.map((match) => ((match[1] ?? "").startsWith("app ") ? "app" : "machine"));
+
+  if (
+    sections.length !== headings ||
+    kinds[0] !== "app" ||
+    sections.length < 2 ||
+    kinds.slice(1).some((kind) => kind !== "machine")
+  ) {
+    throw new Error(
+      `[graph] \`flow graph\` printed ${headings} sections, ${sections.length} of them diagrams (${kinds.join(", ")}); expected one app, then a machine each`,
+    );
+  }
 
   const graphs = sections.map((match): Graph => {
     const heading = match[1] ?? "";

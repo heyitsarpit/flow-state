@@ -26,6 +26,13 @@ const isInsideDir = (target: string, root: string) => {
   return rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
 };
 
+// The folders under the docs root an include may read, by the prefix a spec names them with.
+const INCLUDE_ROOTS = ["examples", "src", "generated"] as const;
+
+const rootsText = INCLUDE_ROOTS.map((root) => `${root}/`)
+  .join(", ")
+  .replace(/, ([^,]+)$/u, " or $1");
+
 const resolveIncludeTarget = (
   fileRef: string,
   fromFile: string,
@@ -34,7 +41,7 @@ const resolveIncludeTarget = (
   srcRoot: string,
   repoRoot: string,
 ) => {
-  if (fileRef.startsWith("examples/") || fileRef.startsWith("generated/")) {
+  if (INCLUDE_ROOTS.some((root) => root !== "src" && fileRef.startsWith(`${root}/`))) {
     return path.resolve(docsRoot, fileRef);
   }
   if (fileRef.startsWith("apps/docs/examples/")) return path.resolve(repoRoot, fileRef);
@@ -49,7 +56,6 @@ const resolveIncludeTarget = (
 const resolvePathFromSpec = (fileRef: string, fromFile: string, docsRoot: string) => {
   const examplesRoot = path.resolve(docsRoot, "examples");
   const srcRoot = path.resolve(docsRoot, "src");
-  const generatedRoot = path.resolve(docsRoot, "generated");
   const repoRoot = path.resolve(docsRoot, "..", "..");
   const resolved = resolveIncludeTarget(
     fileRef,
@@ -60,13 +66,9 @@ const resolvePathFromSpec = (fileRef: string, fromFile: string, docsRoot: string
     repoRoot,
   );
 
-  if (
-    !isInsideDir(resolved, examplesRoot) &&
-    !isInsideDir(resolved, srcRoot) &&
-    !isInsideDir(resolved, generatedRoot)
-  ) {
+  if (!INCLUDE_ROOTS.some((root) => isInsideDir(resolved, path.resolve(docsRoot, root)))) {
     throw new Error(
-      `[remarkExamplesInclude] Include path "${fileRef}" from "${fromFile}" resolves outside examples/, src/ or generated/: "${resolved}"`,
+      `[remarkExamplesInclude] Include path "${fileRef}" from "${fromFile}" resolves outside ${rootsText}: "${resolved}"`,
     );
   }
 

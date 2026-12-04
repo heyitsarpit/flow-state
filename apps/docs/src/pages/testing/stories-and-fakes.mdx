@@ -4,15 +4,17 @@ Real network bugs hide in timing gaps—a user clicks Deposit twice in 50 millis
 
 ```mermaid
 flowchart TB
-  accDescr: A Story sends events to the Deposit machine and shapes the BankServer fake. A committed deposit ends in DONE when the reply arrives and in CHECKING when it is lost.
+  accTitle: A Story drives Deposit against BankServer
+  accDescr: A Story sends events to the Deposit machine and shapes the BankServer fake with world steps. Deposit commits to BankServer, whose outcome comes back as the Done or Unsure event. Done moves Deposit to DONE and Unsure moves it to CHECKING.
   S["Story"]:::hot -- send --> D["Deposit"]
   S -- world --> B["BankServer"]
   D -- deposit --> B
-  B -- Done --> OK["DONE"]:::ok
-  B -- Unsure --> CH["CHECKING"]:::warn
+  B -- outcomes --> D
+  D -- Done --> OK["DONE"]:::ok
+  D -- Unsure --> CH["CHECKING"]:::warn
 ```
 
-The Story drives `Deposit` and bends `BankServer`; the reply decides whether the machine lands in `DONE` or `CHECKING`.
+The Story drives `Deposit` and bends `BankServer`; the server's outcome comes back as `Done` or `Unsure`, which moves the machine to `DONE` or `CHECKING`.
 
 <details>
 <summary>At a glance: imports, Effect types & rules</summary>

@@ -4,6 +4,7 @@ When a React screen looks stuck—a button stays disabled after a click or a tim
 
 ```mermaid
 flowchart TB
+  accTitle: Three ways to inspect
   accDescr: inspect(app) builds a Model that render prints as text, json or mermaid. inspect(runtime) reads a RuntimeCut. attachInspector fills a buffer whose snapshot lists records.
   A["inspect(app)"]:::hot --> M["Model"]
   M -- render --> O["text · json · mermaid"]

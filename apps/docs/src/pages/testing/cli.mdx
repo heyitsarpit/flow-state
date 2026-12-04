@@ -96,7 +96,7 @@ $ npx flow graph --app bank --format mermaid
 // [!include generated/diagrams/bank-app.mmd]
 ```
 
-Dotted arrows are context reads, plain arrows are commits, and a double box is an operation.
+Each arrow is named for what it does: `reads balance` and `streams feed` point at the machine that uses the operation, `commits deposit` points at the operation, and a double box is an operation.
 
 Pass a diagnostic code (`SchemaValidation`), a check warning reason (`SharedTransaction`), a machine ID (`Bank/Deposit`), or `<machine> <state> <event>` to `flow explain`. Error codes work anywhere without needing `flow.config.ts`.
 
