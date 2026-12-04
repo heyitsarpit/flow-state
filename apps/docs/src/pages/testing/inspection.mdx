@@ -3,11 +3,15 @@
 When a React screen looks stuck—a button stays disabled after a click or a timer never fires—`useView` only shows public state. `flow-state/inspect` exposes internal write lanes, buffered evidence, and writes still waiting for an answer.
 
 ```mermaid
-flowchart LR
-  A["inspect(app)"] --> M["Model → render text | json | mermaid"]
-  R["inspect(runtime)"] --> C["RuntimeCut → lanes · work · timers · streams"]
-  S["attachInspector"] --> B["buffer.snapshot().records"]
+flowchart TB
+  accDescr: inspect(app) builds a Model that render prints as text, json or mermaid. inspect(runtime) reads a RuntimeCut. attachInspector fills a buffer whose snapshot lists records.
+  A["inspect(app)"]:::hot --> M["Model"]
+  M -- render --> O["text · json · mermaid"]
+  R["inspect(runtime)"] --> C["RuntimeCut"]
+  S["attachInspector"] -- snapshot --> B["records"]
 ```
+
+Three entry points, three kinds of answer: static structure, live state, and a record of what happened.
 
 <details>
 <summary>At a glance: imports, Effect types & rules</summary>

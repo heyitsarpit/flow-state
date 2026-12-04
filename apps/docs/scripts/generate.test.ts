@@ -13,9 +13,32 @@ describe("the generated docs files", () => {
   const wanted = generated();
 
   it("emit the 15 concept-grouped reference pages and no errors.md", () => {
-    expect([...wanted.keys()].sort()).toEqual(routes.map((r) => `reference/${r.id}.md`).sort());
-    expect(wanted.size).toBe(15);
+    const pages = [...wanted.keys()].filter((path) => path.startsWith("reference/"));
+
+    expect(pages.sort()).toEqual(routes.map((r) => `reference/${r.id}.md`).sort());
+    expect(pages.length).toBe(15);
     expect(wanted.has("errors.md")).toBe(false);
+  });
+
+  it("emit the Bank's diagrams, its CLI print and its example regions", () => {
+    expect([...wanted.keys()].filter((path) => !path.startsWith("reference/")).sort()).toEqual([
+      "cli/graph-bank.txt",
+      "diagrams/bank-app.mmd",
+      "diagrams/bank-deposit.mmd",
+      "diagrams/bank-quickpreset.mmd",
+      "regions.json",
+    ]);
+
+    for (const path of ["diagrams/bank-app.mmd", "diagrams/bank-deposit.mmd"]) {
+      expect(wanted.get(path)).toContain("accDescr:");
+    }
+
+    const regions = JSON.parse(wanted.get("regions.json") ?? "{}");
+
+    expect(regions["bank/parts/deposit.ts"]["deposit-def"][0]).toBe(
+      "export const Deposit = definition({",
+    );
+    expect(JSON.stringify(regions)).not.toContain("[!code");
   });
 
   it("point every concept route guideLink to an active 25-guide path", () => {
@@ -34,7 +57,7 @@ describe("the generated docs files", () => {
     const total = [...catalog.countsByEntrypoint.values()].reduce((a, b) => a + b, 0);
     expect(total).toBeGreaterThan(300);
 
-    for (const [path, text] of wanted) {
+    for (const [path, text] of [...wanted].filter(([file]) => file.startsWith("reference/"))) {
       expect(/^@example\b/mu.test(text)).toBe(false);
       expect(text.includes("{@link")).toBe(false);
       expect(text.includes("oxlint-")).toBe(false);

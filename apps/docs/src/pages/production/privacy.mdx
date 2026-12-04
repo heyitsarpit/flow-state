@@ -4,10 +4,13 @@ Logging a raw credit card number in a CI trace, leaking a cardholder's name thro
 
 ```mermaid
 flowchart LR
-  D["CardEntry<br/>Redacted · sensitive · private"] --> U["useView / persist<br/>faithful local state"]
-  D --> S["dehydrate<br/>omits actor → payload.omitted"]
-  D --> T["traceView / flow trace / attachInspector<br/>hmac: or #xxxx digests"]
+  accDescr: CardEntry reaches three boundaries. useView and persist keep it as written, dehydrate leaves sensitive actors out, and traces and the inspector show hmac digests.
+  D["CardEntry"]:::hot -- "useView · persist" --> U["as written"]
+  D -- dehydrate --> S["payload.omitted"]:::warn
+  D -- "traceView · attachInspector" --> T["hmac: digest"]:::ok
 ```
+
+A `CardEntry` field stays as written on the device, stays out of the server payload, and shows as a digest in traces.
 
 <details>
 <summary>At a glance: imports, Effect types & rules</summary>

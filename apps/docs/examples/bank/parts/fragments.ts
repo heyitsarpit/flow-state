@@ -53,8 +53,8 @@ export const RetryCooldown = trait(
 export const VerifyCode = subroutine(
   {
     id: "Common/VerifyCode",
-    states: ["SENDING", "AWAITING", "LOCKED"],
-    default: "SENDING",
+    states: ["SENDING_CODE", "AWAITING", "LOCKED"],
+    default: "SENDING_CODE",
     hostEvents: { Sent: {}, Submit: { code: Schema.String }, Cancel: {} },
     exits: { Verified: Flow.exit({}), Cancelled: Flow.exit({}), Locked: Flow.exit({}) }, // [!code hl]
     memory: { tries: Flow.initial(Schema.Number, 0) },
@@ -63,7 +63,7 @@ export const VerifyCode = subroutine(
   ({ S, exits, callbacks }) => ({
     whenAbandoned: [callbacks.onAbandoned],
     states: {
-      SENDING: { on: { Sent: S.AWAITING, Cancel: exits.Cancelled } },
+      SENDING_CODE: { on: { Sent: S.AWAITING, Cancel: exits.Cancelled } },
       AWAITING: {
         on: {
           Submit: [

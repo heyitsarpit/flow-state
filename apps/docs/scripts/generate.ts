@@ -2,14 +2,25 @@
 // nothing and fails, naming each file, when a generated file differs from what its source gives.
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { bankGraphs, diagramPath } from "./graph.ts";
 import { docsRoot } from "./pages.ts";
 import { referencePage, routes } from "./reference.ts";
+import { regionsJson } from "./regions.ts";
 
 export const generatedRoot = join(docsRoot, "generated");
 
-// Each generated file's path under generated/ and its content.
-export const generated = (): ReadonlyMap<string, string> =>
-  new Map(routes.map((route) => [`reference/${route.id}.md`, referencePage(route)] as const));
+// Each generated file's path under generated/ and its content: the reference pages, the Bank's
+// diagrams and the CLI text that goes with them, and the Bank example's regions.
+export const generated = (): ReadonlyMap<string, string> => {
+  const { appPrint, graphs } = bankGraphs();
+
+  return new Map([
+    ...routes.map((route) => [`reference/${route.id}.md`, referencePage(route)] as const),
+    ...graphs.map((graph) => [diagramPath(graph), `${graph.source}\n`] as const),
+    ["cli/graph-bank.txt", `${appPrint}\n`] as const,
+    ["regions.json", regionsJson()] as const,
+  ]);
+};
 
 const filesUnder = (root: string, prefix = ""): ReadonlyArray<string> =>
   existsSync(root)

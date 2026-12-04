@@ -12,10 +12,12 @@ For everyday single-key reads and writes, start with [Reads](/network/reads) and
 
 The Bank's `Deposit` touches one record, so this page uses a small transfers ledger of its own (`Transfer`, `Ledger`) to show lists. You display a bank transfer in both a recent-transfers list and a detail drawer; when the customer cancels that transfer, the drawer updates optimistically while the list keeps showing `"pending"` until a full reload.
 
-```text
-  RECENT LIST   ─┐
-                 ├─► NORMALIZED STORE [Transfer #42 · rev 3 · PATCH] ─► SERVER CONFIRM ✓
-  DETAIL DRAWER ─┘
+```mermaid
+flowchart LR
+  accDescr: The recent-transfers list and the detail drawer both read one stored Transfer. A cancel patches it at once with predicts, and the server's revision confirms it.
+  L["list"] -- Transfer --> S["Transfer<br/>revision"]:::hot
+  D["byId"] -- Transfer --> S
+  S -- cancelTransfer --> C["server confirm"]:::ok
 ```
 
 _Normalized entities store each record once by primary key so reads, writes, and feeds update every matching list together._

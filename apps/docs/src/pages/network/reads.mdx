@@ -2,10 +2,12 @@
 
 Two widgets on the same Bank screen ask for your checking balance at once: the second request lands late and overwrites newer data, and navigating away fires a fresh fetch every time you return.
 
-```text
-  HEADER  ─┐
-           ├─► CACHE [key: "main" | fresh 1m | kept 5m] ─► BankApi.balance
-  BALANCE ─┘
+```mermaid
+flowchart LR
+  accDescr: Two views read the same accountBalance cache slot, keyed by account. The slot stays fresh for one minute, is kept five minutes after the last reader leaves, and asks BankApi.balance only when it must.
+  H["header"] --> C["accountBalance<br/>key: account<br/>staleTime 1 minute<br/>gcTime 5 minutes"]:::hot
+  B["balance"] --> C
+  C -- lookup --> A["BankApi.balance"]
 ```
 
 _Multiple screens share one keyed cache slot so duplicate requests collapse and stale responses never win._

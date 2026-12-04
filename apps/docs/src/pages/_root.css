@@ -1057,6 +1057,135 @@ nav[data-v-sidebar] {
   color: var(--fs-ink);
 }
 
+/* Static diagrams: Pele draws the SVG at build time and paints it with these variables, so the
+   theme switches without a new render. A node class (hot, ok, warn, err) marks the current path
+   and the endings in the card palette. */
+
+.fs-diagram {
+  --pele-bg: var(--fs-paper);
+  --pele-fg: var(--fs-ink);
+  --pele-muted: var(--fs-ink-muted);
+  --pele-line: var(--fs-ink-muted);
+  --pele-border: var(--fs-rule-strong);
+  --pele-surface: var(--fs-paper-deep);
+  --pele-surface-alt: var(--fs-mark-wash);
+  --pele-accent: var(--fs-mark);
+  --pele-font: var(--fs-mono);
+  --pele-font-mono: var(--fs-mono);
+  --pele-radius: 6px;
+
+  margin-block: 1.75rem 0.5rem;
+  padding: 1.25rem 1.5rem;
+  border: 1px solid var(--fs-rule);
+  background: var(--fs-paper-deep);
+  overflow-x: auto;
+
+  /* Scroll hints: a fade at each edge that still has more, hidden once the end is reached. */
+  background:
+    linear-gradient(to right, var(--fs-paper-deep) 50%, transparent) left / 2rem 100% no-repeat
+      local,
+    linear-gradient(to left, var(--fs-paper-deep) 50%, transparent) right / 2rem 100% no-repeat
+      local,
+    linear-gradient(to right, color-mix(in oklab, var(--fs-ink) 22%, transparent), transparent)
+      left / 0.9rem 100% no-repeat scroll,
+    linear-gradient(to left, color-mix(in oklab, var(--fs-ink) 22%, transparent), transparent)
+      right / 0.9rem 100% no-repeat scroll,
+    var(--fs-paper-deep);
+}
+
+.fs-diagram svg {
+  display: block;
+  max-width: none;
+  margin-inline: auto;
+  overflow: visible;
+}
+
+.fs-diagram-narrow {
+  display: none;
+}
+
+@media (max-width: 747px) {
+  .fs-diagram-wide:has(+ .fs-diagram-narrow) {
+    display: none;
+  }
+
+  .fs-diagram-narrow {
+    display: block;
+  }
+}
+
+.fs-diagram .pele-node.hot > :is(rect, path, polygon, circle, ellipse) {
+  stroke: var(--fs-mark);
+  fill: var(--fs-mark-wash);
+}
+
+.fs-diagram .pele-node.ok > :is(rect, path, polygon, circle, ellipse) {
+  stroke: var(--fs-ok);
+  fill: var(--fs-ok-wash);
+}
+
+.fs-diagram .pele-node.warn > :is(rect, path, polygon, circle, ellipse) {
+  stroke: var(--fs-warn);
+  fill: var(--fs-warn-wash);
+}
+
+.fs-diagram .pele-node.err > :is(rect, path, polygon, circle, ellipse) {
+  stroke: var(--fs-err);
+  fill: var(--fs-err-wash);
+}
+
+.fs-diagram + p {
+  margin-top: 0.4rem;
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: var(--fs-ink-muted);
+}
+
+.fs-diagram-toggle {
+  margin-block: 1.75rem 0.5rem;
+}
+
+.fs-diagram-toggle .fs-diagram {
+  margin-top: 0.6rem;
+}
+
+/* The two panels sit in two grid rows; the shown one takes the height, so the page never keeps
+   room for the taller diagram while the shorter one shows. */
+.fs-diagram-toggle-stack {
+  display: grid;
+  grid-template-rows: 1fr 0fr;
+  transition: grid-template-rows 200ms ease;
+}
+
+.fs-diagram-toggle-stack[data-view="compiled"] {
+  grid-template-rows: 0fr 1fr;
+}
+
+.fs-diagram-toggle-panel {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 200ms ease,
+    visibility 0s linear 200ms;
+}
+
+.fs-diagram-toggle-panel[data-active="true"] {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 200ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fs-diagram-toggle-stack,
+  .fs-diagram-toggle-panel,
+  .fs-diagram-toggle-panel[data-active="true"] {
+    transition: none;
+  }
+}
+
 .fs-demo-head {
   display: flex;
   flex-wrap: wrap;

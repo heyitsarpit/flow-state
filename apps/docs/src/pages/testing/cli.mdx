@@ -67,9 +67,9 @@ npx flow graph --app bank --format mermaid
 ```
 
 <details>
-<summary>Sample output: check, explain & graph</summary>
+<summary>Sample output: check & explain</summary>
 
-````text
+```text
 $ npx flow check --app bank
 ✓ bank checked · 0 errors, 0 warnings
 
@@ -81,31 +81,22 @@ SchemaValidation · 3 reasons
 
 ────────────────────────────────────────────────────────────────────────────────────────────
 ✓ explained SchemaValidation
-
-$ npx flow graph --app bank --format mermaid
-## app bank
-
-```mermaid
-flowchart LR
-    subgraph Bank
-        Bank_Deposit["Bank/Deposit<br/>OPEN ... CHECKING"]
-        Bank_QuickPreset["Bank/QuickPreset<br/>IDLE, ARMED"]
-    end
-    subgraph Operations
-        op_Bank_balance[["Bank/balance"]]
-        op_Bank_deposit[["Bank/deposit"]]
-        op_Bank_balanceFeed[["Bank/balanceFeed"]]
-    end
-    op_Bank_balance -- "reads balance" --> Bank_Deposit
-    Bank_Deposit -- "commits deposit" --> op_Bank_deposit
-    op_Bank_balanceFeed -- "streams feed" --> Bank_Deposit
 ```
 
-Legend: dotted arrow is a context read (reader on the arrowhead), plain arrow is a commit, double box is an operation.
-No arrow is drawn for a send: its target is chosen when a turn runs, so the chart cannot know it.
-````
-
 </details>
+
+`flow graph --app bank --format mermaid` prints the app's flowchart; Pele draws the same text below it. Without `--app` it also prints a state diagram for each machine, which `flow graph Bank/Deposit --format mermaid` narrows to one:
+
+```text
+$ npx flow graph --app bank --format mermaid
+// [!include generated/cli/graph-bank.txt]
+```
+
+```mermaid
+// [!include generated/diagrams/bank-app.mmd]
+```
+
+Dotted arrows are context reads, plain arrows are commits, and a double box is an operation.
 
 Pass a diagnostic code (`SchemaValidation`), a check warning reason (`SharedTransaction`), a machine ID (`Bank/Deposit`), or `<machine> <state> <event>` to `flow explain`. Error codes work anywhere without needing `flow.config.ts`.
 

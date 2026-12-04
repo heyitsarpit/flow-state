@@ -4,6 +4,7 @@ import { Predicate } from "effect";
 
 export type MdastNode = {
   type?: string;
+  lang?: string | null;
   value?: string;
   meta?: string | null;
   children?: Array<MdastNode>;
@@ -33,7 +34,9 @@ const resolveIncludeTarget = (
   srcRoot: string,
   repoRoot: string,
 ) => {
-  if (fileRef.startsWith("examples/")) return path.resolve(docsRoot, fileRef);
+  if (fileRef.startsWith("examples/") || fileRef.startsWith("generated/")) {
+    return path.resolve(docsRoot, fileRef);
+  }
   if (fileRef.startsWith("apps/docs/examples/")) return path.resolve(repoRoot, fileRef);
   if (fileRef.startsWith("~/")) return path.resolve(srcRoot, fileRef.slice(2));
   if (fileRef.startsWith("./") || fileRef.startsWith("../")) {
@@ -46,6 +49,7 @@ const resolveIncludeTarget = (
 const resolvePathFromSpec = (fileRef: string, fromFile: string, docsRoot: string) => {
   const examplesRoot = path.resolve(docsRoot, "examples");
   const srcRoot = path.resolve(docsRoot, "src");
+  const generatedRoot = path.resolve(docsRoot, "generated");
   const repoRoot = path.resolve(docsRoot, "..", "..");
   const resolved = resolveIncludeTarget(
     fileRef,
@@ -56,9 +60,13 @@ const resolvePathFromSpec = (fileRef: string, fromFile: string, docsRoot: string
     repoRoot,
   );
 
-  if (!isInsideDir(resolved, examplesRoot) && !isInsideDir(resolved, srcRoot)) {
+  if (
+    !isInsideDir(resolved, examplesRoot) &&
+    !isInsideDir(resolved, srcRoot) &&
+    !isInsideDir(resolved, generatedRoot)
+  ) {
     throw new Error(
-      `[remarkExamplesInclude] Include path "${fileRef}" from "${fromFile}" resolves outside examples/ or src/: "${resolved}"`,
+      `[remarkExamplesInclude] Include path "${fileRef}" from "${fromFile}" resolves outside examples/, src/ or generated/: "${resolved}"`,
     );
   }
 
@@ -192,6 +200,27 @@ const extractRegionLines = (
   return trimAndDedent(collected, fileRef, region, fromFile);
 };
 
+/**
+ * Every named region of a source file, dedented, in file order. A region nested in another is
+ * listed too; the marker lines themselves never appear in a region's lines.
+ *
+ * Use it to publish a file's regions as data. It throws on a duplicate or unclosed region, like
+ * an include of that region does.
+ */
+export const regionsOf = (
+  source: string,
+  fileRef: string,
+): Record<string, ReadonlyArray<string>> => {
+  const names = source
+    .replaceAll("\r\n", "\n")
+    .split("\n")
+    .flatMap((line) => REGION_START_RE.exec(line)?.[1] ?? []);
+
+  return Object.fromEntries(
+    names.map((name) => [name, extractRegionLines(source, fileRef, name, fileRef)] as const),
+  );
+};
+
 const expandIncludeLine = (line: string, fromFile: string, docsRoot: string) => {
   const match = INCLUDE_LINE_RE.exec(line);
 
@@ -279,7 +308,7 @@ export const makeRemarkExamplesInclude =
 
       codeNode.value = expandCodeIncludes(codeNode.value, fromFile, docsRoot);
 
-      if (files.length === 0) return;
+      if (files.length === 0 || codeNode.lang === "mermaid") return;
 
       if (files.some((file) => file.startsWith("bank/"))) bankBlocks.add(codeNode);
 

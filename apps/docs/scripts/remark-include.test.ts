@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vite-plus/test";
-import { expandCodeIncludes, makeRemarkExamplesInclude } from "./remark-include.ts";
+import { expandCodeIncludes, makeRemarkExamplesInclude, regionsOf } from "./remark-include.ts";
 
 const roots: Array<string> = [];
 
@@ -100,6 +100,24 @@ describe("remarkExamplesInclude", () => {
 
     expect(() =>
       expandCodeIncludes("// [!include ../../package.json]", fromPage, docsRoot),
-    ).toThrow(/resolves outside examples\/ or src\//u);
+    ).toThrow(/resolves outside examples\/, src\/ or generated\//u);
+  });
+
+  it("lists every named region of a file, nested ones too, without marker lines", () => {
+    const source = [
+      "// [!region outer]",
+      "const wrapper = {",
+      "  // [!region inner]",
+      "  status: 'ok',",
+      "  // [!endregion inner]",
+      "};",
+      "// [!endregion outer]",
+    ].join("\n");
+
+    expect(regionsOf(source, "sample.ts")).toEqual({
+      outer: ["const wrapper = {", "  status: 'ok',", "};"],
+      inner: ["status: 'ok',"],
+    });
+    expect(regionsOf("const none = 1;", "sample.ts")).toEqual({});
   });
 });

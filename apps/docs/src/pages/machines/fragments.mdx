@@ -1,11 +1,24 @@
-import { FragmentsDiagram } from "../../components/fragments-diagram";
-import { RecursiveFragmentsDiagram } from "../../components/recursive-fragments-diagram";
+import { FragmentsToggle } from "../../components/fragments-toggle";
 
 # Fragments
 
 Copying a 300ms input debounce or a 4-state verification dialog across multiple machines guarantees drift, while extracting plain JavaScript helpers hides timers, guards, and exits from `flow check` and traces. **Fragments** split reusable logic into composable pieces that still compile into one inspectable graph.
 
-<FragmentsDiagram />
+<FragmentsToggle>
+
+```mermaid
+// [!include examples/bank/diagrams/fragments-written.mmd]
+```
+
+`Deposit` as written: the `Debounce` trait and the `VerifyCode` subroutine each stay one named piece, and `VerifyCode` leaves through `Verified`, `Cancelled` or `Locked`.
+
+```mermaid
+// [!include examples/bank/diagrams/fragments-compiled.mmd]
+```
+
+`Deposit` compiled: one flat graph. The trait is part of `OPEN`; the exits become plain transitions: `Submit` with the right code goes to `OPEN.REVIEW`, and `Cancel` from any `VERIFYING` state goes to `OPEN.EDITING`.
+
+</FragmentsToggle>
 
 <details>
 <summary>At a glance</summary>
@@ -61,7 +74,7 @@ The host mounts `{ VERIFYING: VerifyCode }` in the `Deposit` definition above, t
 // [!include examples/bank/parts/deposit.ts:verifying-state]
 ```
 
-Forwarding `Sent` advances `VerifyCode` from `SENDING` to `AWAITING` so `Submit` can complete and exit `Verified` back into the transaction (while `Cancelled` and `Locked` return to `S.OPEN.EDITING`). A host Story drives the cancel path end to end:
+Forwarding `Sent` advances `VerifyCode` from `SENDING_CODE` to `AWAITING` so `Submit` can complete and exit `Verified` back into the transaction (while `Cancelled` and `Locked` return to `S.OPEN.EDITING`). A host Story drives the cancel path end to end:
 
 ```ts
 // [!include examples/guides/fragments.ts:host-cancels]
@@ -69,9 +82,7 @@ Forwarding `Sent` advances `VerifyCode` from `SENDING` to `AWAITING` so `Submit`
 
 ## Compose recursively, scale copies, and test alone
 
-Traits can embed nested traits, and subroutines can embed both traits and deeper subroutines—compiling flat into the single app graph:
-
-<RecursiveFragmentsDiagram />
+Traits can embed nested traits, and subroutines can embed both traits and deeper subroutines—compiling flat into the single app graph, as `Show compiled` above draws it.
 
 Scale a fragment over a host memory list or control resets without writing boilerplate loops:
 

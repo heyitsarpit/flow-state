@@ -4,10 +4,13 @@ Hand-written unit tests only catch the interleavings you remembered to write—t
 
 ```mermaid
 flowchart LR
-  R["Story.run()"] --> V["verdictOf<br/>invariants · turns · tooling rules"]
-  S["samplesOf"] --> P["propertyTest / pairSweep<br/>seeded runs · shrink · print"]
-  R --> T["traceView / evidenceOf<br/>Commit · Heard · turns"]
+  accDescr: samplesOf feeds propertyTest, which runs Stories. Each Story.run gives a verdict from verdictOf and a trace from traceView.
+  S["samplesOf"] -- propertyTest --> R["Story.run()"]:::hot
+  R -- verdictOf --> V["verdict"]:::ok
+  R -- traceView --> T["trace"]
 ```
+
+Every run is judged by `verdictOf` and recorded for `traceView`; `propertyTest` repeats it over seeded samples.
 
 <details>
 <summary>At a glance: imports, Effect types & rules</summary>

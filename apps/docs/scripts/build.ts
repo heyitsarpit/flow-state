@@ -1,6 +1,6 @@
 // `nub run docs:build`: fails when a generated file is stale, then writes the Vocs Markdown pages
 // from examples/ and generated/ so `vocs build` renders the site to dist/.
-// The docs emit no Mermaid yet; when they do, each diagram is render-checked here with `pele`.
+// Each Mermaid diagram is drawn with `pele` while the pages compile, so a bad one fails the build.
 import { stale } from "./generate.ts";
 import { siteFiles, writeSite } from "./site.ts";
 

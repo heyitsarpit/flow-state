@@ -21,6 +21,7 @@
     "src/**/*.ts",
     "src/**/*.tsx",
     "vocs.config.ts",
+    "flow.config.ts",
     "code-themes.ts",
     "vite.config.ts"
   ]

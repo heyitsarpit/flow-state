@@ -2,10 +2,13 @@
 
 A `useEffect` syncs changing props into component state one render late, a parent store re-renders every preset button inside `.map(...)`, and stale closures let a fast double-tap fire an extra deposit.
 
-```text
-  <FlowProvider setup={bankSetup}>
-     ├── useActorByRef(depositActor, {}) ──► useView(actor, selector)
-     └── useActor(QuickPreset, { props }) ─► useOnEmit + useNow("1 second")
+```mermaid
+flowchart LR
+  accDescr: FlowProvider holds the runtime. useActorByRef mounts the shared depositActor and useView reads it. useActor makes a local QuickPreset and useOnEmit reacts to its emits.
+  F["FlowProvider"]:::hot -- depositActor --> A["useActorByRef"]
+  A --> V["useView"]
+  F -- QuickPreset --> U["useActor"]
+  U --> O["useOnEmit"]
 ```
 
 _Components subscribe atomically to shared or local actors without `useEffect` sync chains or manual cleanup._

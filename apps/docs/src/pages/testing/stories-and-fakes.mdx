@@ -3,10 +3,16 @@
 Real network bugs hide in timing gaps—a user clicks Deposit twice in 50 milliseconds, or Wi‑Fi drops right after the bank accepts the charge—and `fetch` mocks with `vi.useFakeTimers()` never reproduce them cleanly. A **Story** in `flow-state/testing` is an inert sequence of steps over a deterministic virtual clock and stateful in-memory fakes, so the same script runs in CI, `flow trace`, and live UI walkthroughs.
 
 ```mermaid
-flowchart LR
-  S["Story steps<br/>send · world · advance"] --> W["BankServer fake<br/>hold · drop · duplicate"]
-  W --> M["Deposit machine<br/>OPEN → DONE or CHECKING"]
+flowchart TB
+  accDescr: A Story sends events to the Deposit machine and shapes the BankServer fake. A committed deposit ends in DONE when the reply arrives and in CHECKING when it is lost.
+  S["Story"]:::hot -- send --> D["Deposit"]
+  S -- world --> B["BankServer"]
+  D -- deposit --> B
+  B -- Done --> OK["DONE"]:::ok
+  B -- Unsure --> CH["CHECKING"]:::warn
 ```
+
+The Story drives `Deposit` and bends `BankServer`; the reply decides whether the machine lands in `DONE` or `CHECKING`.
 
 <details>
 <summary>At a glance: imports, Effect types & rules</summary>

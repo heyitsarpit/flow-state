@@ -1,0 +1,5 @@
+flowchart LR
+    accDescr: As written, Deposit mounts the Debounce trait inside OPEN and the VerifyCode subroutine as VERIFYING. VerifyCode hands control back to OPEN through its exits Verified, Cancelled and Locked.
+    T["Debounce<br/>trait"]:::hot -- amount --> O["OPEN<br/>EDITING · REVIEW"]
+    O -- Verify --> V["VERIFYING<br/>VerifyCode"]:::hot
+    V -- exits --> O

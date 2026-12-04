@@ -1,0 +1,20 @@
+## app bank
+
+```mermaid
+flowchart LR
+    subgraph Bank
+        Bank_Deposit["Bank/Deposit<br/>OPEN ... CHECKING"]
+        Bank_QuickPreset["Bank/QuickPreset<br/>IDLE, ARMED"]
+    end
+    subgraph Operations
+        op_Bank_balance[["Bank/balance"]]
+        op_Bank_deposit[["Bank/deposit"]]
+        op_Bank_balanceFeed[["Bank/balanceFeed"]]
+    end
+    op_Bank_balance -- "reads balance" --> Bank_Deposit
+    Bank_Deposit -- "commits deposit" --> op_Bank_deposit
+    op_Bank_balanceFeed -- "streams feed" --> Bank_Deposit
+```
+
+Legend: dotted arrow is a context read (reader on the arrowhead), plain arrow is a commit, double box is an operation.
+No arrow is drawn for a send: its target is chosen when a turn runs, so the chart cannot know it.

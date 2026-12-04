@@ -1,12 +1,15 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import type { MarkdownRenderer } from "vocs";
 import { defineConfig, type Config } from "vocs/config";
 import { chalk, paper } from "./code-themes";
 import { referenceSidebar, routes } from "./scripts/reference";
 import { makeRemarkExamplesInclude } from "./scripts/remark-include";
+import { makeRemarkPele } from "./scripts/remark-pele";
 
 const docsRoot = path.dirname(fileURLToPath(import.meta.url));
 const remarkExamplesInclude = makeRemarkExamplesInclude(docsRoot);
+const remarkPele = makeRemarkPele(docsRoot);
 
 const referenceDescriptions = new Map(
   routes.map((route) => [
@@ -152,17 +155,16 @@ const componentSummary = (module: string, exportName: string, summary: string) =
   ],
 });
 
+// The toggle's two diagrams and their legend lines are its children, so the Markdown page keeps
+// them: the Mermaid source and the text, without the button.
+const unwrapped = (module: string, exportName: string) => ({
+  module,
+  export: exportName,
+  render: ((_props, context) => context.renderChildren()) satisfies MarkdownRenderer,
+});
+
 const interactiveComponents = [
-  componentSummary(
-    "./src/components/fragments-diagram.tsx",
-    "FragmentsDiagram",
-    "Interactive diagram — Composition with fragments: Deposit embeds Debounce and RetryCooldown traits alongside the VerifyCode subroutine, compiling into one flat graph.",
-  ),
-  componentSummary(
-    "./src/components/recursive-fragments-diagram.tsx",
-    "RecursiveFragmentsDiagram",
-    "Interactive diagram — Recursive fragments: traits and subroutines nest arbitrarily deep while forwarding host events and typed exits up the hierarchy.",
-  ),
+  unwrapped("./src/components/fragments-toggle.tsx", "FragmentsToggle"),
   componentSummary(
     "./src/components/presentation-demo.tsx",
     "PresentationDemo",
@@ -309,7 +311,7 @@ const config: Config = defineConfig({
     { text: "API Reference", link: "/reference" },
   ],
   markdown: {
-    remarkPlugins: [remarkExamplesInclude],
+    remarkPlugins: [remarkExamplesInclude, remarkPele],
     rehypePlugins: [rehypeReferenceAnatomy],
     output: {
       validation: "fail",

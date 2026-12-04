@@ -1,0 +1,14 @@
+flowchart TB
+    accDescr: Compiled, Deposit is one flat graph. The Debounce trait is part of OPEN and takes Input. Verify enters VERIFYING at SENDING_CODE, Sent moves to AWAITING, and Submit with the right code goes to OPEN.REVIEW while the fourth wrong code goes to LOCKED. Cancel from any VERIFYING state goes to OPEN.EDITING.
+    E["OPEN.EDITING"]:::hot -. Input .-> A["OPEN.amount<br/>Debounce"]:::hot
+    E -- Review --> R["OPEN.REVIEW"]
+    subgraph VERIFYING
+        S["SENDING_CODE"]:::hot
+        W["AWAITING"]:::hot
+        L["LOCKED"]
+    end
+    E -- Verify --> S
+    S -- Sent --> W
+    W -- "Submit (right code)" --> R
+    W -- "Submit (4th miss)" --> L
+    VERIFYING -- Cancel --> E

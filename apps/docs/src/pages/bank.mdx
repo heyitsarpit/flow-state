@@ -7,6 +7,14 @@
 - **The proof** (`fake.ts`, `stories.ts`): a fake bank server and the Stories that run the machine against it.
 - **The screen** (`views.tsx`, `runtime.ts`): React views and the app that wires them.
 
+## The map
+
+```mermaid
+// [!include generated/diagrams/bank-app.mmd]
+```
+
+The two machines and the operations they read, commit and stream, drawn by `flow graph --app bank --format mermaid`.
+
 ## The edge
 
 ### Errors and the port
@@ -74,6 +82,30 @@ The whole machine. `OPEN` owns sending, `VERIFYING` is the `VerifyCode` subrouti
 ```ts
 // [!include examples/bank/parts/deposit.ts:deposit-machine]
 ```
+
+### State diagrams
+
+Drawn from the code above by `flow graph --format mermaid`, so they cannot drift from it.
+
+:::details[`Bank/QuickPreset`]
+
+```mermaid
+// [!include generated/diagrams/bank-quickpreset.mmd]
+```
+
+`Click` arms the preset unless `Disabled` denies it; `Click` or `Disarm` while armed returns it to `IDLE`.
+
+:::
+
+:::details[`Bank/Deposit` (wide, scroll sideways)]
+
+```mermaid
+// [!include generated/diagrams/bank-deposit.mmd]
+```
+
+The operation endings `Done`, `Refused`, `NotSent` and `Unsure` move several states at once, so most arrows lead to `DONE`, `REFUSED` and `CHECKING`.
+
+:::
 
 ### Fragments
 
