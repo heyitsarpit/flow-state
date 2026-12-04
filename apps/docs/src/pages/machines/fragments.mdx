@@ -1,0 +1,344 @@
+import { FragmentsDiagram } from "../../components/fragments-diagram";
+import { RecursiveFragmentsDiagram } from "../../components/recursive-fragments-diagram";
+
+# Fragments
+
+Copying a 300ms input debounce or a 4-state verification dialog across multiple machines guarantees drift, while extracting plain JavaScript helpers hides timers, guards, and exits from `flow check` and traces. **Fragments** split reusable logic into composable pieces that still compile into one inspectable graph.
+
+<FragmentsDiagram />
+
+<details>
+<summary>At a glance</summary>
+
+- **Imports:** `trait`, `subroutine`, `Flow`, `deny`, `definition`, `machine` from `flow-state`; `Story`, `evidenceOf`, `type Rule` from `flow-state/testing`; `Schema` from `effect`.
+- **Effect types used:** `Schema` (fragment fields, `resetOn` key schema).
+- **Runtime rules:** Traits have no `states` and live alongside host states; subroutines own finite `states` and leave via exhaustive typed `exits`; host transitions leaving a mounted subroutine early skip `exits` and trigger `whenAbandoned`.
+
+</details>
+
+## Trait or subroutine?
+
+Pick the smaller fragment shape that matches whether the shared piece needs its own finite states:
+
+| Question              | `trait`                                        | `subroutine`                                    |
+| :-------------------- | :--------------------------------------------- | :---------------------------------------------- |
+| Owns finite `states`? | No (memory, timers, handlers only)             | Yes (nested mini-machine)                       |
+| Where it mounts       | Root `traits` or `Flow.state(..., { traits })` | Single host state (`{ VERIFYING: VerifyCode }`) |
+| How it finishes       | `Flow.callback` + `notify` (optional)          | Required exhaustive `exits` (`Flow.exit`)       |
+| Typical Bank example  | `Debounce`, `RetryCooldown`                    | `VerifyCode` (OTP challenge)                    |
+
+## Share stateless behavior alongside host states
+
+A `trait` bundles event handlers with its own `memory` and timers (typed with [Effect `Schema`](https://effect.website/docs/schema/introduction), like Zod). Start with a simple draft-tracking trait:
+
+```ts
+import { Schema } from "effect";
+import { Flow, trait } from "flow-state";
+
+export const DraftSync = trait(
+  {
+    id: "Bank/DraftSync",
+    hostEvents: { Input: { value: Schema.String } }, // [!code hl]
+    memory: { draft: Flow.initial(Schema.String, "") },
+  },
+  () => ({
+    on: { Input: { updateMemory: ({ event }) => ({ draft: event.value }) } },
+  }),
+);
+```
+
+Add `internalEvents` and a wait timer in Bank's `Debounce` trait so input settles after 300 milliseconds without keystrokes:
+
+```ts
+export const Debounce = trait(
+  {
+    id: "Common/Debounce",
+    hostEvents: { Input: { value: Schema.String } },
+    internalEvents: { Settle: {} },
+    memory: { draft: Flow.initial(Schema.String, ""), value: Flow.initial(Schema.String, "") },
+    schedules: { wait: { restartOn: Schema.String } },
+  },
+  ({ E }) => ({
+    schedules: {
+      wait: { schedule: "300 millis", restartOn: ({ memory }) => memory.draft, send: E.Settle },
+    }, // [!code hl]
+    on: {
+      Input: { updateMemory: ({ event }) => ({ draft: event.value }) },
+      Settle: { updateMemory: ({ memory }) => ({ value: memory.draft }) },
+    },
+  }),
+);
+```
+
+Mount traits at root `traits` or inside `Flow.state(["EDITING"], { traits })`. Use `Flow.callback` and `Flow.guard` when a fragment needs to notify or ask its host cleanly.
+
+## Isolate multi-step workflows with typed exits
+
+A `subroutine` encapsulates its own `states` and typed exits (`Flow.exit`). Host events stay isolated until forwarded explicitly, and every exit must map to a host target:
+
+```ts
+import { Schema } from "effect";
+import { Flow, subroutine } from "flow-state";
+
+export const VerifyCode = subroutine(
+  {
+    id: "Common/VerifyCode",
+    states: ["SENDING", "AWAITING", "LOCKED"],
+    default: "SENDING",
+    hostEvents: { Sent: {}, Submit: { code: Schema.String }, Cancel: {} },
+    exits: { Verified: Flow.exit({}), Cancelled: Flow.exit({}), Locked: Flow.exit({}) }, // [!code hl]
+    memory: {},
+  },
+  ({ S, exits }) => ({
+    states: {
+      SENDING: { on: { Sent: S.AWAITING, Cancel: exits.Cancelled } },
+      AWAITING: { on: { Submit: exits.Verified, Cancel: exits.Cancelled } },
+      LOCKED: { on: { Cancel: exits.Locked } },
+    },
+  }),
+);
+```
+
+Mount `{ VERIFYING: VerifyCode }` on your definition, then map its `exits` and forward events inside `DepositMachine`:
+
+```ts
+import { Schema } from "effect";
+import { definition } from "flow-state";
+
+export const Deposit = definition({
+  id: "Bank/Deposit",
+  states: ["OPEN", { VERIFYING: VerifyCode }, "SENDING"],
+  events: { Verify: {}, Sent: {}, Submit: { code: Schema.String }, Cancel: {} },
+});
+```
+
+```ts
+import { machine } from "flow-state";
+
+export const DepositMachine = machine(Deposit, ({ S, E }) => ({
+  default: S.OPEN,
+  states: {
+    OPEN: { on: { Verify: S.VERIFYING } },
+    VERIFYING: {
+      exits: { Verified: S.SENDING, Cancelled: S.OPEN, Locked: S.OPEN }, // [!code hl]
+      on: {
+        Submit: { raise: [E.VERIFYING.Submit.from(({ event }) => event)] },
+        Cancel: { raise: [E.VERIFYING.Cancel] },
+      },
+    },
+    SENDING: {},
+  },
+}));
+```
+
+## Compose recursively, scale copies, and test alone
+
+Traits can embed nested traits, and subroutines can embed both traits and deeper subroutines—compiling flat into the single app graph:
+
+<RecursiveFragmentsDiagram />
+
+Scale a fragment over a host memory list or control resets without writing boilerplate loops:
+
+- **Per-item copies:** `ItemTrait.each({ of: "items", by: "id", max: 50 })` gives each item its own isolated memory and timers.
+- **Keep memory across exits:** chain `.resumable()` on a placement, or `.resetOn(Schema)` to reset when a selected key changes.
+- **Cleanup when abandoned:** declare `whenAbandoned: [...]` inside a fragment to cancel operations or notify `Flow.callback` ports if a host transition exits early.
+- **Test in isolation:** run any trait or subroutine alone with `Story.fragment` (`flow-state/testing`):
+
+<details>
+<summary>Show noUnhandled rule</summary>
+
+```ts
+import type { Rule } from "flow-state/testing";
+
+const noUnhandled: Rule = {
+  rule: "Common/NoUnhandled",
+  broken: (_run, index) =>
+    (index.byKind.get("Unhandled") ?? []).map((record) => ({
+      rule: "Common/NoUnhandled",
+      step: 0,
+      tab: { name: "main", open: 1 },
+      at: "Common/VerifyCode",
+      evidence: [],
+      summary: `Unhandled ${record._tag}`,
+    })),
+};
+```
+
+</details>
+
+```ts
+import { Story } from "flow-state/testing";
+
+const verified = await Story.fragment(VerifyCode, {
+  id: "bank/verify-alone",
+  runRules: [noUnhandled],
+})
+  .enter({})
+  .send(VerifyCode.E.Sent())
+  .send(VerifyCode.E.Submit({ code: "1234" })) // [!code hl]
+  .checkpoint("done")
+  .run();
+// → evidence includes Exited("Verified")
+```
+
+Explore fragment APIs across the Reference:
+
+- `Trait`, `Subroutine`, `Placement`, and `EachOf` in [Core Machines](/reference/core-machines)
+- `Story.fragment` in [Stories & Config](/reference/testing-stories)
+
+## Pitfalls
+
+:::warning[Host events never reach inside a subroutine]
+
+Subroutines and traits are black boxes by default. Forward events explicitly from the host with `raise: [E.VERIFYING.Submit.from(({ event }) => event)]`.
+
+:::
+
+:::warning[Adding a mode flag inside a trait creates a hidden state machine]
+
+If a `trait` grows `step` numbers or boolean mode flags in memory, convert it to a `subroutine` so every mode is a real named state.
+
+:::
+
+:::warning[Leaving a subroutine early skipped its exit handlers]
+
+A host-level transition out of `VERIFYING` (such as a session timeout) abandons the subroutine rather than taking one of its `exits`. Put cleanup work in `whenAbandoned`.
+
+:::
+
+## Recap
+
+- Choose `trait` for stateless timers and memory, and `subroutine` for multi-state flows with exits.
+- Forward events explicitly with `raise`, and map every exit exhaustively on the host state.
+- Scale across arrays with `.each`, keep memory with `.resumable()` or `.resetOn`, and handle exits cleanly via `whenAbandoned` (see [Patterns](/reference/core-machines)).
+- Test any fragment standalone with `Story.fragment`.
+
+**Next:** [Context](/apps/context) · [Stories & Fakes](/testing/stories-and-fakes) · **Reference:** [Core Machines](/reference/core-machines) · [Stories & Config](/reference/testing-stories)
+
+<details>
+<summary>Full runnable example</summary>
+
+```ts
+import { Schema } from "effect";
+import { definition, deny, Flow, machine, subroutine, trait } from "flow-state";
+import { evidenceOf, Story, type Rule } from "flow-state/testing";
+
+export const Debounce = trait(
+  {
+    id: "Common/Debounce",
+    hostEvents: { Input: { value: Schema.String } },
+    internalEvents: { Settle: {} },
+    memory: { draft: Flow.initial(Schema.String, ""), value: Flow.initial(Schema.String, "") },
+    schedules: { wait: { restartOn: Schema.String } },
+  },
+  ({ E }) => ({
+    schedules: {
+      wait: {
+        schedule: "300 millis",
+        restartOn: ({ memory }) => memory.draft,
+        send: E.Settle,
+      },
+    },
+    on: {
+      Input: { updateMemory: ({ event }) => ({ draft: event.value }) },
+      Settle: { updateMemory: ({ memory }) => ({ value: memory.draft }) },
+    },
+  }),
+);
+
+export const VerifyCode = subroutine(
+  {
+    id: "Common/VerifyCode",
+    states: ["SENDING", "AWAITING", "LOCKED"],
+    default: "SENDING",
+    hostEvents: { Sent: {}, Submit: { code: Schema.String }, Cancel: {} },
+    exits: { Verified: Flow.exit({}), Cancelled: Flow.exit({}), Locked: Flow.exit({}) },
+    memory: { tries: Flow.initial(Schema.Number, 0) },
+    callbacks: { onAbandoned: Flow.optional(Flow.callback({})) },
+  },
+  ({ S, exits, callbacks }) => ({
+    whenAbandoned: [callbacks.onAbandoned],
+    states: {
+      SENDING: { on: { Sent: S.AWAITING, Cancel: exits.Cancelled } },
+      AWAITING: {
+        on: {
+          Submit: [
+            {
+              guard: [({ event }) => event.code === "1234" || deny("WrongCode")],
+              target: exits.Verified,
+            },
+            { guard: [({ memory }) => memory.tries >= 4 || deny("TryAgain")], target: S.LOCKED },
+            { target: S.AWAITING, updateMemory: ({ memory }) => ({ tries: memory.tries + 1 }) },
+          ],
+          Cancel: exits.Cancelled,
+        },
+      },
+      LOCKED: { on: { Cancel: exits.Locked } },
+    },
+  }),
+);
+
+export const Deposit = definition({
+  id: "Bank/Deposit",
+  states: [
+    { OPEN: Flow.state(["EDITING"], { traits: { amount: Debounce } }) },
+    { VERIFYING: VerifyCode },
+    "SENDING",
+  ],
+  events: {
+    Input: { value: Schema.String },
+    Verify: {},
+    Sent: {},
+    Submit: { code: Schema.String },
+    Cancel: {},
+  },
+  memory: {},
+});
+
+export const DepositMachine = machine(Deposit, ({ S, E }) => ({
+  default: S.OPEN,
+  states: {
+    OPEN: {
+      default: S.OPEN.EDITING,
+      on: { Verify: S.VERIFYING },
+      states: { EDITING: {} },
+    },
+    VERIFYING: {
+      exits: { Verified: S.SENDING, Cancelled: S.OPEN, Locked: S.OPEN },
+      on: {
+        Sent: { raise: [E.VERIFYING.Sent] },
+        Submit: { raise: [E.VERIFYING.Submit.from(({ event }) => event)] },
+        Cancel: { raise: [E.VERIFYING.Cancel] },
+      },
+    },
+    SENDING: {},
+  },
+}));
+
+const noUnhandled: Rule = {
+  rule: "Common/NoUnhandled",
+  broken: (_run, index) =>
+    (index.byKind.get("Unhandled") ?? []).map((record) => ({
+      rule: "Common/NoUnhandled",
+      step: 0,
+      tab: { name: "main", open: 1 },
+      at: "Common/VerifyCode",
+      evidence: [],
+      summary: `Unhandled ${record._tag}`,
+    })),
+};
+
+export const verifyAlone = Story.fragment(VerifyCode, {
+  id: "bank/verify-alone",
+  runRules: [noUnhandled],
+})
+  .enter({})
+  .send(VerifyCode.E.Sent())
+  .send(VerifyCode.E.Submit({ code: "1234" }))
+  .checkpoint("verified");
+
+const run = await verifyAlone.run();
+console.log(evidenceOf(run, VerifyCode.exits.Verified).map((item) => item.exit));
+```
+
+</details>

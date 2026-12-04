@@ -1,0 +1,268 @@
+import { PlayerHistoryCard } from "../../components/player-history-card";
+
+# States & Events
+
+Boolean flags drift easily into impossible combinations—a media player ends up playing and stopped at once, or loses its previous sub-mode when stopped. Naming every mode as a nested state and gating updates through typed events makes contradictory state unrepresentable.
+
+<PlayerHistoryCard />
+
+<details>
+<summary>At a glance</summary>
+
+- **Imports:** `definition`, `machine`, `Flow`, `actorRef`, `app`, `runtimeSetup` from `flow-state`; `Schema`, `Option` from `effect`.
+- **Effect types used:** `Schema` (field validation), `Option` (`getSnapshot()` returns `Option.Option<Snapshot>`, and optional memory uses `Schema.Option`).
+- **Runtime rules:** `definition` stays pure data so `npx flow check` validates your graph before boot; every compound state requires a `default` child; `Flow.private` hides internal fields from external snapshots.
+
+</details>
+
+## Separate machine shape from transitions
+
+Every machine splits into a `definition` shape and a `machine` of transitions. Describe fields with [Effect `Schema`](https://effect.website/docs/schema/introduction) (like Zod) so static tools inspect your graph before boot:
+
+```ts
+import { definition, machine } from "flow-state";
+
+export const Player = definition({
+  id: "Media/Player",
+  states: ["OFF", "ON"], // [!code hl]
+  events: { Play: {}, Stop: {} },
+  memory: {},
+});
+
+export const PlayerMachine = machine(Player, ({ S }) => ({
+  default: S.OFF,
+  states: { OFF: { on: { Play: S.ON } }, ON: { on: { Stop: S.OFF } } }, // [!code hl]
+}));
+```
+
+Transitions receive `S` (your states) and `E` (your events) as typed tokens so misspelled names fail at compile time.
+
+## Keep typed memory across turns
+
+Memory holds quantities, inputs, and secrets alongside your current state. Wrap fields with `Flow.initial` for defaults or `Flow.input` for creation inputs, and use `Flow.private` plus `Schema.Option` for hidden or optional data:
+
+```ts
+import { Option, Schema } from "effect";
+import { definition, Flow } from "flow-state";
+
+export const Player = definition({
+  id: "Media/Player",
+  states: ["OFF", "ON"],
+  events: { Play: {}, Rename: { label: Schema.String } },
+  memory: {
+    trackId: Flow.input(Schema.String), // [!code hl]
+    plays: Flow.initial(Schema.Number, 0),
+    note: Flow.initial(Schema.Option(Schema.String), Option.none()),
+    streamKey: Flow.private(Flow.initial(Schema.String, "")), // [!code hl]
+  },
+});
+```
+
+Handlers return partial updates inside `updateMemory`, merging only the fields you change while leaving the rest intact.
+
+## Nest states, remember the active child, and re-enter
+
+Group shared sub-states inside `{ ON: ["PLAYING", "PAUSED"] }` so parent handlers like `Stop` apply to every child without repetition. Target `S.ON.history` when re-entering to resume whichever child was active last:
+
+```ts
+import { definition, machine } from "flow-state";
+
+export const NestedPlayer = definition({
+  id: "Media/Player",
+  states: ["OFF", { ON: ["PLAYING", "PAUSED"] }], // [!code hl]
+  events: { Play: {}, Pause: {}, Resume: {}, Stop: {} },
+  memory: {},
+});
+```
+
+```ts
+export const NestedPlayerMachine = machine(NestedPlayer, ({ S }) => ({
+  default: S.OFF,
+  on: { Stop: S.OFF }, // [!code hl]
+  states: {
+    OFF: { on: { Play: S.ON, Resume: S.ON.history } }, // [!code hl]
+    ON: {
+      default: S.ON.PLAYING,
+      states: {
+        PLAYING: { on: { Pause: S.ON.PAUSED, Play: { target: "self" } } },
+        PAUSED: { on: { Resume: S.ON.PLAYING } },
+      },
+    },
+  },
+}));
+```
+
+Use `target: "self"` to exit and re-enter the current state cleanly, restarting its state-scoped timers. Use `S.ON.is(snapshot)` in guards or views to check compound membership.
+
+## Send user events, emit pulses, and read live state
+
+Keep UI actions inside `events` while timers and network endings live in `internalEvents`. Add `emits` when a transition needs one-shot signals like notifications:
+
+```ts
+import { Schema } from "effect";
+import { definition, Flow, machine } from "flow-state";
+
+export const Player = definition({
+  id: "Media/Player",
+  states: ["OFF", "ON"],
+  events: { Play: {}, Stop: {} }, // UI callers send via actor.send(...)
+  internalEvents: { BufferingDone: {} }, // timers or operations only // [!code hl]
+  emits: { Ended: { trackId: Schema.String } }, // one-shot pulses // [!code hl]
+  memory: { trackId: Flow.input(Schema.String) },
+});
+```
+
+```ts
+export const PlayerMachine = machine(Player, ({ S, emits }) => ({
+  default: S.OFF,
+  states: {
+    OFF: { on: { Play: S.ON } },
+    ON: {
+      on: {
+        Stop: {
+          target: S.OFF,
+          emit: [emits.Ended.from(({ memory }) => ({ trackId: memory.trackId }))], // [!code hl]
+        },
+      },
+    },
+  },
+}));
+```
+
+Read a running actor's `Snapshot` synchronously with `actor.getSnapshot()` (`Option<Snapshot>`), or subscribe in React with `useView` ([React](/apps/react)).
+
+<details>
+<summary>Show playerActor and runtime setup</summary>
+
+```ts
+import { Effect } from "effect";
+import { actorRef, app, runtimeSetup } from "flow-state";
+
+export const playerActor = actorRef(PlayerMachine, "main");
+const setup = runtimeSetup({ app: app({ id: "media", machines: { player: PlayerMachine } }) });
+const runtime = setup.construct();
+await Effect.runPromise(runtime.ready());
+```
+
+</details>
+
+```ts
+const actor = runtime.ensureActor(playerActor, { input: { trackId: "track-1" } });
+actor.send(Player.E.Play());
+
+const snapshot = actor.getSnapshot();
+// → Option.some({ state: "ON", memory: { trackId: "track-1" } })
+```
+
+Explore more lifecycle hooks and `Snapshot` fields across the Reference:
+
+- `Flow.entry`, `Flow.exit`, `E.X.from`, and `BodyTokens` in [Core Machines](/reference/core-machines)
+- `operations`, `schedules`, and `issues` on `Snapshot` in [Runtime & Actors](/reference/core-runtime)
+
+## Pitfalls
+
+:::warning[History entered the wrong default child]
+
+Compound states must name a `default` child such as `PLAYING`. Before playback starts, `S.ON.history` falls back to that child.
+
+:::
+
+:::warning[Resuming returned to an interrupted action]
+
+Never target `S.X.history` across a detour that interrupted an in-flight buffer or invalidated stale inputs. Return to `S.OFF` so the player restarts cleanly from a known starting point.
+
+:::
+
+:::warning[getSnapshot() returned Option.none()]
+
+`actor.getSnapshot()` returns none before `runtime.ready()` finishes or after disposal. Always await `ready()` before reading snapshots outside React.
+
+:::
+
+## Recap
+
+- Declare your machine shape in `definition`, and wire transitions inside `machine`.
+- Use `Flow.input` for creation values and `Flow.initial` for defaults (plus `Flow.private` for secrets).
+- Nest states to share handlers and use `S.X.history` only for safe detours.
+- Read live state cleanly through `getSnapshot()` or `useView`.
+
+**Next:** [Guards](/machines/guards) · [React](/apps/react) · **Reference:** [Core Machines](/reference/core-machines) · [Runtime & Actors](/reference/core-runtime)
+
+<details>
+<summary>Full runnable example</summary>
+
+```ts
+import { Effect, Option, Schema } from "effect";
+import { actorRef, app, definition, Flow, machine, runtimeSetup } from "flow-state";
+
+export const Player = definition({
+  id: "Media/Player",
+  states: ["OFF", { ON: ["PLAYING", "PAUSED"] }],
+  events: { Play: {}, Pause: {}, Resume: {}, Stop: {} },
+  internalEvents: { BufferingDone: {} },
+  emits: { Stopped: { trackId: Schema.String, plays: Schema.Number } },
+  memory: {
+    trackId: Flow.input(Schema.String),
+    plays: Flow.initial(Schema.Number, 0),
+    sessionToken: Flow.private(Flow.initial(Schema.String, "tok_internal")),
+  },
+});
+
+export const PlayerMachine = machine(Player, ({ S, emits }) => ({
+  default: S.OFF,
+  on: {
+    Stop: {
+      target: S.OFF,
+      emit: [
+        emits.Stopped.from(({ memory }) => ({
+          trackId: memory.trackId,
+          plays: memory.plays,
+        })),
+      ],
+    },
+  },
+  states: {
+    OFF: {
+      on: {
+        Play: {
+          target: S.ON,
+          updateMemory: ({ memory }) => ({ plays: memory.plays + 1 }),
+        },
+        Resume: S.ON.history,
+      },
+    },
+    ON: {
+      default: S.ON.PLAYING,
+      states: {
+        PLAYING: { on: { Pause: S.ON.PAUSED, Play: { target: "self" } } },
+        PAUSED: { on: { Resume: S.ON.PLAYING } },
+      },
+    },
+  },
+}));
+
+export const playerActor = actorRef(PlayerMachine, { trackId: "track-1" });
+export const playerSetup = runtimeSetup({
+  app: app({ id: "media", machines: { player: PlayerMachine } }),
+});
+
+export const runPlayer = Effect.gen(function* () {
+  const runtime = playerSetup.construct();
+  yield* runtime.ready();
+
+  const actor = runtime.ensureActor(playerActor);
+  actor.send(Player.E.Play());
+  actor.send(Player.E.Pause());
+  actor.send(Player.E.Stop());
+  actor.send(Player.E.Resume());
+
+  const snapshot = Option.getOrThrow(actor.getSnapshot());
+  yield* runtime.dispose();
+  return snapshot;
+});
+
+const finalSnapshot = await Effect.runPromise(runPlayer);
+console.log(finalSnapshot.state, finalSnapshot.memory.plays);
+```
+
+</details>

@@ -1,0 +1,291 @@
+import { GuardsWallCard } from "../../components/guards-wall-card";
+
+# Guards
+
+When a click does nothing, silent boolean guards leave you guessing why—did the button handler bail out, did a guard reject `$0`, or was the state wrong? Flow State guards return `true` or `deny("Reason")` so every refused event leaves its state intact and writes the exact reason into traces and snapshots.
+
+<GuardsWallCard />
+
+<details>
+<summary>At a glance</summary>
+
+- **Imports:** `definition`, `machine`, `deny`, `check`, `GuardOutcome`, `Flow` from `flow-state`; `Schema` from `effect`.
+- **Effect types used:** `Schema` (event payload validation), `Data.TaggedEnum` (`GuardOutcome` matches `"Allowed"`, `"Denied"`, `"Unhandled"`).
+- **Runtime rules:** Guards must be pure checks returning `true | Denial`; candidate transition arrays evaluate top to bottom and run the first matching branch; operation guards (`O.x.idle`, `O.x.retryable`) stay in sync with write lanes automatically.
+
+</details>
+
+## Block invalid clicks with named deny reasons
+
+Attach an array of checks to any transition's `guard` field (using [Effect `Schema`](https://effect.website/docs/schema/introduction) on payloads). Return `true` when legal, or `deny("Reason")` so refusals are recorded:
+
+```ts
+import { Schema } from "effect";
+import { definition, deny, machine } from "flow-state";
+export const Deposit = definition({
+  id: "Bank/Deposit",
+  states: ["OPEN", "SENDING"],
+  events: { Send: { cents: Schema.Number } },
+});
+export const DepositMachine = machine(Deposit, ({ S }) => ({
+  default: S.OPEN,
+  on: {
+    Send: { guard: [({ event }) => event.cents > 0 || deny("NonPositive")], target: S.SENDING }, // [!code hl]
+  },
+}));
+```
+
+Sending a zero-cent `Send` leaves the actor in `"OPEN"` and records a `"NonPositive"` denial.
+
+## Branch in priority order
+
+Pass an array of candidate transitions when one event routes differently depending on `memory`, `context`, or an in-flight write. Flow State checks each branch top to bottom and runs the first matching branch:
+
+<details>
+<summary>Show VerifiedDeposit definition (with frozen flag and transaction)</summary>
+
+```ts
+import { Context, Effect, Schema } from "effect";
+import { definition, Flow, Outcome, transaction } from "flow-state";
+
+class Declined extends Schema.TaggedError<Declined>()("Declined", { code: Schema.String }) {}
+class NoResponse extends Schema.TaggedError<NoResponse>()("NoResponse", { why: Schema.String }) {}
+class BankApi extends Context.Service<
+  BankApi,
+  {
+    readonly deposit: (input: {
+      readonly account: string;
+      readonly cents: number;
+    }) => Effect.Effect<{ readonly cents: number }, Declined | NoResponse>;
+  }
+>()("Bank/Api") {}
+
+export const deposit = transaction({
+  id: "Bank/deposit",
+  input: { account: Schema.String, cents: Schema.Number },
+  key: ["account"],
+  concurrency: "reject",
+  services: [BankApi],
+  commit: (input) =>
+    BankApi.use((bank) => bank.deposit(input)).pipe(
+      Effect.flatMap((done) => Outcome.success(done)),
+      Effect.catchTag("Declined", (error) => Outcome.failure(error)),
+      Effect.catchTag("NoResponse", (error) => Outcome.unknown(error)),
+    ),
+});
+
+export const VerifiedDeposit = definition({
+  id: "Bank/Deposit",
+  states: ["OPEN", "VERIFYING", "SENDING"],
+  events: { Send: { cents: Schema.Number } },
+  memory: { frozen: Flow.initial(Schema.Boolean, false) },
+  operations: ({ E }) => ({
+    deposit: deposit.outcomes({
+      success: E.Done,
+      failure: { Declined: E.Refused },
+      notSent: E.Busy,
+      unknown: E.Unsure,
+    }),
+  }),
+  internalEvents: { Done: {}, Refused: {}, Busy: {}, Unsure: Flow.uncertain({}) },
+});
+```
+
+</details>
+
+```ts
+import { deny, machine } from "flow-state";
+
+export const VerifiedMachine = machine(VerifiedDeposit, ({ S, O }) => ({
+  default: S.OPEN,
+  on: {
+    Send: [
+      {
+        guard: [
+          ({ event }) => event.cents > 0 || deny("NonPositiveAmount"),
+          ({ event }) => event.cents <= 50_000 || deny("NeedsVerification"), // [!code hl]
+          ({ memory }) => !memory.frozen || deny("AccountFrozen"),
+          O.deposit.idle(() => ({ account: "main" })), // [!code hl]
+        ],
+        target: S.SENDING,
+        actions: [O.deposit.commit(({ event }) => ({ account: "main", cents: event.cents }))],
+      },
+      { guard: [({ event }) => event.cents > 50_000 || deny("UnderLimit")], target: S.VERIFYING },
+    ],
+  },
+}));
+```
+
+Operation guards like `O.deposit.idle` check write-lane status directly. Call `O.deposit.retryable(() => ({ account: "main" }), { times: 3 })` when retrying failed writes instead of keeping manual retry counters in `memory`.
+
+## Preview button eligibility in your UI
+
+Instead of duplicating guard math inside React `disabled` props, pass any `Snapshot` and event to `check(snapshot, event)`. Match the `"Denied"` variant with `GuardOutcome.$is("Denied")` to read its denial reasons cleanly:
+
+<details>
+<summary>Show depositActor setup</summary>
+
+```ts
+import { actorRef } from "flow-state";
+
+export const depositActor = actorRef(DepositMachine, "main");
+```
+
+</details>
+
+```tsx
+import { check, GuardOutcome } from "flow-state";
+import { useActorByRef, useView } from "flow-state/react";
+
+function DepositButton({ cents }: { readonly cents: number }) {
+  const actor = useActorByRef(depositActor, {});
+  const snapshot = useView(actor, (snap) => snap);
+  const outcome = check(snapshot, Deposit.E.Send({ cents })); // [!code hl]
+  const denied = GuardOutcome.$is("Denied")(outcome); // [!code hl]
+
+  return (
+    <button disabled={denied} onClick={() => actor.send(Deposit.E.Send({ cents }))}>
+      {denied ? `Blocked: ${outcome.reasons[0]?.code}` : `Deposit $${cents / 100}`}
+    </button>
+  );
+}
+```
+
+Checking eligibility with `check` stays purely read-only: it never runs actions or changes the actor's state.
+
+## Debug denied clicks in the CLI
+
+When a test or user session refuses an event, filter the CLI trace by `--issues` to inspect the exact denial code and line:
+
+:::terminal
+
+```sh
+npx flow trace bank/refused --issues
+```
+
+:::
+
+<details>
+<summary>Output: npx flow trace bank/refused --issues</summary>
+
+```text
+story bank/refused · 3 steps, 1 turn, 1 denial, 0 issues
+  step 2 · deposit:main  OPEN  Send({ cents: 0 })
+  ╰─ denied: NonPositive (states.OPEN.on.Send.guard[0])
+```
+
+</details>
+
+Explore full guard types in the Reference:
+
+- `Denial` and `Flow.guard` (for fragment guard ports) in [Core Machines](/reference/core-machines)
+- `GuardOutcome` variants (`"Allowed"`, `"Denied"`, `"Unhandled"`) in [Runtime & Actors](/reference/core-runtime)
+
+## Pitfalls
+
+:::warning[An earlier guard swallows every event before my fallback runs]
+
+Branch arrays stop at the first candidate whose guards return `true`. Put narrower checks (`cents > 50_000`) before broader fallbacks (`cents > 0`), otherwise the fallback catches everything first.
+
+:::
+
+:::warning[My guard checks a mode flag in memory]
+
+If a guard inspects `memory.isSending` or `memory.step`, you built a hidden state machine. Move that mode into `states` instead so the handler only exists where it belongs ([Thinking in States](/thinking-in-states)).
+
+:::
+
+:::warning[The UI disables the button but send still runs]
+
+Use `check` to preview button eligibility cleanly, because `actor.send(...)` re-evaluates the exact same guard at runtime. Make sure both read the current snapshot and payload.
+
+:::
+
+## Recap
+
+- Return `true` or `deny("Reason")` from every guard so refusals stay visible in traces.
+- Order multi-branch handlers from strictest condition to fallback.
+- Check write-lane availability with `O.x.idle` and `O.x.retryable` instead of boolean flags.
+- Preview disabled UI state cleanly with `check(snapshot, event)` and `GuardOutcome`.
+
+**Next:** [Schedules](/machines/schedules) · [Rules](/machines/rules) · [CLI](/testing/cli) · **Reference:** [Core Machines](/reference/core-machines) · [Runtime & Actors](/reference/core-runtime)
+
+<details>
+<summary>Full runnable example</summary>
+
+```ts
+import { Effect, Option, Schema } from "effect";
+import {
+  actorRef,
+  app,
+  check,
+  definition,
+  deny,
+  Flow,
+  GuardOutcome,
+  machine,
+  runtimeSetup,
+} from "flow-state";
+
+export const Deposit = definition({
+  id: "Bank/Deposit",
+  states: ["OPEN", "VERIFYING", "SENDING"],
+  events: { Send: { cents: Schema.Number }, Reset: {} },
+  memory: { dailyLimitCents: Flow.initial(Schema.Number, 50_000) },
+});
+
+export const DepositMachine = machine(Deposit, ({ S }) => ({
+  default: S.OPEN,
+  on: { Reset: S.OPEN },
+  states: {
+    OPEN: {
+      on: {
+        Send: [
+          {
+            guard: [
+              ({ event }) => event.cents > 0 || deny("NonPositive"),
+              ({ event }) => event.cents <= 50_000 || deny("NeedsVerification"),
+            ],
+            target: S.SENDING,
+          },
+          {
+            guard: [({ event }) => event.cents > 50_000 || deny("UnderLimit")],
+            target: S.VERIFYING,
+          },
+        ],
+      },
+    },
+    VERIFYING: {},
+    SENDING: {},
+  },
+}));
+
+export const depositActor = actorRef(DepositMachine, "main");
+export const bankSetup = runtimeSetup({
+  app: app({ id: "bank", machines: { deposit: DepositMachine } }),
+});
+
+export const runGuards = Effect.gen(function* () {
+  const runtime = bankSetup.construct();
+  yield* runtime.ready();
+
+  const actor = runtime.ensureActor(depositActor);
+  const before = Option.getOrThrow(actor.getSnapshot());
+
+  const previewZero = check(before, Deposit.E.Send({ cents: 0 }));
+  const isDenied = GuardOutcome.$is("Denied")(previewZero);
+
+  actor.send(Deposit.E.Send({ cents: 0 }));
+  const stillOpen = Option.getOrThrow(actor.getSnapshot()).state;
+
+  actor.send(Deposit.E.Send({ cents: 500 }));
+  const afterValid = Option.getOrThrow(actor.getSnapshot()).state;
+
+  yield* runtime.dispose();
+  return { isDenied, stillOpen, afterValid };
+});
+
+console.log(await Effect.runPromise(runGuards));
+```
+
+</details>

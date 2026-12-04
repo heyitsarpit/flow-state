@@ -1,0 +1,386 @@
+import { SchedulesBarCard } from "../../components/schedules-bar-card";
+
+# Schedules
+
+A `setTimeout` inside `useEffect` loves to outlive its screen—firing seconds after the user navigated back or submitted a fresh deposit—while unit tests stall waiting for real clocks. Declare timers as `schedules` on the state that owns them so Flow State cancels them automatically on exit and fast-forwards them in tests.
+
+<SchedulesBarCard />
+
+<details>
+<summary>At a glance</summary>
+
+- **Imports:** `actorRef`, `app`, `definition`, `Flow`, `machine`, `runtimeSetup` from `flow-state`; `useNow`, `useActorByRef`, `useView` from `flow-state/react`; `Story`, `type Rule` from `flow-state/testing`; `Schema`, `Duration`, `Schedule` from `effect`.
+- **Effect types used:** `Duration.Input` (human string delays like `"5 seconds"` or `"300 millis"`), `Schedule.Schedule` (for backoff or repeated firing).
+- **Runtime rules:** Every schedule is declared on `definition.schedules` first; timers auto-cancel the instant their owning state exits; Story `.advance("5 seconds")` moves the virtual clock deterministically in sub-milliseconds.
+
+</details>
+
+## Auto-cancel deadlines when a state exits
+
+Declare schedule names in `definition.schedules`, then attach each timer to its owning state. Entering `DONE` arms the timer automatically, and leaving that state cancels it cleanly:
+
+```ts
+import { definition, machine } from "flow-state";
+
+export const Deposit = definition({
+  id: "Bank/Deposit",
+  states: ["DONE", "OPEN"],
+  events: {},
+  internalEvents: { AutoReset: {} },
+  schedules: { autoReset: {} }, // [!code hl]
+});
+export const DepositMachine = machine(Deposit, ({ S, E }) => ({
+  default: S.DONE,
+  on: { AutoReset: S.OPEN },
+  states: { DONE: { schedules: { autoReset: { schedule: "5 seconds", send: E.AutoReset } } } },
+}));
+```
+
+If the user clicks `Reset` after two seconds, the pending timer disappears with zero manual `clearTimeout` calls.
+
+## Arm, disarm, and restart timers on events
+
+Control event-driven timers with `armOn` and `disarmOn` inside a state's schedule map. Add `restartOn` when events should reset the countdown:
+
+- **Retry cooldown:** wait for `E.Failed` before counting down five seconds, or clear early on `E.Cancel`:
+
+<details>
+<summary>Show RetryDeposit definition</summary>
+
+```ts
+import { definition } from "flow-state";
+
+export const RetryDeposit = definition({
+  id: "Bank/Deposit",
+  states: ["OPEN", "REFUSED"],
+  events: { Cancel: {} },
+  internalEvents: { Failed: {}, Cooled: {} },
+  schedules: { cooldown: {} },
+});
+```
+
+</details>
+
+```ts
+import { machine } from "flow-state";
+
+export const RetryMachine = machine(RetryDeposit, ({ S, E }) => ({
+  default: S.REFUSED,
+  states: {
+    REFUSED: {
+      schedules: {
+        cooldown: {
+          schedule: "5 seconds",
+          armOn: [E.Failed], // [!code hl]
+          disarmOn: [E.Cancel],
+          send: E.Cooled,
+        },
+      },
+    },
+  },
+}));
+```
+
+- **Debounced input:** declare a `restartOn` key using [Effect `Schema`](https://effect.website/docs/schema/introduction) (like Zod), then return the watched value so every keystroke resets the window:
+
+<details>
+<summary>Show DraftDeposit definition</summary>
+
+```ts
+import { Schema } from "effect";
+import { definition, Flow } from "flow-state";
+
+export const DraftDeposit = definition({
+  id: "Bank/Deposit",
+  states: ["OPEN"],
+  events: { Edit: { draft: Schema.String } },
+  internalEvents: { Settle: {} },
+  memory: { draft: Flow.initial(Schema.String, "") },
+  schedules: { wait: { restartOn: Schema.String } },
+});
+```
+
+</details>
+
+```ts
+import { machine } from "flow-state";
+
+export const DraftMachine = machine(DraftDeposit, ({ S, E }) => ({
+  default: S.OPEN,
+  states: {
+    OPEN: {
+      schedules: {
+        wait: { schedule: "300 millis", restartOn: ({ memory }) => memory.draft, send: E.Settle }, // [!code hl]
+      },
+    },
+  },
+}));
+```
+
+Pass `[Flow.entry, E.Failed]` to `armOn` when a timer should start on entry and re-arm on an event.
+
+## Configure dynamic delays, backoff, and keyed or paused timers
+
+For dynamic delays or retries, pass a callback returning a duration string (`"500 millis"`) or an [Effect `Schedule`](https://effect.website/docs/schedule/introduction) under `schedule`:
+
+<details>
+<summary>Show ReconcileDeposit definition</summary>
+
+```ts
+import { definition } from "flow-state";
+
+export const ReconcileDeposit = definition({
+  id: "Bank/Deposit",
+  states: ["CHECKING"],
+  events: {},
+  internalEvents: { CheckStatus: {} },
+  schedules: { reconcile: {} },
+});
+```
+
+</details>
+
+```ts
+import { Schedule } from "effect";
+import { machine } from "flow-state";
+
+export const ReconcileMachine = machine(ReconcileDeposit, ({ S, E }) => ({
+  default: S.CHECKING,
+  states: {
+    CHECKING: {
+      schedules: {
+        reconcile: { schedule: Schedule.exponential("500 millis"), send: E.CheckStatus }, // [!code hl]
+      },
+    },
+  },
+}));
+```
+
+Declare `key` and `pausedBy` fields in your schedule declaration. Then configure per-key `keys` or `paused` predicates on the state to freeze countdowns while offline:
+
+<details>
+<summary>Show PolledDeposit definition</summary>
+
+```ts
+import { Schema } from "effect";
+import { definition, Flow } from "flow-state";
+
+export const PolledDeposit = definition({
+  id: "Bank/Deposit",
+  states: ["OPEN"],
+  events: {},
+  internalEvents: { PollAccount: {} },
+  memory: {
+    accounts: Flow.initial(Schema.Array(Schema.String), ["main"]),
+    offline: Flow.initial(Schema.Boolean, false),
+  },
+  schedules: { poll: { key: { account: Schema.String }, pausedBy: ["Offline"] } },
+});
+```
+
+</details>
+
+```ts
+import { machine } from "flow-state";
+
+export const PolledMachine = machine(PolledDeposit, ({ S, E }) => ({
+  default: S.OPEN,
+  states: {
+    OPEN: {
+      schedules: {
+        poll: {
+          schedule: "10 seconds",
+          keys: ({ memory }) => memory.accounts.map((account) => ({ account })),
+          paused: { Offline: ({ memory }) => memory.offline }, // [!code hl]
+          send: E.PollAccount,
+        },
+      },
+    },
+  },
+}));
+```
+
+Paused timers show `{ left, pausedBy }` on `snapshot.schedules` instead of `{ dueAt }`.
+
+## Show live countdowns and fast-forward test clocks
+
+Never call `Date.now()` directly inside components—it freezes under virtual Story clocks. Read `useNow("100 millis")` alongside `snapshot.schedules`, and fast-forward tests cleanly in Stories:
+
+<details>
+<summary>Show bankSetup, depositActor, and noUnhandled rule</summary>
+
+```ts
+import { actorRef, app, runtimeSetup } from "flow-state";
+import type { Rule } from "flow-state/testing";
+
+export const depositActor = actorRef(DepositMachine, "main");
+export const bankSetup = runtimeSetup({
+  app: app({ id: "bank", machines: { deposit: DepositMachine } }),
+});
+
+export const noUnhandled: Rule = {
+  rule: "Bank/NoUnhandled",
+  broken: (_run, index) =>
+    (index.byKind.get("Unhandled") ?? []).map((record) => ({
+      rule: "Bank/NoUnhandled",
+      step: 0,
+      tab: { name: "main", open: 1 },
+      at: "Bank/Deposit",
+      evidence: [],
+      summary: `Unhandled ${record._tag}`,
+    })),
+};
+```
+
+</details>
+
+```tsx
+import { useActorByRef, useNow, useView } from "flow-state/react";
+
+function AutoResetBadge() {
+  const actor = useActorByRef(depositActor, {});
+  const timer = useView(actor, (snap) => snap.schedules.autoReset);
+  const now = useNow("100 millis"); // [!code hl]
+  const leftMs = timer && "dueAt" in timer && now !== null ? Math.max(0, timer.dueAt - now) : 0;
+
+  return <span>{leftMs > 0 ? `Resetting in ${Math.ceil(leftMs / 1000)}s` : "Ready"}</span>;
+}
+```
+
+```ts
+import { Story } from "flow-state/testing";
+
+const timed = Story.app(bankSetup, { id: "bank/auto-reset", fixtures: [], runRules: [noUnhandled] })
+  .ensure(depositActor)
+  .advance("5 seconds") // [!code hl]
+  .checkpoint("reset");
+
+const run = await timed.run();
+run.checkpoints.reset.read(depositActor)?.state; // → "OPEN"
+```
+
+Explore full timer types across the Reference:
+
+- `ScheduleDecl` and `ScheduleDecls` in [Core Machines](/reference/core-machines)
+- `TimerView` and `snapshot.schedules` in [Runtime & Actors](/reference/core-runtime)
+
+## Pitfalls
+
+:::warning[A timer never fired because the state exited first]
+
+Every schedule belongs to the state where it's declared. If any handler moves out of `DONE` before `"5 seconds"` elapses, the runtime cancels the timer automatically.
+
+:::
+
+:::warning[Putting both armOn and restartOn on the same timer fails compilation]
+
+`restartOn` already arms and resets the timer whenever its selected value changes. Only `Flow.entry` may appear alongside it, while other `armOn` events trigger `ArmOnBesideRestart`.
+
+:::
+
+:::warning[Rendering Date.now() freezes under Story clocks]
+
+Stories and presentations run on Effect's deterministic test clock, where `Date.now()` stays fixed. Always subscribe with `useNow(...)` so live UI countdowns stay synchronized everywhere.
+
+:::
+
+## Recap
+
+- Declare schedules on `definition` and attach them to the owning state so exits cancel timers automatically.
+- Use `armOn` and `disarmOn` for event cooldowns, and add `restartOn` for debounces.
+- Reach for `Effect.Schedule`, per-key timers, and pause predicates for retries and offline freezes.
+- Read live time via `useNow` and test time deterministically via `.advance("5 seconds")`.
+
+**Next:** [Rules](/machines/rules) · [Stories & Fakes](/testing/stories-and-fakes) · **Reference:** [Core Machines](/reference/core-machines) · [Runtime & Actors](/reference/core-runtime)
+
+<details>
+<summary>Full runnable example</summary>
+
+```ts
+import { Schema } from "effect";
+import { actorRef, app, definition, Flow, machine, runtimeSetup } from "flow-state";
+import { Story, type Rule } from "flow-state/testing";
+
+export const Deposit = definition({
+  id: "Bank/Deposit",
+  states: ["OPEN", "DONE"],
+  events: { TypeAmount: { draft: Schema.String }, Send: {}, Reset: {} },
+  internalEvents: { Settle: {}, AutoReset: {} },
+  memory: {
+    draft: Flow.initial(Schema.String, ""),
+    settled: Flow.initial(Schema.String, ""),
+  },
+  schedules: {
+    wait: { restartOn: Schema.String },
+    autoReset: {},
+  },
+});
+
+export const DepositMachine = machine(Deposit, ({ S, E }) => ({
+  default: S.OPEN,
+  states: {
+    OPEN: {
+      schedules: {
+        wait: {
+          schedule: "300 millis",
+          restartOn: ({ memory }) => memory.draft,
+          send: E.Settle,
+        },
+      },
+      on: {
+        TypeAmount: { updateMemory: ({ event }) => ({ draft: event.draft }) },
+        Settle: { updateMemory: ({ memory }) => ({ settled: memory.draft }) },
+        Send: S.DONE,
+      },
+    },
+    DONE: {
+      schedules: {
+        autoReset: { schedule: "5 seconds", send: E.AutoReset },
+      },
+      on: {
+        AutoReset: S.OPEN,
+        Reset: S.OPEN,
+      },
+    },
+  },
+}));
+
+export const depositActor = actorRef(DepositMachine, "main");
+export const bankSetup = runtimeSetup({
+  app: app({ id: "bank", machines: { deposit: DepositMachine } }),
+});
+
+const noUnhandled: Rule = {
+  rule: "Bank/NoUnhandled",
+  broken: (_run, index) =>
+    (index.byKind.get("Unhandled") ?? []).map((record) => ({
+      rule: "Bank/NoUnhandled",
+      step: 0,
+      tab: { name: "main", open: 1 },
+      at: "Bank/Deposit",
+      evidence: [],
+      summary: `Unhandled ${record._tag}`,
+    })),
+};
+
+export const autoResets = Story.app(bankSetup, {
+  id: "bank/auto-resets",
+  fixtures: [],
+  runRules: [noUnhandled],
+})
+  .ensure(depositActor)
+  .send(depositActor, Deposit.E.TypeAmount({ draft: "500" }))
+  .advance("300 millis")
+  .checkpoint("settled")
+  .send(depositActor, Deposit.E.Send())
+  .advance("5 seconds")
+  .checkpoint("reset");
+
+const run = await autoResets.run();
+console.log(
+  run.checkpoints.settled.read(depositActor)?.memory.settled,
+  run.checkpoints.reset.read(depositActor)?.state,
+);
+```
+
+</details>

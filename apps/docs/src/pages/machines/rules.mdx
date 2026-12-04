@@ -1,0 +1,301 @@
+# Rules
+
+A quick refactor adds one handler that drops `lastCents` below zero or skips cleaning up a refusal, and your unit tests stay green simply because none of them asserted that exact field after that step. Attaching `.rules(...)` turns business laws into automatic checks evaluated on every transition of every Story and generated property run.
+
+:::info[How .rules(...) checks every turn]
+
+| Stage            | What runs                                                    | When it fails                         |
+| :--------------- | :----------------------------------------------------------- | :------------------------------------ |
+| 1. Turn finishes | State and `memory` update                                    | —                                     |
+| 2. `invariants`  | Global & state-scoped `{ in: S.X, check }` checks            | Immediately if any returns `false`    |
+| 3. `turns`       | Event `turn({ on, check })` & every-turn `{ before, after }` | Immediately if any returns `false`    |
+| 4. `terminals`   | Verifies terminal states stay terminal                       | If a Story leaves a declared terminal |
+
+:::
+
+<details>
+<summary>Sample StoryFailed report when an invariant breaks</summary>
+
+```text
+StoryFailed: rule "Bank/Deposit.AmountNeverNegative" broke at step 2
+  actor: deposit:main · state: OPEN · memory: { lastCents: -100 }
+```
+
+</details>
+
+<details>
+<summary>At a glance</summary>
+
+- **Imports:** `definition`, `machine`, `rules`, `type RuleToken` from `flow-state`; `Story`, `StoryFailed`, `verdictOf`, `ruleCoverage`, `type Rule`, `type ToolingRule` from `flow-state/testing`; `Schema` from `effect`.
+- **Effect types used:** `Schema` (machine definition).
+- **Runtime rules:** `.rules(...)` runs automatically in every `Story` and `propertyTest`; invariant callbacks see `{ state, memory, props, operations, schedules }` (never `context`), while `turns` `before` also sees `context`; `.rules(...)` can only be attached once per machine.
+
+</details>
+
+## Assert invariants on every turn or inside one state
+
+Chain `.rules(...)` onto a compiled machine to declare invariants that hold after every turn. Use [Effect `Schema`](https://effect.website/docs/schema/introduction) (like Zod) to type the memory fields your rules inspect:
+
+```ts
+import { Schema } from "effect";
+import { definition, Flow, machine } from "flow-state";
+
+export const Deposit = definition({
+  id: "Bank/Deposit",
+  states: ["OPEN", "SENDING"],
+  events: { Send: { cents: Schema.Number } },
+  memory: { lastCents: Flow.initial(Schema.Number, 0) },
+});
+export const DepositMachine = machine(Deposit, ({ S }) => ({
+  default: S.OPEN,
+  on: { Send: { target: S.SENDING, updateMemory: ({ event }) => ({ lastCents: event.cents }) } },
+})).rules(() => ({
+  invariants: { AmountNeverNegative: ({ memory }) => memory.lastCents >= 0 }, // [!code hl]
+}));
+```
+
+Scope an invariant to a single state with `{ in: S.X, check }` when a condition only holds while that state is active:
+
+```ts
+export const CheckedDeposit = machine(Deposit, ({ S }) => ({
+  default: S.OPEN,
+  states: { OPEN: {}, SENDING: {} },
+})).rules(({ S }) => ({
+  invariants: {
+    PositiveWhenSending: { in: S.SENDING, check: ({ memory }) => memory.lastCents > 0 }, // [!code hl]
+  },
+}));
+```
+
+Any `Story` whose transition violates `AmountNeverNegative` fails immediately with `StoryFailed` and points to the exact step.
+
+## Check before-and-after transitions and end states
+
+While invariants check one snapshot, `turns` assert before-and-after rules across an event. Add `terminals` when a state must remain final:
+
+<details>
+<summary>Show Deposit, bankSetup, and noUnhandled rule</summary>
+
+```ts
+import { Schema } from "effect";
+import { actorRef, app, definition, Flow, runtimeSetup } from "flow-state";
+import type { Rule } from "flow-state/testing";
+
+export const DepositWithDone = definition({
+  id: "Bank/Deposit",
+  states: ["OPEN", "SENDING", "DONE"],
+  events: { Send: { cents: Schema.Number }, Reset: {} },
+  memory: { lastCents: Flow.initial(Schema.Number, 0) },
+});
+
+export const noUnhandled: Rule = {
+  rule: "Bank/NoUnhandled",
+  broken: (_run, index) =>
+    (index.byKind.get("Unhandled") ?? []).map((record) => ({
+      rule: "Bank/NoUnhandled",
+      step: 0,
+      tab: { name: "main", open: 1 },
+      at: "Bank/Deposit",
+      evidence: [],
+      summary: `Unhandled ${record._tag}`,
+    })),
+};
+```
+
+</details>
+
+```ts
+import { machine } from "flow-state";
+
+export const FullDepositMachine = machine(DepositWithDone, ({ S }) => ({
+  default: S.OPEN,
+  on: {
+    Reset: S.OPEN,
+    Send: { target: S.SENDING, updateMemory: ({ event }) => ({ lastCents: event.cents }) },
+  },
+  states: { OPEN: {}, SENDING: {}, DONE: {} },
+})).rules(({ S, E, turn }) => ({
+  invariants: { AmountNeverNegative: ({ memory }) => memory.lastCents >= 0 },
+  turns: {
+    ResetReturnsToOpen: turn({ on: E.Reset, check: ({ after }) => after.state === "OPEN" }),
+  }, // [!code hl]
+  terminals: [S.DONE], // [!code hl]
+}));
+```
+
+To prove a negative test catches a broken rule, pass its `RuleToken` to `.rules({ expectBroken: [...] })` ([Testing](/testing/testing)):
+
+```ts
+import { actorRef, app, runtimeSetup } from "flow-state";
+import { Story } from "flow-state/testing";
+
+const depositActor = actorRef(FullDepositMachine, "main");
+const bankSetup = runtimeSetup({
+  app: app({ id: "bank", machines: { deposit: FullDepositMachine } }),
+});
+
+const rejectsNegative = Story.app(bankSetup, {
+  id: "bank/rejects-negative",
+  fixtures: [],
+  runRules: [noUnhandled],
+})
+  .rules({ expectBroken: [FullDepositMachine.rules.AmountNeverNegative] }) // [!code hl]
+  .ensure(depositActor)
+  .send(depositActor, DepositWithDone.E.Send({ cents: -100 }));
+```
+
+## Reuse shared rule sets across variants
+
+When multiple machine variants compile from the same `definition`, extract their laws once with `rules(Definition, ...)` so every variant shares identical checks:
+
+```ts
+import { machine, rules } from "flow-state";
+
+export const depositRules = rules(DepositWithDone, ({ S, E, turn }) => ({
+  invariants: { AmountNeverNegative: ({ memory }) => memory.lastCents >= 0 },
+  turns: {
+    ResetReturnsToOpen: turn({ on: E.Reset, check: ({ after }) => after.state === "OPEN" }),
+  },
+  terminals: [S.DONE],
+}));
+
+export const VariantDeposit = machine(DepositWithDone, ({ S }) => ({
+  default: S.OPEN,
+  on: { Reset: S.OPEN },
+  states: { OPEN: {}, SENDING: {}, DONE: {} },
+})).rules(depositRules); // [!code hl]
+```
+
+TypeScript binds `depositRules` to `DepositWithDone` at compile time—attaching it to any other definition fails type checking.
+
+Explore related rule types in the Reference:
+
+- `RuleToken` in [Core Machines](/reference/core-machines)
+- `Rule`, `verdictOf`, and `ToolingRule` in [Property & Sweeps](/reference/testing-property)
+
+## Pitfalls
+
+:::warning[Chaining .rules() twice fails TypeScript]
+
+A machine accepts `.rules(...)` only once. Combine all `invariants`, `turns`, and `terminals` inside one `.rules(...)` call or one shared `rules(Definition, ...)` block.
+
+:::
+
+:::warning[Reading context inside an invariant fails type checking]
+
+Invariants inspect only the actor's own snapshot—never cross-actor `context`. Use `before` inside transition checks when you need cross-actor context, because another actor can move between turns.
+
+:::
+
+:::warning[A Story fails with TerminalLeft]
+
+Listing a state in `terminals` asserts that once an actor enters it, no transition leaves. Either drop transitions out of `DONE` or remove it from `terminals`.
+
+:::
+
+## Recap
+
+- Attach `.rules(...)` to check global and state-scoped invariants automatically on every Story.
+- Use `turns` for before-and-after guarantees, and `terminals` for end states.
+- Test negative cases explicitly with `expectBroken: [Machine.rules.RuleName]`.
+- Share one rule set across machine variants using `rules(Definition, ...)`.
+
+**Next:** [Fragments](/machines/fragments) · [Testing](/testing/testing) · **Reference:** [Core Machines](/reference/core-machines) · [Property & Sweeps](/reference/testing-property)
+
+<details>
+<summary>Full runnable example</summary>
+
+```ts
+import { Schema } from "effect";
+import { actorRef, app, definition, Flow, machine, rules, runtimeSetup } from "flow-state";
+import { Story, type Rule } from "flow-state/testing";
+
+export const Deposit = definition({
+  id: "Bank/Deposit",
+  states: [{ OPEN: ["EDITING", "REVIEW"] }, "DONE"],
+  events: { Send: { cents: Schema.Number }, Reset: {} },
+  memory: { lastCents: Flow.initial(Schema.Number, 0) },
+});
+
+export const depositRules = rules(Deposit, ({ S, E, turn }) => ({
+  invariants: {
+    AmountNeverNegative: ({ memory }) => memory.lastCents >= 0,
+    EditStartsClean: {
+      in: S.OPEN.EDITING,
+      check: ({ state }) => state === "OPEN.EDITING",
+    },
+  },
+  turns: {
+    ResetReturnsToOpen: turn({
+      on: E.Reset,
+      check: ({ after }) => after.state === "OPEN.EDITING",
+    }),
+  },
+}));
+
+export const DepositMachine = machine(Deposit, ({ S }) => ({
+  default: S.OPEN,
+  on: { Reset: S.OPEN },
+  states: {
+    OPEN: {
+      default: S.OPEN.EDITING,
+      states: {
+        EDITING: {
+          on: {
+            Send: {
+              target: S.DONE,
+              updateMemory: ({ event }) => ({ lastCents: event.cents }),
+            },
+          },
+        },
+        REVIEW: {},
+      },
+    },
+    DONE: {},
+  },
+})).rules(depositRules);
+
+export const depositActor = actorRef(DepositMachine, "main");
+export const bankSetup = runtimeSetup({
+  app: app({ id: "bank", machines: { deposit: DepositMachine } }),
+});
+
+const noUnhandled: Rule = {
+  rule: "Bank/NoUnhandled",
+  broken: (_run, index) =>
+    (index.byKind.get("Unhandled") ?? []).map((record) => ({
+      rule: "Bank/NoUnhandled",
+      step: 0,
+      tab: { name: "main", open: 1 },
+      at: "Bank/Deposit",
+      evidence: [],
+      summary: `Unhandled ${record._tag}`,
+    })),
+};
+
+export const validDeposit = Story.app(bankSetup, {
+  id: "bank/valid-deposit",
+  fixtures: [],
+  runRules: [noUnhandled],
+})
+  .ensure(depositActor)
+  .send(depositActor, Deposit.E.Send({ cents: 500 }))
+  .send(depositActor, Deposit.E.Reset())
+  .checkpoint("reset");
+
+export const catchesNegative = Story.app(bankSetup, {
+  id: "bank/catches-negative",
+  fixtures: [],
+  runRules: [noUnhandled],
+})
+  .rules({ expectBroken: [DepositMachine.rules.AmountNeverNegative] })
+  .ensure(depositActor)
+  .send(depositActor, Deposit.E.Send({ cents: -100 }))
+  .checkpoint("broken");
+
+const validRun = await validDeposit.run();
+await catchesNegative.run();
+console.log(validRun.checkpoints.reset.read(depositActor)?.state);
+```
+
+</details>

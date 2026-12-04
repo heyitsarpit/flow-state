@@ -1,280 +1,558 @@
+import { LostReplyCard } from "../components/lost-reply-card";
+
 # Getting Started
 
-In this guide, you will build a React bookmark button that talks to a backend API, handles dropped connections honestly, and runs in a deterministic test with zero real HTTP calls.
+A React deposit button looks simple until two fast clicks charge a customer twice—or a dropped Wi-Fi reply makes your UI say "Deposit failed" right after the bank already took $5. You'll build a working `Deposit` button in 20 lines, move the network call behind a `transaction`, and prove both failure modes without touching a real server.
 
-> **Before you start:** Flow State is built on [Effect](https://effect.website) (`Schema`, `Effect`, `Layer`). You don't need to be an Effect expert, but knowing how `Schema` describes data shapes and how `Layer` provides services will make every step below click.
+<LostReplyCard />
 
-## Install
+<details>
+<summary>At a glance</summary>
 
-Flow State requires **Node 22+**, **TypeScript 5.5+**, **Effect 4.1+**, and **React 18.3+ or 19**.
+- **Imports:** `definition`, `machine`, `Flow`, `transaction`, `Outcome`, `actorRef`, `app`, `runtimeSetup` from `flow-state`; `FlowProvider`, `useActorByRef`, `useView` from `flow-state/react`; `Fake`, `Story`, `defineConfig` from `flow-state/testing`.
+- **Effect types used:** `Schema`, `Schema.TaggedError`, `Context.Service`, `Effect`, `Layer` (see [Effect Basics](/effect-basics)).
+- **Runtime rules:** Flow State validates your graph statically via `npx flow check`; `Flow.uncertain` routes dropped replies into `"CHECKING"` instead of failing; `Story.app` takes `runRules` to assert invariants on every run.
 
-```sh
+</details>
+
+## Install and check peer requirements
+
+Flow State requires **Node 22+**, **TypeScript 5.5+**, **Effect 4.1.4**, and **React 18.3+ or 19**.
+
+:::code-group
+
+```sh [npm]
 npm install flow-state effect react react-dom
 ```
 
-## Step 1: Describe the API and the operation
+```sh [pnpm]
+pnpm add flow-state effect react react-dom
+```
 
-Start at the edge where your app talks to the network. Rather than calling `fetch` directly inside a component or machine, declare an Effect service (`BookmarkApi`) so your live browser code and your tests can swap implementations cleanly:
+```sh [bun]
+bun add flow-state effect react react-dom
+```
+
+:::
+
+::::steps
+
+### Build a working Deposit button first
+
+Start with pure state and events before adding any network plumbing. Declare your shapes in a `definition` (backed by [Effect `Schema`](https://effect.website/docs/schema/introduction), like Zod) and wire transitions below:
+
+```ts
+import { Schema } from "effect";
+import { definition, machine } from "flow-state";
+
+export const Deposit = definition({
+  id: "Bank/Deposit",
+  states: ["OPEN", "SENDING", "DONE"],
+  events: { Send: { cents: Schema.Number }, Reset: {} },
+  memory: {},
+});
+
+export const DepositMachine = machine(Deposit, ({ S }) => ({
+  default: S.OPEN,
+  on: { Reset: S.OPEN },
+  states: { OPEN: { on: { Send: S.SENDING } }, SENDING: {}, DONE: {} }, // [!code hl]
+}));
+```
+
+Connect that machine to React through `actorRef` and `runtimeSetup`. Wrap your app in `<FlowProvider>`, then call `useActorByRef` and `useView` inside components:
 
 ```tsx
+import { actorRef, app, runtimeSetup } from "flow-state";
+import { FlowProvider, useActorByRef, useView } from "flow-state/react";
+const depositActor = actorRef(DepositMachine, "main");
+const bankSetup = runtimeSetup({ app: app({ id: "bank", machines: { deposit: DepositMachine } }) });
+
+function DepositButton() {
+  const actor = useActorByRef(depositActor, {});
+  const state = useView(actor, (snapshot) => snapshot.state); // [!code hl]
+  return (
+    <button onClick={() => actor.send(Deposit.E.Send({ cents: 500 }))}>
+      {state === "DONE" ? "Deposited $5" : "Deposit $5"}
+    </button>
+  );
+}
+
+export const App = () => (
+  <FlowProvider setup={bankSetup}>
+    <DepositButton />
+  </FlowProvider>
+);
+```
+
+Clicking the button now moves the deposit actor from `"OPEN"` to `"SENDING"`.
+
+### Move the API call out of React
+
+Instead of calling `fetch` inside a click handler, declare typed network errors and a `BankApi` port using `Context.Service`. Live browsers and tests can each supply their own implementation cleanly ([Effect Basics](/effect-basics)):
+
+```ts
 import { Context, Effect, Schema } from "effect";
-import { Outcome, transaction } from "flow-state";
 
-export class SaveFailed extends Schema.TaggedError<SaveFailed>()("SaveFailed", {
-  reason: Schema.String,
-}) {}
-
-export class NetworkDropped extends Schema.TaggedError<NetworkDropped>()("NetworkDropped", {
+export class Declined extends Schema.TaggedError<Declined>()("Declined", { code: Schema.String }) {}
+export class NoResponse extends Schema.TaggedError<NoResponse>()("NoResponse", {
   why: Schema.String,
 }) {}
 
-export class BookmarkApi extends Context.Service<
-  BookmarkApi,
+export class BankApi extends Context.Service<
+  BankApi,
   {
-    readonly save: (input: {
-      readonly url: string;
-    }) => Effect.Effect<{ readonly savedAt: number }, SaveFailed | NetworkDropped>;
+    readonly deposit: (input: {
+      readonly account: string;
+      readonly cents: number;
+    }) => Effect.Effect<{ readonly cents: number }, Declined | NoResponse>;
   }
->()("Bookmarks/Api") {}
+>()("Bank/Api") {}
 ```
 
-Next, wrap that call in a **`transaction`**. A `transaction` tracks concurrent writes per `key` (`["url"]`, so saving one URL never blocks another) and translates every result into an honest **`Outcome`**:
+<details>
+<summary>Effect note: Schema.TaggedError and catchTag</summary>
 
-- `Outcome.success(value)` — the server confirmed the write.
-- `Outcome.failure(error)` — the server definitely refused it (`SaveFailed`).
-- `Outcome.unknown(error)` — the connection dropped mid-flight (`NetworkDropped`), so the client genuinely doesn't know whether the server saved it or not.
+`Schema.TaggedError` gives each failure class a `_tag` (like `"Declined"` or `"NoResponse"`). Inside a write `transaction`, `Effect.catchTag` handles every error type safely at compile time and turns it into `Outcome.failure` or `Outcome.unknown`.
 
-```tsx
-export const saveBookmark = transaction({
-  id: "Bookmarks/save",
-  input: { url: Schema.String },
-  key: ["url"], // concurrency is tracked per URL
+</details>
+
+Wrap the call in a `transaction` using `"reject"` concurrency so double-clicks drop safely without hitting the wire. In production, provide the live browser implementation through `Layer.succeed` (shown collapsed below):
+
+```ts
+import { Outcome, transaction } from "flow-state";
+
+export const deposit = transaction({
+  id: "Bank/deposit",
+  input: { account: Schema.String, cents: Schema.Number },
+  key: ["account"],
   concurrency: "reject", // [!code hl]
-  services: [BookmarkApi],
+  services: [BankApi],
   commit: (input) =>
-    BookmarkApi.use((api) => api.save(input)).pipe(
-      Effect.flatMap((result) => Outcome.success(result)), // [!code hl]
-      Effect.catchTag("SaveFailed", (error) => Outcome.failure(error)), // [!code hl]
-      Effect.catchTag("NetworkDropped", (error) => Outcome.unknown(error)), // [!code hl]
+    BankApi.use((bank) => bank.deposit(input)).pipe(
+      Effect.flatMap((done) => Outcome.success(done)),
+      Effect.catchTag("Declined", (error) => Outcome.failure(error)),
+      Effect.catchTag("NoResponse", (error) => Outcome.unknown(error)), // [!code hl]
     ),
 });
 ```
 
-Because `concurrency` is `"reject"`, a double-click while a save is already in flight never hits the server — Flow State automatically delivers a fourth outcome, `notSent`, back to your machine.
+<details>
+<summary>Show live BankLive fetch layer</summary>
 
-## Step 2: Define the machine
+```ts
+import { Effect, Layer } from "effect";
 
-Every machine is split into two halves:
+export const BankLive = Layer.succeed(BankApi, {
+  deposit: (input) =>
+    Effect.gen(function* () {
+      const body = JSON.stringify(input);
+      const res = yield* Effect.tryPromise({
+        try: () => fetch(`/api/accounts/${input.account}/deposits`, { method: "POST", body }),
+        catch: (error) => new NoResponse({ why: String(error) }),
+      });
+      if (res.ok) return { cents: input.cents };
+      if (res.status === 422) return yield* Effect.fail(new Declined({ code: "limit" }));
+      return yield* Effect.fail(new NoResponse({ why: String(res.status) }));
+    }),
+});
+```
 
-1. **`definition`** — pure data describing states, memory, and events. Keeping structure as data lets Flow State check your whole app statically before anything runs.
-2. **`machine`** — the transitions between those states.
+</details>
 
-Notice that `events` are what UI code can send (`Save`, `Reset`), while `internalEvents` (`Saved`, `Failed`, `Busy`, `Unsure`) can only come from operations or timers — a button can never forge `Saved` by mistake.
+Extend `Deposit` with `internalEvents`, marking uncertain replies via `Flow.uncertain`. Next, map outcomes and wire handlers inside your machine:
 
-```tsx
-import { definition, Flow, machine } from "flow-state";
-
-export const Bookmark = definition({
-  id: "Bookmarks/Bookmark",
-  states: ["IDLE", "SAVING", "SAVED", "FAILED", "CHECKING"],
-  events: { Save: { url: Schema.String }, Reset: {} },
+```ts
+import { definition, Flow } from "flow-state";
+export const Deposit = definition({
+  id: "Bank/Deposit",
+  states: ["OPEN", "SENDING", "DONE", "REFUSED", "CHECKING"],
+  events: { Send: { cents: Schema.Number }, Reset: {} },
   internalEvents: {
-    Saved: { savedAt: Schema.Number },
-    Failed: { reason: Schema.String },
+    Done: {},
+    Refused: { code: Schema.String },
     Busy: {},
-    Unsure: Flow.uncertain({}), // [!code hl]
+    Unsure: Flow.uncertain({}),
   },
-  memory: { lastSavedAt: Flow.initial(Schema.Number, 0) },
   operations: ({ E }) => ({
-    save: saveBookmark.outcomes({
-      success: E.Saved.from(({ savedAt }) => ({ savedAt })),
-      failure: { SaveFailed: E.Failed.from(({ reason }) => ({ reason })) },
-      notSent: E.Busy,
+    deposit: deposit.outcomes({
+      success: E.Done,
+      failure: { Declined: E.Refused.from((error) => ({ code: error.code })) },
+      notSent: E.Busy, // [!code hl]
       unknown: E.Unsure,
     }),
   }),
 });
 ```
 
-Marking `Unsure` with `Flow.uncertain({})` tells Flow State that a dropped connection must be handled explicitly as an uncertain state (`CHECKING`) rather than pretending the save failed.
-
-Next, wire the transitions. When `Save` fires in `IDLE` or `FAILED`, the machine moves to `SAVING` and returns `O.save.commit(...)` as an **action**. Root-level `on` handlers catch the operation's outcomes regardless of which state was active:
-
-```tsx
-export const BookmarkMachine = machine(Bookmark, ({ S, O }) => ({
-  default: S.IDLE,
+```ts
+import { machine } from "flow-state";
+export const DepositMachine = machine(Deposit, ({ S, O }) => ({
+  default: S.OPEN,
   on: {
-    Saved: {
-      target: S.SAVED,
-      updateMemory: ({ event }) => ({ lastSavedAt: event.savedAt }),
-    },
-    Failed: S.FAILED,
-    Busy: S.SAVING,
-    Unsure: S.CHECKING,
-    Reset: S.IDLE,
+    Done: S.DONE,
+    Refused: S.REFUSED,
+    Busy: S.SENDING,
+    Unsure: { target: S.CHECKING, actions: [O.deposit.cancel] }, // [!code hl]
   },
   states: {
-    IDLE: {
+    OPEN: {
       on: {
-        Save: {
-          target: S.SAVING,
-          actions: [O.save.commit(({ event }) => ({ url: event.url }))], // [!code hl]
+        Send: {
+          target: S.SENDING,
+          actions: [O.deposit.commit(({ event }) => ({ account: "main", cents: event.cents }))],
         },
       },
     },
-    SAVING: {},
-    SAVED: {},
-    FAILED: {
-      on: {
-        Save: {
-          target: S.SAVING,
-          actions: [O.save.commit(({ event }) => ({ url: event.url }))],
-        },
-      },
-    },
-    CHECKING: {},
   },
 }));
 ```
 
-## Step 3: Wire the app and render it in React
+Pass `BankLive` into `runtimeSetup`, and update your button component to show a checking message when state reaches `"CHECKING"`.
 
-Connect your live `fetch` implementation as an Effect `Layer`:
+### Prove double-click safety and dropped replies
 
-```tsx
-import { Layer } from "effect";
+Replace your live API in tests with a stateful `Fake.server` that tracks real server `truth` in memory. Then drop a reply mid-wire inside a `Story`:
 
-export const BookmarkLive = Layer.succeed(BookmarkApi, {
-  save: ({ url }) =>
-    Effect.tryPromise({
-      try: async () => {
-        const res = await fetch("/api/bookmarks", {
-          method: "POST",
-          body: JSON.stringify({ url }),
-        });
-        if (!res.ok) throw new Error(String(res.status));
-        return { savedAt: Date.now() };
-      },
-      catch: (error) => new NetworkDropped({ why: String(error) }),
-    }),
-});
-```
+```ts
+import { Exit, Schema } from "effect";
+import { Fake } from "flow-state/testing";
 
-Register your machines with `app`, attach `BookmarkLive` with `runtimeSetup`, and create a typed handle (`actorRef`) named `"main"` so components and tests can address the same actor:
-
-```tsx
-import { actorRef, app, runtimeSetup } from "flow-state";
-
-export const bookmarkActor = actorRef(BookmarkMachine, "main");
-export const bookmarkApp = app({ id: "bookmark", machines: { bookmark: BookmarkMachine } });
-export const bookmarkSetup = runtimeSetup({ app: bookmarkApp, services: BookmarkLive }); // [!code hl]
-```
-
-Wrap your React tree in `<FlowProvider>`. Inside `<BookmarkButton />`, `useActorByRef(bookmarkActor, {})` connects to the shared actor (the `{}` is for machines that take `Flow.input` fields; ours doesn't), and `useView` subscribes only to `snapshot.state`:
-
-```tsx
-import { FlowProvider, useActorByRef, useView } from "flow-state/react";
-
-function BookmarkButton({ url }: { readonly url: string }) {
-  const actor = useActorByRef(bookmarkActor, {});
-  const state = useView(actor, (snapshot) => snapshot.state); // [!code hl]
-
-  return (
-    <button disabled={state === "SAVING"} onClick={() => actor.send(Bookmark.E.Save({ url }))}>
-      {state === "SAVING" && "Saving..."}
-      {state === "SAVED" && "Saved"}
-      {state === "CHECKING" && "Checking..."}
-      {(state === "IDLE" || state === "FAILED") && "Save bookmark"}
-    </button>
-  );
-}
-
-export function App() {
-  return (
-    <FlowProvider setup={bookmarkSetup}>
-      <BookmarkButton url="https://flow-state.dev" />
-    </FlowProvider>
-  );
-}
-```
-
-## Step 4: Test the dropped-connection case with a Story
-
-Because `BookmarkApi` is an Effect service, you can replace it in tests with a **`Fake.server`**. Unlike a mocked `fetch`, a fake server keeps typed in-memory **`truth`** (here, the list of saved URLs) and defines what error a dropped connection produces (`lost`):
-
-```tsx
-import { Exit } from "effect";
-import { Fake, Story } from "flow-state/testing";
-
-export const BookmarkServer = Fake.server("BookmarkServer", {
-  truth: Schema.Struct({ saved: Schema.Array(Schema.String) }), // [!code hl]
-  initial: { saved: [] },
+export const BankServer = Fake.server("BankServer", {
+  truth: Schema.Struct({ balance: Schema.Number }), // [!code hl]
+  initial: { balance: 0 },
   endpoints: {
-    save: Fake.call({
-      request: { url: Schema.String },
-      success: Schema.Struct({ savedAt: Schema.Number }),
-      failure: Schema.Never,
-      handle: (truth, { url }) => ({
-        truth: { saved: [...truth.saved, url] },
-        exit: Exit.succeed({ savedAt: 1_700_000_000_000 }),
+    deposit: Fake.call({
+      request: { account: Schema.String, cents: Schema.Number },
+      success: Schema.Struct({ cents: Schema.Number }),
+      failure: Declined,
+      handle: (truth: { readonly balance: number }, { cents }) => ({
+        truth: { balance: truth.balance + cents },
+        exit: Exit.succeed({ cents }),
       }),
     }),
   },
-  lost: () => new NetworkDropped({ why: "connection dropped" }), // [!code hl]
+  lost: () => new NoResponse({ why: "lost" }),
+});
+```
+
+<details>
+<summary>Show updated bankSetup, BankFake, and noUnhandled rule</summary>
+
+```ts
+import { Effect, Layer } from "effect";
+import { actorRef, app, runtimeSetup } from "flow-state";
+import type { Rule } from "flow-state/testing";
+
+export const BankFake = Layer.effect(
+  BankApi,
+  Effect.map(BankServer, (server) => ({ deposit: (input) => server.deposit(input) })),
+);
+
+export const depositActor = actorRef(DepositMachine, "main");
+export const bankSetup = runtimeSetup({
+  app: app({ id: "bank", machines: { deposit: DepositMachine } }),
+  services: BankLive,
 });
 
-export const BookmarkFake = Layer.effect(
-  BookmarkApi,
-  Effect.map(BookmarkServer, (server) => ({ save: (input) => server.save(input) })),
-);
+export const noUnhandled: Rule = {
+  rule: "Bank/NoUnhandled",
+  broken: (_run, index) =>
+    (index.byKind.get("Unhandled") ?? []).map((record) => ({
+      rule: "Bank/NoUnhandled",
+      step: 0,
+      tab: { name: "main", open: 1 },
+      at: "Bank/Deposit",
+      evidence: [],
+      summary: `Unhandled ${record._tag}`,
+    })),
+};
 ```
 
-Now write a **Story** that drops the HTTP response _after_ the server saves the bookmark. `.ensure(bookmarkActor)` boots the actor, `.world(...)` injects the fault, and `.checkpoint("unsure")` records both the actor's snapshot and the fake server's `truth`:
+</details>
 
-```tsx
-export const dropsResponse = Story.app(bookmarkSetup, {
-  id: "bookmark/drops-response",
-  fixtures: [BookmarkFake],
-  runRules: [],
+```ts
+import { Story } from "flow-state/testing";
+
+export const lostDeposit = Story.app(bankSetup, {
+  id: "bank/lost-deposit",
+  fixtures: [BankFake],
+  runRules: [noUnhandled],
 })
-  .ensure(bookmarkActor)
-  .world(BookmarkServer.save.drop({ at: "response" })) // [!code hl]
-  .send(bookmarkActor, Bookmark.E.Save({ url: "https://flow-state.dev" }))
+  .ensure(depositActor)
+  .world(BankServer.deposit.drop({ at: "response" })) // [!code hl]
+  .send(depositActor, Deposit.E.Send({ cents: 500 }))
   .checkpoint("unsure");
 
-const run = await dropsResponse.run();
-// Server saved it, and the UI honestly entered CHECKING instead of FAILED:
-run.checkpoints.unsure.read(bookmarkActor)?.state; // "CHECKING"
-run.checkpoints.unsure.read(BookmarkServer).saved; // ["https://flow-state.dev"]
+const run = await lostDeposit.run();
+run.checkpoints.unsure.read(depositActor)?.state; // → "CHECKING"
+run.checkpoints.unsure.read(BankServer).balance; // → 500
 ```
 
-That Story runs in milliseconds with no real network and no flaky timers.
+Try the interactive card at the top of this page: trigger a deposit, then click **✂ Cut reply** to watch that same dropped-reply recovery live.
 
-## Step 5: Check your app from the CLI
+### Verify the static app graph
 
-Add a `flow.config.ts` at your project root so the `flow` CLI can discover your apps and Stories:
+Add `flow.config.ts` beside your `src/` folder so the CLI discovers your apps and Stories:
+
+:::file-tree
+
+- **flow.config.ts**
+- +src
+  - bank.ts
+  - bank.stories.ts
+
+:::
 
 ```ts
 import { defineConfig } from "flow-state/testing";
-import { bookmarkApp } from "./src/bookmark";
+import { bankApp } from "./src/bank";
 
 export default defineConfig({
-  apps: [{ app: bookmarkApp, stories: ["src/**/*.stories.ts"] }],
+  apps: [{ app: bankApp, stories: ["src/**/*.stories.ts"] }], // [!code hl]
 });
 ```
 
-Then run static verification from your terminal:
+Run static verification from your terminal to catch unreachable states, unhandled endings, or missing services before your app boots:
+
+:::terminal
 
 ```sh
 npx flow check
 ```
 
-`flow check` compiles your app's static graph without executing a single effect — catching unreachable states, missing operation outcomes, and broken service wiring before your app ever boots.
+:::
 
-> **Package layout:** Core primitives live in `flow-state`, React hooks and `<Hydrate>` in `flow-state/react`, Stories/Fakes/`defineConfig`/`storeContract` in `flow-state/testing`, inspection in `flow-state/inspect`, browser storage in `flow-state/persistence`, and `dehydrate` in `flow-state/server`. See the [API Reference](/reference) for every export.
+<details>
+<summary>Output: npx flow check</summary>
 
-## Next up
+```text
+bank          ✓ 0 errors, 0 warnings
+────────────────────────────────────────────────────────────────────────
+✓ 1 app checked · 0 errors, 0 warnings
+```
 
-- [Machines](/concepts/machines) — typed memory, nested states, history, and emits.
-- [App & Runtime](/concepts/app-and-runtime) — wire multiple machines, keyed actors, and Effect layers.
-- [Syncing Network Data](/concepts/operations) — cached reads (`resource`), concurrency lanes, and honest endings.
+</details>
+
+Every export belongs to one of six entry points—see the [API Reference](/reference).
+
+::::
+
+## Pitfalls
+
+:::warning[My Deposit button says Failed when the wire drops]
+
+Map `NoResponse` through `Outcome.unknown(error)` inside your `transaction`, and mark the internal event with `Flow.uncertain({})`. Returning a raw error treats a dropped reply as a definite refusal instead of `"CHECKING"`.
+
+:::
+
+:::warning[TypeScript rejects actor.send(Deposit.E.Done())]
+
+Network and timer endings belong in `internalEvents`, not public `events`. Only operations and schedules can fire internal events, so UI components can never forge a server reply by mistake.
+
+:::
+
+:::warning[The provider throws missing service Bank/Api at boot]
+
+When you list `BankApi` in `services`, supply a live implementation to `runtimeSetup` in production or `BankFake` in a `Story`.
+
+:::
+
+## Recap
+
+- Model every UI and network ending as a named state in `definition` and `machine`.
+- Wrap `fetch` behind `Context.Service` and a `"reject"` write `transaction`.
+- Map dropped connections with `Outcome.unknown` and `Flow.uncertain` so UI state stays honest.
+- Verify server `truth` and static graphs using `Fake.server`, `Story`, and `npx flow check`.
+
+**Next:** [Thinking in States](/thinking-in-states) · [Effect Basics](/effect-basics) · [Writes](/network/writes) · **Reference:** [Overview](/reference) · [Core Machines](/reference/core-machines)
+
+<details>
+<summary>Full runnable example</summary>
+
+```tsx
+import { Context, Effect, Exit, Layer, Schema } from "effect";
+import {
+  actorRef,
+  app,
+  definition,
+  Flow,
+  machine,
+  Outcome,
+  runtimeSetup,
+  transaction,
+} from "flow-state";
+import { FlowProvider, useActorByRef, useView } from "flow-state/react";
+import { Fake, Story, type Rule } from "flow-state/testing";
+
+export class Declined extends Schema.TaggedError<Declined>()("Declined", { code: Schema.String }) {}
+export class NoResponse extends Schema.TaggedError<NoResponse>()("NoResponse", {
+  why: Schema.String,
+}) {}
+
+export class BankApi extends Context.Service<
+  BankApi,
+  {
+    readonly deposit: (input: {
+      readonly account: string;
+      readonly cents: number;
+    }) => Effect.Effect<{ readonly cents: number }, Declined | NoResponse>;
+  }
+>()("Bank/Api") {}
+
+export const BankLive = Layer.succeed(BankApi, {
+  deposit: (input) =>
+    Effect.gen(function* () {
+      const res = yield* Effect.tryPromise({
+        try: () =>
+          fetch(`/api/accounts/${input.account}/deposits`, {
+            method: "POST",
+            body: JSON.stringify(input),
+          }),
+        catch: (error) => new NoResponse({ why: String(error) }),
+      });
+
+      if (res.ok) return { cents: input.cents };
+      if (res.status === 422) return yield* Effect.fail(new Declined({ code: "limit" }));
+      return yield* Effect.fail(new NoResponse({ why: String(res.status) }));
+    }),
+});
+
+export const deposit = transaction({
+  id: "Bank/deposit",
+  input: { account: Schema.String, cents: Schema.Number },
+  key: ["account"],
+  concurrency: "reject",
+  services: [BankApi],
+  commit: (input) =>
+    BankApi.use((bank) => bank.deposit(input)).pipe(
+      Effect.flatMap((done) => Outcome.success(done)),
+      Effect.catchTag("Declined", (error) => Outcome.failure(error)),
+      Effect.catchTag("NoResponse", (error) => Outcome.unknown(error)),
+    ),
+});
+
+export const Deposit = definition({
+  id: "Bank/Deposit",
+  states: ["OPEN", "SENDING", "DONE", "REFUSED", "CHECKING"],
+  events: { Send: { cents: Schema.Number }, Reset: {} },
+  internalEvents: {
+    Done: {},
+    Refused: { code: Schema.String },
+    Busy: {},
+    Unsure: Flow.uncertain({}),
+  },
+  memory: {},
+  operations: ({ E }) => ({
+    deposit: deposit.outcomes({
+      success: E.Done,
+      failure: { Declined: E.Refused.from((error) => ({ code: error.code })) },
+      notSent: E.Busy,
+      unknown: E.Unsure,
+    }),
+  }),
+});
+
+export const DepositMachine = machine(Deposit, ({ S, O }) => ({
+  default: S.OPEN,
+  on: {
+    Done: S.DONE,
+    Refused: S.REFUSED,
+    Busy: S.SENDING,
+    Unsure: { target: S.CHECKING, actions: [O.deposit.cancel] },
+    Reset: S.OPEN,
+  },
+  states: {
+    OPEN: {
+      on: {
+        Send: {
+          target: S.SENDING,
+          actions: [O.deposit.commit(({ event }) => ({ account: "main", cents: event.cents }))],
+        },
+      },
+    },
+    SENDING: {},
+    DONE: {},
+    REFUSED: {},
+    CHECKING: {},
+  },
+}));
+
+export const depositActor = actorRef(DepositMachine, "main");
+export const bankApp = app({ id: "bank", machines: { deposit: DepositMachine } });
+export const bankSetup = runtimeSetup({ app: bankApp, services: BankLive });
+
+export const BankServer = Fake.server("BankServer", {
+  truth: Schema.Struct({ balance: Schema.Number }),
+  initial: { balance: 0 },
+  endpoints: {
+    deposit: Fake.call({
+      request: { account: Schema.String, cents: Schema.Number },
+      success: Schema.Struct({ cents: Schema.Number }),
+      failure: Declined,
+      handle: (truth: { readonly balance: number }, { cents }) => ({
+        truth: { balance: truth.balance + cents },
+        exit: Exit.succeed({ cents }),
+      }),
+    }),
+  },
+  lost: () => new NoResponse({ why: "lost" }),
+});
+
+export const BankFake = Layer.effect(
+  BankApi,
+  Effect.map(BankServer, (server) => ({ deposit: (input) => server.deposit(input) })),
+);
+
+const noUnhandled: Rule = {
+  rule: "Bank/NoUnhandled",
+  broken: (_run, index) =>
+    (index.byKind.get("Unhandled") ?? []).map((record) => ({
+      rule: "Bank/NoUnhandled",
+      step: 0,
+      tab: { name: "main", open: 1 },
+      at: "Bank/Deposit",
+      evidence: [],
+      summary: `Unhandled ${record._tag}`,
+    })),
+};
+
+export const lostDeposit = Story.app(bankSetup, {
+  id: "bank/lost-deposit",
+  fixtures: [BankFake],
+  runRules: [noUnhandled],
+})
+  .ensure(depositActor)
+  .world(BankServer.deposit.drop({ at: "response" }))
+  .send(depositActor, Deposit.E.Send({ cents: 500 }))
+  .checkpoint("unsure");
+
+export function DepositButton() {
+  const actor = useActorByRef(depositActor, {});
+  const state = useView(actor, (snapshot) => snapshot.state);
+
+  return (
+    <button
+      disabled={state === "SENDING"}
+      onClick={() => actor.send(Deposit.E.Send({ cents: 500 }))}
+    >
+      {state === "DONE" ? "Deposited $5" : state === "CHECKING" ? "Checking…" : "Deposit $5"}
+    </button>
+  );
+}
+
+export function Page() {
+  return (
+    <FlowProvider setup={bankSetup}>
+      <DepositButton />
+    </FlowProvider>
+  );
+}
+
+const run = await lostDeposit.run();
+console.log(
+  run.checkpoints.unsure.read(depositActor)?.state,
+  run.checkpoints.unsure.read(BankServer).balance,
+);
+```
+
+</details>
