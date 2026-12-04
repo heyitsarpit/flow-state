@@ -113,25 +113,6 @@ tasks
               every example executes in `nub run test` (a Story run, a booted app or a happy-dom mount), the `npm pack`
               check runs them against the packed package, and freshness fails on a stale page; each fails on a planted
               fault. Why: valid, executable examples first. Reverse: type-check only.
-        comment     2026-11-30T00:09:50Z
-            Built for review. Deleted the Vocs site (pages, components, theme, public, old generator, deps; nub.lock
-            rewritten); the new frame is a static renderer, code:apps/docs/scripts/site.ts, over the example pages and
-            code:apps/docs/generated/errors.md plus 6 reference pages. Gates, each seen failing on its plant: check:docs
-            (type error), execute in code:apps/docs/prove/prove.ts (Story send to an unensured actor), packed in
-            code:apps/docs/prove/packed.ts (3 plants), freshness in code:apps/docs/scripts/generate.test.ts (edited doc
-            comment). Missing exports: none. Not done: Effect doc-comment tags (Q7 A, second half), a CLI help page, the
-            pele check (no Mermaid is emitted yet), pages beyond the 5 written. Other checkouts need nub install and
-            their stale nested react copies removed, or the presentation tests fail.
-        comment     2026-11-30T00:13:45Z
-            Review PASS. Re-planted in a scratch worktree, all red: check:docs (type error in a new page), execute
-            (wrong .emits, invalid send, throwing React element), packed (example-type, packed-runtime, packed-types via
-            node apps/docs/prove/packed.ts), freshness (edited doc comment fails generate.test.ts; missing doc comment
-            throws reference.ts:231). Clean nub install: nub.lock unchanged, one react, no dangling Vocs refs outside
-            frozen packages. Notes, none blocking: (1) no example Story holds an expectation and the React page never
-            clicks or reads text, so behaviour is proved only by the runner's plants; (2) nub run test:docs-packed --
-            --plant x drops the flag, use node; (3) apps/docs is outside check, so its format and lint are ungated and
-            13 files fail vp check; (4) apps/docs/scripts/build.ts:3 names @task.V3.T33; pele check still open until
-            Mermaid is emitted.
     T34
         title       Docs sections written and ruled
         status      in_progress
@@ -158,29 +139,3 @@ tasks
             - [decided: user 2026-11-30] For now only page titles and code examples are written, no prose: each page is
               its title plus valid, copyable examples built from the fixtures. Why: examples are mechanical and
               checkable; the prose waits for a later round. Reverse: write full sections.
-        comment     2026-11-30T00:35:00Z
-            Sections 3 to 10 written, 13 new pages (18 in all), each ending in Story expectations or a React
-            interaction; review fixes done (expectations, apps/docs in check, build.ts, --plant). Gates green: check,
-            full suite (28764), test:docs-packed, docs:build, wk check. Skipped, no page: 4.6 entities (held), 7.4 only
-            the built handle spread, 8.6 playback (partly built), CLI output is shell comments, unchecked by any gate
-            (no public runner). Not linted: apps/docs prove and scripts (untyped AST code), listed in vite.config.ts.
-        comment     2026-11-30T00:39:37Z
-            Review verdict ISSUES (small): prose, built-API and runner checks pass; 28 of 28 sampled expected-value
-            changes across 15 pages fail the execute gate. Fix: (1) 05-persistence/01:64 browserSetup/layerIndexedDb is
-            an exported function prove.ts never calls, so it never runs; (2) 05-persistence/01:97-108 forgets has no
-            checkpoint before disposeRuntime({forget}), a runtime that persists nothing passes; (3) 07-react/02:33,71
-            by:1 on initial 1 cannot tell the payload from +1, and :131,142 clock only checks non-null, not that time
-            advances; (4) wordy labels 05-persistence/01:112 and 10-errors/01:22,35. Lint gap (1,150 lines, 12 files)
-            and CLI shell comments are acceptable for now; cheap CLI gate: check each flow command and flag against the
-            CLI's own command table. Blind Haiku: 3 of 16 findings real (above), rest wrong (page mounts exported
-            elements) or unverified.
-        comment     2026-11-30T00:44:45Z
-            Fix round done (959b713d2 items 1 to 5). The runner refuses an exported function it cannot prove (helpers
-            are unexported); browserSetup is proved as a Story over IndexedDB's setup; forgets checks saved then gone;
-            React emit step is 5 and the clock must advance; prose comments cut to labels; apps/docs/prove/cli.test.ts
-            checks each page command and flag against flow --help. Planted: exported helper, fixed +1, frozen clock,
-            renamed flag and command, each failed. Gates green: check, suite 28780, packed, docs:build.
-        comment     2026-11-30T00:45:00Z
-            Fix round accepted (orchestrator): the close review's five items landed at f67b2f0df, each seen failing on a
-            planted fault; gates pass (28780 tests, 0 failed). T34 stays open for the user's approval of T33's criteria
-            and the fresh-agent test; the prove/ and scripts/ lint gap (about 1,150 lines) is left for later.
