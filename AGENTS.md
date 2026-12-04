@@ -94,6 +94,8 @@ wk check             # see .agents/skills/wk/SKILL.md before editing Workflow re
 - Store facts, derive views: never store a value other fields already determine, such as a count
   beside its list. Cache only when measured, and update it in the same transition.
 - Don't write any implicit state machines, find and refactor any implicit state machine you find.
+- Use `.agents/skills/state-modeling` (`SKILL.md` and `references/flow-state.md`) whenever designing,
+  writing, or reviewing Flow State apps and machines.
 - `packages/flow-state-v3/` is self-contained: its code never imports or reads a file outside the
   package, and never names a temporary record (a dated proposal, review, log note or Task comment),
   in code or in comments. Data the code needs, such as feature rows or pair rules, is recreated in
