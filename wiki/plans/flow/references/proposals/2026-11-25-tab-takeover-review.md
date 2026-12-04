@@ -1,6 +1,7 @@
 ---
 proposal tab-takeover-review
-status proposed 2026-11-25
+status superseded user 2026-12-04 [@proposal.multitab-coherent-handover]
+    proposed 2026-11-25
 description Review of @proposal.tab-takeover: verdicts on Q1-Q5, ranked issues, prior art, options to add.
 ---
 # Tab takeover review (proposed)

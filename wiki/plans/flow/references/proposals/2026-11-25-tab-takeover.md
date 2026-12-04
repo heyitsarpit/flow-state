@@ -1,6 +1,7 @@
 ---
 proposal tab-takeover
-status proposed 2026-11-25
+status superseded user 2026-12-04 [@proposal.multitab-coherent-handover]
+    proposed 2026-11-25
 description How a Second tab takes over on close; five questions deferred with the multi-tab scope decision to P5's start.
 ---
 # Tab takeover on close (proposed)
