@@ -39,6 +39,8 @@ behaviours that change a modeling decision. For exact signatures, use the API do
   event. To gate on N items, subscribe to a domain read and change state on its result.
 - **`onContext` fires on changes**, not on the starting value: an initial state must check
   `context` itself if the provider can start offline or locked.
+- **Actions read memory after `updateMemory`.** If a transition clears `draft`, stage it in a
+  `pending` field and read `pending` when building the write's input.
 - **Writes outlive their state;** `schedules` and `activities` stop on exit. Leaving a state with
   a write in flight cancels it or lands in a state that handles its ending.
 - **Your own cancel still ends the attempt,** possibly as `unknown`: leave the state in the
@@ -64,6 +66,8 @@ behaviours that change a modeling decision. For exact signatures, use the API do
 | Live Feed / Presence | `stream` in `LIVE` `activities` |
 | Auth + Idle Lock | timer on `SIGNED_IN`; features suspend via `onContext` |
 | Offline & Sync Queue | `transaction` (`"serialize"`); `onContext` flushes on `ONLINE` |
+| Protocol / Link Session | separate radio/link machine; `onContext` + bounded `schedules` reconcile loop |
+| Shared Resource Arbiter | singleton arbiter machine (`AVAILABLE` / `EXHAUSTED`); peers read via `Flow.context` or `send` |
 
 ## Red-flag signals in Flow code
 
