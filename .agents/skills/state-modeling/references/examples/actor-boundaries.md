@@ -1,11 +1,11 @@
-# Statechart Modeling — Complete Examples
+# Example 1: Actor Boundaries, Compound States, Uncertainty, and Invariants
 
-Companion to [SKILL.md](../SKILL.md). Each example is complete (no `…`) and illustrates one
-core modeling lesson in Flow State.
+General rule: one owner per lifecycle. A list of items that each have their own modes becomes
+one keyed actor per item, the item's modes become compound states, an unknown send gets its own
+state, and a menu stores no data it doesn't own.
 
----
-
-## Example 1: Actor Boundaries, Compound States, `Flow.uncertain`, and `.rules`
+Rules: [SKILL.md](../../SKILL.md). Flow mapping: [flow-state.md](../flow-state.md). The code is
+complete (no `…`).
 
 ### Before (anti-pattern: 1-state reducer + hidden machines + split-brain `Menu`)
 
@@ -92,7 +92,13 @@ Notice:
 - `Archive` is handled per leaf in `OPEN` so `O.sendReply.cancel` only runs when a send is
   actually active (`SENDING` / `UNCERTAIN`), and `pendingBody` is restored into `draft`.
 - `Menu` stores zero triage state; it closes and sends `Thread.E.Snooze` to the target
-  actor (which must be live or `persist: true`).
+  actor (live, or `persist: true` and restored from its record).
+- `commit`'s `select` reads memory after `updateMemory`, so the body comes from
+  `pendingBody`; `memory.draft` is already `""` there.
+- Snooze and archive are client-local here. When the server owns them, they are entity
+  fields written through a `domain`, not actor states (Example 4).
+- `SupportApi.sendReply` is assumed to fail with `ReplyRejected` (a refusal) or
+  `ReplyNetworkError`; `failure:` may name only tags of the commit's error type.
 
 ```ts
 import { Effect, Option, Schema } from "effect";
@@ -194,7 +200,7 @@ export const ThreadMachine = machine(Thread, ({ S, O, emits }) => ({
               actions: [
                 O.sendReply.commit(({ memory }) => ({
                   threadId: memory.threadId,
-                  body: memory.draft.trim(),
+                  body: Option.getOrElse(memory.pendingBody, () => ""),
                 })),
               ],
             },
@@ -362,311 +368,4 @@ export const supportApp = app({
   id: "support-desk",
   machines: { thread: ThreadMachine, menu: MenuMachine },
 });
-```
-
----
-
-## Example 2: Reactive `Flow.context` + `onContext` & Safe `.history`
-
-Shows orthogonal actors (`Network` + `DocSync`) coordinated via `Flow.context` and
-`onContext`, separating resumable `STABLE` states from both transient `SAVING` and
-context-dependent `QUEUED_OFFLINE` so `.history` never resumes a dead write or a stale
-offline queue.
-
-```ts
-import { Duration, Schema } from "effect";
-import { actorRef, app, definition, deny, Flow, machine } from "flow-state";
-
-export const Network = definition({
-  id: "app/Network",
-  states: ["ONLINE", "OFFLINE"],
-  events: { Lost: {}, Restored: {} },
-  memory: {},
-});
-
-export const NetworkMachine = machine(Network, ({ S }) => ({
-  default: S.ONLINE,
-  states: {
-    ONLINE: { on: { Lost: S.OFFLINE } },
-    OFFLINE: { on: { Restored: S.ONLINE } },
-  },
-}));
-
-export const networkRef = actorRef(NetworkMachine, "main");
-
-export const DocSync = definition({
-  id: "app/DocSync",
-  states: [
-    "PAUSED_STABLE",
-    "PAUSED_QUEUED",
-    "PAUSED_UNCERTAIN",
-    {
-      ACTIVE: [
-        { STABLE: ["SYNCED", "DIRTY", "UNCERTAIN"] },
-        "QUEUED_OFFLINE",
-        { SAVING: ["CLEAN_IN_FLIGHT", "DIRTY_IN_FLIGHT"] },
-      ],
-    },
-  ],
-  events: { Edit: { text: Schema.String }, Pause: {}, Resume: {} },
-  internalEvents: {
-    AutosaveTick: {},
-    NetworkChanged: { online: Schema.Boolean },
-    Saved: {},
-    SaveUnsure: Flow.uncertain({}),
-  },
-  memory: {
-    docId: Flow.input(Schema.String),
-    draft: Flow.initial(Schema.String, ""),
-  },
-  context: {
-    online: Flow.context(Schema.Boolean, {
-      reads: { state: Network.state },
-      select: ({ state }) => state === "ONLINE",
-    }),
-  },
-  schedules: { debounce: { restartOn: Schema.String } },
-});
-
-export const DocSyncMachine = machine(DocSync, ({ S, E, C }) => ({
-  default: S.ACTIVE,
-  onContext: [C.online.change({ event: E.NetworkChanged.from((online) => ({ online })) })],
-  states: {
-    PAUSED_STABLE: {
-      // Safe: only entered from SYNCED / DIRTY / UNCERTAIN.
-      on: { Resume: S.ACTIVE.STABLE.history },
-    },
-    PAUSED_QUEUED: {
-      // Safe: re-checks live context.online on Resume instead of blindingly re-entering QUEUED_OFFLINE.
-      on: {
-        Resume: [
-          {
-            guard: [({ context }) => context.online || deny("StillOffline")],
-            target: S.ACTIVE.SAVING.CLEAN_IN_FLIGHT,
-          },
-          { target: S.ACTIVE.QUEUED_OFFLINE },
-        ],
-      },
-    },
-    PAUSED_UNCERTAIN: {
-      // Safe: Pause interrupted SAVING; force explicit reconciliation.
-      on: { Resume: S.ACTIVE.STABLE.UNCERTAIN },
-    },
-    ACTIVE: {
-      default: S.ACTIVE.STABLE,
-      states: {
-        STABLE: {
-          default: S.ACTIVE.STABLE.SYNCED,
-          on: { Pause: S.PAUSED_STABLE },
-          states: {
-            SYNCED: {
-              on: {
-                Edit: {
-                  target: S.ACTIVE.STABLE.DIRTY,
-                  updateMemory: ({ event }) => ({ draft: event.text }),
-                },
-              },
-            },
-            DIRTY: {
-              schedules: {
-                debounce: {
-                  schedule: Duration.millis(500),
-                  restartOn: ({ memory }) => memory.draft,
-                  send: E.AutosaveTick,
-                },
-              },
-              on: {
-                Edit: { updateMemory: ({ event }) => ({ draft: event.text }) },
-                AutosaveTick: [
-                  {
-                    guard: [({ context }) => context.online || deny("Offline")],
-                    target: S.ACTIVE.SAVING.CLEAN_IN_FLIGHT,
-                  },
-                  { target: S.ACTIVE.QUEUED_OFFLINE },
-                ],
-              },
-            },
-            UNCERTAIN: {
-              on: {
-                Edit: {
-                  target: S.ACTIVE.STABLE.DIRTY,
-                  updateMemory: ({ event }) => ({ draft: event.text }),
-                },
-              },
-            },
-          },
-        },
-        QUEUED_OFFLINE: {
-          on: {
-            Pause: S.PAUSED_QUEUED,
-            Edit: { updateMemory: ({ event }) => ({ draft: event.text }) },
-            NetworkChanged: {
-              guard: [({ event }) => event.online || deny("StillOffline")],
-              target: S.ACTIVE.SAVING.CLEAN_IN_FLIGHT,
-            },
-          },
-        },
-        SAVING: {
-          default: S.ACTIVE.SAVING.CLEAN_IN_FLIGHT,
-          on: { Pause: S.PAUSED_UNCERTAIN, SaveUnsure: S.ACTIVE.STABLE.UNCERTAIN },
-          states: {
-            CLEAN_IN_FLIGHT: {
-              on: {
-                Edit: {
-                  target: S.ACTIVE.SAVING.DIRTY_IN_FLIGHT,
-                  updateMemory: ({ event }) => ({ draft: event.text }),
-                },
-                Saved: S.ACTIVE.STABLE.SYNCED,
-              },
-            },
-            DIRTY_IN_FLIGHT: {
-              on: {
-                Edit: { updateMemory: ({ event }) => ({ draft: event.text }) },
-                Saved: S.ACTIVE.STABLE.DIRTY,
-              },
-            },
-          },
-        },
-      },
-    },
-  },
-})).rules(({ E, turn }) => ({
-  turns: {
-    SaveOnlyStartsOnline: turn({
-      on: E.AutosaveTick,
-      check: ({ before, after }) =>
-        before.context.online
-          ? after.state === "ACTIVE.SAVING.CLEAN_IN_FLIGHT"
-          : after.state === "ACTIVE.QUEUED_OFFLINE",
-    }),
-  },
-}));
-
-export const docApp = app({
-  id: "docs",
-  machines: {
-    network: NetworkMachine,
-    docSync: { machine: DocSyncMachine, context: { online: networkRef } },
-  },
-});
-```
-
----
-
-## Example 3: `subroutine` (Stateful Sub-Flow) vs. `trait` (Stateless Behavior)
-
-Use a **`subroutine`** when the reusable unit has **finite states and typed `exits`**;
-use a **`trait`** when it only needs **memory + schedules + handlers** (no finite states).
-
-```ts
-import { Duration, Schema } from "effect";
-import { definition, deny, Flow, machine, subroutine, trait } from "flow-state";
-
-export const Debounce = trait(
-  {
-    id: "common/Debounce",
-    hostEvents: { Input: { value: Schema.String } },
-    internalEvents: { Settle: {} },
-    memory: {
-      draft: Flow.initial(Schema.String, ""),
-      settled: Flow.initial(Schema.String, ""),
-    },
-    schedules: { wait: { restartOn: Schema.String } },
-  },
-  ({ E }) => ({
-    schedules: {
-      wait: {
-        schedule: Duration.millis(300),
-        restartOn: ({ memory }) => memory.draft,
-        send: E.Settle,
-      },
-    },
-    on: {
-      Input: { updateMemory: ({ event }) => ({ draft: event.value }) },
-      Settle: { updateMemory: ({ memory }) => ({ settled: memory.draft }) },
-    },
-  }),
-);
-
-export const ConfirmPublic = subroutine(
-  {
-    id: "share/ConfirmPublic",
-    states: ["WARN_IMPACT", "TYPE_PHRASE"],
-    default: "WARN_IMPACT",
-    hostEvents: { Proceed: {}, Back: {}, Type: { text: Schema.String }, Confirm: {}, Cancel: {} },
-    exits: {
-      Confirmed: Flow.exit({}),
-      Cancelled: Flow.exit({}),
-    },
-    memory: { typed: Flow.initial(Schema.String, "") },
-  },
-  ({ S, exits }) => ({
-    states: {
-      WARN_IMPACT: {
-        on: { Proceed: S.TYPE_PHRASE, Cancel: exits.Cancelled },
-      },
-      TYPE_PHRASE: {
-        on: {
-          Back: S.WARN_IMPACT,
-          Type: { updateMemory: ({ event }) => ({ typed: event.text }) },
-          Confirm: {
-            guard: [({ memory }) => memory.typed.trim() === "MAKE PUBLIC" || deny("PhraseMismatch")],
-            target: exits.Confirmed,
-          },
-          Cancel: exits.Cancelled,
-        },
-      },
-    },
-  }),
-);
-
-export const ShareModal = definition({
-  id: "share/Modal",
-  states: ["CLOSED", "READY", { CONFIRMING: ConfirmPublic }, "PUBLISHING"],
-  events: {
-    Open: {},
-    RequestPublic: {},
-    Proceed: {},
-    Back: {},
-    Type: { text: Schema.String },
-    Confirm: {},
-    Cancel: {},
-  },
-  internalEvents: {
-    Published: {},
-    PublishFailed: {},
-  },
-  memory: {},
-});
-
-export const ShareModalMachine = machine(ShareModal, ({ S, E }) => ({
-  default: S.CLOSED,
-  states: {
-    CLOSED: { on: { Open: S.READY } },
-    READY: { on: { RequestPublic: S.CONFIRMING, Cancel: S.CLOSED } },
-    CONFIRMING: {
-      exits: { Confirmed: S.PUBLISHING, Cancelled: S.READY },
-      on: {
-        Proceed: { raise: [E.CONFIRMING.Proceed] },
-        Back: { raise: [E.CONFIRMING.Back] },
-        Type: { raise: [E.CONFIRMING.Type.from(({ event }) => event)] },
-        Confirm: { raise: [E.CONFIRMING.Confirm] },
-        Cancel: { raise: [E.CONFIRMING.Cancel] },
-      },
-    },
-    PUBLISHING: {
-      on: {
-        Published: S.CLOSED,
-        PublishFailed: S.READY,
-      },
-    },
-  },
-})).rules(({ E, turn }) => ({
-  turns: {
-    PublishClosesModal: turn({
-      on: E.Published,
-      check: ({ after }) => after.state === "CLOSED",
-    }),
-  },
-}));
 ```
