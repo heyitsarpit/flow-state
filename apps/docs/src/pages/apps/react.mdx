@@ -1,0 +1,383 @@
+# React
+
+A `useEffect` syncs changing props into component state one render late, a parent store re-renders every preset button inside `.map(...)`, and stale closures let a fast double-tap fire an extra deposit.
+
+```text
+  <FlowProvider setup={bankSetup}>
+     ├── useActorByRef(depositActor, {}) ──► useView(actor, selector)
+     └── useActor(QuickPreset, { props }) ─► useOnEmit + useNow("1 second")
+```
+
+_Components subscribe atomically to shared or local actors without `useEffect` sync chains or manual cleanup._
+
+<details>
+<summary>At a glance</summary>
+
+- **React (`flow-state/react`):** `FlowProvider`, `useActorByRef`, `useActor`, `useView`, `useOnEmit`, `useNow`, `handle`.
+- **Core & Effect (`flow-state`, `effect`):** `definition`, `machine`, `deny`, `actorRef`, `app`, `runtimeSetup`; `Effect`, `Schema`.
+- **Effect roles:** `Schema` validates props and events; `Effect` supplies default prop values lazily.
+- **Rules:** `<FlowProvider>` accepts `setup`, `runtime`, or `surface`; `useActorByRef` ensures with `{}` or observes without it; `useActor` applies `props` whole every render.
+
+</details>
+
+## Mount one runtime at the root
+
+Wrap your app—or a single feature section—in `<FlowProvider>`. It constructs your runtime once on mount, shares it across siblings, and disposes it cleanly when unmounted.
+
+```tsx
+import { app, definition, machine, runtimeSetup } from "flow-state";
+import { FlowProvider, useActor, useView } from "flow-state/react";
+const Pay = definition({ id: "Pay", states: ["OPEN", "DONE"], events: { Go: {} }, memory: {} });
+const PayMachine = machine(Pay, ({ S }) => ({ default: S.OPEN, on: { Go: S.DONE } }));
+const setup = runtimeSetup({ app: app({ id: "bank", machines: { pay: PayMachine } }) });
+function DepositButton() {
+  const actor = useActor(PayMachine);
+  const state = useView(actor, (snapshot) => snapshot.state); // [!code hl]
+  return <button onClick={() => actor.send(Pay.E.Go())}>{state}</button>;
+}
+export const BankApp = () => (
+  <FlowProvider setup={setup}>
+    <DepositButton />
+  </FlowProvider>
+);
+```
+
+Pass `setup` to `<FlowProvider>` when React should own the runtime lifecycle. Pass `runtime` when you manage disposal yourself, or pass `surface` from `surfaceOf(runtime)`.
+
+## Pick shared or local actors and pass reactive props
+
+Choose between shared and component-local hooks based on how long the actor's state should survive:
+
+- **`useActorByRef(ref, {})`** mounts and holds a shared actor across route changes (`null` refs safely return `null`).
+- **`useActorByRef(ref)`** (with no second argument) observes an already-live actor without starting it, returning `null` if absent.
+- **`useActor(Machine, options)`** creates a local actor tied to one component instance inside `.map(...)`, passing `input` for `Flow.input` fields alongside reactive `props`.
+
+Say you render `$5`, `$10`, and `$25` preset buttons where each needs two clicks (_"click once to arm, click again to confirm"_) and disarms automatically when `disabled` flips `true`. Compare `useEffect` prop syncing against `useActor`:
+
+:::code-group
+
+```tsx [Before: useEffect prop sync]
+function PresetButton({ cents, disabled, onPick }: PresetProps) {
+  const [armed, setArmed] = useState(false);
+
+  useEffect(() => {
+    if (disabled) setArmed(false); // lags one render behind and flashes stale UI
+  }, [disabled]);
+
+  function onClick() {
+    if (armed) {
+      setArmed(false);
+      onPick(cents);
+    } else setArmed(true);
+  }
+
+  return (
+    <button disabled={disabled} onClick={onClick}>
+      {armed ? `Confirm $${cents / 100}?` : `$${cents / 100}`}
+    </button>
+  );
+}
+```
+
+```tsx [After: useActor + reactive props]
+import { useActor, useOnEmit, useView } from "flow-state/react";
+import { QuickPreset, QuickPresetMachine, type PresetProps } from "./bank";
+
+function PresetButton({ cents, disabled, onPick }: PresetProps) {
+  const preset = useActor(QuickPresetMachine, { props: { cents, disabled } }); // [!code hl]
+  const state = useView(preset, (snapshot) => snapshot.state);
+  const label = state === "ARMED" ? `Confirm $${cents / 100}?` : `$${cents / 100}`; // → "$5" → "Confirm $5?"
+
+  useOnEmit(preset, { Picked: ({ cents: chosen }) => onPick(chosen) });
+
+  return (
+    <button disabled={disabled} onClick={() => preset.send(QuickPreset.E.Click())}>
+      {label}
+    </button>
+  );
+}
+```
+
+:::
+
+Declare `props` and `emits` on `QuickPreset` using [`Schema`](/effect-basics) (to validate incoming React values), then react to changing props inside `onProps` via `P.disabled.change`. Notice guards always return `true` or `deny`:
+
+```ts
+import { Effect, Schema } from "effect";
+import { definition } from "flow-state";
+
+export const QuickPreset = definition({
+  id: "Bank/QuickPreset",
+  states: ["IDLE", "ARMED"],
+  events: { Click: {}, Disarm: {} },
+  props: {
+    cents: Schema.Number.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
+    disabled: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+  },
+  emits: { Picked: { cents: Schema.Number } },
+  memory: {},
+});
+```
+
+```ts
+import { deny, machine } from "flow-state";
+import { QuickPreset } from "./quick-preset";
+const canPick = ({ props }: { props: { disabled: boolean } }) =>
+  !props.disabled || deny("Disabled");
+export const QuickPresetMachine = machine(QuickPreset, ({ S, E, P, emits }) => ({
+  default: S.IDLE,
+  onProps: [P.disabled.change({ when: (now) => now, event: E.Disarm })], // [!code hl]
+  on: { Disarm: S.IDLE }, // → state: "IDLE" when disabled becomes true
+  states: {
+    IDLE: { on: { Click: { guard: [canPick], target: S.ARMED } } },
+    ARMED: {
+      on: {
+        Click: {
+          target: S.IDLE,
+          emit: [emits.Picked.from(({ props }) => ({ cents: props.cents }))],
+        },
+      },
+    },
+  },
+}));
+```
+
+<details>
+<summary>Effect note: Schema.withDecodingDefaultKey</summary>
+
+[`Schema`](/effect-basics) validates every prop update using [`Effect`](/effect-basics) defaults. Wrapping a field in `Schema.withDecodingDefaultKey` tells Flow State which fallback to decode whenever a prop is omitted or passed as `undefined`.
+
+</details>
+
+<details>
+<summary>Show setup</summary>
+
+```ts
+import { Schema } from "effect";
+import { actorRef, app, definition, Flow, machine, runtimeSetup } from "flow-state";
+import { QuickPresetMachine } from "./quick-preset";
+
+export type PresetProps = { cents: number; disabled: boolean; onPick: (cents: number) => void };
+export const Deposit = definition({
+  id: "Bank/Deposit",
+  states: ["OPEN"],
+  events: { Add: { cents: Schema.Number }, Cooled: {} },
+  emits: { Ready: {} },
+  memory: { totalCents: Flow.initial(Schema.Number, 0) },
+});
+export const DepositMachine = machine(Deposit, ({ S, emits }) => ({
+  default: S.OPEN,
+  on: { Cooled: { emit: [emits.Ready] } },
+}));
+export const depositActor = actorRef(DepositMachine, "main");
+export const bankSetup = runtimeSetup({
+  app: app({ id: "bank", machines: { deposit: DepositMachine, preset: QuickPresetMachine } }),
+});
+```
+
+</details>
+
+## Read state slices, emits, and runtime time
+
+Keep component updates surgical and side-effect timing predictable with four React utilities:
+
+- **`useView(actor, select)`** reads an atomic slice via `useSyncExternalStore`, skipping re-renders when primitive selectors (like `snapshot.state`) stay equal.
+- **`useOnEmit(actor, handlers)`** runs one-shot emit callbacks once per transition after commit—replacing fragile `useEffect` boolean flags.
+- **`useNow("1 second")`** subscribes to the runtime's virtual or real clock (`number | null`, where `null` means SSR pre-hydration).
+- **`handle(actor, { onClick })`** builds DOM props you spread directly onto buttons.
+
+:::code-group
+
+```tsx [Before: useEffect flag dance]
+function CooldownBanner({ cooled, onReady }: { cooled: boolean; onReady: () => void }) {
+  const [notified, setNotified] = useState(false);
+
+  useEffect(() => {
+    if (cooled && !notified) {
+      setNotified(true);
+      onReady(); // can double-fire in Strict Mode or drift on resets
+    }
+  }, [cooled, notified, onReady]);
+
+  return null;
+}
+```
+
+```tsx [After: useOnEmit + useNow]
+import { useActorByRef, useNow, useOnEmit } from "flow-state/react";
+import { depositActor } from "./bank";
+
+function CooldownBanner({ deadlineMs, onReady }: { deadlineMs: number; onReady: () => void }) {
+  const actor = useActorByRef(depositActor, {});
+  const now = useNow("1 second"); // number | null // [!code hl]
+
+  useOnEmit(actor, { Ready: onReady });
+  const secondsLeft = now === null ? 0 : Math.max(0, Math.ceil((deadlineMs - now) / 1000));
+
+  return <span>{secondsLeft > 0 ? `Retry in ${secondsLeft}s` : "Ready"}</span>; // → "Ready"
+}
+```
+
+:::
+
+## Pitfalls
+
+### `useActor` threw on an unregistered machine
+
+:::warning
+Even component-local machines passed to `useActor` must be registered inside `app` (eagerly or as lazy `{ id, load }` entries). Unregistered machines fail at runtime so static tools always see every actor in your tree.
+:::
+
+### `useView` re-renders on unrelated memory changes
+
+:::warning
+Keep `useView` selectors focused on the exact values rendered (like `snapshot.state`) instead of returning the whole `snapshot` or allocating wrapper objects when only one field changed.
+:::
+
+### Passing `undefined` reset my optional prop back to default
+
+:::warning
+`useActor` applies the `props` object whole on every render. Any prop omitted or passed as `undefined` reverts to its `Schema.withDecodingDefaultKey` default.
+:::
+
+## Recap
+
+- Wrap your app root in `<FlowProvider>` to manage runtime construction and cleanup automatically.
+- Use `useActorByRef` for shared runtime actors (`{}` to ensure, no second arg to observe), and use `useActor` for per-item actors in `.map(...)`.
+- React to changing props atomically with `onProps` and `P.prop.change` instead of `useEffect`.
+- Read slices with `useView`, handle notifications with `useOnEmit`, and read synced time via `useNow`.
+
+**Next:** share parent machine state across your tree in [Context](/apps/context), or view every signature in [React Reference](/reference/react).
+
+<details>
+<summary>Full runnable example</summary>
+
+```tsx
+import { Effect, Schema } from "effect";
+import { actorRef, app, definition, deny, Flow, machine, runtimeSetup } from "flow-state";
+import {
+  FlowProvider,
+  handle,
+  useActor,
+  useActorByRef,
+  useNow,
+  useOnEmit,
+  useView,
+} from "flow-state/react";
+
+export const QuickPreset = definition({
+  id: "Bank/QuickPreset",
+  states: ["IDLE", "ARMED"],
+  events: { Click: {}, Disarm: {} },
+  props: {
+    cents: Schema.Number.pipe(Schema.withDecodingDefaultKey(Effect.succeed(500))),
+    disabled: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+  },
+  emits: { Picked: { cents: Schema.Number } },
+  memory: {},
+});
+
+export const QuickPresetMachine = machine(QuickPreset, ({ S, E, P, emits }) => ({
+  default: S.IDLE,
+  onProps: [P.disabled.change({ when: (now) => now, event: E.Disarm })],
+  on: { Disarm: S.IDLE },
+  states: {
+    IDLE: {
+      on: {
+        Click: {
+          guard: [({ props }) => !props.disabled || deny("Disabled")],
+          target: S.ARMED,
+        },
+      },
+    },
+    ARMED: {
+      on: {
+        Click: {
+          target: S.IDLE,
+          emit: [emits.Picked.from(({ props }) => ({ cents: props.cents }))],
+        },
+      },
+    },
+  },
+}));
+
+export const Deposit = definition({
+  id: "Bank/DepositSummary",
+  states: ["OPEN"],
+  events: { Add: { cents: Schema.Number } },
+  memory: { totalCents: Flow.initial(Schema.Number, 0) },
+});
+
+export const DepositMachine = machine(Deposit, ({ S }) => ({
+  default: S.OPEN,
+  states: {
+    OPEN: {
+      on: {
+        Add: {
+          updateMemory: ({ memory, event }) => ({ totalCents: memory.totalCents + event.cents }),
+        },
+      },
+    },
+  },
+}));
+
+export const depositActor = actorRef(DepositMachine, "main");
+export const bankApp = app({
+  id: "bank-react",
+  machines: { deposit: DepositMachine, preset: QuickPresetMachine },
+});
+export const bankSetup = runtimeSetup({ app: bankApp });
+
+function PresetButton({
+  cents,
+  disabled,
+  onPick,
+}: {
+  readonly cents: number;
+  readonly disabled: boolean;
+  readonly onPick: (cents: number) => void;
+}) {
+  const preset = useActor(QuickPresetMachine, { props: { cents, disabled } });
+  const state = useView(preset, (snapshot) => snapshot.state);
+
+  useOnEmit(preset, { Picked: ({ cents: chosen }) => onPick(chosen) });
+
+  return (
+    <button {...handle(preset, { onClick: QuickPreset.E.Click() })} disabled={disabled}>
+      {state === "ARMED" ? `Confirm $${cents / 100}` : `$${cents / 100}`}
+    </button>
+  );
+}
+
+function DepositPanel() {
+  const deposit = useActorByRef(depositActor, {});
+  const total = useView(deposit, (snapshot) => snapshot.memory.totalCents);
+  const now = useNow("1 second");
+
+  return (
+    <div>
+      <p>
+        Queued: ${total / 100} ({now === null ? "booting" : "live"})
+      </p>
+      {[500, 1000, 2500].map((cents) => (
+        <PresetButton
+          key={cents}
+          cents={cents}
+          disabled={false}
+          onPick={(amount) => deposit.send(Deposit.E.Add({ cents: amount }))}
+        />
+      ))}
+    </div>
+  );
+}
+
+export function BankScreen() {
+  return (
+    <FlowProvider setup={bankSetup}>
+      <DepositPanel />
+    </FlowProvider>
+  );
+}
+```
+
+</details>

@@ -1,0 +1,296 @@
+# App & Runtime
+
+Individual features work fine in isolation, until widgets hardcode `fetch`, spawn duplicate stores on re-render, and let you close a tab while a bank transfer is still waiting for confirmation.
+
+```text
+  app({ machines }) ─► runtimeSetup({ app, services })
+                              │
+                              ▼
+    construct() ─► ready() ─► ensureActor() ─► unsettledWrites() ─► dispose()
+```
+
+_One static graph checks services and context wires up front, then one runtime drives every actor's lifecycle._
+
+<details>
+<summary>At a glance</summary>
+
+- **Core (`flow-state`):** `app`, `actorRef`, `runtimeSetup`, `RuntimeDefaults`, `surfaceOf`, `definition`, `machine`, `Flow`.
+- **Effect (`effect`):** `Context`, `Effect`, `Layer`, `Option`, `Schema`.
+- **Effect roles:** `Schema` validates inputs; `Context.Service` declares ports; `Layer` supplies implementations; `Effect` wraps lifecycle steps; `Option` holds optional snapshots.
+- **Rules:** register every machine in `app`; `actorRef` rejects machines with React `props`; lazy `{ id, load }` entries must match `definition.id` and load within `lazyLoadTimeout` (`10 seconds`).
+
+</details>
+
+## Compile features into an app and name actors
+
+A machine is a blueprint; an actor is a running instance inside a runtime. Register every machine in `app` so Flow State verifies context links and service ports before rendering, then name shared instances with `actorRef` using [`Schema`](/effect-basics) to validate inputs.
+
+```ts
+import { Schema } from "effect";
+import { actorRef, app, definition, Flow, machine } from "flow-state";
+
+export const Deposit = definition({
+  id: "Bank/DepositAccount",
+  states: ["READY", "LOCKED"],
+  events: { Freeze: {} },
+  memory: { account: Flow.input(Schema.String) }, // [!code hl]
+});
+export const DepositMachine = machine(Deposit, ({ S }) => ({
+  default: S.READY,
+  states: { READY: { on: { Freeze: S.LOCKED } }, LOCKED: {} },
+}));
+export const checkingDeposit = actorRef(DepositMachine, { account: "checking" });
+export const bankApp = app({ id: "bank", machines: { deposit: DepositMachine } });
+```
+
+Pass a string ID (like `"main"`) when a machine has no `Flow.input` fields, or pass the exact input object when it does (`// → account: "checking"`). Sending `Deposit.E.Freeze()` to `checkingDeposit` leaves a separate `"savings"` ref untouched.
+
+<details>
+<summary>Show setup</summary>
+
+Here [`Context.Service`](/effect-basics) declares the API port, `Schema.TaggedError` types network drops, and `Layer` supplies the implementation:
+
+```ts
+import { Context, Effect, Layer, Schema } from "effect";
+import { Outcome, transaction } from "flow-state";
+
+type Api = { readonly deposit: (cents: number) => Effect.Effect<{ cents: number }> };
+export class BankApi extends Context.Service<BankApi, Api>()("Bank/Api") {}
+export const BankLive = Layer.succeed(BankApi, {
+  deposit: (cents) => Effect.sleep("40 millis").pipe(Effect.as({ cents })),
+});
+export const deposit = transaction({
+  id: "Bank/deposit",
+  input: { account: Schema.String, cents: Schema.Number },
+  key: ["account"],
+  concurrency: "reject",
+  services: [BankApi],
+  commit: ({ cents }) =>
+    BankApi.use((bank) => bank.deposit(cents)).pipe(Effect.flatMap(Outcome.success)),
+});
+```
+
+</details>
+
+## Provide Effect services and runtime defaults
+
+Machines talk to APIs through service ports listed in `services` instead of importing `fetch` directly. Supply one Effect [`Layer`](/effect-basics) (wiring live implementations into your service ports) inside `runtimeSetup` to satisfy every machine at once.
+
+```ts
+import { runtimeSetup } from "flow-state";
+import { bankApp, BankLive } from "./bank";
+
+export const bankSetup = runtimeSetup({
+  app: bankApp,
+  services: BankLive, // [!code hl]
+});
+```
+
+In React, pass `bankSetup` to [`<FlowProvider>`](/apps/react) so the provider constructs and cleans up the runtime automatically. In tests, replace `BankLive` with a fake layer without editing any machine or component.
+
+<details>
+<summary>Effect note: Layer boot errors and RuntimeDefaults</summary>
+
+If `services` fails during `runtime.ready()`, the returned [`Effect`](/effect-basics) rejects with that boot error so `<FlowProvider>` surfaces it cleanly (see [Errors](/production/errors)). `RuntimeDefaults` exports operational bounds:
+
+- `freeGrace` (`100 millis`) before an unmounted provider disposes its runtime
+- `disposalBound` (`5 seconds`) for graceful runtime teardown
+- `lazyLoadTimeout` (`10 seconds`) for hydrated lazy entries
+- `entityGcTime` (`5 minutes`) for unused entity eviction
+- `loopGuard` (`5000`) for synchronous `send` chains
+
+</details>
+
+## Run the lifecycle and inspect unsettled writes
+
+Outside React—in a server handler, worker, or CLI script—you run [`Effect.gen`](/effect-basics) (Effect's async-await style generator) to control boot and cleanup explicitly across four steps:
+
+::::steps
+
+### 1. Construct and boot services
+
+Call `bankSetup.construct()`, then `yield* runtime.ready()` to start every service layer.
+
+### 2. Ensure or create actors
+
+Call `runtime.ensureActor` for named shared refs, or `runtime.createActor` for dynamic local instances.
+
+### 3. Check unsettled writes before closing
+
+Call `runtime.unsettledWrites()` inside `beforeunload` or logout handlers to see **`"InFlight"`** or uncertain **`"Held"`** lanes.
+
+### 4. Dispose cleanly
+
+Run `yield* runtime.dispose()` when finished, passing `{ forget: true }` when persistence should clear user state.
+
+::::
+
+```ts
+import { Effect, Option } from "effect";
+import { bankSetup, Deposit, checkingDeposit } from "./bank";
+
+export const runDeposit = Effect.gen(function* () {
+  const runtime = bankSetup.construct();
+  yield* runtime.ready(); // [!code hl]
+
+  const actor = runtime.ensureActor(checkingDeposit);
+  actor.send(Deposit.E.Send({ cents: 500 }));
+  console.log(Option.getOrThrow(actor.getSnapshot()).state); // → "SENDING"
+
+  console.log(runtime.unsettledWrites().length); // → 1 (InFlight or Held lanes)
+  yield* runtime.dispose();
+});
+```
+
+To attach non-React DOM handlers with `connect`, call `surfaceOf(runtime)` to get the cached [`Surface`](/reference/core-dom). In the snippet above, [`Option`](/effect-basics) wraps snapshots safely so missing actors never crash silently.
+
+## Splitting the app
+
+Large bank flows—like an identity verification drawer or tax form—shouldn't bloat your initial bundle. Replace a machine in `app` with `{ id, load }` so the code loads lazily while `flow check` still validates the full graph.
+
+```ts
+import { app } from "flow-state";
+import { DepositMachine, themeActor, ThemeMachine } from "./bank";
+
+export const bankApp = app({
+  id: "bank",
+  machines: {
+    theme: ThemeMachine,
+    deposit: DepositMachine,
+    verifyPanel: {
+      id: "Bank/VerifyPanel", // must match VerifyPanel.id
+      load: () => import("./verify-panel").then((module) => module.VerifyPanelMachine), // [!code hl]
+      context: { mode: themeActor },
+    },
+  },
+});
+```
+
+Flow State checks that `id` matches the lazy machine's `definition.id` and validates `context` wiring without bundling `./verify-panel` upfront. After hydration or `ready()`, hydrated lazy actors load within `lazyLoadTimeout` (`10 seconds`).
+
+## Pitfalls
+
+### `actorRef` refuses a machine that takes `props`
+
+:::warning
+`actorRef` addresses a shared actor that outlives any single component, whereas `props` belong to one React parent. Pass `Flow.input` or [Context](/apps/context) for shared actors, or mount prop-driven widgets locally with [`useActor`](/apps/react).
+:::
+
+### Runtime fails when creating an unregistered machine
+
+:::warning
+Every machine passed to `ensureActor` or `createActor` (including local actors from `useActor`) must appear in `app`. Keeping all machines registered eagerly or as `{ id, load }` entries ensures static checks cover the whole app.
+:::
+
+### Closing a tab still lost an uncertain deposit
+
+:::warning
+Checking only UI `isSubmitting` flags misses writes whose reply dropped into `CHECKING`. Call `runtime.unsettledWrites()` before unloading—it reports both active `"InFlight"` requests and uncertain `"Held"` lanes.
+:::
+
+## Recap
+
+- Register every machine inside `app` so static checks verify all context and service wires up front.
+- Address shared actors with `actorRef`, and supply Effect layers via `runtimeSetup`.
+- Drive standalone runtimes with `construct()`, `ready()`, `ensureActor()`, `unsettledWrites()`, and `dispose()`.
+- Split large features using `{ id, load }` entries without hiding context wires from `flow check`.
+
+**Next:** connect your `runtimeSetup` to React components in [React](/apps/react), or see full types in [Runtime & Actors Reference](/reference/core-runtime).
+
+<details>
+<summary>Full runnable example</summary>
+
+```ts
+import { Context, Effect, Layer, Option, Schema } from "effect";
+import {
+  actorRef,
+  app,
+  definition,
+  Flow,
+  machine,
+  Outcome,
+  runtimeSetup,
+  transaction,
+} from "flow-state";
+
+export class NoResponse extends Schema.TaggedError<NoResponse>()("NoResponse", {
+  why: Schema.String,
+}) {}
+
+export class BankApi extends Context.Service<
+  BankApi,
+  { readonly deposit: (cents: number) => Effect.Effect<{ readonly cents: number }, NoResponse> }
+>()("Bank/Api") {}
+
+export const BankLive = Layer.succeed(BankApi, {
+  deposit: (cents) => Effect.sleep("40 millis").pipe(Effect.as({ cents })),
+});
+
+export const deposit = transaction({
+  id: "Bank/deposit",
+  input: { account: Schema.String, cents: Schema.Number },
+  key: ["account"],
+  concurrency: "reject",
+  services: [BankApi],
+  commit: ({ cents }) =>
+    BankApi.use((bank) => bank.deposit(cents)).pipe(
+      Effect.flatMap(Outcome.success),
+      Effect.catchTag("NoResponse", Outcome.unknown),
+    ),
+});
+
+export const Deposit = definition({
+  id: "Bank/Deposit",
+  states: ["OPEN", "SENDING", "DONE", "CHECKING"],
+  events: { Send: { cents: Schema.Number } },
+  internalEvents: { Done: {}, Unsure: Flow.uncertain({}) },
+  memory: { account: Flow.input(Schema.String) },
+  operations: ({ E }) => ({
+    deposit: deposit.outcomes({ success: E.Done, failure: {}, unknown: E.Unsure }),
+  }),
+});
+
+export const DepositMachine = machine(Deposit, ({ S, O }) => ({
+  default: S.OPEN,
+  on: { Done: S.DONE, Unsure: S.CHECKING },
+  states: {
+    OPEN: {
+      on: {
+        Send: {
+          target: S.SENDING,
+          actions: [
+            O.deposit.commit(({ memory, event }) => ({
+              account: memory.account,
+              cents: event.cents,
+            })),
+          ],
+        },
+      },
+    },
+    SENDING: {},
+    DONE: {},
+    CHECKING: {},
+  },
+}));
+
+export const checkingDeposit = actorRef(DepositMachine, { account: "checking" });
+export const bankApp = app({ id: "bank-runtime", machines: { deposit: DepositMachine } });
+export const bankSetup = runtimeSetup({ app: bankApp, services: BankLive });
+
+export const program = Effect.gen(function* () {
+  const runtime = bankSetup.construct();
+  yield* runtime.ready();
+
+  const actor = runtime.ensureActor(checkingDeposit);
+  actor.send(Deposit.E.Send({ cents: 500 }));
+
+  console.log(runtime.unsettledWrites().map((entry) => entry.lanes.map((lane) => lane.state))); // → [["InFlight"]]
+  yield* Effect.sleep("60 millis");
+
+  console.log(Option.getOrThrow(actor.getSnapshot()).state); // → "DONE"
+  console.log(runtime.unsettledWrites()); // → []
+  yield* runtime.dispose();
+});
+```
+
+</details>

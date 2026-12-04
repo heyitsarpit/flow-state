@@ -1,0 +1,365 @@
+import { WritesLanesCard } from "../../components/writes-lanes-card";
+import { LostReplyCard } from "../../components/lost-reply-card";
+
+# Writes
+
+A customer clicks **Deposit $500** twice on a slow connection: either both requests hit the bank and charge `$1,000`, or the server reply drops mid-flight and a `catch` block lies and says _"Failed — try again."_
+
+<WritesLanesCard />
+
+<details>
+<summary>At a glance</summary>
+
+- **Core (`flow-state`):** `transaction`, `Outcome`, `Flow`, `definition`, `machine`, `actorRef`, `app`, `runtimeSetup`, `WriteRow`.
+- **Effect (`effect`):** `Context`, `Effect`, `Layer`, `Option`, `Schema`.
+- **Effect roles:** `Effect` wraps commits; `Context.Service` declares ports; `Layer` wires implementations; `Schema` validates inputs; `Option` holds `basedOn` versions.
+- **Rules:** every `transaction` sets `concurrency`; `Outcome.unknown` requires `Flow.uncertain({})`; `Flow.NotSent` reports blocked sends.
+
+</details>
+
+## Refuse duplicate clicks and pick a concurrency lane
+
+In plain React, `isSubmitting` booleans miss rapid double-clicks before React flushes and collapse timeouts with refusals. Declare a `transaction` instead: [`Schema`](/effect-basics) validates inputs, [`Effect`](/effect-basics) runs your commit lazily, and [`Context.Service`](/effect-basics) declares the API port.
+
+```ts
+import { Context, Effect, Schema } from "effect";
+import { Outcome, transaction } from "flow-state";
+
+type Api = { readonly deposit: (cents: number) => Effect.Effect<{ readonly cents: number }> };
+class BankApi extends Context.Service<BankApi, Api>()("Bank/Api") {}
+export const deposit = transaction({
+  id: "Bank/deposit",
+  input: { account: Schema.String, cents: Schema.Number },
+  key: ["account"],
+  concurrency: "reject", // [!code hl]
+  services: [BankApi],
+  commit: ({ cents }) =>
+    BankApi.use((bank) => bank.deposit(cents)).pipe(Effect.flatMap(Outcome.success)),
+});
+```
+
+Pick one of the four **concurrency lanes** based on what overlapping writes for the same `key` should do:
+
+- **`"reject"`** — refuses extra clicks while a write is in flight and delivers `notSent` back to the machine (best for deposits and payments).
+- **`"latest"`** — lets the active request finish, keeping only the newest queued write and replacing older waiting calls (best for account settings).
+- **`"serialize"`** — queues overlapping writes per key and executes them one by one in arrival order (best for ordered transfers).
+- **`"cancel"`** — aborts the in-flight fiber immediately and starts the newest write (best for renaming an account label).
+
+:::code-group
+
+```tsx [Before: flag drift]
+function DepositButton() {
+  const [busy, setBusy] = useState(false);
+
+  async function onDeposit() {
+    if (busy) return; // stale before React flushes; lumps dropped wire with 422
+    setBusy(true);
+    try {
+      await fetch("/api/deposit", { method: "POST" });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <button disabled={busy} onClick={onDeposit}>
+      Deposit $500
+    </button>
+  );
+}
+```
+
+```ts [After: explicit notSent]
+import { Schema } from "effect";
+import { definition, Flow } from "flow-state";
+import { deposit } from "./bank";
+
+export const Deposit = definition({
+  id: "Bank/Deposit",
+  states: ["OPEN", "SENDING", "DONE", "REFUSED", "CHECKING"],
+  events: { Send: { cents: Schema.Number } },
+  internalEvents: { Done: {}, Refused: {}, Busy: {}, Unsure: Flow.uncertain({}) },
+  memory: {},
+  operations: ({ E }) => ({
+    deposit: deposit.outcomes({
+      success: E.Done,
+      failure: { Declined: E.Refused },
+      notSent: E.Busy, // [!code hl]
+      unknown: E.Unsure,
+    }),
+  }),
+});
+```
+
+:::
+
+When `"reject"` blocks a double-click, your `notSent` mapper receives a [`Flow.NotSent`](/reference/core-operations) value (`Rejected` for busy lanes, plus disposal and persistence tags). Blocked clicks never look like server responses.
+
+<details>
+<summary>Show setup</summary>
+
+Here `Layer` wires a concrete `BankApi` implementation:
+
+```ts
+import { Context, Effect, Layer, Option, Schema } from "effect";
+
+export class Declined extends Schema.TaggedError<Declined>()("Declined", { code: Schema.String }) {}
+export class NoResponse extends Schema.TaggedError<NoResponse>()("NoResponse", {}) {}
+export type DepositInput = {
+  account: string;
+  cents: number;
+  key?: string;
+  ifMatch?: Option.Option<number>;
+};
+type Port = {
+  readonly deposit: (
+    input: DepositInput,
+  ) => Effect.Effect<{ cents: number }, Declined | NoResponse>;
+};
+export class BankApi extends Context.Service<BankApi, Port>()("Bank/Api") {}
+export const BankLive = Layer.succeed(BankApi, {
+  deposit: ({ cents }) => Effect.succeed({ cents }),
+});
+```
+
+</details>
+
+## Show checking after a lost reply
+
+A `422 Declined` and a dropped TCP socket require opposite UI states: a refusal proves the customer's balance stayed untouched, whereas a dropped reply leaves the bank's state genuinely unknown.
+
+<LostReplyCard />
+
+Inside `commit`, return `Outcome.success` once confirmed. Map definite refusals with `Outcome.failure`, and convert dropped sockets or timeouts with `Outcome.unknown`.
+
+```ts
+import { Effect, Schema } from "effect";
+import { Outcome, transaction } from "flow-state";
+import { BankApi } from "./bank";
+
+export const deposit = transaction({
+  id: "Bank/deposit",
+  input: { account: Schema.String, cents: Schema.Number },
+  key: ["account"],
+  concurrency: "reject",
+  services: [BankApi],
+  commit: (input) =>
+    BankApi.use((bank) => bank.deposit(input)).pipe(
+      Effect.flatMap((done) => Outcome.success(done)),
+      Effect.catchTag("Declined", (error) => Outcome.failure(error)), // → REFUSED
+      Effect.catchTag("NoResponse", (error) => Outcome.unknown(error)), // [!code hl]
+    ),
+});
+```
+
+<details>
+<summary>Effect note: Effect.catchTag and Outcome</summary>
+
+[`Effect.catchTag`](/effect-basics) matches one error tag (declared via `Schema.TaggedError`) and removes it from the Effect error channel while keeping others intact. Returning `Outcome.unknown` produces a nine-variant [`Flow.Unknown`](/reference/core-operations) value (`Outcome`, `StillUnknown`, and lifecycle causes).
+
+</details>
+
+Marking `Unsure` with `Flow.uncertain({})` guarantees your machine enters an explicit checking state instead of pretending the write failed. Include `O.deposit.cancel` on `Unsure` to release the lane right away for manual reconciliation, or keep the lane held while polling status and call `cancel` once settled.
+
+```ts
+import { machine } from "flow-state";
+import { Deposit } from "./deposit";
+export const DepositMachine = machine(Deposit, ({ S, O }) => ({
+  default: S.OPEN,
+  on: {
+    Done: S.DONE, // → "DONE"
+    Refused: S.REFUSED, // → "REFUSED"
+    Unsure: { target: S.CHECKING, actions: [O.deposit.cancel] }, // [!code hl]
+  },
+  states: {
+    OPEN: {
+      on: {
+        Send: {
+          target: S.SENDING,
+          actions: [O.deposit.commit(({ event }) => ({ account: "main", cents: event.cents }))],
+        },
+      },
+    },
+  },
+}));
+```
+
+If an ending needs no state change, pass `Flow.ignore` on a failure tag or `notSent` slot instead of declaring a dummy event.
+
+## Deduplicate, track progress, and cancel safely
+
+Each write attempt supplies a deterministic `attempt` ID for server deduplication and a `progress` reporter for upload bars. Adding `guarded: true` also forwards the cached [`Option`](/effect-basics) version inside `basedOn` (wrapping `Some(version)` or `None`).
+
+```ts
+import { Effect, Schema } from "effect";
+import { transaction } from "flow-state";
+import { BankApi } from "./bank";
+
+export const deposit = transaction({
+  id: "Bank/deposit",
+  input: { account: Schema.String, cents: Schema.Number },
+  key: ["account"],
+  concurrency: "reject",
+  idempotency: ["account", "cents"], // [!code hl]
+  progress: Schema.Number,
+  guarded: true,
+  services: [BankApi],
+  commit: (input, { attempt, basedOn, progress }) => {
+    progress(0.5); // → WriteRow.progress === 0.5
+    return BankApi.use((bank) => bank.deposit({ ...input, key: attempt.id, ifMatch: basedOn }));
+  },
+});
+```
+
+Your machine's write handle `O.deposit` offers four extra controls for real-world edge cases:
+
+- **Guarded retries:** dispatch `O.deposit.retry` inside an ending handler, guarded by `O.deposit.retryable({ times: 2 })` (or check `O.deposit.idle(key)` before starting conflicting writes).
+- **Optimistic read updates:** pass `optimistic` as the second option on `O.deposit.commit` so [reads](/network/reads) update immediately and roll back on failure.
+- **Targeted cancellation:** pass `{ attempt }` when cancelling from a notice so dismissing an older toast never aborts a newer transfer.
+- **Keep alive on abandon:** inside reusable [fragments](/machines/fragments), pass `{ onDispose: false }` to `O.deposit.cancel` so a write can finish after its owner unmounts.
+
+## Pitfalls
+
+### My button froze in `SENDING` on a double-click
+
+:::warning
+With `"reject"` concurrency, a second click delivers `notSent` while the first request stays in flight. Map `notSent` to an event like `E.Busy` that keeps `SENDING` active instead of dropping the outcome.
+:::
+
+### A dropped connection moved the UI to `REFUSED`
+
+:::warning
+Leaving transport errors in the Effect failure channel tells Flow State the bank refused the request. Catch network drops with `Effect.catchTag` and return `Outcome.unknown` so the machine moves to `CHECKING` instead.
+:::
+
+### Dismissing an old notice cancelled a newer transfer
+
+:::warning
+Calling `O.deposit.cancel(key)` alone aborts whichever write currently heads that lane. Save the `attempt` ID from the outcome context and pass `{ attempt }` to `cancel` so old banners miss newer flights.
+:::
+
+## Recap
+
+- Choose `reject`, `latest`, `serialize`, or `cancel` per key on every `transaction` to govern overlapping sends.
+- Separate `Outcome.failure` from `Outcome.unknown` using `Flow.uncertain({})`.
+- Map `notSent` (`Flow.NotSent`) so blocked double-clicks stay off the wire.
+- Pass `attempt.id`, `idempotency`, `basedOn`, `progress`, and `optimistic` directly from your write setup.
+
+**Next:** stream real-time balance updates in [Streams](/network/streams), or inspect all contract types in [Operations & Feeds](/reference/core-operations).
+
+<details>
+<summary>Full runnable example</summary>
+
+```ts
+import { Context, Effect, Layer, Option, Schema } from "effect";
+import {
+  actorRef,
+  app,
+  definition,
+  Flow,
+  machine,
+  Outcome,
+  runtimeSetup,
+  transaction,
+} from "flow-state";
+
+export class Declined extends Schema.TaggedError<Declined>()("Declined", {
+  code: Schema.String,
+}) {}
+
+export class NoResponse extends Schema.TaggedError<NoResponse>()("NoResponse", {
+  why: Schema.String,
+}) {}
+
+export class BankApi extends Context.Service<
+  BankApi,
+  {
+    readonly deposit: (input: {
+      readonly account: string;
+      readonly cents: number;
+    }) => Effect.Effect<{ readonly cents: number }, Declined | NoResponse>;
+  }
+>()("Bank/Api") {}
+
+export const deposit = transaction({
+  id: "Bank/deposit",
+  input: { account: Schema.String, cents: Schema.Number },
+  key: ["account"],
+  concurrency: "reject",
+  services: [BankApi],
+  commit: (input) =>
+    BankApi.use((bank) => bank.deposit(input)).pipe(
+      Effect.flatMap((done) => Outcome.success(done)),
+      Effect.catchTag("Declined", (error) => Outcome.failure(error)),
+      Effect.catchTag("NoResponse", (error) => Outcome.unknown(error)),
+    ),
+});
+
+export const Deposit = definition({
+  id: "Bank/Deposit",
+  states: ["OPEN", "SENDING", "DONE", "REFUSED", "CHECKING"],
+  events: { Send: { cents: Schema.Number }, Reset: {} },
+  internalEvents: {
+    Done: {},
+    Refused: { code: Schema.String },
+    Busy: {},
+    Unsure: Flow.uncertain({}),
+  },
+  memory: { lastCents: Flow.initial(Schema.Number, 0) },
+  operations: ({ E }) => ({
+    deposit: deposit.outcomes({
+      success: E.Done,
+      failure: { Declined: E.Refused.from((error) => ({ code: error.code })) },
+      notSent: E.Busy,
+      unknown: E.Unsure,
+    }),
+  }),
+});
+
+export const DepositMachine = machine(Deposit, ({ S, O }) => ({
+  default: S.OPEN,
+  on: {
+    Done: S.DONE,
+    Refused: S.REFUSED,
+    Busy: S.SENDING,
+    Unsure: { target: S.CHECKING, actions: [O.deposit.cancel] },
+    Reset: S.OPEN,
+  },
+  states: {
+    OPEN: {
+      on: {
+        Send: {
+          target: S.SENDING,
+          updateMemory: ({ event }) => ({ lastCents: event.cents }),
+          actions: [O.deposit.commit(({ event }) => ({ account: "main", cents: event.cents }))],
+        },
+      },
+    },
+    SENDING: {},
+    DONE: {},
+    REFUSED: {},
+    CHECKING: {},
+  },
+}));
+
+export const depositActor = actorRef(DepositMachine, "main");
+export const bankApp = app({ id: "bank-writes", machines: { deposit: DepositMachine } });
+
+export const droppedLayer = Layer.succeed(BankApi, {
+  deposit: () => Effect.fail(new NoResponse({ why: "socket dropped" })),
+});
+
+export const program = Effect.gen(function* () {
+  const runtime = runtimeSetup({ app: bankApp, services: droppedLayer }).construct();
+  yield* runtime.ready();
+
+  const actor = runtime.ensureActor(depositActor);
+  actor.send(Deposit.E.Send({ cents: 500 }));
+  yield* Effect.sleep("20 millis");
+
+  console.log(Option.getOrThrow(actor.getSnapshot()).state); // → "CHECKING"
+  yield* runtime.dispose();
+});
+```
+
+</details>

@@ -1,0 +1,360 @@
+# Entities & Domains
+
+:::warning[Experimental & evolving (`@task.V3.T171`)]
+The normalized entity store is **experimental** while Rev 3 API updates (`@task.V3.T171`) are queued. Known v1 caveats in the shipped code today:
+
+- `Domain.entry.get` returns `{ pages, stale }` rather than the upcoming tagged union (`Pending` / `Landed` / `Gone` / `Denied`).
+- Partial entity picks, `Entity.where`, `Entity.isDeleted`, field-scoped PATCH tracking, and `invalidateAll` aren't built yet; `serverMatches` takes 1 argument.
+- Domain writes forbid `"cancel"` concurrency and call-site `optimistic` options; `Entity.order` rejects non-primary-key string fields.
+
+For everyday single-key reads and writes, start with [Reads](/network/reads) and [Writes](/network/writes).
+:::
+
+You display a bank transfer in both a recent-transfers list and a detail drawer; when the customer cancels that transfer, the drawer updates optimistically while the list keeps showing `"pending"` until a full reload.
+
+```text
+  RECENT LIST   ─┐
+                 ├─► NORMALIZED STORE [Transfer #42 · rev 3 · PATCH] ─► SERVER CONFIRM ✓
+  DETAIL DRAWER ─┘
+```
+
+_Normalized entities store each record once by primary key so reads, writes, and feeds update every matching list together._
+
+<details>
+<summary>At a glance</summary>
+
+- **Core (`flow-state`):** `entity`, `asc`, `desc`, `domain`, `read`, `write`, `listen`, plus `where` combinators (`and`, `or`, `eq`, `gt`, `serverMatches`, and 9 others).
+- **Effect (`effect`):** `Context`, `Effect`, `Layer`, `Option`, `Schema`.
+- **Effect roles:** `Schema` defines record fields; `Context.Service` and `Layer` wire APIs; `Effect` runs commits; `Option` holds `basedOn` versions.
+- **Rules:** cover every list input in `where`, `pagedBy`, or `.ignoring`; versioned deletes require `{ version }`; `Entity.delta` takes the entity's version field; `listen` requires `"every"`.
+
+</details>
+
+## Store normalized bank records once
+
+Declare each record shape once using `entity` with a `primaryKey` and [`Schema`](/effect-basics) (to validate fields at boundaries). Add a numeric `version` field so writes and live updates never overwrite newer server state out of order.
+
+```ts
+import { Schema } from "effect";
+import { entity } from "flow-state";
+
+export const Transfer = entity({
+  id: "Bank/Transfer",
+  fields: {
+    id: Schema.String,
+    account: Schema.String,
+    status: Schema.Literals(["pending", "sent", "cancelled"]),
+    cents: Schema.Number,
+    revision: Schema.Number,
+  },
+  primaryKey: "id", // [!code hl]
+  version: "revision",
+});
+```
+
+Declare reusable sort projections with `Transfer.order`. Both `asc` and `desc` sort numeric fields, `Date` fields, or primary keys:
+
+```ts
+import { Transfer } from "./bank";
+
+export const transferOrder = Transfer.order((transfer, { desc, asc }) => [
+  desc(transfer.cents), // [!code hl]
+  asc(transfer.id),
+]);
+```
+
+`Transfer` also exposes normalized update and read helpers:
+
+- **`Transfer.patch`** applies optimistic field updates during an in-flight write.
+- **`Transfer.delete`** marks a record deleted optimistically or confirms removal with `{ version }`.
+- **`Transfer.delta`** applies a partial server update at a newer `revision` from a stream event.
+- **`Transfer.row`** inserts a full server record from a feed; **`Transfer.get`** reads one record passively from a snapshot.
+
+<details>
+<summary>Show setup</summary>
+
+Here [`Context.Service`](/effect-basics) declares the API port, [`Effect`](/effect-basics) wraps async calls, [`Option`](/effect-basics) carries optional `basedOn` versions, and `Layer` provides test or live handlers:
+
+```ts
+import { Context, type Effect, type Option, Schema } from "effect";
+import { resource } from "flow-state";
+import { Transfer } from "./bank";
+
+export class NotFound extends Schema.TaggedError<NotFound>()("NotFound", {}) {}
+type Row = typeof Transfer.Record.Type;
+type Api = { readonly byId: (id: string) => Effect.Effect<Row, NotFound> };
+export class TransfersApi extends Context.Service<TransfersApi, Api>()("Bank/TransfersApi") {}
+export const transferById = resource({
+  id: "Bank/transferById",
+  input: { id: Schema.String },
+  output: Transfer.Record,
+  key: ["id"],
+  staleTime: "1 minute",
+  gcTime: "5 minutes",
+  services: [TransfersApi],
+  lookup: ({ id }) => TransfersApi.use((api) => api.byId(id)),
+});
+```
+
+</details>
+
+## Coordinate queries, writes, and feeds together
+
+A `domain` groups related queries, optimistic mutations, and sequenced streams around your shared entities. Every matching list and derived count stays consistent automatically across views.
+
+```ts
+import { and, domain, eq, read } from "flow-state";
+import { listTransfers, Transfer, transferById, transferOrder } from "./bank";
+
+export const BankTransfers = domain("Bank", {
+  byId: read(transferById)
+    .one(Transfer)
+    .byKey(({ input }) => ({ id: input.id }))
+    .gone("NotFound"),
+  list: read(listTransfers)
+    .list(Transfer, ({ output }) => output.items)
+    .where(({ record, input }) =>
+      and(eq(record.account, input.account), eq(record.status, input.status)),
+    ) // [!code hl]
+    .orderBy(transferOrder)
+    .pagedBy("cursor", ({ output }) => output.nextCursor),
+});
+```
+
+Set `guarded: true` on write contracts so [`commit`](/network/writes) receives the entity's known version inside `basedOn` (`Option`). On the domain entry, attach `.predicts` for instant optimistic patches and `.confirms` when the server returns the final revision.
+
+```ts
+import { domain, eq, listen, write } from "flow-state";
+import { cancelTransfer, Transfer, transferEvents } from "./bank";
+
+export const TransferOps = domain("BankOps", {
+  cancel: write(cancelTransfer)
+    .predicts(({ input }) => Transfer.patch({ id: input.id }, { status: "cancelled" })) // [!code hl]
+    .confirms(({ input, output }) =>
+      Transfer.delete({ id: input.id }, { version: output.revision }),
+    ),
+  events: listen(transferEvents)
+    .as([Transfer], (ev) => Transfer.delta({ id: ev.id }, { status: ev.status, revision: ev.seq }))
+    .covers(({ record, input }) => eq(record.account, input.account)),
+});
+```
+
+Bind `BankTransfers.outcomes(...)` inside your definition's `operations` map. If a machine only reads or listens, pass `BankTransfers` directly in `operations` without mapping write endings:
+
+```ts
+// Inside definition({ ... }):
+operations: ({ E }) => ({
+  Transfers: BankTransfers.outcomes({ // [!code hl]
+    cancel: { success: E.Cancelled, failure: { Declined: E.Failed }, unknown: E.Unsure },
+  }),
+}),
+```
+
+## Filter, sort, and paginate collections
+
+Inside your machine, subscribe to lists with `O.Transfers.list.subscribe` and request later pages with `O.Transfers.list.more`. Outside transitions, call `BankTransfers.list.get` (omitting the cursor field) to project pages from a snapshot.
+
+```ts
+import { BankTransfers } from "./bank";
+
+// Inside a transition: fetch the next page (cursor is omitted automatically)
+const moreAction = O.Transfers.list.more(({ memory }) => ({
+  account: memory.account,
+  status: memory.status,
+})); // [!code hl]
+
+// Outside transitions, project assembled pages from a snapshot:
+const pages = (snapshot: { readonly state: string }) =>
+  BankTransfers.list.get(snapshot, { account: "main", status: "pending" })?.pages; // → [[{ id: "tx-1", ... }]]
+```
+
+Every `where` filter evaluates locally as `Yes`, `No`, or `Maybe` so Flow State knows which lists need repair after a write:
+
+- **Equality and order:** `eq`, `gt`, `lt`, `isNull` (plus `gte`, `lte`, and `between`)
+- **Sets and ranges:** `oneOf`, `contains`, `overlaps`
+- **Boolean and server hints:** `and`, `or`, `not`, and `serverMatches` (always evaluates to `"Maybe"` so server-ranked search rows stay intact)
+
+Use `.ignoring` for request inputs that don't filter records locally, and `.unaffectedBy` for fields that shouldn't invalidate list membership. See all 14 `where` combinators in [Entities & Domains Reference](/reference/core-domains).
+
+## Pitfalls
+
+### App startup throws `UncoveredReadInput`
+
+:::warning
+Every input field on a list or derived read must appear in `where`, `pagedBy`, or `.ignoring`. Pass metadata like auth headers or page sizes to `.ignoring` so Flow State excludes them from local filtering.
+:::
+
+### `Entity.order` rejects sorting by a string title
+
+:::warning
+`Entity.order` allows `asc` and `desc` only on numbers, `Date` fields, or the string `primaryKey`. Client code can't replicate server text collations, so use `.unordered()` on server-sorted reads instead.
+:::
+
+### Domain write rejected `concurrency: "cancel"`
+
+:::warning
+Writes coordinated by a `domain` forbid `"cancel"` concurrency and call-site `optimistic` options on `commit`. Pick `"reject"`, `"latest"`, or `"serialize"` and declare optimistic predictions via `.predicts` on the domain entry.
+:::
+
+## Recap
+
+- Model each record shape once with `entity` (`primaryKey` and `version`) and reusable sort orders.
+- Coordinate queries, optimistic writes, and live streams inside one `domain`.
+- Filter lists using `where` combinators (`eq`, `gt`, `and`, `serverMatches`) and paginate with `.more` and `.get`.
+- Expect API evolution as v1's flat `{ pages, stale }` view transitions toward Rev 3 tagged outcomes.
+
+**Next:** compose multiple machines in [App & Runtime](/apps/app-and-runtime), or inspect every combinator in [Entities & Domains Reference](/reference/core-domains).
+
+<details>
+<summary>Full runnable example</summary>
+
+```ts
+import { Context, Effect, Layer, Option, Schema } from "effect";
+import {
+  actorRef,
+  app,
+  definition,
+  domain,
+  entity,
+  eq,
+  Flow,
+  machine,
+  Outcome,
+  read,
+  resource,
+  runtimeSetup,
+  transaction,
+  write,
+} from "flow-state";
+
+export class Declined extends Schema.TaggedError<Declined>()("Declined", {
+  code: Schema.String,
+}) {}
+
+export const Transfer = entity({
+  id: "Bank/Transfer",
+  fields: {
+    id: Schema.String,
+    account: Schema.String,
+    cents: Schema.Number,
+    status: Schema.Literals(["pending", "cancelled"]),
+    revision: Schema.Number,
+  },
+  primaryKey: "id",
+  version: "revision",
+});
+
+export const transferOrder = Transfer.order((transfer, { asc }) => [asc(transfer.id)]);
+
+export class TransfersApi extends Context.Service<
+  TransfersApi,
+  {
+    readonly list: (account: string) => Effect.Effect<ReadonlyArray<typeof Transfer.Record.Type>>;
+    readonly cancel: (id: string) => Effect.Effect<typeof Transfer.Record.Type, Declined>;
+  }
+>()("Bank/TransfersApi") {}
+
+export const listTransfers = resource({
+  id: "Bank/listTransfers",
+  input: { account: Schema.String },
+  key: ["account"],
+  output: Schema.Array(Transfer.Record),
+  staleTime: "1 minute",
+  gcTime: "5 minutes",
+  services: [TransfersApi],
+  lookup: ({ account }) => TransfersApi.use((api) => api.list(account)),
+});
+
+export const cancelTransfer = transaction({
+  id: "Bank/cancelTransfer",
+  input: { id: Schema.String },
+  key: ["id"],
+  output: Transfer.Record,
+  concurrency: "reject",
+  guarded: true,
+  services: [TransfersApi],
+  commit: ({ id }) =>
+    TransfersApi.use((api) => api.cancel(id)).pipe(
+      Effect.flatMap((row) => Outcome.success(row)),
+      Effect.catchTag("Declined", (err) => Outcome.failure(err)),
+    ),
+});
+
+export const BankTransfers = domain("Bank", {
+  list: read(listTransfers)
+    .list(Transfer, ({ output }) => output)
+    .where(({ record, input }) => eq(record.account, input.account))
+    .orderBy(transferOrder),
+  cancel: write(cancelTransfer)
+    .one(Transfer)
+    .predicts(({ input }) => Transfer.patch({ id: input.id }, { status: "cancelled" })),
+});
+
+export const Ledger = definition({
+  id: "Bank/Ledger",
+  states: ["READY"],
+  events: { Cancel: { id: Schema.String } },
+  internalEvents: { Cancelled: {}, Failed: {}, Unsure: Flow.uncertain({}) },
+  memory: { account: Flow.initial(Schema.String, "main") },
+  operations: ({ E }) => ({
+    Transfers: BankTransfers.outcomes({
+      cancel: {
+        success: E.Cancelled,
+        failure: { Declined: E.Failed },
+        unknown: E.Unsure,
+      },
+    }),
+  }),
+});
+
+export const LedgerMachine = machine(Ledger, ({ S, O }) => ({
+  default: S.READY,
+  on: { Cancelled: {}, Failed: {}, Unsure: {} },
+  states: {
+    READY: {
+      activities: [O.Transfers.list.subscribe(({ memory }) => ({ account: memory.account }))],
+      on: {
+        Cancel: { actions: [O.Transfers.cancel.commit(({ event }) => ({ id: event.id }))] },
+      },
+    },
+  },
+}));
+
+export const ledgerActor = actorRef(LedgerMachine, "main");
+export const bankApp = app({ id: "bank-domains", machines: { ledger: LedgerMachine } });
+export const TransfersLive = Layer.succeed(TransfersApi, {
+  list: () =>
+    Effect.succeed([{ id: "tx-1", account: "main", cents: 500, status: "pending", revision: 1 }]),
+  cancel: (id) =>
+    Effect.succeed({ id, account: "main", cents: 500, status: "cancelled", revision: 2 }),
+});
+
+export const program = Effect.gen(function* () {
+  const runtime = runtimeSetup({ app: bankApp, services: TransfersLive }).construct();
+  yield* runtime.ready();
+
+  const actor = runtime.ensureActor(ledgerActor);
+  yield* Effect.sleep("20 millis");
+  const before = Option.getOrThrow(actor.getSnapshot());
+  console.log(
+    BankTransfers.list
+      .get(before, { account: "main" })
+      ?.pages[0]?.map((item) => [item.id, item.status]),
+  );
+  // → [["tx-1", "pending"]]
+
+  actor.send(Ledger.E.Cancel({ id: "tx-1" }));
+  yield* Effect.sleep("20 millis");
+  const after = Option.getOrThrow(actor.getSnapshot());
+  console.log(
+    BankTransfers.list
+      .get(after, { account: "main" })
+      ?.pages[0]?.map((item) => [item.id, item.status]),
+  );
+  // → [["tx-1", "cancelled"]]
+
+  yield* runtime.dispose();
+});
+```
+
+</details>
