@@ -122,25 +122,34 @@ Check every interactive card in `apps/docs/src/components/` and `code:apps/docs/
 
 ---
 
-## 4. API reference micro-quality (examples-first policy) [proposed: agent lead 2026-12-04]
+## 4. API reference micro-quality (zero-signature policy) [decided: user 2026-12-04]
 
-- **R1 — Drop heavy generic `SIGNATURE` walls for examples-first anatomy (`0–2`):**
-  `code:apps/docs/scripts/reference.ts#renderSignatureSection` currently prints `**Signature**` ahead of `**Example**`
-  and surfaces oversized compiler expansions (`Trait` 208 lines, `Subroutine` 189 lines, `PropertyTestFailed` 370 lines,
-  `subroutine` 786-char line) plus truncated `summarizeLargeSignature` blocks (`MachineStory`, `Cut`).
-  - **Proposed layout (`react.dev/reference/react`):** `Summary` → `When to use` → `Details` / `Gotchas` →
-    `See` → `Example — <Title>`. Drop heavy generic `**Signature**` blocks (**examples-only** default, relying on
-    Twoslash / editor hover), or keep `**Signature**` only when tiny/readable (`<= 4` lines, `<= 2` type params such as
-    `deny` or `useNow`), pending user/Opus decision.
-- **R2 — Titled, runnable `@example` sections (`0–2`):** Every primary export carries `@example <Title>` rendering
-  as `**Example — <Title>**` (`code:apps/docs/vocs.config.ts`), with zero untitled `**Example**` stubs or code blocks
-  buried inside `**Details**`.
-- **R3 — Zero signature/source drift (`0–2`):** Any remaining curated or JSDoc type descriptions must match
-  `packages/flow-state-v3/src/` verbatim (flag `WriteRow` in `code:apps/docs/scripts/reference.ts` where curated output
-  shows fake `_tag: "Idle" | ...` instead of `pending` / `retryCount` / `uncertain` / `waiting` from
-  `code:packages/flow-state-v3/src/core/rows.ts#WriteRow`).
-- **R4 — Clean `{@link}` resolution (`0–2`):** Zero raw `{@link}` tags; dotted members (`Feed.multiplex`,
-  `Entity.order`, `Story.render`) and overloaded type/value slugs resolve unambiguously.
+- **R1 — Zero TypeScript signatures (`react.dev/reference/react` anatomy) (`0–2`):**
+  Zero `**Signature**` blocks or TypeScript declaration walls (`declare function`, `export type`,
+  `<details><summary>Full TypeScript signature</summary>`) anywhere in API Reference (`/reference/*`). Replace
+  signatures entirely with **examples + inline field comments** and **field-by-field sections** in `react.dev` order:
+  Summary → `**When to use**` → `**Parameters**` / `**Options**` / `**Fields**` / `**Returns**` / `**Variants**` →
+  `**Example — <Title>**` → `**Gotchas**` / Caveats → `**See**`. Update `code:apps/docs/vocs.config.ts#EYEBROW_RE`
+  for those eyebrows, and remove `CONCISE_SIGNATURES`, `summarizeLargeSignature`, and `renderSignatureSection` in
+  `code:apps/docs/scripts/reference.ts`.
+- **R2 — Titled, runnable `@example` sections & field comments (`0–2`):**
+  Every primary export and namespace member carries at least one titled `@example <Title>` rendering as
+  `**Example — <Title>**` (`code:apps/docs/vocs.config.ts`) with inline field comments showing how options and
+  callbacks compose; zero untitled `**Example**` stubs, zero code examples buried inside `**Details**`, and parent
+  examples rendered *before* child `####` members (never misattributed like `handle` onto `handle.presenting`).
+- **R3 — Zero field-list / JSDoc drift vs. v3 source (`0–2`):**
+  Every `**Parameters**`, `**Options**`, `**Fields**`, `**Returns**`, `**Variants**`, and `**Gotchas**` list matches
+  `packages/flow-state-v3/src/` verbatim, verified against the TypeScript AST at doc-generation time (eliminating
+  handwritten/drifted signatures like `WriteRow`, `FeedFailure`, `verdictOf`, `PropertyTestFailed`, `Entity`,
+  `transaction.idempotency`, `Model`, and `Flow.Unknown`'s `"eight"` vs. 9 variants), with accurate `guideLink`
+  routes and `<= 18`-char sidebar titles.
+- **R4 — Anchorable `Flow.*` & `Feed.*` entries and clean `{@link}` resolution (`0–2`):**
+  Render individual `####` anchorable entries (with clean `#slug` anchors and TOC entries) for `Flow.*`
+  (`Flow.initial`, `Flow.input`, `Flow.private`, `Flow.uncertain`, `Flow.context`, `Flow.state`, `Flow.exit`,
+  `Flow.callback`, `Flow.guard`, `Flow.optional`, `Flow.entry`, `Flow.ignore`, `Flow.NotSent`, `Flow.Unknown`) and
+  `Feed.*` (`Feed.live`, `Feed.ping`, `Feed.down`, `Feed.more`, `Feed.done`, `Feed.gone`, `Feed.callback`,
+  `Feed.multiplex`, plus types), as well as `Story.*` and `Fake.*`. Eliminate `#foo-1` value/type slug collisions and
+  fail doc generation on unresolved `{@link}` tags.
 
 ---
 
