@@ -1,66 +1,111 @@
 ---
 page docs-rubric
-description Rubric for reviewing Flow State docs with Hydrogen agents and whole-site structure inspired by Effect UI, Effect v4 onboarding, and Alchemy.
+description Quality rubric (21-point scale), 4 Hydrogen review angles, and 3-second blind screenshot interviews.
 ---
-# Docs quality rubric and site structure (dev only)
+# Docs quality rubric (dev only)
 
-**Bottom line:** every docs page is written for a TypeScript + React developer seeing Flow State for the first time.
-Reviewers (4 parallel Hydrogen agents, each on one angle) score pages against the six criteria below and return
-`file:line` findings. Once scores are strong, fresh Hydrogen agents undergo blind comprehension interviews using only
-the docs.
+**Bottom line:** every docs page is written for a TypeScript + React developer seeing Flow State for the first time,
+while keeping upfront contracts and verbatim runnable proofs accessible for AI agents. Site structure, sidebar
+budgets, 6-part page anatomy, three-tier Effect rules, Bank examples, and Card kit specs live in @page.docs-site-plan
+(@page.docs-site-plan#thesis, @page.docs-site-plan#exact-guide-count-and-sidebar-budget,
+@page.docs-site-plan#one-canonical-domain, @page.docs-site-plan#six-part-page-anatomy,
+@page.docs-site-plan#tone-and-code-rules, @page.docs-site-plan#effect-in-three-tiers,
+@page.docs-site-plan#for-ai-readers, @page.docs-site-plan#budget, and @page.docs-site-plan#53-card-kit). Four parallel
+Hydrogen reviewers score each page on seven 0–3 criteria (max 21) and return `file:line` findings. Once scores reach
+`>= 18/21` with zero `0`s, fresh Hydrogen agents undergo blind comprehension interviews—including a **3-second
+single-click screenshot test** on interactive illustrations—using only the docs.
 
-## Whole-site structure
+## Review rubric (0–3 per criterion, max 21) [proposed: agent lead 2026-12-04]
 
-Inspired by `react.dev/learn`, `react.dev/reference/react`, `ui.effect.website`, `effect.website/docs/v4/onboarding`, and
-`alchemy.run`: separate the conceptual overview from hands-on setup, lead with UI and network syncing, make per-section
-human readability and code exposition top priority, and push operational concerns (persistence, SSR, diagnostics) to
-the end.
+Inspired by `react.dev/learn`, `react.dev/reference/react`, `effect.website/docs/v4/api`, and `visual-effect`.
 
-1. **Start Here**
-   - **What is Flow State?** (`/`, `index.mdx`): conceptual one-pager for fresh eyes—network-to-state syncing thesis,
-     React-first progressive tour, static analysis, composition, invariant-driven development, inert Stories, and
-     "Also included" (persistence, SSR/Next.js, lazy features, diagnostics).
-   - **Getting Started** (`/getting-started`): install, first working React + network machine, first Story, first
-     `flow check`.
-2. **Core Concepts**
-   - **Machines** (states, memory, events, guards, timers, rules)
-   - **Syncing Network Data** (reads, writes & lanes, honest uncertain endings, streams)
-   - **Composing with Fragments** (traits, subroutines, shared context)
-   - **React** (provider, actors, consistent views, emits, time)
-   - **App & Runtime** (Effect Layer services, lifecycle & cleanup)
-3. **Verification & Tooling**
-   - **Stories** (inert declarative scripts + Fakes)
-   - **Testing & Invariants** (deterministic runs, rules & coverage, property tests, traces)
-   - **Presentations & the UI Bridge** (`handle` + playing Stories over real React UI)
-   - **Inspection & the CLI** (static graph, live inspector, redaction, `flow` commands)
-4. **Production & Operations**
-   - **Persistence & Reload** (opt-in durability, IndexedDB, custom stores, second tabs)
-   - **Server Rendering & Lazy Features** (SSR / Next.js hydration, lazy loading)
-   - **Errors & Diagnostics** (`FlowError`, safe rendering, `/errors`)
-5. **API Reference** (generated from doc comments)
-   - Core, React, Testing, Inspect, Persistence, Server
+1. **Fresh-eyes & 3-tier Effect** (@page.docs-site-plan#effect-in-three-tiers):
+   - **0 (Fails):** Effect prerequisite banner present, or insider/Effect jargon dumped unexplained.
+   - **1 (Weak):** most terms glossed, but 3+ concepts assume prior context or miss collapsed Effect notes.
+   - **2 (Good):** zero Effect banner; Tier 1 one-line gloss + link on first use; at most 1–2 minor jumps.
+   - **3 (Strong):** every concept earned by UI problem first; clean 3-tier Effect glossing; zero internal jargon
+     (`"owed ending"`).
+2. **Thesis, Bank & 3s visuals** (@page.docs-site-plan#thesis, @page.docs-site-plan#budget):
+   - **0 (Fails):** problem buried; illustration fails 3s screenshot test or keeps legends, tiles, logs, or
+     Play/Pause/Step.
+   - **1 (Weak):** hook present, but domain drifts, uses `↻`, or card has `> 3` elements or extra controls.
+   - **2 (Good):** typed-endings thesis up front; Bank default; card obeys `<= 3` elements, 1 control + Reset, `✓`.
+   - **3 (Strong):** opening nails replaced `useState`/`useMutation` pattern; post-click screenshot passes 3s caption
+     test effortlessly.
+3. **Prose & API cleanliness** (@page.docs-site-plan#tone-and-code-rules):
+   - **0 (Fails):** sentences pack 3+ API names or dump full API catalog inline instead of teaching common 20%.
+   - **1 (Weak):** multiple sections read like an API index or break present-tense / 2nd-person voice.
+   - **2 (Good):** plain English, bug before mechanism, `<= 2` API names/sentence across nearly all prose.
+   - **3 (Strong):** thoughtful peer tone (`react.dev/learn`), `<= 2` API names/sentence, common 20% taught deeply, rest
+     linked to Reference.
+4. **Code exposition & pacing** (@page.docs-site-plan#one-canonical-domain, @page.docs-site-plan#tone-and-code-rules):
+   - **0 (Fails):** blocks `> 20` lines, test scaffolding (`runRules: []`, `assert.equal`), golfed names (`b`/`e`/`m`),
+     or broken first block.
+   - **1 (Weak):** missing section-start imports, `"Show setup"` missing on repeats, or `> 15`-line first example.
+   - **2 (Good):** self-contained `<= 15`-line opener; `<= 20`-line blocks, real Bank names, 1 highlight, `// →`
+     results.
+   - **3 (Strong):** reads like `react.dev`: natural Bank names, clean imports, string durations early, `// →`
+     outputs, zero test clutter.
+5. **Page anatomy & readability** (@page.docs-site-plan#six-part-page-anatomy):
+   - **0 (Fails):** missing 6-part anatomy, keeps `"In this guide, you will learn:"` box, or raw CLI walls outside
+     `<details>`.
+   - **1 (Weak):** formulaic labels or headings phrased as API nouns instead of reader goals / pitfall symptoms.
+   - **2 (Good):** 6-part rhythm (Hook, Visual, collapsed `At a glance`, goal tasks, symptom `Pitfalls`, `Recap` +
+     file).
+   - **3 (Strong):** effortless human pacing (`/` honored as comprehensive one-pager), crisp `<details>` CLI blocks,
+     verbatim runnable file.
+6. **Accuracy, caveats & AI readiness** (@page.docs-site-plan#for-ai-readers):
+   - **0 (Fails):** invents unbuilt APIs (`Story.machine.setContext`, `advance({ next: { key } })`, `entity.match`) or
+     omits critical limits.
+   - **1 (Weak):** accurate core APIs, but omits @task.V3.T171 experimental note, v1 persistence limits, or
+     `At a glance` contracts.
+   - **2 (Good):** 100% built v3 APIs; accurate @task.V3.T171 / v1 persistence caveats; upfront contracts + runnable
+     file present.
+   - **3 (Strong):** verified against `packages/flow-state-v3` & `apps/docs/examples/`; clear human & `/llms.txt` /
+     `/llms-full.txt` contracts with zero drift.
+7. **Site fit, scope & handoff** (@page.docs-site-plan#exact-guide-count-and-sidebar-budget):
+   - **0 (Fails):** breaks sidebar budget (`<= 13` / `<= 19` / `<= 18`), mixes `> 1` domain/page, or dumps advanced
+     features early.
+   - **1 (Weak):** minor domain/scope creep or missing inline cross-links / `/reference/*` links.
+   - **2 (Good):** right altitude (`/` one-pager; early guides hold advanced APIs); `<= 1` domain/page; clean handoff.
+   - **3 (Strong):** exact right altitude per route, tight 6-group sidebar fit, seamless inline cross-links and
+     Reference links.
 
-## Review rubric (0–3 per criterion, max 21)
+## Four review angles (parallel Hydrogen sidecars) [proposed: agent lead 2026-12-04]
 
-| Criterion                              | 0 (Fails)                                                                 | 1 (Weak)                                                                         | 2 (Good)                                                                                          | 3 (Strong)                                                                                                  |
-| -------------------------------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| **1. Fresh-eyes clarity**              | Assumes insider knowledge; drops unexplained project/Effect jargon.       | Explains most terms, but 3+ concepts assume prior context.                       | Clear to a TS/React dev; at most 1–2 minor jumps.                                                 | Every new term is earned by the problem before it; zero insider assumptions.                                |
-| **2. Thesis & React-first flow**       | Core problem buried; floating non-UI snippets go nowhere.                 | Mentions network syncing late or mixes UI and non-UI unevenly.                   | Network-to-state thesis up front; UI-first flow with minor detours.                               | Opening nails network-outcome syncing; every early section lands in UI; progressive order feels effortless. |
-| **3. Prose cleanliness (no API soup)** | Paragraphs rattle off 4+ API names/flags per sentence.                    | Several paragraphs read like an API index.                                       | Plain English prose; rare inline API clutter.                                                     | Prose explains ideas cleanly; API names appear only where earned or inside code blocks.                     |
-| **4. Code exposition & pacing**        | 40+ line walls of code or cramped golfed snippets that read like tests.   | Several blocks exceed ~25 lines, feel mechanical, or teach 3+ ideas at once.     | Blocks are ~8–22 lines, human-formatted, focused, with helpful callouts/highlights.               | Every code block reads like `react.dev`: natural names, spacious layout, teaches one idea clearly.          |
-| **5. Human readability (per section)** | Dry spec prose or AI-template phrasing; sections feel robotic.            | Readable overall, but multiple sections feel terse, dense, or formulaic.         | Warm, direct, human-written voice across most sections; clear why-before-how.                     | Every section reads like a thoughtful human engineer teaching a peer (`react.dev/learn` quality).           |
-| **6. Accuracy & pillar coverage**      | Invents unbuilt APIs or misses core pillars.                              | Covers features accurately but misses a core pillar or misorders Stories/handle. | Accurate v3 APIs; covers static analysis, composition, invariants, honest endings, inert Stories. | 100% real v3 APIs; every core pillar shines without over-explaining edge cases.                             |
-| **7. Site fit & handoff**              | Includes mechanical detours (package maps, early hydration) or dead ends. | Minor scope creep or weak links to next steps.                                   | Right altitude for the page's role; clear next links.                                             | Exact right altitude; reader knows what Flow State is and where to click next.                              |
+1. **Fresh-eyes reader & 3s visual tester** (Criteria 1 & 2): verify zero Effect prerequisite banner, check 3-tier
+   Effect glossing (Tier 1 inline 1-line gloss + link, Tier 2 collapsed `"Effect note"`, Tier 3 link-only), confirm
+   replaced `useState`/`useEffect`/`useMutation` code appears before Flow where relevant, and run the **3-second
+   single-click screenshot acceptance test** on illustrations (fresh reader shown post-click screenshot states the
+   caption within ~3s; flag any `> 3` elements, `> 1` action control + Reset, `↻` instead of `✓`, or any
+   `DiagramLegend`, `StateTile` grid, attempt log, raw `WriteRow`, manual server button, `ModeSegmented` switcher, or
+   `Play/Pause/Step`).
+2. **Page anatomy & prose editor** (Criteria 3 & 5): verify the **6-part page anatomy** (Hook -> Illustration ->
+   collapsed `At a glance` -> goal-titled Task sections -> symptom-headed Pitfalls -> `Recap` + Next/Reference +
+   collapsed verbatim runnable file; flag any `"In this guide, you will learn"` box), enforce `<= 2` API names per
+   sentence, 2nd-person/present-tense/contractions/1-idea-per-paragraph voice, bug-before-mechanism order, `<details>`
+   CLI outputs, common-20% depth (rest linked to Reference), and `/` honoring @page.docs-site-plan#home-page-one-pager.
+3. **Code exposition & Bank domain reviewer** (Criterion 4): verify self-contained `<= 15`-line opening example with
+   imports, all code blocks `<= 20` lines, canonical `apps/docs/examples/bank/` names (`<= 1` domain/page, no
+   `b`/`e`/`m` abbreviations), imports on each section's first block, single highlighted idea, results as `// →`
+   comments, string durations (`"3 seconds"`) in early guides, `"Show setup"` collapse for repeated setup, and zero
+   `runRules: []`, `assert.equal`, or internal jargon (`"owed ending"`).
+4. **v3 accuracy, AI-readability & site-fit auditor** (Criteria 6 & 7): verify every snippet against
+   `packages/flow-state-v3` and `apps/docs/examples/` (flag unbuilt `Story.machine.setContext`,
+   `advance({ next: { key } })`, `entity.match`, and stale `guideLink` entries or titles in
+   code:apps/docs/scripts/reference.ts#conceptRoutes), verify @task.V3.T171 experimental/evolving notes on
+   `Entities & Domains` and shipped v1 single-writer / second-tab-unpersisted limits (@plan.Persistence.O7,
+   @task.V3.T27) on `Persistence`, check **AI-readability** (self-contained first example + `At a glance` contracts +
+   collapsed verbatim runnable proof + clean Markdown for `/llms.txt` / `/llms-full.txt`), and verify sidebar budgets
+   (`<= 13` / `<= 19` / `<= 18`), inline cross-links, and progressive disclosure.
 
-## Four review angles (parallel Hydrogen sidecars)
+## Blind comprehension & 3-second screenshot interviews
 
-1. **Fresh-eyes reader** (Criteria 1 & 2): flag every sentence, term, or code line that assumes prior Flow State
-   knowledge, or any example that does not connect to a real UI outcome.
-2. **Human readability & prose editor** (Criteria 3 & 5): review **section by section** for human readability—flag any
-   paragraph that sounds robotic, dry, spec-like, or packed with API soup, and compare against `react.dev/learn`
-   exposition (why before how, warm direct voice, concrete mental models).
-3. **Code exposition & pacing reviewer** (Criterion 4): review **every code block** as human teaching material—flag
-   cramped formatting, awkward test-style variable names, blocks over ~22 lines, blocks teaching multiple ideas at once,
-   or missing/noisy highlights and comments. Code exposition is top priority.
-4. **Architecture & v3 accuracy auditor** (Criteria 6 & 7): check every snippet against `packages/flow-state-v3` and
-   `apps/docs/examples/`, verify all core pillars are present in the right progressive order, and flag scope creep.
+After page scores reach `>= 18/21` with zero `0`s:
+
+1. **3-second illustration check** [decided: user 2026-12-04]: hand fresh Hydrogen agents a single post-click
+   screenshot of an illustration (with no surrounding prose) and ask what happened; they must echo the card's caption
+   sentence within ~3 seconds (@page.docs-site-plan#acceptance-test).
+2. **End-to-end doc check** [proposed: agent lead 2026-12-04]: hand fresh Hydrogen agents only the docs (plus
+   `/llms.txt` / `/llms-full.txt` when testing AI navigation) and verify they can explain Flow State's mental model,
+   locate the right guide/API, and implement a Bank feature whose Story passes without hitting unexplained gaps.
