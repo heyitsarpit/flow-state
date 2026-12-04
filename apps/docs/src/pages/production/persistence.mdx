@@ -1,135 +1,412 @@
-import { PersistenceTabsDemo } from "../../components/persistence-tabs-demo";
+import { PersistenceTabsCard } from "../../components/persistence-tabs-card";
 
-# Persistence, Reload & Second Tabs
+# Persistence
 
-Most state in a web app — search input text, open modals, hover state — should disappear when the user reloads the page. A small subset — a shopping cart, an unsent draft, or an in-flight payment — should survive a reload cleanly.
+Reloading the browser mid-flow usually destroys in-memory drafts or—worse—lets a user resubmit a payment that already started, while a second open tab silently overwrites IndexedDB out from under the first. Flow State lets you mark specific machines with `persist: true`, restore confirmed state without replaying side effects, and fence a second tab cleanly.
 
-In this guide, you will learn:
+<PersistenceTabsCard />
 
-- How to opt individual machines into browser persistence while keeping others ephemeral.
-- How to wipe persisted data cleanly when a user signs out.
-- How reloads recover in-flight writes honestly and why a second browser tab stays isolated.
-- How to plug in a custom storage backend and verify it with the built-in contract suite.
+<details>
+<summary>At a glance: imports, Effect types & rules</summary>
 
-## Opt-in durability with `persist: true`
+- **Imports:** `definition`, `Flow`, `machine`, `runtimeSetup` from `"flow-state"`; `layerIndexedDb`, `layerMemory`, `Store`, `StorageFailure`, `StoreScope` from `"flow-state/persistence"`; `Fake`, `Story`, `Tab`, `forkReloads`, `storeContract` from `"flow-state/testing"`.
+- **Effect types:** [`Layer`](https://effect.website) for store wiring, [`Effect.gen`](https://effect.website) for sequencing async setup/cleanup, [`Effect.mapError`](https://effect.website) for typed store errors, and [`Schema`](https://effect.website) for persisted memory (see [Effect Basics](/effect-basics)).
+- **Rules enforced:**
+  - Setting `persistence` in `runtimeSetup` requires a `Store` service in `services` (verified at compile time) and a non-empty `scope` string (checked at construction; a missing `Store` fails `ready()` with `StorageFailure`).
+  - Local actors (`createActor`, `useActor`) never persist, even for `persist: true` machines.
+  - **Shipped v1 single-writer limit:** Tab 1 owns the scope lock (`navigator.locks`); a second tab reports `SecondTabNoPersistence`, runs normally without saving or restoring, stays unpersisted even after Tab 1 closes, and only commits on persisted identities end `NotSent` with `NoPersistence`.
 
-Add **`persist: true`** to any machine whose state and memory should survive reloads. Machines without it reset cleanly on every page load:
+</details>
+
+## Opt specific machines into storage with `persist: true`
+
+Keep transient UI inputs like search queries ephemeral while saving durable drafts like a shopping cart. Add `persist: true` to the machine's `definition`:
 
 ```ts
 import { Schema } from "effect";
-import { definition, Flow } from "flow-state";
+import { definition, Flow, machine } from "flow-state";
 
+const memory = { skus: Flow.initial(Schema.Array(Schema.String), []) };
 export const Cart = definition({
-  id: "shop/Cart",
+  id: "Shop/Cart",
   persist: true, // [!code hl]
+  states: ["OPEN"],
+  events: { Add: { sku: Schema.String } },
+  memory,
+});
+export const CartMachine = machine(Cart, ({ S }) => ({ default: S.OPEN, states: { OPEN: {} } }));
+```
+
+Choose `layerIndexedDb()` in production (which opens a dedicated per-app database by default) and `layerMemory()` with `persistence: { captureMs: 0 }` in tests so writes flush immediately instead of coalescing on the 5-second default interval:
+
+:::code-group
+
+```ts [Browser setup]
+import { app, runtimeSetup } from "flow-state";
+import { layerIndexedDb } from "flow-state/persistence";
+import { CartMachine, SearchMachine } from "./shop";
+
+const shopApp = app({ id: "shop", machines: { cart: CartMachine, search: SearchMachine } });
+
+export const browserSetup = runtimeSetup({
+  app: shopApp,
+  services: layerIndexedDb(), // [!code hl]
+  scope: "user-42", // isolates each signed-in user's saved data
+  persistence: {}, // enables persistence (captureMs defaults to 5000ms)
+});
+```
+
+```ts [Test setup]
+import { app, runtimeSetup } from "flow-state";
+import { layerMemory } from "flow-state/persistence";
+import { CartMachine, SearchMachine } from "./shop";
+
+const shopApp = app({ id: "shop", machines: { cart: CartMachine, search: SearchMachine } });
+
+export const testSetup = runtimeSetup({
+  app: shopApp,
+  services: layerMemory(), // [!code hl]
+  scope: "user-42",
+  persistence: { captureMs: 0 }, // flush immediately in tests (default is 5000ms)
+}); // → flushed after each turn in memory
+```
+
+:::
+
+To persist fetched read cache entries independently of actors, pass `{ persist: true, output: MySchema }` on `resource(...)` (see [Reads](/network/reads)). Transactions and streams never take `persist`, though positioned stream bookmarks persist automatically inside their owning persisted actor.
+
+## Recover in-flight writes and forget state on logout
+
+If the browser reloads while a write is still in flight, Flow State never blindly repeats the remote request. On restore, queued commits that never left the client end as `NotSent` (`Restored`), while already acknowledged writes whose reply was lost restore as `unknown` (`Restored`) so your machine moves to its checking or recovery state honestly.
+
+When a user signs out, pass `{ forget: true }` to `runtime.dispose(...)` so every record in that scope is cleared before ownership releases:
+
+```ts
+import { Effect } from "effect";
+import { testSetup } from "./shop";
+
+export const signOut = Effect.gen(function* () {
+  const runtime = testSetup.construct();
+  yield* runtime.ready();
+  yield* runtime.dispose({ forget: true }); // [!code hl]
+}); // → clears every record in scope "user-42"
+```
+
+In Stories, use `.reload({ inflight: "abort" | "land", lostAcked })` and `.disposeRuntime({ forget: true })` to prove recovery paths, or run `forkReloads(story, visit)` to inject crashes at every step position without O(N²) replay cost. If a record's schema changed incompatibly across deploys (`RecordShapeChanged`) or fails decoding (`RecordUndecodable`), Flow quarantines the bytes and boots cleanly from initial state.
+
+## Handle second-tab behavior in v1
+
+:::info[Shipped v1 single-writer behavior]
+In v1, persistence uses single-writer Web Locks (`navigator.locks`) plus store fencing (`StorageFailure({ reason: "fenced" })`). Automatic multi-tab handover is planned separately; today, the first tab owns storage for that `(app, scope)` pair.
+:::
+
+When a user opens a second tab on the same `(app, scope)`:
+
+1. Tab 2 reports `SecondTabNoPersistence` once at `ready()`, then **runs normally without saving or restoring anything**—all in-memory transitions, local actors, and non-persisted writes work as usual.
+2. Tab 2 **stays in unpersisted mode even after Tab 1 closes**, until Tab 2 reloads (when no owner holds the lock) or a fresh tab opens and acquires ownership.
+3. **Only a persisted identity's (`persist: true` shared actor) commit ends `NotSent` with `NoPersistence`** (`Flow.NotSent`), preventing duplicate unrecorded writes while keeping ephemeral machines working.
+
+Test multi-tab and lock scenarios deterministically using `Tab` and `.openTab(...)`, or simulate Web Lock failures with `Fake.locks`:
+
+```ts
+import { Story, Tab } from "flow-state/testing";
+import { Cart, cart, shopRules, testSetup } from "./shop";
+
+const second = Tab("second");
+
+const tabs = await Story.app(testSetup, { id: "shop/tabs", fixtures: [], runRules: shopRules })
+  .ensure(cart)
+  .send(cart, Cart.E.Add({ sku: "tea" }))
+  .openTab(second, (tab) => tab.ensure(cart).checkpoint("second")) // [!code hl]
+  .checkpoint("first")
+  .run();
+
+tabs.checkpoints.first.read(cart)?.memory.skus; // → ["tea"]
+tabs.checkpoints.second.read(cart)?.memory.skus; // → [] (runs normally, unpersisted)
+```
+
+## Build and verify a custom `Store` with `storeContract`
+
+For native or server environments like SQLite in Electron or AsyncStorage in React Native, implement the Effect `Store` service (`load`, `write(batch)`, `clear`) reading `{ app, scope }` from `StoreScope`. Map backend errors to `StorageFailure({ reason })` (`"quota"`, `"closed"`, `"aborted"`, `"fenced"`, or `"failed"`), then verify your `Layer` with `storeContract`:
+
+:::code-group
+
+```ts [Custom Store & StoreScope]
+import { Effect, Layer } from "effect";
+import { Store, StorageFailure, StoreScope } from "flow-state/persistence";
+import { openScopeDb } from "./sqlite";
+
+export const layerSqliteStore = Layer.effect(
+  Store,
+  Effect.gen(function* () {
+    const { app, scope } = yield* StoreScope; // [!code hl]
+    const db = yield* openScopeDb(app, scope);
+
+    return Store.of({
+      load: db.loadAll().pipe(Effect.mapError(() => new StorageFailure({ reason: "failed" }))),
+      write: (batch) =>
+        db.tx(batch).pipe(Effect.mapError(() => new StorageFailure({ reason: "fenced" }))),
+      clear: db.clearAll().pipe(Effect.mapError(() => new StorageFailure({ reason: "closed" }))),
+    });
+  }),
+);
+```
+
+```ts [Verify with storeContract]
+import { describe, it } from "vitest";
+import { storeContract } from "flow-state/testing";
+import { layerSqliteStore } from "./sqlite-store";
+
+storeContract("sqlite store", layerSqliteStore, { describe, it }); // [!code hl]
+// → registers 17 contract tests verifying writes, fencing, and disposal
+```
+
+:::
+
+<details>
+<summary>Effect note: Layer.effect, Effect.gen, and Effect.mapError in custom Stores</summary>
+
+`Layer.effect(Store, Effect.gen(...))` constructs your `Store` inside the Runtime's service scope so `StoreScope` (`{ app, scope }`) is available at boot, and `Effect.mapError(...)` converts driver exceptions into typed `StorageFailure` errors (see [Effect Basics](/effect-basics) and [`Layer`](https://effect.website)).
+
+</details>
+
+`storeContract` registers 17 contract tests verifying atomic multi-key writes, issue ordering, fencing across reopened scopes, exact UTF‑8/1MB string preservation, and `closed` refusal after disposal.
+
+## Pitfalls
+
+### My second tab stayed unpersisted after closing the first tab
+
+:::warning
+In v1, once a tab boots under `SecondTabNoPersistence`, it stays unpersisted for its entire lifetime even after the owning tab closes. Show the user a non-blocking banner when `SecondTabNoPersistence` is reported and let them reload once the other tab closes.
+:::
+
+### A remote write on tab 2 ended immediately with `NotSent { NoPersistence }`
+
+:::warning
+Shared actors of `persist: true` machines require durable attempt storage before calling remote adapters, so their commits decline as `NotSent` (`NoPersistence`) when persistence is unavailable. Machines without `persist: true` (and local `useActor` instances) never rely on durable attempt logs and send normally in tab 2.
+:::
+
+### Adding `persist: true` gave a `Store` or `scope` type error
+
+:::warning
+`runtimeSetup` checks at compile time that enabling `persistence` provides both a non-empty `scope` string and a `Store` layer (`layerIndexedDb()` or `layerMemory()`). If you swap in a custom `Layer` that forgets `Store`, `runtime.ready()` also fails at boot with `StorageFailure`.
+:::
+
+## Recap
+
+- **Selective durability:** Mark only machines that need reload survival with `persist: true` and configure `scope` plus `layerIndexedDb()` or `layerMemory()`.
+- **Honest recovery & clean sign-out:** In-flight writes resolve as `Restored` instead of replaying silently, and `runtime.dispose({ forget: true })` wipes scope records cleanly.
+- **Single-writer v1 tabs:** Tab 2 runs unpersisted (`SecondTabNoPersistence`), stays unpersisted if Tab 1 closes, and rejects persisted writes with `NotSent` (`NoPersistence`).
+- **Custom backends:** Implement `Store` reading `StoreScope`, fail with `StorageFailure`, and verify atomicity with `storeContract`.
+- **Next:** [Server Rendering](/production/ssr) hydrates initial renders from the server, and [Privacy](/production/privacy) controls what leaves the device in traces and SSR payloads.
+- **Reference:** [Persistence](/reference/persistence) and [Stories & Config](/reference/testing-stories).
+
+<details>
+<summary>Full runnable example (05-persistence/01-persist-and-restore.ts)</summary>
+
+```ts
+// Persist, restore and forget
+
+// Prose: TBD
+
+import assert from "node:assert/strict";
+import { Effect, Layer, Option, Schema } from "effect";
+import { actorRef, app, definition, Flow, machine, runtimeSetup } from "flow-state";
+import {
+  layerIndexedDb,
+  layerMemory,
+  Store,
+  StorageFailure,
+  StoreScope,
+} from "flow-state/persistence";
+import { Story, storeContract } from "flow-state/testing";
+
+// Prose: TBD
+
+// Example: a machine that is saved, and one that is not
+export const Cart = definition({
+  id: "Docs/Cart",
+  persist: true,
   states: ["OPEN"],
   events: { Add: { sku: Schema.String } },
   memory: { skus: Flow.initial(Schema.Array(Schema.String), []) },
 });
 
+export const CartMachine = machine(Cart, ({ S }) => ({
+  default: S.OPEN,
+  states: {
+    OPEN: {
+      on: { Add: { updateMemory: ({ memory, event }) => ({ skus: [...memory.skus, event.sku] }) } },
+    },
+  },
+}));
+
 export const Search = definition({
-  id: "shop/Search",
-  // Ephemeral — resets to "" on every reload
+  id: "Docs/Search",
   states: ["OPEN"],
   events: { Type: { text: Schema.String } },
   memory: { text: Flow.initial(Schema.String, "") },
 });
-```
 
-Next, attach a store layer and a **`scope`** (such as the signed-in user's ID or workspace name, isolating one user's saved data from another's) to `runtimeSetup`:
+export const SearchMachine = machine(Search, ({ S }) => ({
+  default: S.OPEN,
+  states: { OPEN: { on: { Type: { updateMemory: ({ event }) => ({ text: event.text }) } } } },
+}));
 
-```ts
-import { app, runtimeSetup } from "flow-state";
-import { layerIndexedDb, layerMemory } from "flow-state/persistence";
+export const cart = actorRef(CartMachine, "cart");
+export const search = actorRef(SearchMachine, "search");
 
+// Prose: TBD
+
+// Example: choose a scope and a store in the setup
 export const shopApp = app({ id: "shop", machines: { cart: CartMachine, search: SearchMachine } });
 
-// In the browser:
-export const browserSetup = runtimeSetup({
+export const shopSetup = runtimeSetup({
   app: shopApp,
-  services: layerIndexedDb(), // [!code hl]
-  scope: "shop",
-});
-
-// In deterministic tests (captureMs: 0 flushes writes immediately):
-export const testSetup = runtimeSetup({
-  app: shopApp,
-  services: layerMemory(), // [!code hl]
+  services: layerMemory(),
   scope: "shop",
   persistence: { captureMs: 0 },
 });
-```
 
-When the page reloads, `Cart` comes back with its saved items intact, while `Search` starts fresh with `""`.
+const browserSetup = runtimeSetup({
+  app: shopApp,
+  services: layerIndexedDb(),
+  scope: "shop",
+  persistence: { captureMs: 0 },
+});
 
-## Clearing saved state on logout
+// Prose: TBD
 
-When a user signs out, pass `{ forget: true }` when disposing the Runtime so persisted storage for that scope is wiped cleanly:
+// Example: the same app over the browser's IndexedDB, reloaded
+export const browserReloads = Story.app(browserSetup, {
+  id: "shop/browser-reloads",
+  fixtures: [],
+  runRules: [],
+})
+  .ensure(cart)
+  .send(cart, Cart.E.Add({ sku: "tea" }))
+  .reload()
+  .checkpoint("after");
 
-```ts
-// In your app's logout handler:
-yield * runtime.dispose({ forget: true }); // [!code hl]
-```
+// Example: check the saved cart came back
+const browserReloaded = await browserReloads.run();
 
-You can test the exact same logout flow inside a Story with `.disposeRuntime({ forget: true })` followed by `.reload()`:
+assert.deepEqual(browserReloaded.checkpoints.after.read(cart)?.memory.skus, ["tea"]);
 
-```ts
-import { Story } from "flow-state/testing";
+// Prose: TBD
 
-export const forgets = Story.app(testSetup, { id: "shop/forgets", fixtures: [], runRules: [] })
+// Example: reload and see what came back
+export const reloads = Story.app(shopSetup, { id: "shop/reloads", fixtures: [], runRules: [] })
+  .ensure(cart)
+  .ensure(search)
+  .send(cart, Cart.E.Add({ sku: "tea" }))
+  .send(search, Search.E.Type({ text: "sh" }))
+  .checkpoint("before")
+  .reload()
+  .checkpoint("after");
+
+// Example: check the saved machine came back and the other did not
+const reloaded = await reloads.run();
+
+assert.deepEqual(reloaded.checkpoints.before.read(cart)?.memory.skus, ["tea"]);
+
+assert.deepEqual(reloaded.checkpoints.after.read(cart)?.memory.skus, ["tea"]);
+
+assert.equal(reloaded.checkpoints.before.read(search)?.memory.text, "sh");
+
+assert.equal(reloaded.checkpoints.after.read(search)?.memory.text, "");
+
+// Prose: TBD
+
+// Example: close the Runtime and forget what it saved
+export const forgets = Story.app(shopSetup, { id: "shop/forgets", fixtures: [], runRules: [] })
   .ensure(cart)
   .send(cart, Cart.E.Add({ sku: "tea" }))
   .reload()
   .checkpoint("saved")
-  .disposeRuntime({ forget: true }) // [!code hl]
+  .disposeRuntime({ forget: true })
   .reload()
   .checkpoint("forgotten");
-```
 
-At `"saved"`, `cart.memory.skus` is `["tea"]`. After `disposeRuntime({ forget: true })` and another `.reload()`, `cart.memory.skus` is `[]`.
+// Example: check nothing came back
+const forgotten = await forgets.run();
 
-## Reloading with in-flight writes and second tabs
+assert.deepEqual(forgotten.checkpoints.saved.read(cart)?.memory.skus, ["tea"]);
 
-Two tricky browser scenarios come up in every production app:
+assert.deepEqual(forgotten.checkpoints.forgotten.read(cart)?.memory.skus, []);
 
-1. **Reloading while a write is still in flight.** If the user refreshes mid-deposit, Flow State records the owed ending and delivers an honest outcome on restore rather than silently dropping it. In Stories, simulate this with `.reload({ inflight: "abort" })` or `.reload({ inflight: "land" })` — and use `Fake.storage.hold()` when you want to test storage write failures.
-2. **Opening the app in a second tab.** Rather than letting two tabs race and overwrite each other's durable state, Flow State isolates secondary tabs from overwriting the primary tab's store. Test it directly in a Story with `.openTab(...)`:
+// Prose: TBD
 
-```ts
-import { Story, Tab } from "flow-state/testing";
+// Example: a custom store over a Map
+const scopes = new Map<string, { records: Map<string, string>; claim: number }>();
 
-const second = Tab("second");
+export const layerMapStore = Layer.effect(
+  Store,
+  Effect.gen(function* () {
+    const { app: appId, scope } = yield* StoreScope;
+    const key = `${appId}/${scope}`;
+    const held = scopes.get(key) ?? { records: new Map<string, string>(), claim: 0 };
+    const mine = { claim: 0, open: true };
 
-export const twoTabs = Story.app(testSetup, { id: "shop/two-tabs", fixtures: [], runRules: [] })
-  .ensure(cart)
-  .send(cart, Cart.E.Add({ sku: "tea" }))
-  .openTab(second, (tab) => tab.ensure(cart).checkpoint("second")) // [!code hl]
-  .send(cart, Cart.E.Add({ sku: "jam" }))
-  .checkpoint("first");
-```
+    scopes.set(key, held);
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        mine.open = false;
+      }),
+    );
 
-The primary tab holds `["tea", "jam"]`, while the second tab stays isolated without corrupting the primary store.
+    const refusal = () => {
+      if (!mine.open) return Option.some(new StorageFailure({ reason: "closed" }));
 
-<PersistenceTabsDemo />
+      return mine.claim === held.claim
+        ? Option.none()
+        : Option.some(new StorageFailure({ reason: "fenced" }));
+    };
 
-## Custom `Store` and `storeContract`
+    return Store.of({
+      load: Effect.suspend(() => {
+        if (!mine.open) return Effect.fail(new StorageFailure({ reason: "closed" }));
 
-If you need a custom persistence backend — such as SQLite in Electron or AsyncStorage in React Native — implement the Effect `Store` service (`load`, `write`, `clear`), reading the current app and scope from `StoreScope`.
+        held.claim += 1;
+        mine.claim = held.claim;
 
-Then verify your implementation against Flow State's built-in **`storeContract`** test suite:
+        return Effect.succeed(new Map(held.records));
+      }),
+      write: (batch) =>
+        Effect.suspend(() => {
+          const refused = refusal();
 
-```ts
-import { storeContract } from "flow-state/testing";
+          if (Option.isSome(refused)) return Effect.fail(refused.value);
 
-storeContract("my custom store", myStoreLayer, {
-  describe,
-  it,
+          for (const { key: record, value } of batch)
+            if (Option.isSome(value)) held.records.set(record, value.value);
+            else held.records.delete(record);
+
+          return Effect.void;
+        }),
+      clear: Effect.suspend(() => {
+        const refused = refusal();
+
+        if (Option.isSome(refused)) return Effect.fail(refused.value);
+
+        held.records.clear();
+        held.claim += 1;
+
+        return Effect.void;
+      }),
+    });
+  }),
+);
+
+// Example: check it against the store contract
+const cases: Array<{ readonly name: string; readonly body: () => Promise<void> }> = [];
+
+storeContract("map store", layerMapStore, {
+  describe: (_name, body) => body(),
+  it: (name, body) => cases.push({ name, body }),
 });
+
+for (const { body } of cases) await body();
 ```
 
-`storeContract` automatically verifies load/write round-trips, deletions, stale-writer protection across reloads, and closed-store error handling so your backend behaves identically to `layerIndexedDb()`.
-
-## Next up
-
-- [Server Rendering & Lazy Features](/production/ssr-and-lazy) — dehydrate on the server, hydrate in React / Next.js, and code-split lazy machines.
-- [Errors & Diagnostics](/production/errors) — handle boundary errors and inspect the error catalog.
+</details>

@@ -1,64 +1,226 @@
-# Errors & Diagnostics
+# Errors
 
-Flow State draws a clear line between two kinds of problems:
+When malformed JSON reaches an event constructor or a database layer fails during startup, catching generic `Error` strings makes production alerts unreadable—or worse, prints unsanitized user input with terminal escape sequences straight into your logs. Flow State separates expected domain outcomes inside machines from boundary `FlowError` values, each carrying typed `Diagnostic` entries and safe formatters paired with `npx flow explain <Code>`.
 
-- **Expected domain failures** (like a declined card or offline server) — handled as typed `Outcome` values inside your machines.
-- **Boundary and configuration failures** (like malformed JSON hitting an event constructor or a service layer failing at boot) — reported as typed **`FlowError`** values carrying structured **`Diagnostic`** entries.
+```sh
+npx flow explain SchemaValidation
+```
 
-In this guide, you will learn:
+<details>
+<summary>Sample output</summary>
 
-- How to catch and format boundary validation errors cleanly.
-- How to handle Runtime boot failures in Effect's error channel.
-- How to look up every error code in the catalog or from the CLI.
+```text
+SchemaValidation · 3 reasons
+  │ InputRefused      error
+  │ InputUnencodable  error
+  ╰─ PropsRefused      error
 
-## Catching a `FlowError` at an untyped boundary
+────────────────────────────────────────────────────────────────────────────────────────────
+✓ explained SchemaValidation
+```
 
-Every event constructor validates its payload against the Effect `Schema` declared on the machine's `definition`. If untrusted data — such as a parsed URL parameter or webhook payload — fails validation, Flow State raises a `FlowError` containing structured diagnostics:
+</details>
+
+<details>
+<summary>At a glance: imports, Effect types & rules</summary>
+
+- **Imports:** `FlowError`, `Diagnostic`, `Code`, `Classification`, `render`, `renderAll`, `Format` from `"flow-state"`; `Effect`, `Layer`, `Result`, `Schema` from `"effect"`.
+- **Effect types:** [`Result.try`](https://effect.website) and [`Result.isFailure`](https://effect.website) for catching synchronous throws cleanly, plus [`Effect.flip`](https://effect.website), [`Effect.gen`](https://effect.website), and [`Layer.effectDiscard`](https://effect.website) for testing boot failures (see [Effect Basics](/effect-basics)).
+- **Rules enforced:**
+  - Expected domain failures (a declined card, a dropped reply) belong in `Outcome` on your machine (`Writes`), never as thrown `FlowError`s.
+  - Every `FlowError` carries a closed `code` (`Code`), a non-empty `diagnostics` tuple (`Classification`: `"Failure" | "Defect" | "Interruption"`), and optional in-process `.cause`.
+  - `render` and `renderAll` escape all control/bidirectional characters (`\uXXXX`) and never print `FlowError.cause`.
+
+</details>
+
+## Catch boundary validation errors with `FlowError`
+
+Every event constructor and actor input validates against the `Schema` on your `definition`. When untrusted input—like a query parameter or webhook body—breaks that contract, Flow raises a `FlowError` holding structured `Diagnostic` entries:
 
 ```ts
-import { Result } from "effect";
-import { FlowError, renderAll } from "flow-state";
+import { Result, Schema } from "effect";
+import { definition, FlowError, renderAll } from "flow-state";
 
-function sendFromQuery(rawAmount: unknown) {
-  const result = Result.try(() => Counter.E.Add({ by: rawAmount as number }));
+const events = { Send: { cents: Schema.Number } };
+const Deposit = definition({ id: "Bank/Deposit", states: ["OPEN"], events, memory: {} });
 
-  if (Result.isFailure(result) && result.failure instanceof FlowError) {
-    console.error(result.failure.code); // e.g. "SchemaValidation" // [!code hl]
-    console.error(renderAll(result.failure, "terse")); // [!code hl]
+function handleWebhook(rawCents: unknown) {
+  const checked = Result.try(() => Deposit.E.Send({ cents: rawCents as number })); // [!code hl]
+  if (Result.isFailure(checked) && checked.failure instanceof FlowError) {
+    checked.failure.code; // → "InvalidEvent"
+    renderAll(checked.failure, "terse"); // → "InvalidEvent in E.Send.cents; ..."
   }
 }
 ```
 
-## Handling a Runtime boot failure
+Handle expected business or network failures as machine `Outcome` transitions in [Writes](/network/writes). Reserve `FlowError` handling for untyped external inputs, invalid configs, and boot failures.
 
-If an Effect `Layer` fails while constructing your Runtime — for example, a database or config layer fails to initialize — `runtime.ready()` fails in Effect's error channel with a `FlowError`:
+## Handle Runtime boot failures cleanly
+
+If an Effect `Layer` fails while constructing services during `runtime.ready()`, `ready()` rejects in Effect's failure channel with a `FlowError` whose `.code` is `"Defect"` (`diagnostics[0].details.reason` is `"ServicesFailed"`). Passing `persistence` without a `Store` layer fails with `"StorageFailure"`:
 
 ```ts
 import { Effect, Layer } from "effect";
 import { app, FlowError, render, runtimeSetup } from "flow-state";
+import { DepositMachine } from "./bank";
 
 export const bootApp = Effect.gen(function* () {
   const setup = runtimeSetup({
-    app: app({ id: "counter", machines: { counter: CounterMachine } }),
-    services: Layer.effectDiscard(Effect.fail("missing config")),
+    app: app({ id: "bank", machines: { deposit: DepositMachine } }),
+    services: Layer.effectDiscard(Effect.fail("missing API key")),
   });
 
   const error = yield* Effect.flip(setup.construct().ready()); // [!code hl]
-
-  if (error instanceof FlowError) {
-    console.error(error.code, error.diagnostics[0]?.classification); // "Defect", "Defect"
-    console.error(render(error.diagnostics[0], "terse"));
-  }
+  error instanceof FlowError; // → true
+  error.code; // → "Defect"
+  render(error.diagnostics[0], "terse"); // → "Defect in services; the services Layer failed to build"
 });
 ```
 
-## Safe formatting and the Error Code Catalog
+<details>
+<summary>Effect note: Result.try, Effect.flip, and test Layers</summary>
 
-Use **`render(diagnostic, "terse")`** or **`renderAll(error, "terse")`** when printing diagnostics to terminals or logs. They escape unsafe control and bidi characters and omit raw `FlowError.cause` internals so log lines stay clean and predictable. _(For keeping user secrets out of traces and SSR payloads, mark fields with `Schema.Redacted` or `{ sensitive: true }` — see [Static Analysis, Inspection & the CLI](/tooling/inspection-and-cli).)_
+`Result.try` and `Result.isFailure` wrap synchronous throws cleanly as data without `try/catch`. Inside boot tests, `Layer.effectDiscard(Effect.fail(...))` builds a failing service layer inside `Effect.gen`, and `Effect.flip` swaps the failure channel so you can format `error` directly while `.cause` stays in-process (see [Effect Basics](/effect-basics) and [`Effect`](https://effect.website)).
 
-For `FlowError`, `Diagnostic`, `Code`, and `render` signatures, see [Errors & Diagnostics](/reference/core-errors) — or run `npx flow explain <Code>` right from your terminal to inspect any error code.
+</details>
 
-## Next up
+## Print safe diagnostics with `render` and `renderAll`
 
-- [Errors & Diagnostics](/reference/core-errors) — API reference for `FlowError`, `Diagnostic`, `Code`, and `render`.
-- [Static Analysis, Inspection & the CLI](/tooling/inspection-and-cli) — learn about `Schema.Redacted`, `flow check`, and `flow explain`.
+Never interpolate `error.message` or `error.cause` directly into logs—untrusted strings can inject newlines or right-to-left overrides that forge log lines. Pass diagnostics safely to `render` or `renderAll`:
+
+```ts
+import { render, renderAll, type FlowError } from "flow-state";
+
+function formatForLog(error: FlowError) {
+  render(error.diagnostics[0], "text"); // 4-line summary + details + fix
+  renderAll(error, "terse"); // one line per diagnostic, \uXXXX escaped // [!code hl]
+  renderAll(error, "json"); // → '[{"classification":"Failure","code":...}]'
+}
+```
+
+Both functions escape C0/DEL/C1 control chars, line/paragraph separators, and bidirectional overrides (`\uXXXX`), and drop `error.cause` completely so stacks and fiber IDs stay inside the process.
+
+## Troubleshoot any error code with `npx flow explain`
+
+Instead of hunting through documentation tables when a code appears in CI or browser logs, pass the code directly to the CLI:
+
+::::steps
+
+### Copy the code from `FlowError` or `flow check`
+
+Every boundary error and snapshot issue carries a closed `Code` string (such as `SchemaValidation` or `StorageFailure`).
+
+### Run `npx flow explain <Code>`
+
+Run `npx flow explain <Code>` (even outside a project without `flow.config.ts`) to list its exact closed reasons and severity. Add `--format json` for machine-readable output.
+
+### Match common production codes
+
+| Code                                         | What went wrong                                       | Where to fix                                                                         |
+| -------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `SchemaValidation` / `InvalidEvent`          | Input, props, or event payload failed Schema decode   | Validate untrusted inputs or check event fields                                      |
+| `DehydratePersistentSetup`                   | Persisted `setup` passed to server `dehydrate`        | Use a separate unpersisted server `runtimeSetup` ([SSR](/production/ssr))            |
+| `HydrateOutsideProvider`                     | `<Hydrate>` mounted outside `<FlowProvider>`          | Move `<Hydrate>` inside `<FlowProvider>` ([SSR](/production/ssr))                    |
+| `StorageFailure`                             | Missing `Store`, quota full, closed, or fenced store  | Provide `layerIndexedDb()` or handle reason ([Persistence](/production/persistence)) |
+| `SecondTabNoPersistence`                     | Another tab already holds the scope lock              | Expected in v1; reload after owner closes ([Persistence](/production/persistence))   |
+| `SharedContract`                             | Two operations on one machine write the same contract | Keep one write operation per write contract                                          |
+| `SharedTransaction` (`InvalidConfiguration`) | Two machines commit the same `transaction`            | Commit from one machine or silence in `flow.config.ts` ([CLI](/testing/cli))         |
+
+::::
+
+## Pitfalls
+
+### My API response or log printed raw stack traces from `FlowError`
+
+:::warning
+`FlowError.cause` stays attached to the exception in memory for local debugging, so serializing the raw `Error` object or logging `.stack`/`.cause` can expose internal paths and fiber IDs. Always format user-facing or persisted logs with `render` or `renderAll`.
+:::
+
+### A declined bank charge didn't throw a `FlowError`
+
+:::warning
+Expected domain and network rejections (`Declined`, `NoResponse`) are returned inside your machine as typed `Outcome.failure` or `Outcome.unknown` transitions, never thrown as `FlowError`. Check your machine's `operations` outcome map ([Writes](/network/writes)).
+:::
+
+### `renderAll` escaped a newline inside a field value as `\u000a`
+
+:::warning
+That's intentional: `render` and `renderAll` convert control characters, line separators, and bidirectional overrides into `\uXXXX` escapes so untrusted payload values cannot forge multi-line log entries.
+:::
+
+## Recap
+
+- **Domain vs boundary:** Handle expected business/network failures via `Outcome` inside machines; handle invalid external payloads and boot failures as `FlowError`.
+- **Structured diagnostics:** Every `FlowError` carries `code`, `diagnostics` (`Classification`, `path`, `details`, `summary`, `help`), and optional in-memory `cause`.
+- **Safe formatting & CLI lookup:** Format logs with `render` / `renderAll` (safe escaping, no `cause`) and inspect any of Flow's diagnostic codes with `npx flow explain <Code>`.
+- **Next:** [CLI](/testing/cli) covers `flow check` and `flow trace`, and [Privacy](/production/privacy) covers keeping secrets out of traces and SSR payloads.
+- **Reference:** [Errors](/reference/core-errors).
+
+<details>
+<summary>Full runnable example (10-errors/01-flow-errors-and-diagnostics.ts)</summary>
+
+```ts
+// FlowError and Diagnostic
+
+// Prose: TBD
+
+import assert from "node:assert/strict";
+import { Effect, Layer, Result, Schema } from "effect";
+import {
+  app,
+  definition,
+  Diagnostic,
+  FlowError,
+  Flow,
+  machine,
+  render,
+  renderAll,
+  runtimeSetup,
+} from "flow-state";
+
+// Prose: TBD
+
+// Example: catch the FlowError a call raises, and print it safely
+// Codes: errors.md
+export const Counter = definition({
+  id: "Docs/ErrorCounter",
+  states: ["IDLE"],
+  events: { Add: { by: Schema.Number } },
+  memory: { total: Flow.initial(Schema.Number, 0) },
+});
+
+export const CounterMachine = machine(Counter, ({ S }) => ({
+  default: S.IDLE,
+  states: { IDLE: {} },
+}));
+
+// @ts-expect-error wrong payload type
+const refused = Result.try(() => Counter.E.Add({ by: "two" }));
+
+assert.ok(Result.isFailure(refused));
+
+assert.ok(refused.failure instanceof FlowError);
+
+assert.ok(refused.failure.diagnostics.every((diagnostic) => diagnostic instanceof Diagnostic));
+
+assert.ok(renderAll(refused.failure, "terse").includes(refused.failure.code));
+
+// Prose: TBD
+
+// Example: read a failure at the boundary of a Runtime
+export const bootFails = Effect.gen(function* () {
+  const setup = runtimeSetup({
+    app: app({ id: "counter", machines: { counter: CounterMachine } }),
+    services: Layer.effectDiscard(Effect.fail("no database")),
+  });
+
+  const error = yield* Effect.flip(setup.construct().ready());
+
+  assert.ok(error instanceof FlowError);
+  assert.equal(error.code, "Defect");
+  assert.equal(error.diagnostics[0].classification, "Defect");
+  assert.match(render(error.diagnostics[0], "terse"), /Defect/u);
+});
+```
+
+</details>

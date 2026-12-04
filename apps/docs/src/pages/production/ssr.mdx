@@ -1,0 +1,235 @@
+import { SsrHydrateCard } from "../../components/ssr-hydrate-card";
+
+# Server Rendering
+
+Server-rendered React pages flash `$0` or a loading spinner on first paint whenever your client Runtime starts empty and re-fetches data the server already knew. Flow State solves this by letting the server capture one request's settled actors and resource caches with `dehydrate`, then restoring them on the very first render via `<Hydrate>`.
+
+<SsrHydrateCard />
+
+<details>
+<summary>At a glance: imports, Effect types & rules</summary>
+
+- **Imports:** `dehydrate`, `Hydration`, `DehydrateOptions` from `"flow-state/server"`; `FlowProvider`, `Hydrate`, `useActorByRef`, `useView` from `"flow-state/react"`; `Story` from `"flow-state/testing"`.
+- **Effect types:** [`Schema`](https://effect.website) for typed state memory and event fields (see [Effect Basics](/effect-basics)).
+- **Rules enforced:**
+  - `flow-state/server` throws `ServerOnlyImport` if imported or called in browser bundles; keep `dehydrate` strictly in Server Components, route handlers, or server loaders.
+  - `dehydrate` rejects setups with persistence enabled (`DehydratePersistentSetup`) and expects a positive `within` timeout.
+  - `<Hydrate>` must render inside `<FlowProvider>` (`HydrateOutsideProvider`) and match the target `scope` and request token.
+
+</details>
+
+## Capture request-scoped state with `dehydrate`
+
+On the server, call `dehydrate` from `flow-state/server` with an unpersisted `RuntimeSetup`. Pass a synchronous `prepare(runtime)` callback and `{ within }` timeout—`dehydrate` boots an isolated Runtime, waits for work to settle, disposes cleanly, and returns a serializable `Hydration` payload:
+
+```ts
+import { Schema } from "effect";
+import { actorRef, app, definition, Flow, machine, runtimeSetup } from "flow-state";
+import { dehydrate, type Hydration } from "flow-state/server";
+const memory = { balance: Flow.initial(Schema.Number, 500) };
+const Account = definition({ id: "Bank/Account", states: ["READY"], events: {}, memory });
+const AccountMachine = machine(Account, ({ S }) => ({ default: S.READY, states: { READY: {} } }));
+const bankApp = app({ id: "bank", machines: { account: AccountMachine } });
+const accountActor = actorRef(AccountMachine, "main");
+const setup = runtimeSetup({ app: bankApp, scope: "req-1" });
+export const payload: Hydration<typeof bankApp> = await dehydrate(
+  setup,
+  (runtime) => void runtime.ensureActor(accountActor), // [!code hl]
+  { within: "1 second" },
+); // → serializable Hydration payload with 0 omitted actors
+```
+
+If an in-flight read takes longer than `within`, `dehydrate` still resolves with everything settled so far and records the unsettled operations so the client can finish fetching cleanly (`DehydrateUnsettled`).
+
+## Hydrate React trees cleanly with `<Hydrate>`
+
+Pass the serialized `payload` from your Server Component into a Client Component, then wrap your subtree in `<Hydrate payload={payload}>` inside `<FlowProvider>`:
+
+```tsx
+"use client";
+import type { Hydration } from "flow-state/server";
+import { FlowProvider, Hydrate, useActorByRef, useView } from "flow-state/react";
+import { accountActor, bankApp, clientSetup } from "./bank";
+
+function AccountBalance() {
+  const actor = useActorByRef(accountActor, {});
+  return <span>${useView(actor, (snapshot) => snapshot.memory.balance)}</span>; // → "$500"
+}
+
+export function AccountPage({ payload }: { readonly payload: Hydration<typeof bankApp> }) {
+  const hydrated = (
+    <Hydrate payload={payload}>
+      <AccountBalance />
+    </Hydrate>
+  ); // [!code hl]
+  return <FlowProvider setup={clientSetup}>{hydrated}</FlowProvider>;
+}
+```
+
+In Next.js App Router, React's request `cache` automatically gives multiple `dehydrate(...)` calls inside one server render the same request token. That lets a layout and streamed `<Suspense>` segments each render their own `<Hydrate>` boundary under a single `<FlowProvider>` without triggering `HydrationCrossRequest`.
+
+## Handle omitted actors and boundary errors
+
+Actors or caches marked with `Schema.Redacted` or `.annotate({ sensitive: true })`—along with any actor reading them via `Flow.context`—are never serialized into HTML. `dehydrate` automatically omits them and records safe `{ place, reason }` entries on `payload.omitted`:
+
+```ts
+import { dehydrate } from "flow-state/server";
+import { cardActor, cardSetup } from "./bank";
+
+const safePayload = await dehydrate(
+  cardSetup,
+  (runtime) => {
+    runtime.ensureActor(cardActor);
+  },
+  { within: "1 second" },
+);
+safePayload.omitted; // → [{ place: "Bank/CardEntry", reason: "Sensitive" }]
+```
+
+On the client, `<Hydrate>` checks payload integrity automatically:
+
+- **Scope & request mismatches:** `HydrationScopeMismatch` and `HydrationCrossRequest` throw if a payload has the wrong `scope` or crosses requests before readiness.
+- **Stale or corrupt payloads:** When `HydrationIncompatible` or `HydrationMalformed` occur from stale builds, `<Hydrate>` falls back safely to client state while reporting the diagnostic.
+
+## Test server-to-client handoff in Stories
+
+Prove SSR hydration end-to-end inside a Story without starting a web server. Call `.dehydrate("page", { within })` on a server Story and `.hydrate(serverStory, "page")` on a client Story whose network fixture hangs offline:
+
+```ts
+import { Story } from "flow-state/testing";
+import { Account, accountActor, bankRules, offlineSetup, serverSetup } from "./bank";
+
+const rendered = Story.app(serverSetup, { id: "bank/ssr", fixtures: [], runRules: bankRules })
+  .ensure(accountActor)
+  .send(accountActor, Account.E.SetBalance({ dollars: 500 }))
+  .dehydrate("page", { within: "1 second" }); // [!code hl]
+
+const opened = await Story.app(offlineSetup, {
+  id: "bank/hydrated",
+  fixtures: [],
+  runRules: bankRules,
+})
+  .hydrate(rendered, "page") // [!code hl]
+  .ensure(accountActor)
+  .checkpoint("opened")
+  .run();
+
+opened.checkpoints.opened.read(accountActor)?.memory.balance; // → 500
+```
+
+Looking to split rarely used features out of your initial client bundle? Lazy `{ id, load }` entries belong in `app(...)` and are covered in [App & Runtime](/apps/app-and-runtime).
+
+## Pitfalls
+
+### `dehydrate` failed with `DehydratePersistentSetup`
+
+:::warning
+A server render serves a single request and never persists data across requests with `layerIndexedDb()` or `layerMemory()`. Build a separate unpersisted `serverSetup` without `persistence` for `dehydrate`, while keeping persistence on your client `clientSetup`.
+:::
+
+### `<Hydrate>` threw `HydrateOutsideProvider` or `HydrationCrossRequest`
+
+:::warning
+`<Hydrate>` must sit inside `<FlowProvider>`, and all payloads hydrated before readiness must originate from the same request token. Outside React Server Components (where React `cache` isn't available), capture all segments of one first load inside a single `dehydrate(...)` call.
+:::
+
+### My actor reset to defaults and showed up in `payload.omitted`
+
+:::warning
+Any actor holding `Schema.Redacted` or `.annotate({ sensitive: true })` fields—or reading a sensitive provider through `Flow.context`—is intentionally omitted from SSR payloads so secrets never leak in HTML. Check `payload.omitted` and fetch sensitive records client-side after mount ([Privacy](/production/privacy)).
+:::
+
+## Recap
+
+- **Server capture:** `dehydrate(setup, prepare, { within })` boots an isolated unpersisted Runtime, waits up to `within` to settle, and returns a serializable `Hydration` payload.
+- **Client hydration:** `<Hydrate payload={payload}>` inside `<FlowProvider>` renders server state on the very first paint and supports multiple boundaries per request.
+- **Safety built in:** Sensitive actors and context dependents move automatically to `payload.omitted`, while Story `.dehydrate()` and `.hydrate()` prove the handoff deterministically.
+- **Next:** [Privacy](/production/privacy) explains redaction across SSR, traces, and storage, and [App & Runtime](/apps/app-and-runtime) covers lazy `{ id, load }` code splitting.
+- **Reference:** [Server](/reference/server) and [React](/reference/react).
+
+<details>
+<summary>Full runnable example (06-server/01-dehydrate-and-hydrate.tsx)</summary>
+
+```tsx
+// Dehydrate on the server, hydrate on the client
+
+// Prose: TBD
+
+import assert from "node:assert/strict";
+import { Schema } from "effect";
+import { act } from "react";
+import { actorRef, app, definition, Flow, machine, runtimeSetup } from "flow-state";
+import { FlowProvider, Hydrate, useActorByRef, useView } from "flow-state/react";
+import { dehydrate } from "flow-state/server";
+
+// Prose: TBD
+
+// Example: a machine and a setup that saves nothing
+export const Counter = definition({
+  id: "Docs/ServerCounter",
+  states: ["IDLE"],
+  events: { Add: { by: Schema.Number } },
+  memory: { total: Flow.initial(Schema.Number, 0) },
+});
+
+export const CounterMachine = machine(Counter, ({ S }) => ({
+  default: S.IDLE,
+  states: {
+    IDLE: {
+      on: { Add: { updateMemory: ({ memory, event }) => ({ total: memory.total + event.by }) } },
+    },
+  },
+}));
+
+export const counter = actorRef(CounterMachine, "counter");
+
+export const counterSetup = runtimeSetup({
+  app: app({ id: "server-counter", machines: { counter: CounterMachine } }),
+  scope: "counter",
+});
+
+// Prose: TBD
+
+// Example: capture one request's data
+export const payload = await dehydrate(
+  counterSetup,
+  (runtime) => {
+    runtime.ensureActor(counter).send(Counter.E.Add({ by: 2 }));
+  },
+  { within: "1 second" },
+);
+
+// Prose: TBD
+
+// Example: show it on the client, then use it
+const Total = () => {
+  const actor = useActorByRef(counter, {});
+  const total = useView(actor, (snapshot) => snapshot.memory.total);
+
+  return <button onClick={() => actor.send(Counter.E.Add({ by: 1 }))}>{total}</button>;
+};
+
+export const page = (
+  <FlowProvider setup={counterSetup}>
+    <Hydrate payload={payload}>
+      <Total />
+    </Hydrate>
+  </FlowProvider>
+);
+
+// Example: check the first render shows the server's data
+export const interactPage = async (container: HTMLElement) => {
+  const button = container.querySelector("button");
+
+  assert.ok(button);
+  assert.equal(button.textContent, "2");
+
+  await act(async () => {
+    button.click();
+  });
+
+  assert.equal(button.textContent, "3");
+};
+```
+
+</details>

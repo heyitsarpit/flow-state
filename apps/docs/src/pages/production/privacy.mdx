@@ -1,0 +1,248 @@
+# Privacy
+
+Logging a raw credit card number in a CI trace, leaking a cardholder's name through an inspector buffer, or serializing an auth token into server-rendered HTML happens when every debug tool reads plain JavaScript objects indiscriminately. Flow State lets you mark private and sensitive fields once on your `definition` so UI views, traces, devtools, SSR payloads, and storage each enforce the right boundary automatically.
+
+```mermaid
+flowchart LR
+  D["CardEntry<br/>Redacted · sensitive · private"] --> U["useView / persist<br/>faithful local state"]
+  D --> S["dehydrate<br/>omits actor → payload.omitted"]
+  D --> T["traceView / flow trace / attachInspector<br/>hmac: or #xxxx digests"]
+```
+
+<details>
+<summary>At a glance: imports, Effect types & rules</summary>
+
+- **Imports:** `definition`, `Flow` from `"flow-state"`; `Redacted`, `Schema` from `"effect"`; `attachInspector` from `"flow-state/inspect"`; `defineConfig`, `traceView` from `"flow-state/testing"`.
+- **Effect types:** [`Schema.Redacted`](https://effect.website) wraps secrets inside an opaque `Redacted<T>` box at runtime.
+- **Rules enforced:**
+  - `Schema.Redacted` and `.annotate({ sensitive: true })` trigger `hmac:` 64-hex digests on trace and inspector exports (`#xxxx` 4-hex in CLI text) and omit sensitive actors from `dehydrate` payloads (`payload.omitted`).
+  - `Flow.private(field)` removes memory fields from external `useView` snapshots and default traces (`includePrivate: true` restores them), while `Flow.private(schema)` on an event marks its payload sensitive for exported traces.
+  - Local persistence (`persist: true`) stores every field faithfully inside the user's own browser scope; `dispose({ forget: true })` clears it.
+
+</details>
+
+## Choose between `Flow.private`, `Schema.Redacted`, and `{ sensitive: true }`
+
+Each marker solves a different problem depending on whether your React UI needs to read the field and whether it may leave the device:
+
+| Surface               | `Flow.private` (memory)                     | `Flow.private` (event)                        | `Schema.Redacted`               | `.annotate({ sensitive: true })` |
+| --------------------- | ------------------------------------------- | --------------------------------------------- | ------------------------------- | -------------------------------- |
+| **`useView`**         | Stripped from snapshot                      | —                                             | `Redacted<T>` wrapper           | Raw value (e.g. `string`)        |
+| **`traceView`**       | Stripped (unless `includePrivate: true`)    | `hmac:` 64-hex digest                         | `hmac:` 64-hex digest           | `hmac:` 64-hex digest            |
+| **`attachInspector`** | Raw unless inner schema sensitive           | Not emitted (no event payloads in `Evidence`) | `hmac:` 64-hex digest           | `hmac:` 64-hex digest            |
+| **`flow trace`**      | Stripped from snapshots; secret text masked | `#xxxx` (text) / `hmac:` (JSON)               | `#xxxx` (text) / `hmac:` (JSON) | `#xxxx` (text) / `hmac:` (JSON)  |
+| **`dehydrate`**       | Kept unless schema also sensitive           | —                                             | Omitted (`payload.omitted`)     | Omitted (`payload.omitted`)      |
+| **`persist`**         | Saved faithfully on device                  | —                                             | Saved faithfully on device      | Saved faithfully on device       |
+
+Declare privacy directly on `CardEntry` using the marker that fits each field:
+
+```ts
+import { Redacted, Schema } from "effect";
+import { definition, Flow } from "flow-state";
+
+export const CardEntry = definition({
+  id: "Bank/CardEntry",
+  states: ["EMPTY", "ENTERED"],
+  events: { Clear: {} },
+  memory: {
+    cardNumber: Flow.initial(Schema.Redacted(Schema.String), Redacted.make("")), // [!code hl]
+    holder: Flow.initial(Schema.String.annotate({ sensitive: true }), ""),
+    cvvDraft: Flow.private(Flow.initial(Schema.String, "")), // hidden from useView & default traces
+  },
+});
+```
+
+<details>
+<summary>Effect note: unwrapping Schema.Redacted safely</summary>
+
+`Redacted.make("4242...")` wraps a string in an Effect `Redacted<string>` container whose `toString()` and `JSON.stringify` hide the raw text. Call `Redacted.value(memory.cardNumber)` inside your transaction commit or UI handler only at the moment you need the plain value (see [Effect Basics](/effect-basics) and [`Schema.Redacted`](https://effect.website)).
+
+</details>
+
+## Correlate redacted records safely with `digestKey`
+
+Every sensitive field—plus any substring or number quoted inside error messages, emits, or `Request` inputs—leaves the process as a keyed HMAC‑SHA‑256 digest (`hmac:` + 64 lowercase hex characters in JSON/API output, or `#xxxx` 4-hex in terminal `flow trace` text). Equal secrets under the same key produce identical digests so you can trace correlation without exposing raw PII.
+
+By default, each live Runtime mints a fresh random key in memory (`attachInspector`) and the CLI warns once with `NoDigestKey`. To produce repeatable digests across CI runs in Stories and `flow trace`, pass a `>= 32`-byte lowercase hex key from an environment variable in `flow.config.ts`:
+
+```ts
+import { defineConfig } from "flow-state/testing";
+import { cardApp } from "./app";
+
+export default defineConfig({
+  apps: [{ app: cardApp, stories: ["stories/*.ts"] }],
+  digestKey: process.env.FLOW_DIGEST_KEY, // [!code hl]
+});
+```
+
+Inside `traceView`, `Flow.private` memory fields stay stripped by default—pass `includePrivate: true` to restore them locally. By contrast, `Schema.Redacted` and `{ sensitive: true }` values always export as `hmac:` digests:
+
+```ts
+import { traceView } from "flow-state/testing";
+import { enteredRun } from "./card-story";
+
+const json = JSON.stringify(traceView(enteredRun)); // [!code hl]
+json.includes("4242"); // → false
+json.includes("Ada Lovelace"); // → false
+/hmac:[0-9a-f]{64}/u.test(json); // → true
+```
+
+## Protect SSR payloads, persistence, and error logs
+
+Because sensitive values obey explicit boundary rules, each production edge handles secrets without manual scrubbing:
+
+```ts
+import { dehydrate } from "flow-state/server";
+import { cardActor, cardSetup } from "./card-app";
+
+const payload = await dehydrate(
+  cardSetup,
+  (runtime) => {
+    runtime.ensureActor(cardActor);
+  },
+  { within: "1 second" },
+);
+payload.omitted; // → [{ place: "Bank/CardEntry", reason: "Sensitive" }]
+```
+
+- **SSR (`dehydrate`):** Sensitive actors—plus actors reading them via `Flow.context`, and sensitive stream/resource caches—are omitted into `payload.omitted`.
+- **Persistence (`persist: true`):** Local storage belongs to the user's own device, so fields save faithfully and erase cleanly on `runtime.dispose({ forget: true })` ([Persistence](/production/persistence)).
+- **Error logs (`renderAll`):** `FlowError.cause` stays in-process while `render` and `renderAll` escape control/bidi characters ([Errors](/production/errors)).
+
+## Pitfalls
+
+### My React component broke after switching a field to `Schema.Redacted`
+
+:::warning
+`Schema.Redacted(Schema.String)` wraps the runtime value in `Redacted<string>`, which React cannot render as JSX text directly. Use `.annotate({ sensitive: true })` for fields your UI renders directly (like a cardholder name), or unwrap `Redacted.value(field)` only at the point of use.
+:::
+
+### My `attachInspector` buffer still showed a `Flow.private` field
+
+:::warning
+`Flow.private` hides internal fields from outside `useView` snapshots and default traces, whereas `attachInspector` streams full `Evidence` records with schema-sensitive fields digested. Wrap a private memory field's inner schema with `Schema.Redacted` or `.annotate({ sensitive: true })` when devtools sinks must hash it too.
+:::
+
+### `flow trace` printed `#xxxx` digests that change on every run
+
+:::warning
+Without `digestKey` in `flow.config.ts`, Flow generates a new ephemeral key per process (`NoDigestKey`), changing digests between runs. Set `digestKey` to a 64+ hex-character secret from your CI environment whenever you compare traces across runs.
+:::
+
+## Recap
+
+- **Pick the right marker:** Use `Flow.private` to keep internal memory out of `useView` and default traces; use `.annotate({ sensitive: true })` for readable UI strings that must redact on export/SSR; use `Schema.Redacted` when runtime code must unwrap secrets explicitly.
+- **Correlate safely:** `traceView`, `attachInspector`, and `flow trace` emit `hmac:` (`#xxxx` in CLI text) using per-Runtime keys or `defineConfig({ digestKey })`.
+- **Safe edges:** `dehydrate` omits sensitive actors into `payload.omitted`, while `persist: true` restores locally and wipes on `dispose({ forget: true })`.
+- **Next:** [Errors](/production/errors) covers safe `FlowError` diagnostics, and [Inspection](/testing/inspection) covers `attachInspector` buffers.
+- **Reference:** [Inspect](/reference/inspect) and [Errors](/reference/core-errors).
+
+<details>
+<summary>Full runnable example (09-inspect/01-inspect-and-sensitive-values.ts)</summary>
+
+```ts
+// Inspect an app and a Runtime, and keep sensitive values out
+
+// Prose: TBD
+
+import assert from "node:assert/strict";
+import { Effect, Redacted, Schema } from "effect";
+import { actorRef, app, definition, Flow, machine, runtimeSetup } from "flow-state";
+import { attachInspector, inspect, render } from "flow-state/inspect";
+import { Story, traceView } from "flow-state/testing";
+
+// Prose: TBD
+
+// Example: a card entry whose number and holder are sensitive
+export const CardEntry = definition({
+  id: "Docs/CardEntry",
+  states: ["EMPTY", "ENTERED"],
+  events: {
+    Enter: {
+      cardNumber: Schema.Redacted(Schema.String),
+      holder: Schema.String.annotate({ sensitive: true }),
+    },
+    Clear: {},
+  },
+  memory: {
+    cardNumber: Flow.initial(Schema.Redacted(Schema.String), Redacted.make("")),
+    holder: Flow.initial(Schema.String.annotate({ sensitive: true }), ""),
+  },
+});
+
+export const CardEntryMachine = machine(CardEntry, ({ S }) => ({
+  default: S.EMPTY,
+  on: {
+    Enter: {
+      target: S.ENTERED,
+      updateMemory: ({ event }) => ({ cardNumber: event.cardNumber, holder: event.holder }),
+    },
+    Clear: {
+      target: S.EMPTY,
+      updateMemory: () => ({ cardNumber: Redacted.make(""), holder: "" }),
+    },
+  },
+}));
+
+export const card = actorRef(CardEntryMachine, "checkout");
+
+export const cardApp = app({ id: "cards", machines: { card: CardEntryMachine } });
+export const cardSetup = runtimeSetup({ app: cardApp });
+
+export const entered = CardEntry.E.Enter({
+  cardNumber: Redacted.make("4242 4242 4242 4242"),
+  holder: "Ada Lovelace",
+});
+
+// Prose: TBD
+
+// Example: read an app's structure without running it
+const model = await inspect(cardApp);
+
+assert.match(render(model, "text"), /Docs\/CardEntry/u);
+
+assert.match(render(model, "mermaid"), /EMPTY/u);
+
+// Prose: TBD
+
+// Example: read a live Runtime and watch its evidence
+export const live = Effect.gen(function* () {
+  const runtime = cardSetup.construct();
+  const buffer = attachInspector(runtime, { capacity: 100 });
+
+  yield* runtime.ready();
+  runtime.ensureActor(card).send(entered);
+
+  const cut = inspect(runtime);
+
+  assert.equal(cut.actors.length, 1);
+  assert.equal(cut.actors[0]?.snapshot.state, "ENTERED");
+
+  yield* Effect.sleep("50 millis");
+  assert.ok(buffer.snapshot().records.length > 0);
+
+  yield* runtime.dispose();
+});
+
+// Prose: TBD
+
+// Example: a Story over the card entry
+export const typesCard = Story.app(cardSetup, { id: "cards/types", fixtures: [], runRules: [] })
+  .ensure(card)
+  .send(card, entered)
+  .checkpoint("entered");
+
+// Example: check the number and the holder leave the process as digests
+const typed = await typesCard.run();
+const shown = JSON.stringify(traceView(typed));
+
+assert.equal(typed.checkpoints.entered.read(card)?.state, "ENTERED");
+
+assert.ok(!shown.includes("4242"));
+
+assert.ok(!shown.includes("Ada Lovelace"));
+
+assert.match(shown, /hmac:/u);
+```
+
+</details>
