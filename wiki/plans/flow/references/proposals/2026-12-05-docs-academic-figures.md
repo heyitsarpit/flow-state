@@ -142,6 +142,11 @@ The behaviour (@proposal.docs-illustrations section 2) stays; only the dress cha
    _Recommend A_, since one visual language across figures and cards is what makes it read as a textbook.
 3. **Figure numbers.** [decided: user 2026-12-05] A. A: per page, cited in prose. B: no numbers, caption text only. _Recommend A._
 4. **Width.** [decided: user 2026-12-05] A. A: figures may break out to 760px. B: fit 690px by tightening layout. _Recommend A._
+5. **Fragments figure.** [decided: user 2026-12-05] A. One Figure 1 in three panels replaces section 3's two figures:
+   (a) the host with «trait» and «subroutine» labels and `⊗` exits, (b) the trait as a UML class box, (c) the
+   subroutine with every guard and action; the caption carries the key. Spike: `apps/docs/design/fragments-panels-spike.html`.
+   Why: the two figures lacked labels and structure. Reverse: restore section 3's two figures.
+6. **Compiled view.** [decided: user 2026-12-05] A. A small figure under Variations, captioned "what Flow runs".
 
 ## 7. Rollout, if accepted
 

@@ -23,14 +23,23 @@ const DIAGRAM_FONT_SIZE = 15.2;
 // Geist Mono sets every glyph 0.6 em wide, so a label's width is its length: no DOM, no canvas.
 const monoMeasurer: TextMeasurer = { width: (text, size) => text.length * size * 0.6 };
 
+// Source Serif 4 averages about 0.52 em a glyph over state names and event labels. Small-caps
+// names draw narrower than this, so a box is never tighter than its text.
+const serifMeasurer: TextMeasurer = { width: (text, size) => text.length * size * 0.52 };
+
+type Face = { readonly fontFamily: string; readonly measurer: TextMeasurer };
+
+const MONO_FACE: Face = { fontFamily: "var(--fs-mono)", measurer: monoMeasurer };
+const SERIF_FACE: Face = { fontFamily: "var(--fs-serif)", measurer: serifMeasurer };
+
 const SIZED_STYLE = 'style="max-width:100%;height:auto;';
 const GRAPHICS_ROLE = 'role="graphics-document document"';
 
-const drawn = (source: string, idPrefix: string) => {
+const drawn = (source: string, idPrefix: string, face: Face = MONO_FACE) => {
   const { svg, width, height } = render(source, {
     fontSize: DIAGRAM_FONT_SIZE,
-    fontFamily: "var(--fs-mono)",
-    measurer: monoMeasurer,
+    fontFamily: face.fontFamily,
+    measurer: face.measurer,
     idPrefix,
     padding: 0,
   });
@@ -55,6 +64,8 @@ const LEFT_TO_RIGHT_RE = /^(\s*flowchart\s+)LR\b/mu;
 // narrow screen. The screen is narrow under 748px: `@media (max-width: 747px)` in
 // src/pages/_root.css holds the same fact.
 const MAX_NARROW_HEIGHT = 560;
+
+const CAPTION_RE = /^[ \t]*%%[ \t]*caption[ \t]*:[ \t]*(.+?)[ \t]*$/mu;
 
 const titleOf = (source: string) => /^\s*accTitle\s*:\s*(.+)$/mu.exec(source)?.[1]?.trim();
 
@@ -90,6 +101,45 @@ export const renderDiagram = (source: string, idPrefix: string) => {
         : wide.html,
     width: wide.width,
     title,
+  };
+};
+
+const escapeHtml = (text: string) =>
+  text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+
+// A caption is prose with `code` spans; nothing else is markup.
+const captionHtml = (text: string) => escapeHtml(text).replaceAll(/`([^`]+)`/gu, "<code>$1</code>");
+
+/**
+ * A numbered textbook figure: ink line art drawn with Pele, and a caption under it.
+ *
+ * Use it for a machine diagram that should read as a printed figure. A diagram opts in with one
+ * `%% caption: <sentence>` line in its Mermaid source (a fence's meta never reaches this plugin,
+ * because Vocs's Mermaid step drops it). The caption reads `Figure n.` in small caps, the diagram's
+ * `accTitle` in italics, then the sentence; `` `code` `` spans in the sentence set in mono. Details:
+ * `number` counts per page from 1, in document order; a state diagram sets in the serif and a
+ * flowchart keeps mono labels, and the `.fs-figure` CSS paints the ink theme. Gotchas: it throws
+ * on a source without a caption line, and it never draws the narrow top-to-bottom copy.
+ */
+export const renderFigure = (source: string, idPrefix: string, number: number) => {
+  const caption = CAPTION_RE.exec(source)?.[1];
+  const title = titleOf(source);
+
+  if (caption === undefined || title === undefined || !/^\s*accDescr\s*:/mu.test(source)) {
+    throw new Error(
+      `[remarkPele] A figure needs "%% caption: ...", "accTitle: ..." and "accDescr: ..." lines:\n${source}`,
+    );
+  }
+
+  const face = /^\s*flowchart\b/mu.test(source) ? MONO_FACE : SERIF_FACE;
+  const art = drawn(source.replace(CAPTION_RE, ""), idPrefix, face);
+
+  return {
+    title,
+    width: art.width,
+    html:
+      `<div class="fs-figure-art" role="region" aria-label="${escapeHtml(title)}" tabindex="0">${art.html}</div>` +
+      `<figcaption><b>Figure ${number}.</b> <i>${escapeHtml(title)}.</i> ${captionHtml(caption)}</figcaption>`,
   };
 };
 
@@ -158,6 +208,17 @@ const figure = (diagram: { readonly html: string; readonly title: string }): Dia
   children: [],
 });
 
+// The figure element: the art and its caption in one `figure`, so the pair moves together.
+const textbookFigure = (html: string): DiagramNode => ({
+  type: "mdxJsxFlowElement",
+  name: "figure",
+  attributes: [
+    { type: "mdxJsxAttribute", name: "className", value: "fs-figure" },
+    { type: "mdxJsxAttribute", name: "dangerouslySetInnerHTML", value: innerHtml(html) },
+  ],
+  children: [],
+});
+
 const survivingFence = (node: MdastNode): boolean =>
   (node.type === "code" && node.lang === "mermaid") || (node.children ?? []).some(survivingFence);
 
@@ -165,6 +226,7 @@ export const makeRemarkPele =
   (docsRoot: string) => () => (tree: MdastNode, vfile: { readonly path?: string }) => {
     const fromFile = vfile.path;
     let count = 0;
+    let figures = 0;
 
     const rewrite = (parent: MdastNode) => {
       parent.children = (parent.children ?? []).map((child) => {
@@ -181,9 +243,13 @@ export const makeRemarkPele =
 
         count += 1;
 
-        return figure(
-          renderDiagram(expandCodeIncludes(chartOf(child), fromFile, docsRoot), `fs-d${count}`),
-        );
+        const source = expandCodeIncludes(chartOf(child), fromFile, docsRoot);
+
+        if (!CAPTION_RE.test(source)) return figure(renderDiagram(source, `fs-d${count}`));
+
+        figures += 1;
+
+        return textbookFigure(renderFigure(source, `fs-d${count}`, figures).html);
       });
     };
 

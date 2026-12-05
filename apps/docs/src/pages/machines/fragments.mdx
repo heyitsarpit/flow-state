@@ -2,7 +2,7 @@ import { FragmentsToggle } from "../../components/fragments-toggle";
 
 # Fragments
 
-Copying a 300ms input debounce or a 4-state verification dialog across multiple machines guarantees drift, while extracting plain JavaScript helpers hides timers, guards, and exits from `flow check` and traces. **Fragments** split reusable logic into composable pieces that still compile into one inspectable graph.
+Copying a 300ms input debounce or a 4-state verification dialog across multiple machines guarantees drift, while extracting plain JavaScript helpers hides timers, guards, and exits from `flow check` and traces. **Fragments** split reusable logic into composable pieces that still compile into one inspectable graph. Figure 1 shows the Bank's `Deposit` as written, with a `Debounce` trait and a `VerifyCode` subroutine; Figure 2 shows the one flat graph it compiles to. The button switches between them.
 
 <FragmentsToggle>
 
@@ -10,13 +10,9 @@ Copying a 300ms input debounce or a 4-state verification dialog across multiple 
 // [!include examples/bank/diagrams/fragments-written.mmd]
 ```
 
-`Deposit` as written: the `Debounce` trait and the `VerifyCode` subroutine each stay one named piece, and `VerifyCode` leaves through `Verified`, `Cancelled` or `Locked`.
-
 ```mermaid
 // [!include examples/bank/diagrams/fragments-compiled.mmd]
 ```
-
-`Deposit` compiled: one flat graph. The trait is part of `OPEN`; the exits become plain transitions: `Submit` with the right code goes to `OPEN.REVIEW`, and `Cancel` from any `VERIFYING` state goes to `OPEN.EDITING`.
 
 </FragmentsToggle>
 
@@ -82,7 +78,7 @@ Forwarding `Sent` advances `VerifyCode` from `SENDING_CODE` to `AWAITING` so `Su
 
 ## Compose recursively, scale copies, and test alone
 
-Traits can embed nested traits, and subroutines can embed both traits and deeper subroutines—compiling flat into the single app graph, as `Show compiled` above draws it.
+Traits can embed nested traits, and subroutines can embed both traits and deeper subroutines—compiling flat into the single app graph, as Figure 2 draws it.
 
 Scale a fragment over a host memory list or control resets without writing boilerplate loops:
 

@@ -920,6 +920,50 @@ nav[data-v-sidebar] {
   font-size: 0.75rem;
 }
 
+/* A block's source link: remark-include puts a `.fs-source` paragraph before each included block,
+   and this lays it over the block's title bar (2.5rem tall) in place of the title text, which
+   stays in the page for readers who copy the page as Markdown. */
+
+[data-v-content] .fs-source {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 1.25rem;
+  height: 2.5rem;
+  margin: 1.5rem 0 -2.5rem !important;
+  padding-inline: 1rem;
+  overflow: hidden;
+  font-family: var(--fs-mono);
+  font-size: 0.75rem;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+[data-v-content] .fs-source a[data-v-link]:not(.heading-anchor) {
+  color: var(--fs-ink-muted);
+  text-decoration: none;
+  pointer-events: auto;
+}
+
+[data-v-content] .fs-source a[data-v-link]:not(.heading-anchor):hover,
+[data-v-content] .fs-source a[data-v-link]:not(.heading-anchor):focus-visible {
+  color: var(--fs-ink);
+  text-decoration: underline;
+}
+
+.fs-source + [data-v-code-container] [data-v-code-title] {
+  visibility: hidden;
+}
+
+@media (max-width: 767px) {
+  [data-v-content] .fs-source {
+    margin-inline: -1rem !important;
+  }
+}
+
 /* Tables: no rules; small-caps heads and air */
 
 [data-v-table-wrapper] {
@@ -1018,43 +1062,84 @@ nav[data-v-sidebar] {
   color: var(--fs-ink);
 }
 
+/* Textbook figures: ink line art on the page, no panel, a numbered caption below. Pele draws the
+   SVG at build time (scripts/remark-pele.ts, renderFigure) and paints it with these variables. A
+   figure may break out of the 690px column to 760px, as a wide figure does on a printed page. */
 .fs-figure {
-  position: relative;
-  margin-block: 2.25rem;
-  padding: 1.25rem 1.5rem;
-  border: 1px solid var(--fs-rule);
-  background: var(--fs-paper-deep);
+  --pele-bg: transparent;
+  --pele-fg: var(--fs-ink);
+  --pele-muted: var(--fs-ink);
+  --pele-line: var(--fs-ink);
+  --pele-border: var(--fs-ink);
+  --pele-surface: var(--fs-paper);
+  --pele-surface-alt: var(--fs-paper);
+  --pele-accent: var(--fs-ink);
+  --pele-font: var(--fs-serif);
+  --pele-font-mono: var(--fs-mono);
+  --pele-radius: 12px;
+
+  margin: 2rem 0;
 }
 
-[data-fs-grid="figures"] .fs-figure,
-:root:not([data-vocs-theme="dark"], [data-fs-grid="off"]) .fs-figure {
-  background: var(--fs-sheet);
+/* The bleed is half of what the column lacks of 760px, at most 35px a side. */
+@media (min-width: 748px) {
+  .fs-figure,
+  .fs-diagram-toggle-stage {
+    margin-inline: clamp(-35px, calc((100% - 760px) / 2), 0px);
+  }
 }
 
-:root[data-fs-grid="off"] .fs-figure {
-  background: var(--fs-paper-deep);
+.fs-figure-art {
+  overflow-x: auto;
+}
+
+.fs-figure-art:focus-visible {
+  outline: 2px solid var(--fs-mark);
+  outline-offset: 2px;
 }
 
 .fs-figure svg {
   display: block;
-  width: 100%;
-  height: auto;
+  max-width: none;
+  margin-inline: auto;
   overflow: visible;
 }
 
+.fs-figure .pele-state .pele-label,
+.fs-figure .pele-cluster-label {
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.04em;
+}
+
+.fs-figure .pele-edge-label {
+  font-style: italic;
+}
+
+.fs-figure .pele-edge-label rect {
+  fill: var(--fs-paper);
+}
+
+.fs-figure .pele-flowchart .pele-label {
+  font-family: var(--fs-mono);
+}
+
 .fs-figure figcaption {
-  margin-top: 1rem;
-  padding-top: 0.75rem;
-  border-top: 1px solid var(--fs-rule);
-  font-size: 0.875rem;
+  margin: 0.75rem 0 0;
+  font-family: var(--fs-serif);
+  font-size: 0.9375rem;
   line-height: 1.55;
-  color: var(--fs-ink-muted);
+  color: var(--fs-ink-soft);
 }
 
 .fs-figure figcaption b {
-  font-family: var(--fs-serif);
   font-weight: 600;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.04em;
   color: var(--fs-ink);
+}
+
+.fs-figure figcaption code {
+  font-size: 0.85em;
 }
 
 /* Static diagrams: Pele draws the SVG at build time and paints it with these variables, so the
@@ -1157,6 +1242,16 @@ nav[data-v-sidebar] {
 
 .fs-diagram-toggle .fs-diagram {
   margin-top: 0.6rem;
+}
+
+/* A toggle's stage breaks out of the column as one block, so its clipped body shows the whole
+   figure; the figures inside sit flush and the button stays on the text column. */
+.fs-diagram-toggle .fs-figure {
+  margin: 0;
+}
+
+.fs-diagram-toggle-stage {
+  margin-top: 0.75rem;
 }
 
 /* Each panel is a one-row grid: the shown one takes its content's height and the other shrinks

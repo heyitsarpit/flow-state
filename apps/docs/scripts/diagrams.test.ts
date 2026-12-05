@@ -7,13 +7,15 @@ import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { docsRoot } from "./pages.ts";
 import { expandCodeIncludes } from "./remark-include.ts";
-import { renderDiagram } from "./remark-pele.ts";
+import { renderDiagram, renderFigure } from "./remark-pele.ts";
 
 const pagesRoot = join(docsRoot, "src", "pages");
 // A fence marked ```mermaid wide is wide by design: the page puts it in a scrolling details.
 const FENCE_RE = /^```mermaid( wide)?\n([\s\S]*?)\n```$/gmu;
 const MAX_NODES = 8;
 const MAX_WIDTH = 690;
+// A textbook figure may break out of the column to 760px.
+const MAX_FIGURE_WIDTH = 760;
 
 const pagesUnder = (dir: string): ReadonlyArray<string> =>
   readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
@@ -41,7 +43,10 @@ describe("the static diagrams", () => {
 
   for (const [index, fence] of fences.entries()) {
     describe(`${fence.page} #${index + 1}`, () => {
-      const diagram = renderDiagram(fence.source, `t${index}`);
+      const figure = /^\s*%%\s*caption\s*:/mu.test(fence.source);
+      const diagram = figure
+        ? renderFigure(fence.source, `t${index}`, 1)
+        : renderDiagram(fence.source, `t${index}`);
 
       it("draws with a name and an alt line", () => {
         expect(diagram.html).toContain("<title");
@@ -56,10 +61,25 @@ describe("the static diagrams", () => {
       });
 
       it.skipIf(fence.wideByDesign)("fits the page column", () => {
-        expect(diagram.width <= MAX_WIDTH).toBe(true);
+        expect(diagram.width <= (figure ? MAX_FIGURE_WIDTH : MAX_WIDTH)).toBe(true);
       });
     });
   }
+
+  it("numbers a figure and captions it with its title and sentence", () => {
+    const source = [
+      "stateDiagram-v2",
+      "  %% caption: One `OPEN` state.",
+      "  accTitle: A title",
+      "  accDescr: An alt line.",
+      "  [*] --> OPEN",
+    ].join("\n");
+    const { html } = renderFigure(source, "f", 3);
+
+    expect(html).toContain("<b>Figure 3.</b> <i>A title.</i> One <code>OPEN</code> state.");
+    expect(html).not.toContain("%%");
+    expect(() => renderFigure(source.replace(/.*caption.*\n/u, ""), "f", 1)).toThrow("caption");
+  });
 
   it("refuses a diagram without a name or an alt line", () => {
     expect(() => renderDiagram("flowchart LR\n  accDescr: x\n  a --> b", "x")).toThrow("accTitle");
@@ -74,7 +94,9 @@ describe("the static diagrams", () => {
       join(docsRoot, "examples", "bank", "diagrams", "fragments-compiled.mmd"),
       "utf8",
     );
-    const names = [...compiled.matchAll(/\["([A-Z_]+)"\]/gu)].map((match) => match[1] ?? "");
+    const names = [...compiled.matchAll(/^\s*(?:\[\*\] --> )?([A-Z][A-Z_]+)\b/gmu)].map(
+      (match) => match[1] ?? "",
+    );
 
     expect(names).toContain("SENDING_CODE");
 

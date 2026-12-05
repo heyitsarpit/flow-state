@@ -1,20 +1,19 @@
-flowchart TB
-    accTitle: Deposit compiled
-    accDescr: Compiled, Deposit is one flat graph. Input reaches the Debounce trait amount and Verify enters SENDING_CODE, both from anywhere in OPEN. Sent moves SENDING_CODE to AWAITING. Submit with the right code goes to OPEN.REVIEW, and the fifth wrong code goes to LOCKED. Cancel from any VERIFYING state goes to OPEN.EDITING.
-    subgraph OPEN
-        E["EDITING"]:::hot
-        R["REVIEW"]
-    end
-    A["amount<br/>Debounce"]:::hot
-    subgraph VERIFYING
-        S["SENDING_CODE"]:::hot
-        W["AWAITING"]:::hot
-        L["LOCKED"]
-    end
-    E -- Review --> R
-    OPEN -. Input .-> A
-    OPEN -- Verify --> S
-    S -- Sent --> W
-    W -- "Submit (right code)" --> R
-    W -- "Submit (5th miss)" --> L
-    VERIFYING -- Cancel --> E
+stateDiagram-v2
+  %% caption: The exits become plain transitions; the trait becomes part of `OPEN`.
+  accTitle: Deposit compiled
+  accDescr: One flat graph. Verify from anywhere in OPEN enters SENDING_CODE; Sent leads to AWAITING; Submit with the right code goes to REVIEW, a wrong one stays, the fifth miss locks; Cancel from anywhere in VERIFYING returns to EDITING.
+  direction LR
+  [*] --> OPEN
+  state OPEN {
+    [*] --> EDITING
+    EDITING --> REVIEW : Review
+  }
+  OPEN --> VERIFYING : Verify
+  state VERIFYING {
+    [*] --> SENDING_CODE
+    SENDING_CODE --> AWAITING : Sent
+    AWAITING --> AWAITING : Submit [wrong]
+    AWAITING --> LOCKED : Submit [5th miss]
+  }
+  AWAITING --> REVIEW : Submit [right]
+  VERIFYING --> EDITING : Cancel

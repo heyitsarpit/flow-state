@@ -1,7 +1,7 @@
 ---
 proposal docs-illustrations
 status accepted user 2026-12-05
-description Behaviour spec for every docs card and diagram, Pele diagrams, fair Before/After pairs and the build rounds.
+description Behaviour spec for every docs card and diagram, Pele diagrams, Flow-only examples and the build rounds.
 ---
 # Docs illustrations: behaviour spec (2026-12-05)
 
@@ -21,7 +21,10 @@ Mermaid, machine diagrams generated from the real Bank app. Three Sonnet rounds 
 - **Layout** [decided: user 2026-12-05]: drop "At a glance"; the home page becomes hero card, five laws, three
   doors (Wave 3).
 - **Order** [decided: user 2026-12-05]: cards and diagrams before Wave 2 (the zero-signature Reference).
-- **Before/After** [decided: user 2026-12-05]: section 5.
+- **Flow only** [decided: user 2026-12-05]: pages and cards show Flow handling complex behaviour simply; no
+  Before/After against React except one pair on the home page (section 5). Why: the user wants the docs to show what
+  Flow does, not argue against useEffect. Reverse: the user asks for comparisons again. This replaces the earlier
+  Before/After decision of the same day.
 
 ## 2. Behaviour rules for every card
 
@@ -102,16 +105,14 @@ balance is real.
 
 ### Getting Started, Writes — Reply lost on the wire
 
-- **Question:** "The deposit lands, but the reply never comes back. What does the user see?"
+- **Question:** "The deposit lands, but the reply never comes back. What does the deposit do?"
 - **Button:** `Deposit $5`.
-- **Plays:** one shared bank line (`$100`) and two rows, the page's own Before (`useMutation` with its
-  `Idempotency-Key`) and `Flow`. The request reaches the bank; the bank line reads `$105`; the reply is lost (`?`).
-  The React row ends `? "No answer from the bank"`; the Flow row goes `? → CHECKING`, re-reads, ends `✓ DONE`.
-  No scripted retry.
-- **End frame:** bank `$105`; React says "no answer", Flow says "done". Narration: "React could only say
-  'no answer'; Flow re-read the balance, then said done."
-- **Code:** two columns: the Before's `onError` line | `unknown: E.Unsure` · `Unsure: S.CHECKING` ·
-  `BalanceLoaded … S.DONE`.
+- **Plays:** one Flow row and the bank line (`$100`). The request reaches the bank; the bank line reads `$105`; the
+  reply is lost (`?`); `unknown` sends `Unsure` and the row enters `CHECKING`; the balance re-read comes back
+  settled; `✓ DONE`.
+- **End frame:** bank `$105`, row `DONE`. Narration: "The reply was lost, so the deposit checked the balance instead
+  of guessing, then settled in DONE."
+- **Code:** `unknown: E.Unsure.from(whyUnsure)` · `Unsure: { target: S.CHECKING,` · the settled `BalanceLoaded` line.
 
 ### Writes — Four lanes (keep the behaviour; refine)
 
@@ -128,18 +129,19 @@ The user rates this card's behaviour as decent. Keep the four lane rows and the 
 - **Code:** one line per lane, `concurrency: "reject"` etc., lit while that lane decides.
 - The card moves from the top of Writes to the lanes section (section 5).
 
-### Schedules — The timer dies with its screen (keep styling; new behaviour)
+### Schedules — Timers that belong to a state
 
-- **Question:** "The user leaves after depositing. Does the timer still fire?"
-- **Button:** `Deposit, then leave`.
-- **Plays:** the deposit lands `DONE`; two tapes on one axis, `setTimeout in useEffect` and `schedules on DONE`, both
-  counting toward 5 s (about 3 s real). At 2 s one labelled tick on the shared axis, "user left" (a scripted `Reset`
-  that exits `DONE`): the Flow row stops `⊘ disarmed on exit`; the `setTimeout` row runs on and ends
-  `✗ fired after leaving`.
-- **Code:** two columns: `useEffect(() => { const t = setTimeout(back, 5000) …` | `DONE: { schedules: { autoReset:
-  { schedule: "5 seconds", send: E.AutoReset } } }`; on leave, the lit Flow line is the state exit.
-- Today's debounce demo is dropped (Fragments teaches the debounce trait); `advance("5 seconds")` belongs to the
-  page's Story, not the card.
+- **Question:** "The reply was lost. How does the deposit find out what happened?"
+- **Button:** `Deposit $5`.
+- **Plays:** the reply is lost and the row enters `CHECKING`. The `recheck` schedule arms (3 s), fires, finds the
+  balance not settled yet, and re-arms itself through `armOn: [Flow.entry, E.Recheck]`; it fires again, the balance
+  is settled, the row enters `DONE` and `recheck` is disarmed on exit. `autoReset` arms (5 s) and fires; the row
+  returns to `OPEN.EDITING`. One tape row per schedule, marks for arm, fire and disarm.
+- **End frame:** two schedule rows, `recheck` (arm, fire, re-arm, fire, disarmed) and `autoReset` (arm, fire).
+  Narration: "Each timer lived exactly as long as its state; recheck re-armed itself until the answer was known."
+- **Code:** the `CHECKING` `schedules` block and the `DONE` `schedules` line.
+- The Fake holds the settled balance back for the first re-read so the re-arm shows. The debounce demo stays
+  dropped; `advance("5 seconds")` belongs to the page's Story.
 
 ### Guards — Why is the button disabled?
 
@@ -245,13 +247,15 @@ line each. Generated diagrams are the CLI's real output and follow its own forma
 | Privacy, Stories & Fakes, Inspection, Testing | Mermaid (broken in dev)                         | The same diagrams through Pele, trimmed to the rules.                                         |
 | CLI                                           | Hand-written graph output                       | Real `flow graph` output as text, with its Pele rendering beside it.                          |
 
-## 5. Before and After
+## 5. Flow only
 
-1. **Before is fair, idiomatic React:** TanStack Query (`useMutation`, `useQuery`) for network work; `useEffect` for
-   timers, sockets and props sync. It handles what a careful developer would.
-2. **After is the same component in Flow:** same props, endpoint, UI states and buttons.
-3. **Why it's better:** two or three bullets right after the tabs, each naming a bug the Before keeps and the After
-   line that removes it.
+1. **No rival code.** A page states the failure it solves in prose (the article's "The problem"), then shows Flow.
+   Cards play Flow alone.
+2. **One exception: the home page pitch.** The home page keeps one Before/After pair (TanStack Query against
+   Flow), fair and idiomatic: same props, endpoint, UI states and buttons, with bullets that name only bugs the
+   Before code really keeps.
+3. **Remove** the Before/After tabs and "why it's better" bullets on Writes, Reads, Streams, React and Thinking in
+   States; the Before proof files they include go too, except the home page's.
 
 Writes order: send a write and its endings (lost-reply card) → row status → overlapping clicks (lanes card) →
 retry, idempotency, cancel → Pitfalls → Recap.

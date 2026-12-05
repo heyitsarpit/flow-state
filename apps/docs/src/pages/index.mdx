@@ -72,7 +72,7 @@ Guards return `deny("Reason")` instead of silently swallowing clicks, while decl
 
 ## Compose with traits and subroutines
 
-Plain JavaScript helpers hide timers and guards from static checks, so Flow State extracts composable **fragments** that compile flat into your app graph. Plug a stateless `trait` alongside your states for shared memory and timers, or mount a `subroutine` when a workflow owns nested states and exits — see [Fragments](/machines/fragments).
+Plain JavaScript helpers hide timers and guards from static checks, so Flow State extracts composable **fragments** that compile flat into your app graph. Plug a stateless `trait` alongside your states for shared memory and timers, or mount a `subroutine` when a workflow owns nested states and exits — see [Fragments](/machines/fragments). Figure 1 shows the Bank's `Deposit` as written and Figure 2 the flat graph it compiles to.
 
 <FragmentsToggle>
 
@@ -80,13 +80,9 @@ Plain JavaScript helpers hide timers and guards from static checks, so Flow Stat
 // [!include examples/bank/diagrams/fragments-written.mmd]
 ```
 
-`Deposit` as written: the `Debounce` trait and the `VerifyCode` subroutine each stay one named piece, and `VerifyCode` leaves through `Verified`, `Cancelled` or `Locked`.
-
 ```mermaid
 // [!include examples/bank/diagrams/fragments-compiled.mmd]
 ```
-
-`Deposit` compiled: one flat graph. The trait is part of `OPEN`; the exits become plain transitions: `Submit` with the right code goes to `OPEN.REVIEW`, and `Cancel` from any `VERIFYING` state goes to `OPEN.EDITING`.
 
 </FragmentsToggle>
 

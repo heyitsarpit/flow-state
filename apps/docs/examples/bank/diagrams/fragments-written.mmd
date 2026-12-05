@@ -1,6 +1,16 @@
-flowchart LR
-    accTitle: Deposit as written
-    accDescr: As written, Deposit mounts the Debounce trait inside OPEN and the VerifyCode subroutine as VERIFYING. VerifyCode hands control back to OPEN through its exits Verified, Cancelled and Locked.
-    T["Debounce<br/>trait"]:::hot -- amount --> O["OPEN<br/>EDITING · REVIEW"]
-    O -- Verify --> V["VERIFYING<br/>VerifyCode"]:::hot
-    V -- exits --> O
+stateDiagram-v2
+  %% caption: The trait and the subroutine each stay one named piece.
+  accTitle: Deposit as written
+  accDescr: OPEN holds EDITING and REVIEW and carries the Debounce trait; Verify enters the VerifyCode subroutine, which leaves through Verified to REVIEW, or Cancelled or Locked to EDITING.
+  direction LR
+  [*] --> OPEN
+  state OPEN {
+    [*] --> EDITING
+    EDITING --> REVIEW : Review
+  }
+  note left of OPEN : trait amount = Debounce
+  state "VERIFYING : VerifyCode" as VERIFYING
+  OPEN --> VERIFYING : Verify
+  VERIFYING --> REVIEW : ⊗ Verified
+  VERIFYING --> EDITING : ⊗ Cancelled
+  VERIFYING --> EDITING : ⊗ Locked
