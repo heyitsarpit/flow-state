@@ -119,7 +119,15 @@ export type StreamContract<
 
 // Reconnect & idleTime must be provided together or omitted together while preserving single-path contextual inference on `while`.
 type ReconnectPair<E> = {
+  /**
+   * Reopens a dropped feed: `while` says which failures to retry, `schedule` the backoff. Without
+   * it a drop is final. Comes with `idleTime`.
+   */
   readonly reconnect?: ReconnectConfig<NoInfer<E>>;
+  /**
+   * How long a feed may stay silent before it counts as dropped, such as `"30 seconds"`; a server
+   * keeps it alive with `Feed.ping`. Comes with `reconnect`.
+   */
   readonly idleTime?: Duration.Input;
 } & (
   | {
@@ -143,12 +151,33 @@ type StreamFlatConfig<
   SubE,
   Extra,
 > = {
+  /** Names the stream in traces, Stories, `flow check` and error messages; unique in an app. */
   readonly id: string;
+  /** The fields a subscription is opened with, as Schema fields: `{ account: Schema.String }`. */
   readonly input: In;
+  /** The Schema of one value the feed delivers; every value is decoded by it. */
   readonly output: Out;
+  /**
+   * The input fields that name one feed. A machine holds one subscription per key; to share one
+   * socket between machines, use `Feed.multiplex`.
+   */
   readonly key: Key & KeySpec<NoInfer<In>>;
+  /**
+   * The Effect services `subscribe` uses, such as a socket client: `[BankApi]`. The runtime
+   * setup provides them, so a Story can swap in a fake.
+   */
   readonly services: S;
+  /**
+   * What a subscriber gets: `"latest"` delivers the current value, so values that arrive together
+   * coalesce to the newest; `"every"` delivers each value in order, and with `position` and
+   * `catchUp` none is lost across a reconnect.
+   */
   readonly delivers: Del;
+  /**
+   * Opens the feed: an Effect `Stream` of `output` values, or `Feed` signals (`Feed.live`,
+   * `Feed.ping`, `Feed.down`). It gets the input and `{ from, attempt }`: the last position seen,
+   * to resume after, and which connection attempt this is.
+   */
   readonly subscribe: (
     input: SpecType<In>,
     cursor: {
@@ -184,7 +213,16 @@ export type StreamOverloads = {
       Pos,
       SubE,
       {
+        /**
+         * The `output` field that orders the feed, such as a sequence number. Flow keeps the last one
+         * seen, and a reconnect resumes after it. `"every"` only.
+         */
         readonly position: Pos & (keyof SpecType<NoInfer<Out>> & string);
+        /**
+         * Fetches what was missed after a reconnect, one page at a time from the last `position`,
+         * before live values resume. Returns `Feed.more`, `Feed.done` or `Feed.gone`. Needs
+         * `position`.
+         */
         readonly catchUp: (
           input: SpecType<In>,
           cursor: {

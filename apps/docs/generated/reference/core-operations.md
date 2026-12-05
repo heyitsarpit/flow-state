@@ -1,7 +1,5 @@
 # Operations & Feeds
 
-`35 exports` · `import { ... } from "flow-state"`
-
 Reads, writes, live streams, commit outcomes, multiplex hubs, and operation contract types. See the [Writes](/network/writes) guide or [API overview](/reference).
 
 ---
@@ -12,53 +10,86 @@ Reads, writes, live streams, commit outcomes, multiplex hubs, and operation cont
 
 `function`
 
-Declares a resource: a server read with its key and lookup.
+Declares a resource: a server read that every machine shares, named by its input and key. Flow
+caches one answer per key, runs at most one request per key at a time, and serves the cached
+answer while it is fresh.
 
 **When to use**
 
-In a `*.contracts.ts` file, once per server read; a definition maps its endings with
-`operations`.
+For data you fetch and show, such as a balance or search results. Use `stream` when the server
+pushes changes, and `transaction` when the call changes something on the server.
 
-**Signature**
-
-```ts
-declare function resource<F extends Fields, A, E, R>(config: {
-  readonly id: string;
-  readonly input: F;
-  readonly key: KeyFields<F>;
-  readonly services: Services;
-  readonly staleTime: Duration.Input;
-  readonly gcTime: Duration.Input;
-  readonly persist?: boolean;
-  readonly output?: Schema.Codec<A>;
-  readonly lookup: (input: StructType<F>) => Effect.Effect<A, E, R>;
-}): Resource<F, A, E, R>
-```
-
-<details>
-<summary>Full TypeScript signature</summary>
+**Example — A balance every screen shares**
 
 ```ts
-declare function resource<
-  const F extends Fields,
-  const Key extends KeyFields<F>,
-  A,
-  E,
-  const S extends Services,
-  R extends ServiceIds<S>,
->(
-  config: {
-  readonly id: string;
-  readonly input: F;
-  readonly key: Key;
-  readonly services: S;
-  readonly staleTime: Duration.Input;
-  readonly gcTime: Duration.Input;
-  readonly lookup: (input: StructType<F>) => Effect.Effect<A, E, R>;
-} & PersistOptions<A>): Resource<F, A, E, R, Key>
+import { Schema } from "effect";
+import { resource } from "flow-state";
+import { BankApi } from "./bank-api";
+
+export const accountBalance = resource({
+  id: "Bank/balance",
+  input: { account: Schema.String },
+  key: ["account"],
+  staleTime: "1 minute",
+  gcTime: "5 minutes",
+  services: [BankApi],
+  lookup: (input) => BankApi.use((bank) => bank.balance(input.account)),
+});
 ```
 
-</details>
+#### `id`
+
+Names the read in traces, Stories, `flow check` and error messages; unique in an app.
+
+#### `input`
+
+The fields a read is asked with, as Schema fields: `{ account: Schema.String }`.
+
+#### `key`
+
+The input fields that name one cached answer. Readers asking with the same key share it
+and its request; a different key is a separate answer.
+
+#### `services`
+
+The Effect services `lookup` uses, such as an API client: `[BankApi]`. The runtime setup
+provides them, so a Story can swap in a fake.
+
+#### `staleTime`
+
+How long an answer counts as fresh, such as `"1 minute"`. A read inside it returns the
+cached answer without a request; a read after it asks the server again.
+
+#### `gcTime`
+
+How long an answer is kept once no machine reads it, such as `"5 minutes"`, so a screen
+that comes back finds it.
+
+#### `lookup`
+
+Runs the read for one input. Its success is the answer; its typed failures become the
+failure endings the definition maps.
+
+#### `persist` _optional_
+
+Saves the answer on the device, so a reload shows it before the server answers. Needs
+`output`; `false` by default.
+
+#### `output` _optional_
+
+The Schema of the answer, which a saved answer is written and read back by. Required with
+`persist: true`.
+
+**Details**
+
+A resource is inert until a machine reads it through the operation its definition binds with
+`.outcomes(...)`. Inside `staleTime` a read returns the cached answer; after it, the read asks
+the server again. Once no machine reads a key, its answer stays for `gcTime`, then is dropped.
+
+**Gotchas**
+
+- `persist: true` needs `output`: a saved answer is written and read back through it.
+- Key fields must be required input fields.
 
 ---
 
@@ -66,71 +97,109 @@ declare function resource<
 
 `function`
 
-Declares a transaction: a server write with its key, concurrency and commit.
+Declares a transaction: a server write, named by its input and key. Flow sends it as the key's
+lane allows, keeps one Attempt id across retries, and reports how it ended: success, failure,
+not sent, or unknown when the reply never came back.
 
 **When to use**
 
-In a `*.contracts.ts` file, once per server write; a definition maps its endings with
-`operations`.
+For a call that changes something on the server, such as a deposit or a rename. Use `resource`
+to read data, and `stream` when the server pushes changes.
+
+**Example — A deposit the server dedupes by attempt**
+
+```ts
+import { Effect, Schema } from "effect";
+import { Outcome, transaction } from "flow-state";
+import { BankApi } from "./bank-api";
+
+export const deposit = transaction({
+  id: "Bank/deposit",
+  input: { account: Schema.String, cents: Schema.Number },
+  key: ["account"],
+  concurrency: "reject",
+  services: [BankApi],
+  commit: (input, { attempt }) =>
+    BankApi.use((bank) => bank.deposit({ ...input, key: attempt.id })).pipe(
+      Effect.flatMap((done) => Outcome.success(done)),
+      Effect.catchTag("Declined", (error) => Outcome.failure(error)),
+      Effect.catchTag("NoResponse", (error) => Outcome.unknown(error)),
+    ),
+});
+```
+
+#### `id`
+
+Names the write in traces, Stories, `flow check` and error messages; unique in an app.
+
+#### `input`
+
+The fields the write sends, as Schema fields: `{ account: Schema.String }`. A commit's
+input is decoded once, when the machine commits it.
+
+#### `key`
+
+The input fields that name what the write changes. Writes with the same key share one lane,
+where `concurrency` decides what a second one does; writes with different keys run side by
+side.
+
+#### `concurrency`
+
+What a second write does while one is in flight on the same key.
+
+```ts
+concurrency: "reject"    // refused with NotSent { Rejected }; the first one stands
+concurrency: "latest"    // waits behind the first; a newer one replaces it (Superseded)
+concurrency: "serialize" // waits behind the first, every one sent in order
+concurrency: "cancel"    // the first is interrupted, and the new one is sent
+```
+
+#### `services`
+
+The Effect services `commit` uses, such as an API client: `[BankApi]`. The runtime setup
+provides them, so a Story can swap in a fake.
+
+#### `commit`
+
+Runs the write. It gets the decoded input and `{ attempt, progress, basedOn }`, and ends in
+`Outcome.success`, `Outcome.failure` or `Outcome.unknown`: sent, but no answer came back.
+Put `attempt.id` on the wire as the idempotency key; it is the same on every retry.
+
+#### `idempotency` _optional_
+
+What the server dedupes retries by. The default, `"attempt"`, is the Attempt's id, the same
+on every send of one write; naming input fields instead dedupes by their values.
+
+#### `progress` _optional_
+
+The Schema of what `commit` reports through `progress(p)` while it runs, such as bytes
+uploaded. Without it, `progress` is not callable.
+
+#### `output` _optional_
+
+The Schema of the server's answer; a domain write reads its records from it.
+
+#### `guarded` _optional_
+
+The server applies the write only to the record version it was predicted over (sent as
+`basedOn`, for an `If-Match`), so its success proves that version. Needs a domain write that
+predicts a record of a versioned entity; `false` by default.
 
 **Details**
 
-The commit puts `attempt.id` on the wire as the idempotency key; every send of one Attempt
-carries the same id and input.
+A transaction is inert until a machine's handler commits it through the operation its
+definition binds with `.outcomes(...)`. Each commit is an Attempt whose id and input stay the
+same on every send, so the server can dedupe a retry. Its endings are `success`, `failure` (the
+server said no), `notSent` (Flow refused before sending, such as `Rejected` on a busy key) and
+`unknown` (sent, no answer); after `unknown` the lane stays held until the machine retries or
+cancels.
 
-**Signature**
+**Gotchas**
 
-```ts
-declare function transaction<F extends Fields, A, E, R, P = never>(config: {
-  readonly id: string;
-  readonly input: F;
-  readonly key: KeyFields<F>;
-  readonly concurrency: "reject" | "latest" | "serialize" | "cancel";
-  readonly services: Services;
-  readonly idempotency?: "attempt" | keyof F;
-  readonly progress?: ProgressSchema<P>;
-  readonly output?: OutputSchema<A>;
-  readonly guarded?: boolean;
-  readonly commit: (
-    input: StructType<F>,
-    context: CommitContextOf<F, KeyFields<F>, P>,
-  ) => Effect.Effect<A, E, R>;
-}): Transaction<F, A, E, R>
-```
-
-<details>
-<summary>Full TypeScript signature</summary>
-
-```ts
-declare function transaction<
-  const F extends Fields,
-  const Key extends KeyFields<F>,
-  A,
-  E,
-  const S extends Services,
-  R extends ServiceIds<S>,
-  P = never,
-  const C extends Concurrency = Concurrency,
-  const Idem extends Idempotency<F> = "attempt",
->(
-  config: {
-  readonly id: string;
-  readonly input: F;
-  readonly key: Key;
-  readonly concurrency: C;
-  readonly services: S;
-  readonly idempotency?: Idem;
-  readonly progress?: ProgressSchema<P>;
-  readonly output?: OutputSchema<A>;
-  readonly guarded?: boolean;
-  readonly commit: (
-    input: StructType<F>,
-    context: CommitContextOf<F, Key, P>,
-  ) => Effect.Effect<A, E, R>;
-}): Transaction<F, A, E, R, Key, P, C, Idem>
-```
-
-</details>
+- An error `commit` does not classify counts as a failure. Map timeouts and dropped connections
+  to `Outcome.unknown`, since the server may have applied the write.
+- `guarded: true` needs a domain write on a versioned entity; `flow check` reports
+  `GuardedWithoutVersion` otherwise.
 
 ---
 
@@ -138,85 +207,103 @@ declare function transaction<
 
 `function`
 
-Declares a reactive stream contract (`"every"` event log or `"latest"` coalesced value).
+Declares a stream: a live server feed, such as a socket or server-sent events, named by its
+input and key. Flow opens it while a machine is in a state that subscribes, decodes each value
+with `output`, and closes it when the state is left.
 
 **When to use**
 
-Bind inside a definition's `operations` using `.outcomes(...)` and place in active states via
-`O.x.subscribe(...)` or `O.x.subscribe.each(...)`.
+For data the server pushes, such as a live balance, chat messages or trade fills. Use
+`resource` to fetch on demand, and `transaction` to change something on the server. Pick
+`delivers: "latest"` when only the current value matters, `"every"` when each event counts.
 
-**Signature**
-
-```ts
-declare function stream<In extends SchemaSpec, Out extends SchemaSpec, E, R>(config: {
-  readonly id: string;
-  readonly input: In;
-  readonly output: Out;
-  readonly key: ReadonlyArray<string>;
-  readonly services: Services;
-  readonly delivers: "every" | "latest";
-  readonly position?: keyof SpecType<Out> & string;
-  readonly subscribe: (
-    input: SpecType<In>,
-    cursor: { readonly from: unknown; readonly attempt: number },
-  ) => Stream.Stream<SpecType<Out> | FeedSignal, E, R>;
-  readonly catchUp?: (
-    input: SpecType<In>,
-    cursor: { readonly from: unknown; readonly next: string | undefined },
-  ) => Effect.Effect<CatchUpResult<SpecType<Out>>, E, R>;
-  readonly reconnect?: ReconnectConfig<E>;
-  readonly idleTime?: Duration.Input;
-}): StreamContract<SpecType<In>, SpecType<Out>, KeyRecord, E, R>
-```
-
-<details>
-<summary>Full TypeScript signature</summary>
+**Example — A balance that updates live**
 
 ```ts
-declare function stream<
-  const In extends SchemaSpec,
-  const Out extends SchemaSpec,
-  const Key extends ReadonlyArray<string>,
-  const S extends Services,
-  const Pos extends string,
-  SubE,
-  CatchUpE,
->(
-  config: StreamFlatConfig<In, Out, Key, S, "every", Pos, SubE, {
-  readonly position: Pos & (keyof SpecType<NoInfer<Out>> & string);
-  readonly catchUp: (input: SpecType<In>, cursor: {
-    readonly from: SpecType<Out>[keyof SpecType<Out> & Pos] | undefined;
-    readonly next: string | undefined;
-  }) => Effect<CatchUpResult<SpecType<Out>, SpecType<Out>[keyof SpecType<Out> & Pos]>, CatchUpE, ServiceIds<S>>;
-} & ReconnectPair<CatchUpE | SubE>>): StreamContract<SpecType<In>, SpecType<Out>, StreamKeyRecord<SpecType<In>, Key>, SubE | CatchUpE, ServiceIds<S>, "every", Pos, true>
+import { Schema, Stream } from "effect";
+import { stream } from "flow-state";
+import { BankApi } from "./bank-api";
 
-declare function stream<
-  const In extends SchemaSpec,
-  const Out extends SchemaSpec,
-  const Key extends ReadonlyArray<string>,
-  const S extends Services,
-  const Pos extends string = never,
-  SubE = never,
->(
-  config: StreamFlatConfig<In, Out, Key, S, "every", Pos, SubE, {
-  readonly position?: Pos & (keyof SpecType<NoInfer<Out>> & string);
-  readonly catchUp?: undefined;
-} & ReconnectPair<SubE>>): StreamContract<SpecType<In>, SpecType<Out>, StreamKeyRecord<SpecType<In>, Key>, SubE, ServiceIds<S>, "every", Pos, false>
-
-declare function stream<
-  const In extends SchemaSpec,
-  const Out extends SchemaSpec,
-  const Key extends ReadonlyArray<string>,
-  const S extends Services,
-  SubE = never,
->(
-  config: StreamFlatConfig<In, Out, Key, S, "latest", never, SubE, {
-  readonly position?: undefined;
-  readonly catchUp?: undefined;
-} & ReconnectPair<SubE>>): StreamContract<SpecType<In>, SpecType<Out>, StreamKeyRecord<SpecType<In>, Key>, SubE, ServiceIds<S>, "latest", never, false>
+export const balanceFeed = stream({
+  id: "Bank/balanceFeed",
+  input: { account: Schema.String },
+  output: Schema.Struct({ cents: Schema.Number }),
+  key: ["account"],
+  delivers: "latest",
+  services: [BankApi],
+  subscribe: ({ account }) =>
+    Stream.service(BankApi).pipe(Stream.flatMap((bank) => bank.feed(account))),
+});
 ```
 
-</details>
+#### `id`
+
+Names the stream in traces, Stories, `flow check` and error messages; unique in an app.
+
+#### `input`
+
+The fields a subscription is opened with, as Schema fields: `{ account: Schema.String }`.
+
+#### `output`
+
+The Schema of one value the feed delivers; every value is decoded by it.
+
+#### `key`
+
+The input fields that name one feed. A machine holds one subscription per key; to share one
+socket between machines, use `Feed.multiplex`.
+
+#### `services`
+
+The Effect services `subscribe` uses, such as a socket client: `[BankApi]`. The runtime
+setup provides them, so a Story can swap in a fake.
+
+#### `delivers`
+
+What a subscriber gets: `"latest"` delivers the current value, so values that arrive together
+coalesce to the newest; `"every"` delivers each value in order, and with `position` and
+`catchUp` none is lost across a reconnect.
+
+#### `subscribe`
+
+Opens the feed: an Effect `Stream` of `output` values, or `Feed` signals (`Feed.live`,
+`Feed.ping`, `Feed.down`). It gets the input and `{ from, attempt }`: the last position seen,
+to resume after, and which connection attempt this is.
+
+#### `position` _optional_
+
+The `output` field that orders the feed, such as a sequence number. Flow keeps the last one
+seen, and a reconnect resumes after it. `"every"` only.
+
+#### `catchUp` _optional_
+
+Fetches what was missed after a reconnect, one page at a time from the last `position`,
+before live values resume. Returns `Feed.more`, `Feed.done` or `Feed.gone`. Needs
+`position`.
+
+#### `reconnect` _optional_
+
+Reopens a dropped feed: `while` says which failures to retry, `schedule` the backoff. Without
+it a drop is final. Comes with `idleTime`.
+
+#### `idleTime` _optional_
+
+How long a feed may stay silent before it counts as dropped, such as `"30 seconds"`; a server
+keeps it alive with `Feed.ping`. Comes with `reconnect`.
+
+**Details**
+
+A stream is inert until a machine subscribes in a state, through the operation its definition
+binds with `.outcomes(...)`. Without `reconnect`, a drop is final and the failure ending says
+why. With `reconnect` and `idleTime`, Flow reopens it on the schedule; an `"every"` stream with
+`position` and `catchUp` first fetches what was missed, then resumes live values.
+
+**Gotchas**
+
+- `reconnect` and `idleTime` come together, or the config does not type-check.
+- `catchUp` needs `position`, and both need `delivers: "every"`.
+- A feed quiet for longer than `idleTime` counts as dropped (`Silent`); a server keeps it alive
+  with `Feed.ping`.
 
 ---
 
@@ -862,17 +949,15 @@ export type PlacedContext = {
 Whether a resource is saved on the device: `persist: true` requires `output`, the Schema its
 saved data is written and read back by, whose type is the lookup's value.
 
-**Signature**
+#### `persist` _optional_
 
-```ts
-export type PersistOptions<A> = {
-  readonly persist?: false;
-  readonly output?: OutputSchema<A>;
-} | {
-  readonly persist: true;
-  readonly output: OutputSchema<A>;
-};
-```
+Saves the answer on the device, so a reload shows it before the server answers. Needs
+`output`; `false` by default.
+
+#### `output` _optional_
+
+The Schema of the answer, which a saved answer is written and read back by. Required with
+`persist: true`.
 
 ---
 

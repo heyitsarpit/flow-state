@@ -1,7 +1,5 @@
 # Fakes & Faults
 
-`25 exports` · `import { ... } from "flow-state/testing"`
-
 In-memory fake servers, streams, storage controls, fake errors, and mutation alphabets. See the [Stories & Fakes](/testing/stories-and-fakes) guide or [API overview](/reference).
 
 ---

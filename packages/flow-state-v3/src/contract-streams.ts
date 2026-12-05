@@ -196,12 +196,47 @@ const bindStreamOutcomes = (
 };
 
 /**
- * Declares a reactive stream contract (`"every"` event log or `"latest"` coalesced value).
+ * Declares a stream: a live server feed, such as a socket or server-sent events, named by its
+ * input and key. Flow opens it while a machine is in a state that subscribes, decodes each value
+ * with `output`, and closes it when the state is left.
  *
  * **When to use**
  *
- * Bind inside a definition's `operations` using `.outcomes(...)` and place in active states via
- * `O.x.subscribe(...)` or `O.x.subscribe.each(...)`.
+ * For data the server pushes, such as a live balance, chat messages or trade fills. Use
+ * `resource` to fetch on demand, and `transaction` to change something on the server. Pick
+ * `delivers: "latest"` when only the current value matters, `"every"` when each event counts.
+ *
+ * **Details**
+ *
+ * A stream is inert until a machine subscribes in a state, through the operation its definition
+ * binds with `.outcomes(...)`. Without `reconnect`, a drop is final and the failure ending says
+ * why. With `reconnect` and `idleTime`, Flow reopens it on the schedule; an `"every"` stream with
+ * `position` and `catchUp` first fetches what was missed, then resumes live values.
+ *
+ * **Gotchas**
+ *
+ * - `reconnect` and `idleTime` come together, or the config does not type-check.
+ * - `catchUp` needs `position`, and both need `delivers: "every"`.
+ * - A feed quiet for longer than `idleTime` counts as dropped (`Silent`); a server keeps it alive
+ *   with `Feed.ping`.
+ *
+ * @example A balance that updates live
+ * ```ts
+ * import { Schema, Stream } from "effect";
+ * import { stream } from "flow-state";
+ * import { BankApi } from "./bank-api";
+ *
+ * export const balanceFeed = stream({
+ *   id: "Bank/balanceFeed",
+ *   input: { account: Schema.String },
+ *   output: Schema.Struct({ cents: Schema.Number }),
+ *   key: ["account"],
+ *   delivers: "latest",
+ *   services: [BankApi],
+ *   subscribe: ({ account }) =>
+ *     Stream.service(BankApi).pipe(Stream.flatMap((bank) => bank.feed(account))),
+ * });
+ * ```
  */
 export const stream: StreamOverloads = door<StreamOverloads>(
   "stream",

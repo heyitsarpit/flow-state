@@ -1,6 +1,7 @@
 ---
 proposal docs-wave1-review
-status proposed agent reviewer 2026-12-05
+status accepted user 2026-12-05
+    proposed agent reviewer 2026-12-05
 description Wave 1 fails review: the Bank module is not canonical yet, and 30 verified P1s remain; sets the fix round's rules.
 ---
 # Docs Wave 1 review (2026-12-05)

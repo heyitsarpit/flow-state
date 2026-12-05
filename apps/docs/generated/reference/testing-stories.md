@@ -1,7 +1,5 @@
 # Stories & Config
 
-`55 exports` · `import { ... } from "flow-state/testing"`
-
 Declarative Stories, reload forks, multi-tab primitives, project config, and store contracts. See the [Stories & Fakes](/testing/stories-and-fakes) guide or [API overview](/reference).
 
 ---

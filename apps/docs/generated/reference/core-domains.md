@@ -1,7 +1,5 @@
 # Entities & Domains
 
-`39 exports` · `import { ... } from "flow-state"`
-
 Normalized entities, domain read/write/listen stores, and query filter combinators. See the [Entities & Domains](/network/domains) guide or [API overview](/reference).
 
 ---

@@ -60,6 +60,7 @@ export type Route = {
   readonly guideLink?: string;
   readonly guideTitle?: string;
   readonly categories?: ReadonlyArray<CategorySpec>;
+  readonly signatures?: false;
 };
 
 export type SidebarItem = {
@@ -136,6 +137,7 @@ export const conceptRoutes: ReadonlyArray<Route> = [
     group: "core",
     guideLink: "/network/writes",
     guideTitle: "Writes",
+    signatures: false,
     categories: [
       {
         heading: "Reads, Writes & Streams",
@@ -759,6 +761,12 @@ export type ExtractedMember = {
   readonly rawDoc: string;
 };
 
+export type ExtractedOption = {
+  readonly name: string;
+  readonly optional: boolean;
+  readonly rawDoc: string;
+};
+
 export type ExtractedSymbol = {
   readonly name: string;
   readonly entrypoint: EntrypointId;
@@ -767,6 +775,7 @@ export type ExtractedSymbol = {
   readonly rawDocs: ReadonlyArray<string>;
   readonly signature: string;
   readonly members: ReadonlyArray<ExtractedMember>;
+  readonly options: ReadonlyArray<ExtractedOption>;
 };
 
 type ExtractedCatalog = {
@@ -872,13 +881,15 @@ const stripLeadingNonJsDoc = (raw: string): string => {
   return raw.slice(i).trim();
 };
 
-const jsDocsOfNode = (node: Node): ReadonlyArray<string> => {
+const jsDocsOfNode = (node: Node, own = false): ReadonlyArray<string> => {
   const hostNode = node as Node & { readonly jsDoc?: ReadonlyArray<Node> };
   const parent = node.parent as (Node & { readonly jsDoc?: ReadonlyArray<Node> }) | undefined;
   const grandParent = parent?.parent as
     | (Node & { readonly jsDoc?: ReadonlyArray<Node> })
     | undefined;
-  const nodes = hostNode.jsDoc ?? parent?.jsDoc ?? grandParent?.jsDoc ?? [];
+  const nodes = own
+    ? (hostNode.jsDoc ?? [])
+    : (hostNode.jsDoc ?? parent?.jsDoc ?? grandParent?.jsDoc ?? []);
 
   if (nodes.length === 0) return [];
 
@@ -1303,6 +1314,64 @@ const printObjectMembers = (
   return lines;
 };
 
+const inPackageSource = (node: Node): boolean =>
+  sourceFileOfNode(node)?.fileName.toLowerCase().startsWith(`${packageRoot.toLowerCase()}/src/`) ??
+  false;
+
+const sectionsOfType = (
+  type: Type,
+  project: { readonly program: Program; readonly checker: Checker },
+): ReadonlyArray<ExtractedOption> => {
+  const { program, checker } = project;
+  return checker.getPropertiesOfType(type).flatMap((prop): Array<ExtractedOption> => {
+    if (prop.name.startsWith("~")) return [];
+    const decl = prop.declarations[0]?.resolve({ program } as never);
+    if (decl === undefined || !inPackageSource(decl)) return [];
+    return [
+      {
+        name: prop.name,
+        optional: Boolean(prop.flags & SymbolFlags.Optional),
+        rawDoc: selectRawDocs(jsDocsOfNode(decl, true))[0] ?? "",
+      },
+    ];
+  });
+};
+
+const optionsOfSignature = (
+  signature: ReturnType<Checker["getSignaturesOfType"]>[number],
+  project: { readonly program: Program; readonly checker: Checker },
+): ReadonlyArray<ExtractedOption> => {
+  const { program, checker } = project;
+  const declaration = signature.declaration as
+    | { resolve?: (p: never) => Node | undefined }
+    | undefined;
+  const resolved = declaration?.resolve?.({ program } as never);
+  const first = (resolved as { readonly parameters?: ReadonlyArray<Node> } | undefined)
+    ?.parameters?.[0];
+  if (first === undefined) return [];
+
+  const declared = checker.getTypeAtLocation(first);
+  if (declared === undefined) return [];
+  return sectionsOfType(checker.getBaseConstraintOfType(declared) ?? declared, project);
+};
+
+const optionsOf = (
+  callSigs: ReadonlyArray<ReturnType<Checker["getSignaturesOfType"]>[number]>,
+  project: { readonly program: Program; readonly checker: Checker },
+): ReadonlyArray<ExtractedOption> => {
+  const perSignature = callSigs.map((sig) => optionsOfSignature(sig, project));
+  const names = [...new Set(perSignature.flat().map((o) => o.name))];
+  const options = names.map((name): ExtractedOption => {
+    const found = perSignature.flatMap((opts) => opts.filter((o) => o.name === name));
+    return {
+      name,
+      optional: found.length < perSignature.length || found.some((o) => o.optional),
+      rawDoc: found.find((o) => o.rawDoc.length > 0)?.rawDoc ?? "",
+    };
+  });
+  return [...options.filter((o) => !o.optional), ...options.filter((o) => o.optional)];
+};
+
 const extractSymbol = (
   exportSym: TsSymbol,
   entrypoint: EntrypointId,
@@ -1575,6 +1644,14 @@ const extractSymbol = (
     rawDocs,
     signature: signatureParts.join("\n\n"),
     members,
+    options:
+      callSigs.length > 0
+        ? optionsOf(callSigs, project)
+        : valueType !== undefined && !isNamespace
+          ? sectionsOfType(valueType, project)
+          : hasType && !isClass
+            ? sectionsOfType(checker.getDeclaredTypeOfSymbol(aliased), project)
+            : [],
   };
 };
 
@@ -2688,6 +2765,7 @@ const renderSignatureSection = (routeSymbolKey: string, rawSignature: string): A
 
 type ParsedDoc = {
   readonly prose: string;
+  readonly returns: string;
   readonly see: ReadonlyArray<string>;
   readonly examples: ReadonlyArray<{ readonly title?: string; readonly code: string }>;
 };
@@ -2697,6 +2775,7 @@ const parseRawJsDoc = (raw: string): ParsedDoc => {
   const lines = cleaned.split("\n");
   const proseLines: Array<string> = [];
   const see: Array<string> = [];
+  const returns: Array<string> = [];
   const examples: Array<{ readonly title?: string; readonly code: string }> = [];
 
   let i = 0;
@@ -2708,15 +2787,33 @@ const parseRawJsDoc = (raw: string): ParsedDoc => {
       const titleText = exampleMatch[1]?.trim();
       i += 1;
       const bodyLines: Array<string> = [];
+      let fences = 0;
       while (i < lines.length && !/^@[a-zA-Z]+/u.test((lines[i] ?? "").trim())) {
-        bodyLines.push(lines[i] ?? "");
+        const bodyLine = lines[i] ?? "";
+        bodyLines.push(bodyLine);
         i += 1;
+        if (bodyLine.trim().startsWith("```")) fences += 1;
+        if (fences === 2) break;
       }
       const rawBody = bodyLines.join("\n").trim().replaceAll("\\/", "/");
       const code = /^```/u.test(rawBody) ? rawBody : `\`\`\`ts\n${rawBody}\n\`\`\``;
       examples.push(
         titleText !== undefined && titleText.length > 0 ? { title: titleText, code } : { code },
       );
+      continue;
+    }
+
+    const returnsMatch = /^@returns?\s+(.*)$/u.exec(line.trim());
+    if (returnsMatch !== null) {
+      const parts: Array<string> = [returnsMatch[1]?.trim() ?? ""];
+      i += 1;
+      while (i < lines.length && !/^@[a-zA-Z]+/u.test((lines[i] ?? "").trim())) {
+        const cont = (lines[i] ?? "").trim();
+        if (cont.length === 0) break;
+        parts.push(cont);
+        i += 1;
+      }
+      returns.push(parts.join(" ").trim());
       continue;
     }
 
@@ -2745,6 +2842,7 @@ const parseRawJsDoc = (raw: string): ParsedDoc => {
 
   return {
     prose: proseLines.join("\n").trim(),
+    returns: returns.join(" "),
     see,
     examples,
   };
@@ -2864,6 +2962,79 @@ const renderSymbol = (symbol: ExtractedSymbol, catalog: ExtractedCatalog): strin
   return lines.join("\n");
 };
 
+const renderEntry = (symbol: ExtractedSymbol, catalog: ExtractedCatalog) => {
+  const linked = (text: string) =>
+    resolveInlineLinks(text, symbol.routeId, symbol.entrypoint, catalog);
+  const parsed = symbol.rawDocs.map(parseRawJsDoc);
+  const prose = parsed
+    .map((d) => d.prose)
+    .filter((p) => p.length > 0)
+    .join("\n\n");
+  const split = prose.search(/\n\s*\n/u);
+  const summary = split < 0 ? prose : prose.slice(0, split);
+  const after = split < 0 ? "" : prose.slice(split).trim();
+  const whenAt = after.search(/^\*\*When to use\*\*$/mu);
+  const whenEnd = whenAt < 0 ? -1 : after.slice(whenAt + 1).search(/^\*\*[^*\n]+\*\*$/mu);
+  const whenToUse =
+    whenAt < 0
+      ? ""
+      : (whenEnd < 0 ? after.slice(whenAt) : after.slice(whenAt, whenAt + 1 + whenEnd)).trim();
+  const rest = (whenAt < 0 ? after : after.replace(whenToUse, "")).trim();
+  const examples = parsed.flatMap((d) => d.examples);
+  const see = parsed.flatMap((d) => d.see);
+  const returns = parsed
+    .map((d) => d.returns)
+    .filter((r) => r.length > 0)
+    .join(" ");
+  const kind = symbol.badges.map((b) => `\`${b}\``).join(" · ");
+
+  const exampleLines = examples.flatMap((ex) => [
+    "",
+    ex.title !== undefined ? `**Example — ${ex.title}**` : "**Example**",
+    "",
+    ex.code,
+  ]);
+
+  const optionLines = symbol.options.flatMap((option) => {
+    const doc = parseRawJsDoc(option.rawDoc);
+    return [
+      "",
+      `#### \`${option.name}\`${option.optional ? " _optional_" : ""}`,
+      ...(doc.prose.length > 0 ? ["", linked(doc.prose)] : []),
+      ...doc.examples.flatMap((ex) => ["", ex.code]),
+    ];
+  });
+
+  const memberLines = symbol.members.flatMap((member) => {
+    const doc = parseRawJsDoc(member.rawDoc);
+    return [
+      "",
+      `#### ${member.name}`,
+      ...(doc.prose.length > 0 ? ["", linked(doc.prose)] : []),
+      ...doc.examples.flatMap((ex) => [
+        "",
+        ex.title !== undefined ? `**Example — ${ex.title}**` : "**Example**",
+        "",
+        ex.code,
+      ]),
+    ];
+  });
+
+  return [
+    `### ${symbol.name}`,
+    "",
+    kind,
+    ...(summary.length > 0 ? ["", linked(summary)] : []),
+    ...(whenToUse.length > 0 ? ["", linked(whenToUse)] : []),
+    ...exampleLines,
+    ...optionLines,
+    ...(returns.length > 0 ? ["", "**Returns**", "", linked(returns)] : []),
+    ...memberLines,
+    ...(rest.length > 0 ? ["", linked(rest)] : []),
+    ...(see.length > 0 ? ["", "**See**", "", ...see.map((entry) => `- ${linked(entry)}`)] : []),
+  ].join("\n");
+};
+
 export const overviewPage = (): string => {
   const catalog = extractCatalog();
   const coreRoutes = conceptRoutes.filter((r) => r.group === "core");
@@ -2952,14 +3123,10 @@ export const referencePage = (route: Route): string => {
     throw new Error(`No extracted symbols found for route ${route.id}`);
   }
 
-  const exportCount = route.categories.reduce((sum, cat) => sum + cat.symbols.length, 0);
-  const countLabel = `${exportCount} ${exportCount === 1 ? "export" : "exports"}`;
   const guideLabel = route.guideTitle ?? "guide";
 
   const header = [
     `# ${route.title}`,
-    "",
-    `\`${countLabel}\` · \`import { ... } from "${route.importPath}"\``,
     "",
     route.guideLink !== undefined
       ? `${route.description} See the [${guideLabel}](${route.guideLink}) guide or [API overview](/reference).`
@@ -2970,7 +3137,10 @@ export const referencePage = (route: Route): string => {
     const entries = cat.symbols.map((symName) => {
       const sym = routeSymbols.get(symName);
       if (sym === undefined) throw new Error(`Missing symbol ${symName} on ${route.id}`);
-      return renderSymbol(sym, catalog);
+      const documented = sym.options.every((option) => option.rawDoc.length > 0);
+      return route.signatures === false && documented && sym.options.length > 0
+        ? renderEntry(sym, catalog)
+        : renderSymbol(sym, catalog);
     });
 
     return [`## ${cat.heading}`, entries.join("\n\n---\n\n")].join("\n\n");

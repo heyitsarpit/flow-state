@@ -234,7 +234,8 @@ type HastNode = {
 const textOfHast = (node: HastNode): string =>
   node.type === "text" ? (node.value ?? "") : (node.children ?? []).map(textOfHast).join("");
 
-const EYEBROW_RE = /^(?:When to use|Details|Gotchas|See|Signature|Examples?(?:\s+[—:-].+)?)$/u;
+const EYEBROW_RE =
+  /^(?:When to use|Details|Gotchas|Returns|See|Signature|Examples?(?:\s+[—:-].+)?)$/u;
 
 const isEyebrowParagraph = (node: HastNode) => {
   const kids = node.children ?? [];
@@ -266,8 +267,6 @@ const isBadgesParagraph = (node: HastNode) => {
 
 const referenceAttrFor = (node: HastNode, prevTag = "") => {
   if (node.tagName !== "p") return undefined;
-
-  if (prevTag === "h1") return "data-fs-ref-meta";
 
   if ((prevTag === "h3" || prevTag === "h4") && isBadgesParagraph(node)) return "data-fs-badges";
 

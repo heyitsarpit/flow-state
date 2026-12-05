@@ -71,7 +71,6 @@ describe("the generated docs files", () => {
         expect(text).toContain("\n## ");
         expect(text).toContain("\n---\n");
         expect(text).toContain("\n**Signature**\n\n```ts\n");
-        expect(/`\d+ exports?` · `import \{ \.\.\. \} from "/u.test(text)).toBe(true);
       }
     }
 

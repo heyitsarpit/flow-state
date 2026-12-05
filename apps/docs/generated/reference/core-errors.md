@@ -1,7 +1,5 @@
 # Errors
 
-`7 exports` · `import { ... } from "flow-state"`
-
 Boundary FlowError values, structured diagnostics, codes, and safe formatting. See the [Errors](/production/errors) guide or [API overview](/reference).
 
 ---

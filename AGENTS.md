@@ -120,8 +120,10 @@ wk check             # see .agents/skills/wk/SKILL.md before editing Workflow re
   Effect. Design abstractions top down, so downstream code inherits the convention instead of
   re-deciding it. Use function composition via effect helpers like pipe, flow.
   Add an Effect module only when it removes code.
-- Doc comments only on exported API, in Effect's shape (summary, When to use, Details, Gotchas,
-  examples). No other comments unless an outside constraint forces one.
+- Doc comments only on exported API, in Effect's shape: a summary of one to three sentences, When to use (the
+  situation and the alternative, never a file name), Details (how it behaves), Gotchas, then a titled
+  `@example`. Each option and field of a public type gets its own doc comment. No other comments unless an
+  outside constraint forces one.
 - Before finishing: `nub run check:fix`, then `nub run check` with zero errors and zero warnings.
   Fix the code; suppress a rule only with a reason on the line, and never to make a check pass.
 

@@ -1,7 +1,5 @@
 # Rows & DOM Bridge
 
-`18 exports` · `import { ... } from "flow-state"`
-
 Operation snapshot rows, handle rows, framework-agnostic DOM bindings, and live surfaces. See the [Presentations](/testing/presentations) guide or [API overview](/reference).
 
 ---

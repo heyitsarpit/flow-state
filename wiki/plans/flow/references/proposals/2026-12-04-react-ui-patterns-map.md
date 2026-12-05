@@ -1,6 +1,7 @@
 ---
 proposal react-ui-patterns-map
-status proposed 2026-12-04
+status superseded user 2026-12-05 [@proposal.docs-polish-plan]
+    proposed 2026-12-04
 description Maps 22 common React UI patterns to verified Flow State v3 APIs, docs placement, and Hydrogen DX friction.
 ---
 

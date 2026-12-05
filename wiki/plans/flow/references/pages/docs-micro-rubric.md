@@ -117,9 +117,11 @@ code:apps/docs/src/components/diagram-kit.tsx#CardShell:
   Zero `**Signature**` blocks or TypeScript declaration walls (`declare function`, `export type`,
   `<details><summary>Full TypeScript signature</summary>`) anywhere in API Reference (`/reference/*`). Replace
   signatures entirely with **hand-written titled examples** (with inline field comments) and **checker-derived contract
-  sections** in `react.dev` order: Summary → `**When to use**` → `**Parameters**` / `**Options**` / `**Fields**` /
-  `**Returns**` / `**Variants**` → `**Example — <Title>**` → `**Gotchas**` / Caveats → `**See**`, styled via
-  code:apps/docs/vocs.config.ts#EYEBROW_RE.
+  sections** in this order [decided: user 2026-12-05]: Summary (one to three sentences) → `**When to use**` →
+  `**Example — <Title>**` → one anchored section per parameter, option or field → `**Returns**` / `**Variants**` →
+  `**Details**` → `**Gotchas**` → `**See**`, styled via code:apps/docs/vocs.config.ts#EYEBROW_RE. When to use names
+  the situation and the alternative, never a file name; `**Returns**` appears only under
+  @proposal.docs-book section 5's rule.
 - **R2 — Titled, runnable `ts twoslash` `@example` blocks in doc comments (`0–2`):**
   Every primary export and `Flow.*` / `Feed.*` / `Story.*` / `Fake.*` member has at least one hand-written, titled
   `@example <Title>` block in the exported symbol's doc comment (`packages/flow-state-v3/src/`), importing only from

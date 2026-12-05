@@ -781,14 +781,12 @@ nav[data-v-sidebar] {
   letter-spacing: -0.015em;
 }
 
-[data-v-content] [data-fs-ref-meta] {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem 0.6rem;
-  margin-top: 0.75rem !important;
-  font-family: var(--fs-mono);
-  font-size: 0.8rem;
+[data-v-content]:has(a.heading-anchor[href^="/reference"]) h4 em {
+  margin-left: 0.4rem;
+  font-family: var(--fs-serif);
+  font-size: 0.78rem;
+  font-weight: 400;
+  letter-spacing: 0;
   color: var(--fs-ink-muted);
 }
 

@@ -1,7 +1,5 @@
 # Property & Sweeps
 
-`38 exports` · `import { ... } from "flow-state/testing"`
-
 Seeded property testing, fault pair sweeps, rule verdict evaluation, and coverage. See the [Testing](/testing/testing) guide or [API overview](/reference).
 
 ---

@@ -1,6 +1,7 @@
 ---
 proposal docs-structure
-status proposed 2026-11-30
+status superseded user 2026-12-05 [@proposal.docs-book]
+    proposed 2026-11-30
 description Feature matrix of what the docs must cover, with a page plan, examples per page and seven questions.
 ---
 # Docs structure: the feature matrix and the page plan

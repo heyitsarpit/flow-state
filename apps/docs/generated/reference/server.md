@@ -1,7 +1,5 @@
 # Server
 
-`3 exports` · `import { ... } from "flow-state/server"`
-
 Request-scoped server capture and Hydration payloads for SSR. See the [Server Rendering](/production/ssr) guide or [API overview](/reference).
 
 ---

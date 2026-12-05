@@ -1,7 +1,5 @@
 # Traces & Playback
 
-`44 exports` · `import { ... } from "flow-state/testing"`
-
 Trace projections, recorded evidence queries, UI playback, and live presentations. See the [Presentations](/testing/presentations) guide or [API overview](/reference).
 
 ---

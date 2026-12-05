@@ -1,6 +1,7 @@
 ---
 proposal docs-polish-handoff
-status proposed agent coordinator 2026-12-04
+status superseded user 2026-12-05 [@proposal.docs-polish-plan]
+    proposed agent coordinator 2026-12-04
 description Session checkpoint handoff after Pre-wave, Wave 0, and Wave 1 implementation (paused at 2% weekly quota).
 ---
 # Docs polish handoff (2026-12-04)

@@ -1,6 +1,7 @@
 ---
 proposal docs-patterns-and-gaps-survey
-status proposed 2026-12-04
+status superseded user 2026-12-05 [@proposal.docs-polish-plan]
+    proposed 2026-12-04
 description Survey of fixture patterns, wiki conventions, API/doc gaps, and Hydrogen opinions for the docs rebuild.
 ---
 # Docs Patterns, Conventions & Missing-APIs Survey (2026-12-04)

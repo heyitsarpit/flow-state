@@ -1,7 +1,5 @@
 # React
 
-`14 exports` · `import { ... } from "flow-state/react"`
-
 Provider, SSR hydration boundary, actor hooks, and React DOM handles. See the [React](/apps/react) guide or [API overview](/reference).
 
 ---

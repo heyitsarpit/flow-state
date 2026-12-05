@@ -89,8 +89,16 @@ export type Placed<A> = {
  */
 export type PersistOptions<A> =
   | {
+      /**
+       * Saves the answer on the device, so a reload shows it before the server answers. Needs
+       * `output`; `false` by default.
+       */
       // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: persist defaults to false
       readonly persist?: false;
+      /**
+       * The Schema of the answer, which a saved answer is written and read back by. Required with
+       * `persist: true`.
+       */
       // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: an unsaved read may still declare its output
       readonly output?: OutputSchema<A>;
     }

@@ -1,7 +1,5 @@
 # Runtime & Actors
 
-`20 exports` · `import { ... } from "flow-state"`
-
 App assembly, runtime setup, actor handles and references, guard checks, snapshots, and timers. See the [App & Runtime](/apps/app-and-runtime) guide or [API overview](/reference).
 
 ---

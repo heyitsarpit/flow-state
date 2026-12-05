@@ -1,7 +1,5 @@
 # Machines
 
-`19 exports` · `import { ... } from "flow-state"`
-
 Machine definitions, state transitions, fragments, rules, schedules, and Flow markers. See the [States & Events](/machines/states-and-events) guide or [API overview](/reference).
 
 ---

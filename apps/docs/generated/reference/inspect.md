@@ -1,7 +1,5 @@
 # Inspect
 
-`31 exports` · `import { ... } from "flow-state/inspect"`
-
 Static app models, synchronous Runtime cuts, live evidence sinks, and Trace artifacts. See the [Inspection](/testing/inspection) guide or [API overview](/reference).
 
 ---

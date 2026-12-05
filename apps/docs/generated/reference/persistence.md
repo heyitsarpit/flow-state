@@ -1,7 +1,5 @@
 # Persistence
 
-`6 exports` · `import { ... } from "flow-state/persistence"`
-
 Store service contracts, IndexedDB and in-memory layers, and storage failures. See the [Persistence](/production/persistence) guide or [API overview](/reference).
 
 ---

@@ -1,6 +1,7 @@
 ---
 proposal docs-micro-audit
-status proposed 2026-12-04
+status superseded user 2026-12-05 [@proposal.docs-polish-plan]
+    proposed 2026-12-04
 description Micro-level audit ledger (P0/P1/P2) across docs guides, visuals, layout, and zero-signature API reference.
 ---
 # Docs micro-level audit & zero-signature reference spec
