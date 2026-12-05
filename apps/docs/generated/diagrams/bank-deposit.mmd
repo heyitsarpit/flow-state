@@ -1,0 +1,56 @@
+stateDiagram-v2
+    accTitle: Bank/Deposit state diagram
+    accDescr: State diagram of Bank/Deposit. States OPEN, OPEN.EDITING, OPEN.REVIEW, VERIFYING, Common/VerifyCode, DONE, REFUSED, CHECKING. 31 transitions between them.
+    [*] --> OPEN_EDITING
+    state "OPEN" as OPEN {
+        [*] --> OPEN_EDITING
+        state "OPEN.EDITING" as OPEN_EDITING
+        state "OPEN.REVIEW" as OPEN_REVIEW
+    }
+    state "VERIFYING" as VERIFYING {
+        state "Common/VerifyCode" as VERIFYING_VERIFYING
+        [*] --> VERIFYING_VERIFYING
+    }
+    state "DONE" as DONE
+    state "REFUSED" as REFUSED
+    state "CHECKING" as CHECKING
+    OPEN --> DONE : Done
+    VERIFYING --> DONE : Done
+    REFUSED --> DONE : Done
+    CHECKING --> DONE : Done
+    OPEN --> REFUSED : Refused
+    VERIFYING --> REFUSED : Refused
+    DONE --> REFUSED : Refused
+    CHECKING --> REFUSED : Refused
+    OPEN --> REFUSED : NotSent
+    VERIFYING --> REFUSED : NotSent
+    DONE --> REFUSED : NotSent
+    CHECKING --> REFUSED : NotSent
+    OPEN --> CHECKING : Unsure
+    VERIFYING --> CHECKING : Unsure
+    DONE --> CHECKING : Unsure
+    REFUSED --> CHECKING : Unsure
+    OPEN_REVIEW --> OPEN_EDITING : Reset
+    VERIFYING --> OPEN_EDITING : Reset
+    DONE --> OPEN_EDITING : Reset
+    REFUSED --> OPEN_EDITING : Reset
+    CHECKING --> OPEN_EDITING : Reset
+    OPEN --> VERIFYING : Verify
+    OPEN_EDITING --> OPEN_REVIEW : Review
+    DONE --> OPEN_EDITING : AutoReset
+    REFUSED --> OPEN_EDITING : Dismiss
+    CHECKING --> DONE : BalanceLoaded, unless NotSettledYet denies
+    CHECKING --> OPEN_REVIEW : Retry, when deposit can retry
+    CHECKING --> OPEN_EDITING : Dismiss
+    VERIFYING --> OPEN_REVIEW : exit Verified
+    VERIFYING --> OPEN_EDITING : exit Cancelled
+    VERIFYING --> OPEN_EDITING : exit Locked
+    note right of OPEN
+        trait amount is Common/Debounce
+        Input passes Input to amount
+    end note
+    note right of VERIFYING
+        Sent passes Sent to VERIFYING
+        Submit passes Submit to VERIFYING
+        Cancel passes Cancel to VERIFYING
+    end note

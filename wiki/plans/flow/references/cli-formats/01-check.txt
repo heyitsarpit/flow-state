@@ -1,0 +1,79 @@
+# `flow check`: proposed final output (interview-tested, see 14: K4 6 of 6 kept, 6 lines shorter on the errors case).
+# Changes from the T170 mockup: the second line `<machine path> · export <Name>` is cut when the message already
+# names the place (it repeated the message); the export name stays only when a finding has no file line.
+# Order is the same on every finding: location first, then the code, then the message, then help.
+# ANSI TTY: bold app names/codes/counts, bold red `×`, bold yellow `!`, green `✓`, dim `│`/`╰─`/`────`/`·`, cyan `help:`.
+
+=== VIEW 1: MULTI-APP (flow check) ===
+
+chat · 2 warnings
+  ! warn   CancelOnOwnedLane  fixtures/chat/machines/upload.ts:52
+  │ Chat/Upload.whenAbandoned.0 cancels upload, saved work of this actor's own lane, when the
+  │ instance is abandoned, so the actor's disposal drops it
+  ╰─ help: Cancel it in the actions of the event that abandons the work, or list it with
+           onDispose: false.
+
+  ! warn   SharedTransaction  fixtures/chat/operations/writes.ts · export upload
+  │ Chat/Thread and Chat/Attachment commit the transaction Chat/upload, each on its own
+  │ lane, so serialize does not order their commits
+  ╰─ help: Commit it from one machine, or silence SharedTransaction for this transaction in
+           flow.config.ts.
+
+draft · 1 warning
+  ! warn   SavedNeverKept  fixtures/draft/machines/library.ts · export LibraryMachine
+  │ Draft/outline is saved on the device but kept no gcTime once unheld, so its saved
+  │ entry never installs
+  ╰─ help: Give the resource a gcTime above 0, or do not persist it.
+────────────────────────────────────────────────────────────────────────────────────────────
+! 16 apps checked · 0 errors, 3 warnings  (14 clean apps hidden; pass --all to list)
+
+=== VIEW 2: --all (clean apps listed as one line each) ===
+
+cells         ✓ 0 errors, 0 warnings
+chat          ! 0 errors, 2 warnings
+  ! warn   CancelOnOwnedLane  fixtures/chat/machines/upload.ts:52
+  │ Chat/Upload.whenAbandoned.0 cancels upload, saved work of this actor's own lane, when the
+  │ instance is abandoned, so the actor's disposal drops it
+  ╰─ help: Cancel it in the actions of the event that abandons the work, or list it with
+           onDispose: false.
+  (the rest as in view 1)
+palette       ✓ 0 errors, 0 warnings
+shop          ! 0 errors, 2 warnings
+────────────────────────────────────────────────────────────────────────────────────────────
+! 16 apps checked · 0 errors, 7 warnings
+
+=== VIEW 3: ONE APP WITH ERRORS (flow check --project-root tests/cli/projects/errors, real) ===
+
+errors · 6 errors
+
+  × error  UnknownField  app.ts:14
+  │ Errors/Lamp.colour is not a field here
+  ╰─ help: A machine body declares default, on, onContext, onProps, traits and states; a
+           fragment's body adds schedules, activities and whenAbandoned.
+
+  × error  UnknownState  app.ts:16
+  │ Errors/Lamp.states.DIM names no child state DIM
+  ╰─ help: Write bodies only for the definition's states.
+
+  × error  DelayOutOfRange  app.ts:40
+  │ the schedule tick of Errors/Clock TICKING has a delay not between 0 and 2^31 - 1 ms
+  ╰─ help: Give the schedule a finite delay of at most 2^31 - 1 ms (about 24.8 days).
+
+  × error  KeysMissing  app.ts:55
+  │ the keyed schedule pump of Errors/Pump RUNNING is placed without keys
+  ╰─ help: Give a keyed schedule keys: ({ memory }) => [key records].
+  (PropWithoutDefault app.ts:24 and RestartOnMissing app.ts:55 in the same form)
+────────────────────────────────────────────────────────────────────────────────────────────
+× 6 errors, 0 warnings
+
+=== VIEW 4: ALL CLEAN ===
+
+✓ 16 apps checked · 0 errors, 0 warnings
+
+=== The NoDigestKey warning (accepted 2026-12-01, Q5 A) ===
+# `flow check` prints it once as a project-level warning of flow.config.ts; `story run`, `trace` and `graph` print
+# nothing on stderr for it.
+
+  ! warn   NoDigestKey  flow.config.ts
+  │ no digestKey is set, so sensitive values print as #xxxx digests that differ from run to run
+  ╰─ help: Set digestKey in defineConfig to make digests repeat across runs.

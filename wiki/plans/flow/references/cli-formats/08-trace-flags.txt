@@ -1,0 +1,115 @@
+# trace-flags: `shop/pulse-reload-mid-add` under each flag, proposed final output, same rules as 07. Every flag stays.
+# Changes: --issues now lists a broken rule (today `trace --issues` of a failed Story says "no issue recorded" and
+# shows the verdict only); --actor also matches the readable name (Small: `Cart[owner=main]` matches nothing today);
+# --all keeps the plumbing but readable: short ids and evidence numbers appear only here; --full prints memory as an
+# aligned list, changed keys only. --limit's footer names the flags. The footer keeps the whole `more:` command.
+
+== flow trace shop/pulse-reload-mid-add --issues
+story shop/pulse-reload-mid-add · 2 tabs (main:1, main:2) · only issues
+
+step 5 · [main:1] · send Shop/Cart[owner=main] Add {lineId:"l1", variantId:"v1"}
+  ╰─ !  add: Carts.addLine got no response (dropped), ending unknown -> AddUnsure
+────────────────────────────────────────────────────────────────────────────────────────────
+✓ passed · 1 unknown ending (step 5, add)
+
+== flow trace cli/fail-rule --issues          (a broken rule is an issue row; today it shows none)
+story cli/fail-rule · 1 tab · only issues
+
+step 1 · send VerdictCli/BadItem[bad] Break
+  ╰─ × rule AlwaysOpen broke here
+────────────────────────────────────────────────────────────────────────────────────────────
+× failed · 1 broken rule in your program
+  × AlwaysOpen, your rule on VerdictCli/BadItem (app.ts:6)
+  │  6 │ AlwaysOpen: ({ state }) => state === "OPEN",
+  │ after step 1, Break moved VerdictCli/BadItem[bad] OPEN -> CLOSED, and the rule returned false
+  ╰─ next: flow trace cli/fail-rule --step 1 --full   (memory at the failing step)
+
+== flow trace shop/pulse-reload-mid-add --actor CartPulse
+story shop/pulse-reload-mid-add · 2 tabs (main:1, main:2) · only CartPulse
+
+step 2 · [main:1] · ensure Shop/CartPulse[pulse-main] -> QUIET
+
+step 5 · [main:1] · send Shop/Cart[owner=main] Add {lineId:"l1", variantId:"v1"}
+  │  tells Shop/CartPulse[pulse-main]
+  │  Shop/CartPulse[pulse-main]  Grew  QUIET -> PULSING · pulses 0 -> 1
+  ╰─ Shop/CartPulse[pulse-main]  Counted  in PULSING · shown 0 -> 1
+
+step 7 · [main:2] · ensure Shop/CartPulse[pulse-main] -> QUIET  fresh
+────────────────────────────────────────────────────────────────────────────────────────────
+✓ passed · 2 turns · 0 denials · 0 issues
+
+== flow trace shop/pulse-reload-mid-add --actor 'Cart[owner=main]'      (matches the readable name; Small)
+story shop/pulse-reload-mid-add · 2 tabs (main:1, main:2) · only Cart[owner=main]
+
+step 1 · [main:1] · ensure Shop/Cart[owner=main] -> OPEN
+  (steps 3, 5 and 7 as in the default trace, the rows of this actor only)
+
+== flow trace shop/pulse-reload-mid-add --step 7
+story shop/pulse-reload-mid-add · 2 tabs (main:1, main:2) · step 7
+
+step 7 · [main:2] · ensure Shop/CartPulse[pulse-main] -> QUIET  fresh
+  ╰─ also back: Shop/Cart[owner=main] OPEN, Shop/Shopper[main] SIGNED_IN  restored
+────────────────────────────────────────────────────────────────────────────────────────────
+✓ passed · step 7 · 0 turns · 0 denials · 0 issues
+
+== flow trace shop/pulse-reload-mid-add --step 5 --all      (plumbing, readable, 92 columns)
+step 5 · [main:1] · send Shop/Cart[owner=main] Add {lineId:"l1", variantId:"v1"}
+  │  #35  turn Shop/Cart[owner=main] Add  in OPEN  (on.Add[0])
+  │       commit add, key {cartId:"main"}
+  │  #36  minted add#1
+  │  #37  diff adding "" -> "l1"
+  │  #38  task work#8 capture#1 started
+  │  #42  write acknowledge add#1, landed (work of Shop/Cart[owner=main])
+  │  #44  sent add#1
+  │  #45  task work#11 call#10 started
+  !  #46  request Carts.addLine {cartId:"main", key:add#1}, dropped at response
+  │  #49  ended add#1  unknown NoResponse -> Shop/Cart[owner=main]
+  │  #50  delivered add#1 as AddUnsure -> Shop/Cart[owner=main]
+  │  #51  turn Shop/Cart[owner=main] AddUnsure  in OPEN  (on.AddUnsure[0])
+  │  #52  published Shop/Cart[owner=main] OPEN (Turn)
+  │  #56  write capture, landed (work of Shop/Cart[owner=main])
+  ╰─ (the rest of the step in the same form)
+
+== flow trace shop/pulse-reload-mid-add --step 5 --full      (memory, changed keys only, aligned)
+step 5 · [main:1] · send Shop/Cart[owner=main] Add {lineId:"l1", variantId:"v1"}
+  │  Shop/Cart[owner=main]  Add  in OPEN · commits add
+  │     adding   ""  ->  "l1"
+  │  Shop/Cart[owner=main]  Added  in OPEN
+  │     lines      {}  ->  {"l1": {variantId: "v1", quantity: 1}}
+  │     adding     "l1"  ->  ""
+  │     cartLines  []  ->  [{key: "l1", lineId: "l1", variantId: "v1", cleared: false}]
+  ╰─ (the rest of the step in the same form)
+
+== flow trace shop/pulse-reload-mid-add --limit 8
+story shop/pulse-reload-mid-add · 2 tabs (main:1, main:2)
+
+step 0 · [main:1] · ensure Shop/Shopper[main] -> GUEST
+step 1 · [main:1] · ensure Shop/Cart[owner=main] -> OPEN
+step 2 · [main:1] · ensure Shop/CartPulse[pulse-main] -> QUIET
+
+step 3 · [main:1] · send Shop/Shopper[main] SignIn {name:"ada"}
+  ... 28 more lines hidden by --limit 8: pass --step, --actor, --issues, or --limit 0
+────────────────────────────────────────────────────────────────────────────────────────────
+✓ passed · showing 8 of 36 lines · 6 turns · 0 denials · 1 unknown ending
+
+== Feature-matrix rows in default trace (denials, .each diffs, paused schedules, hydration, lazy, multi-tab)
+step 2 · send Checkout/Pay[checkout-1] Placed
+  ╰─ ×  Checkout/Pay[checkout-1] in PAYING · Placed denied: LateMayNotLeave
+
+step 4 · send Home/Room[room=lounge] Pause
+  │  Home/Room[room=lounge]  timer poll[t1] paused by Saving (56s left)
+  ╰─ Home/Room[room=lounge]  Read  in ACTIVE · probes[t1].celsius 0 -> 19
+
+step 5 · send Kanban/CardDetail[card=c2] OpenMenu
+  ╰─ ×  Kanban/CardDetail[card=c2]  OpenMenu  dropped (NotAdopted; ensure first)
+
+step 2 · hydrate Workspace/Org[acme]
+  ╰─ hydrated Workspace/Org[acme] -> OPEN · kept name "Acme Client"
+
+step 1 · [second:1] · openTab second
+  ╰─ !  [second:1] read-only: another tab owns persistence (SecondTabNoPersistence)
+
+== --format json is unchanged: traceView, checkpoints, verdict on failure; it keeps raw keys and ids.
+# Bug found by running it: the JSON summary says issues 0 and per-step issueCount 0 while the text said "2 issues"
+# (the text counted the dropped request and the unknown ending as two). The text now counts incidents: one unknown
+# ending, and JSON carries it in summary.unknowns (1). Nothing in JSON changes.

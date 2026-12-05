@@ -1,0 +1,41 @@
+# graph-app: `flow graph --app shop`, proposed final output. Interview K10: 7.25 of 8 before, 7.75 of 8 after (the one
+# miss, `shared by 2 machines` without the names, is fixed here: `shared by pay and checkout`).
+# Cut: event counts and `(17 internal)` per machine, `(5 eager, 0 lazy)` when nothing is lazy, the `pay.pay` /
+# `checkout.card.pay` slot paths (now `pay, checkout (its card fragment)`), contract paths. Machines sorted by key.
+
+app shop · 5 machines · 4 fragments
+
+machines
+  │ badge     Shop/CartBadge     not persisted · 1 state (SHOWN)
+  │ cart      Shop/Cart          persisted · 1 state (OPEN)
+  │ checkout  Shop/CheckoutFlow  persisted · 8 states (BROWSING … DONE)
+  │ pay       Checkout/Pay       persisted · 9 states · timers slow, retry, check
+  ╰─ shopper  Shop/Shopper       persisted · 2 states (GUEST, SIGNED_IN)
+
+reads (a machine reads fields of another; => the event a change raises)
+  │ badge     cart    <- Shop/Cart[owner=main]     lines           => CountChanged
+  │ cart      shopper <- Shop/Shopper[main]        name
+  │ checkout  busy    <- Shop/Cart[owner=main]     adding, wanted
+  │ checkout  count   <- Shop/Cart[owner=main]     lines           => CartChanged
+  │ checkout  payment <- Checkout/Pay[checkout-1]  state           => PaymentChanged
+  ╰─ checkout shopper <- Shop/Shopper[main]        name            => ShopperChanged
+
+fragments placed
+  │ cart      cartLines  Shop/CartLine (trait) · each of lines, max 200 · callback onCleared
+  │ checkout  card       Shop/CardForm (trait) · at the root
+  │ checkout  form       Shop/AddressForm (trait) · at ADDRESS · callback onDraft
+  ╰─ checkout CHALLENGE  Shop/ThreeDSecure (subroutine) · at CHALLENGE · exits Passed, Declined, TimedOut
+
+operations (who commits or reads each)
+  │ Checkout/pay                 write  pay, checkout (its card fragment) · shared by pay and checkout
+  │ Checkout/place-order         write  pay
+  │ Checkout/void-authorization  write  pay
+  │ Checkout/intent-status       read   pay
+  │ Checkout/order-for-cart      read   pay
+  │ Shop/add-line                write  cart
+  ╰─ Shop/set-quantity           write  cart
+
+sends: checkout PayWith sends PayRequested or CardChosen to a Checkout/Pay chosen when it runs, so no edge
+────────────────────────────────────────────────────────────────────────────────────────────
+! shop · 5 machines · 7 operations · 2 warnings
+  check: SharedTransaction (Checkout/pay), CancelOnOwnedLane (Shop/CardForm)

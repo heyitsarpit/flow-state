@@ -1,33 +1,225 @@
-# Flow State
+import { FragmentsToggle } from "../components/fragments-toggle";
+import { EveryEndingCard } from "../components/every-ending-card";
 
-Flow State is an experimental Effect-native runtime for teams building
-mid-to-large applications with cached resources, optimistic transactions,
-workflows, streams, deterministic tests, and inspection under one scoped owner.
+# What is Flow State?
 
-It is an opinionated alternative to assembling TanStack Query and XState for the
-same application boundary. It is not a drop-in replacement and does not claim
-feature parity with either library.
+**Every way a feature can end is a named state you handle.** A feature in Flow State is an actor that owns one lifecycle, so the bank saying OK, the bank declining, a double-click and a reply lost on the wire all arrive as typed events, and the machine decides which named state each one lands in.
 
-## Alpha surface
+<EveryEndingCard />
 
-| Need                    | Flow State owner                                                               |
-| ----------------------- | ------------------------------------------------------------------------------ |
-| Canonical shared data   | `flow.resource`, keyed refs, freshness, and invalidation                       |
-| Server writes           | `flow.transaction` with optimistic preview, rollback, and typed outcomes       |
-| Workflows               | `flow.machine`, state-owned resources, streams, timers, and children           |
-| Reusable UI projections | `flow.view`                                                                    |
-| React                   | Caller-owned `FlowProvider` plus `useActor`, `useResource`, and `useView`      |
-| Deterministic proof     | `test(...)`, `test.app(...)`, virtual time, receipts, issues, and pending work |
-| Inspection              | Behavior contracts, stories, graphs, traces, and the package CLI               |
+Most UI bugs happen when network writes overlap or a reply disappears on the wire—Flow State fixes that by treating your UI states and network outcomes as one typed graph. Want to build your first working button right away? Jump straight to [Getting Started](/getting-started), or follow the Bank Deposit tour below to see every piece in action.
 
-The package exports `flow-state`, `flow-state/react`, `flow-state/testing`,
-`flow-state/server`, and `flow-state/inspect`. The five small applications are
-focused recipes; [Incident Console](/examples#incident-console) is the real
-client/server proof over HTTP and SSE.
+The same deposit button twice, first with TanStack Query and `useState`, then in Flow State: same endpoint, same buttons, same outcomes.
 
-## Start here
+:::code-group
 
-Follow [Getting Started](/getting-started) for the single supported onboarding
-path. Read [Current Status](/reference/status) before adopting the alpha, because
-the machine model, server integration, compatibility range, and non-goals are
-deliberately narrow.
+```tsx [Before: useMutation + useState]
+// [!include examples/cards/parts/before-deposit.tsx:before-deposit]
+```
+
+```tsx [After: Flow State]
+// [!include examples/bank/parts/views.tsx:deposit-button]
+```
+
+:::
+
+The Before is what a careful team ships, and it still keeps four bugs:
+
+- **A second click can slip through.** `isPending` only disables the button after React re-renders, and a second `DepositButton` has its own mutation. The After's `concurrency: "reject"` lane refuses the overlap on the write itself, and the `Send` guard `O.deposit.idle` keeps the machine out of it.
+- **"Check balance" settles nothing.** It refetches a query, and `mayHaveLanded` stays set until the customer reads the number. In the After, `CHECKING` re-reads the balance by itself and moves to `DONE` once the deposit shows.
+- **A new click reuses an old key.** `attempt` rotates only in `onSuccess`, so after **Dismiss** or a refusal the next deposit sends the Idempotency-Key of an attempt that may have landed, and a server that de-duplicates answers with the old result. The After mints an attempt for every `Send`.
+- **Two stores hold one answer.** `mayHaveLanded` clears only in `onSuccess` and `onError`, so while a retry is pending the "No answer" panel stays up beside "Depositing...". The After has one state: `unknown: E.Unsure` is the only way into `CHECKING`.
+
+## Model states and Effect seams
+
+Instead of burying control flow inside boolean flags, put finite modes in `states` and quantities in `memory`. Declare your network errors and service interface at the edge with [Effect](https://effect.website) `Schema` (like Zod, for typed payloads) and `Context.Service` (a swappable port for live code and tests) — see [Thinking in States](/thinking-in-states) and [Effect Basics](/effect-basics).
+
+```ts
+// [!include examples/bank/parts/api.ts:errors-and-port]
+```
+
+The `Deposit` definition lists every state, event, memory field and operation the feature has:
+
+```ts
+// [!include examples/bank/parts/deposit.ts:deposit-def]
+```
+
+## States, events, and memory
+
+Every machine splits pure structure (`definition`) from transitions (`machine`), so Flow State can check your entire app graph before a single line executes. Compound states group shared handlers, while `Flow.initial` keeps typed memory across turns — see [States & Events](/machines/states-and-events).
+
+```ts
+// [!include examples/bank/parts/deposit.ts:open-state]
+```
+
+## Guards, schedules, and rules
+
+Guards return `deny("Reason")` instead of silently swallowing clicks, while declarative `schedules` cancel automatically when their owning state exits. Declare `rules(...)` on a machine definition to check invariants and before-and-after transitions on every run — see [Guards](/machines/guards), [Schedules](/machines/schedules), and [Rules](/machines/rules).
+
+```ts
+// [!include examples/bank/parts/deposit.ts:already-sending]
+
+// [!include examples/bank/parts/deposit.ts:deposit-not-sent]
+```
+
+```ts
+// [!include examples/bank/parts/deposit.ts:done-state]
+```
+
+```ts
+// [!include examples/bank/parts/deposit.ts:rules-block]
+```
+
+## Compose with traits and subroutines
+
+Plain JavaScript helpers hide timers and guards from static checks, so Flow State extracts composable **fragments** that compile flat into your app graph. Plug a stateless `trait` alongside your states for shared memory and timers, or mount a `subroutine` when a workflow owns nested states and exits — see [Fragments](/machines/fragments). Figure 1 shows the Bank's `Deposit` as written and Figure 2 the flat graph it compiles to.
+
+<FragmentsToggle>
+
+```mermaid
+// [!include examples/bank/diagrams/fragments-written.mmd]
+```
+
+```mermaid
+// [!include examples/bank/diagrams/fragments-compiled.mmd]
+```
+
+</FragmentsToggle>
+
+```ts
+// [!include examples/bank/parts/fragments.ts:debounce]
+```
+
+```ts
+// [!include examples/bank/parts/deposit.ts:verifying-state]
+```
+
+## Reads, writes, streams, and domains
+
+Keep network reads and live feeds outside machines using `resource` and [Effect `Stream`](https://effect.website/docs/stream/introduction). Model writes with `transaction` so concurrency lanes and `Outcome` errors handle double-clicks and lost replies automatically — see [Reads](/network/reads), [Writes](/network/writes), [Streams](/network/streams), and [Entities & Domains](/network/domains) _(experimental)_.
+
+```ts
+// [!include examples/bank/parts/api.ts:balance-resource]
+```
+
+```ts
+// [!include examples/bank/parts/api.ts:deposit-tx]
+```
+
+<details>
+<summary>Effect note: Schema.TaggedError, Stream, and catchTag</summary>
+
+`Schema.TaggedError` gives each failure class a `_tag` so `Effect.catchTag` can distinguish them cleanly. It converts expected errors into `Outcome.failure` refusals and dropped connections into `Outcome.unknown`, while [Stream](https://effect.website/docs/stream/introduction) models live server feeds cleanly.
+
+</details>
+
+Map those outcomes inside `operations` on your definition. Then run one-shot `actions` on transitions, or keep `activities` active in a state:
+
+```ts
+// [!include examples/bank/parts/deposit.ts:deposit-ops]
+```
+
+## Apps, React, and context
+
+Combine machines into one `app`, and supply live services (`BankLive`, built with [Effect `Layer`](https://effect.website/docs/requirements-management/layers)) inside `runtimeSetup`. Share live state across machines with `Flow.context` — see [App & Runtime](/apps/app-and-runtime) and [Context](/apps/context). In React, mount one runtime inside `<FlowProvider>`. Inside child components, read shared actors with `useActorByRef` and `useView` (see [React](/apps/react)):
+
+```ts
+// [!include examples/bank/runtime.ts:actors-and-app]
+```
+
+```tsx
+// [!include examples/bank/parts/views.tsx:deposit-outcome]
+```
+
+<details>
+<summary>The whole Deposit machine</summary>
+
+```ts
+// [!include examples/bank/parts/deposit.ts:deposit-machine]
+```
+
+</details>
+
+## Stories, testing, presentations, and CLI
+
+A `Story` replays an inert script against your real setup and a stateful `Fake.server`. It fast-forwards virtual time cleanly and drops HTTP replies mid-flight, driving tests, `definePresentation` panels, and the `flow` CLI — see [Stories & Fakes](/testing/stories-and-fakes), [Testing](/testing/testing), [Presentations](/testing/presentations), [CLI](/testing/cli), and [Inspection](/testing/inspection).
+
+<details>
+<summary>Show setup (BankFake and noUnhandled rule)</summary>
+
+```ts
+// [!include examples/bank/parts/fake.ts:bank-server]
+
+// [!include examples/bank/parts/fake.ts:bank-fake]
+
+// [!include examples/bank/parts/stories.ts:no-unhandled]
+```
+
+</details>
+
+```ts
+// [!include examples/bank/parts/stories.ts:lost-deposit]
+```
+
+:::terminal
+
+```sh
+npx flow check --all
+```
+
+:::
+
+<details>
+<summary>Output: npx flow check --all</summary>
+
+```text
+bank          ✓ 0 errors, 0 warnings
+────────────────────────────────────────────────────────────────────────
+✓ 1 app checked · 0 errors, 0 warnings
+```
+
+</details>
+
+:::terminal
+
+```sh
+npx flow story run bank/lost-deposit
+```
+
+:::
+
+<details>
+<summary>Output: npx flow story run bank/lost-deposit</summary>
+
+```text
+story bank/lost-deposit
+
+checkpoints
+  ╰─ checking  @0ms  ! 1 unsettled
+     Bank/Deposit[main] CHECKING
+────────────────────────────────────────────────────────────────────────────────────────────
+✓ passed · 4 steps · 3 turns · 0 denials · 1 unknown ending · 1 checkpoint (1 with unsettled work)
+```
+
+</details>
+
+## Production ready
+
+When you ship, the same machine declarations handle durable storage, SSR hydration, redaction, and boundary diagnostics with zero rewrites:
+
+- **Persistence and reload:** opt machines into `persist: true` backed by IndexedDB or a custom `Store` ([Persistence](/production/persistence)).
+- **Server rendering:** snapshot server state with `dehydrate` and restore it inside `<Hydrate>` ([Server Rendering](/production/ssr)).
+- **Privacy:** mark sensitive secrets once with `Flow.private` or `{ sensitive: true }` (plus [Effect `Schema.Redacted`](https://effect.website/docs/schema/transformations)) so traces redact them with HMAC digests ([Privacy](/production/privacy)).
+- **Boundary errors:** catch `FlowError` values at untyped edges and troubleshoot codes with `npx flow explain` ([Errors](/production/errors)).
+
+## Where to go next
+
+| Group             | Guides                                                                                                                                                                          |
+| :---------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Start Here**    | [What is Flow State?](/) · [Getting Started](/getting-started) · [Thinking in States](/thinking-in-states) · [Effect Basics](/effect-basics)                                    |
+| **Machines**      | [States & Events](/machines/states-and-events) · [Guards](/machines/guards) · [Schedules](/machines/schedules) · [Rules](/machines/rules) · [Fragments](/machines/fragments)    |
+| **Network Data**  | [Reads](/network/reads) · [Writes](/network/writes) · [Streams](/network/streams) · [Entities & Domains](/network/domains)                                                      |
+| **Apps & React**  | [App & Runtime](/apps/app-and-runtime) · [React](/apps/react) · [Context](/apps/context)                                                                                        |
+| **Testing**       | [Stories & Fakes](/testing/stories-and-fakes) · [Testing](/testing/testing) · [Presentations](/testing/presentations) · [CLI](/testing/cli) · [Inspection](/testing/inspection) |
+| **Production**    | [Persistence](/production/persistence) · [Server Rendering](/production/ssr) · [Privacy](/production/privacy) · [Errors](/production/errors)                                    |
+| **API Reference** | [Reference Overview](/reference)                                                                                                                                                |

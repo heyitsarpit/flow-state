@@ -1,0 +1,243 @@
+import { LostReplyCard } from "../components/lost-reply-card";
+
+# Getting Started
+
+A React deposit button looks simple until two fast clicks charge a customer twice—or a dropped Wi-Fi reply makes your UI say "Try again" right after the bank already took $5. You'll build a working `Deposit` button in 20 lines, move the network call behind a `transaction`, and prove both failure modes without touching a real server.
+
+<LostReplyCard />
+
+<details>
+<summary>At a glance</summary>
+
+- **Imports:** `definition`, `machine`, `Flow`, `transaction`, `Outcome`, `actorRef`, `app`, `runtimeSetup` from `flow-state`; `FlowProvider`, `useActorByRef`, `useView` from `flow-state/react`; `Fake`, `Story`, `defineConfig` from `flow-state/testing`.
+- **Effect types used:** `Schema`, `Schema.TaggedError`, `Context.Service`, `Effect`, `Layer` (see [Effect Basics](/effect-basics)).
+- **Runtime rules:** Flow State validates your graph statically via `npx flow check`; `Flow.uncertain` routes dropped replies into `"CHECKING"` instead of failing; `Story.app` takes `runRules` to assert invariants on every run.
+
+</details>
+
+## Install and check peer requirements
+
+Flow State requires **Node 22+**, **TypeScript 5.5+**, **Effect 4.1.4**, and **React 18.3+ or 19**.
+
+:::code-group
+
+```sh [npm]
+npm install flow-state effect react react-dom
+```
+
+```sh [pnpm]
+pnpm add flow-state effect react react-dom
+```
+
+```sh [bun]
+bun add flow-state effect react react-dom
+```
+
+:::
+
+::::steps
+
+### Build a working Deposit button first
+
+Start with pure state and events before adding any network plumbing. Declare your shapes in a `definition` (backed by [Effect `Schema`](https://effect.website/docs/schema/introduction), like Zod) and wire transitions below. This is a small teaching machine; the Bank's real `Deposit` comes in the next step:
+
+```ts
+// [!include examples/guides/getting-started.tsx:step1-machine]
+```
+
+Connect that machine to React through `actorRef` and `runtimeSetup`. Wrap your app in `<FlowProvider>`, then call `useActorByRef` and `useView` inside components:
+
+```tsx
+// [!include examples/guides/getting-started.tsx:step1-setup]
+
+// [!include examples/guides/getting-started.tsx:step1-button]
+```
+
+Clicking the button moves the actor from `"EDITING"` to `"DONE"`, and clicking again sends `Reset` back to `"EDITING"`.
+
+### Move the API call out of React
+
+Instead of calling `fetch` inside a click handler, declare typed network errors and a `BankApi` port using `Context.Service`. Live browsers and tests can each supply their own implementation cleanly ([Effect Basics](/effect-basics)):
+
+```ts
+// [!include examples/bank/parts/api.ts:errors-and-port]
+```
+
+<details>
+<summary>Effect note: Schema.TaggedError and catchTag</summary>
+
+`Schema.TaggedError` gives each failure class a `_tag` (like `"Declined"` or `"NoResponse"`). Inside a write `transaction`, `Effect.catchTag` handles every error type safely at compile time and turns it into `Outcome.failure` or `Outcome.unknown`.
+
+</details>
+
+Wrap the call in a `transaction` using `"reject"` concurrency so double-clicks drop safely without hitting the wire. In production, provide the live browser implementation through `Layer.succeed` (shown collapsed below):
+
+```ts
+// [!include examples/bank/parts/api.ts:deposit-tx]
+```
+
+<details>
+<summary>Show live BankLive fetch layer</summary>
+
+```ts
+// [!include examples/bank/parts/api.ts:live]
+```
+
+</details>
+
+The Bank module's `Deposit` machine ties those pieces together. First its operations: each ending of the write becomes an event, and `notSent` carries the reason so a refused click never looks like a failed deposit:
+
+```ts
+// [!include examples/bank/parts/deposit.ts:deposit-ops]
+```
+
+Sending is allowed only while no write is in flight. `Send` starts the write, and a dropped reply (`Unsure`) lands in `CHECKING`, where the user can check the balance, try again or dismiss:
+
+```ts
+// [!include examples/bank/parts/deposit.ts:send-handler]
+```
+
+```ts
+// [!include examples/bank/parts/deposit.ts:checking-state]
+```
+
+<details>
+<summary>Show the whole Deposit definition and machine</summary>
+
+```ts
+// [!include examples/bank/parts/deposit.ts:deposit-def]
+```
+
+```ts
+// [!include examples/bank/parts/deposit.ts:deposit-machine]
+```
+
+</details>
+
+Register the machine in an `app` and pass `BankLive` into `runtimeSetup`:
+
+```ts
+// [!include examples/bank/runtime.ts:actors-and-app]
+```
+
+Then render every ending, each with a way out: `DONE` resets itself, `REFUSED` has `Dismiss`, `CHECKING` has `Check balance`, `Try again` and `Dismiss`:
+
+```tsx
+// [!include examples/bank/parts/views.tsx:deposit-button]
+```
+
+```tsx
+// [!include examples/bank/parts/views.tsx:deposit-outcome]
+```
+
+### Prove double-click safety and dropped replies
+
+Replace your live API in tests with a stateful `Fake.server` that tracks real server `truth` in memory. Then drop a reply mid-wire inside a `Story`:
+
+```ts
+// [!include examples/bank/parts/fake.ts:bank-server]
+```
+
+<details>
+<summary>Show BankFake and noUnhandled rule</summary>
+
+```ts
+// [!include examples/bank/parts/fake.ts:bank-fake]
+
+// [!include examples/bank/parts/stories.ts:no-unhandled]
+```
+
+</details>
+
+```ts
+// [!include examples/bank/parts/stories.ts:lost-deposit]
+```
+
+A dropped reply is not the end of the story. The user dismisses the uncertain deposit, and the machine returns to editing:
+
+```ts
+// [!include examples/bank/parts/stories.ts:dismisses-unsure]
+```
+
+Try the interactive card at the top of this page: trigger a deposit, then click **✂ Cut reply** to watch that same dropped-reply recovery live.
+
+### Verify the static app graph
+
+Add `flow.config.ts` beside your `src/` folder so the CLI discovers your apps and Stories:
+
+:::file-tree
+
+- **flow.config.ts**
+- +src
+  - bank.ts
+  - bank.stories.ts
+
+:::
+
+```ts
+// [!include examples/guides/getting-started.tsx:flow-config]
+```
+
+Run static verification from your terminal to catch unreachable states, unhandled endings, or missing services before your app boots:
+
+:::terminal
+
+```sh
+npx flow check
+```
+
+:::
+
+<details>
+<summary>Output: npx flow check</summary>
+
+```text
+bank  ✓ 0 errors, 0 warnings
+
+────────────────────────────────────────────────────────────────────────────────────────────
+✓ 1 app checked · 0 errors, 0 warnings
+```
+
+</details>
+
+Every export belongs to one of six entry points—see the [API Reference](/reference).
+
+::::
+
+## Pitfalls
+
+:::warning[My Deposit button says Failed when the wire drops]
+
+Map `NoResponse` through `Outcome.unknown(error)` inside your `transaction`, and mark the internal event with `Flow.uncertain({})`. Returning a raw error treats a dropped reply as a definite refusal instead of `"CHECKING"`.
+
+:::
+
+:::warning[TypeScript rejects actor.send(Deposit.E.Done())]
+
+Network and timer endings belong in `internalEvents`, not public `events`. Only operations and schedules can fire internal events, so UI components can never forge a server reply by mistake.
+
+:::
+
+:::warning[The provider throws missing service Bank/Api at boot]
+
+When you list `BankApi` in `services`, supply a live implementation to `runtimeSetup` in production or `BankFake` in a `Story`.
+
+:::
+
+## Recap
+
+- Model every UI and network ending as a named state in `definition` and `machine`.
+- Wrap `fetch` behind `Context.Service` and a `"reject"` write `transaction`.
+- Map dropped connections with `Outcome.unknown` and `Flow.uncertain` so UI state stays honest.
+- Verify server `truth` and static graphs using `Fake.server`, `Story`, and `npx flow check`.
+
+**Next:** [Thinking in States](/thinking-in-states) · [Effect Basics](/effect-basics) · [Writes](/network/writes) · **Reference:** [Overview](/reference) · [Core Machines](/reference/core-machines)
+
+<details>
+<summary>Full runnable example</summary>
+
+```tsx
+// [!include examples/guides/getting-started.tsx:full]
+```
+
+</details>

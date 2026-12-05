@@ -1,0 +1,1048 @@
+plan Presentation
+title   Story presentation and the UI bridge
+status  proposed
+goal
+    UI code declares which UI event sends which machine event with one spread, `<button {...handle(rowMenu, { onClick:
+    RowMenu.E.Open({ itemId }) })}>`, or, where a component library owns the listeners, with
+    `onOpenChange={handle.callback(rowMenu, …)}`. The same calls exist for raw DOM. Flow then knows every control on
+    screen while an observer is attached, without reading framework internals, so presentations can point at the next
+    control, traces can say which gesture sent an event, and checks can prove the UI can produce what a Story claims.
+    The machine stays isolated: it never imports the UI. Flow owns no interaction behaviour: dismissal, hover, shortcuts
+    and gestures stay in the user's code or their component library.
+outcomes
+    O1  What this enables
+        For **someone watching a presentation** (docs, demos, onboarding):
+
+        - **Autoplay:** before each UI step a spotlight dims the page except the exact control that sends the next
+          event, the "⋯" on row `m-7` and not on `m-8`, and a ghost cursor presses it. Then the frame advances and the
+          change shows. Cause, then effect, like a screen recording that Flow assembles from the Story.
+        - **Interactive:** at any point the viewer can press the highlighted control themselves; a match advances to the
+          Story's next frame, a different control is reported.
+        - A denied control shows a warning outline with the machine's reason (`EmptyQuery`) on the control itself. The
+          player scrolls to an off-screen control first.
+
+        For **the developer writing Stories and UI**:
+
+        - **Gap reports:** "no control on screen sends `RowMenu.Open{m-7}` at checkpoint `results`" (wrong route, closed
+          panel, unrendered row) instead of a silent player.
+        - **UI vs machine mismatch:** the button is enabled while the machine denies it, or disabled, hidden or `inert`
+          while the machine allows it. These are real bugs a testing tool should catch.
+        - **Origin in traces:** a send made through `handle` records which gesture sent it (`onClick`, mouse, trusted),
+          so a browser test can assert "pressing Archive sends `RowMenu.Archive`", and a trace from a live app or a
+          browser test says where an event came from. Headless Stories have no UI, so their steps carry no origin.
+        - **Reports an agent can read:** gap, mismatch and fired reports in JSON with diagnostic codes and step
+          positions, so they join to trace steps (@plan.Presentation.O7). Coverage reports wait for the deferred tables.
+
+        For **every UI**: one way to declare it, in React, raw DOM or another renderer later, with no hooks per control
+        and no `useRef`. A component library keeps its behaviour; Flow only maps what the library reports. Production
+        pays one handler call; with no observer attached, nothing is registered.
+    O2  Architecture and decisions
+        **Why now:** @task.V3.T108 (`StoryPlayer`, `definePresentation`, @plan.Testing.O9) needs "the player highlights
+        the control whose click would send the Story's next event". Two earlier attempts failed and are superseded by
+        this one: @proposal.react-instrumentation-bippy read React's fiber internals (development-only, load-order
+        bound, React-only); @proposal.react-ui-instrumentation wrapped `send` in `useControl`/`useDocumentControl`,
+        which moved the user's own listener logic into Flow and needed `useRef` at every call site.
+
+        **Read first:** @plan.Testing (O4 `StoryFrame`, O9 playback), @plan.React, @plan.Package,
+        code:packages/flow-state-v3/src/host/actor-handle.ts#Actor,
+        code:codebases/base-ui/packages/react/src/internals/createBaseUIEventDetails.ts,
+        code:codebases/ui-sdk/packages/react/src/use-primitive.tsx.
+
+
+        ```
+        machine      pure; knows nothing of any UI                                    existing
+        Story        runs the machine, records frames                                 existing
+        Surface      what a UI reads actors from                                      proposed
+                       live Runtime  -> sends run
+                       frame         -> fixed snapshots; sends are inert, reported to observers
+        Bridge       UI end: handle(...) declares Connections and sends through the Surface
+                     presentation end: observe(surface) reads Connection and Fired records
+        Presentation the player: plain DOM overlay; React wraps it                    proposed
+        ```
+
+        - **The machine stays isolated** [decided: user 2026-11-27]. Definitions and machines never import the bridge;
+          the bridge imports definitions only for their event constructors and types.
+        - **Declarations, not capture alone** [decided: user 2026-11-27]. A wrapper such as `capture(e, () =>
+          send(...))` only knows a control when it fires, so it cannot give the highlight, gap reports, mismatch checks
+          or coverage. The event must be a value and the element must reach Flow at mount, which only a ref does.
+        - **Syntax: `{...handle(actor, { prop: event })}`** [decided: user 2026-11-27]. Renamed from `on`, which read as
+          `on(…, { onSubmit })`; it reuses the word "handle" from actor handles for now, since they come from different
+          modules. The keys are the framework's own props, so `e` and semantics are the framework's (React's `onChange`
+          fires per keystroke). The spread carries a ref the user never writes.
+        - **Names** [decided: user 2026-11-27]: `connect(el, handle(...))` and `connect.all(...)` returning a
+          disconnect, the record `Connection`, the firing record `Fired`. They avoid `attach` (an actor mounting, in
+          @plan.React), `Control` (a fake server's control on `flow-state/testing`) and the internal "bridge" holders
+          in `src/host/`.
+        - **No interaction behaviour in Flow** [decided: user 2026-11-27]. No `document`, `outside` or `window` groups,
+          no `key()`, no dismissal or shortcut engine. Correct dismissal is layer-aware (topmost-only Escape, touch
+          taps, scrollbar presses, nested popups, one dismiss per gesture), and that is a component library's job.
+          Behaviour lives in the user's code or library and reaches the machine through `handle.callback`. Why: raw
+          document listeners get those cases wrong, and a behaviour engine is not Flow's to maintain. Reverse: if apps
+          without a library need it, a separate proposal.
+        - **Library callbacks** [decided: user 2026-11-27]: `handle.callback(actor, build)` turns any callback, such as
+          Base UI's `onOpenChange(open, details)`, ui-sdk's change callbacks or an observer's callback, into a send with
+          origin; `handle.declare(actor, event)` registers a library's trigger element for highlights and gap reports
+          without adding a handler, so the library's own logic stays in charge. Generic for any library. A callback
+          declares what it may send (`{ sends: [RowMenu.E.Open, RowMenu.E.Close] }`), which registers a Connection with
+          no element, so the player can tell a step a library sends (a chip) from a step nothing on screen sends
+          (a gap).
+        - **Built events name their constructor** [decided: user 2026-11-27]: `Search.E.QueryChanged.from((e) =>
+          fields)` instead of a bare closure. The tag is a value at registration, so a built control can be highlighted
+          and matched without running user code; `from` may return `null` to send nothing. Why: autoplay runs no user
+          code, and a bare closure's tag is unknown until it runs.
+        - **Null maps are marked** [decided: agent orchestrator 2026-11-29]: `.from` is the mapping event constructors
+          already have; a mapping that may return `null` carries a mark, and ending and context-change slots refuse it
+          (@proposal.presentation-routes Q3). Why: an ending must produce its event. Reverse: a separate UI builder.
+        - **Presentations run the user's handlers, which can tell** [decided: user 2026-11-27]: `handle.presenting(e)`
+          is true inside a player, so a handler can skip side effects such as analytics or `window.confirm` in a demo.
+        - **Per-prop `{ send, also }`** [decided: user 2026-11-27]: a row value may also be `{ send?, also? }`, where
+          `send` is a fixed or built event and `also` is the user's own code for that prop, run first. It is extra
+          syntax: the short form (`onChange: Stepper.E.Typed.from(…)`) still works. Why: a handler that updates local
+          state and sends would otherwise live in two places (rows and `userProps`); this keeps one prop together.
+        - **Merge with the user's props** [decided: user 2026-11-27]: `handle(actor, rows, userProps?)` merges the
+          user's handlers and ref. The user's handler runs first; `handle.skip(e)` in it skips Flow's send, and
+          `e.preventDefault()` keeps its browser meaning (a form still needs it). Refs are merged. Why a dedicated
+          signal: skipping on `preventDefault` meant a form's handler could never send. Prior art: Base
+          UI's `preventBaseUIHandler`.
+        - **Both play modes** [decided: user 2026-11-27]: autoplay and interactive (@plan.Presentation.O7). Builders
+          must be pure.
+        - **Payload privacy** [decided: user 2026-11-27]: event payloads may enter traces and pass through
+          `trace-sanitize`; private event fields are marked in the definition (Q4); DOM nodes are rejected in payloads.
+        - **Origin now** [decided: user 2026-11-27]: sends through `handle` carry `origin` (@plan.Presentation.O5).
+        - **Story `.fire` and `connections` tables** [deferred: user 2026-11-27]. A row is a plain function, so a unit
+          test covers its logic. Reopen if: coverage reports need declared rows, or a Story must exercise a builder
+          headlessly. Static coverage, which was to read those tables only, waits with them.
+        - **Flow ships the sources** [decided: user 2026-11-27]: `react` (from `flow-state/react`) and `dom` (from
+          `flow-state`), both internal.
+        - **A public `source()`** [deferred: agent orchestrator 2026-11-29] (@proposal.presentation-routes Q5): it had
+          no signature and no renderer beyond the two built in. Reopen if: a renderer outside React and the DOM
+          is presented.
+        - **Inline in components** [decided: user 2026-11-27]; no table is needed.
+        - **Routes** [decided: user 2026-11-27]: `handle` and `connect` for the DOM on the root `flow-state`
+          (constructors pure; listening in `src/host/`); the React `handle` on `flow-state/react`. No seventh route. The
+          Package.plan name-list amendments are in @plan.Presentation.O10.
+    O3  The example app and its Stories
+        Search with a refused empty query (plain elements), and a menu per row built with Base UI (a library that owns
+        its listeners). Shared by every section below.
+
+        ```ts
+        // inbox/search.ts — existing authoring, unchanged by this proposal
+        import { Schema } from "effect";
+        import { definition, deny, Flow, machine } from "flow-state";        // existing
+
+        export const Search = definition({                                     // existing: definition
+          id: "Inbox/Search",                                                  // user-defined
+          states: ["READY"],
+          events: { QueryChanged: { query: Schema.String }, Submitted: { query: Schema.String } },
+          memory: {
+            query: Flow.initial(Schema.String, ""),
+            submitted: Flow.initial(Schema.String, ""),
+          },
+        });
+
+        export const SearchMachine = machine(Search, ({ S }) => ({            // existing: machine
+          default: S.READY,
+          states: {
+            READY: {
+              on: {
+                QueryChanged: { target: "self", updateMemory: ({ event }) => ({ query: event.query }) },
+                Submitted: {
+                  target: "self",
+                  guard: [({ event }) => event.query.trim().length > 0 || deny("EmptyQuery")],
+                  updateMemory: ({ event }) => ({ submitted: event.query.trim() }),
+                },
+              },
+            },
+          },
+        }));
+        ```
+
+        ```ts
+        // inbox/row-menu.ts — existing authoring. The open row is the state's own fact, so nothing derived is stored.
+        import { Schema } from "effect";
+        import { definition, deny, Flow, machine } from "flow-state";
+
+        export const RowMenu = definition({
+          id: "Inbox/RowMenu",
+          states: ["CLOSED", "OPEN"],
+          events: {
+            Open: { itemId: Schema.String },
+            Archive: {},
+            Close: { itemId: Schema.String, reason: Schema.String },          // the row, and the library's reason
+          },
+          memory: {
+            openFor: Flow.initial(Schema.String, ""),                          // read only in OPEN
+            archived: Flow.initial(Schema.Array(Schema.String), []),
+          },
+        });
+
+        export const RowMenuMachine = machine(RowMenu, ({ S }) => ({
+          default: S.CLOSED,
+          states: {
+            CLOSED: { on: { Open: { target: S.OPEN, updateMemory: ({ event }) => ({ openFor: event.itemId }) } } },
+            OPEN: {
+              on: {
+                Open: { target: "self", updateMemory: ({ event }) => ({ openFor: event.itemId }) },
+                Archive: {
+                  target: S.CLOSED,
+                  updateMemory: ({ memory }) => ({ archived: [...memory.archived, memory.openFor] }),
+                },
+                Close: {                                                       // a late close from another row is refused
+                  target: S.CLOSED,
+                  guard: [({ event, memory }) => event.itemId === memory.openFor || deny("OtherRow")],
+                },
+              },
+            },
+          },
+        }));
+        ```
+
+        ```ts
+        // inbox/app.ts — existing authoring
+        import { actorRef, app, runtimeSetup } from "flow-state";
+        import { RowMenuMachine } from "./row-menu.js";
+        import { SearchMachine } from "./search.js";
+
+        export const searchRef = actorRef(SearchMachine, "main");
+        export const rowMenuRef = actorRef(RowMenuMachine, "main");
+        export const inboxApp = app({ id: "inbox", machines: { search: SearchMachine, rowMenu: RowMenuMachine } });
+        export const inboxSetup = runtimeSetup({ app: inboxApp });
+        export type Item = { readonly id: string; readonly subject: string };
+        export const items: ReadonlyArray<Item> = [
+          { id: "m-7", subject: "Invoice 1042" },
+          { id: "m-8", subject: "Invoice 1043" },
+        ];
+        ```
+
+        **Stories**
+
+        Stories stay headless and keep `.send`. Their steps carry no `origin`: no UI sent them.
+
+        ```ts
+        // inbox/inbox.story.ts — existing API
+        import { Story } from "flow-state/testing";                            // existing
+        import { inboxSetup, rowMenuRef, searchRef } from "./app.js";
+        import { RowMenu } from "./row-menu.js";
+        import { runRules } from "./rules.js";                                 // user-defined
+        import { Search } from "./search.js";
+
+        const inbox = (id: string) =>
+          Story.app(inboxSetup, { id, fixtures: [], runRules }).ensure(searchRef).ensure(rowMenuRef);
+
+        export const archiveOne = inbox("inbox/archive")
+          .send(searchRef, Search.E.QueryChanged({ query: "invoice" }))
+          .send(searchRef, Search.E.Submitted({ query: "invoice" }))
+          .checkpoint("results")
+          .send(rowMenuRef, RowMenu.E.Open({ itemId: "m-7" }))
+          .checkpoint("menuOpen")
+          .send(rowMenuRef, RowMenu.E.Archive())
+          .checkpoint("archived");
+
+        export const emptySearch = inbox("inbox/empty")
+          .send(searchRef, Search.E.Submitted({ query: "  " }))                // denied: EmptyQuery
+          .checkpoint("refused");
+
+        export const escapeCloses = inbox("inbox/escape")
+          .send(rowMenuRef, RowMenu.E.Open({ itemId: "m-8" }))
+          .checkpoint("open")
+          .send(rowMenuRef, RowMenu.E.Close({ itemId: "m-8", reason: "escape-key" }))
+          .checkpoint("closed");
+        ```
+    O4  React
+        ```tsx
+        // inbox/Inbox.tsx
+        "use client";
+        import { Menu } from "@base-ui/react/menu";                            // the user's component library
+        import { handle, useActorByRef, useView } from "flow-state/react";     // NEW: handle; existing: useActorByRef, useView
+        import { type Item, rowMenuRef, searchRef } from "./app.js";
+        import { RowMenu } from "./row-menu.js";
+        import { Search } from "./search.js";
+        import { track } from "./analytics.js";                                // user-defined
+
+        export function Inbox({ items }: { readonly items: ReadonlyArray<Item> }) {
+          const search = useActorByRef(searchRef, {});
+          const rowMenu = useActorByRef(rowMenuRef, {});
+          const query = useView(search, (s) => s.memory.query);
+          const openFor = useView(rowMenu, (s) => (s.state === "OPEN" ? s.memory.openFor : null));
+          const archived = useView(rowMenu, (s) => s.memory.archived);
+
+          return (
+            <main>
+              <form
+                {...handle(search, {                                           // NEW: handle; the form is onSubmit's element
+                  onSubmit: Search.E.Submitted.from((e) => ({ query: String(new FormData(e.currentTarget).get("q") ?? "") })),
+                }, {
+                  onSubmit: (e) => {                                           // user's own handler, merged; runs first
+                    e.preventDefault();
+                    if (!handle.presenting(e)) track("search");                // NEW: handle.presenting
+                  },
+                })}
+              >
+                <input
+                  name="q"
+                  value={query}
+                  {...handle(search, {
+                    onChange: Search.E.QueryChanged.from((e) => ({ query: e.currentTarget.value })),  // NEW: .from
+                  })}
+                />
+                {/* highlighted for Submitted: the form's default button */}
+                <button type="submit">Search</button>
+              </form>
+
+              <ul>
+                {items.filter((item) => !archived.includes(item.id)).map((item) => (
+                  <li key={item.id}>
+                    {item.subject}
+                    <Menu.Root
+                      open={openFor === item.id}                               // the machine owns open
+                      onOpenChange={handle.callback(rowMenu, (open, details) => // NEW: handle.callback
+                        open ? RowMenu.E.Open({ itemId: item.id })
+                          : details.reason === "item-press" ? null             // Archive already closed it
+                          : RowMenu.E.Close({ itemId: item.id, reason: details.reason }),
+                        { sends: [RowMenu.E.Open, RowMenu.E.Close], name: "onOpenChange" })}  // NEW: sends, name
+                    >
+                      <Menu.Trigger
+                        aria-label={`Actions for ${item.subject}`}
+                        {...handle.declare(rowMenu, RowMenu.E.Open({ itemId: item.id }))}  // NEW: handle.declare
+                      >
+                        ⋯
+                      </Menu.Trigger>
+                      <Menu.Portal>
+                        <Menu.Positioner>
+                          <Menu.Popup>
+                            <Menu.Item
+                              {...handle(rowMenu, { onClick: RowMenu.E.Archive() }, {
+                                onClick: (e) => {
+                                  if (!handle.presenting(e) && !window.confirm("Archive?")) handle.skip(e);  // NEW: handle.skip
+                                },
+                              })}
+                            >
+                              Archive
+                            </Menu.Item>
+                          </Menu.Popup>
+                        </Menu.Positioner>
+                      </Menu.Portal>
+                    </Menu.Root>
+                  </li>
+                ))}
+              </ul>
+            </main>
+          );
+        }
+        ```
+
+        How the React `handle` works:
+
+        - **`handle(actor, rows, userProps?)`** returns `{ [prop]: handler, ref }` for each React DOM prop in `rows`
+          (`onClick`, `onChange`, `onSubmit`, any `on*` prop, `*Capture` included). The handler runs the user's handler
+          from `userProps` first; unless it called `handle.skip(e)`, it builds the event and sends it through React's
+          handler, so batching and `stopPropagation` behave as usual. A value in `rows` is a fixed event
+          (`RowMenu.E.Archive()`), `{ send, also }` (@plan.Presentation.O8, case 3), or a built one
+          (`Search.E.QueryChanged.from((e) => fields)`); a `from` returning `null` sends nothing. A builder that throws
+          is a defect: the user's handler has already run, nothing is sent, and the error is rethrown. The user's `ref`
+          in `userProps` is merged; a React 19 cleanup function is returned.
+        - **`handle.declare(actor, event, userProps?)`** returns `{ ref }` merged with `userProps`: a user `ref`, or a
+          whole other spread (another `handle(...)` on the same element), whose handlers and ref are kept. As with any
+          `userProps`, the nested spread's handlers run first. Use it on a library part whose own handler decides, such
+          as Base UI's `Menu.Trigger`, which forwards its ref to the button. Nothing is sent from it; the library's
+          callback sends.
+        - **`handle.callback(actor, build, { sends, name? })`** returns a function with the callback's own signature.
+          When the library calls it, `build` returns an event or `null`, and the event is sent. Origin comes from the
+          first argument that is an `Event` or an object with `event` and `reason`, which covers Base UI's
+          `eventDetails` and ui-sdk's `ChangeDetails`. Base UI substitutes an untrusted `new Event("base-ui")` when no
+          native event exists, so such a change reads as `input: "programmatic"`. A library's `cancel()` is the
+          library's: Flow never calls it; a builder returning `null` sends nothing and leaves the library's state to the
+          controlled prop. `sends` lists the constructors the callback may produce; it registers a Connection with no
+          element, and an event outside the list is reported. `origin.name` is the `name` given, else `"callback"`; pass
+          `{ name: "onOpenChange" }` for readable traces.
+        - **`handle.useCallback(actor, build, { sends, name? })`** (React) is `handle.callback` as a hook: its
+          Connection is held for the component's lifetime, so a component that skips renders under a player keeps it,
+          and an unmounted one leaves none. Use it in components a presentation shows that may skip renders; keep
+          `handle.callback` inline and in `.map` [decided: user 2026-11-30].
+        - **The ref** registers a Connection on the actor's Surface only when an observer is attached. One held ref per
+          element and prop, released a microtask after React detaches it unless it reattaches first (ui-sdk's
+          `heldRef`), so re-renders and StrictMode's double mount leave one entry and no churn. The registry is keyed by
+          element and prop, and a re-render updates the entry's event in place (compared with `sameValue`); a released
+          element leaves it. With no observer the ref is a no-op, but React still detaches and reattaches a new ref
+          callback each commit; the bench (T14) measures that cost. A frame Surface always registers; a live Runtime
+          registers only when an observer is attached before the UI mounts (tests attach it at setup), because refs that
+          already ran are not replayed.
+        - **Inside a library part,** prefer `handle.declare` plus the library's callback. A `handle` spread on a part
+          whose library also acts on the same prop runs both: on Base UI's `Menu.Trigger`, a Flow `onClick` and Base
+          UI's toggle would both fire, and the machine and the library could disagree. `Menu.Item`'s `onClick` is safe:
+          the item press is the user's action, and the library's close arrives as `item-press`, mapped to `null` above.
+    O5  Raw DOM, origin and payloads
+        The same declarations with DOM names, from the root route. With no library, dismissal is the user's own code; it
+        reaches the machine through `handle.callback` like any library callback.
+
+        ```ts
+        // inbox/inbox.dom.ts
+        import { Option } from "effect";
+        import { connect, handle, type Surface } from "flow-state";          // NEW: connect, handle, Surface
+        import { type Item, rowMenuRef, searchRef } from "./app.js";
+        import { RowMenu } from "./row-menu.js";
+        import { Search } from "./search.js";
+
+        export function mountInbox(root: HTMLElement, surface: Surface, items: ReadonlyArray<Item>) {
+          const search = surface.ensure(searchRef);                           // NEW: Surface.ensure -> { actor, release }
+          const rowMenu = surface.ensure(rowMenuRef);
+          root.innerHTML = `<form><input name="q"><button type="submit">Search</button></form><ul></ul>
+            <div role="menu" hidden><button role="menuitem">Archive</button></div>`;
+          const form = root.querySelector("form")!;
+          const input = form.querySelector("input")!;
+          const list = root.querySelector("ul")!;
+          const panel = root.querySelector<HTMLElement>("[role=menu]")!;
+          // A keyed cache of DOM nodes per shown row, so an existing row keeps its focus; not application state.
+          type Row = { readonly li: HTMLLIElement; readonly button: HTMLButtonElement; readonly disconnect: () => void };
+          const rows = new Map<string, Row>();
+
+          // The user's own menu behaviour, as a library would report it: one callback with { reason, event }.
+          const change = handle.callback(
+            rowMenu.actor,
+            (open: boolean, d: { reason: string; event: Event }, itemId: string) =>
+              open ? RowMenu.E.Open({ itemId }) : RowMenu.E.Close({ itemId, reason: d.reason }),
+            { sends: [RowMenu.E.Open, RowMenu.E.Close], name: "menuChange" },
+          );
+          const openRow = () =>
+            Option.match(rowMenu.actor.getSnapshot(), {
+              onNone: () => null,
+              onSome: (s) => (s.state === "OPEN" ? s.memory.openFor : null),
+            });
+          const onKey = (e: KeyboardEvent) => {
+            const at = openRow();
+            if (at !== null && e.key === "Escape" && !e.isComposing) change(false, { reason: "escape-key", event: e }, at);
+          };
+          // The user's own, deliberately naive dismissal: no touch, scrollbar or nested-layer rules. Not a template; an app
+          // without a library should use one (@plan.Presentation.O6).
+          const onPress = (e: PointerEvent) => {
+            const at = openRow();
+            if (at !== null && !panel.contains(e.target as Node) && !(e.target as Element).closest("li button")) {
+              change(false, { reason: "outside-press", event: e }, at);
+            }
+          };
+
+          const fixed = connect.all(                                           // NEW: connect.all, one disconnect for all
+            connect(form, handle(search.actor, {
+              submit: Search.E.Submitted.from((e) => ({ query: String(new FormData(e.currentTarget).get("q") ?? "") })),
+            }, { submit: (e) => e.preventDefault() })),
+            connect(input, handle(search.actor, {
+              input: Search.E.QueryChanged.from((e) => ({ query: e.currentTarget.value })),
+            })),
+            connect(panel.querySelector("button")!, handle(rowMenu.actor, { click: RowMenu.E.Archive() }, {
+              click: (e) => { if (!handle.presenting(e) && !window.confirm("Archive?")) handle.skip(e); },
+            })),
+          );
+          document.addEventListener("keydown", onKey);
+          document.addEventListener("pointerup", onPress);
+
+          const render = () => {
+            const s = Option.getOrNull(search.actor.getSnapshot());
+            const m = Option.getOrNull(rowMenu.actor.getSnapshot());
+            if (s === null || m === null) return;
+            if (input.value !== s.memory.query) input.value = s.memory.query;
+            {
+              const shown = items.filter((item) => !m.memory.archived.includes(item.id));
+              for (const [id, row] of rows) {
+                if (!shown.some((item) => item.id === id)) { row.disconnect(); row.li.remove(); rows.delete(id); }
+              }
+              for (const item of shown) {
+                if (rows.has(item.id)) continue;                              // keyed: an existing row keeps its focus
+                const li = document.createElement("li");
+                const button = document.createElement("button");
+                button.textContent = "⋯";
+                button.setAttribute("aria-label", `Actions for ${item.subject}`);
+                li.append(item.subject, button);
+                list.append(li);
+                // As in React: declare the trigger; the user's own toggle reports the change.
+                const toggle = (e: MouseEvent) =>
+                  change(openRow() !== item.id, { reason: "trigger-press", event: e }, item.id);
+                button.addEventListener("click", toggle);
+                const declared = connect(button, handle.declare(rowMenu.actor, RowMenu.E.Open({ itemId: item.id })));
+                const disconnect = () => {
+                  declared();
+                  button.removeEventListener("click", toggle);
+                };
+                rows.set(item.id, { li, button, disconnect });
+              }
+              const wasShown = !panel.hidden;
+              panel.hidden = m.state !== "OPEN";                                // presence derived from the state
+              if (wasShown && panel.hidden && panel.contains(document.activeElement)) {
+                rows.get(m.memory.openFor)?.button.focus();                     // focus returns to the trigger, as Base UI does
+              }
+            }
+          };
+
+          render();
+          const unsubscribe = [rowMenu.actor.subscribe(render), search.actor.subscribe(render)];
+          return () => {
+            unsubscribe.forEach((u) => u());
+            document.removeEventListener("keydown", onKey);
+            document.removeEventListener("pointerup", onPress);
+            rows.forEach((row) => row.disconnect());
+            fixed();
+            search.release();
+            rowMenu.release();
+            root.replaceChildren();
+          };
+        }
+        ```
+
+        A Connection on a hidden or detached element is registered but not live: the player checks liveness at lookup
+        (@plan.Presentation.O7), so the hidden Archive button at `results` is a gap, not a highlight.
+
+        **Origin** (decided) is recorded on a send made through `handle`, `handle.callback` or `connect`, when a trace
+        or an observer is on. It is a host-side note joined to the send by its sequence position in the trace; it never
+        enters the core's turn input (`Actor.send(event)` keeps its signature), so replay stays exact:
+
+        ```ts
+        // flow-state (NEW): ids and kinds only, never values or DOM nodes
+        type Origin = {
+          readonly via: "prop" | "callback";
+          readonly source: "react" | "dom" | string;
+          readonly name: string;                                 // "onClick", "submit", "onOpenChange"
+          readonly reason?: string;                              // from a library's details, e.g. "escape-key"
+          readonly input: "mouse" | "touch" | "pen" | "keyboard" | "virtual" | "programmatic";
+          readonly trusted: boolean;                             // event.isTrusted; untrusted reads as "programmatic"
+        };
+        ```
+
+        `input` is read from the event: `pointerType` for pointer events, `keyboard` for key events, `virtual` for a
+        click with `detail === 0` (keyboard or assistive technology), `programmatic` for untrusted events or callbacks
+        with no event. Where it is needed and where it is not:
+
+        ```ts
+        // Needed: a browser test of the UI asserts which gesture sent what
+        const run = await renderLive(<Inbox items={items} />, inboxSetup);    // user-defined helper over a live Runtime
+        await user.click(screen.getByRole("menuitem", { name: "Archive" }));
+        expect(lastSend(run)).toMatchObject({
+          event: RowMenu.E.Archive(),
+          origin: { via: "prop", source: "react", name: "onClick", input: "mouse", trusted: true },
+        });
+        ```
+
+        ```text
+        # Needed: a trace from a live app or a browser test
+        step 3  send RowMenu.Open{itemId:"m-7"}                     origin: onOpenChange trigger-press, mouse  -> OPEN
+        step 4  send RowMenu.Close{itemId:"m-7",reason:"escape-key"} origin: onOpenChange escape-key, keyboard  -> CLOSED
+        ```
+
+        - Not needed in headless Stories: no UI sent their steps, so they have no origin.
+        - Not recorded in production with no trace or observer.
+        - Not used by the player: interactive mode matches live `Fired` records.
+
+        **Payloads** (decided) may enter traces like any send. Fields that hold private input are marked in the
+        definition and redacted by `trace-sanitize`, as private memory is today; the marking for event fields is decided
+        in Q4 of the questions of @plan.Presentation. Connections and Fired records never enter evidence: they hold
+        DOM nodes.
+    O6  Behaviour stays outside Flow
+        Flow never listens for Escape, outside presses, shortcuts or gestures. Whatever already implements that
+        behaviour in the app keeps doing it, and reports the result through `handle.callback(actor, build)`, which sends
+        the machine event the callback produces and records the origin. Correct dismissal is not one raw event (a touch
+        scroll starting outside, a scrollbar press, a submenu inside its parent, topmost-only Escape, key repeat and IME
+        input), so a raw listener in Flow would either be wrong or grow into an engine Flow does not want to maintain.
+
+        **With a component library** (Base UI, Radix, ui-sdk, React Aria): the library owns dismissal and reports
+        a reason.
+
+        ```tsx
+        <Menu.Root                                                        // Base UI: owns Escape, outside press, focus-out
+          open={openFor === item.id}
+          onOpenChange={handle.callback(rowMenu, (open, details) =>       // NEW: handle.callback
+            open ? RowMenu.E.Open({ itemId: item.id })
+              : RowMenu.E.Close({ itemId: item.id, reason: details.reason }),  // "escape-key", "outside-press", "focus-out"
+            { sends: [RowMenu.E.Open, RowMenu.E.Close] })}
+        >
+        ```
+
+        **Shortcuts with a small key library** (tinykeys, react-hotkeys-hook, ui-sdk's `createShortcuts`): the library
+        handles combos, repeats and typing in inputs.
+
+        ```tsx
+        import { useHotkeys } from "react-hotkeys-hook";                  // the user's choice of key library
+        const palette = useActorByRef(paletteRef, {});                    // user-defined: paletteRef
+        const openPalette = handle.callback(palette, (_e: KeyboardEvent) => Palette.E.Open(), { sends: [Palette.E.Open] });
+        // the library decides when; Flow sends and records origin
+        useHotkeys("mod+k", (e) => openPalette(e));
+        ```
+
+        **Without a library:** the user's own code, with whatever rules the app needs.
+
+        ```tsx
+        const openFor = useView(rowMenu, (s) => (s.state === "OPEN" ? s.memory.openFor : null));
+        const close = handle.callback(rowMenu, (itemId: string, d: { reason: string; event: Event }) =>
+          RowMenu.E.Close({ itemId, reason: d.reason }), { sends: [RowMenu.E.Close] });
+        useEffect(() => {
+          if (openFor === null) return;
+          const onKey = (e: KeyboardEvent) => {
+            if (e.key === "Escape" && !e.isComposing) close(openFor, { reason: "escape-key", event: e });
+          };
+          document.addEventListener("keydown", onKey);
+          return () => document.removeEventListener("keydown", onKey);
+        }, [openFor]);
+        ```
+
+        **Sources that are not UI** (`matchMedia`, online and offline, observers):
+
+        ```ts
+        const sentinelSeen = handle.callback(feed, (entries: IntersectionObserverEntry[]) =>
+          entries.some((e) => e.isIntersecting) ? Feed.E.LoadMore() : null, { sends: [Feed.E.LoadMore] });
+        new IntersectionObserver(sentinelSeen).observe(sentinel);
+        ```
+
+        What this keeps and what it loses:
+
+        |                                                                                            | With `handle.callback`                                         |
+        | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------- |
+        | The machine gets the right event with the library's reason                                 | yes                                                            |
+        | Origin in traces (`escape-key`, keyboard, trusted)                                         | yes                                                            |
+        | Highlight before a press for steps with an element (the trigger, through `handle.declare`) | yes                                                            |
+        | Highlight for Escape or an outside press                                                   | no element; the player shows a chip ("Escape closes the menu") |
+        | An `Esc` badge on the menu                                                                 | no (Q6); captions name shortcuts                               |
+        | Gap and mismatch checks for element controls                                               | unchanged                                                      |
+    O7  Presentation, playback rules and reports
+        ```ts
+        // inbox/presentation.ts — planned API (@plan.Testing.O9, not built yet); no controls config
+        import { definePresentation } from "flow-state/testing";
+        import { archiveOne, emptySearch, escapeCloses } from "./inbox.story.js";
+
+        const pacing = { speed: 1, maxWait: "800 millis", minDwell: "120 millis" } as const;
+
+        export const inboxTour = [
+          definePresentation(archiveOne, {
+            scenes: [
+              { at: "results", caption: "Search finds both invoices", route: "/inbox" },
+              { at: "menuOpen", caption: "Row actions for Invoice 1042" },
+              { at: "archived", caption: "Archived: gone from the list" },
+            ],
+            pacing,
+          }),
+          definePresentation(emptySearch, { scenes: [{ at: "refused", caption: "An empty search is refused" }], pacing }),
+          definePresentation(escapeCloses, { scenes: [{ at: "closed", caption: "Escape closes the menu" }], pacing }),
+        ];
+        ```
+
+        ```tsx
+        // inbox/demo.tsx — React host
+        import { useState } from "react";
+        import { StoryPlayer } from "flow-state/testing";                     // planned: @plan.Testing.O9, not built yet
+        import { items } from "./app.js";
+        import { Inbox } from "./Inbox.js";
+        import { inboxTour } from "./presentation.js";
+
+        // A list of presentations stands in for a playlist, as in the checkout reference app.
+        export function InboxDemo() {
+          const [part, setPart] = useState(0);
+          return (
+            <>
+              <StoryPlayer key={part} presentation={inboxTour[part]!}>
+                <Inbox items={items} />
+              </StoryPlayer>
+              <button onClick={() => setPart((p) => (p + 1) % inboxTour.length)}>Next presentation</button>
+            </>
+          );
+        }
+        ```
+
+        ```ts
+        // inbox/demo.dom.ts — raw DOM host
+        import { play } from "flow-state/testing";                            // NEW: play, the plain DOM player
+        import { items } from "./app.js";
+        import { mountInbox } from "./inbox.dom.js";
+        import { inboxTour } from "./presentation.js";
+
+        const root = document.getElementById("demo")!;
+        play(inboxTour[0]!, { root, mount: (surface, el) => mountInbox(el, surface, items) });
+        ```
+
+        **How the player runs the UI: one way, not a binding.**
+
+        ```
+        Story run (recorded once)  ->  frames  ->  frame Surface  ->  the user's real components render the frame
+                                                      ^                         |
+                                                      |  reports only           |  a press, a library callback
+                                                      +---- Fired (inert) <-----+
+        ```
+
+        - Down: the player picks a frame; the frame Surface publishes that frame's snapshots; `useView` and
+          `getSnapshot` read them, and controlled props (`open={…}`, `value={…}`) follow. Moving to another frame is
+          a lookup.
+        - Up: a send from the UI never reaches a machine and never changes a frame. It becomes a `Fired` record the
+          player compares with the next step; on a match the player itself moves to the Story's next frame.
+        - The Story is the only source of frames, so nothing the viewer does can create a state the Story did
+          not record.
+        - What is not in a frame is not replayed: component state (`useState`), uncontrolled inputs, scroll position and
+          a library's internal state are not replayed; a backward move remounts the UI and clears them (Q10). A forward
+          move keeps them, as a real session would.
+
+        What the player does at each step `.send(ref, event)`:
+
+        ```
+        1. the UI is mounted once under a frame Surface; each handle(...), handle.declare(...) and handle.callback(...)
+           registers a Connection
+        2. after the frame settles (a commit, then running animations finished), find live Connections for the actor:
+             live = isConnected, checkVisibility(), no inert ancestor, a non-zero box; a callback's Connection has no element
+             a fixed event equal to the step's (sameValue)  -> exact: Open{m-7} highlights row m-7's "⋯" only
+             else a built event with the same constructor   -> by tag
+             else a fixed event with the same tag            -> by tag, noted "payload differs" (often local useState)
+             several match                                   -> all are highlighted, reported as ambiguous; autoplay
+                                                                pauses there instead of choosing one to ghost-press
+        3. element found  -> locate(element) -> scroll into view, spotlight; in autoplay, a ghost press
+                             the step's recorded outcome (allowed or denied with reasons) against the element's disabled,
+                             aria-disabled and inert state -> allowed, denied or mismatch
+           callback only  -> a chip: "Escape closes the menu (sent by a library callback)"
+           nothing        -> gap, with a cause: missing actor, not rendered, hidden, detached
+        4. advance the frame; a MutationObserver outlines what changed
+        ```
+
+        **Autoplay and interactive** (decided): both run over the same frames.
+
+        - Autoplay advances by pacing with a ghost press; it calls no user code.
+        - Interactive: the viewer may press any control at any time. Sends stay inert; the user's own handlers in
+          `userProps` run as they would in the app, and `handle.presenting(e)` lets them skip side effects. Flow runs
+          the builder to learn the event (builders must be pure), compares its tag and, for fixed events, its value with
+          the next step, and on a match advances to the Story's own next frame, so the payload shown is the Story's, not
+          the viewer's typing: the first keystroke that builds a matching event advances, and the input then shows the
+          Story's value. The frame Surface republishes after every inert send, so a controlled input (React or raw DOM)
+          returns to the frame's value. A mismatch is reported in the player's report panel and nothing advances.
+        - Fired records count only after a viewer gesture. While the player applies a frame (unmounting rows, moving
+          focus, closing a portal), a library may call back (`onOpenChange(false, "focus-out")`); those calls
+          are ignored.
+        - Switching: autoplay runs until the viewer presses a control or pauses; interactive then waits for the viewer;
+          play resumes autoplay. A press during autoplay is handled as interactive.
+        - A library callback during interactive playback (Base UI's `onOpenChange`) is inert too: `handle.callback`
+          builds the event and reports it, the library's controlled `open` stays as the frame says.
+
+        Records the presentation end reads (proposed):
+
+        ```ts
+        // flow-state/testing
+        type Connection = {
+          readonly actor: Address;                               // existing: the actor's address
+          readonly source: "react" | "dom" | string;
+          readonly name: string;                                 // "onClick", "submit", "declare"
+          readonly target: unknown;                              // typed by the source; Element; null for a callback
+          readonly sends:
+            | { readonly _tag: "Fixed"; readonly event: AnyEvent }
+            | { readonly _tag: "Built"; readonly tag: string }   // from Constructor.from(...)
+            | { readonly _tag: "Callback"; readonly tags: ReadonlyArray<string> };  // from handle.callback's sends
+        };
+        type Fired = {
+          readonly actor: Address;
+          readonly connection: Connection | null;                // null: a callback with no matching declare
+          readonly event: AnyEvent | null;                       // null: the builder returned null
+          readonly origin: Origin;
+        };
+        declare const observe: (surface: Surface) => {
+          readonly connections: () => ReadonlyArray<Connection>;
+          readonly subscribe: (f: (r: Connection | Fired) => void) => () => void;
+        };
+        ```
+
+        Reports (proposed): one JSON shape, in the CommandLine envelope, so an agent can join them to trace steps.
+
+        ```ts
+        type PlaybackReport = {
+          readonly story: string;
+          readonly step: number;                                 // the Story step's position, as in `flow trace`
+          readonly checkpoint: string | null;
+          readonly codes: ReadonlyArray<                         // several can hold at once, e.g. ambiguous and payload differs
+            | "ControlFound" | "ControlAmbiguous" | "PayloadDiffers"
+            | "Allowed" | "Denied" | "Mismatch"
+            | "Gap" | "SentByCallback" | "PressedOther" | "UnlistedCallbackEvent"
+            | "BuilderThrew" | "SentDuringPlayback">;
+          readonly cause?: "MissingActor" | "NotRendered" | "Hidden" | "Detached" | "Inert" | "ZeroBox";   // for Gap
+          readonly expected: AnyEvent;
+          readonly actual?: AnyEvent;                            // for Mismatch and PressedOther
+          readonly control?: { readonly source: string; readonly name: string; readonly label: string | null };
+        };
+        ```
+
+        Rules a builder needs (proposed):
+
+        - **Reaching the Surface:** `FlowProvider` takes `setup`, `runtime` or a frame `surface`; `StoryFrame` is
+          `FlowProvider` over a frame Surface. `handle(actor, …)` finds its Surface through the actor it is given.
+        - **Actors not there:** a lookup (`useActorByRef(null)`, or a ref the Runtime has no actor for) may return
+          `null`; `handle(null, …)` returns the user's props unchanged and registers nothing.
+        - **Local actors** (`useActor(Machine)`) are not addressable by a Story, so their controls are not presented. A
+          control on a local actor can still be declared for an app actor's event it leads to, as
+          @plan.Presentation.O8 shows.
+        - **Other Story steps** (`advance`, world replies, `reload`, tabs): no control; the player shows a chip.
+        - **Two declarations on one element:** pass one as the other's `userProps`, e.g. `handle.declare(form, E,
+          handle(stepper, rows))` or `handle(a, rows, handle(b, otherRows))`; both handlers run and both refs receive
+          the element. Two separate spreads override each other; development reports two Connections that claim one
+          element from separate spreads.
+        - **`play()`** returns `{ stop }`; stopping removes the overlay, cancels a ghost press and releases the frame
+          Surface. A remount of the UI re-registers its Connections.
+        - **Controlled inputs** need the frame Surface and the live Runtime to publish synchronously after an inert or
+          real send that changes the value; otherwise the caret jumps.
+        - **Pacing:** `maxWait` bounds how long the player waits for a live Connection after a frame or `route` change
+          before reporting a gap; `minDwell` is the least time a frame stays shown.
+        - **Denied controls** show the machine's reason code by default, or a label passed by the developer. Tests (the
+          verification items below): Each test cites the rule it proves, and each feature has a Story of the wrong
+          ending: a run where the UI and the Story disagree, and Flow must say so. They run on the inbox example in
+          React and raw DOM alike.
+
+    O8  Checked against the fixtures
+        The design was applied to the three React views in `packages/flow-state-v3/fixtures`: `shop/checkout-view.tsx`,
+        `number-input/order-view.tsx` and `session/workspace-view.tsx`. They hold 46 sends. What they show:
+
+        **1. A payload read from local state (13 of 46 sends).** A draft lives in `useState` and a button sends it:
+
+        ```tsx
+        // before (session/workspace-view.tsx)
+        <input aria-label="org name" value={orgInput} onChange={(event) => setOrgInput(event.currentTarget.value)} />
+        <button type="button" onClick={() => org.send(Org.E.Rename({ name: orgInput }))}>Name org</button>
+
+        // after
+        <input aria-label="org name" value={orgInput} onChange={(event) => setOrgInput(event.currentTarget.value)} />
+        <button type="button" {...handle(org, { onClick: Org.E.Rename.from(() => ({ name: orgInput })) })}>Name org</button>
+        ```
+
+        The draft is not in any frame, so during playback `orgInput` is `""` while the Story sent `Rename{name:
+        "Acme"}`. Written as a fixed event, the control would not match exactly; that is why matching falls back to the
+        tag with a `PayloadDiffers` note instead of a gap (@plan.Presentation.O7), and why `.from` is the better form
+        here. The empty input during playback is state outside frames: the player's remount on backward moves (Q10)
+        clears it, but no frame shows the draft.
+
+        **2. A guarded send.** The view parses before sending:
+
+        ```tsx
+        // before (shop/checkout-view.tsx)
+        onClick={() => {
+          const parsed = Number(qtyInput);
+          if (firstLineId !== "" && Number.isFinite(parsed))
+            cart.send(Cart.E.SetQuantity({ lineId: firstLineId, quantity: parsed }));
+        }}
+
+        // after: null sends nothing
+        {...handle(cart, {
+          onClick: Cart.E.SetQuantity.from(() => {
+            const parsed = Number(qtyInput);
+            return firstLineId !== "" && Number.isFinite(parsed) ? { lineId: firstLineId, quantity: parsed } : null;
+          }),
+        })}
+        ```
+
+        **3. One handler that updates local state and sends.** The per-prop `{ send, also }` form keeps them together:
+        `send` is what Flow sends (data it can read before a press), `also` is the user's own code, run first:
+
+        ```tsx
+        // before (number-input/order-view.tsx)
+        onChange={(event) => {
+          setDraft(event.currentTarget.value);
+          stepper.send(Stepper.E.Typed({ text: event.currentTarget.value }));
+        }}
+
+        // after
+        {...handle(stepper, {
+          onFocus: { also: () => setDraft(String(quantity)) },                           // NEW: also, with no send
+          onChange: {
+            send: Stepper.E.Typed.from((e) => ({ text: e.currentTarget.value })),        // NEW: send
+            also: (e) => setDraft(e.currentTarget.value),                                // runs first
+          },
+          onBlur: { send: Stepper.E.Blur.from((e) => ({ text: e.currentTarget.value })), also: () => setDraft(null) },
+          onWheel: Stepper.E.Wheel.from((e) => ({ direction: e.deltaY < 0 ? 1 : -1 })),  // short form, send only
+          onKeyDown: Stepper.E.Key.from((e) => (e.key === "Home" || e.key === "End" ? { key: e.key } : null)),
+        })}
+        ```
+
+        `also` may call `handle.skip(e)` and `handle.presenting(e)` like any user handler. `userProps` stays for merging
+        what is not per-prop: a library's props, a `ref`, another spread.
+
+        **4. Several props on one element, from one machine.** The stepper's hold is the machine's (`Press`, `Release`,
+        `Cancel`), so one spread covers it with no Flow behaviour:
+
+        ```tsx
+        <button type="button" disabled={disabled || atMin} aria-label={`fewer ${product}`} {...handle(stepper, {
+          onPointerDown: Stepper.E.Press.from((e) => ({ direction: -1, size: e.shiftKey ? "large" : "step" })),
+          onPointerUp: Stepper.E.Release(),
+          onPointerCancel: Stepper.E.Cancel(),
+          onPointerLeave: Stepper.E.Cancel(),
+        })}>−</button>
+        ```
+
+        **5. A local actor relaying to an app actor.** Each line's stepper is `useActor(StepperMachine)`, local to the
+        row; its `Change` emit is relayed through a prop callback to `form.send(OrderForm.E.Quantity(…))`. A Story
+        addresses only app actors, so it sends `OrderForm.E.Quantity` directly and the stepper is not presented. Two
+        declarations make the row presentable anyway:
+
+        ```tsx
+        // the relay: a callback, so origin is recorded and the player knows this view can send Quantity
+        const handleQuantity = handle.callback(form, (product: string, by: number) =>
+          OrderForm.E.Quantity({ product, by }), { sends: [OrderForm.E.Quantity], name: "stepperChange" });
+
+        // the "+" button, declared for the app actor's event it leads to, so the player can point at it
+        <button {...handle.declare(form, OrderForm.E.Quantity({ product, by: 1 }), handle(stepper, {
+          onPointerDown: Stepper.E.Press.from((e) => ({ direction: 1, size: e.shiftKey ? "large" : "step" })),
+          onPointerUp: Stepper.E.Release(),
+          onPointerCancel: Stepper.E.Cancel(),
+          onPointerLeave: Stepper.E.Cancel(),
+        }))}>+</button>
+
+        // handleQuantity is passed as before: <LineStepper … onChange={handleQuantity} />
+        ```
+
+        One spread, nested: `handle.declare` takes the stepper's spread as its `userProps`, so both refs receive the
+        button and the stepper's handlers run (the rules of @plan.Presentation.O7).
+
+        **6. Conditionally rendered controls.** `TeamBadge` and `GuestBadgeEnsurer` render only behind `showBadge` and
+        `ensureGuest`. A Story step `Badge.Ping` at a checkpoint where they are hidden is a true gap with cause
+        `NotRendered`, which is the report a developer wants.
+
+        **What the fixtures did not need:** no menus, dialogs, shortcuts or dismissal, so the library of
+        @plan.Presentation.O6 path is exercised only by the inbox example; no component library is used in the fixtures.
+    O9  UI cases
+        What each case looks like and whether this design handles it. "Library" means the behaviour belongs to the
+        user's component library or own code, and reaches the machine through `handle.callback`. "Q" points at the
+        questions of @plan.Presentation, where each question is answered or deferred.
+
+        | #   | Case                                                            | Written as                                                                    | Status                                                     |
+        | --- | --------------------------------------------------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------- |
+        | 1   | Button press                                                    | `onClick: RowMenu.E.Archive()`                                                | works; `<button>` gives Enter/Space                        |
+        | 2   | Same event, different payload per row                           | `onClick: RowMenu.E.Open({ itemId })`                                         | works; exact highlight                                     |
+        | 3   | Text input                                                      | `onChange: Search.E.QueryChanged.from((e) => …)`                              | works; built events match by tag                           |
+        | 4   | Form submit, Enter in a field                                   | `onSubmit` + the user's `preventDefault` (stops the reload; Flow still sends) | works; highlight = default button                          |
+        | 5   | Checkbox, radio, select, range                                  | `onChange: E.X.from((e) => ({ on: e.currentTarget.value }))`                  | works; `checked` after `instanceof HTMLInputElement` (Q1)  |
+        | 6   | Modifiers in the payload (Shift-click range select)             | `.from` reads `e.shiftKey`; the anchor is machine memory                      | works                                                      |
+        | 7   | `div role="button"`                                             | its own key handling, the user's                                              | works; prefer `<button>`                                   |
+        | 8   | Menus, popovers, dialogs (open, dismiss)                        | library `onOpenChange` + `handle.callback`; `handle.declare` on the trigger   | works with any library that reports changes                |
+        | 9   | Escape, outside press, focus-out, back                          | library dismissal; reasons arrive in `details`                                | library                                                    |
+        | 10  | Global shortcuts (Cmd+K)                                        | library or user's key code calling a `handle.callback`                        | library; no badge (Q6)                                     |
+        | 11  | Hover intent, tooltips                                          | library (touch excluded, safe polygon, delays)                                | library                                                    |
+        | 12  | Long press                                                      | library or a machine schedule started on press, cancelled on release          | library or machine                                         |
+        | 13  | Roving focus, list navigation                                   | library highlight callbacks                                                   | library                                                    |
+        | 14  | Typeahead                                                       | library; one send per settled match, not per key                              | library                                                    |
+        | 15  | Toasts (timers paused on hover)                                 | library; expiry is a timer, not an event                                      | library                                                    |
+        | 16  | OTP fields (paste across slots)                                 | library `onValueChange`                                                       | library                                                    |
+        | 17  | Sliders, number scrubbing (pointer capture, lock)               | library `onValueChange` / `onValueCommitted`                                  | library; send on commit (Q2)                               |
+        | 18  | Drag and drop, auto-scroll                                      | library drop callbacks; no event fires during auto-scroll                     | library (Q2)                                               |
+        | 19  | Swipe to dismiss                                                | library dismissal with reason `swipe`                                         | library                                                    |
+        | 20  | `matchMedia`, online, BroadcastChannel, observers               | the user's listener calling a `handle.callback`                               | works; nothing to highlight                                |
+        | 21  | IME composition in a built `onChange`                           | React's semantics; library inputs handle composition                          | user or library                                            |
+        | 22  | User's own handler on the same element                          | `{ send, also }` per prop, or `userProps`; runs first; `handle.skip(e)` skips | works                                                      |
+        | 23  | User's own `ref`                                                | `handle(actor, rows, { ref })`; merged                                        | works                                                      |
+        | 24  | A `handle` spread on a library part that also acts on that prop | both run                                                                      | wrong; use `handle.declare`                                |
+        | 25  | One press, two actors                                           | one gesture sends one machine event; machines coordinate                      | Q3                                                         |
+        | 26  | Disabled and denied                                             | `useView(search, (s) => check(s, ev))`                                        | works; player reports mismatches                           |
+        | 27  | Hidden, detached or `inert` element                             | registered, not live                                                          | works; gap at lookup                                       |
+        | 28  | Virtualized list, row not rendered                              | no Connection                                                                 | Q5                                                         |
+        | 29  | Shadow DOM, web components                                      | element events work; `locate` uses the host box                               | works                                                      |
+        | 30  | iframe content                                                  | another document                                                              | Q5                                                         |
+        | 31  | File input, pasted images, passwords                            | payload holds values                                                          | redacted by marking (Q4)                                   |
+        | 32  | `onWheel`, `onTouchStart` (passive in React)                    | `preventDefault` fails in React                                               | React's behavior; a native listener with `handle.callback` |
+        | 33  | StrictMode double mount, Suspense                               | held ref, microtask release                                                   | works                                                      |
+        | 34  | SSR, Server Components                                          | handlers dropped on the server                                                | works; `handle` needs a client component                   |
+        | 35  | React Native, terminal UI                                       | another source (`onPress`, keys)                                              | out of scope; `source()` deferred (O2)                     |
+        | 36  | Hydration gap                                                   | presses before hydration are lost                                             | React's behavior, unchanged                                |
+        | 37  | Untrusted events (tests, agents)                                | sent; `origin.trusted: false`, `input: "programmatic"`                        | works                                                      |
+        | 38  | High-frequency events (pointermove, scroll)                     | sends on commit; per-move updates stay in the library                         | Q2                                                         |
+        | 39  | Thousands of rows                                               | registry only while observed                                                  | bench before accepting (T14)                               |
+        | 40  | Payload from local `useState` (a draft, then a button)          | `onClick: E.X.from(() => ({ name: draft }))`                                  | works; matched by tag; the draft is not replayed (Q10)     |
+        | 41  | A local actor relaying to an app actor                          | `handle.callback` on the relay; `handle.declare` on the button                | works; @plan.Presentation.O8                                           |
+    O10  Added, changed, dropped
+        - **Added (decided):** `handle` (React and DOM forms, with per-prop `{ send, also }`) with `handle.declare`,
+          `handle.callback` (with `sends`), `handle.skip` and `handle.presenting`; built rows through the existing
+          `.from`, which may return `null`; `connect` and `connect.all`; `Origin` on sends; the plain DOM player
+          `play` (Q7).
+        - **Added (accepted with this proposal):** `Surface` with `Surface.ensure`, `observe` with `Connection` and
+          `Fired`, `PlaybackReport`, `play` returning `{ stop }`, and a `surface` prop on `FlowProvider`.
+        - **Surface constructors** [decided: agent orchestrator 2026-11-29]: `surfaceOf(runtime)` on the root and
+          `frameSurface(frame, { tab? })` on `flow-state/testing` (@proposal.presentation-routes Q4). Why: the Plan
+          named `Surface` with no constructor. Reverse: `Runtime` itself a Surface.
+        - **Package.plan amendments** [decided: agent orchestrator 2026-11-29]: merged into @plan.Package.O1
+          (@proposal.presentation-routes Q1). Why: the build needs the names on the routes. Reverse: drop them there.
+        - **Planned designs this builds on (not built yet):** `StoryFrame` (@plan.Testing.O4), `StoryPlayer` and
+          `definePresentation` (@plan.Testing.O9). Proposed change to them: `StoryFrame` renders through a frame Surface
+          and `StoryPlayer` wraps the plain DOM player (Q7).
+        - **Placement:** listening, the registry and origin reading live in `src/host/`; `src/react/` only adapts props,
+          as the lint scope requires.
+        - **Dropped:** `useControl`, `useDocumentControl`, `anchorRef`, `FlowRegion`, `merge`, `disableWhen`, `controls`
+          in `definePresentation`, `flowControl`, the bippy instrumentation entry, and from this proposal's own drafts
+          the `document`/`outside`/`window` groups, `key()` and the outside rule.
+        - **Deferred:** Story `.fire`, `connections` tables, static coverage.
+        - **Unchanged:** definitions, machines, Stories' `.send`, `definePresentation(story, { scenes, pacing })`.
+    O11  Prior art
+        - ui-sdk (code:codebases/ui-sdk/packages/core/src/foundation/popups/dismissal.ts): framework-free behaviors with
+          adapters for React, Vue, Svelte, Solid and web components; slots declare `on`, `press` and `bind(el)` as data;
+          a held ref per part released a microtask late (code:codebases/ui-sdk/packages/react/src/use-primitive.tsx);
+          change details carry `reason`, `event` and `source` (mouse, touch, keyboard, virtual, programmatic, agent).
+        - Base UI (code:codebases/base-ui/packages/react/src/merge-props/mergeProps.ts): merges handlers in argument
+          order, external first, and lets a handler skip the library's with `preventBaseUIHandler`; change callbacks
+          carry `reason`, `event`, `trigger` and `cancel()`; layer-aware dismissal
+          in code:codebases/base-ui/packages/react/src/utils/popups/interactions/useDismiss.ts.
+        - @proposal.react-instrumentation-bippy and @proposal.react-ui-instrumentation: the features list and the
+          failure modes this proposal answers.
+verification
+    V1  Mount the inbox under a frame Surface; read `observe(surface).connections()` — every `handle`/`declare`
+        registers once at mount, unregisters at unmount — a Connection still listed after its row is archived
+    V2  StrictMode double mount and a re-render storm (100 renders) — one entry per element and declaration; no release
+        while reattached — duplicate entries, or a release-and-register pair per render
+    V3  Play `archiveOne` to `results`; ask for the next step's control — exact payload match: `Open{m-7}` finds row
+        m-7's trigger, not m-8's — highlighting m-8
+    V4  A Story that sends `RowMenu.Archive` while the menu is closed — gap report names the event and checkpoint — a
+        highlight on the hidden Archive button
+    V5  Submit `disabled` while the machine allows `Submitted`, and the reverse — mismatch reported both ways, with the
+        denial reason — a silent pass
+    V6  A trigger declared with `Open{m-8}` where the Story expects `Open{m-7}` (a planted UI bug) — no exact match; the
+        m-7 and m-8 triggers both match by tag: `PayloadDiffers` and `ControlAmbiguous` — advancing silently
+    V7  Base UI menu: trigger press, item press, Escape, outside press — one send per change; `item-press` maps to
+        nothing; reasons arrive in `origin` — two sends for one press, or a Close after Archive
+    V8  User handler calls `handle.skip(e)`; a submit handler calls `preventDefault`; user passes a `ref` — the skip
+        sends nothing; the submit still sends; the user's ref and Flow's both receive the element — a send after skip, a
+        lost submit, or a lost ref
+    V9  A real-browser test (jsdom events are untrusted) presses Archive on a live Runtime, trusted and untrusted —
+        `origin` names the prop, input and trust; no DOM node or private value in evidence — a DOM node or a password in
+        exported evidence
+    V10  Production: no observer attached — no registry entries, no allocation per render beyond the handler — a
+        registry that grows without an observer
+    V11  Autoplay through `archiveOne`; then interactive with the viewer pressing m-8's trigger at `results` — autoplay
+        runs no builders; interactive runs the builder, sends nothing, reports the mismatch — a send during playback, or
+        advancing on the wrong row
+    V12  Interactive typing into the search input from the initial frame — matched by tag; advances to the Story's
+        frame; the input shows the frame's value — the viewer's text leaking into the frame
+    V13  Raw DOM and React versions under the same Stories — the same (actor, sends, live) set and gap reports at every
+        checkpoint; source and prop names differ by design — the two renderers disagreeing
+    V14  Bench: 5,000 rows with one control each, observed and not — registry cost per row, recorded in the bench — an
+        unmeasured cost accepted
+    V15  A `.from` returning `null`; a callback producing an event outside its `sends` — nothing is sent;
+        `UnlistedCallbackEvent` is reported — a send of `null`, or a silent unlisted event
+    V16  Applying a frame unmounts the open menu, and Base UI calls `onOpenChange(false, "focus-out")` — the call is
+        ignored; no Fired, no report — a `PressedOther` or mismatch during a frame change
+questions
+    Q1  Element type for `e.currentTarget`
+        [decided: agent orchestrator 2026-11-29] (@proposal.presentation-routes Q2): no type parameter; each prop has a
+        default element (`onChange`, `onInput`: input, textarea or select; `onSubmit`, `onReset`: the form; else
+        `HTMLElement`), and a builder narrows with `instanceof`. Why: TypeScript infers no type argument once one is
+        given, so `handle<El>(actor, rows)` could not check rows against the actor's events (PT4). The user delegated:
+        "you decide". Reverse: the type parameter, with unchecked rows in that form.
+    Q2  High-frequency events
+        [decided: user 2026-11-27]: send on commit only (`onValueCommitted`, drop); per-move updates stay in the
+        library; presentations highlight the commit.
+    Q3  One press, two actors
+        [decided: user 2026-11-27]: one gesture sends one machine event; machines coordinate.
+    Q4  Marking private event fields
+        [decided: user 2026-11-27]: the definition marks event fields as it marks private memory, and `trace-sanitize`
+        redacts them.
+    Q5  Virtualized lists and iframes
+        [deferred: user 2026-11-27]. A gap report is true but unhelpful when the row exists off-screen. Reopen if: a
+        presented screen uses a virtualized list or an iframe.
+    Q6  Shortcut badges
+        [decided: user 2026-11-27]: none; captions name shortcuts.
+    Q7  The player
+        [decided: user 2026-11-27]: a plain DOM overlay with `play(...)`, and `StoryPlayer` as a React wrapper;
+        `StoryFrame` is `FlowProvider` over a frame Surface.
+    Q8  Tabs and routes
+        [deferred: user 2026-11-27]. Which tab's Connections register under Testing O7's tabs, and how a scene's `route`
+        remounting the UI mid-step affects lookup timing. Reopen if: building the player reaches tabs or routes.
+    Q9  Builder purity
+        [decided: user 2026-11-27]: documented; the player reports a builder that throws or sends during playback.
+    Q10  State outside frames
+        [decided: user 2026-11-27]: the player remounts the UI on backward moves, which clears `useState`, uncontrolled
+        inputs, a library's internal state and exit-animation DOM.
+    Q11  Driving a Story through the real UI
+        [deferred: user 2026-11-27]. A second recording on a live Runtime that presses each step's live Connection for
+        real (pointer events, `requestSubmit`) instead of sending, then compares both runs at every checkpoint. It would
+        prove the button, handler, library and machine agree, beyond what a ghost press shows. Risky: user handlers run,
+        input-built events and element-less library changes cannot be pressed, and untrusted events may be ignored. A
+        lighter variant only presses and compares the inert `Fired` event. Reopen if: presentations or browser tests
+        need proof that declared controls really send what Stories claim.

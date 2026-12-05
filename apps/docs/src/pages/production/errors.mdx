@@ -1,0 +1,134 @@
+# Errors
+
+When malformed JSON reaches an event constructor or a database layer fails during startup, catching generic `Error` strings makes production alerts unreadable—or worse, prints unsanitized user input with terminal escape sequences straight into your logs. Flow State separates expected domain outcomes inside machines from boundary `FlowError` values, each carrying typed `Diagnostic` entries and safe formatters paired with `npx flow explain <Code>`.
+
+```sh
+npx flow explain SchemaValidation
+```
+
+<details>
+<summary>Sample output</summary>
+
+```text
+SchemaValidation · 3 reasons
+  │ InputRefused      error
+  │ InputUnencodable  error
+  ╰─ PropsRefused      error
+
+────────────────────────────────────────────────────────────────────────────────────────────
+✓ explained SchemaValidation
+```
+
+</details>
+
+<details>
+<summary>At a glance: imports, Effect types & rules</summary>
+
+- **Imports:** `FlowError`, `Diagnostic`, `Code`, `Classification`, `render`, `renderAll`, `Format` from `"flow-state"`; `Effect`, `Layer`, `Result`, `Schema` from `"effect"`.
+- **Effect types:** [`Result.try`](https://effect.website) and [`Result.isFailure`](https://effect.website) for catching synchronous throws cleanly, plus [`Effect.flip`](https://effect.website), [`Effect.gen`](https://effect.website), and [`Layer.effectDiscard`](https://effect.website) for testing boot failures (see [Effect Basics](/effect-basics)).
+- **Rules enforced:**
+  - Expected domain failures (a declined card, a dropped reply) belong in `Outcome` on your machine (`Writes`), never as thrown `FlowError`s.
+  - Every `FlowError` carries a closed `code` (`Code`), a non-empty `diagnostics` tuple (`Classification`: `"Failure" | "Defect" | "Interruption"`), and optional in-process `.cause`.
+  - `render` and `renderAll` escape all control/bidirectional characters (`\uXXXX`) and never print `FlowError.cause`.
+
+</details>
+
+## Catch boundary validation errors with `FlowError`
+
+Every event constructor and actor input validates against the `Schema` on your `definition`. When untrusted input—like a query parameter or webhook body—breaks that contract, Flow raises a `FlowError` holding structured `Diagnostic` entries:
+
+```ts
+// [!include examples/guides/errors.ts:catch-intake]
+```
+
+Handle expected business or network failures as machine `Outcome` transitions in [Writes](/network/writes). Reserve `FlowError` handling for untyped external inputs, invalid configs, and boot failures.
+
+## Handle Runtime boot failures cleanly
+
+If an Effect `Layer` fails while constructing services during `runtime.ready()`, `ready()` rejects in Effect's failure channel with a `FlowError` whose `.code` is `"Defect"` (`diagnostics[0].details.reason` is `"ServicesFailed"`). Passing `persistence` without a `Store` layer fails with `"StorageFailure"`:
+
+```ts
+// [!include examples/guides/errors.ts:boot-app]
+```
+
+<details>
+<summary>Effect note: Result.try, Effect.flip, and test Layers</summary>
+
+`Result.try` and `Result.isFailure` wrap synchronous throws cleanly as data without `try/catch`. Inside boot tests, `Layer.effectDiscard(Effect.fail(...))` builds a failing service layer inside `Effect.gen`, and `Effect.flip` swaps the failure channel so you can format `error` directly while `.cause` stays in-process (see [Effect Basics](/effect-basics) and [`Effect`](https://effect.website)).
+
+</details>
+
+## Print safe diagnostics with `render` and `renderAll`
+
+Never interpolate `error.message` or `error.cause` directly into logs—untrusted strings can inject newlines or right-to-left overrides that forge log lines. Pass diagnostics safely to `render` or `renderAll`:
+
+```ts
+// [!include examples/guides/errors.ts:format-log]
+```
+
+Both functions escape C0/DEL/C1 control chars, line/paragraph separators, and bidirectional overrides (`\uXXXX`), and drop `error.cause` completely so stacks and fiber IDs stay inside the process.
+
+## Troubleshoot any error code with `npx flow explain`
+
+Instead of hunting through documentation tables when a code appears in CI or browser logs, pass the code directly to the CLI:
+
+::::steps
+
+### Copy the code from `FlowError` or `flow check`
+
+Every boundary error and snapshot issue carries a closed `Code` string (such as `SchemaValidation` or `StorageFailure`).
+
+### Run `npx flow explain <Code>`
+
+Run `npx flow explain <Code>` (even outside a project without `flow.config.ts`) to list its exact closed reasons and severity. Add `--format json` for machine-readable output.
+
+### Match common production codes
+
+| Code                                         | What went wrong                                       | Where to fix                                                                         |
+| -------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `SchemaValidation` / `InvalidEvent`          | Input, props, or event payload failed Schema decode   | Validate untrusted inputs or check event fields                                      |
+| `DehydratePersistentSetup`                   | Persisted `setup` passed to server `dehydrate`        | Use a separate unpersisted server `runtimeSetup` ([SSR](/production/ssr))            |
+| `HydrateOutsideProvider`                     | `<Hydrate>` mounted outside `<FlowProvider>`          | Move `<Hydrate>` inside `<FlowProvider>` ([SSR](/production/ssr))                    |
+| `StorageFailure`                             | Missing `Store`, quota full, closed, or fenced store  | Provide `layerIndexedDb()` or handle reason ([Persistence](/production/persistence)) |
+| `SecondTabNoPersistence`                     | Another tab already holds the scope lock              | Expected in v1; reload after owner closes ([Persistence](/production/persistence))   |
+| `SharedContract`                             | Two operations on one machine write the same contract | Keep one write operation per write contract                                          |
+| `SharedTransaction` (`InvalidConfiguration`) | Two machines commit the same `transaction`            | Commit from one machine or silence in `flow.config.ts` ([CLI](/testing/cli))         |
+
+::::
+
+## Pitfalls
+
+### My API response or log printed raw stack traces from `FlowError`
+
+:::warning
+`FlowError.cause` stays attached to the exception in memory for local debugging, so serializing the raw `Error` object or logging `.stack`/`.cause` can expose internal paths and fiber IDs. Always format user-facing or persisted logs with `render` or `renderAll`.
+:::
+
+### A declined bank charge didn't throw a `FlowError`
+
+:::warning
+Expected domain and network rejections (`Declined`, `NoResponse`) are returned inside your machine as typed `Outcome.failure` or `Outcome.unknown` transitions, never thrown as `FlowError`. Check your machine's `operations` outcome map ([Writes](/network/writes)).
+:::
+
+### `renderAll` escaped a newline inside a field value as `\u000a`
+
+:::warning
+That's intentional: `render` and `renderAll` convert control characters, line separators, and bidirectional overrides into `\uXXXX` escapes so untrusted payload values cannot forge multi-line log entries.
+:::
+
+## Recap
+
+- **Domain vs boundary:** Handle expected business/network failures via `Outcome` inside machines; handle invalid external payloads and boot failures as `FlowError`.
+- **Structured diagnostics:** Every `FlowError` carries `code`, `diagnostics` (`Classification`, `path`, `details`, `summary`, `help`), and optional in-memory `cause`.
+- **Safe formatting & CLI lookup:** Format logs with `render` / `renderAll` (safe escaping, no `cause`) and inspect any of Flow's diagnostic codes with `npx flow explain <Code>`.
+- **Next:** [CLI](/testing/cli) covers `flow check` and `flow trace`, and [Privacy](/production/privacy) covers keeping secrets out of traces and SSR payloads.
+- **Reference:** [Errors](/reference/core-errors).
+
+<details>
+<summary>Full runnable example</summary>
+
+```ts
+// [!include examples/guides/errors.ts:full]
+```
+
+</details>

@@ -1,0 +1,153 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { Option } from "effect";
+import { describe, expect, it } from "vite-plus/test";
+import { ReadRow } from "../../src/index.ts";
+import {
+  ChatQueue,
+  queueActor,
+  serializedOutstandingStory,
+  unkeyedHeartbeatStory,
+  uploadProgressRowStory,
+} from "../../fixtures/chat/stories/queue-depth.ts";
+import {
+  CachedSearch,
+  cachedSearchActor,
+  multiKeyReadsStory,
+} from "../../fixtures/search/stories/cached-search.ts";
+
+describe("Operations O6: write rows carry attempt, progress, and serialize outstanding; keyed rows are lists", () => {
+  it("Operations O6: serialize keyed write row exposes outstanding count and attempt handle as queue drains", async () => {
+    const run = await serializedOutstandingStory.run();
+
+    const withHead = run.checkpoints.withQueuedHead.read(queueActor);
+
+    expect(withHead).toBeDefined();
+
+    if (withHead === undefined) return;
+
+    expect(withHead.operations.send).toEqual([
+      expect.objectContaining({
+        key: { thread: "general" },
+        pending: true,
+        waiting: true,
+        uncertain: false,
+        retryCount: 0,
+        outstanding: 2,
+        attempt: expect.objectContaining({
+          operation: "send",
+          key: { thread: "general" },
+        }),
+      }),
+    ]);
+
+    const gotRow = ChatQueue.O.send.get(withHead.operations, { thread: "general" });
+
+    expect(Option.isSome(gotRow)).toBe(true);
+
+    if (Option.isSome(gotRow)) {
+      expect(gotRow.value.outstanding).toBe(2);
+      expect(gotRow.value.attempt?.key).toEqual({ thread: "general" });
+    }
+
+    const drained = run.checkpoints.afterQueueDrains.read(queueActor);
+
+    expect(drained).toBeDefined();
+
+    if (drained === undefined) return;
+
+    expect(Option.isNone(ChatQueue.O.send.get(drained.operations, { thread: "general" }))).toBe(
+      true,
+    );
+  });
+
+  it("Operations O6: progress transaction carries contract progress and attempt without outstanding", async () => {
+    const run = await uploadProgressRowStory.run();
+    const uploading = run.checkpoints.uploadingInProgress.read(queueActor);
+
+    expect(uploading).toBeDefined();
+
+    if (uploading === undefined) return;
+
+    const rowOpt = ChatQueue.O.upload.get(uploading.operations, { uploadId: "u-1" });
+
+    expect(Option.isSome(rowOpt)).toBe(true);
+
+    if (Option.isSome(rowOpt)) {
+      expect(rowOpt.value).toEqual(
+        expect.objectContaining({
+          pending: true,
+          waiting: false,
+          uncertain: false,
+          retryCount: 0,
+          progress: 0.5,
+          attempt: expect.objectContaining({
+            operation: "upload",
+            key: { uploadId: "u-1" },
+          }),
+        }),
+      );
+      expect("outstanding" in rowOpt.value).toBe(false);
+    }
+  });
+
+  it("Operations O6: unkeyed write O.x.get(operations) returns Option without key parameter", async () => {
+    const run = await unkeyedHeartbeatStory.run();
+    const snap = run.checkpoints.withBeat.read(queueActor);
+
+    expect(snap).toBeDefined();
+
+    if (snap === undefined) return;
+
+    const rowOpt = ChatQueue.O.heartbeat.get(snap.operations);
+
+    expect(Option.isSome(rowOpt)).toBe(true);
+
+    if (Option.isSome(rowOpt)) {
+      expect(rowOpt.value.pending).toBe(true);
+      expect(rowOpt.value.attempt?.operation).toBe("heartbeat");
+    }
+  });
+
+  it("Operations O6: O.x.get reads ReadRow with typed data and key", async () => {
+    const run = await multiKeyReadsStory.run();
+    const snap = run.checkpoints.withBothKeys.read(cachedSearchActor);
+
+    expect(snap).toBeDefined();
+
+    if (snap === undefined) return;
+
+    const bootOpt = CachedSearch.O.results.get(snap.operations, { q: "boot", page: 0 });
+
+    expect(Option.isSome(bootOpt)).toBe(true);
+
+    if (Option.isSome(bootOpt)) {
+      expect(ReadRow.$is("Ready")(bootOpt.value)).toBe(true);
+
+      if (ReadRow.$is("Ready")(bootOpt.value)) {
+        expect(bootOpt.value.key).toEqual({ q: "boot", page: 0 });
+        expect(bootOpt.value.data).toEqual({ rows: [], total: 0 });
+      }
+    }
+  });
+
+  it("Operations WriteLanes: only one core module writes runtime lane.head transitions", () => {
+    const coreDir = new URL("../../src/core/", import.meta.url);
+
+    const files = readdirSync(coreDir).filter(
+      (name) => name.endsWith(".ts") && !name.endsWith(".test.ts") && name !== "record-step.ts",
+    );
+
+    const balancedObj = "(?:[^{}]|\\{[^{}]*\\})*";
+
+    const runtimeHeadWrite = new RegExp(
+      `\\{${balancedObj}(?:\\.{3}lane\\b|queue\\s*:${balancedObj})\\bhead\\s*(?::|[,}])|\\bhead\\s*:\\s*\\{\\s*(?:\\.{3}lane\\.head|id\\s*:)|\\.(?:putLane|setLane)\\([^,]+,\\s*\\{${balancedObj}\\bhead\\s*(?::|[,}])`,
+      "su",
+    );
+
+    const writers = files.filter((file) =>
+      runtimeHeadWrite.test(readFileSync(new URL(file, coreDir), "utf8")),
+    );
+
+    expect(writers).toEqual(["lane-moves.ts"]);
+  });
+});

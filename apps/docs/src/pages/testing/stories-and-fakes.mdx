@@ -1,0 +1,177 @@
+# Stories & Fakes
+
+Real network bugs hide in timing gaps—a user clicks Deposit twice in 50 milliseconds, or Wi‑Fi drops right after the bank accepts the charge—and `fetch` mocks with `vi.useFakeTimers()` never reproduce them cleanly. A **Story** in `flow-state/testing` is an inert sequence of steps over a deterministic virtual clock and stateful in-memory fakes, so the same script runs in CI, `flow trace`, and live UI walkthroughs.
+
+```mermaid
+flowchart TB
+  accTitle: A Story drives Deposit against BankServer
+  accDescr: A Story sends events to the Deposit machine and shapes the BankServer fake with world steps. Deposit commits to BankServer, whose outcome comes back as the Done or Unsure event. Done moves Deposit to DONE and Unsure moves it to CHECKING.
+  S["Story"]:::hot -- send --> D["Deposit"]
+  S -- world --> B["BankServer"]
+  D -- deposit --> B
+  B -- outcomes --> D
+  D -- Done --> OK["DONE"]:::ok
+  D -- Unsure --> CH["CHECKING"]:::warn
+```
+
+The Story drives `Deposit` and bends `BankServer`; the server's outcome comes back as `Done` or `Unsure`, which moves the machine to `DONE` or `CHECKING`.
+
+<details>
+<summary>At a glance: imports, Effect types & rules</summary>
+
+- **Imports:** `Story`, `Fake` from `"flow-state/testing"`; `actorRef`, `app`, `definition`, `machine`, `runtimeSetup` from `"flow-state"`.
+- **Effect types:** [`Schema`](https://effect.website) for server truth and endpoint payloads, [`Exit`](https://effect.website) for endpoint results, and [`Layer`](https://effect.website) for swapping fake services into `fixtures`.
+- **Rules enforced:**
+  - `Story.app`, `Story.machine`, and `Story.fragment` return inert data; nothing executes until `.run()`.
+  - `fixtures` must provide every service the app's operations require, each once (verified at compile time).
+  - Every `hold`, `drop`, `refuse`, or `close` directive you enqueue with `.world(...)` must fire during the run (`UnusedWireRule`), or `.run()` rejects with `StoryFailed`.
+
+</details>
+
+## Model your backend truth with `Fake.server`
+
+`Fake.server` holds your backend's actual state (`truth`) in memory. Each `Fake.call` updates `truth` atomically and returns a typed outcome—or fails with `lost()` when a Story cuts the wire:
+
+```ts
+// [!include examples/bank/parts/fake.ts:bank-server]
+```
+
+<details>
+<summary>Effect note: Exit, Effect.map, and Layer in fake servers</summary>
+
+`Exit.succeed(value)` and `Exit.fail(error)` construct synchronous outcomes inside `Fake.call` handlers. `Effect.map` transforms the running fake server handle inside `Layer.effect(BankApi, ...)` so your machine talks to the same `BankApi` service interface (see [Effect Basics](/effect-basics) and [`Layer`](https://effect.website)).
+
+</details>
+
+Next, wrap `BankServer` in a `Layer` that satisfies your app's `BankApi` port. Your machine code talks to `BankApi` as usual and never knows a fake answered it:
+
+```ts
+// [!include examples/bank/parts/fake.ts:bank-fake]
+```
+
+<details>
+<summary>Show setup: Bank/NoUnhandled Story rule</summary>
+
+```ts
+// [!include examples/bank/parts/stories.ts:no-unhandled]
+```
+
+</details>
+
+## Script inert scenarios with `Story.app` and `.world(...)`
+
+Calling `Story.app(setup, { id, fixtures, runRules })` builds a pure script with zero side effects until `.run()` executes it. While `BankServer.deposit.hold()` is active, the operation row is pending with the actor still in `OPEN` (absorbing duplicate `Send` clicks) until `release()` lands the deposit in `DONE`:
+
+```ts
+// [!include examples/bank/parts/stories.ts:double-click]
+```
+
+## Inject dropped replies, duplicates, and network faults
+
+The hardest production bug to reproduce is a response lost _after_ the server committed the money. Pass `BankServer.deposit.drop({ at: "response" })` to `.world(...)` so the fake updates `truth` first and then drops the reply with `lost()`, moving the actor to `"CHECKING"` at the `"checking"` checkpoint—where you can reconcile via `CheckBalance` or `Retry` idempotently:
+
+:::code-group
+
+```ts [Lost reply]
+// [!include examples/bank/parts/stories.ts:lost-deposit]
+```
+
+```ts [Reconciles on check]
+// [!include examples/bank/parts/stories.ts:reconciles]
+```
+
+```ts [Idempotent retry]
+// [!include examples/bank/parts/stories.ts:idempotent-retry]
+```
+
+:::
+
+Every `Fake.call` endpoint supports a complete vocabulary of wire directives inside `.world(...)` or the initial `world` option on `Story.app`:
+
+| Directive                    | What it simulates                                                                      |
+| ---------------------------- | -------------------------------------------------------------------------------------- |
+| `hold({ at?, times? })`      | Pause call at `"request"` (default) or `"response"` until `release()` or `lose()`      |
+| `drop({ at?, times? })`      | Fail call at `"request"` (before handler) or `"response"` (after handler runs)         |
+| `late(duration)`             | Delay response by a virtual-clock duration (e.g. `"2 seconds"`)                        |
+| `never()`                    | Leave call pending forever to test timeouts or manual cancellation                     |
+| `duplicate()`                | Deliver the request to the handler twice while returning the first answer              |
+| `refuse()` / `close()`       | Fail before reaching handler (`Fake.Refused`) or drop connection after (`Fake.Closed`) |
+| `cleanup("fails" \| "dies")` | Simulate cleanup error or defect when a held call is interrupted                       |
+
+For more specialized test rigs, `Fake` also provides a few targeted helpers:
+
+- **Custom server contracts:** Add `idempotencyKey` to `Fake.call` to replay cached answers, `Fake.control` for out-of-band server state changes, or `Fake.http` for Effect HTTP routes (plus `Fake.world` outside Stories).
+- **Environment faults:** Simulate offline links (`Fake.network.offline()`) or storage and multi-tab lock failures (`Fake.storage`, `Fake.locks`)—covered in [Persistence](/production/persistence).
+
+## Advance virtual time, run concurrent steps, and isolate units
+
+Virtual time only moves when you call `.advance(...)`, and every step finishes in sub-millisecond wall time. Use string durations, target timestamps, `{ next }`, or `together(...)` to race overlapping clicks:
+
+:::code-group
+
+```ts [Settled & next deadline]
+// [!include examples/guides/stories-and-fakes.ts:settled-and-advance]
+```
+
+```ts [Fixed duration]
+// [!include examples/bank/parts/stories.ts:auto-resets]
+```
+
+```ts [Single machine & fragment]
+// [!include examples/guides/stories-and-fakes.ts:machine-and-fragment]
+```
+
+:::
+
+- Pass `{ suspended: true }` as the second argument to `.advance("10 seconds", { suspended: true })` to simulate a backgrounded browser tab whose clock jumped without ticking intervals.
+- Notice `advance({ next: { actor, schedule, timer, tab } })` jumps straight to the next matching deadline.
+- Use `Story.fragment` to test traits and subroutines in isolation: `.enter(input, { subject })` enters a trait, `.guards(answers)` stubs guards, and `.leave()` emits `Exited` records.
+
+## Stub live feeds with `Fake.stream`
+
+When testing a `stream` operation (see [Streams](/network/streams)), `Fake.stream(contract)` gives you both an Effect `Layer` and `.world(...)` controls to announce socket connections, emit frames, and inject disconnects:
+
+```ts
+// [!include examples/guides/stories-and-fakes.ts:fake-stream]
+```
+
+The Deposit machine subscribes to `balanceFeed` while it is `OPEN`, so each emitted frame arrives as `BalanceLoaded`.
+
+`balanceFeed` delivers `"latest"`, so it has no catch-up pages; a stream that delivers ordered history (see [Streams](/network/streams)) also takes `fakeFeed.catchUpPage(key, page)`. Send heartbeats with `ping(key)`. Simulate temporary outages with `down(key, reason)` or hung teardown with `ignoreAbort(key)` plus `close(key)`.
+
+## Pitfalls
+
+### My `.world(...)` fault threw `StoryFailed` at the end of the run
+
+:::warning
+Every `hold`, `drop`, `refuse`, `close`, or `cleanup` word queued with `.world(...)` must be matched by an actual call before the Story finishes (`UnusedWireRule`). If your machine's guard blocked `Send` before `O.deposit.commit` fired, the queued `BankServer.deposit.drop(...)` sits unconsumed and `.run()` rejects with `StoryFailed`.
+:::
+
+### `Story.app` won't type-check when I forget a fixture
+
+:::warning
+Every Effect service required by your app's operations must appear in `fixtures` exactly once. A missing or duplicated service produces a clear type error naming the missing or doubled service.
+:::
+
+### My `Story.fragment` threw `AlreadyEntered` or `NotEntered`
+
+:::warning
+A fragment Story tracks whether the stand-in host is inside the fragment: `.enter(...)` moves from `Unentered` or `Left` to `Entered`, `.reset(...)` only works while `Entered` on a `trait`, and `.leave()` returns to `Left`. Calling `.reset(...)` before `.enter(...)` rejects with `StoryInvalidCommand`.
+:::
+
+## Recap
+
+- **Inert scripts:** `Story.app`, `Story.machine`, and `Story.fragment` build pure step data; `.run()` drives the real Runtime over `TestClock`.
+- **Stateful fakes:** `Fake.server` maintains in-memory `truth` across endpoints and simulates held, late, dropped, duplicated, refused, and closed wires via `.world(...)`.
+- **Live streams & host faults:** `Fake.stream`, `Fake.storage`, `Fake.network`, and `Fake.locks` cover sockets, storage crashes, offline windows, and multi-tab locks.
+- **Next:** [Testing](/testing/testing) covers automatic rule enforcement, `propertyTest`, `pairSweep`, and `Story.render`.
+- **Reference:** [Stories & Config](/reference/testing-stories) and [Fakes & Faults](/reference/testing-fakes).
+
+<details>
+<summary>Full runnable example (guides/stories-and-fakes.ts)</summary>
+
+```ts
+// [!include examples/guides/stories-and-fakes.ts:full]
+```
+
+</details>

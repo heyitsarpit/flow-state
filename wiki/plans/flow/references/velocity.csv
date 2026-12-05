@@ -1,0 +1,6 @@
+date,slice,req_min,req_review_rounds,req_review_min,req_fix_min,build_min,close_review_rounds,close_review_min,close_fix_min,total_min,handoff_mode,notes
+2026-11-26,T111,60,4,28,52,118,4,25,98,381,sha-targeted-from-r2,"req from ef7ee4309; close reviews 11m(full)/6m/5m/3m(SHA-targeted)"
+2026-11-27,T148,53,6,33,53,121,3,39,69,368,sha-targeted-full,"4 children T149-T152; 243/243 typecheck; close reviews 15m/18m/6m(SHA-targeted)"
+2026-11-27,T169,0,0,0,0,65,1,9,0,74,no-runtime-state+sha-targeted,"CLI --format json, step-grouped text, sanitizer, traceView; 1-shot PASS"
+2026-11-27,T98+T132,0,0,0,0,74,4,30,115,219,checklist+4flash-close,"T98+T132 folded; 4-flash close reviews 10m/9m/8m/3m; 0 Diagnostics R1 it.fails"
+2026-11-27,T137,39,4,32,30,306,3,28,53,488,full+sha-targeted,"T114+T106 verdict+.rules(build)+explain+2 lint; close 8m/10m/10m, fix 36m/17m; 27637 pass"

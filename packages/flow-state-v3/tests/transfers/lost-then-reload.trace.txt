@@ -1,0 +1,26 @@
+story transfers/lost-then-reload · 2 tabs (main:1, main:2)
+
+step 0 · [main:1] · ensure Bank/Transfers[acct-1] -> READY
+
+step 1 · [main:1] · world Bank.transfer hold at response
+
+step 2 · [main:1] · send Bank/Transfers[acct-1] Send {transferId:"t1", cents:500}
+  │  Bank/Transfers[acct-1]  Send  in READY · commits transfer
+  │  Bank/Transfers[acct-1]  timer nudge set, due @20000ms
+  !  transfer: Bank.transfer is held, no response yet
+
+step 3 · [main:1] · checkpoint sending
+
+step 4 · [main:1] · advance 5000ms
+
+step 5 · @5000ms · [main:1] · reload main -> tab main:2
+  !  [main:2] transfer: Bank.transfer restored, ending unknown -> Unsure
+  │  Bank/Transfers[acct-1]  restored
+  ╰─ Bank/Transfers[acct-1]  Unsure  in READY · notice "" -> "check your statement"
+
+step 6 · @5000ms · [main:2] · checkpoint reloaded
+
+────────────────────────────────────────────────────────────────────────────────────────────
+✓ passed · 2 turns · 0 denials · 1 unknown ending (step 5, transfer)
+more: flow trace transfers/lost-then-reload [--step 5] [--actor Bank/Transfers[acct-1]] [--issues]
+      [--full (memory)] [--all (plumbing)] [--view story]

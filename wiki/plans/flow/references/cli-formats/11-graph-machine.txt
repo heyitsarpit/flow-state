@@ -1,0 +1,65 @@
+# graph-machine: `flow graph Shop/CheckoutFlow`, proposed final output. Interview K6: 7.5 of 8 before, 8 of 8 after.
+# Real data (35 handlers today; the old mockup said 30). Changes: one phrase for every guarded handler, `-> X unless
+# guard check denies Y; otherwise stay` (readers misread `guard check denies NotPaid; [1] stay` and the Mermaid
+# `only when ... denied`); no `[0]` handler indexes and no `place ids are states...` line (they named rule paths,
+# which the trace no longer prints); no per-row `internal` column (the header keeps the count); Flow-built event
+# names (`raises form.Typed`, `raise CHALLENGE.Shown, .Help`) become `passes Typed to form`; the operation line
+# says its policies in plain words; `history` reads `at the child it left`.
+
+Shop/CheckoutFlow · persisted · 8 states · 17 events (3 internal)
+
+any state
+  │ CartChanged     stay
+  │ ShopperChanged  stay · updates memory
+  ╰─ PaymentChanged -> DONE unless guard check denies NotPaid; otherwise stay
+
+BROWSING · initial
+  ╰─ Begin          -> ADDRESS unless guard check denies EmptyCart or CartBusy
+
+ADDRESS · trait form Shop/AddressForm
+  │ AddressTyped    stay · passes Typed to form
+  │ AddressEntered  -> SHIPPING · updates memory
+  │ Back            -> BROWSING
+  │ CartChanged     -> BROWSING unless guard check denies CartNotEmpty; otherwise stay
+  ╰─ callback onDraft  stay · updates memory
+
+SHIPPING · default child METHOD
+  │ CartChanged     -> BROWSING unless guard check denies CartNotEmpty; otherwise stay
+  ├─ METHOD · initial
+  │    MethodChosen -> SHIPPING.SLOT · updates memory
+  │    Back         -> ADDRESS
+  ╰─ SLOT
+       SlotChosen   -> PAY · updates memory
+       Back         -> SHIPPING.METHOD
+
+PAY
+  │ Back                 -> SHIPPING, at the child it left
+  │ PayByCard            stay · passes Submit to card
+  │ ChallengeRequired    -> CHALLENGE · updates memory
+  │ PayWith              stay · sends CardChosen and PayRequested to a Checkout/Pay chosen when it runs
+  ╰─ CartChanged         -> BROWSING unless guard check denies CartNotEmpty; otherwise stay
+
+CHALLENGE · subroutine Shop/ThreeDSecure · exits Passed, Declined, TimedOut
+  │ Back                 -> PAY
+  │ BankShown, BankHelp, BankHelpClosed, BankAnswered, BankFailed   stay · passed to the subroutine
+  │ CartChanged          -> BROWSING unless guard check denies CartNotEmpty; otherwise stay
+  │ exit Passed, Declined or TimedOut   -> PAY · updates memory (a separate handler for each exit)
+  ╰─ callback onLeftOpen stay · updates memory
+
+DONE · terminal, no handlers
+
+operation card.pay (trait card) · writes Checkout/pay · concurrency reject · idempotency by attempt
+  │ success Confirmed · notSent NotSent · unknown Unsure
+  ╰─ failure: CardDeclined -> Declined, Busy -> Busy, IntentBusy -> Refused
+
+reads from other machines (the event a change raises)
+  │ Shop/Cart lines             -> CartChanged
+  │ Shop/Cart adding, wanted    (no event)
+  │ Shop/Shopper name           -> ShopperChanged
+  ╰─ Checkout/Pay state         -> PaymentChanged
+
+rules · invariant ChallengeNoticeClear in CHALLENGE · turns AddressEnteredUpdatesLine1,
+        BeginRequiresNonEmptyCart · terminal DONE
+────────────────────────────────────────────────────────────────────────────────────────────
+! Shop/CheckoutFlow · 8 states · 35 handlers · 1 operation · 3 fragments
+  check: 2 warnings, CancelOnOwnedLane (Shop/CardForm) and SharedTransaction (Checkout/pay)

@@ -1,0 +1,181 @@
+phase P9
+title Hardening and budgets
+description
+    **Class:** verifiable.
+
+    **Kind:** performance.
+
+    **Goal:** the budgets met on their named devices, and every finding from every round given a disposition.
+
+    **Starts when:** P8's completion audit passes and the user has set the targets.
+
+    **Verified by:**
+
+    - P8's benchmark and real-browser suites;
+    - skill:check-benchmark on baseline and final numbers;
+    - a test-harness-only review by an agent with no prior reading;
+    - the final review.
+
+    **One iteration:** one finding group or one budget: one isolated change, measured against the accepted baseline,
+    kept only if the checked comparison shows a gain with the tests green.
+
+    **Exit criteria:**
+
+    - budgets met on their devices;
+    - every finding has a disposition;
+    - quota and disk durability measured on a real phone by the user;
+    - `nub run verify` and `nub run faults` pass.
+
+    **False pass:** closing findings as dropped to finish.
+
+    **Caught by:** the completion audit checking each drop's reason against the Specs.
+
+    **Gates:** P8's slowed builds; `nub run faults`.
+
+    **Failure limit:** none (the user, 2026-11-22): a repeated root cause is recorded on the slice's Tasks and the run
+    goes on (@epic.V3, Limits).
+
+    **Stops:** the real-phone run, which holds only that item.
+
+    **User's read:** each finding's disposition.
+
+    **Draws from:**
+
+    - skill:playbook-performance;
+    - skill:hillclimb;
+    - skill:check-benchmark.
+tasks
+    T36
+        title       Budgets met on named devices
+        status      draft
+        priority    medium
+        blocked_by  [@task.V3.T35]
+        description
+            Meet each budget on its named device that an agent can reach, one budget at a time against P8's baseline.
+            The phone rows named in @task.V3.T35's targets are @task.V3.T38's.
+
+            **Why now:** the budgets are the P9 goal; P8's baselines and the user's targets are what they are
+            measured against.
+
+            **Read first:** @task.V3.T35, skill:playbook-performance, skill:hillclimb, skill:check-benchmark.
+
+            - **Evidence:** this Task's comments.
+            - **False pass:** a speedup that skips work → caught by skill:check-benchmark.
+            - **Gates:** P8's slowed builds.
+        acceptance
+            Every agent-reachable budget met on its device in a checked comparison; the phone rows are @task.V3.T38's.
+    T37
+        title       Every finding given a disposition
+        status      draft
+        priority    medium
+        blocked_by  [@T36, @T38, @task.V3.T98]
+        description
+            Sweep every finding from every round, Epic note and revisit.md into fixed, deferred with a reason, or
+            dropped with a reason checked against the Specs.
+
+            **Why now:** the P9 exit needs every finding to have a disposition before the release.
+
+            **Read first:** @revisit.revisit, @revisit.open-items, code:wiki/tasks/V3/epic.task.
+
+            - **Evidence:** this Task's comments.
+            - **False pass:** drops to finish → caught by the completion audit.
+            - **Gates:** `nub run verify`.
+            - **User's read:** each disposition.
+        acceptance
+            Every finding has a disposition; `nub run verify` passes.
+            - From @task.V3.T29's close review: a displaced `Cancelling` call whose port already answered still ends
+              interrupted (an honest unknown, not a lost ending); deliver its answer instead (@spec.Operations T8). It
+              holds, or is moved out with a recorded reason.
+    T38
+        title       Quota and disk durability on a real phone
+        status      draft
+        priority    low
+        description
+            Prepare the real-phone script for quota and disk durability, and read the results the user runs. It owns the
+            phone rows named in @task.V3.T35's targets.
+
+            **Why now:** an agent here reaches only browsers and a simulator, and a WebDriver session keeps no website
+            data, so quota and durability were never measured on a real store.
+
+            **Read first:** code:packages/flow-state-v3/prototypes/safari/RESULTS.md (item 0 and the open quota and
+            durability items), @task.V3.T36.
+
+            - **Evidence:** this Task's comments.
+            - **False pass:** a simulator standing in for the phone → caught by the user's own run.
+            - **Stops:** the user's run.
+            - **User's read:** the results.
+        acceptance
+            The user's real-phone results are recorded and meet the budgets.
+
+    T168
+        title       Fast faults and sweeps: changed-file faults, cached reach prefixes and async stress
+        status      draft
+        priority    medium
+        description
+            Make planted-fault verification and stress sweeps fast enough to run routinely without slowing the inner
+            feature loop.
+
+            **Why now:** full `nub run faults` and `nub run test:stress` were deferred out of the per-Task loop on
+            2026-11-26 because cold per-fault subprocesses and full-matrix sweeps took minutes; speeding them up (under
+            ~60 s for local checks, plus async deep sweeps) restores continuous fault and fuzz signal.
+
+            **Read first:** code:tools/faults/run.ts, code:packages/flow-state-v3/src/host/testing/sweep.ts#reachOf,
+            @epic.V3 (2026-11-26 deferral).
+
+            **Approach:**
+            - Add `--changed` to `tools/faults/run.ts`: filter `allFaults` to faults whose `edits[].file` overlaps `git
+              diff --name-only`, skip the unchanged whole-suite and dead-core runs, and run target files with `--bail=1`
+              (~15-30 s for a typical slice).
+            - Cache shortest known phase-reach prefixes in `src/host/testing/sweep.ts` so `reachOf` does not re-drive
+              random seeds from scratch on every sweep, re-driving only when a cached prefix misses its phase.
+            - Add a 30-second rotating smoke-fuzz tier (1-2 seeds per fixture) and a background/overnight deep stress
+              runner that writes any shrunk failing Story into a permanent regression test file.
+
+            May change: `tools/faults/`, `packages/flow-state-v3/src/host/testing/sweep.ts`,
+            `packages/flow-state-v3/tests/generated/`, `package.json`. Evidence: this Task's comments.
+        acceptance
+            - `bun tools/faults/run.ts --changed` plants only faults touching modified files and finishes in under 60 s
+              on a typical 2-4 file diff, catching a real planted regression.
+            - `sweep.ts` reuses cached phase-reach prefixes and measurably cuts pair-sweep wall time without losing
+              reached cells.
+            - A rotating smoke-fuzz command finishes in under 30 s, and a background stress run emits a runnable
+              regression Story when given a planted failure.
+            - Types: none (test tooling only).
+
+    T147
+        title       Unknown endings narrowed to what the runtime can prove
+        status      draft
+        priority    medium
+        description
+            Every `unknown` ending the runtime gives is narrowed to the most precise ending its state can prove.
+
+            **Why now:** an `unknown` tells the app "check with the server", even where the runtime knew more: T56 found
+            a charge parked at Runtime disposal that surely never left, which reloaded as `unknown { Restored }` until
+            the user ruled it `NotSent` (the user, 2026-11-23). Other unknowns may hide the same lost knowledge.
+
+            **Read first:** @spec.Operations (endings), @spec.Records (Carried, life-held rows), @task.V3.T56's Q2
+            ruling, @task.V3.T146 (the deeper sweep, which can list every unknown it reaches).
+
+            **Approach:** list every place an `unknown` is minted and, for each, what the state at that moment proves
+            (never sent, surely sent, answer lost); narrow each provable case, keeping `unknown` only where the runtime
+            truly cannot tell. A narrowing never claims more than the state proves: a wrong `NotSent` makes an app retry
+            a charge that went through.
+
+            May change: `packages/flow-state-v3/src/`, `tests/`, `fixtures/`. Evidence: this Task's comments.
+
+            False pass: a narrowing proven only on the path a test drives → caught by the deeper sweep reaching each
+            minting site across lifecycle sequences.
+        acceptance
+            - An inventory of every site that mints `unknown`, each with what the runtime's state proves there, in a
+              Task comment.
+            - Each provable case ends with the precise ending, shown by a Story of the case and a planted fault that
+              mints `unknown` there instead.
+            - No case is narrowed beyond what its state proves: a Story for each narrowed site where the write did leave
+              shows `unknown` or the received answer, never `NotSent`.
+            - Correctness: a fixture app shows each narrowed ending as its user would see it; Stories test it, plus the
+              Spec's Story of the wrong ending; each new runtime rule has a Story of its wrong ending. Names the
+              @spec.Operations ending Requirements covered.
+        comment     2026-11-23T14:52:57Z
+            [decided: user 2026-11-23] "if there are a lot of unknown cases and can say with certainty about the nature
+            of what happened then we should try to narrow that down. idk if to do this now but later for sure". Placed
+            in P9 (hardening) by the orchestrator; reverse: move it into P4 or P5 on the user's word.

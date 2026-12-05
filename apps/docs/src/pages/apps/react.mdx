@@ -1,0 +1,187 @@
+# React
+
+A `useEffect` syncs changing props into component state one render late, a parent store re-renders every preset button inside `.map(...)`, and stale closures let a fast double-tap fire an extra deposit.
+
+```mermaid
+flowchart LR
+  accTitle: React hooks around Flow actors
+  accDescr: FlowProvider holds the runtime. useActorByRef mounts the shared depositActor and useView reads it. PresetButton makes its own QuickPreset with useActor, reads it with useView and reacts to its emits with useOnEmit.
+  F["FlowProvider"]:::hot -- depositActor --> A["useActorByRef"]
+  A --> V["useView"]
+  P["PresetButton"] -- QuickPreset --> U["useActor"]
+  U --> W["useView"]
+  U --> O["useOnEmit"]
+```
+
+_Components subscribe atomically to shared or local actors without `useEffect` sync chains or manual cleanup._
+
+<details>
+<summary>At a glance</summary>
+
+- **React (`flow-state/react`):** `FlowProvider`, `useActorByRef`, `useActor`, `useView`, `useOnEmit`, `useNow`, `handle`.
+- **Core & Effect (`flow-state`, `effect`):** `definition`, `machine`, `deny`, `actorRef`, `app`, `runtimeSetup`; `Effect`, `Schema`.
+- **Effect roles:** `Schema` validates props and events; `Effect` supplies default prop values lazily.
+- **Rules:** `<FlowProvider>` accepts `setup`, `runtime`, or `surface`; `useActorByRef` ensures with `{}` or observes without it; `useActor` applies `props` whole every render.
+
+</details>
+
+## Mount one runtime at the root
+
+Wrap your app—or a single feature section—in `<FlowProvider>`. It constructs your runtime once on mount, shares it across siblings, and disposes it cleanly when unmounted.
+
+```tsx
+// [!include examples/bank/parts/views.tsx:bank-view]
+```
+
+`DepositPanel` is the component inside it; it reads the shared deposit actor and renders one `PresetButton` per amount:
+
+```tsx
+// [!include examples/bank/parts/views.tsx:deposit-panel]
+```
+
+Pass `setup` to `<FlowProvider>` when React should own the runtime lifecycle. Pass `runtime` when you manage disposal yourself, or pass `surface` from `surfaceOf(runtime)`.
+
+## Pick shared or local actors and pass reactive props
+
+Choose between shared and component-local hooks based on how long the actor's state should survive:
+
+- **`useActorByRef(ref, {})`** mounts and holds a shared actor across route changes (`null` refs safely return `null`).
+- **`useActorByRef(ref)`** (with no second argument) observes an already-live actor without starting it, returning `null` if absent.
+- **`useActor(Machine, options)`** creates a local actor tied to one component instance inside `.map(...)`, passing `input` for `Flow.input` fields alongside reactive `props`.
+
+Say you render `$5` and `$10` preset buttons where each needs two clicks (_"click once to arm, click again to confirm"_) and disarms automatically when `disabled` flips `true`. Compare `useEffect` prop syncing against `useActor`:
+
+:::code-group
+
+```tsx [Before: useEffect prop sync]
+function PresetButton({ cents, disabled, onPick }: PresetProps) {
+  const [armed, setArmed] = useState(false);
+
+  useEffect(() => {
+    if (disabled) setArmed(false); // lags one render behind and flashes stale UI
+  }, [disabled]);
+
+  function onClick() {
+    if (armed) {
+      setArmed(false);
+      onPick(cents);
+    } else setArmed(true);
+  }
+
+  return (
+    <button disabled={disabled} onClick={onClick}>
+      {armed ? `Confirm $${cents / 100}?` : `$${cents / 100}`}
+    </button>
+  );
+}
+```
+
+```tsx [After: useActor + reactive props]
+// [!include examples/bank/parts/views.tsx:preset-button]
+```
+
+:::
+
+Declare `props` and `emits` on `QuickPreset` using [`Schema`](/effect-basics) (to validate incoming React values), then react to changing props inside `onProps` via `P.disabled.change`. Notice guards always return `true` or `deny`:
+
+```ts
+// [!include examples/bank/parts/deposit.ts:quick-preset-def]
+```
+
+```ts
+// [!include examples/bank/parts/deposit.ts:quick-preset-machine]
+```
+
+<details>
+<summary>Effect note: Schema.withDecodingDefaultKey</summary>
+
+[`Schema`](/effect-basics) validates every prop update using [`Effect`](/effect-basics) defaults. Wrapping a field in `Schema.withDecodingDefaultKey` tells Flow State which fallback to decode whenever a prop is omitted or passed as `undefined`.
+
+</details>
+
+<details>
+<summary>Show setup</summary>
+
+```tsx
+// [!include examples/guides/react.tsx:cooldown-machine]
+```
+
+</details>
+
+## Read state slices, emits, and runtime time
+
+Keep component updates surgical and side-effect timing predictable with four React utilities:
+
+- **`useView(actor, select)`** reads an atomic slice via `useSyncExternalStore`, skipping re-renders when primitive selectors (like `snapshot.state`) stay equal.
+- **`useOnEmit(actor, handlers)`** runs one-shot emit callbacks once per transition after commit—replacing fragile `useEffect` boolean flags.
+- **`useNow("1 second")`** subscribes to the runtime's virtual or real clock (`number | null`, where `null` means SSR pre-hydration).
+- **`handle(actor, { onClick })`** builds DOM props you spread directly onto buttons.
+
+:::code-group
+
+```tsx [Before: useEffect timer]
+function RetryBanner({ onReady }: { readonly onReady: () => void }) {
+  const [cooling, setCooling] = useState(true);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setCooling(false);
+      onReady(); // a new onReady identity restarts the timer
+    }, 5000);
+
+    return () => clearTimeout(timer);
+  }, [onReady]);
+
+  return <span>{cooling ? "Cooling down" : "Ready"}</span>;
+}
+```
+
+```tsx [After: useView + useOnEmit]
+// [!include examples/guides/react.tsx:retry-banner]
+```
+
+:::
+
+After a failed retry the `Cooldown` machine returns to `COOLING` on `Fail` and arms its five-second schedule again, so the banner never needs its own timer. The clock is a separate component that reads `useNow`:
+
+```tsx
+// [!include examples/guides/react.tsx:status-clock]
+```
+
+## Pitfalls
+
+### `useActor` threw on an unregistered machine
+
+:::warning
+Even component-local machines passed to `useActor` must be registered inside `app` (eagerly or as lazy `{ id, load }` entries). Unregistered machines fail at runtime so static tools always see every actor in your tree.
+:::
+
+### `useView` re-renders on unrelated memory changes
+
+:::warning
+Keep `useView` selectors focused on the exact values rendered (like `snapshot.state`) instead of returning the whole `snapshot` or allocating wrapper objects when only one field changed.
+:::
+
+### Passing `undefined` reset my optional prop back to default
+
+:::warning
+`useActor` applies the `props` object whole on every render. Any prop omitted or passed as `undefined` reverts to its `Schema.withDecodingDefaultKey` default.
+:::
+
+## Recap
+
+- Wrap your app root in `<FlowProvider>` to manage runtime construction and cleanup automatically.
+- Use `useActorByRef` for shared runtime actors (`{}` to ensure, no second arg to observe), and use `useActor` for per-item actors in `.map(...)`.
+- React to changing props atomically with `onProps` and `P.prop.change` instead of `useEffect`.
+- Read slices with `useView`, handle notifications with `useOnEmit`, and read synced time via `useNow`.
+
+**Next:** share parent machine state across your tree in [Context](/apps/context), or view every signature in [React Reference](/reference/react).
+
+<details>
+<summary>Full runnable example</summary>
+
+```tsx
+// [!include examples/guides/react.tsx:full]
+```
+
+</details>

@@ -1,0 +1,143 @@
+import { Option, Predicate } from "effect";
+import { SavedArming, type SavedSchedules, type SavedTimer } from "../core/record-shape.ts";
+import type { Values } from "../core/compiled.ts";
+import { Arming, Scheduled, timersIn, Timing, type Tracked, valueOf } from "../core/timers.ts";
+import { byCodeUnits, type Incarnation } from "../core/world.ts";
+import type { Timers, TimersOf, TimerView } from "../timer-types.ts";
+
+export type { Timers, TimersOf, TimerView };
+
+const liveViewOf = (tracked: Tracked) =>
+  Arming.$is("Armed")(tracked.arming)
+    ? Option.some<TimerView>(
+        Timing.$match(tracked.arming.run.timing, {
+          Due: ({ dueAt }) => ({ dueAt }),
+          Held: ({ left }) => ({ left, pausedBy: valueOf(tracked.reasons) }),
+        }),
+      )
+    : Option.none<TimerView>();
+
+const savedViewOf = (saved: SavedTimer) =>
+  SavedArming.match(saved.arming, {
+    Due: ({ dueAt }) => Option.some<TimerView>({ dueAt }),
+    Held: ({ left }) => Option.some<TimerView>({ left, pausedBy: saved.reasons ?? [] }),
+    Idle: () => Option.none<TimerView>(),
+    Refused: () => Option.none<TimerView>(),
+  });
+
+type KeyedView = { readonly key: Values } & TimerView;
+
+type Shown = TimerView | ReadonlyArray<KeyedView>;
+
+const mergeTimerView = (prev: TimerView, next: TimerView) => {
+  if ("dueAt" in prev && "dueAt" in next) return prev.dueAt <= next.dueAt ? prev : next;
+
+  if ("left" in prev && "left" in next)
+    return {
+      left: Math.min(prev.left, next.left),
+      pausedBy: [...new Set([...prev.pausedBy, ...next.pausedBy])],
+    };
+
+  if ("dueAt" in next) return next;
+
+  return prev;
+};
+
+// RETURN_TYPE: a type guard narrows Shown to its keyed list form.
+const isKeyedList = (shown: Shown): shown is ReadonlyArray<KeyedView> => Array.isArray(shown);
+
+// RETURN_TYPE: merges keyed lists or timer views into the shared Shown union.
+const mergeShown = (prev: Shown, next: Shown): Shown => {
+  if (isKeyedList(prev) && isKeyedList(next)) return [...prev, ...next];
+
+  if (!isKeyedList(prev) && !isKeyedList(next)) return mergeTimerView(prev, next);
+
+  return next;
+};
+
+const shownBy = (entries: ReadonlyArray<readonly [string, Option.Option<Shown>]>) => {
+  const merged = new Map<string, Shown>();
+
+  for (const [name, shown] of entries)
+    if (Option.isSome(shown)) {
+      const existing = merged.get(name);
+      merged.set(name, existing === undefined ? shown.value : mergeShown(existing, shown.value));
+    }
+
+  return Object.fromEntries(
+    [...merged.entries()].toSorted(([a], [b]) => byCodeUnits(a, b)),
+  ) satisfies Timers;
+};
+
+const listed = (views: ReadonlyArray<KeyedView>) =>
+  views.length === 0 ? Option.none<Shown>() : Option.some<Shown>(views);
+
+const scheduleNameOf = (slot: string) => {
+  const base = slot.endsWith(".schedule") ? slot.slice(0, -".schedule".length) : slot;
+  const dot = base.lastIndexOf(".");
+
+  return dot >= 0 ? base.slice(dot + 1) : base;
+};
+
+/**
+ * Projects armed schedule entries into the exported `Timers` snapshot shape.
+ */
+export const timersOfSchedules = (schedules: Incarnation["schedules"]) =>
+  shownBy(
+    [...schedules].map(([slot, scheduled]) => {
+      const name = scheduleNameOf(slot);
+
+      if (Scheduled.$is("Single")(scheduled)) return [name, liveViewOf(scheduled.timer)] as const;
+
+      const views = timersIn(scheduled).flatMap((tracked) =>
+        Option.toArray(
+          Option.map(Option.all([tracked.key, liveViewOf(tracked)]), ([key, view]) => ({
+            key: key.value,
+            ...view,
+          })),
+        ),
+      );
+
+      return [name, listed(views)] as const;
+    }),
+  );
+
+/**
+ * The armed timers of a live incarnation, keyed ones in key order.
+ */
+export const liveTimersOf = (incarnation: Incarnation) => timersOfSchedules(incarnation.schedules);
+
+// FLOW_STATE_ALLOW_UNKNOWN: a saved key is JSON; a snapshot of a resting record shows it as saved.
+const keyValuesOf = (key: unknown) =>
+  Predicate.isReadonlyObject(key) ? { ...key } : ({} satisfies Values);
+
+const savedShownOf = (entry: SavedTimer | ReadonlyArray<SavedTimer>) => {
+  if (!isList(entry)) return savedViewOf(entry);
+
+  return listed(
+    entry.flatMap((saved) =>
+      Option.toArray(
+        Option.map(savedViewOf(saved), (view) => ({ key: keyValuesOf(saved.key), ...view })),
+      ),
+    ),
+  );
+};
+
+// FLOW_STATE_ALLOW_UNKNOWN: a saved entry, one timer or a keyed list.
+// RETURN_TYPE: a type guard states the type it narrows to.
+const isList = (entry: unknown): entry is ReadonlyArray<SavedTimer> => Array.isArray(entry);
+
+/**
+ * The armed timers of a saved record, keyed ones in key order.
+ */
+export const savedTimersOf = (saved: SavedSchedules) =>
+  shownBy(
+    Object.values(saved)
+      .flatMap((byName) => Object.entries(byName))
+      .map(([name, entry]) => [name, savedShownOf(entry)] as const),
+  );
+
+/**
+ * Empty timers map when no schedule is armed.
+ */
+export const NO_TIMERS: Timers = {};

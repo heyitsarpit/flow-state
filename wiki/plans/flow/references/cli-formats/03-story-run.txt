@@ -1,0 +1,83 @@
+# `flow story run`: proposed final output (interview K5: 8.75 of 10 before, 9.25 after).
+# One summary: the header line and the footer repeated each other; now the footer carries the verdict and counts.
+# Checkpoints lose the `#78` evidence numbers and print readable actors (Checkout/Pay[checkout-1], not
+# Checkout/Pay/checkout-1; Shop/Cart[owner=main], not Shop/Cart/{"owner":"main"}). The footer gains unknown endings:
+# `story run` said "0 issues" while `trace` of the same Story said "1 issue" (one unknown ending), so both now say it
+# the same way. Exit codes are unchanged: 0 pass, 1 verdict failure, 2 refusal.
+# Failure views are real runs of a scratch project (the Host R13 CLI test's apps), with the same cuts.
+
+=== VIEW 1: PASS (flow story run shop/usual) ===
+
+story shop/usual
+
+checkpoints
+  │ paid      @5000ms   Checkout/Pay[checkout-1] PAID
+  │ declined  @7000ms   Checkout/Pay[checkout-1] CARD
+  │ retried   @8500ms   Checkout/Pay[checkout-1] PAID
+  │ left      @8500ms   Checkout/Pay[checkout-1] LEFT
+  ╰─ end      @12500ms  Checkout/Pay[checkout-1] LEFT
+────────────────────────────────────────────────────────────────────────────────────────────
+✓ passed · 31 steps · 21 turns · 0 denials · 1 unknown ending · 5 checkpoints
+
+=== VIEW 2: PASS, SEVERAL ACTORS (flow story run shop/pulse-reload-mid-add) ===
+
+story shop/pulse-reload-mid-add
+
+checkpoints
+  ╰─ settled  @1000ms   Shop/Shopper[main] SIGNED_IN · Shop/Cart[owner=main] OPEN · Shop/CartPulse[pulse-main] QUIET
+────────────────────────────────────────────────────────────────────────────────────────────
+✓ passed · 10 steps · 6 turns · 0 denials · 1 unknown ending · 1 checkpoint
+
+=== VIEW 3: A BROKEN RULE (exit 1, real) ===
+
+story cli/fail-rule
+
+  × broken  AlwaysOpen, your rule on VerdictCli/BadItem (app.ts:6)
+  │  6 │ AlwaysOpen: ({ state }) => state === "OPEN",
+  │ after step 1, Break moved VerdictCli/BadItem[bad] OPEN -> CLOSED, and the rule returned false
+  ╰─ next: flow trace cli/fail-rule --step 1 --full   (memory at the failing step)
+────────────────────────────────────────────────────────────────────────────────────────────
+× failed · 1 broken rule in your program
+
+=== VIEW 4: expectBroken THAT NEVER BROKE (exit 1, real) ===
+
+story cli/fail-never-broke
+
+  ! neverBroke  NeverReopened, your rule on VerdictCli/Item
+  │ the Story lists it in expectBroken, but it never broke in a run that finished
+  ╰─ help: Remove NeverReopened from expectBroken, or make the Story reach the failing path.
+────────────────────────────────────────────────────────────────────────────────────────────
+× failed · 1 rule expected to break never did
+
+=== VIEW 5: THE RUN DID NOT FINISH (exit 1, real) ===
+
+story cli/unfinished
+
+  ! unfinished  the turn limit was reached before the run went quiet
+  ╰─ next: flow trace cli/unfinished --issues
+────────────────────────────────────────────────────────────────────────────────────────────
+! incomplete · the run never went quiet (the turn limit was reached)
+
+=== VIEW 6: THE STORY SCRIPT IS WRONG (exit 2, real) ===
+
+story cli/fault
+
+  × StoryInvalidCommand RuntimeDisposed · the Story script sends after disposeRuntime (step 2)
+  │ before it:
+  │   VerdictCli/Item[one] started
+  │   VerdictCli/Item[one] finished
+  │   the runtime was disposed
+  ╰─ next: flow trace cli/fault --step 1..2
+────────────────────────────────────────────────────────────────────────────────────────────
+× aborted at step 2 · an error in the Story's script, not in the machines
+
+=== VIEW 7: A STEP IS REFUSED (exit 2, real) ===
+
+story cli/rejected
+
+  × SchemaValidation · create VerdictCli/Missing (step 0): the input field id is missing or refused by its Schema
+  │ before it:
+  │   create VerdictCli/Missing
+  ╰─ next: flow trace cli/rejected --step 0
+────────────────────────────────────────────────────────────────────────────────────────────
+× aborted at step 0 · an error in the Story's script, not in the machines

@@ -1,0 +1,117 @@
+{
+  "card": "lost-reply",
+  "axisMs": 4500,
+  "spans": [
+    {
+      "id": "scripted:react",
+      "reason": "NoResponse",
+      "row": "react",
+      "sub": 0,
+      "clickAt": 0,
+      "sentAt": 0,
+      "endAt": 1500,
+      "mark": "unknown",
+      "record": "scripted · onError sets mayHaveLanded, nothing re-reads · at 1.5 s",
+      "source": "scripted"
+    },
+    {
+      "row": "flow",
+      "sub": 0,
+      "source": "trace",
+      "clickAt": 0,
+      "id": "deposit#1",
+      "reason": "NoResponse",
+      "sentAt": 0,
+      "endAt": 1500,
+      "mark": "unknown",
+      "record": "ended · unknown NoResponse · at 1.5 s"
+    },
+    {
+      "id": "50",
+      "reason": "success",
+      "row": "flow",
+      "sub": 1,
+      "clickAt": 4500,
+      "sentAt": 4500,
+      "endAt": 4500,
+      "mark": "ok",
+      "record": "ended · success (balance re-read) · at 4.5 s",
+      "source": "trace"
+    }
+  ],
+  "facts": [
+    {
+      "at": 0,
+      "row": "flow",
+      "kind": "state",
+      "value": "OPEN"
+    },
+    {
+      "at": 1500,
+      "row": "flow",
+      "kind": "state",
+      "value": "CHECKING"
+    },
+    {
+      "at": 4500,
+      "row": "flow",
+      "kind": "state",
+      "value": "DONE"
+    },
+    {
+      "at": 0,
+      "row": "react",
+      "kind": "state",
+      "value": "pending"
+    },
+    {
+      "at": 1500,
+      "row": "react",
+      "kind": "state",
+      "value": "no answer"
+    },
+    {
+      "at": 0,
+      "row": "bank",
+      "kind": "bank",
+      "value": "$100.00"
+    },
+    {
+      "at": 1500,
+      "row": "bank",
+      "kind": "bank",
+      "value": "$105.00"
+    }
+  ],
+  "ticks": [],
+  "notes": [
+    {
+      "at": 0,
+      "key": "sent",
+      "args": {
+        "before": "$100.00"
+      },
+      "lights": []
+    },
+    {
+      "at": 1500,
+      "key": "lost",
+      "args": {
+        "after": "$105.00"
+      },
+      "lights": [
+        "on-error",
+        "unknown",
+        "checking"
+      ]
+    },
+    {
+      "at": 4500,
+      "key": "settled",
+      "args": {},
+      "lights": [
+        "settle"
+      ]
+    }
+  ]
+}

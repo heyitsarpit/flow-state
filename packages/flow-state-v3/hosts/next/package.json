@@ -1,0 +1,17 @@
+{
+  "name": "flow-host-next",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "next build",
+    "start": "next start"
+  },
+  "dependencies": {
+    "@effect/platform-node": "4.1.4",
+    "effect": "4.1.4",
+    "next": "16.4.6",
+    "oxc-parser": "0.154.0",
+    "react": "19.2.7",
+    "react-dom": "19.2.7"
+  }
+}

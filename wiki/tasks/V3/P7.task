@@ -1,0 +1,149 @@
+phase P7
+title Documentation
+description
+    **Class:** non-verifiable.
+
+    **Goal:**
+
+    - docs in `apps/docs/`, written in the source in Effect's shape and generated to Markdown as `@effect/docgen` does
+      with `codebases/effect-v4/packages/effect/docgen.json`, every example type-checked and some run as tests;
+    - long guides beside the package (as Effect's SCHEMA.md) pulling checked snippets from P6's apps;
+    - the issue catalog generated from the code;
+    - the example apps linked.
+
+    **Starts when:** P6's completion audit passes.
+
+    **Verified by:** each decision's judge against criteria written first.
+
+    Checkable parts:
+
+    - every example compiles against the package packed locally with `npm pack`;
+    - the generated Markdown is current in `nub run verify`;
+    - a fresh agent given only the docs builds a small feature whose Story passes.
+
+    **One iteration:** draft or revise one section, get an independent review, then put each open decision to its judge.
+
+    **Exit criteria:** every section has its judge's ruling, and the checkable parts pass.
+
+    **False pass:** documenting the planned API rather than the built one.
+
+    **Caught by:** examples compiled against the `npm pack` tarball.
+
+    **Gates:** example type-checking and generated-docs freshness, which reject one deliberately broken example and one
+    stale page.
+
+    **Failure limit:** none (the user, 2026-11-22): a repeated root cause is recorded on the slice's Tasks and the run
+    goes on (@epic.V3, Limits).
+
+    **Stops:** the docs criteria, once; any public name a section introduces.
+
+    **User's read:** each section's draft and its ruling.
+
+    Decisions:
+
+    - the docs criteria (the user);
+    - design calls inside one section, judged against the approved criteria (a reviewing agent, pending the
+      user's read);
+    - any public name a section introduces (the user).
+
+    **Draws from:**
+
+    - skill:policy-writing;
+    - skill:review per section;
+    - skill:interview for the criteria.
+tasks
+    T33
+        title       Docs criteria approved and the docgen pipeline built
+        status      in_progress
+        priority    medium
+        description
+            Draft the docs criteria for the user, and build the docgen pipeline, the `npm pack` example check and the
+            issue catalog generator.
+
+            **Why now:** no section can be written or ruled until the criteria exist and the two gates (example
+            type-check, docs freshness) can fail.
+
+            **Read first:** code:codebases/effect-v4/packages/effect/docgen.json, @plan.Package.O4,
+            @plan.Diagnostics.O2, skill:policy-writing.
+
+            - **Evidence:** this Task's comments.
+            - **False pass:** a freshness gate that never fails → caught by a planted stale page.
+            - **Gates:** example type-check; docs freshness.
+            - **Stops:** the criteria.
+
+            **Criteria for the user (proposed, not yet approved):**
+
+            Page plan, @proposal.docs-structure with each of Q1 to Q7 at its recommended A:
+
+            - A page is one file `apps/docs/examples/NN-section/NN-page.ts` (`.tsx` for React): title, `// Prose: TBD`
+              placeholders, imports, `// Example: <name>` blocks. One page per feature (Q5 A), 47 written plus the
+              generated error catalog; Stories and testing are their own section (Q1 A), the CLI its own section (Q2 A);
+              planned features get no page (Q3 A); examples are hand-written cuts of fixtures (Q4 A); page 4.6 waits for
+              @task.V3.T171 (Q6 A).
+            - The API reference is one generated page per package route (6), from doc comments, and a missing doc
+              comment fails (Q7 A, first half). Effect's `@since`, `@category` and `@example` tags are not adopted yet:
+              that is a doc-comment pass over `packages/flow-state-v3/src`.
+
+            Gates, each shown failing on a planted fault:
+
+            - Type-check: every page compiles in `nub run check` (`check:docs`). Planted a `string` in a `number`.
+            - Execute: `nub run test` imports every page and runs what it exports: Stories (no failed report, no dropped
+              or refused send), Apps and Machines (booted with `ready`), Effects, React elements (mounted in happy-dom).
+              A page that exports none of these fails, as does a Definition with no Machine. Planted a send to an actor
+              never ensured.
+            - Packed: `nub run test:docs-packed` builds, packs and installs the tarball as `flow-state`, then
+              type-checks and runs the same pages and the same runner against it. Out of `nub run test`; in `verify`.
+              Planted a type error, and the packed code and packed types each losing `actorRef`.
+            - Fresh: `generated/` must equal what the doc comments and `CATALOG` give, in `nub run test` and `nub run
+              docs:build`. Planted an edited doc comment, a stale page, a leftover page and a missing page.
+        acceptance
+            The user approves the criteria; both gates fail on their planted faults and pass on the real docs.
+            - [decided: user 2026-11-29] Any Mermaid the docgen emits is render-checked with the `pele` dev dependency
+              in the docs build, failing on a `PeleError`. Why: docs diagrams that always render. Reverse: no
+              render check.
+            - [decided: user 2026-11-30] The current Vocs site in `apps/docs/` is deleted and the docs are written from
+              scratch, in Effect's style: concept pages beside an API reference generated from doc comments. Why: the
+              old site documents the pre-v3 design. Reverse: keep the old site's frame and replace its content.
+            - [decided: user 2026-12-01] Reversed the frame-deletion part above: restore the old Vocs styling, theme and
+              assets (`vocs.config.ts`, `_root.css`, `_slots.tsx`, `code-themes.ts`, `public/`), fed only by the new v3
+              content (`apps/docs/examples/` and `apps/docs/generated/`), not the old pre-v3 pages. Why: the old styling
+              should stay; only the old content is dropped. Reverse: use the plain static HTML renderer.
+            - [decided: user 2026-11-30] Prose stays a placeholder (`// Prose: TBD`) except prose generated from source
+              doc comments (the API reference and the error catalog). The gates: examples type-check in `nub run check`,
+              every example executes in `nub run test` (a Story run, a booted app or a happy-dom mount), the `npm pack`
+              check runs them against the packed package, and freshness fails on a stale page; each fails on a planted
+              fault. Why: valid, executable examples first. Reverse: type-check only.
+        comment     2026-12-04T12:31:28Z
+            Active docs overhaul criteria and site plan live in @page.docs-site-plan and @page.docs-rubric (the
+            2026-12-04 docs proposals are merged into @page.docs-site-plan). The pele Mermaid check remains open until
+            docs emit Mermaid.
+    T34
+        title       Docs sections written and ruled
+        status      in_progress
+        priority    medium
+        blocked_by  [@T33]
+        description
+            Write each docs section and put it to its judge, one at a time; split per section when P7 starts.
+
+            **Why now:** the P7 exit needs every section ruled against the approved criteria and the fresh-agent
+            test passing.
+
+            **Read first:** @task.V3.T33, skill:policy-writing, skill:review.
+
+            - **Evidence:** this Task's comments.
+            - **False pass:** planned API documented → caught by the `npm pack` example check.
+            - **Gates:** example type-check; docs freshness.
+            - **Stops:** new public names.
+            - **User's read:** each section's ruling.
+        acceptance
+            Every section ruled against the criteria; the fresh-agent test passes.
+            - Examples (the user, 2026-11-29): the docs' examples are simpler versions of the fixture apps, written with
+              the docs so a reader can copy and paste them as they are; no separate example apps. Each example compiles
+              and runs as shown.
+            - [decided: user 2026-11-30] For now only page titles and code examples are written, no prose: each page is
+              its title plus valid, copyable examples built from the fixtures. Why: examples are mechanical and
+              checkable; the prose waits for a later round. Reverse: write full sections.
+        comment     2026-12-04T12:31:29Z
+            Docs overhaul builds from @page.docs-site-plan (25 guides, 15 flat /reference/* pages, canonical Bank
+            proofs, Card kit, Part 6 build order) and is judged against @page.docs-rubric (21-point scale, 4 Hydrogen
+            angles, 3-second + blind checks).

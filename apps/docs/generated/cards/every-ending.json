@@ -1,0 +1,249 @@
+{
+  "card": "every-ending",
+  "axisMs": 5700,
+  "spans": [
+    {
+      "row": "ok",
+      "sub": 0,
+      "source": "trace",
+      "clickAt": 0,
+      "id": "deposit#1",
+      "reason": "success",
+      "sentAt": 0,
+      "endAt": 1500,
+      "mark": "ok",
+      "record": "ended · success · at 1.5 s"
+    },
+    {
+      "row": "declined",
+      "sub": 0,
+      "source": "trace",
+      "clickAt": 400,
+      "id": "deposit#1",
+      "reason": "Declined",
+      "sentAt": 400,
+      "endAt": 1900,
+      "mark": "err",
+      "record": "ended · failure Declined · at 1.9 s"
+    },
+    {
+      "row": "twice",
+      "sub": 0,
+      "source": "trace",
+      "clickAt": 800,
+      "id": "deposit#1",
+      "reason": "success",
+      "sentAt": 800,
+      "endAt": 2300,
+      "mark": "ok",
+      "record": "ended · success · at 2.3 s"
+    },
+    {
+      "row": "twice",
+      "sub": 1,
+      "source": "trace",
+      "clickAt": 1200,
+      "id": "32",
+      "reason": "InFlight",
+      "sentAt": null,
+      "endAt": 1200,
+      "mark": "denied",
+      "record": "denied · InFlight · at 1.2 s"
+    },
+    {
+      "row": "lost",
+      "sub": 0,
+      "source": "trace",
+      "clickAt": 1200,
+      "id": "deposit#1",
+      "reason": "NoResponse",
+      "sentAt": 1200,
+      "endAt": 2700,
+      "mark": "unknown",
+      "record": "ended · unknown NoResponse · at 2.7 s"
+    },
+    {
+      "id": "50",
+      "reason": "success",
+      "row": "lost",
+      "sub": 1,
+      "clickAt": 5700,
+      "sentAt": 5700,
+      "endAt": 5700,
+      "mark": "ok",
+      "record": "ended · success (balance re-read) · at 5.7 s",
+      "source": "trace"
+    }
+  ],
+  "facts": [
+    {
+      "at": 0,
+      "row": "ok",
+      "kind": "state",
+      "value": "OPEN"
+    },
+    {
+      "at": 1500,
+      "row": "ok",
+      "kind": "state",
+      "value": "DONE"
+    },
+    {
+      "at": 400,
+      "row": "declined",
+      "kind": "state",
+      "value": "OPEN"
+    },
+    {
+      "at": 1900,
+      "row": "declined",
+      "kind": "state",
+      "value": "REFUSED"
+    },
+    {
+      "at": 800,
+      "row": "twice",
+      "kind": "state",
+      "value": "OPEN"
+    },
+    {
+      "at": 2300,
+      "row": "twice",
+      "kind": "state",
+      "value": "DONE"
+    },
+    {
+      "at": 1200,
+      "row": "lost",
+      "kind": "state",
+      "value": "OPEN"
+    },
+    {
+      "at": 2700,
+      "row": "lost",
+      "kind": "state",
+      "value": "CHECKING"
+    },
+    {
+      "at": 5700,
+      "row": "lost",
+      "kind": "state",
+      "value": "DONE"
+    },
+    {
+      "at": 0,
+      "row": "ok",
+      "kind": "bank",
+      "value": "$100.00"
+    },
+    {
+      "at": 1500,
+      "row": "ok",
+      "kind": "bank",
+      "value": "$105.00"
+    },
+    {
+      "at": 400,
+      "row": "declined",
+      "kind": "bank",
+      "value": "$100.00"
+    },
+    {
+      "at": 1900,
+      "row": "declined",
+      "kind": "bank",
+      "value": "$100.00"
+    },
+    {
+      "at": 800,
+      "row": "twice",
+      "kind": "bank",
+      "value": "$100.00"
+    },
+    {
+      "at": 2300,
+      "row": "twice",
+      "kind": "bank",
+      "value": "$105.00"
+    },
+    {
+      "at": 1200,
+      "row": "lost",
+      "kind": "bank",
+      "value": "$100.00"
+    },
+    {
+      "at": 2700,
+      "row": "lost",
+      "kind": "bank",
+      "value": "$105.00"
+    },
+    {
+      "at": 5700,
+      "row": "lost",
+      "kind": "bank",
+      "value": "$105.00"
+    }
+  ],
+  "ticks": [],
+  "notes": [
+    {
+      "at": 0,
+      "key": "start",
+      "args": {},
+      "lights": []
+    },
+    {
+      "at": 1500,
+      "key": "ok",
+      "args": {},
+      "lights": [
+        "success"
+      ]
+    },
+    {
+      "at": 1200,
+      "key": "denied",
+      "args": {
+        "reason": "InFlight"
+      },
+      "lights": [
+        "idle"
+      ]
+    },
+    {
+      "at": 1900,
+      "key": "declined",
+      "args": {
+        "code": "limit"
+      },
+      "lights": [
+        "declined"
+      ]
+    },
+    {
+      "at": 2300,
+      "key": "twiceDone",
+      "args": {},
+      "lights": [
+        "success"
+      ]
+    },
+    {
+      "at": 2700,
+      "key": "lost",
+      "args": {},
+      "lights": [
+        "unknown"
+      ]
+    },
+    {
+      "at": 5700,
+      "key": "all",
+      "args": {},
+      "lights": [
+        "unknown"
+      ]
+    }
+  ]
+}

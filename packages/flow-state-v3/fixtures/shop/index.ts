@@ -1,0 +1,225 @@
+import { bootingTabAdds, bootingTabDetached, bootingTabReloaded } from "./stories/boot-queue.ts";
+import { hydrationStories } from "./stories/hydration.ts";
+import { courierStories } from "./stories/courier.ts";
+import { quotaAtCheckout } from "./stories/storage.ts";
+import { tabStories } from "./stories/tabs.ts";
+import { shopFragments } from "./fragments.ts";
+import { actorRef } from "../../src/index.ts";
+import { PayMachine } from "../services/shop/machines/pay.ts";
+import { Option } from "effect";
+import { benchStress, benchTurn, manifest } from "../manifest.ts";
+import {
+  long,
+  samples,
+  seededStress,
+  stories,
+  browse,
+  checkoutSteps,
+  guestBrowse,
+  leaveWhilePaying,
+  sessionCloseFails,
+  signOutMidCheckout,
+  unsurePayRemoved,
+} from "./stories/usual.ts";
+import { busyEdges, busyKeptAnHour } from "./stories/edges.ts";
+import { manyChecksCleanupsFail, statusCheckCleanupDies } from "./stories/cleanups.ts";
+import {
+  failingLineAlone,
+  independentLines,
+  quantityLost,
+  quantityNotSaved,
+  quantityZero,
+  removedLineAnswer,
+  refusedAddAlone,
+  borrowedRecordsReload,
+  oddRecordNames,
+  sameCartTwice,
+  unreadableName,
+  waitsWhileBusy,
+} from "./stories/findings.ts";
+import { manyShoppers, pulseBurst, quantityClicks } from "./stories/load.ts";
+import { recordSamples, samples as storeSamples } from "./stories/samples.ts";
+import {
+  renewalBusyPay,
+  renewalDamagedPay,
+  renewalDisposingDamagedPay,
+  renewalDisposingPay,
+  forgottenRetiredAuthorization,
+  renewalEndedPay,
+  renewalEndingPay,
+  renewalForgottenPay,
+  renewalSamples,
+  renewalUnopenedPay,
+  renewalUnsurePay,
+  checkoutSendSamples,
+  checkoutSends,
+  paidThenEmptied,
+} from "./stories/sends.ts";
+import { pulseAdds, pulseReloadMidAdd, pulseReloaded, pulseSamples } from "./stories/context.ts";
+import {
+  chain,
+  flowBoundLate,
+  flowAlone,
+  flowFirst,
+  reloadedMidAdd,
+  shopperForgotten,
+} from "./stories/structure.ts";
+import {
+  addShownAtOnce,
+  closedAddUnsure,
+  failedAddDuringLoad,
+  miniCartSamples,
+  refusedAddRemoved,
+  staleOverlappingAdds,
+  staleSnapshot,
+  switchCarts,
+} from "./stories/mini-cart.ts";
+
+/**
+ * The shop fixture, the shop around the checkout, as every runner reads it.
+ */
+export const shop = manifest({
+  name: "shop",
+  setup: shopFragments.setup,
+  app: shopFragments.app,
+  stories: {
+    ...courierStories,
+    ...tabStories,
+    ...stories,
+    flowBoundLate,
+    browse,
+    guestBrowse,
+    checkoutSteps,
+    independentLines,
+    failingLineAlone,
+    refusedAddAlone,
+    quantityZero,
+    sameCartTwice,
+    waitsWhileBusy,
+    quantityLost,
+    quantityNotSaved,
+    quotaAtCheckout,
+    bootingTabAdds,
+    bootingTabReloaded,
+    bootingTabDetached,
+    removedLineAnswer,
+    quantityClicks,
+    manyShoppers,
+    chain,
+    flowFirst,
+    flowAlone,
+    shopperForgotten,
+    reloadedMidAdd,
+    busyEdges,
+    busyKeptAnHour,
+    unreadableName,
+    oddRecordNames,
+    borrowedRecordsReload,
+    checkoutSends,
+    paidThenEmptied,
+    renewalBusyPay,
+    renewalEndedPay,
+    renewalUnsurePay,
+    renewalUnopenedPay,
+    renewalForgottenPay,
+    renewalDamagedPay,
+    renewalEndingPay,
+    renewalDisposingPay,
+    leaveWhilePaying,
+    sessionCloseFails,
+    signOutMidCheckout,
+    unsurePayRemoved,
+    statusCheckCleanupDies,
+    manyChecksCleanupsFail,
+    renewalDisposingDamagedPay,
+    forgottenRetiredAuthorization,
+    pulseAdds,
+    pulseBurst,
+    pulseReloaded,
+    pulseReloadMidAdd,
+    switchCarts,
+    addShownAtOnce,
+    refusedAddRemoved,
+    failedAddDuringLoad,
+    staleSnapshot,
+    staleOverlappingAdds,
+    closedAddUnsure,
+    ...shopFragments.stories,
+    ...hydrationStories,
+  },
+  samples: [
+    samples,
+    storeSamples,
+    checkoutSendSamples,
+    renewalSamples,
+    pulseSamples,
+    recordSamples,
+    miniCartSamples,
+    ...shopFragments.samples,
+  ],
+  stressSamples: [
+    samples,
+    storeSamples,
+    checkoutSendSamples,
+    renewalSamples,
+    pulseSamples,
+    recordSamples,
+    miniCartSamples,
+    ...shopFragments.stressSamples,
+  ],
+  long: Option.some(long),
+  savedStress: { story: seededStress, seed: 36 },
+  mix: Option.some({ usual: samples, stress: samples }),
+  pairs: [
+    {
+      samples,
+      reach: {
+        writes: true,
+        persisted: true,
+        cancelsAcknowledging: false,
+        retainsUnknown: true,
+        storesBeside: false,
+        resends: true,
+      },
+    },
+    {
+      samples: storeSamples,
+      reach: {
+        writes: true,
+        persisted: true,
+        cancelsAcknowledging: false,
+        retainsUnknown: true,
+        storesBeside: false,
+        resends: true,
+      },
+    },
+    {
+      samples: checkoutSendSamples,
+      reach: {
+        writes: true,
+        persisted: true,
+        cancelsAcknowledging: false,
+        retainsUnknown: true,
+        storesBeside: false,
+        resends: true,
+      },
+    },
+    {
+      samples: miniCartSamples,
+      reach: {
+        writes: true,
+        persisted: false,
+        cancelsAcknowledging: false,
+        retainsUnknown: true,
+        storesBeside: false,
+        resends: true,
+      },
+    },
+    ...shopFragments.pairs,
+  ],
+  bench: {
+    probe: (n) => actorRef(PayMachine, `checkout-${String(n)}`),
+    persist: Option.some(() => long),
+    stories: [benchStress(benchTurn(() => pulseBurst)), ...shopFragments.bench],
+  },
+});

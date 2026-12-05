@@ -1,4 +1,4 @@
 {
   "files": [],
-  "references": [{ "path": "./packages/flow-state" }]
+  "references": [{ "path": "./packages/flow-state-v3" }]
 }

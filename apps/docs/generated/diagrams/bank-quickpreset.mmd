@@ -1,0 +1,9 @@
+stateDiagram-v2
+    accTitle: Bank/QuickPreset state diagram
+    accDescr: State diagram of Bank/QuickPreset. States IDLE, ARMED. 3 transitions between them.
+    [*] --> IDLE
+    state "IDLE" as IDLE
+    state "ARMED" as ARMED
+    ARMED --> IDLE : Disarm
+    IDLE --> ARMED : Click, unless Disabled denies
+    ARMED --> IDLE : Click

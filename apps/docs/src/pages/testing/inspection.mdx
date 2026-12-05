@@ -1,0 +1,125 @@
+# Inspection
+
+When a React screen looks stuck—a button stays disabled after a click or a timer never fires—`useView` only shows public state. `flow-state/inspect` exposes internal write lanes, buffered evidence, and writes still waiting for an answer.
+
+```mermaid
+flowchart TB
+  accTitle: Three ways to inspect
+  accDescr: inspect(app) builds a Model that render prints as text, json or mermaid. inspect(runtime) reads a RuntimeCut. attachInspector fills a buffer whose snapshot lists records.
+  A["inspect(app)"]:::hot --> M["Model"]
+  M -- render --> O["text · json · mermaid"]
+  R["inspect(runtime)"] --> C["RuntimeCut"]
+  S["attachInspector"] -- snapshot --> B["records"]
+```
+
+Three entry points, three kinds of answer: static structure, live state, and a record of what happened.
+
+<details>
+<summary>At a glance: imports, Effect types & rules</summary>
+
+- **Imports:** `inspect`, `render`, `attachInspector`, `trace`, `Model`, `RuntimeCut`, `InspectorBuffer`, `InspectorRecord` from `"flow-state/inspect"`.
+- **Effect types:** [`Effect.gen`](https://effect.website) and [`Effect.promise`](https://effect.website) for awaiting `runtime.ready()`, `buffer.drain()`, and `runtime.dispose()` (see [Effect Basics](/effect-basics)).
+- **Rules enforced:**
+  - `inspect(app)` loads any lazy `{ id, load }` entries to complete the `Model` without running machine code or services, and rejects with `TypeFactsUnavailable` when a machine has inline function guards (use `flow graph` or `flow explain` for compile-time facts).
+  - `inspect(runtime)` is synchronous, passive, and works across every lifecycle (`Inert`, `Booting`, `Open`, `Disposing`, `Disposed`).
+  - `attachInspector` delivers redacted records (`hmac:` 64-hex digests on sensitive values); each sink name attaches once per Runtime (`InspectorAlreadyAttached`).
+
+</details>
+
+## Export static app structure with `inspect(app)` and `render`
+
+To build custom architecture checks, lint scripts, or Mermaid diagrams without booting services or Effect layers, pass your compiled `app` to `inspect(app)` and format the returned `Model` with `render(model, format)`:
+
+`inspect`, `buffer.drain()` and `Story.run` return Promises, so the examples wrap them once in a tagged error:
+
+```ts
+// [!include examples/guides/inspection.ts:promise-adapter]
+```
+
+The Bank app has inline function guards, so the examples below inspect a small guard-free `Lamp` app here and the Bank everywhere else:
+
+```ts
+// [!include examples/guides/inspection.ts:static-inspect]
+```
+
+Pass `"text"`, `"json"`, or `"mermaid"` to `render(model, format)` (note: this `render` from `flow-state/inspect` formats static `Model` values, while `render` from `flow-state` formats `Diagnostic` values). `model.appFingerprint` gives you a deterministic SHA‑256 digest of your app's static structure. Note that `inspect(app)` rejects with `TypeFactsUnavailable` when a machine has inline function guards (use `flow graph` or `flow explain` for compile-time facts).
+
+## Inspect live lanes and writes still waiting for an answer
+
+When debugging a hung UI, pass a `Runtime` to `inspect(runtime)`. It synchronously returns a `RuntimeCut` whose `cut.lifecycle` is `"Open"` while running, exposing active `lanes`, `work`, `timers`, `streams`, `resources`, and writes still waiting for an answer:
+
+```ts
+// [!include examples/guides/inspection.ts:runtime-cut]
+```
+
+<details>
+<summary>Effect note: Effect.gen and Effect.promise with live Runtimes</summary>
+
+`Effect.gen` lets you sequence lifecycle steps cleanly with `yield*`, and `Effect.promise` wraps promise-returning inspector methods like `buffer.drain()` inside an Effect block (see [Effect Basics](/effect-basics) and [`Effect`](https://effect.website)).
+
+</details>
+
+Every `RuntimeCut` also provides per-actor state (`cut.actors`), active SSR batches (`cut.hydration`), and `cut.persistence` status. Here the deposit is a write still waiting for an answer, so `cut.work` is not empty. Call `runtime.unsettledWrites()` when you need to wait for writes still waiting for an answer before shutting down.
+
+## Buffer live evidence with `attachInspector`
+
+Polling `inspect(runtime)` only catches the current cut—not the guard refusal or DOM click origin that led up to it. Attach a bounded ring buffer with `attachInspector(runtime, { capacity })` before `runtime.ready()` (as the snippet does) to record every turn, origin (`handle`), and issue in order, then drain and inspect `buffer.snapshot().records`:
+
+```ts
+// [!include examples/guides/inspection.ts:inspector-buffer]
+```
+
+Each `InspectorRecord` carries one of five tagged shapes (`Evidence`, `Origin`, `Missed`, `Snapshot`, or `SinkFailed`). Call `buffer.clear()` to reset the window while preserving sequence numbers, or pass a callback directly to `attachInspector(runtime, take)` to stream records to devtools.
+
+## Export, compare, and measure Trace artifacts with `trace`
+
+When a QA engineer or CI job hits an edge case, export the Story's redacted trace as portable bytes (`Uint8Array`) and load, summarize, diff, or measure model coverage offline without needing the app or services:
+
+```ts
+// [!include examples/guides/inspection.ts:trace-compare]
+```
+
+Coverage needs the static `Model`, so it is measured on the `Lamp`:
+
+```ts
+// [!include examples/guides/inspection.ts:trace-coverage]
+```
+
+`trace.sections(t, filters?)` returns sequence numbers grouped across 13 sections (including `sections.transitions`, `sends`, `lanes`, `endings`, and `diagnostics`). `trace.compare(a, b)` returns a `Result.Result`—inspect `Result.isSuccess(compared)` for the comparison fact, or handle `ArtifactIdentityMismatch` when comparing traces from different apps or builds.
+
+## Pitfalls
+
+### My buffer received `Missed` instead of early turns
+
+:::warning
+If you call `attachInspector` _after_ `runtime.ready()` has already run boot turns, your sink starts with a `Missed` record (`through` sequence) followed by a redacted `Snapshot` of the current cut. Attach the inspector right after `setup.construct()` and before `ready()` to capture sequence 1 onward.
+:::
+
+### My callback detached silently without crashing the app
+
+:::warning
+If an `attachInspector` callback throws, Flow catches the exception so it cannot break production state transitions, detaches that sink alone, emits a `SinkFailed` diagnostic to sibling sinks, and rejects its `drain()` / `dispose()` promise with `InspectorSinkFailed`.
+:::
+
+### Reading `buffer.snapshot().records` right after `.send(...)` returned empty
+
+:::warning
+Inspector records are delivered asynchronously on a task _after_ the publication commits, keeping turn execution synchronous and fast. Await `buffer.drain()` in tests or tools before reading `buffer.snapshot().records`.
+:::
+
+## Recap
+
+- **Static structure:** `inspect(app)` builds a complete `Model` without running machine code, and `render(model, "text" | "json" | "mermaid")` prints it deterministically.
+- **Synchronous runtime cuts:** `inspect(runtime)` snapshots live actors, lanes, timers, streams, hydration, and writes still waiting for an answer.
+- **Live streams & portable artifacts:** `attachInspector` buffers redacted `InspectorRecord` events (`buffer.snapshot().records`), while `trace.export`, `import`, `sections`, `summary`, `compare`, and `coverage` work offline on `.flowtrace` bytes.
+- **Next:** [Privacy](/production/privacy) explains how `Schema.Redacted`, `sensitive: true`, and `Flow.private` protect secrets in traces and inspector sinks.
+- **Reference:** [Inspect](/reference/inspect).
+
+<details>
+<summary>Full runnable example (guides/inspection.ts)</summary>
+
+```ts
+// [!include examples/guides/inspection.ts:full]
+```
+
+</details>

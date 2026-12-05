@@ -1,0 +1,200 @@
+# Bank example
+
+**Every guide teaches with one feature: depositing money into a bank account.** This page shows the whole module, region by region, so a guide can name `Deposit`, `O.deposit` or `BankApi` without redefining it. The code lives in `apps/docs/examples/bank/` and is type-checked and run by the docs build.
+
+- **The edge** (`api.ts`): errors, the `BankApi` port, a live implementation, then the `accountBalance` read, the `deposit` write and the `balanceFeed` stream.
+- **The feature** (`deposit.ts`, `fragments.ts`): the `Deposit` definition, its machine, and the fragments it embeds.
+- **The proof** (`fake.ts`, `stories.ts`): a fake bank server and the Stories that run the machine against it.
+- **The screen** (`views.tsx`, `runtime.ts`): React views and the app that wires them.
+
+## The map
+
+```mermaid
+// [!include generated/diagrams/bank-app.mmd]
+```
+
+Drawn by `flow graph --app bank --format mermaid`. Each arrow is named for what it does: `reads balance` and `streams feed` point at the machine that uses the operation, `commits deposit` points at the operation, and a double box is an operation.
+
+## The edge
+
+### Errors and the port
+
+A refusal is `Declined`. A reply that never arrived is `NoResponse`. `BankApi` is the port a live layer or a fake implements.
+
+```ts
+// [!include examples/bank/parts/api.ts:errors-and-port]
+```
+
+### Live implementation
+
+```ts
+// [!include examples/bank/parts/api.ts:live]
+```
+
+### The balance read
+
+```ts
+// [!include examples/bank/parts/api.ts:balance-resource]
+```
+
+### The deposit write
+
+`concurrency: "reject"` refuses a second click while one is in flight. A dropped reply becomes `Outcome.unknown`, never a failure.
+
+```ts
+// [!include examples/bank/parts/api.ts:deposit-tx]
+```
+
+### The balance feed
+
+```ts
+// [!include examples/bank/parts/api.ts:balance-feed]
+```
+
+## The feature
+
+### Definition
+
+States, events, memory, and how each operation ending becomes an event.
+
+```ts
+// [!include examples/bank/parts/deposit.ts:deposit-def]
+```
+
+### Reading a lost reply
+
+`Unsure` keeps the reason: the `NoResponse` text when the commit supplied one, otherwise the ending's tag.
+
+```ts
+// [!include examples/bank/parts/deposit.ts:why-unsure]
+```
+
+### Absorbing a second click
+
+```ts
+// [!include examples/bank/parts/deposit.ts:already-sending]
+```
+
+### Machine
+
+The whole machine. `OPEN` owns sending, `VERIFYING` is the `VerifyCode` subroutine, and `CHECKING` is where a lost reply waits for a re-read, a retry or a dismissal.
+
+```ts
+// [!include examples/bank/parts/deposit.ts:deposit-machine]
+```
+
+### State diagrams
+
+Drawn from the code above by `flow graph --format mermaid`, so they cannot drift from it.
+
+:::details[`Bank/QuickPreset`]
+
+```mermaid
+// [!include generated/diagrams/bank-quickpreset.mmd]
+```
+
+`Click` arms the preset unless `Disabled` denies it; `Click` or `Disarm` while armed returns it to `IDLE`.
+
+:::
+
+:::details[`Bank/Deposit` (wide, scroll sideways)]
+
+```mermaid wide
+// [!include generated/diagrams/bank-deposit.mmd]
+```
+
+The operation endings `Done`, `Refused`, `NotSent` and `Unsure` move several states at once, so most arrows lead to `DONE`, `REFUSED` and `CHECKING`.
+
+:::
+
+### Fragments
+
+`Debounce` and `RetryCooldown` are traits; `VerifyCode` is a subroutine with typed exits.
+
+```ts
+// [!include examples/bank/parts/fragments.ts:debounce]
+
+// [!include examples/bank/parts/fragments.ts:retry-cooldown]
+
+// [!include examples/bank/parts/fragments.ts:verify-code]
+```
+
+### Quick preset
+
+A small machine with props and an emit, used by the preset buttons.
+
+```ts
+// [!include examples/bank/parts/deposit.ts:quick-preset-def]
+
+// [!include examples/bank/parts/deposit.ts:quick-preset-machine]
+```
+
+### Theme
+
+```ts
+// [!include examples/bank/parts/theme.ts:theme-full]
+```
+
+## The proof
+
+### Fake bank server
+
+One server truth, with idempotency receipts and a lost-reply fault.
+
+```ts
+// [!include examples/bank/parts/fake.ts:bank-server]
+
+// [!include examples/bank/parts/fake.ts:bank-fake]
+```
+
+### Stories
+
+```ts
+// [!include examples/bank/parts/stories.ts:no-unhandled]
+
+// [!include examples/bank/parts/stories.ts:lost-deposit]
+
+// [!include examples/bank/parts/stories.ts:reconciles]
+
+// [!include examples/bank/parts/stories.ts:idempotent-retry]
+
+// [!include examples/bank/parts/stories.ts:double-click]
+
+// [!include examples/bank/parts/stories.ts:auto-resets]
+
+// [!include examples/bank/parts/stories.ts:verifies-and-deposits]
+
+// [!include examples/bank/parts/stories.ts:dismisses-unsure]
+
+// [!include examples/bank/parts/stories.ts:rechecks-on-schedule]
+
+// [!include examples/bank/parts/stories.ts:refused]
+```
+
+## The screen
+
+### Row status
+
+```tsx
+// [!include examples/bank/parts/views.tsx:row-status]
+```
+
+### Views
+
+```tsx
+// [!include examples/bank/parts/views.tsx:deposit-outcome]
+
+// [!include examples/bank/parts/views.tsx:deposit-button]
+
+// [!include examples/bank/parts/views.tsx:preset-button]
+
+// [!include examples/bank/parts/views.tsx:deposit-panel]
+
+// [!include examples/bank/parts/views.tsx:bank-view]
+```
+
+### App and runtime
+
+```ts
+// [!include examples/bank/runtime.ts:actors-and-app]
+```

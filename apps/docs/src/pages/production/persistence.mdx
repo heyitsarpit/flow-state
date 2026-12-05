@@ -1,0 +1,136 @@
+import { PersistenceTabsCard } from "../../components/persistence-tabs-card";
+
+# Persistence
+
+Reloading the browser mid-flow usually destroys in-memory drafts or—worse—lets a user resubmit a payment that already started, while a second open tab silently overwrites IndexedDB out from under the first. Flow State lets you mark specific machines with `persist: true`, restore confirmed state without replaying side effects, and fence a second tab cleanly.
+
+<PersistenceTabsCard />
+
+<details>
+<summary>At a glance: imports, Effect types & rules</summary>
+
+- **Imports:** `definition`, `Flow`, `machine`, `runtimeSetup` from `"flow-state"`; `layerIndexedDb`, `layerMemory`, `Store`, `StorageFailure`, `StoreScope` from `"flow-state/persistence"`; `Fake`, `Story`, `Tab`, `forkReloads`, `storeContract` from `"flow-state/testing"`.
+- **Effect types:** [`Layer`](https://effect.website) for store wiring, [`Effect.gen`](https://effect.website) for sequencing async setup/cleanup, [`Effect.mapError`](https://effect.website) for typed store errors, and [`Schema`](https://effect.website) for persisted memory (see [Effect Basics](/effect-basics)).
+- **Rules enforced:**
+  - Setting `persistence` in `runtimeSetup` requires a `Store` service in `services` (verified at compile time) and a non-empty `scope` string (checked at construction; a missing `Store` fails `ready()` with `StorageFailure`).
+  - Local actors (`createActor`, `useActor`) never persist, even for `persist: true` machines.
+  - **Shipped v1 single-writer limit:** Tab 1 owns the scope lock (`navigator.locks`); a second tab reports `SecondTabNoPersistence`, runs normally without saving or restoring, stays unpersisted even after Tab 1 closes, and only commits on persisted identities end `NotSent` with `NoPersistence`.
+
+</details>
+
+## Opt specific machines into storage with `persist: true`
+
+This page uses a shopping cart instead of the Bank deposit, because the Bank deposit is not a draft worth restoring. Keep transient UI inputs like search queries ephemeral while saving durable drafts like a shopping cart. Add `persist: true` to the machine's `definition`:
+
+```ts
+// [!include examples/guides/persistence.ts:cart-def]
+```
+
+Choose `layerIndexedDb()` in production (which opens a dedicated per-app database by default) with one `scope` per signed-in user, and `layerMemory()` with `persistence: { captureMs: 0 }` in tests so writes flush immediately instead of coalescing on the 5-second default interval:
+
+:::code-group
+
+```ts [Browser setup]
+// [!include examples/guides/persistence.ts:browser-setup]
+```
+
+```ts [Test setup]
+// [!include examples/guides/persistence.ts:test-setup]
+```
+
+:::
+
+To persist fetched read cache entries independently of actors, pass `{ persist: true, output: MySchema }` on `resource(...)` (see [Reads](/network/reads)). Transactions and streams never take `persist`, though positioned stream bookmarks persist automatically inside their owning persisted actor.
+
+## Recover in-flight writes and forget state on logout
+
+If the browser reloads while a write is still in flight, Flow State never blindly repeats the remote request. On restore, queued commits that never left the client end as `NotSent` (`Restored`), while already acknowledged writes whose reply was lost restore as `unknown` (`Restored`) so your machine moves to its checking or recovery state honestly.
+
+When a user signs out, pass `{ forget: true }` to `runtime.dispose(...)` on the signed-in user's runtime (the one built from `browserSetup` above; here the cart holds a mug) so every record in that scope is cleared before ownership releases:
+
+```ts
+// [!include examples/guides/persistence.ts:sign-out]
+```
+
+In Stories, use `.reload({ inflight: "abort" | "land", lostAcked })` and `.disposeRuntime({ forget: true })` to prove recovery paths, or run `forkReloads(story, visit)` to inject crashes at every step position without O(N²) replay cost. If a record's schema changed incompatibly across deploys (`RecordShapeChanged`) or fails decoding (`RecordUndecodable`), Flow quarantines the bytes and boots cleanly from initial state.
+
+## Handle second-tab behavior in v1
+
+:::info[Shipped v1 single-writer behavior]
+In v1, persistence uses single-writer Web Locks (`navigator.locks`) plus store fencing (`StorageFailure({ reason: "fenced" })`). Automatic multi-tab handover is planned separately; today, the first tab owns storage for that `(app, scope)` pair.
+:::
+
+When a user opens a second tab on the same `(app, scope)`:
+
+1. Tab 2 reports `SecondTabNoPersistence` once at `ready()`, then **runs normally without saving or restoring anything**—all in-memory transitions, local actors, and non-persisted writes work as usual.
+2. Tab 2 **stays in unpersisted mode even after Tab 1 closes**, until Tab 2 reloads (when no owner holds the lock) or a fresh tab opens and acquires ownership.
+3. **Only a persisted identity's (`persist: true` shared actor) commit ends `NotSent` with `NoPersistence`** (`Flow.NotSent`), preventing duplicate unrecorded writes while keeping ephemeral machines working.
+
+Test multi-tab and lock scenarios deterministically using `Tab` and `.openTab(...)`, or simulate Web Lock failures with `Fake.locks`:
+
+```ts
+// [!include examples/guides/persistence.ts:multi-tab]
+```
+
+## Build and verify a custom `Store` with `storeContract`
+
+For native or server environments like SQLite in Electron or AsyncStorage in React Native, implement the Effect `Store` service (`load`, `write(batch)`, `clear`) reading `{ app, scope }` from `StoreScope`. Map backend errors to `StorageFailure({ reason })` (`"quota"`, `"closed"`, `"aborted"`, `"fenced"`, or `"failed"`), then verify your `Layer` with `storeContract`, passing your test runner's `describe` and `it`:
+
+:::code-group
+
+```ts [Custom Store & StoreScope]
+// [!include examples/guides/persistence.ts:custom-store]
+```
+
+```ts [Verify with storeContract]
+// [!include examples/guides/persistence.ts:verify-store]
+```
+
+:::
+
+<details>
+<summary>Effect note: Layer.effect, Effect.gen, and Effect.mapError in custom Stores</summary>
+
+`Layer.effect(Store, Effect.gen(...))` constructs your `Store` inside the Runtime's service scope so `StoreScope` (`{ app, scope }`) is available at boot, and `Effect.mapError(...)` converts driver exceptions into typed `StorageFailure` errors (see [Effect Basics](/effect-basics) and [`Layer`](https://effect.website)).
+
+</details>
+
+`storeContract` registers the contract's cases, verifying atomic multi-key writes, issue ordering, fencing across reopened scopes, exact text preservation (including a one-megabyte string), and `closed` refusal after disposal.
+
+## Pitfalls
+
+### My second tab stayed unpersisted after closing the first tab
+
+:::warning
+In v1, once a tab boots under `SecondTabNoPersistence`, it stays unpersisted for its entire lifetime even after the owning tab closes. Show the user a non-blocking banner when `SecondTabNoPersistence` is reported and let them reload once the other tab closes.
+:::
+
+### A remote write on tab 2 ended immediately with `NotSent { NoPersistence }`
+
+:::warning
+Shared actors of `persist: true` machines require durable attempt storage before calling remote adapters, so their commits decline as `NotSent` (`NoPersistence`) when persistence is unavailable. Machines without `persist: true` (and local `useActor` instances) never rely on durable attempt logs and send normally in tab 2.
+:::
+
+### Adding `persist: true` gave a `Store` or `scope` type error
+
+:::warning
+`runtimeSetup` checks at compile time that enabling `persistence` provides both a non-empty `scope` string and a `Store` layer (`layerIndexedDb()` or `layerMemory()`). If you swap in a custom `Layer` that forgets `Store`, `runtime.ready()` also fails at boot with `StorageFailure`.
+:::
+
+## Recap
+
+- **Selective durability:** Mark only machines that need reload survival with `persist: true` and configure `scope` plus `layerIndexedDb()` or `layerMemory()`.
+- **Honest recovery & clean sign-out:** In-flight writes resolve as `Restored` instead of replaying silently, and `runtime.dispose({ forget: true })` wipes scope records cleanly.
+- **Single-writer v1 tabs:** Tab 2 runs unpersisted (`SecondTabNoPersistence`), stays unpersisted if Tab 1 closes, and rejects persisted writes with `NotSent` (`NoPersistence`).
+- **Custom backends:** Implement `Store` reading `StoreScope`, fail with `StorageFailure`, and verify atomicity with `storeContract`.
+- **Next:** [Server Rendering](/production/ssr) hydrates initial renders from the server, and [Privacy](/production/privacy) controls what leaves the device in traces and SSR payloads.
+- **Reference:** [Persistence](/reference/persistence) and [Stories & Config](/reference/testing-stories).
+
+<details>
+<summary>Full runnable example</summary>
+
+```ts
+// [!include examples/guides/persistence.ts:full]
+```
+
+</details>

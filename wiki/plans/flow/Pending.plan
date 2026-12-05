@@ -1,0 +1,49 @@
+plan Pending
+title   Pending Plan amendments, merged once proven
+status  proposed
+goal
+    Plan changes found while building wait here, unmerged, until building proves them right. Each decision names the
+    Plan record it changes, the change, why, and the evidence that would prove it. One is merged into its Plan only once
+    that evidence holds and the user says yes, then removed from here with the merge commit noted on the Epic.
+decisions
+    D7  @plan.Testing.O3: endpoints and controls are `Fake.call` and `Fake.control`; transports use `Fake.http`
+        Name the helpers that build `Fake.server`'s endpoints and controls, and the transport binding: a Layer of
+        Effect's `HttpClient` (`Fake.http`) rather than a replaced global `fetch`. **Why:** the reference apps use
+        `Fake.call` and `Fake.control`, and Effect adapters take `HttpClient` (@proposal.test-tooling-reuse, Q5 and Q7).
+        **Proven by:** @task.V3.T63's fixtures for `Fake.call` and `Fake.control`, and the first Promise-based adapter
+        over `Fake.http` (@task.V3.T29). Found in @task.V3.T63. Routed (2026-11-20): partly built; finished and merged
+        by @task.V3.T29.
+    D21  @plan.Diagnostics.O1, @plan.Operations.O1, @plan.Testing.O6: three fixture calls from @task.V3.T82 (accepted,
+         the user, 2026-11-17)
+        `ContextCycle` stays checked by a runtime test, since no real app reaches it without a stand-in definition of
+        the same id. sync's "a 4xx that is not a rate limit ends at once" case waits for a Task that may change the old
+        `Git/sync` contract, which additive fixture growth forbids. sign-in's grown samples stay out of the app mix: a
+        sixth part fails the mix's "every server called in one run" check at five seeds. **Why:** additive growth and no
+        reach today. **Proven by:** no owner until a Task changes `Git/sync` or seats more mix parts; logged
+        in revisit.md.
+    D22  @plan.Testing.O6: context edge values join the fixture catalog (accepted, the user, 2026-11-17)
+        **Before:** the catalog names no edge values for context, so two T9 reviews found value kinds (undefined,
+        Option, Date, NaN, Map, Set, cycles) that no fixture held. **After:** a catalog row of context edge values that
+        every later Task touching context inherits: each value kind across repeated reloads, a cyclic selection, a value
+        at depth 100,000 (D27), and a source that fails and then recovers. **Why:** a class found twice becomes a
+        fixture every later Task inherits (the Epic's instructions). **Proven by:** the row's Stories in `session`, red
+        on a planted unknown path. Found in @task.V3.T9's reviews.
+    D45  @plan.Diagnostics: the code list gains RunFailed and RecordKept (accepted by the user 2026-11-25, not merged)
+        **Before:** the Plan's code list lacks two codes Flow raises. **After:** `RunFailed` (a Story run's rejection)
+        and `RecordKept` (a saved record kept unread) join it; `PropWithoutDefault` and `MissingService` are
+        `InvalidConfiguration` reasons and `PropsRefused` a `SchemaValidation`. **Why:** one closed code list matching
+        what the runtime raises. **Proven by:** the message-table test walking the code union. Owner: @task.V3.T100.
+    D49  @plan.Inspection: `Compiled` is the Model; one `--format` flag (accepted by the user 2026-11-25, not merged)
+        **Before:** Inspection describes the Model as its own value, and commands take separate format words. **After:**
+        the compiled definition is the Model, and `graph --format json` prints a flat projection of it (states, edges,
+        schedules, placements), not its raw data view, which holds closure paths; every command takes `--format
+        text|json` and prints one versioned JSON envelope, and only `graph` takes `mermaid` (amended by the user
+        2026-11-25, @proposal.graph-explain-requirements Q2 and Q5). **Why:** one structural representation (Inspection
+        D1) and one flag; Mermaid only means something for a graph. **Proven by:** `graph --format json` parses against
+        the envelope on every fixture. Owner: @task.V3.T154.
+    D50  @plan.Persistence.O7: an IndexedDB store fence beside the Web Lock (accepted by the user 2026-11-25, not
+        merged) **Before:** O7 lets one tab persist under a Web Lock and treats the lock as ownership. **After:** the
+        store holds a fencing token that every batch checks, so a frozen tab that lost its lock cannot write after
+        another took over; where `navigator.locks` is absent, the last opener owns the scope; forget is one atomic Store
+        clear. **Why:** the Safari prototype measured a cached page losing its lock (@proposal.host-foundations-consult
+        Q6, Q7, Q10). **Proven by:** a Story where a frozen tab resumes and its write is refused. Owner: @task.V3.T135.

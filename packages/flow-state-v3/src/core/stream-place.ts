@@ -1,0 +1,393 @@
+import { Equal, Option, Result } from "effect";
+import { callSlot, Operation, type Values } from "./compiled.ts";
+import { holderName } from "./entry-view.ts";
+import { Act } from "./evidence-of.ts";
+import { type AddressKey, ROOT } from "./instances.ts";
+import { type Active, asOptionalSingleInput, readKeyOf } from "./placings.ts";
+import { Scopes } from "./scopes.ts";
+import {
+  holderEntryKey,
+  type StreamBookmarks,
+  streamSessionKey,
+  type StreamOp,
+} from "./stream-bookmarks.ts";
+import { resolvePlacementInput } from "./stream-place-input.ts";
+import type { StreamMoves } from "./stream-moves.ts";
+import type { StreamSessions } from "./stream-session.ts";
+import type { Tx } from "./tx.ts";
+import { actorKey, type Incarnation, IssueSource, type Issue, subjectOf } from "./world.ts";
+import { type StreamHolder, type StreamSession, StreamTarget } from "./stream-world.ts";
+
+const holderInTouchedScope = (holder: StreamHolder, scopes: Scopes) =>
+  Scopes.$match(scopes, {
+    All: () => true,
+    Some: ({ scopes: touchedScopes }) =>
+      touchedScopes.has(Option.getOrElse(holder.subject, () => ROOT)),
+  });
+
+export const makeStreamPlacements = (
+  tx: Tx,
+  bookmarks: StreamBookmarks,
+  sessions: StreamSessions,
+  moves: StreamMoves,
+) => {
+  const { writeBookmark, scopeMemoryOf } = bookmarks;
+  const { openFresh } = sessions;
+
+  const holderStillMatches = (
+    operations: ReadonlyMap<string, Operation>,
+    holder: StreamHolder,
+    active: ReadonlyMap<string, Active>,
+  ) => {
+    const match = active.get(
+      holderName({ operation: holder.operation, subject: holder.subject, key: holder.holderKey }),
+    );
+
+    if (match === undefined) return false;
+
+    const op = operations.get(holder.operation);
+
+    if (op === undefined || !Operation.$is("Stream")(op)) return false;
+
+    const selected = Option.match(match.input, {
+      onNone: () =>
+        asOptionalSingleInput(
+          match.placing.select.slot,
+          callSlot(match.placing.select, match.view),
+        ),
+      onSome: (inputRes) => Result.map(inputRes, Option.some),
+    });
+
+    if (Result.isFailure(selected)) return true;
+
+    if (Option.isNone(selected.success)) return false;
+
+    const kt = readKeyOf(op, tx.env.admit(selected.success.value));
+
+    return Option.isSome(kt) && kt.value === holder.keyText;
+  };
+
+  const unplaceEmptySession = (
+    session: StreamSession,
+    op: Option.Option<StreamOp>,
+    unplacedKeyTextsByOp: Map<string, string>,
+  ) => {
+    if (Option.isSome(op) && Option.isSome(op.value.fills)) {
+      const mem = scopeMemoryOf(session.target);
+      const fillsField = op.value.fills.value;
+
+      if (
+        Option.isSome(mem) &&
+        Array.isArray(mem.value[fillsField]) &&
+        mem.value[fillsField].length > 0
+      )
+        unplacedKeyTextsByOp.set(session.operation, session.keyText);
+    }
+
+    moves.unplace(session, true);
+  };
+
+  const dropNonMatchingHolders = (
+    holders: ReadonlyMap<string, StreamHolder>,
+    holderLife: Incarnation["id"],
+    operations: ReadonlyMap<string, Operation>,
+    scopes: Scopes,
+    active: ReadonlyMap<string, Active>,
+  ) => {
+    const nextHolders = new Map(holders);
+    let changed = false;
+
+    for (const [hKey, holder] of holders) {
+      if (
+        holder.life === holderLife &&
+        holderInTouchedScope(holder, scopes) &&
+        !holderStillMatches(operations, holder, active)
+      ) {
+        nextHolders.delete(hKey);
+        changed = true;
+      }
+    }
+
+    return changed ? Option.some(nextHolders) : Option.none();
+  };
+
+  const updateHoldersOnUnplace = (
+    session: StreamSession,
+    holderLife: Incarnation["id"],
+    operations: ReadonlyMap<string, Operation>,
+    scopes: Scopes,
+    active: ReadonlyMap<string, Active>,
+    unplacedKeyTextsByOp: Map<string, string>,
+  ) => {
+    const holders = tx.world().streamHolders.get(session.keyTextKey);
+
+    if (holders === undefined || holders.size === 0) return;
+
+    const nextHolders = dropNonMatchingHolders(holders, holderLife, operations, scopes, active);
+
+    if (Option.isNone(nextHolders)) return;
+
+    tx.setStreamHolders(session.keyTextKey, nextHolders.value);
+
+    if (nextHolders.value.size === 0) {
+      const op = operations.get(session.operation);
+
+      unplaceEmptySession(
+        session,
+        op !== undefined && Operation.$is("Stream")(op) ? Option.some(op) : Option.none(),
+        unplacedKeyTextsByOp,
+      );
+    }
+  };
+
+  const checkFillsKeySwitch = (
+    fillsField: string,
+    target: StreamTarget,
+    operationName: string,
+    keyText: string,
+    unplacedKeyTextsByOp: ReadonlyMap<string, string>,
+  ) => {
+    const mem = scopeMemoryOf(target);
+
+    const nonEmpty =
+      Option.isSome(mem) &&
+      Array.isArray(mem.value[fillsField]) &&
+      mem.value[fillsField].length > 0;
+
+    if (!nonEmpty) writeBookmark(target, operationName, keyText, (b) => ({ ...b, filled: false }));
+
+    const switchedFrom = unplacedKeyTextsByOp.get(operationName);
+
+    if (nonEmpty && switchedFrom !== undefined && switchedFrom !== keyText)
+      tx.act(
+        Act.Reported({
+          code: "FillsOtherKey",
+          record: Option.none(),
+          reason: `operation ${operationName} switched from key ${switchedFrom} to ${keyText} while ${fillsField} remained populated`,
+        }),
+      );
+  };
+
+  const checkFillsAndContractDuplicates = (
+    incarnation: Incarnation,
+    op: StreamOp,
+    target: StreamTarget,
+    operationName: string,
+    keyText: string,
+    unplacedKeyTextsByOp: ReadonlyMap<string, string>,
+  ) => {
+    if (Option.isSome(op.fills))
+      checkFillsKeySwitch(op.fills.value, target, operationName, keyText, unplacedKeyTextsByOp);
+
+    const subjectText = StreamTarget.$is("ActorHolder")(target)
+      ? Option.getOrElse(target.subject, () => "")
+      : "";
+
+    const contractScope = `${actorKey(incarnation.actor)}\u0000${subjectText}\u0000${op.contract}\u0000${keyText}`;
+    const existingSameContract = tx.world().streamsByContractKey.get(contractScope);
+
+    if (existingSameContract !== undefined && existingSameContract.size > 0)
+      tx.act(
+        Act.Reported({
+          code: "DuplicateSession",
+          record: Option.none(),
+          reason: `operations on ${op.contract} bound identical key ${keyText} in the same actor scope`,
+        }),
+      );
+  };
+
+  const openNewPlacedSession = (
+    incarnation: Incarnation,
+    op: StreamOp,
+    target: StreamTarget,
+    operationName: string,
+    keyText: string,
+    admittedInput: Values,
+    sKey: string,
+    unplacedKeyTextsByOp: ReadonlyMap<string, string>,
+  ) => {
+    checkFillsAndContractDuplicates(
+      incarnation,
+      op,
+      target,
+      operationName,
+      keyText,
+      unplacedKeyTextsByOp,
+    );
+
+    openFresh(target, op, keyText, admittedInput, sKey);
+  };
+
+  const placeEntry = (
+    incarnation: Incarnation,
+    op: StreamOp,
+    entry: Active,
+    nextIssues: Map<string, Issue>,
+    unplacedKeyTextsByOp: ReadonlyMap<string, string>,
+  ) => {
+    const hName = holderName(entry.holder);
+    const resolved = resolvePlacementInput(tx, incarnation, op, entry, hName, nextIssues);
+
+    if (Option.isNone(resolved)) return;
+
+    const { keyText, input } = resolved.value;
+    const subject = subjectOf(entry.owner);
+
+    const target = StreamTarget.ActorHolder({
+      actor: incarnation.actor,
+      subject,
+      operation: entry.holder.operation,
+    });
+
+    const sKey = streamSessionKey(target, entry.holder.operation, keyText);
+
+    const newHolder: StreamHolder = {
+      life: incarnation.id,
+      actor: incarnation.actor,
+      subject,
+      operation: entry.holder.operation,
+      holderKey: entry.holder.key,
+      owner: entry.owner,
+      keyText,
+      input,
+    };
+
+    const holders = new Map(tx.world().streamHolders.get(sKey));
+    const alreadyHeld = holders.size > 0;
+
+    holders.set(holderEntryKey(newHolder), newHolder);
+    tx.setStreamHolders(sKey, holders);
+
+    if (!alreadyHeld && !tx.world().streamByKey.has(sKey))
+      openNewPlacedSession(
+        incarnation,
+        op,
+        target,
+        entry.holder.operation,
+        keyText,
+        input,
+        sKey,
+        unplacedKeyTextsByOp,
+      );
+  };
+
+  const unplaceAllInScopes = (
+    incarnation: Incarnation,
+    operations: ReadonlyMap<string, Operation>,
+    scopes: Scopes,
+    active: ReadonlyMap<string, Active>,
+    unplacedKeyTextsByOp: Map<string, string>,
+  ) => {
+    const sessionIds = [...(tx.world().streamsOfActor.get(actorKey(incarnation.actor)) ?? [])];
+
+    for (const sid of sessionIds) {
+      const session = tx.world().streams.get(sid);
+
+      if (session !== undefined && StreamTarget.$is("ActorHolder")(session.target))
+        updateHoldersOnUnplace(
+          session,
+          incarnation.id,
+          operations,
+          scopes,
+          active,
+          unplacedKeyTextsByOp,
+        );
+    }
+  };
+
+  const syncPlacementIssues = (
+    incarnation: Incarnation,
+    prevIssues: Option.Option<ReadonlyMap<string, Issue>>,
+    nextIssues: ReadonlyMap<string, Issue>,
+  ) => {
+    if (
+      Equal.equals(
+        Option.getOrElse(prevIssues, () => new Map()),
+        nextIssues,
+      )
+    )
+      return;
+
+    if (nextIssues.size === 0) tx.drop("streamPlacementIssues", incarnation.id);
+    else tx.put("streamPlacementIssues", incarnation.id, nextIssues);
+    tx.touchActor(incarnation.actor);
+  };
+
+  /**
+   * Opens or unplaces stream subscriptions after an actor placement pass across touched scopes.
+   */
+  const placeScopes = (
+    incarnation: Incarnation,
+    scopes: Scopes,
+    active: ReadonlyMap<string, Active>,
+  ) => {
+    const compiled = tx.machines.get(incarnation.actor.machine);
+
+    if (compiled === undefined) return;
+
+    const unplacedKeyTextsByOp = new Map<string, string>();
+    unplaceAllInScopes(incarnation, compiled.operations, scopes, active, unplacedKeyTextsByOp);
+
+    const prevIssues = Option.fromUndefinedOr(tx.world().streamPlacementIssues.get(incarnation.id));
+    const nextIssues = new Map(Option.getOrUndefined(prevIssues));
+
+    for (const [hName, issue] of nextIssues)
+      if (!active.has(hName) || !IssueSource.$is("Placement")(issue.source))
+        nextIssues.delete(hName);
+
+    for (const entry of active.values()) {
+      const op = compiled.operations.get(entry.holder.operation);
+
+      if (op !== undefined && Operation.$is("Stream")(op))
+        placeEntry(incarnation, op, entry, nextIssues, unplacedKeyTextsByOp);
+    }
+
+    syncPlacementIssues(incarnation, prevIssues, nextIssues);
+  };
+
+  const pruneSessionHolders = (
+    session: StreamSession,
+    predicate: (session: StreamSession, holder: StreamHolder) => boolean,
+  ) => {
+    const holders = tx.world().streamHolders.get(session.keyTextKey);
+
+    if (holders === undefined || holders.size === 0) return;
+
+    const nextHolders = new Map(holders);
+    let changed = false;
+
+    for (const [k, h] of holders)
+      if (predicate(session, h)) {
+        nextHolders.delete(k);
+        changed = true;
+      }
+
+    if (!changed) return;
+
+    tx.setStreamHolders(session.keyTextKey, nextHolders);
+
+    if (nextHolders.size === 0) moves.unplace(session, false);
+  };
+
+  const releaseAllMatching = (
+    predicate: (session: StreamSession, holder: StreamHolder) => boolean,
+  ) => {
+    for (const session of tx.world().streams.values())
+      if (StreamTarget.$is("ActorHolder")(session.target)) pruneSessionHolders(session, predicate);
+  };
+
+  const end = (incarnation: Incarnation) => {
+    if (tx.world().streamPlacementIssues.has(incarnation.id))
+      tx.drop("streamPlacementIssues", incarnation.id);
+
+    releaseAllMatching((_, h) => h.life === incarnation.id);
+  };
+
+  const endScope = (incarnation: Incarnation, at: AddressKey) =>
+    releaseAllMatching((_, h) => h.life === incarnation.id && Option.contains(h.subject, at));
+
+  const freezeScope = (incarnation: Incarnation, at: AddressKey) =>
+    releaseAllMatching((_, h) => h.life === incarnation.id && Option.contains(h.subject, at));
+
+  return { placeScopes, end, endScope, freezeScope };
+};

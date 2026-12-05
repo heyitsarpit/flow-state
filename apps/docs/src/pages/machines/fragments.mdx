@@ -1,0 +1,154 @@
+import { FragmentsToggle } from "../../components/fragments-toggle";
+
+# Fragments
+
+Copying a 300ms input debounce or a 4-state verification dialog across multiple machines guarantees drift, while extracting plain JavaScript helpers hides timers, guards, and exits from `flow check` and traces. **Fragments** split reusable logic into composable pieces that still compile into one inspectable graph. Figure 1 shows the Bank's `Deposit` as written, with a `Debounce` trait and a `VerifyCode` subroutine; Figure 2 shows the one flat graph it compiles to. The button switches between them.
+
+<FragmentsToggle>
+
+```mermaid
+// [!include examples/bank/diagrams/fragments-written.mmd]
+```
+
+```mermaid
+// [!include examples/bank/diagrams/fragments-compiled.mmd]
+```
+
+</FragmentsToggle>
+
+<details>
+<summary>At a glance</summary>
+
+- **Imports:** `trait`, `subroutine`, `Flow`, `deny` from `flow-state`; `Story` from `flow-state/testing`; `Schema` from `effect`; the Bank's `VerifyCode`, `Deposit`, `bankSetup`.
+- **Effect types used:** `Schema` (fragment fields, `resetOn` key schema).
+- **Runtime rules:** Traits have no `states` and live alongside host states; subroutines own finite `states` and leave via exhaustive typed `exits`; host transitions leaving a mounted subroutine early skip `exits` and trigger `whenAbandoned`.
+
+</details>
+
+## Trait or subroutine?
+
+Pick the smaller fragment shape that matches whether the shared piece needs its own finite states:
+
+| Question              | `trait`                                        | `subroutine`                                    |
+| :-------------------- | :--------------------------------------------- | :---------------------------------------------- |
+| Owns finite `states`? | No (memory, timers, handlers only)             | Yes (nested mini-machine)                       |
+| Where it mounts       | Root `traits` or `Flow.state(..., { traits })` | Single host state (`{ VERIFYING: VerifyCode }`) |
+| How it finishes       | `Flow.callback` + `notify` (optional)          | Required exhaustive `exits` (`Flow.exit`)       |
+| Typical Bank example  | `Debounce`, `RetryCooldown`                    | `VerifyCode` (OTP challenge)                    |
+
+## Share stateless behavior alongside host states
+
+A `trait` bundles event handlers with its own `memory` and timers (typed with [Effect `Schema`](https://effect.website/docs/schema/introduction), like Zod). The Bank's `Debounce` trait takes a host `Input`, keeps the latest `draft`, and settles it into `value` after 300 milliseconds without keystrokes (a settle that changes nothing is denied as `Unchanged`):
+
+```ts
+// [!include examples/bank/parts/fragments.ts:debounce]
+```
+
+The host mounts it inside `Flow.state(["EDITING", "REVIEW"], { traits: { amount: Debounce } })` in its `states` list, and forwards its own `Input` to the trait with `raise: [E.amount.Input.from(...)]`:
+
+```ts
+// [!include examples/bank/parts/deposit.ts:deposit-def]
+```
+
+```ts
+// [!include examples/bank/parts/deposit.ts:open-state]
+```
+
+Mount traits at root `traits` or inside `Flow.state([...], { traits })`. Use `Flow.callback` and `Flow.guard` when a fragment needs to notify or ask its host cleanly.
+
+## Isolate multi-step workflows with typed exits
+
+A `subroutine` encapsulates its own `states` and typed exits (`Flow.exit`). Host events stay isolated until forwarded explicitly, and every exit must map to a host target:
+
+```ts
+// [!include examples/bank/parts/fragments.ts:verify-code]
+```
+
+The host mounts `{ VERIFYING: VerifyCode }` in the `Deposit` definition above, then maps its `exits` and forwards host events, including `Sent: { raise: [E.VERIFYING.Sent] }`:
+
+```ts
+// [!include examples/bank/parts/deposit.ts:verifying-state]
+```
+
+Forwarding `Sent` advances `VerifyCode` from `SENDING_CODE` to `AWAITING` so `Submit` can complete and exit `Verified` back into the transaction (while `Cancelled` and `Locked` return to `S.OPEN.EDITING`). A host Story drives the cancel path end to end:
+
+```ts
+// [!include examples/guides/fragments.ts:host-cancels]
+```
+
+## Compose recursively, scale copies, and test alone
+
+Traits can embed nested traits, and subroutines can embed both traits and deeper subroutines—compiling flat into the single app graph, as Figure 2 draws it.
+
+Scale a fragment over a host memory list or control resets without writing boilerplate loops:
+
+- **Per-item copies:** `ItemTrait.each({ of: "items", by: "id", max: 50 })` gives each item its own isolated memory and timers.
+- **Keep memory across exits:** chain `.resumable()` on a placement, or `.resetOn(Schema)` to reset when a selected key changes.
+- **Cleanup when abandoned:** declare `whenAbandoned: [...]` inside a fragment to cancel operations or notify `Flow.callback` ports if a host transition exits early.
+- **Test in isolation:** run any trait or subroutine alone with `Story.fragment` (`flow-state/testing`):
+
+<details>
+<summary>Show noUnhandled rule</summary>
+
+```ts
+// [!include examples/bank/parts/stories.ts:no-unhandled]
+```
+
+</details>
+
+```ts
+// [!include examples/guides/fragments.ts:verify-alone]
+```
+
+Running `verifyAlone.run()` finishes with `Exited("Verified")` evidence at the `"verified"` checkpoint. The other two exits get their own Stories: `Cancel` exits `Cancelled`, and five wrong codes reach `LOCKED`, which `Cancel` leaves through `Locked`:
+
+```ts
+// [!include examples/guides/fragments.ts:cancel-alone]
+```
+
+```ts
+// [!include examples/guides/fragments.ts:lock-alone]
+```
+
+Explore fragment APIs across the Reference:
+
+- `Trait`, `Subroutine`, `Placement`, and `EachOf` in [Core Machines](/reference/core-machines)
+- `Story.fragment` in [Stories & Config](/reference/testing-stories)
+
+## Pitfalls
+
+:::warning[Host events never reach inside a subroutine]
+
+Subroutines and traits are black boxes by default. Forward events explicitly from the host with `raise: [E.VERIFYING.Submit.from(({ event }) => event)]`.
+
+:::
+
+:::warning[Adding a mode flag inside a trait creates a hidden state machine]
+
+If a `trait` grows `step` numbers or boolean mode flags in memory, convert it to a `subroutine` so every mode is a real named state.
+
+:::
+
+:::warning[Leaving a subroutine early skipped its exit handlers]
+
+A host-level transition out of `VERIFYING` (such as a session timeout) abandons the subroutine rather than taking one of its `exits`. Put cleanup work in `whenAbandoned`.
+
+:::
+
+## Recap
+
+- Choose `trait` for stateless timers and memory, and `subroutine` for multi-state flows with exits.
+- Forward events explicitly with `raise`, and map every exit exhaustively on the host state.
+- Scale across arrays with `.each`, keep memory with `.resumable()` or `.resetOn`, and handle exits cleanly via `whenAbandoned` (see [Patterns](/reference/core-machines)).
+- Test any fragment standalone with `Story.fragment`.
+
+**Next:** [Context](/apps/context) · [Stories & Fakes](/testing/stories-and-fakes) · **Reference:** [Core Machines](/reference/core-machines) · [Stories & Config](/reference/testing-stories)
+
+<details>
+<summary>Full runnable example</summary>
+
+```ts
+// [!include examples/guides/fragments.ts:full]
+```
+
+</details>

@@ -1,0 +1,1732 @@
+phase P5
+title Features
+description
+    **Class:** not readily verifiable.
+
+    **Kind:** verification-suite.
+
+    **Goal:** the features that follow the preview, each with its Spec written first: streams, the entity store,
+    multi-tab and sessions, lazy features, the host adapters, inspection, the rest of Stories, the CLI's outputs for
+    people, and the React and Next.js bindings.
+
+    **Starts when:** every P4 Task is done except @task.V3.T92 and @task.V3.T56, which stay open in P4 until the
+    trust-boundaries consult (the user, 2026-11-19, Amendment); P4's audit runs when they close. This card and its Tasks
+    are rewritten with skill:to-epic and skill:to-task when the phase starts; until then they hold only the order, the
+    Plan links and the blockers.
+
+    **Order:** @task.V3.T169, @task.V3.T98, @task.V3.T114, @task.V3.T106, @task.V3.T25, @task.V3.T24, @task.V3.T28,
+    @task.V3.T48, @task.V3.T172, @task.V3.T173, @task.V3.T170, @task.V3.T164, @task.V3.T49, @task.V3.T154, @task.V3.T29,
+    @task.V3.T174, @task.V3.T115, @task.V3.T30, @task.V3.T116, @task.V3.T108, @task.V3.T178, @task.V3.T176,
+    @task.V3.T177, @task.V3.T31, @task.V3.T171, @task.V3.T27: the fixture catalog's steps 11 to 18 (T108, split from
+    T30, waits on its proposal); T31 ran before T171/T27 (the user, 2026-12-01); T171 and T27 are queued drafts
+    finalized at 05a86902d (the user, 2026-12-04: wait until manual docs work finishes; T171 runs before T27 so live
+    cross-tab entity sync builds on Entity Store Rev 3). T98 (construction trust, moved here from P9 by hand, the user,
+    2026-11-25; wk has no move) comes first: every feature builds on constructed values. Streams come before the entity
+    store, and lazy features (T48) before server data (T115); re-planned by the breakdown review, the orchestrator,
+    2026-11-20. A `blocked_by` link is a real dependency only; where several Tasks are ready, take the earliest in
+    this order.
+
+    **Verified by:** per feature, Story tests, run rules and compile-time tests written from its Spec;
+    skill:check-runtime where users touch it; skill:check-task per Task.
+
+    **One iteration:** the next ready Task: its feature Spec, its requirements as failing checks, the code, an
+    independent skill:check-task.
+
+    **Exit criteria:** every Task is done; each feature's Requirements hold on production; the suite's coverage record
+    (the one @task.V3.T67 starts) is updated and an audit by a lead that did not build the suite has passed; the
+    completion audit names each Plan outcome these Tasks satisfy and finds it delivered; the user has accepted the
+    CLI's outputs.
+
+    **False pass:** a feature that passes tests whose fakes stand in for its boundary.
+
+    **Caught by:** skill:check-runtime on the real interface.
+
+    **Gates:** `nub run check` and `nub run test` per slice (stress, sweeps and `nub run faults` stay out of the
+    per-Task loop until phase exit or user demand, the user, 2026-11-26); `nub run verify` at phase exit.
+
+    **Failure limit:** none (the user, 2026-11-22): a repeated root cause is recorded on the slice's Tasks and the run
+    goes on (@epic.V3, Limits).
+
+    **Stops:**
+
+    - the user's acceptance of the CLI's outputs (@task.V3.T31);
+    - public entry-point names, new concepts or a large public API change.
+
+    **User's read:** each feature Spec; small public API calls.
+
+    **Draws from:**
+
+    - skill:playbook-specify when a feature's contract is missing; skill:to-spec and skill:to-design;
+    - skill:policy-verification and skill:policy-testing; skill:execute-task and skill:check-task;
+    - skill:check-runtime; skill:review; skill:interview for the CLI outputs round.
+
+    The earlier text of each Task, written for the conformance suite, is in `wiki/tasks/V3/` at commit `6b9fe478`.
+comment 2026-11-20T13:02:20Z
+    Breakdown review (orchestrator, 2026-11-20, R48): T98 stays in P9 (wk has no move) and is first in this Order; new
+    Tasks T114, T115 and T116; T25 before T24; catalog steps 11 and 12 swapped (streams, then the entity store).
+comment 2026-11-21T18:31:25Z
+    [proposed] Order after the algorithm designs (@proposal.algo-resolutions section 6): T132, T114, T106, T25, T125,
+    T48, T115, T126, then the existing order.
+comment 2026-11-25T09:33:42Z
+    [deferred: user 2026-11-25] At P5's start, decide the multi-tab model before any persistence Task:
+    @proposal.tab-takeover, section "Deferred decision: multi-tab scope" (options, nuances, records it changes), with
+    @proposal.tab-takeover-review. Reopen if: P5 starts.
+comment 2026-11-26T10:55:00Z
+    [decided: user 2026-11-26] At P5's start: resolve @proposal.tab-takeover and @proposal.react-instrumentation-bippy,
+    and run a short design pass for the four explicit P5 holes (@task.V3.T25 Streams Spec, @task.V3.T24/@task.V3.T125/
+    @task.V3.T126 Entity Store H8 & H12, @task.V3.T48 Lazy Q7, @task.V3.T115 Hydrate merge H4) before building them.
+    Stale per-Task `nub run faults` and `stress` bullets stripped from P5 draft tasks to match the 2026-11-26 deferral.
+comment 2026-11-27T03:24:07Z
+    Breakdown review (R48, 2026-11-27): CHANGES. @task.V3.T169 is clean to start #1; @task.V3.T98 is NOT clean at #2
+    (deadlocked by @task.V3.T132/@task.V3.T137).
+    - Ownership/cycle: T98 is blocked_by T132 (inside T137) while @task.V3.T106 is blocked_by T98, and T132 (intake)
+      shares state with T98, not @task.V3.T114/T106. Clear parent on T132 (T137 keeps T114+T106); run T132 #2 -> T98 #3
+      (or ask user to fold T132 into checklist-only T98).
+    - Dual role & grouping: add a new leaf under @task.V3.T24 (entity/domain/step-12/satisfies; add @task.V3.T25, T98 to
+      @task.V3.T125 `blocked_by`); tombstone @task.V3.T139 and un-parent disjoint @task.V3.T27 and @task.V3.T30.
+    - Order & blockers: move @task.V3.T28 (boot queue) before @task.V3.T138/@task.V3.T115; place @task.V3.T164 in Order
+      (after T98) with T167 functional nits split out. Add `blocked_by`: T115+=T28; T30+=T28,T115;
+      @task.V3.T49+=T28,T115,T169; T114+=T169; @task.V3.T29+=T169,T30; @task.V3.T31+=T169.
+    - Clean Order: T169, T132, T98, T164, T137(T114,T106), T25, T24(T125,T126,new leaf), T28, T138(T48,T115), T27, T30,
+      T49, T29, @task.V3.T116, @task.V3.T108, T31.
+    - Stale P4-done scope & satisfies: trim done @task.V3.T131/IDB/export/lint items from T98, T28 (keeps layerMemory
+      export, pins, boot queue, step 13), T29, T49, T164; update P5 card (T92/T56 done); drop @task.V3.T154
+      graph/explain from T31 and `ActorRef.value` from T29; add @plan.CommandLine.O3 to T114; trim @task.V3.T48
+      O4/O5 overlap.
+    - Rulings needed: confirm T132 full-cycle #2 vs fold into T98, and T108 bippy wait vs V3.log:518.
+    - Sidecars (2 flash): S1 (10) 9 accepted, 1 changed (T169/T49 `render` separate); S2 (17) 15 accepted, 2 changed (4
+      Diagnostics R1 `it.fails` remain; keep T138 after T28).
+comment 2026-11-27T14:28:31Z
+    [decided: user 2026-11-27] The bippy half of the 2026-11-26 P5-start item is resolved: @proposal.ui-bridge is
+    accepted and the bippy proposal superseded; @task.V3.T30 and @task.V3.T49 are not held; @task.V3.T108 builds
+    @plan.Presentation. This also answers the "T108 bippy wait" ruling.
+comment 2026-11-28T02:36:30Z
+    [decided: user 2026-11-28] The entity design pass is done; T138's design pass for Lazy Q7 and Hydrate H4 folds into
+    its requirements phase; @task.V3.T170 and @task.V3.T164 are queued before @task.V3.T27 (T164 after T170, so its
+    sweep covers T170's code). Why: the user's ordering. Reverse: the previous Order.
+comment 2026-11-28T10:42:17Z
+    [decided: agent orchestrator 2026-11-28] @task.V3.T28 moves before @task.V3.T138: T115 reads T28's ready and its
+    session boot queue (sends before ready, in order), so hydrate needs it; T115 now blocked_by T28, as the 2026-11-27
+    breakdown review proposed. Why: a real dependency. Reverse: the previous Order.
+comment 2026-11-28T10:46:12Z
+    [decided: agent orchestrator 2026-11-28] Multi-tab parked until the user reads @proposal.tab-takeover (the user,
+    2026-11-28: queue other tasks ahead). @task.V3.T49 no longer blocked by @task.V3.T27 (inspection named no tab
+    feature); Order now runs T30, T116, T49, T29, T108 before T27, with T31 last. Why: keep work moving while multi-tab
+    waits. Reverse: restore T49 blocked_by T27 and the previous Order.
+comment 2026-11-28T12:51:11Z
+    [decided: agent orchestrator 2026-11-28] Audit routing: claims named into open Tasks' acceptance (T29, T30, T49,
+    T108, T31, T115, T50); entity claims into deferred @task.V3.T171; new @task.V3.T172 (Operations claims) and
+    @task.V3.T173 (runtime and boot guards) after T115, @task.V3.T174 (check and code triage) before T31. Why:
+    @proposal.plan-delivery-audit Q1 and routing. Reverse: remove the claims and Tasks.
+comment 2026-11-28T14:36:55Z
+    [decided: user 2026-11-28] Medium and easy slices first: T48, T172, T173, T170, T164, T49, T29, T174, T30, T108,
+    then T27 (parked) and T31; @task.V3.T115 and @task.V3.T116 deferred beside @task.V3.T171. Why: the user's order.
+    Reverse: the previous Order.
+comment 2026-11-28T14:38:43Z
+    [decided: agent orchestrator 2026-11-28] Nothing queued waits on deferred @task.V3.T115: T30's hydrate overlay,
+    <Hydrate>, first server render (ServerRendering.O4) and claim 41, and T49's hydration provenance, moved to
+    @task.V3.T116, which already waits on T115. Why: the user asked that no medium or easy slice depend on T115.
+    Reverse: move them back.
+comment 2026-11-28T14:39:39Z
+    [decided: user 2026-11-28] Correction to this card's earlier note: T115 is scheduled, not deferred: it runs after
+    the easy and medium block (after T174), then T30 and T116; only @task.V3.T171 stays deferred. Why: the user meant
+    schedule later. Reverse: defer T115 and T116.
+comment 2026-11-28T20:20:27Z
+    [decided: user 2026-11-29] @task.V3.T154 (CLI graph and explain, still in P4) runs right after @task.V3.T170, so it
+    is built in the new text format and the suite's baseline reds (its own) clear. Why: the user's word; it is
+    unblocked. Reverse: leave it unscheduled.
+comment 2026-11-28T20:34:01Z
+    [decided: agent orchestrator 2026-11-29] T164 runs before T154 while the user picks the graph text format (T31 Q2),
+    so T154 builds graph text once. Why: avoid rework. Reverse: T154 first.
+tasks
+    T169
+        title       CLI prettification and code-mode outputs: flat --format json, step-grouped text and traceView
+        status      done
+        priority    high
+        satisfies   [@plan.CommandLine.O1, @plan.CommandLine.O2, @plan.CommandLine.O3]
+        description
+            Upgrade `flow check`, `flow story list`, `flow story run` and `flow trace` into a high-signal debugging
+            helper optimized for both code-mode JS scripts (`--format json` + `traceView(run)`) and direct reading
+            (`--format text`, step-grouped and compacted), per @proposal.cli-output-and-code-mode (accepted 2026-11-26,
+            Q1 A to Q5 A). Keeps `flow graph` and `flow explain` separate and deferred in @task.V3.T154.
+
+            **Why now:** placed at the front of P5 so agents use clean traces, real `story run` errors and flat JSON
+            throughout P5 instead of waiting for @task.V3.T29 and @task.V3.T31 at the end.
+
+            **Read first:** @proposal.cli-output-and-code-mode (full spec, JSON shapes and before/after examples),
+            @plan.CommandLine (O1-O3), @plan.Inspection (O5), code:packages/flow-state-v3/src/host/trace.ts,
+            code:packages/flow-state-v3/src/host/cli/main.ts,
+            code:packages/flow-state-v3/src/host/cli/check.ts, code:packages/flow-state-v3/src/core/evidence.ts.
+
+            **Approach:**
+            - Capture: add `now: number` and `step: number` to `TraceEvent`, copy `Batch.reason` and `Batch.removes`
+              into `TraceRecord.Write`, and carry `step`, `now` and partial `trace` on `StoryFailed`, `StoryTurnLimit`
+              and `FlowError` rejections.
+            - Sanitize: one shared sanitizer at the CLI/`traceView` boundary strips `Flow.private` memory fields (Q2 A,
+              with `{ includePrivate: true }` for internal tests), escapes `UNSAFE` control/bidi characters, and never
+              emits raw `Cause`, stacks or internal closure paths.
+            - Code-mode JSON & `traceView`: add `--format text|json` (default `text`) across `check`, `story list`,
+              `story run` and `trace` using `{ version: 1, command, status, data, diagnostics }` on stdout (and stderr
+              with `status: "failed"` on exit `2`). Flat plain-JS records (no `Option`/`TaggedEnum` wrappers),
+              precomputed `step`, `now`, `tab`, short attempt aliases (`pay#1`), `diff` by default (Q4 A; `--full` for
+              full memory), and `summary`/`steps`/`checkpoints` beside `events`. Export `traceView(run, options?)` from
+              `flow-state/testing` (Q3 A).
+            - Text defaults: make step-grouped, compacted output the default for both `flow trace` and `render(trace,
+              "text")` (Q1 A; add `render(trace, "raw")` and `render(trace, "json")`), hiding routine
+              `Task`/`Report`/`Write flush` noise unless `--all`, truncating large text `diff` values (strings > 80
+              chars, arrays > 3 items), printing dropped fields (`Issue.slot`, `Turn.steps`/`skipped`,
+              `Part.address`/`cause`/`emits`), and adding `--step`, `--actor`, `--issues`, `--all`, `--limit` (default
+              200 in text). Surface real errors + last ~10 trace lines + `next:` hint in `flow story run`; collapse
+              clean apps into one summary line in `flow check` and add `--app <id>` (matching `entry.app.id`) to `check`
+              and `story list`.
+
+            May change: `packages/flow-state-v3/src/host/trace.ts`, `src/host/cli/`, `src/host/testing/run.ts`,
+            `src/host/testing/steps.ts`, `src/host/testing/index.ts`, `tests/cli/`, `tests/transfers/trace.test.ts`,
+            `tests/tooling-faults.ts`. Evidence: this Task's comments.
+        acceptance
+            - `flow check`, `flow story list`, `flow story run` and `flow trace` all support `--format text|json` with
+              the unified `{ version: 1, command, status, data, diagnostics }` envelope on stdout (and stderr on exit
+              `2` failures), with zero mixed logs or ANSI.
+            - `flow trace --format json` and `traceView(run)` from `flow-state/testing` return identical flat plain-JS
+              structures (`summary`, `steps`, `checkpoints`, `events`) with no `Option`/`TaggedEnum` nesting, `diff` by
+              default (`--full` for full memory), `now`, `step`, short attempt aliases (`pay#1`), `Issue.slot`,
+              `Turn.steps`/`skipped`, and `Flow.private` stripped.
+            - `flow trace` and `render(trace, "text")` default to step-grouped, compacted text (`render(trace, "raw")`
+              keeps the flat format), hiding routine `Task`/`Write flush` noise (`--all` shows them), truncating large
+              text `diff` values, supporting `--step`, `--actor`, `--issues`, `--all` and `--limit` (default 200).
+            - `flow story run` prints the real failure (`step`, `now`, error summary, recent trace lines, `next:` hint)
+              on rejected runs and a checkpoint summary (`@now`, actor states, unsettled writes, denial/issue counts) on
+              passing runs; `flow check` collapses clean apps into one summary line and supports `--app <id>` (as does
+              `flow story list`, matching `entry.app.id`).
+            - `tests/transfers/lost-then-reload.trace.txt`, `tests/cli/` and `tests/tooling-faults.ts`
+              (`trace-own-path`) are updated; `nub run check` and `nub run test` pass.
+            - Types: `traceView` in `flow-state/testing` and `render(trace, "text" | "raw" | "json")` are pinned
+              two-sided in `tests/types/` under @convention.public-types.
+    T25
+        title       Streams
+        status      done
+        priority    high
+
+        blocked_by  [@task.V3.T21, @task.V3.T92, @task.V3.T56, @T98]
+        satisfies   [@plan.Operations.O1, @plan.Operations.O4, @plan.Persistence.O4, @plan.Runtime.O6]
+        description
+            Build streams on production with a real EventSource path, following @spec.Streams and its design companion
+            code:wiki/specs/v3/Streams.md. Adds `Fake.stream` on `Fake`; a Story shows `UnplacedStream`.
+
+            Stream sessions use @task.V3.T21's release-within-the-bound rule and `ReleaseOverdue`, not a second copy.
+
+            **Read first:** @spec.Streams, code:wiki/specs/v3/Streams.md, @plan.Operations.O4, @spec.Operations,
+            @spec.Records, @spec.Host, @spec.Types.
+
+            The linked Spec is pre-coding analysis: follow it as best-guess guidance for how to build, not a strict
+            contract; where building shows a rule is wrong or unclear, fix the Spec and log the change
+            in `wiki/specs/specs.log`.
+        acceptance
+            - @spec.Streams Requirements (`R1`–`R16`) and Invariants (`I1`–`I11`) hold on production, shown by Story
+              tests (`T1`–`T7`) and run rules, with fixtures that use streams.
+            - Fixtures first (@convention.fixtures): step 11 of @convention.fixture-catalog: `sync`, `transfers`,
+              `player`, `home`, `kanban`, `chat`, `draft` gain the features, scenarios and sources of their rows; each
+              scenario red before the build, and the step's cells marked used at the close.
+            - Types: `stream({ … })` is generic over its input, output and key like `resource` and `transaction` (PT5);
+              `delivers` and `position` are literals (`position` a key of `output`); `O.x.subscribe.each(select)` types
+              `select` from memory and the session's items from `output`; `Fake.stream` is typed by the stream's output
+              (@plan.Operations.O4). Snippet: a `stream` with `output: { seq: Schema.Number, body: Schema.String }` and
+              `position: "seq"` types with no annotation, and `position: "sequence"` is a type error (Operations O4).
+              Pinned two-sided under @convention.public-types (PT7).
+            - Correctness: @spec.Streams applies in full (fixture apps, Story plus the Story of the wrong ending,
+              two-sided type pins, a Story of the wrong ending per new runtime rule).
+    T24
+        title       Entity store
+        status      done
+        priority    high
+
+        blocked_by  [@task.V3.T21, @T25, @task.V3.T92, @task.V3.T56, @T98]
+        satisfies   [
+                    @plan.EntityDomains.O1,
+                    @plan.EntityDomains.O2,
+                    @plan.EntityDomains.O3,
+                    @plan.EntityDomains.O5,
+                    @plan.Persistence.O6
+                    ]
+        description
+            Build the entity store on production from @plan.EntityDomains, following @spec.EntityStore and its design
+            companion code:wiki/specs/v3/EntityStore.md.
+
+            **Read first:** @spec.EntityStore, code:wiki/specs/v3/EntityStore.md, @plan.EntityDomains.O1,
+            @plan.EntityDomains.O2, @spec.Records, @spec.Streams.
+
+            The linked Spec is pre-coding analysis: follow it as best-guess guidance for how to build, not a strict
+            contract; where building shows a rule is wrong or unclear, fix the Spec and log the change
+            in `wiki/specs/specs.log`.
+        acceptance
+            - @spec.EntityStore Requirements (`R1`–`R16`) and Invariants (`I1`–`I20`) hold on production, shown by Story
+              tests (`T1`–`T12`) and run rules, with fixtures that use entity domains.
+            - Exposes the internal per-field version comparator (`compareEntityVersion`) @task.V3.T115's merge table
+              reads (a pure value, not shared state).
+            - Fixtures first (@convention.fixtures): step 12 of @convention.fixture-catalog: `transfers`, `kanban`,
+              `chat` gain the features, scenarios and sources of their rows; each scenario red before the build, and the
+              step's cells marked used at the close.
+            - Types: `entity({ id, fields, primaryKey, version? })` takes `primaryKey` and `version` as keys of
+              `fields`; its face has a record Schema with `.Type`; `domain(id, entries)` types `O.Domain.entry` handles
+              like operation handles (@plan.EntityDomains.O1). Snippet: `(card: typeof Card.Record.Type) => card.title`
+              for `entity({ id: "Kanban/Card", fields: { id: Schema.String, title: Schema.String }, primaryKey: "id"
+              })`. Pinned two-sided under @convention.public-types (PT7).
+            - Correctness: @spec.EntityStore applies in full (fixture apps, Story plus the Story of the wrong ending,
+              two-sided type pins, a Story of the wrong ending per new runtime rule).
+    T27
+        title       Multi-tab coordinated persistence, handover, and live entity sync
+        status      draft
+        priority    medium
+
+        blocked_by  [@T28, @task.V3.T112, @T171]
+        satisfies   [@plan.Persistence.O7]
+        description
+            Build multi-tab coordinated persistence, cooperative handover, read-only `Cmd+Click`, bfcache/freeze
+            handling, and live cross-tab confirmed entity sync from @proposal.multitab-coherent-handover (finalized at
+            commit `05a86902d`): `OwnershipCoordinator`, `PersistenceStatus`, `Runtime.persistenceStatus()`,
+            `Runtime.claimPersistence(options?)`, React `usePersistenceStatus()` / `useClaimPersistence()`, `Store`
+            widening (`StoreLoadResult`, `loadReadOnly`, `suspend`, `verifyClaim`, `close`), `TabChannel` live confirmed
+            entity sync, `pageshow`/`freeze`/`resume` lifecycle, `RuntimeCut.persistence` with `OwnershipLost` in
+            `CATALOG`, and Story/Fake multi-tab words (`Fake.locks.{silentLose,reject}`, `Fake.storage.failComplete`,
+            `focus`, `openTab({ hidden })`, `claimPersistence`, `hide`/`show({ persisted })`).
+
+            **Read first:** @proposal.multitab-coherent-handover,
+            code:wiki/plans/flow/references/pages/2026-12-01-multitab-entity-api-changes.md, @spec.Host
+            (code:wiki/specs/v3/Host.md), @spec.Records (code:wiki/specs/v3/Records.md), @spec.Inspection,
+            @plan.Persistence.O7, @plan.Runtime.O7.
+
+            The linked Specs are finalized design guides (commit `05a86902d`): where building shows a rule wrong, fix
+            the Spec and log the change in `wiki/specs/specs.log`.
+
+            **Supersedes:** @proposal.tab-takeover; replaces the write-once `evidence-log.secondTab()` latch with status
+            derived from `world.ownership`, keeps `onHidden` in `platform/browser.ts`, and adds `pageshow`/`freeze`.
+        acceptance
+            - @proposal.multitab-coherent-handover and @spec.Host multi-tab / ownership / handover / bfcache / freeze /
+              `TabChannel` requirements hold on production, proven by multi-tab Stories (including 3+ tabs, background
+              `Cmd+Click`, reload, `freeze`/`resume`, `bfcache` `pageshow`, `claimPersistence({ steal })`, and
+              `navigator.locks` absent).
+            - Fixtures first (@convention.fixtures): step 14 of @convention.fixture-catalog: `pay`, `session`, `draft`
+              gain the features, scenarios and sources of their rows; each scenario red before the build, and the step's
+              cells marked used at the close.
+            - Types: `PersistenceStatus`, `PersistenceClaimOptions`, `Runtime.persistenceStatus`,
+              `Runtime.claimPersistence`, `usePersistenceStatus`, `useClaimPersistence`, `RuntimeCut["persistence"]`,
+              `CATALOG.OwnershipLost`, widened `Store` (`StoreLoadResult`, `loadReadOnly`, `suspend`, `verifyClaim`,
+              `close`), and new `Fake.locks` / `Fake.storage` / Story steps, each with a no-annotation user snippet,
+              pinned two-sided in `tests/types/` under @convention.public-types (PT1 to PT8).
+            - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
+              would write it; see @convention.fixture-catalog); a Story tests that fixture's feature, plus the Spec's
+              Story of the wrong ending for each new runtime rule; a test runs each Story; tests cover @spec.Host
+              ownership, handover, fencing, and `TabChannel` requirements and invariants (including @spec.Host.R7,
+              @spec.Host.I11, @spec.Host.I12, and @spec.Records adoption/step-down invariants).
+            - From @task.V3.T115's close review: a reloaded tab's boot restores a second tab's live Attempt outside a
+              start and breaks @spec.WriteLanes.I3 (`src/core/step.ts` Boot, `src/core/incarnations.ts` install; or the
+              checker in `tests/rules/places.ts`, which keys a start by actor name only). Repro on persisted
+              `storeMiniCartSetup` with `Fake.locks.absent()`: openTab(second, ensure mainShopper + mainCart),
+              world(Fake.storage.hold()), inTab(second, send Cart.E.Add), reload({ reattach: false }),
+              world(Fake.storage.release()), advance("10 seconds"). It is fixed in the runtime or the checker, and the
+              Story of a cart commit held across a reload runs green.
+        comment     2026-12-01T12:17:53Z
+            [deferred: user 2026-12-01] "i don't have time for multi tab, will think of it later". Multi-tab
+            (@proposal.tab-takeover, Q0-Q5) stays deferred; T31 runs next after T177. Reopen if: the user decides
+            multi-tab scope.
+        comment     2026-12-04T08:33:00Z
+            Queued draft (the user, 2026-12-04): finalized via @proposal.multitab-coherent-handover and @spec.Host /
+            @spec.Records at commit 05a86902d; do not start until the user finishes manual docs work and
+            @task.V3.T171 closes.
+    T48
+        title       Lazy features
+        status      done
+        priority    medium
+
+
+        blocked_by  [@task.V3.T109, @task.V3.T92, @task.V3.T56, @T98]
+        satisfies   [
+                    @plan.LazyFeatures.O1,
+                    @plan.LazyFeatures.O2,
+                    @plan.LazyFeatures.O3,
+                    @plan.LazyFeatures.O4,
+                    @plan.LazyFeatures.O5,
+                    @plan.Persistence.O4,
+                    @plan.Runtime.O5
+                    ]
+        description
+            Write the lazy-features Spec, then build lazy app entries on production from @plan.LazyFeatures.
+
+            **Read first:** @plan.LazyFeatures.O1; @spec.Records.R9, @spec.Records.R13, @spec.Records.R17,
+            @spec.Records.I14, @spec.Records.I16 (code:wiki/specs/v3/Records.md); @spec.Changes.R26, @spec.Changes.I14
+            (open @spec.Changes.Q7; code:wiki/specs/v3/Changes.md).
+
+            **Build-time choice (adoption of a lazy fragment, @spec.Changes.Q7):** adoption is a fact `reconcile` reads
+            that no `Turn` writes. A: a tenth `Change`, `Adopt { address }`, through `apply` row C1 to C7, whose
+            reconcile can only return `Start`; one applier stays the only writer (Changes I4). B: adoption rides the
+            next `Turn` of the host as a pending flag. B adds a stored flag and a follow-up, which the Spec removed from
+            instances (its question 1); A keeps the round rule. Prefer A unless the builder finds a fact a `Change`
+            cannot carry. Test: a Story that adopts a fragment while its host is idle; under B nothing starts until the
+            host's next event, under A the copy starts at adoption and publishes once.
+
+
+            The linked Spec is pre-coding analysis: follow it as best-guess guidance for how to build, not a strict
+            contract; it should help a lot. Where building shows it wrong, fix the Spec and log the change
+            in `wiki/specs/specs.log`.
+
+            **Supersedes:** none; `Dormant` and `Waits` are new (Records companion). A lazy fragment's adoption has no
+            design yet (Changes Q7, H4: it needs a tenth `Change`).
+        acceptance
+            - The lazy-features Spec's Requirements hold on production, shown by Story tests.
+            - Exposes an entry's adoption state as the value @task.V3.T115 transfers and merges.
+            - Fixtures first (@convention.fixtures): step 15 of @convention.fixture-catalog: `session`, `wizard`,
+              `kanban` gain the features, scenarios and sources of their rows; each scenario red before the build, and
+              the step's cells marked used at the close.
+            - Types: a lazy entry `{ id, load, context? }` in `app({ machines })` checks that `load` resolves to a
+              `Machine` whose definition id is the entry's literal `id`; a wrong id, a non-machine, a wrong context
+              provider or a missing `runtimeSetup` service is a type error (@plan.LazyFeatures.O1). Snippet: `{ id:
+              "Shop/Pay", load: () => import("./pay.ts").then((m) => m.PayMachine) }` types, and the same `load` under
+              `id: "Shop/Cart"` is a type error (LazyFeatures O1). Pinned two-sided under
+              @convention.public-types (PT7).
+            - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
+              would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
+              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
+              follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
+              Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
+              two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Records.R9,
+              @spec.Records.R13, @spec.Records.R17, @spec.Records.I14, @spec.Records.I16, @spec.Changes.R26,
+              @spec.Changes.I14; the Invariants its tests check after every step are @spec.Records.I3,
+              @spec.Records.I11, @spec.Records.I14, @spec.Records.I16, @spec.Records.I19 (tests T1–T3, T9, T10, T13,
+              T15) and @spec.Changes.I14 (tests T11).
+            - Claims (@plan.LazyFeatures.O1 to @plan.LazyFeatures.O5, @plan.Persistence.O4, @plan.Runtime.O5,
+              @proposal.plan-delivery-audit and its second pass). Each maps to a requirement in this Task's requirements
+              comment (same number) or a recorded move; moves were routed by the orchestrator (2026-11-28, T48 comment).
+              1. `app({ id, machines })` takes `{ id, load, context? }` beside eager entries (O1).
+              2. `id` is the definition id and `load` is `() => Promise<Machine>` (O1).
+              3. `load` is a build-local `import()`; remote entries are outside version 1 (O1).
+              4. `context` is the entry's wiring default (O1).
+              5. A loader result with another id is a type error (O1).
+              6. A non-machine result is a type error (O1).
+              7. A wrong context provider is a type error (O1).
+              8. A missing `runtimeSetup` service is a type error; requirements include lazy machines before
+                 adoption (O1).
+              9. An entry has no services field or per-entry Layer (O1).
+              10. A service that loads heavy code reports its load failure as its own failure, and the next call retries
+                  (O1). No Flow rule: the service's own code reports through the existing operation endings
+                  (@spec.Operations); Flow adds nothing to check.
+              11. An undeclared machine cannot run (O1). Already checked: `ForeignActorRef` (Actors R24).
+              12. Declaring the same machine twice rejects construction (O1).
+              13. A ref carries its machine's code: actor calls and hooks never call `load` (O1). The hook half moved
+                  to @task.V3.T30.
+              14. No `runtime.load`, loading actor lifecycle or separate lazy hook (O1).
+              15. `ensureActor(ref)` or `createActor(machine)` adopts synchronously before admitting the actor (O2).
+              16. Wiring that reaches lazy providers adopts them too (O2).
+              17. Eager wiring or setup that holds a lazy machine adopts it during readiness (O2).
+              18. Adoption accepts only the declared id and a Flow machine; another id fails `EntryMismatch` (O2).
+              19. The first accepted object binds the id; a later different object fails `EntryMismatch`; the same
+                  object again is harmless (O2).
+              20. Disposing all its actors does not deactivate the entry (O2).
+              21. Adoption enforces construction's cross-machine rules: context cycles, conflicting machine, operation,
+                  domain, entity or resource identities (O2).
+              22. A failed adoption exposes no actor, restored data or provider; the entry stays inactive and can
+                  retry (O2).
+              23. A host call throws the FlowError (O2); hook delivery moved to @task.V3.T30 (React O5).
+              24. A successful adoption exposes the closure and its restored state together (O2).
+              25. Render, lookup-only hooks, `getSnapshot`, `useView`, runtime inspection and capture never adopt (O2).
+                  The React reads moved to @task.V3.T30.
+              26. A send never adopts or creates; it may restore from a record (O2).
+              27. `NotAdopted`: a send to a lazy entry not adopted drops with `SendTargetAbsent { NotAdopted }` (O2;
+                  Actors R16).
+              28. Adoption order changes nothing but restored data or an entity's lazy `.byKey` loader (O2). The entity
+                  half is @task.V3.T171's (entity-domain lazy adoption moved there, 2026-11-28).
+              29. Records of unopened features stay dormant: readiness loads no code, captures keep their contents (O3).
+              30. A lazy machine's lane records stay undecoded and uninvoked, and its parked endings wait (O3).
+              31. Unclaimed operation records stay dormant until their owner is adopted (O3); entity records are
+                  @task.V3.T171's. Left: no catalog app has a persisted read on a contract only a lazy machine declares,
+                  and adding one to Billing is a new feature row, not step 15's; the build checks Records' `Dormant`
+                  cache cell where it admits entry records.
+              32. Records of a machine no entry declares are orphans found at ready without loading code (O3). Already
+                  checked: `Kept(Orphan)` (Records fates).
+              33. Adoption restores dormant data with the Persistence O4 and O5 checks (O3; Persistence O4).
+              34. A restored consumer takes context from current providers without a spurious change (O3; Runtime O5).
+              35. A dormant record that fails to decode at adoption opens fresh, and the feature stays openable (O3).
+              36. A saved uncertain write marks its entities uncertain while its actor is dormant (O3): @task.V3.T171.
+              37. A Runtime refused persistence has no dormant records (O3).
+              38. Dormant data and adopted actors never cross Runtime, request or scope boundaries (O3).
+              39. Server preparation with refs adopts synchronously (O4). Moved to @task.V3.T115, through Host R20.
+              40. Transferred lazy ids must be declared lazy, else `HydrationMalformed` (O4). Moved to @task.V3.T115.
+              41. A hook holding the ref reads the transferred server snapshot before adoption (O4). Moved
+                  to @task.V3.T30.
+              42. After ready, transferred entries load in parallel under a Runtime default (D25) and adopt at the later
+                  of load and first attach (O4). Moved to @task.V3.T115; its adoption is Host R20's step.
+              43. A rejected or timed-out hydration load reports `EntryLoadFailed`, keeps the entry inactive and the
+                  truth, and the next attach retries (O4). Moved to @task.V3.T115.
+              44. Stories never call `load`; a Story command holding the machine or ref adopts (O4). The hydration half
+                  moved to @task.V3.T115.
+              45. `inspect(app)` loads every declared entry (O5). Moved to @task.V3.T49, which owns `inspect(app)`.
+              46. A rejected load rejects `inspect(app)` with `EntryLoadFailed` (O5). Moved to @task.V3.T49.
+              47. The model of a lazy app equals the eager one's but for loading (O5). Moved to @task.V3.T49.
+              48. Live inspection and Story checkpoints show which entries are adopted without adopting, as
+                  `RuntimeCut.lazyEntries`; this is the value @task.V3.T115 transfers (O5).
+              49. `flow check` validates the fully loaded app, so unopened code hides no finding (O5).
+              50. `flow check` reports `EntryMismatch` and `EntryLoadFailed` and fails (O5).
+              51. `flow check` warns on eager wiring that defeats the split and on a `load` that is not a literal
+                  `import()` (O5); the entity `.byKey` warning is @task.V3.T171's.
+              52. `EntryLoadFailed` and `EntryMismatch` are `CATALOG` codes, `EntryMismatch` classed
+                  Defect (Diagnostics).
+    T28
+        title       Host adapters: IndexedDB and in-memory
+        status      done
+        priority    high
+        blocked_by  [@task.V3.T58]
+        satisfies   [@plan.Persistence.O1, @plan.Persistence.O3, @plan.Inspection.O2, @plan.Persistence.O6]
+        description
+            Complete `layerIndexedDb` from @task.V3.T58's minimal adapter (which already meets Safari's D1 to D3 in
+            `packages/flow-state-v3/prototypes/safari/RESULTS.md`; D4 is @task.V3.T27's): the `database` option, the
+            rest of @plan.Persistence.O1 and @plan.Persistence.O3. Extract the Story's in-memory store as `layerMemory`,
+            the production in-memory store, which `Fake.storage` then wraps with its hold, refuse and release controls.
+            `layerMemory` and the `Store` port are this Task's contract with @task.V3.T112. It also owns the session
+            boot queue (routed from @task.V3.T20): sends before `ready` are queued and delivered in order; @task.V3.T115
+            reads `ready`.
+
+            **Read first:** @plan.Persistence.O1, @task.V3.T58, @plan.Package.O1, and
+            `packages/flow-state-v3/prototypes/safari/RESULTS.md`; @spec.Records.R20, @spec.Records.I3, @spec.Records.I5
+            (code:wiki/specs/v3/Records.md); @spec.Operations.R1, @spec.Operations.I16
+            (code:wiki/specs/v3/Operations.md); @spec.Host.R5, @spec.Host.R6, @spec.Host.I8, @spec.Host.I9 (row
+            `platform/memory.ts`; code:wiki/specs/v3/Host.md).
+
+            The linked Spec is pre-coding analysis: follow it as best-guess guidance for how to build, not a strict
+            contract; it should help a lot. Where building shows it wrong, fix the Spec and log the change
+            in `wiki/specs/specs.log`.
+
+            **Supersedes:** the in-memory store inside
+            code:packages/flow-state-v3/src/host/testing/fake-store.ts#makeStore, once @task.V3.T112 rewires the fake to
+            wrap `platform/memory.ts` (Host companion, section 4). Do not delete it before its replacement lands and the
+            suite passes.
+        acceptance
+            - Both adapters pass the store contract test of @task.V3.T58, the IndexedDB one in real Chrome and Safari,
+              which meets Safari's D1 to D3 (D4 is @task.V3.T27's).
+            - The session boot-queue catalog item holds: sends before ready are queued and delivered in order.
+            - Fixtures first (@convention.fixtures): step 13 of @convention.fixture-catalog: `pay`, `draft` gain the
+              features, scenarios and sources of their rows; each scenario red before the build, and the step's cells
+              marked used at the close.
+            - Types: `layerIndexedDb({ database? })` and `layerMemory` are `Store` Layers with an exact pinned type (no
+              `unknown` error channel), accepted by `runtimeSetup` with no cast (@plan.Persistence.O1). Snippet:
+              `layerIndexedDb({ database: "shop" })` is `Layer.Layer<Store>` (exact form set by the build). Pinned
+              two-sided under @convention.public-types (PT7).
+            - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
+              would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
+              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
+              follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
+              Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
+              two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Records.R20,
+              @spec.Records.I3, @spec.Records.I5, @spec.Operations.R1, @spec.Operations.I16, @spec.Host.R5,
+              @spec.Host.R6, @spec.Host.I8, @spec.Host.I9; the Invariants its tests check after every step are
+              @spec.Records.I3 and @spec.Records.I5 (tests T1–T3, T5), @spec.Operations.I16 (tests T4, T5),
+              @spec.Host.I8 to @spec.Host.I11, @spec.Host.I19, @spec.Host.I20 (tests T1, T2, T4, T5, T7–T9).
+    T49
+        title       Inspection and the flow-state/inspect route
+        status      done
+        priority    medium
+
+        blocked_by  [@task.V3.T21, @T24, @T25, @T48]
+        satisfies   [
+                    @plan.Inspection.O1,
+                    @plan.Inspection.O3,
+                    @plan.Inspection.O4,
+                    @plan.Inspection.O5,
+                    @plan.Inspection.O6,
+                    @plan.Inspection.O2
+                    ]
+        description
+            Write the inspection Spec, then build the rest of @plan.Inspection: `inspect(app)`, `trace.export` and
+            `trace.import`, and export the `flow-state/inspect` route through the map @task.V3.T23 added. P2 built its
+            first slice: the runtime cut; the text trace is @task.V3.T65's.
+
+            **Read first:** @plan.Inspection.O1, @plan.Inspection.O4, @plan.Inspection.O6, @plan.Machines.O2,
+            @plan.Machines.O5, @convention.view-commands, code:packages/flow-state-v3/src/host/inspect.ts,
+            `packages/flow-state-v3/src/host/trace.ts` (@task.V3.T65 builds it); @spec.Host.R2, @spec.Host.I6 (row
+            `host/inspect.ts`; code:wiki/specs/v3/Host.md); @spec.Operations.R8,
+            @spec.Operations.I11 (code:wiki/specs/v3/Operations.md).
+
+            **CLI fit:** the cut and `inspect(app)` model carry what the accepted mockups `07`-`13` in
+            `wiki/plans/flow/references/cli-formats/` print (see `00-noise-budget-and-feasibility.md`, Now and Small
+            rows), so T31 and @task.V3.T154 render without a second reader.
+
+            The linked Spec is pre-coding analysis: follow it as best-guess guidance for how to build, not a strict
+            contract; it should help a lot. Where building shows it wrong, fix the Spec and log the change
+            in `wiki/specs/specs.log`.
+
+            **Supersedes:** none; `host/inspect.ts` changes in place (the version, `releasing` with ages).
+        acceptance
+            - The inspection Spec's Requirements hold on production, and the route is exported.
+            - The Model lists props and emits Schemas and fragment emits; the event kinds add `emit`, and schedule
+              events show arm, fire, restart, pause, resume and disarm (@plan.Inspection.O1,
+              @plan.Inspection.O4, @plan.Inspection.O6).
+            - Fixtures first (@convention.fixtures): step 16 of @convention.fixture-catalog: `pay`, `transfers`,
+              `sign-in`, `home`, `chat` gain the features, scenarios and sources of their rows; each scenario red before
+              the build, and the step's cells marked used at the close.
+            - Types: `inspect(app)` returns `Promise<Model>`, `Model` an exported Schema with exact `.Type`;
+              `trace.import` fails with `CodecMalformed` or `CodecSchemaMismatch`, typed, not `unknown`. The Model is a
+              tool's view across apps, so its ids are `string`: a stated widening under PT4 (@plan.Inspection.O1).
+              Snippet: `(await inspect(shop)).machines.map((machine) => machine.id)` is `ReadonlyArray<string>`, exact
+              from `Model.Type`. Pinned two-sided under @convention.public-types (PT7).
+            - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
+              would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
+              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
+              follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
+              Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
+              two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Host.R2,
+              @spec.Host.I6, @spec.Operations.R8, @spec.Operations.I11; the Invariants its tests check after every step
+              are @spec.Host.I2, @spec.Host.I3, @spec.Host.I6 (tests T1, T6, T8), @spec.Operations.I4,
+              @spec.Operations.I11, @spec.Operations.I22 (tests T1, T2, T4, T5).
+            - Claims named by @proposal.plan-delivery-audit (row 28): buffered `attachInspector` (`drain`, `snapshot`,
+              capacity codes), `render`, trace projections, `appFingerprint`, `TypeFactsUnavailable` (@plan.Inspection).
+              Each holds, or is moved out with a recorded reason.
+            - Claims named by @proposal.plan-delivery-audit-2 (items 3, 10-12, row 14): `inspect(runtime)` carries the
+              whole cut (evidence sequence, clock, work with `waitsFor`, props, revision, mailbox depth, paused `left`,
+              placements, incarnations, issues, resource entries, stream sessions, domain answers, persistence status,
+              lazy entries; hydration provenance moved to @task.V3.T116); sensitive values leave as `hmac:` keyed
+              digests with a repeat-stable Story key; `attachInspector` redacts on the way out; stream session flags
+              `ValuesWhileDown`, `RegistrationChurn`, `ProofWithoutPosition`, `PingsWithoutLive`, `IdleWithoutPing`,
+              `FillsUntouched`; codes `InvalidInspectorCapacity`, `InspectorAlreadyAttached`, `InspectorSinkFailed`,
+              `InvalidTraceRecord`, `InvalidLifecycleTransition`, `InvalidStoryEvidence`, `ArtifactIdentityMismatch`,
+              `EvidenceUnavailable`. Each holds, or is moved out with a recorded reason.
+            - Claims moved from @task.V3.T48 (claims 45-47; @plan.LazyFeatures.O5): (45) `inspect(app)` returns
+              `Promise<Model>` and loads every declared entry, unopened features included; (46) a rejected load rejects
+              inspection with `EntryLoadFailed` naming the entry; (47) the Model of a lazy app matches the equivalent
+              eager app's except for lazy-loading information. Each holds, or is moved out with a recorded reason.
+    T29
+        title       The rest of Story and Fake, and `story describe`
+        status      done
+        priority    medium
+        blocked_by  [@T49, @task.V3.T23, @task.V3.T69, @task.V3.T70]
+        satisfies   [
+                    @plan.CommandLine.O1,
+                    @plan.CommandLine.O2,
+                    @plan.CommandLine.O4,
+                    @plan.EntityDomains.O4,
+                    @plan.Testing.O1,
+                    @plan.Testing.O2,
+                    @plan.Testing.O3,
+                    @plan.Testing.O4
+                    ]
+        description
+            Extend the first slice (@task.V3.T63 to @task.V3.T70) that Flow's own tests run on: frames, `together`,
+            StoryFrame rendering, `domainPropertyOptions`, `story describe`, `--coverage`, `--trace-output` and `trace
+            --at` (@plan.CommandLine.O2); and export `flow-state/testing` through the map @task.V3.T23 added. Moved out
+            (breakdown review, the orchestrator, 2026-11-20): `Story.machine` to @task.V3.T76, `Story.fragment` to
+            @task.V3.T109, the Fake world items to @task.V3.T112, FlowError's evidence field to @task.V3.T100, the run
+            verdict (`PropertyTestFailed`, end-of-run cleanup, `UnusedWireRule`) and the CLI exit table, `story run`'s
+            exit code for a rejected run included, to @task.V3.T114. Tab steps move to @task.V3.T112; hydration to
+            @task.V3.T115, `StoryPlayer` and `definePresentation` to @task.V3.T108. It is blocked by @task.V3.T49
+            because `trace --at` and `--trace-output` call T49's `Trace` value.
+
+            `Story.machine` and its `props(values)` step land first in @task.V3.T76; this Task extends them.
+
+            **Read first:** @plan.Testing.O1, @plan.Testing.O2, Pending D5 (merged; text at accf8012d) to Pending D10
+            (merged; text at accf8012d) (the names the first slice added), @spec.Stories, @plan.Machines.O5,
+            @plan.Machines.O7, @convention.where-a-value-lives, @task.V3.T63, @task.V3.T69, @task.V3.T70; @spec.Host.R9,
+            @spec.Host.R13, @spec.Host.I22, @spec.Host.I23 (code:wiki/specs/v3/Host.md).
+
+            **CLI outputs:** `trace <artifact>` queries and `story describe` print in @task.V3.T170's layout under
+            `wiki/plans/flow/references/cli-formats/00-noise-budget-and-feasibility.md`, matching the nearest accepted
+            mockup (04, 07, 08).
+
+            The linked Spec is pre-coding analysis: follow it as best-guess guidance for how to build, not a strict
+            contract; it should help a lot. Where building shows it wrong, fix the Spec and log the change
+            in `wiki/specs/specs.log`.
+
+            **Supersedes:** none; the run verdict and CLI exit table belong to @task.V3.T114.
+        acceptance
+            - Every outcome this Task satisfies holds on production, and the `flow-state/testing` route is exported.
+            - `advance({ next })` skips paused timers (`NoDeadline` when every match is paused); `advance(d)` and
+              `advance({ to })` never fire a paused timer (@plan.Testing.O2).
+            - Fixtures first (@convention.fixtures): step 17 of @convention.fixture-catalog: every fixture run with no
+              new feature, as the step says; each scenario red before the build, and the step's cells marked used at
+              the close.
+            - Types: `Story.app(setup, { id, runRules })` infers its definitions from the setup, so `read`, `send`,
+              checkpoints and evidence are typed as under `Story.machine` (PT5); the exported `flow-state/testing` route
+              carries the same types (@plan.Testing.O1). Snippet: `Story.app(setup, { id: "shop/usual", runRules: []
+              }).send(pay, Pay.E.PayRequested({ paymentMethodId: "pm_1" })).checkpoint("paid")` types, and `send(pay,
+              Ledger.E.Posted({}))` for a definition the setup does not hold is a type error (Testing O1). Pinned
+              two-sided under @convention.public-types (PT7).
+            - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
+              would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
+              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
+              follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
+              Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
+              two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Host.R9,
+              @spec.Host.R13, @spec.Host.I22, @spec.Host.I23; the Invariants its tests check after every step are
+              @spec.Host.I17, @spec.Host.I22, @spec.Host.I23.
+            - Claims named by @proposal.plan-delivery-audit (rows 16, 22-25, 29, 32): `checkReplays` and `audit` Runtime
+              options with `HiddenFilter` and `UndeclaredEffect`, a configurable `repairSlots`; `Fake.Refused`,
+              `Fake.Closed`, `DuplicateFixture`, `StoryFakeError`; Story `setContext`, `reset(subject)`, `advance(d, {
+              suspended })`; `checkpoint(name, { at: { settled } })`, `serverView`, `quietWithin`, `AmbiguousRead`,
+              `SubjectAbsent`; the `StoryInvalidCommand` family; `--overwrite` with no-clobber atomic artifact writes;
+              `trace <artifact>` queries (`--attempt`, `--read`, `--entity`, `--sequence`). Each holds, or is moved out
+              with a recorded reason.
+            - Claims named by @proposal.plan-delivery-audit (owned items): `Fake.call`, `Fake.control` and `Fake.http`
+              finished as @plan.Testing states. Each holds, or is moved out with a recorded reason.
+            - Claims named by @proposal.plan-delivery-audit-2 (weak evidence): a test forces propertyTest's
+              1,000-candidate bound. Each holds, or is moved out with a recorded reason.
+            - Owed from @task.V3.T172 (Spec @spec.Operations T8): with Story frames, a displaced `Cancelling` call that
+              answers definitely applies its success writes, shown by a Story; flip the cell's owed case. It holds, or
+              is moved out with a recorded reason.
+            - Owed from @task.V3.T49's close review: `tests/inspection/cut.test.ts` "two reads at one point are equal"
+              pins the clock (it flakes under load), and @spec.Inspection R6 says "at one instant". It holds, or is
+              moved out with a recorded reason.
+
+    T31
+        title       CLI outputs designed for people
+        status      done
+        priority    medium
+        blocked_by  [@task.V3.T22, @T29, @T49, @T106]
+        satisfies   [@plan.CommandLine.O1]
+        description
+            Design the CLI's outputs for people: source locations, a trace that reads like a story, a graph grouped by
+            state, and messages from the issue catalog. Mocks first, then the user's one acceptance round.
+
+            **Read first:** @plan.CommandLine.O3, skill:interview; @spec.Types.R4, @spec.Types.R5
+            (code:wiki/specs/v3/Types.md); @spec.Host.R13 (code:wiki/specs/v3/Host.md).
+
+            **Build to these (accepted 2026-11-29):** reference mockups in `wiki/plans/flow/references/cli-formats/`:
+            `07-trace.txt` (default trace), `08-trace-flags.txt` (every flag kept), `09-trace-story.txt` (`--view
+            story`), `10-trace-at.txt` (`--at <checkpoint>`), under the rules in `00-noise-budget-and-feasibility.md`,
+            printed through `src/host/text-layout.ts` and `src/host/cli/text.ts` as @task.V3.T170 does for 01-06; update
+            the `tests/cli/` and trace text snapshots to match; `--format json` and `traceView` unchanged.
+
+            The linked Spec is pre-coding analysis: follow it as best-guess guidance for how to build, not a strict
+            contract; it should help a lot. Where building shows it wrong, fix the Spec and log the change
+            in `wiki/specs/specs.log`.
+
+            **Supersedes:** none; `flow trace` printing the verdict is @task.V3.T114's, and the CLI's `Loading` row is
+            Types' (companion, section 5).
+
+            Stops: the user's acceptance of the outputs.
+        acceptance
+            The user has accepted each output, and each has a test that states it by hand.
+            - Types: the typed surfaces this acceptance names above are held to @convention.public-types: an exact
+              two-sided pin in `tests/types/` and a user snippet with no annotation for each.
+            - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
+              would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
+              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
+              follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
+              Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
+              two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Types.R4,
+              @spec.Types.R5, @spec.Host.R13; the Invariants its tests check after every step are @spec.Types.I6,
+              @spec.Types.I9 (tests T4, T6, T8, T9) and @spec.Host.I22.
+            - Claims named by @proposal.plan-delivery-audit (rows 30-31): `--app` on `run`, `trace` and `explain`; exit
+              130 on SIGINT and 143 on SIGTERM (@plan.CommandLine). Each holds, or is moved out with a recorded reason.
+            - [decided: user 2026-11-29] Accepted outputs: mockups 01-06 as built by @task.V3.T170, and 07-10 in
+              wiki/plans/flow/references/cli-formats/ (the default trace under the noise budget in 00-noise-budget-and-
+              feasibility.md, every flag kept, `--view story` prose, `--at <checkpoint>` with `UnknownCheckpoint`). T31
+              builds 07-10 to match. `--app` stays off run and trace (Plan edit). Why: the user's acceptance round.
+              Reverse: reopen the mockups.
+            - [decided: user 2026-11-29] Mermaid is checked by rendering with `pele` (a dev dependency, MIT, local,
+              synchronous; never shipped): a test renders every `flow graph ... --format mermaid` block and
+              `render(model, "mermaid")` on the fixture apps and fails on a `PeleError`, closing the render check owed
+              by @task.V3.T154 and @spec.Inspection's mermaid golden (Inspection V7). Why: an automated render instead
+              of an attended check. Reverse: an attended check.
+            - [decided: user 2026-11-29] "T31 we can do that, but you will need to run these outputs and figure out what
+              is good and what needs a better design": T31 opens with an output review. Run every `flow` command (check,
+              story list/run, trace with each flag, graph, explain, help and errors) on several fixture apps; write a
+              findings page in wiki/plans/flow/references/cli-formats/ marking each output good or needing redesign,
+              with proposed mockups for the latter; inputs include the trace noise, the Inspection Q15 over-redaction
+              and the NoDigestKey warning recorded on @task.V3.T175. The user accepts the proposed mockups before T31
+              builds them. Why: the user's pass, done by T31. Reverse: build 07-10 as accepted.
+            - Interview round (the user, 2026-11-29): after the output review, every CLI output kind is read by Haiku
+              agents given only the text output (no source, docs or JSON). The lead writes a rubric and example
+              questions (which actor failed, what caused step N, user bug or Flow bug, what to look at next), with
+              answers checked against the run's JSON, then writes further questions in a loop to stress the readers and
+              find which information is actually used and which is noise. Outputs shrink to what the readers need: each
+              removal or redesign is re-interviewed and keeps its answers. The rubric, question sets and results are
+              kept with this Task's records, so a later output change is re-interviewed with the same sets.
+            - [decided: user 2026-11-30] T31 changes no code: the output review and the interview round edit the mockups
+              in `wiki/plans/flow/references/cli-formats/` into the final proposed outputs, for the user's approval
+              before any code changes. Why: settle the outputs before building them. Reverse: build the outputs in code.
+            - [decided: user 2026-12-01] Accepted outputs (`00`–`13` in `wiki/plans/flow/references/cli-formats/`, with
+              Q1–Q9 A and Hydrogen feature-matrix additions in `14-interview-results.md` §7–§8): T31 builds all CLI text
+              outputs to match `00`–`13` (noise budget, Q1–Q9 A, 1–2 rule source lines when located, `in <STATE>`,
+              `×  Actor in STATE · Event denied: Code`, keyed `.each` field-level diffs, keyed/paused schedule rows with
+              actor/time, `hydrated` merge diffs, plain `NotAdopted`/`SecondTabNoPersistence`/`RecordKept` rows,
+              `explain` context machine/fields + plain `AmbiguousMachine`, `graph --app` lifecycle states + `lazy` &
+              `stream` rows, machine-grouped `story list --coverage`, `settled at step N`) and fixes the 7 output-review
+              bugs below; the 2026-11-30 no-code hold is lifted. Why: user accepted recommendations and feature-matrix
+              interview refinements. Reverse: reopen the mockups.
+            - Bugs the output review found (cli-formats/14-interview-results.md), each fixed with a test when T31
+              builds: ids print as `hmac:` plus 40 digits; `NoDigestKey` prints on every run; `trace --issues` shows no
+              row for a broken rule; JSON `summary.issues` disagrees with the text; `NotLoaded` hides its cause;
+              `--actor 'Cart[owner=main]'` matches nothing; Mermaid draws guard polarity backwards.
+    T30
+        title       React and Next.js bindings
+        status      done
+        priority    high
+
+
+        blocked_by  [@task.V3.T58, @task.V3.T76, @task.V3.T77, @T98, @task.V3.T111]
+        satisfies   [@plan.React.O1, @plan.React.O2, @plan.React.O3, @plan.React.O4, @plan.React.O5]
+        description
+            Build the React side @task.V3.T111's binding leaves open, from @plan.React: channels, emit delivery in React
+            (`useOnEmit`, @spec.Host.R3), props and eligibility. The hydrate overlay, `<Hydrate>` and the first server
+            render (@plan.ServerRendering.O4) moved to @task.V3.T116, after hydration (the user deferred @task.V3.T115,
+            2026-11-28). Publication and the binding itself (Provider, hooks, attach, grace) are @task.V3.T111's
+            (@spec.Host). `StoryPlayer` and `definePresentation` moved to @task.V3.T108; server data (dehydrate,
+            hydrate, the merge table, the Story `hydrate` step) to @task.V3.T115; the Next.js host proofs
+            to @task.V3.T116.
+
+            **Read first:** @plan.React.O1, @plan.React.O2, @plan.React.O3, @plan.Machines.O2,
+            @convention.view-commands, @convention.controlled-values; @spec.Host.R2, @spec.Host.R3, @spec.Host.I3,
+            @spec.Host.I4 (code:wiki/specs/v3/Host.md); @spec.Changes.R19,
+            @spec.Changes.R20 (code:wiki/specs/v3/Changes.md).
+
+            The linked Spec is pre-coding analysis: follow it as best-guess guidance for how to build, not a strict
+            contract; it should help a lot. Where building shows it wrong, fix the Spec and log the change
+            in `wiki/specs/specs.log`.
+
+            **Supersedes:** none; `src/host/emits.ts` is new (Host companion, section 4).
+        acceptance
+            - The binding's Requirements hold, shown in real Chrome and Safari.
+            - `useActor(machine, { input, props })` shows this render's props before attach and queues a changed value
+              from a layout effect, in FIFO order with sends; a `props` option on `useActorByRef` is a type error.
+            - `useOnEmit` delivers an actor's emits after the commit of the first render at or after their turn, in
+              order, never from a discarded render; a fragment's emits come under its instance name and an .each
+              copy's key.
+            - Server rendering delivers no emit.
+            - Fixtures first (@convention.fixtures): step 18 of @convention.fixture-catalog: `pay`, `sign-in`,
+              `session`, `command-palette`, `number-input`, `search`, `kanban`, `chat` gain the features, scenarios and
+              sources of their rows; each scenario red before the build, and the step's cells marked used at the close.
+            - Types: the typed surfaces this acceptance names above are held to @convention.public-types: an exact
+              two-sided pin in `tests/types/` and a user snippet with no annotation for each.
+            - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
+              would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
+              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
+              follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
+              Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
+              two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Host.R2,
+              @spec.Host.R3, @spec.Host.R15, @spec.Host.I3, @spec.Host.I4, @spec.Host.I24, @spec.Changes.R19,
+              @spec.Changes.R20; the Invariants its tests check after every step are @spec.Host.I2 to @spec.Host.I4,
+              @spec.Host.I6, @spec.Host.I24 (tests T1, T6, T8), @spec.Changes.I5, @spec.Changes.I14, @spec.Changes.I16.
+            - Claims named by @proposal.plan-delivery-audit (row 21): `useNow(every)` (@plan.React, @plan.Package). It
+              holds, or is moved out with a recorded reason.
+            - Claims named by @proposal.plan-delivery-audit-2 (items 1, 6): `InvalidProps` as a `SchemaValidation`
+              reason; a selector exception is cached beside the snapshot it read, not re-run on unchanged data, and
+              retried on a relevant change. Each holds, or is moved out with a recorded reason.
+            - Claims moved from @task.V3.T48 (the React halves of claims 13, 23, 25 and claim 41's React part;
+              @plan.LazyFeatures.O1, O2, O4): (13) hooks never call `load`, since a ref carries its machine's code, and
+              there is no separate lazy hook; (23) a failed adoption reaches a hook as @plan.React.O5's error delivery;
+              (25) render, lookup-only hooks, `getSnapshot` through a hook and `useView` never adopt a lazy entry; (41)
+              before adoption, a hook holding the ref reads the transferred server-view snapshot without registering the
+              feature. Each holds, or is moved out with a recorded reason.
+    T106
+        title       Rules with `.rules(build)`: invariants, turns and terminals, judged by Story tooling, with coverage
+        status      done
+        priority    high
+        parent      [@T137]
+        blocked_by  [@task.V3.T109, @task.V3.T110, @T98, @T114, @task.V3.T113, @task.V3.T22]
+        satisfies   [
+                    @plan.Rules.O1,
+                    @plan.Rules.O2,
+                    @plan.Rules.O3,
+                    @plan.Rules.O4,
+                    @plan.Rules.O5,
+                    @plan.Rules.O6,
+                    @plan.Rules.O7,
+                    @plan.Rules.O8
+                    ]
+        description
+            Build @plan.Rules as @proposal.external-rules settles it (the user, 2026-11-22): a chained `.rules(build)`
+            on the value `machine()`, `trait()` and `subroutine()` return gives it typed tokens
+            (`OrderMachine.rules.PaidHasReceipt`); rules are optional, and only Story tooling judges them (Stories,
+            generated runs, sweeps, `propertyTest`), never a Runtime. `flow check` proves terminals, so does Story
+            start, and rule coverage reports what no run exercised and every value with no rules. Terminals,
+            `RuleSubjectUnreachable`, `RulesBypassed` and the unknown-key refusal extend @task.V3.T22's `flow check`
+            analyzer, and a break is one more `Broken` in @task.V3.T114's run verdict.
+
+            **Why now:** an app's guarantees are hand-written checks in single Stories today (NUMBER-12's bounds
+            filter), which the generator and sweeps never judge. The earlier `rules`-in-the-body design, the Runtime
+            `rules` option and `RuleBroken` evidence are superseded by the user's 2026-11-22 decision; only Plan Q1
+            is open.
+
+            **Read first:** @plan.Rules (every outcome; its goal lists what was not adopted and why), @plan.Testing
+            (Stories, the generator, sweeps), @plan.Machines.O1 (fragments, tokens, `S.X.is`),
+            code:packages/flow-state-v3/tests/rules/rules.ts (Flow's run rules; `checked` is deleted by @task.V3.T114),
+            code:packages/flow-state-v3/tests/number-input/stepper.test.ts (NUMBER-12); @proposal.external-rules (the
+            design; its API, refusals and Story cases), @spec.Types.R9, @spec.Types.I12, @spec.Types.I13,
+            @spec.Types.Q19 (code:wiki/specs/v3/Types.md); @spec.Host.R8, @spec.Host.R11, @spec.Host.R12,
+            @spec.Host.I14, @spec.Host.I15, @spec.Host.I25 (code:wiki/specs/v3/Host.md).
+
+            The linked Spec is pre-coding analysis: follow it as best-guess guidance for how to build, not a strict
+            contract; it should help a lot. Where building shows it wrong, fix the Spec and log the change
+            in `wiki/specs/specs.log`.
+
+            **Supersedes:** the `checked` helper and the `breaches`/`breachesOf` names in
+            code:packages/flow-state-v3/tests/rules/rules.ts (Host companion: rules return `Broken`; shared with
+            @task.V3.T114, which the Spec makes the owner of the verdict and judge). Do not delete it before its
+            replacement lands and the suite passes.
+
+            **Risk:** the type surface: `Machine<D, N>` reads `N` from the keys of the builder's result alone (no body
+            capture, @spec.Types.Q19), the trait and subroutine forms and an app's tokens for placed fragments are
+            unspiked on the real package, and a body written apart from its `machine` call, typed by `Flow.BodyTokens`,
+            must still compile (@plan.Rules.O3); write the type tests first. Rules read private memory, which the public
+            snapshot hides, so `verdictOf` reads the run's internal incarnation records. Rules over `operations` depend
+            on when a row turns busy (@plan.Rules.Q1). @plan.Rules.O7 needs traits and subroutines (@task.V3.T109) and
+            the raise (@task.V3.T110, whose `hostEvents` the rules builder's `E` includes); its `Story.fragment` part
+            lands with @task.V3.T109.
+
+            **Approach:** amend the existing rule sections of @spec.Types (@spec.Types.R9, RuleTyping) and @spec.Host
+            (@spec.Host.R8, @spec.Host.R12, @spec.Host.I25) where building shows them wrong (no new Spec), then write
+            the requirements as failing checks: type tests (@plan.Rules.V1), then the construction refusals
+            (`RulesEmpty`, `RuleNameTwice`, `InvalidName`, `RulesWrongSubject`, an unknown key), the terminal proof and
+            the rule sets that @task.V3.T114's `storyCompiled` calls (T114 builds `storyCompiled`, `RulesDiffer` and
+            `RuleThrew`), the rules handed to @task.V3.T114's `verdictOf`, rule coverage, `flow check` (terminals,
+            `RuleSubjectUnreachable`, `RulesBypassed`) and the lint rules `no-bare-export` and `rules-argument`. No
+            Runtime switch, `enabled` flag or `RuleBroken` evidence is built. Rename the run rules' `breaches` and
+            `breachesOf` to `broken` and `brokenOf` in the same change. Measure the suite with rules on and off before
+            setting a budget.
+
+            **Build-time choice (rules across copies and the static proofs):** @spec.Types and @spec.Host cover the rule
+            sections; @plan.Rules fixes the behaviour, these four mechanisms are the builder's to choose and test.
+
+            1. Judging a fragment rule per placement and `.each` copy. A: `verdictOf` walks each published copy by
+               address (@spec.Changes instances) over the run's evidence and calls the rule with that copy's before and
+               after. B: the core records, per turn, the addresses whose fragment state changed, and `verdictOf` visits
+               only those. A is simpler and matches "judged on each copy separately"; B is O(changed copies), which
+               @spec.Host.R10's per-step cost rule may require. Test: a 150-copy fan-out Story with rules on; if A's
+               cost per step grows with copies past the bench budget, take B. Both must skip a copy's entry, reset
+               and exit.
+            2. The terminal proof in `flow check`. A: a pass over `Compiled` that, per listed terminal, collects every
+               handler that may fire there (ancestors, subroutine exits, `onContext`, schedules, late endings) and
+               reports each edge out as `TerminalLeft`. B: reuse @task.V3.T22's reachability graph and ask whether an
+               edge leaves the terminal's subtree. A names the handler directly (the Plan's error text needs it); B
+               shares one graph with `RuleSubjectUnreachable`. Test: the planted edges of @plan.Rules.V5 (a schedule, a
+               late ending, an ancestor handler, a subroutine exit) each give exactly one `TerminalLeft` under both; a
+               branch whose state-token guard excludes the terminal gives none (not an error).
+            3. `RuleSubjectUnreachable`: computed from the same graph as 2, over-approximating guards as passable, so it
+               is never false. If 2 picks A, build the reachable-state set once in `Compiled`'s derived fields
+               (@spec.Types `DerivedFields`) and read it here.
+            4. Rule coverage counting. A: the run counts, per rule token and placement, the judgments whose subject held
+               (state `in` and event `on`), summing copies (@plan.Rules.O5). B: count every judgment. A is the Plan's
+               "exercised"; B inflates coverage with vacuous passes. Take A; test with a rule whose `in` state is never
+               reached: it must list as unseen with that reason.
+
+            May change: `packages/flow-state-v3/src/` (a new `rules.ts`), `src/host/testing/` (the rule sets and
+            terminal proof `storyCompiled` calls; `storyCompiled` itself is @task.V3.T114's), `tests/`, `fixtures/`, the
+            lint rules; @plan.Rules only through @plan.Pending, when the build shows it wrong.
+        acceptance
+            - The rule sections of @spec.Types and @spec.Host (@spec.Types.R9, RuleTyping, @spec.Host.R8,
+              @spec.Host.R12, @spec.Host.I25) amended, each change logged in `wiki/specs/specs.log`; no new Spec.
+            - @plan.Rules.V1 to @plan.Rules.V7 pass (V6: nothing judges outside a Story); V8 passes for host Stories and
+              for `Story.fragment` (built by @task.V3.T109).
+            - Rule cost on the suite is measured with rules on and off and recorded in a comment on this Task.
+            - `nub run check` and the suite pass.
+            - Types: the typed surfaces this acceptance names above are held to @convention.public-types: an exact
+              two-sided pin in `tests/types/` and a user snippet with no annotation for each.
+            - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
+              would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
+              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
+              follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
+              Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
+              two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Types.R9,
+              @spec.Types.I12, @spec.Types.I13, @spec.Types.Q19, @spec.Host.R8, @spec.Host.R11, @spec.Host.R12,
+              @spec.Host.I14, @spec.Host.I15, @spec.Host.I25; the Invariants its tests check after every step are
+              @spec.Types.I12, @spec.Types.I13 (tests T1, T4, T9), @spec.Host.I14, @spec.Host.I15, @spec.Host.I25 (tests
+              T1, T2, T8).
+            - Refusals and checks of @proposal.external-rules each have a test: `RuleNameTwice`, `InvalidName`,
+              `RulesEmpty`, `RulesWrongSubject`, the unknown-key refusal by construction and `flow check`,
+              `RulesBypassed`, and the lint rules `no-bare-export` and `rules-argument`.
+    T108
+        title       Story presentation and the UI bridge: StoryPlayer, definePresentation, handle
+        status      done
+        priority    high
+        blocked_by  [@T30, @T29, @T49]
+        satisfies   [
+                    @plan.Testing.O4,
+                    @plan.Testing.O9,
+                    @plan.Presentation.O1,
+                    @plan.Presentation.O2,
+                    @plan.Presentation.O3,
+                    @plan.Presentation.O4,
+                    @plan.Presentation.O5,
+                    @plan.Presentation.O6,
+                    @plan.Presentation.O7,
+                    @plan.Presentation.O8,
+                    @plan.Presentation.O9,
+                    @plan.Presentation.O10,
+                    @plan.Presentation.O11
+                    ]
+        description
+            Build @plan.Presentation (the UI bridge and Story presentation) and @plan.Testing.O9 over the React bindings
+            @task.V3.T30 builds: `handle` (React and DOM forms, per-prop `{ send, also }`, `handle.declare`,
+            `handle.callback` with `sends`, `handle.skip`, `handle.presenting`), `.from` on event constructors,
+            `connect`, origin on sends, the frame Surface, `observe`, `StoryPlayer` and `definePresentation` with
+            autoplay and interactive playback, and `PlaybackReport`.
+
+            **Why now:** @proposal.ui-bridge was accepted (the user, 2026-11-27) and replaces the bippy proposal this
+            Task waited on.
+
+            **Read first:** @plan.Presentation, @plan.Testing.O4, @plan.Testing.O9, @plan.React,
+            code:wiki/plans/flow/references/checkout/app/presentation.ts,
+            code:codebases/base-ui/packages/react/src/merge-props/mergeProps.ts,
+            code:codebases/ui-sdk/packages/react/src/use-primitive.tsx.
+
+            **Risk:** `handle`, `.from`, `handle.skip` and `handle.presenting` ship in production bundles; only the
+            registry, `observe` and the player stay on `flow-state/testing`. Measure the bundle and the per-commit
+            ref cost.
+        acceptance
+            - @plan.Presentation's outcomes hold in React and raw DOM, shown in real Chrome and Safari, on the inbox
+              example and the fixture views @plan.Presentation.O8 names.
+            - `StoryPlayer` plays, steps and scrubs a recorded run without executing again; playback starts no Flow
+              work; scenes reject unknown checkpoints (@plan.Testing.O9, @plan.Testing.V9).
+            - @plan.Presentation's verification V1 to V16 pass, each with its Story of the wrong ending.
+            - The Package.plan route name lists are amended for the new names (@plan.Presentation.O10) with the user's
+              yes before code.
+            - Types: `definePresentation(story, { scenes })` takes scene checkpoints from the Story's literal checkpoint
+              names, and a fragment-alone Story is a type error; `handle(search, { onChange:
+              Search.E.QueryChanged.from((e) => ({ query: e.currentTarget.value })) })` types with no annotation, and a
+              `.from` returning fields that are not the event's is a type error; `handle.callback(actor, build, { sends
+              })` takes constructors of the actor's own events. Pinned two-sided under @convention.public-types (PT7).
+            - Correctness: no v3 Spec covers this yet; when its Spec exists, the Epic's Correctness item applies in full
+              (fixture app, Story plus the Story of the wrong ending, two-sided type pins, a Story of the wrong ending
+              per new runtime rule).
+            - Claims named by @proposal.plan-delivery-audit (row 27): `source()`, `Surface.ensure`, `FlowProvider`'s
+              `surface` prop, `play()` pacing `maxWait` and `minDwell` (@plan.Presentation). Each holds, or is moved out
+              with a recorded reason.
+            - StoryFrame (@spec.Stories.R27, @plan.Testing.O4's StoryFrame sentences): `<StoryFrame frame tab?>` is
+              `FlowProvider` over a frame Surface; it renders real components with no attachment, restoration or
+              operation start, an absent actor is a gap with its pre-attach snapshot, a lookup returns null, `useNow` is
+              the frame's now and a click sends nothing; `tests/pending/stories/story-frame.test.ts` turns green
+              [decided: agent orchestrator 2026-11-29] (@proposal.presentation-routes Q6).
+
+    T114
+        title       Run verdict: what fails a run
+        status      done
+        priority    medium
+        parent      [@T137]
+
+        blocked_by  [@task.V3.T69, @task.V3.T70]
+        satisfies   [@plan.Testing.O6, @plan.Testing.O8]
+        description
+            Build what fails a run: the verdict (`verdictOf`) and its judge, `propertyTest` with `PropertyTestFailed`,
+            end-of-run cleanup with evidence, `UnusedWireRule`, and the CLI exit table (`story run`'s exit code for a
+            rejected run, from @task.V3.T29), per @spec.Host.R8 to @spec.Host.R14.
+
+            **Why now:** carved from @task.V3.T29 in the breakdown review (the orchestrator, 2026-11-20): these three
+            are the run's verdict, one state of its own, and @task.V3.T106's rule judging reads it, so it need not wait
+            for the rest of Story and Fake.
+
+            **Read first:** @plan.Testing.O6, @plan.Testing.O8, @spec.Stories, @task.V3.T63, @task.V3.T69, @task.V3.T70;
+            @spec.Host.R8 to @spec.Host.R14, @spec.Host.I13 to @spec.Host.I17, @spec.Host.I21 to
+            @spec.Host.I23 (code:wiki/specs/v3/Host.md).
+
+            The linked Spec is pre-coding analysis: follow it as best-guess guidance for how to build, not a strict
+            contract; it should help a lot. Where building shows it wrong, fix the Spec and log the change
+            in `wiki/specs/specs.log`.
+
+            **Supersedes:** `packages/flow-state-v3/tests/rules/rules.ts` `checked` (deleted: rules return `Broken`),
+            code:packages/flow-state-v3/src/host/testing/steps.ts#StoryScriptFault (renamed from `StoryFailed`),
+            code:packages/flow-state-v3/src/host/testing/generate.ts#propertyTest (runs every seed) and the exit table
+            of code:packages/flow-state-v3/src/host/cli/main.ts (Host companion, section 4). Do not delete it before its
+            replacement lands and the suite passes.
+
+            Machine rules ride the values a run holds (`.rules(build)`, @plan.Rules.O6), not `Compiled.rules`.
+            `verdictOf` judges them once over the run's evidence after the run, through `storyCompiled`, with no live
+            judge, no per-Runtime `last` map and no `RuleBroken` evidence; it reads the run's internal incarnation
+            records, since rules read private memory. Host R8 becomes "a Story that breaks a rule fails, however it was
+            run" (a plain Runtime test judges nothing). Read @proposal.external-rules section 2. This Task builds
+            `storyCompiled` (@spec.Host.I25: every Story route starts through it; two values of one id with different
+            rules are refused as `RulesDiffer`; each ruled value's terminals are proved at Story start) and `RuleThrew`
+            (I21); @task.V3.T106 supplies the rule sets and the terminal proof it calls.
+
+            May change: `src/host/testing/`, `tests/`, `fixtures/`. Evidence: this Task's comments.
+
+            False pass: a run that passes with a leaked resource or an unused wiring rule → caught by a Story that leaks
+            each and a planted fault that skips the cleanup check.
+        acceptance
+            - `PropertyTestFailed` is the verdict of a failed property run, with its evidence (@plan.Testing.O6), shown
+              by a Story test.
+            - End-of-run cleanup is checked and reported with evidence (@plan.Testing.O8); `UnusedWireRule` is reported
+              for a wiring rule no step used.
+            - No route skips the verdict, an expected break is matched, and the CLI's exit is a function of the verdict
+              (@spec.Host.R8, @spec.Host.R11, @spec.Host.R13), each shown by a Story test.
+            - `storyCompiled` refuses `RulesDiffer` and proves terminals at Story start, and a throwing rule is
+              `RuleThrew` (@spec.Host.I25, @spec.Host.I21), each shown by a Story test.
+            - `nub run check` and the suite pass.
+            - Types: `propertyTest` rejects with `PropertyTestFailed`, whose `result` carries the Story's definitions
+              (not `AnyDefinition`); if `verdictOf` is exported it returns the closed verdict union (@plan.Testing.O6).
+              Snippet: `(error: PropertyTestFailed<typeof story>) => error.result.evidence`. Pinned two-sided under
+              @convention.public-types (PT7).
+            - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
+              would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
+              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
+              follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
+              Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
+              two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Host.R8 to
+              @spec.Host.R14, @spec.Host.I13 to @spec.Host.I17, @spec.Host.I21 to @spec.Host.I23; the Invariants its
+              tests check after every step are @spec.Host.I13 to @spec.Host.I18, @spec.Host.I21 to @spec.Host.I23 (tests
+              T1–T3, T5, T8).
+    T115
+        title       Server data: dehydrate, hydrate and the merge table
+        status      done
+        priority    high
+
+
+        blocked_by  [@T24, @T98, @T48, @T28]
+        satisfies   [
+                    @plan.ServerRendering.O1,
+                    @plan.ServerRendering.O2,
+                    @plan.ServerRendering.O3,
+                    @plan.ServerRendering.O5,
+                    @plan.ServerRendering.O6,
+                    @plan.Testing.O7,
+                    @plan.Inspection.O2,
+                    @plan.Runtime.O5
+                    ]
+        description
+            Build server data: `dehydrate`, `hydrate` and the one merge table that decides what the client keeps.
+
+            **Why now:** split from @task.V3.T30 in the breakdown review (the orchestrator, 2026-11-20) by state: the
+            React binding's attach state and the transferred server data are separate. The merge table is one state
+            (actors, resources, entity fields and lazy entries), so one Task owns all its rows.
+
+            **Read first:** @plan.ServerRendering, @task.V3.T24 (supplies the per-field version comparator),
+            @task.V3.T48 (supplies the adoption state), both as values, and @task.V3.T28 (`ready`); @spec.Records.R9,
+            @spec.Records.R17, @spec.Records.R18, @spec.Records.I19 (code:wiki/specs/v3/Records.md);
+            @spec.Operations.R12, @spec.Operations.I24, @spec.Operations.Q13 (code:wiki/specs/v3/Operations.md).
+
+            The linked Spec is pre-coding analysis: follow it as best-guess guidance for how to build, not a strict
+            contract; it should help a lot. Where building shows it wrong, fix the Spec and log the change
+            in `wiki/specs/specs.log`.
+
+            **Supersedes:** none; `Source.Hydrate` and the precedence table are new (Records companion, hole H4: the
+            merge is not designed).
+
+            **Background:** the outcomes this Task satisfies are @plan.ServerRendering.O1, @plan.ServerRendering.O2,
+            @plan.ServerRendering.O3, @plan.ServerRendering.O5, @plan.ServerRendering.O6, @plan.Testing.O7,
+            @plan.Inspection.O2 and @plan.Runtime.O5.
+
+            **Approach:** the merge table has one row each for actors, resources, entity fields and lazy entries; the
+            Story `hydrate` step runs it. It reads `ready` from @task.V3.T28, which owns the session boot queue.
+
+            May change: `src/`, `fixtures/`, `tests/`. Evidence: this Task's comments.
+
+            False pass: a merge tested with an empty client → caught by Stories that hydrate over client work in
+            each row.
+
+            **Open question for the requirements phase** [decided: agent orchestrator 2026-11-28]: @plan.LazyFeatures.O4
+            says a loaded entry adopts "when its load finishes or at the first attach holding its ref, whichever comes
+            later", while @plan.LazyFeatures.O1 says a ref already carries its machine's code, so an attach holding the
+            ref holds the code and adopts at once (@spec.Host.R20). Settle with two traces before building the
+            post-ready loads. Why: raised by @task.V3.T48's requirements and left undecided there. Reverse: decide it
+            in T48.
+        acceptance
+            - Dehydrate, bounded settling, confirmed-data transfer, merging and request isolation hold
+              (@plan.ServerRendering.O1, @plan.ServerRendering.O2, @plan.ServerRendering.O3, @plan.ServerRendering.O5,
+              @plan.ServerRendering.O6), shown by Story tests through the `hydrate` step (@plan.Testing.O7).
+            - The merge table has a row for actors, resources, entity fields and lazy entries, each shown by a Story
+              that hydrates over client work; a paused timer transfers its `left` unchanged; the shape digest leaves out
+              props and emits.
+            - Payloads go through the one codec (@plan.Inspection.O2) and hydration sets silent
+              baselines (@plan.Runtime.O5).
+            - Fixtures first (@convention.fixtures): the hydrate rows of @convention.fixture-catalog gain their
+              scenarios; each red before the build, and those cells marked used at the close.
+            - Types: `dehydrate(setup, prepare, { within })` infers `A` from the setup and returns
+              `Promise<Hydration<A>>`; a setup with persistence is a type error; the Story `hydrate` step takes a
+              `Hydration` of the Story's app (@plan.ServerRendering.O1, @plan.ServerRendering.O4). Snippet: `await
+              dehydrate(setup, (runtime) => runtime.ready, { within: "2 seconds" })` is `Hydration<typeof shop>`, and
+              `<Hydrate payload={payload}>` takes it with no cast. Pinned two-sided under
+              @convention.public-types (PT7).
+            - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
+              would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
+              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
+              follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
+              Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
+              two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Records.R9,
+              @spec.Records.R17, @spec.Records.R18, @spec.Records.I19, @spec.Operations.R12, @spec.Operations.I24; the
+              Invariants its tests check after every step are @spec.Records.I14, @spec.Records.I19 (tests T10),
+              @spec.Operations.I24 (tests T4).
+            - Claims named by @proposal.plan-delivery-audit (row 20): a `sensitive: true` annotation is treated like
+              `Schema.Redacted` and kept off the client base (@plan.FlowState, @plan.ServerRendering). It holds, or is
+              moved out with a recorded reason.
+            - Claims named by @proposal.plan-delivery-audit-2 (row 14, item 18): codes `DehydratePersistentSetup`,
+              `DehydrateUnsettled`, `ConcurrentCapture`, `DehydrateCommitInFlight`, `HydrateOutsideProvider`,
+              `HydrationCrossRequest`, `HydrationScopeMismatch`, `HydrationIncompatible`, `HydrationMalformed`,
+              `HydrationRejected`, each in `CATALOG` with its class pinned (`HydrateOutsideProvider` and
+              `HydrationCrossRequest` as Defect). Each holds, or is moved out with a recorded reason.
+            - Claims moved from @task.V3.T48 (claims 39-43 and the hydration half of 44; @plan.LazyFeatures.O4): (39)
+              server preparation with refs adopts synchronously, through @spec.Host.R20's `Adopt` step; (40) transferred
+              lazy entry ids must name entries declared lazy in the client app, otherwise hydration rejects with
+              `HydrationMalformed`, so a payload cannot choose code to import; (42) after `ready()` resolves, the client
+              loads transferred inactive entries in parallel, each bounded by a named Runtime default (D25), `ready()`
+              never waits for them, a Hydrate boundary committed later starts loads for its own entries, and a loaded
+              entry adopts at the later of its load finishing and the first attach holding its ref, installing its
+              transferred state under the merge rules; (43) a rejected or timed-out load reports `EntryLoadFailed` with
+              its cause, the entry stays inactive, its transferred state provisional and its persisted data dormant, and
+              the next attach retries, never losing the transferred truth; (44) during hydration Stories never call
+              `load`, and a transferred lazy entry stays inactive until a Story command holding its machine or ref
+              adopts it. Each holds, or is moved out with a recorded reason.
+    T116
+        title       Next.js host proofs
+        status      done
+        priority    medium
+        blocked_by  [@T30, @T115]
+        satisfies   [@plan.ServerRendering.O4, @plan.ServerRendering.O7]
+        description
+            Prove streaming and navigation work on real Next.js hosts: request render and hydrate without mismatch,
+            React 18 and 19.
+
+            **Why now:** split from @task.V3.T30 in the breakdown review (the orchestrator, 2026-11-20): the host proofs
+            are checks of the binding and the server data, with no state of their own, and run after both.
+
+            **Read first:** @plan.ServerRendering.O7, @task.V3.T30, @task.V3.T115.
+
+            May change: `fixtures/`, `tests/`, the Next.js host proof folder. Evidence: this Task's comments.
+
+            False pass: a host proof on a fake page → caught by a run on a real Next.js host.
+        acceptance
+            - Request render and hydrate run without a mismatch on Next.js hosts: React 19 on the App Router with
+              streaming and navigation, React 18 on the Pages Router with navigation; streaming on React 18 is proven on
+              a plain React host, since Next's App Router needs 19 (@plan.ServerRendering.O7; @proposal.next-host-proofs
+              Q2, the user 2026-11-29).
+            - Moved from @task.V3.T30 and @task.V3.T49 (2026-11-28, while @task.V3.T115 is deferred): the hydrate
+              overlay, the `<Hydrate>` component, the first server render matching (@plan.ServerRendering.O4), claim 41
+              (before adoption, a hook holding the ref reads the transferred server-view snapshot without registering
+              the feature), and hydration provenance in `inspect(runtime)`. Each holds, or is moved out with a
+              recorded reason.
+            - Each proof runs on the real host, and a fault planted in the hydrate path is caught there.
+            - Correctness: no v3 Spec covers this yet; when its Spec exists, the Epic's Correctness item applies in full
+              (fixture app, Story plus the Story of the wrong ending, two-sided type pins, a Story of the wrong ending
+              per new runtime rule).
+            - From @task.V3.T115's close review: `<Hydrate>` holds each hydrated actor until its first attach
+              (@plan.ServerRendering O5), so a hydrated actor's server state is never lost to the free grace; a Story of
+              the wrong ending shows it.
+            - From @task.V3.T115's close review: a red shows the first `ensure`'s own use and ref overrides survive the
+              hold's release, and the client's stream-key and stream-position checks are shown through the hydration
+              gate on a real payload, not only the helper.
+
+    T125
+        title       Entity store: confirmed records
+        status      done
+        priority    medium
+        parent      [@T24]
+
+        blocked_by  [@task.V3.T122, @task.V3.T92]
+        description
+            Build the entity store's confirmed records: what confirmed data a machine's persistence saves, and its
+            reference rows.
+
+            **Why now:** the first half of @task.V3.T24, split by state (@spec.Records.R18).
+
+            **Read first:** @spec.EntityStore (`R1`, `R3`, `R4`, `EntityRefRows`, code:wiki/specs/v3/EntityStore.md),
+            @spec.Records `algorithm` (Reference table, Data layer records); @spec.Records.R9, @spec.Records.R15,
+            @spec.Records.R18, @spec.Records.I8, @spec.Records.I10 (code:wiki/specs/v3/Records.md).
+
+            The linked Spec is pre-coding analysis: follow it as best-guess guidance for how to build, not a strict
+            contract; it should help a lot. Where building shows it wrong, fix the Spec and log the change
+            in `wiki/specs/specs.log`.
+
+            **Supersedes:** none; the entity record is new code (H12 resolved in @spec.EntityStore).
+        acceptance
+            - The entity record's reference table is total, shown by the type and by a mutation test over its alphabet.
+            - Types: none. Both this Task and @task.V3.T126 build internal entity records; "shown by the type" here is
+              an internal exhaustiveness pin, not a public word.
+            - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
+              would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
+              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
+              follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
+              Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
+              two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Records.R9,
+              @spec.Records.R15, @spec.Records.R18, @spec.Records.I8, @spec.Records.I10; the Invariants its tests check
+              after every step are @spec.Records.I8, @spec.Records.I10, @spec.Records.I16, @spec.Records.I18,
+              @spec.Records.I19 (tests T7, T9, T10, T15).
+    T126
+        title       Entity store: claims
+        status      done
+        priority    medium
+        parent      [@T24]
+
+        blocked_by  [@T125, @task.V3.T121]
+        description
+            Build the entity store's claims: unconfirmed fields held by an Attempt, living in the lane head.
+
+            **Why now:** the second half of @task.V3.T24 (@spec.Records.R18).
+
+            **Read first:** @spec.EntityStore (`R2`, `R5`, `R6`, `RecordQueue`, code:wiki/specs/v3/EntityStore.md),
+            @spec.Records `algorithm` (Data layer records); @spec.Records.R16, @spec.Records.R18, @spec.Records.I6,
+            @spec.Records.I7, @spec.Records.I11 (code:wiki/specs/v3/Records.md).
+
+            The linked Spec is pre-coding analysis: follow it as best-guess guidance for how to build, not a strict
+            contract; it should help a lot. Where building shows it wrong, fix the Spec and log the change
+            in `wiki/specs/specs.log`.
+
+            **Supersedes:** none; claims in the lane head are new code (H8 resolved in @spec.EntityStore).
+        acceptance
+            - A claim whose head is gone never leaves a field unconfirmed, shown by a reload sequence test.
+            - Types: none. It builds internal entity records, as @task.V3.T125 does; no public word is added.
+            - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
+              would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
+              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
+              follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
+              Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
+              two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Records.R16,
+              @spec.Records.R18, @spec.Records.I6, @spec.Records.I7, @spec.Records.I11; the Invariants its tests check
+              after every step are @spec.Records.I5 to @spec.Records.I7, @spec.Records.I11, @spec.Records.I19 (tests
+              T1–T6, T13, T15).
+    T132
+        title       Construction trust: intake
+        status      done
+        priority    high
+
+
+        blocked_by  [@task.V3.T131]
+        description
+            Build `intake`: one Schema per door, returning every finding of an argument at once.
+
+            **Why now:** the second half of @task.V3.T98, first in P5.
+
+            **Read first:** @spec.Operations `algorithm` (Construction trust), R10 and Q16; @spec.Operations.R10,
+            @spec.Operations.R11, @spec.Operations.I19, @spec.Operations.I23 (code:wiki/specs/v3/Operations.md);
+            @spec.Types.R11, @spec.Types.R13, @spec.Types.I4, @spec.Types.I5 (code:wiki/specs/v3/Types.md).
+
+            The linked Spec is pre-coding analysis: follow it as best-guess guidance for how to build, not a strict
+            contract; it should help a lot. Where building shows it wrong, fix the Spec and log the change
+            in `wiki/specs/specs.log`.
+
+            **Supersedes:** code:packages/flow-state-v3/src/core/boundary.ts#admitted (rewritten as `intake`'s lift) and
+            `contract.ts#trusted` (deleted; Types and Operations companions, fit tables). Do not delete it before its
+            replacement lands and the suite passes.
+        acceptance
+            - `intake` returns `Result<..., NonEmptyReadonlyArray<Finding>>` and never throws for a user value.
+            - A read of a user object's property that throws is one `Defect` finding at its path.
+            - Types: none. `intake` is internal (@spec.Operations, "Construction trust"); its `Result<…,
+              NonEmptyReadonlyArray<Finding>>` is pinned by its own tests.
+            - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
+              would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
+              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
+              follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
+              Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
+              two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
+              @spec.Operations.R10, @spec.Operations.R11, @spec.Operations.I19, @spec.Operations.I23, @spec.Types.R11,
+              @spec.Types.R13, @spec.Types.I4, @spec.Types.I5; the Invariants its tests check after every step are
+              @spec.Operations.I19, @spec.Operations.I23 (tests T4–T6), @spec.Types.I4, @spec.Types.I5, @spec.Types.I7,
+              @spec.Types.I14 (tests T4, T7–T9).
+    T137
+        title       Slice: Intake and rules
+        status      done
+        priority    high
+        description
+            Execution slice: its children run together through one requirements phase, requirements review, build and
+            build review.
+        acceptance
+            - Every child accepted, and the seams between the children checked by the slice review.
+
+    T138
+        title           Slice: Lazy features and hydrate
+        status          tombstone
+        priority        high
+        description
+            Execution slice: its children run together through one requirements phase, requirements review, build and
+            build review.
+        acceptance
+            - Every child accepted, and the seams between the children checked by the slice review.
+        deletion_reason
+            Split 2026-11-28 - T48 and T115 run as their own slices and T115 entity rows moved to T171
+
+    T139
+        title           Slice: The lock and channels
+        status          tombstone
+        priority        high
+        description
+            Execution slice: its children run together through one requirements phase, requirements review, build and
+            build review.
+        acceptance
+            - Every child accepted, and the seams between the children checked by the slice review.
+        deletion_reason
+            R48 breakdown review (2026-11-27): T27 and T30 own disjoint state and run as separate slices.
+
+    T164
+        title       Tagged variants through constructors and matchers; the two lint rules on
+        status      done
+        priority    medium
+        description
+            Every hand-built tagged variant and `_tag` string comparison in `packages/flow-state-v3/` is migrated to its
+            union's constructor and matcher, and lint-bomb's `no-hand-tagged-literal` and `no-tag-literal-comparison`
+            are switched on in `nub run check`.
+
+            **Why now:** lint-bomb's STYLE.md prescribes `Data.taggedEnum` constructors and `Schema.TaggedUnion` with
+            `.cases.X.make`, `.match` and `.isAnyOf`, but nothing enforced it, and the package drifted (the user found
+            it in the kanban toaster, 2026-11-25). The two rules were built and validated that day and left off: on
+            2026-11-25 they found, literals then comparisons, fixtures 10 and 10, `src/core` 27 and 49, `src/host` 77
+            and 52, `tests` 40 and 471, `bench` 0 and 12.
+
+            **Read first:** `tools/lint-bomb/RULES.md` (the two rules), `tools/lint-bomb/STYLE.md` (Data and Schema
+            variants), `nub run lint:tagged` (the on-demand run, config `tools/flow-state-lint/tagged.oxlintrc.json`).
+
+            **Approach:** literals first, everywhere; then comparisons in `src`, `fixtures` and `bench`. A hand-rolled
+            tagged type with no constructor (for example `Checked<T>` in `src/core/schedule-decision.ts`) becomes a
+            `Data.TaggedEnum` with one. Events built as raw literals in tests use the machine's event constructors. The
+            471 test comparisons are migrated where a union exists, or allowed in tests by `exceptPaths` with the
+            reason. Merge the overlap with `no-manual-tag-comparison`, which reports Effect values twice. Then switch
+            both rules on in `vite.config.ts` and delete `lint:tagged`.
+
+            **Risk:** a large mechanical diff across files other Tasks touch: run it when no other Task edits the
+            package, as its own slice.
+
+            May change: `packages/flow-state-v3/`, `tools/lint-bomb/`, `vite.config.ts`, `package.json`. Evidence: this
+            Task's comments.
+
+            False pass: sites silenced by line disables instead of migrated → caught by an `rg` count of disables for
+            the two rules, each with its reason, listed in the hand-over.
+        acceptance
+            - `nub run lint:tagged` reports zero, then both rules are on in `nub run check` at zero errors and warnings,
+              and `lint:tagged` with its config is deleted.
+            - Each remaining line disable for the two rules carries its reason (a constructor's own implementation,
+              encoded wire data); their `rg` count is in the hand-over.
+            - The overlap with `no-manual-tag-comparison` is resolved (merged or scoped) so a site reports once, with
+              lint-bomb's rule tests updated.
+            - The suite passes; no behaviour change (a refactor).
+            - Correctness: a refactor that adds no feature, so no fixture or Story is added; Types: none, no public
+              word changes.
+    T98
+        title       Raw-throw class: one general solution for construction trust and public refusals
+        status      done
+        priority    high
+        blocked_by  [@task.V3.T131, @T132]
+        satisfies   [@plan.Diagnostics.O1, @plan.Runtime.O1]
+        description
+            One general solution for the raw-throw class: no public path of Flow, built or handed out, throws anything
+            but a FlowError on any argument, and construction trusts only what it made.
+
+            **Why now:** parked, not now (the user, 2026-11-19): the class reached its third instance (T81's failure
+            limit, T94's sweep, T94's review) and was blocking core work; the user chose to leave the known instances in
+            as inverted tests and solve the class once, later, with a general design instead of case by case. This Task
+            holds everything the class owes so the core phases can proceed. Split in the breakdown review (the
+            orchestrator, 2026-11-20): this Task is construction trust, and it starts P5 (every feature builds on
+            constructed values); the error vocabulary (a closed `details.reason`, one name for a store refusal) went
+            to @task.V3.T100.
+
+            **Read first:** @task.V3.T81 (its full approach and requirements 1 to 19, in its comments), @task.V3.T94
+            (its review of 2026-11-18 and the decisions in its comments), @convention.boundaries; @spec.Operations.R10,
+            @spec.Operations.I19 (code:wiki/specs/v3/Operations.md); @spec.Types.R13,
+            @spec.Types.I4 (code:wiki/specs/v3/Types.md).
+
+            The linked Spec is pre-coding analysis: follow it as best-guess guidance for how to build, not a strict
+            contract; it should help a lot. Where building shows it wrong, fix the Spec and log the change
+            in `wiki/specs/specs.log`.
+
+            **Supersedes:** see @task.V3.T131 (doors) and @task.V3.T132 (`intake`), which carry the code list; this Task
+            closes them.
+
+            **Risk:** the known instances stay red as `it.fails` tests titled by Diagnostics R1; any later Task that
+            adds a public function inherits the gap until this lands. Run convergence here (threshold already passed):
+            every known instance red first, then one redesign from scratch for the whole class, with T81's and T94's
+            approaches as prior art only.
+
+            Owes, from T81: definitions, machines and tokens recognised by the `Symbol.for("flow-state/Made")` mark on
+            one shared frozen prototype plus the owner compare (@spec.Operations.R10), not by `~` marks; builders that
+            capture their arguments unread; one complete Schema decode per entry through `walkerOf`; its planted faults
+            `token-by-shape`, `builder-reads-early`, `decode-not-walker`. From T94's review: inert data that hands out
+            callable functions (a bound contract's `textOfKey`, an operation's `make`) — taken off the public types or
+            wrapped, with the surface walk entering inert data; the testing route walked too (`defineConfig(null)`);
+            `run()`'s lost catch-all; the `no-mark-probe` lint missing bracket reads.
+
+            May change: `src/`, `tests/`, `fixtures/`, `tools/lint-bomb/FLOW-STATE.md`, @spec.Types and @spec.Operations
+            with `specs.log` notes. Evidence: this Task's comments.
+        acceptance
+            - Every inverted test of the class (titled by Diagnostics R1) is green and no longer inverted.
+            - The surface test walks the root and testing routes and enters inert data: no reachable function is
+              unwrapped or unregistered.
+            - No `~owner`, `~flow` or `HandleId` remains in `src/`; a Flow-made value is recognised only by its
+              `flow-state/Made` mark and the owner compare (@spec.Operations.R10).
+            - No builder reads its arguments: each called with an all-traps-throw Proxy returns a value.
+            - `nub run check` and the suite pass.
+            - Types: the typed surfaces this acceptance names above are held to @convention.public-types: an exact
+              two-sided pin in `tests/types/` and a user snippet with no annotation for each.
+            - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
+              would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
+              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
+              follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
+              Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
+              two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
+              @spec.Operations.R10, @spec.Operations.I19, @spec.Types.R13, @spec.Types.I4; the Invariants its tests
+              check after every step are @spec.Operations.I19 (tests T5, T6), @spec.Types.I4 (tests T7, T9).
+
+    T170
+        title       CLI prettification round 2: tsc + oxc hybrid text outputs across all commands
+        status      done
+        priority    medium
+        description
+            Restyle all `flow` CLI text outputs (`check`, `story list`, `story run`, `trace`, `explain`, `--help`, and
+            CLI error envelopes) into the user-approved `tsc` + `oxc` hybrid format.
+
+            **Read first:** reference mockups in `wiki/plans/flow/references/cli-formats/` (`01-check.txt`,
+            `02-story-list.txt`, `03-story-run.txt`, `04-trace.txt`, `05-explain.txt`, `06-help-and-errors.txt`),
+            `code:packages/flow-state-v3/src/host/cli/main.ts`, `code:packages/flow-state-v3/src/host/cli/check.ts`,
+            `code:packages/flow-state-v3/src/host/cli/explain.ts`, `code:packages/flow-state-v3/src/host/trace.ts`.
+
+            **Approach:**
+            - Apply the unified visual hierarchy across all CLI text renderers (~92-100 col, monochrome-safe with TTY
+              ANSI color support, honoring `NO_COLOR`): aligned `tsc` anchor lines (`× error` / `! warn ` + fixed-width
+              code + clickable `file:line`), lightweight Oxc rail framing (`│` / `╰─ help:` / `╰─ next:`), compact
+              `section · counts` headers, and a single `────` footer divider.
+            - In `flow trace`, place warning/error markers (`!` / `×`) directly on the left rail column (`  !  #77 ...`)
+              instead of inside the rail (`  │  ! #77 ...`).
+            - Keep `--format json` envelopes (`{ version: 1, command, status, data, diagnostics }`) and `traceView(run)`
+              unchanged; update `tests/cli/` and trace text snapshots to match the new text format.
+
+            May change: `packages/flow-state-v3/src/host/cli/`, `packages/flow-state-v3/src/host/trace.ts`,
+            `packages/flow-state-v3/tests/cli/`, `packages/flow-state-v3/tests/transfers/`.
+        acceptance
+            - `flow check`, `flow story list`, `flow story run`, `flow trace`, `flow explain`, `--help`, and CLI error
+              outputs render in the approved `tsc` + `oxc` hybrid format matching
+              `wiki/plans/flow/references/cli-formats/01-check.txt` through `06-help-and-errors.txt`.
+            - `flow trace` places `!` and `×` markers directly on the left rail gutter (`  !  #seq ...` / `  ×
+              #seq ...`).
+            - ANSI color is applied only on TTY stdout/stderr when `NO_COLOR` is unset; plain monochrome output remains
+              aligned and scannable; `--format json` is untouched.
+            - `nub run check` (0 errors, 0 warnings) and `nub run test` pass with updated CLI/trace tests.
+
+    T171
+        title       Entity store redesign (Rev 3)
+        status      draft
+        priority    high
+        description
+            Build Entity Store Rev 3 from @proposal.entity-store-rev3 (finalized at commit `05a86902d`, superseding
+            @proposal.entity-store-redesign): normalized `AnswerView` (`Pending | Landed | Gone | Denied` with
+            `lastError?`) and `DerivedAnswerView`, `landedAt` split from `staleAfter`, confirmed `Absent` vs partial
+            `Pick` `missing`, versioned `SavedEntity.Tombstone` + `Entity.isDeleted` + overloaded `Entity.delete`,
+            `EntityView.contested`, `Entity.pick`, `Entity.where`, `write(tx).fields`, `read(c).one(E | Pick, at?)`,
+            `.carries`, `.alsoChanges`, `.staleOnChange()`, `.denied(tags)`, `.gone(tags)`, `serverMatches(input,
+            fields)`, chainable `ReadList.unordered()`, `O.<Domain>.invalidateAll`, `SnapshotDeps` `publishedCut`
+            reactivity, `FORMAT 10` persistence + Hydration R13 merge table, `RuntimeCut.domains` inspection, and
+            @task.V3.T172's displaced-settle `StillUnknown` fix.
+
+            **Read first:** @proposal.entity-store-rev3,
+            code:wiki/plans/flow/references/pages/2026-12-01-multitab-entity-api-changes.md, @spec.EntityStore
+            (code:wiki/specs/v3/EntityStore.md), @spec.Hydration, @spec.Records (code:wiki/specs/v3/Records.md),
+            @spec.Operations, @spec.Inspection, @plan.EntityDomains.
+
+            **Claims named by @proposal.plan-delivery-audit** (rows 1-5, 11, 14, 15, 17, 37) and
+            @proposal.plan-delivery-audit-2 (item 7), carried here: `confirms` applies `Patch` and `Row`; a read clears
+            omitted fields; `stale` is real; `alsoChanges` with `Entity.all`, `Entity.where`, `Entity.fields`;
+            `serverMatches` over record fields; an unversioned delta or mapper throw is dropped with `UserClosure`; lane
+            `hasMore`; `Entity.pick`, `.one(Entity, at?)`, `.list(Entity, at)`; `InputDecodeFailed` and
+            `ModuleDisabled`; C1 never predicts membership; `O.<Domain>.<entry>.clear` contract matches
+            @spec.EntityStore and @proposal.entity-store-rev3.
+
+            **Owed from @task.V3.T172's close review:** displaced settle hands `StillUnknown` (not raw channel) to the
+            entity store so held marks and queued writes are not released as if failed.
+        acceptance
+            - @proposal.entity-store-rev3 and @spec.EntityStore / @spec.Hydration / @spec.Records / @spec.Operations /
+              @spec.Inspection requirements and invariants hold on production, including `FORMAT 10` persistence/reload,
+              `T115` entity merge rows + `T116` entity-hydration proof, `T172` `StillUnknown` displaced settle,
+              `SnapshotDeps` `publishedCut` reactivity, and `RuntimeCut.domains`.
+            - All @proposal.plan-delivery-audit (rows 1-5, 11, 14, 15, 17, 37) and audit-2 (item 7) claims hold with
+              explicit tests.
+            - Types: `Entity.pick` / `EntityPick`, `Entity.where` / `EntityPredicate`, `Entity.isDeleted`, overloaded
+              `Entity.delete`, `write(tx).fields`, `read(c).one`, `.derivedFrom` (`DerivedAnswerView`), `.carries`,
+              `.alsoChanges`, `.staleOnChange`, `.denied`, `.gone`, `serverMatches(input, fields)`,
+              `ReadList.unordered`, `O.<Domain>.invalidateAll`, `AnswerView` (`Pending | Landed | Gone | Denied`),
+              `EntityView.contested`, `CATALOG.ModuleDisabled`, and `RuntimeCut.domains`, each with a no-annotation user
+              snippet, pinned two-sided in `tests/types/` under @convention.public-types (PT1 to PT8).
+            - Correctness: fixture apps exercise Entity Store Rev 3 end to end (@convention.fixture-catalog); each new
+              runtime rule has a Story and a Story of its wrong ending; `nub run check`, `nub run build`, and full `nub
+              run test` pass.
+        comment     2026-11-28T12:43:22Z
+            [decided: user 2026-11-28] T171 also owns the entity rows of @task.V3.T115's merge table (transfer of
+            confirmed entity data, pages, hasMore and staleness; version merge, contested-field and
+            stale-with-cause-hydrate rows), added to T115's merge module, plus @task.V3.T116's entity-hydration proof.
+            Why: split from T115 so hydration is not built twice. Reverse: T115 builds them.
+        comment     2026-12-04T08:33:00Z
+            Queued draft (the user, 2026-12-04): finalized via @proposal.entity-store-rev3 and @spec.EntityStore /
+            @spec.Hydration / @spec.Records at commit 05a86902d; do not start until the user finishes manual docs work.
+
+    T172
+        title       Operations claims: cancel by attempt, outcome values, passive get, key checks
+        status      done
+        priority    high
+        description
+            Build the Operations claims @proposal.plan-delivery-audit found unbuilt and unowned (rows 9, 13, 18, 19).
+
+            **Why now:** each was in @plan.Operations or @plan.Machines, satisfied wholesale by done Tasks, and never
+            named, so no review checked it. Row 9 can act on the wrong request.
+
+            **Read first:** @proposal.plan-delivery-audit, @plan.Operations, @plan.Machines, @spec.Operations.
+        acceptance
+            - `cancel(k, { attempt })` acts only on that Attempt; a cancel for an ended Attempt reports `CancelMissed`
+              and never touches a newer one (Operations:442-447), with a Story of the wrong ending.
+            - `Flow.NotSent` and `Flow.Unknown` exist as values (TaggedEnum and Schema), not types
+              only (Operations:159-164).
+            - The checks `DuplicatePlacement`, `VerbMismatch`, `KeyRequired`, `KeyOmitsInput`, `InvalidKey`,
+              `InvalidWrite` and `SelectedNoKey` hold, each with a must-flag and must-not-flag case
+              (Machines:662; Operations:57-306).
+            - `contract.get(snapshot, input)` passive read, or a recorded reason to drop it (Operations:432-434).
+            - Correctness and Types items per the Epic: fixture use, Stories of the wrong ending, two-sided type pins.
+            - Claims named by @proposal.plan-delivery-audit-2 (items 9, 13, 16): definition `handler(path, h)` and
+              `guard(path?, g)`; `key` and `item` refused as memory names in a trait placed with `.each`
+              (`ReservedField`); a declined `S.X` element reads `{ code: "NotInState", context: { state } }`, pinned by
+              a test. Each holds, or is moved out with a recorded reason.
+
+    T173
+        title       Runtime and boot guards
+        status      done
+        priority    high
+        description
+            Build the runtime and boot guards @proposal.plan-delivery-audit found unbuilt and unowned (rows 8, 10, 12).
+
+            **Why now:** each guards saved data or a hang and was satisfied wholesale without being named.
+
+            **Read first:** @proposal.plan-delivery-audit, @plan.Persistence, @plan.Runtime, @spec.Records, @spec.Host.
+        acceptance
+            - A capture with a non-durable context provider is refused with
+              `NonDurableContextProvider` (Persistence:123-125).
+            - Boot reports `HoldWithoutRecord` and lists `OldVersionActor` (Persistence:246, 262).
+            - `TurnStorm` evidence, the `AsksForever` check and the `EndedWithWork` warning (Runtime:161, 233-235).
+            - Correctness items per the Epic: fixture use and a Story of the wrong ending per guard.
+            - Claims named by @proposal.plan-delivery-audit-2 (row 14): codes `RestoreMissingInput` and
+              `ReservedReason`. Each holds, or is moved out with a recorded reason.
+            - Claims named by @proposal.plan-delivery-audit-2 (weak evidence, item 3): the `basedOn` lane-record claim
+              (@plan.Persistence, about lines 327-329) gets a second test, and restored unobserved entries start
+              `gcTime` at `ready` (@plan.Persistence, about line 216) get a test by name. Each holds, or is moved out
+              with a recorded reason.
+
+    T174
+        title       Check and diagnostic code triage
+        status      done
+        priority    medium
+        description
+            Triage the check reasons and diagnostic codes @plan.CommandLine and @plan.Diagnostics name that have no rule
+            (@proposal.plan-delivery-audit rows 33-35): build each that guards data or a lost ending, and move the rest
+            to `revisit.md` or out of the Plan with the user's yes.
+
+            **Read first:** @proposal.plan-delivery-audit, @plan.CommandLine, @plan.Diagnostics, `src/core/checks.ts`.
+        acceptance
+            - Each of the about 20 check reasons (row 34) and about 15 run and Story codes (row 35) is built with a
+              must-flag and must-not-flag case, or listed for the user as prune or defer with a reason.
+            - `check --watch` and `defineConfig({ tsconfig })` are built or recorded as deferred (row 33).
+            - Claims named by @proposal.plan-delivery-audit-2 (items 8, 15, routing gap): a test compares `CATALOG` with
+              the Plan's closed code list both ways; the `Interruption` code or a Plan amendment calling it a class; the
+              words `HostTimeWait`, `PropertyDefect`, `InvalidArtifactOperand`, `UnknownSelector`,
+              `ScheduleLeadsToWrite`, `UnusedOperation`, `FeedUnhandled`, `SharedFills`, `FillsNotPerKey`,
+              `PredictionNotRetained`, `UnresolvedHold`, `DuplicateListen`, `InputFieldForm`, `UnboundedBridge`,
+              `ActorAbsent`, `AlreadyEntered`, `NotEntered`, `NothingHeld`, `NoConnection` are each built or listed for
+              the user. Each holds, or is moved out with a recorded reason.
+            - From @task.V3.T172's close review: `InvalidKey` evidence names the offending key path. It holds, or is
+              moved out with a recorded reason.
+            - From @task.V3.T29's close review: delete the unused `runOver` and `runUnjudgedOver` in
+              `src/host/testing/run.ts` (they step without draining and nothing calls them).
+
+    T175
+        title           CLI outputs: the user's own redesign pass
+        status          tombstone
+        priority        medium
+        description
+            The user goes over every `flow` CLI output on real fixtures and redesigns them once more, then the agreed
+            outputs are built.
+
+            **Deferred.** [deferred: user 2026-11-29] "record a future tasks where i will go over these myself and
+            redesign the outputs once more. stays deferred." Reopen if: the user picks it up.
+
+            **Inputs gathered so far (for the user's pass):**
+            - The accepted mockups and the noise budget in `wiki/plans/flow/references/cli-formats/` (00 to 13), which
+              @task.V3.T31 and @task.V3.T154 build to.
+            - Internal wiring still visible in today's trace (`nub run flow trace shop/pulse-reload-mid-add --step 5
+              --all`): raw actor keys (`Shop/Cart/{"owner":"main"}`), store record keys (`actor/...`, `work/...`), task
+              and call ids (`task work#8 capture#1`, `call/call-0000…-10`), evidence numbers and rule paths.
+            - Over-redaction from @task.V3.T49's Inspection Q15: plain fixture values (`lineId`, `cartId`, memory diffs)
+              and Attempt ids print as `hmac:` digests in terminal traces, inconsistently with the same values shown raw
+              nearby; @plan.Inspection O5 says inputs leave as digests "in artifacts". The orchestrator's proposal:
+              terminal output digests only Schema-sensitive fields, artifacts digest every value, ids never digested.
+            - `warning NoDigestKey` printed on every trace run, even when nothing sensitive was digested.
+
+            **Read first:** `wiki/plans/flow/references/cli-formats/`, @plan.CommandLine, @plan.Inspection O5,
+            @spec.Inspection (R10, Q15), @task.V3.T31.
+        deletion_reason
+            Folded into T31 by the user 2026-11-29 - T31 opens with the output review and redesign pass
+
+    T176
+        title       Rename InvalidProps to PropsRefused
+        status      done
+        priority    low
+        blocked_by  [@T108]
+
+        description
+            Rename the props refusal reason `InvalidProps` to `PropsRefused`, matching its siblings `InputRefused`
+            and `InputUnencodable`.
+
+            **Why now:** the user chose the name on 2026-11-29 (@plan.Pending D45 and @spec.Changes now say
+            `PropsRefused`); @task.V3.T30 built `InvalidProps`.
+
+            **Read first:** @task.V3.T30, `wiki/plans/flow/references/pages/T30-react-bindings.md`.
+
+            Owns no runtime state: one builder and one close review with a blind sidecar.
+        acceptance
+            - `rg InvalidProps packages/flow-state-v3 apps/docs wiki/plans/flow/references/pages` returns nothing; code,
+              tests, type pins, `CATALOG`, the message table and generated docs say `PropsRefused`.
+            - Types: `PropsRefused` replaces `InvalidProps` in the `SchemaValidation` reason union, pinned two-sided.
+            - The full suite, `nub run check` and `nub run docs:build` pass.
+    T177
+        title       A React render step in Stories
+        status      done
+        priority    medium
+        blocked_by  [@T108]
+        description
+            Give Stories a happy-dom render step: `render(element)` mounts a view over a frame Surface, and what its
+            handlers hear is recorded as `Heard` evidence, so React rules (props from a render, emits after a commit,
+            the selector-failure cache, `useNow`) become run rules with Story verdicts, traces and CLI output.
+
+            **Why now:** the user accepted @proposal.react-story-tier on 2026-11-29 ("seems simple enough"), scheduled
+            after @task.V3.T108, which builds `StoryFrame` and the frame Surface this step reuses.
+
+            **Read first:** @proposal.react-story-tier, @task.V3.T108, @task.V3.T30, @plan.Testing, @spec.Stories.
+        acceptance
+            - A Story's `render` step mounts a view in happy-dom over @task.V3.T108's frame Surface; `Heard` evidence
+              records each handler call with its turn and commit; `flow trace` shows a commit beside its turn.
+            - @task.V3.T30's React rules that are happy-dom tests today become run rules, each with its Story of the
+              wrong ending; the tests stay, skipped behind a switch.
+            - Types: `render` and `Heard` are pinned two-sided, with a no-annotation snippet.
+            - Correctness: the Epic's Correctness item applies in full.
+
+    T178
+        title       Publication tells a listener before every snapshot is new
+        status      done
+        priority    high
+        description
+            Find and fix the publication ordering bug: under full-suite load, a sign-in heard by 150 avatars tells a
+            listener while some avatars still hold the old snapshot, which Host R1 forbids (listeners are told only when
+            every snapshot is new).
+
+            **Why now:** found in @task.V3.T108's fix rounds; it predates T108. Three `nub run test` runs at `1576de65f`
+            (T108's start) each failed `tests/host/publication.test.ts` with `expected [ 19, 19 ] to deeply equal [ +0,
+            +0 ]`; at T108's HEAD it failed with `[ 60, 60 ]` and `[ 107, +0 ]`. It never fails alone or in 328 looped
+            runs under 6 busy processes, only in the full `nub run test` (which adds vitest's type-check pass).
+
+            **Read first:** @spec.Host.R1, @spec.Host.R2, @spec.Host.I3, `tests/host/publication.test.ts` (the
+            150-avatar test), @task.V3.T30's fix that made it wait on idle.
+        acceptance
+            - The cause is named with a trace: a real ordering bug in publication, or a test that observes snapshots
+              mid-publication by design.
+            - If a runtime bug: fixed, with a red that reproduces it deterministically (not only under load); if a test
+              bug: the test fixed and the reason recorded beside Host R1.
+            - `nub run test` passes 5 times in a row with this test included.

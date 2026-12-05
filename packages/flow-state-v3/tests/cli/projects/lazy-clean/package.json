@@ -1,0 +1,5 @@
+{
+  "name": "flow-cli-lazy-clean",
+  "private": true,
+  "type": "module"
+}

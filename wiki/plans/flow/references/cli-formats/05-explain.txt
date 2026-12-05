@@ -1,0 +1,41 @@
+# `flow explain`: final output (accepted 2026-12-01, Q8 A; interview K8: 4 of 4 after, 3.5 of 4 before).
+# Cut by default: the `raises a copy skips` block (answered by `flow explain Shop/CheckoutFlow CHALLENGE BankShown`,
+# which keeps today's per-handler form). `terminals` becomes `terminal`; context block names watched machine and fields.
+
+=== VIEW 1: A MACHINE (flow explain Shop/CheckoutFlow) ===
+
+Shop/CheckoutFlow · 1 invariant, 2 turns, 1 terminal
+  │ invariant  ChallengeNoticeClear        in CHALLENGE
+  │ turn       AddressEnteredUpdatesLine1  on AddressEntered
+  │ turn       BeginRequiresNonEmptyCart   on Begin
+  ╰─ terminal  DONE
+
+events raised when another machine's data changes (context)
+  │ CartChanged     <- context count (Shop/Cart lines)
+  │ ShopperChanged  <- context shopper (Shop/Shopper name)
+  ╰─ PaymentChanged <- context payment (Checkout/Pay state)
+────────────────────────────────────────────────────────────────────────────────────────────
+✓ explained Shop/CheckoutFlow
+
+=== VIEW 2: A STATE AND EVENT (flow explain Shop/CheckoutFlow BROWSING Begin), as today ===
+
+Shop/CheckoutFlow · BROWSING on Begin · 1 alternative
+  ╰─ -> ADDRESS unless guard check denies EmptyCart or CartBusy
+────────────────────────────────────────────────────────────────────────────────────────────
+✓ explained Shop/CheckoutFlow BROWSING Begin
+
+=== VIEW 3: A CODE (flow explain SharedTransaction), as today ===
+
+SharedTransaction · warning, a reason of InvalidConfiguration
+  │ finds: one machine and another commit the transaction <id>, each on its own lane, so
+  │ serialize does not order their commits
+  │ help: Commit it from one machine, or silence SharedTransaction for this transaction in
+  │ flow.config.ts.
+  ╰─ silence: flow.config.ts may silence SharedTransaction per id, { silence: { SharedTransaction: ["<id>"] } }
+────────────────────────────────────────────────────────────────────────────────────────────
+✓ explained SharedTransaction
+
+=== VIEW 4: AN AMBIGUOUS ID (flow explain Checkout/Pay) ===
+
+  × Checkout/Pay is in more than one app: cells, shop
+  ╰─ help: Pass --app with one of those apps.

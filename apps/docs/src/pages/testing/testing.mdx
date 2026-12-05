@@ -1,0 +1,128 @@
+# Testing
+
+Hand-written unit tests only catch the interleavings you remembered to write—they miss the double-click during a network hiccup or the React selector that throws after an emit fires. Because your machines carry `.rules(...)` and every Story records structured trace evidence, Flow State evaluates invariants automatically on every run, generates seeded property suites, sweeps fault matrices, and mounts real React trees inside Stories.
+
+```mermaid
+flowchart LR
+  accTitle: Story runs, verdicts and traces
+  accDescr: samplesOf feeds propertyTest, which runs Stories. Each Story.run gives a verdict from verdictOf and a trace from traceView.
+  S["samplesOf"] -- propertyTest --> R["Story.run()"]:::hot
+  R -- verdictOf --> V["verdict"]:::ok
+  R -- traceView --> T["trace"]
+```
+
+Every run is judged by `verdictOf` and recorded for `traceView`; `propertyTest` repeats it over seeded samples.
+
+<details>
+<summary>At a glance: imports, Effect types & rules</summary>
+
+- **Imports:** `Story`, `StoryFailed`, `verdictOf`, `ruleCoverage`, `samplesOf`, `propertyTest`, `PropertyTestFailed`, `print`, `pairSweep`, `FAULTS`, `PHASES`, `traceView`, `evidenceOf`, `turnsOf`, `publishedOf` from `"flow-state/testing"`.
+- **Effect types:** [`Schema`](https://effect.website) for machine events and memory fields (see [Effect Basics](/effect-basics)).
+- **Rules enforced:**
+  - Every invariant and turn rule on your machines runs automatically on `story.run()` unless silenced via `.rules({ off })` or matched by `.rules({ expectBroken })`.
+  - Built-in tooling rules (`"UnusedWireRule"`, `"CleanupLeft"`, `"PromisePending"`, `"PublicationDrift"`, `"RuleThrew"`, `"TerminalLeft"`) fail the verdict automatically when a Story leaves dangling wires, leaks cleanup, or skips declared terminals.
+  - `propertyTest` rejects reserved tooling or horizon rule names and shrinks failing seeds back to a minimal failing step list.
+
+</details>
+
+## Enforce rules automatically on every run
+
+When a transition breaks one of your machine's invariants (see [Rules](/machines/rules)), `story.run()` rejects with `StoryFailed`. To write a negative test proving that a rule actually catches a violation, mark that Story with `.rules({ expectBroken: [DepositMachine.rules.AmountNeverNegative] })`:
+
+```ts
+// [!include examples/guides/testing.tsx:expect-broken]
+```
+
+<details>
+<summary>Show setup: narrowing expectBroken, verdictOf, and ruleCoverage</summary>
+
+- Narrow `expectBroken` to a single step, actor, or predicate: `{ rule: DepositMachine.rules.AmountNeverNegative, step: 0, actor: depositActor }`.
+- Silence specific rules or switchable tooling rules (such as `"UnusedWireRule"` or `"CleanupLeft"`) with `.rules({ off: [...] })` or `.rules({ off: "all" })`.
+- Pre-compile rules once with `storyCompiled(subject)`, index evidence with `buildRunIndex(run)`, or evaluate directly via `verdictOf`.
+
+</details>
+
+Confirm that your test suite actually triggered every declared rule by passing finished runs to `ruleCoverage`. Running `fullCoverageStory` (which both sends and resets) exercises all `3` rules on `DepositMachine` (`exercised: 3`, `total: 3`, `unseen: []`, checked by the proof file):
+
+```ts
+// [!include examples/guides/testing.tsx:coverage-run]
+
+// [!include examples/guides/testing.tsx:coverage-check]
+```
+
+## Explore interleavings with `propertyTest` and `pairSweep`
+
+Hand-written tests check scenarios you anticipated; `propertyTest` draws random event bursts, delays, reloads, and network failures from deterministic seeds to uncover the ones you didn't. Declare your app's vocabulary once with `samplesOf`, then run seeds across `"usual"`, `"stress"`, or `"mix"` profiles:
+
+```ts
+// [!include examples/guides/testing.tsx:property-samples]
+```
+
+Then run the seeds against the rules you care about (here the `noUnhandled` rule from [Stories & Fakes](/testing/stories-and-fakes)):
+
+```ts
+// [!include examples/guides/testing.tsx:property-run]
+```
+
+When a seed fails a rule, `propertyTest` shrinks the sequence to its shortest failing prefix and rejects with `PropertyTestFailed`. Use `print(bankSamples, "bank/repro", steps)` to emit copy-pasteable `Story.app(...)` TypeScript code for that exact sequence.
+
+:::tip
+Need exhaustive coverage across write lifecycle states? Call `pairSweep(bankSamples, { properties: [noUnhandled], seeds: [1], stopAt: PHASES })` to test fault injections (`FAULTS`) across write phases (`"OnWire"`, `"Acknowledging"`, `"Held"`). See `generate` and `profileTables` in [Property & Sweeps](/reference/testing-property).
+:::
+
+## Test real React commits inside a Story with `Story.render`
+
+Unit-testing hooks in isolation misses bugs caused by React render timing—stale selectors, dropped `useOnEmit` signals, or `startTransition` scheduling. Call `.render(<StatusBadge />)` inside a Story to mount your React tree directly under the Story's surface in an isolated `happy-dom` window without nesting `<FlowProvider>`:
+
+```tsx
+// [!include examples/guides/testing.tsx:render-story]
+```
+
+Pass `{ transition: true }` to `.render(<StatusBadge />, { transition: true })` to commit inside React `startTransition`. The trace records each React `Commit` and `Heard` emit delivery. Any throwing selector appears as `SelectorThrow` in `traceView(run, { all: true })`.
+
+## Assert turn and evidence histories with `traceView`
+
+Rather than reading snapshots alone, verify what happened _between_ steps—how many network commits actually fired, which guards denied a click, or what evidence an actor published:
+
+```ts
+// [!include examples/guides/testing.tsx:trace-view]
+```
+
+You can also inspect typed entries directly with `evidenceOf(run, Deposit.E.Send)`, `turnsOf(run, Deposit.E.Send, { actor: depositActor })`, and `publishedOf(run, depositActor)`, or validate serialized store records against your codecs using `recordLiterals` and `writerDecodes` from `flow-state/testing`.
+
+## Pitfalls
+
+### My negative test failed even with `expectBroken`
+
+:::warning
+`expectBroken` checks that the listed rule _actually broke_ during the run. If your test fixed the bug and the rule never failed, `verdictOf` reports `neverBroke` and rejects `run()` with `StoryFailed` so broken regression tests can't silently pass.
+:::
+
+### `SelectorThrow` didn't appear in `traceView(run)`
+
+:::warning
+By default, `traceView(run)` filters out routine commits, plumbing `Task` records, and `SelectorThrow` diagnostic noise. Pass `{ all: true }` (`traceView(run, { all: true })`) when asserting on low-level render commits or throwing selectors.
+:::
+
+### `propertyTest` reported an inconclusive `Horizon`
+
+:::warning
+When a generated seed leaves work pending past `quietWithin` (default 1 minute) or touches no shared actors in `"mix"`, `verdictOf` reports an inconclusive `Horizon` (`Pending`, `NoEvidence`, `Unshared`, or `Arbitrary`). Tighten your `samplesOf` controls or pass an explicit `quietWithin` duration.
+:::
+
+## Recap
+
+- **Automatic checks:** Every `Story.run()` evaluates declared invariants, turn rules, and built-in tooling rules; use `.rules({ expectBroken })` for negative tests and `ruleCoverage` to spot untested laws.
+- **Seeded exploration:** Define `samplesOf` once to run `propertyTest`, shrink bugs back to code via `print`, and sweep fault matrices with `pairSweep`.
+- **Full-stack React assertions:** `.render(element)` records real `Commit`, `Heard`, and `SelectorThrow` entries alongside machine turns, queryable via `traceView`, `evidenceOf`, `turnsOf`, and `publishedOf`.
+- **Next:** [Presentations](/testing/presentations) turns Stories into interactive UI walkthroughs, and [CLI](/testing/cli) runs checks and traces from your terminal.
+- **Reference:** [Property & Sweeps](/reference/testing-property) and [Traces & Playback](/reference/testing-traces).
+
+<details>
+<summary>Full runnable example (guides/testing.tsx)</summary>
+
+```ts
+// [!include examples/guides/testing.tsx:full]
+```
+
+</details>

@@ -1,0 +1,557 @@
+phase P3
+title Core
+description
+    **Class:** not readily verifiable.
+
+    **Kind:** verification-suite.
+
+    **Goal:** the core's first slices on production: the consolidation, lane policies, Runtime life, write-ahead,
+    restore, the compiler and actor identity. The core and its checks grow together, one area at a time.
+
+    **Starts when:** P2's completion audit passes, so one test style is left and generated Stories exist. The
+    orchestrator then opens this phase's Tasks.
+
+    **Order:** @task.V3.T54, @task.V3.T18, @task.V3.T55, @task.V3.T19, @task.V3.T20, @task.V3.T17, @task.V3.T9, the
+    order the user set; then @task.V3.T79 (code convergence with the step's edit operations), @task.V3.T86 (fixture
+    layout), @task.V3.T85 (capture on issue), @task.V3.T84 (no caps), @task.V3.T87 (bench), @task.V3.T88 (tsrs),
+    @task.V3.T83 (fast tests), T20's close, @task.V3.T94 (public entry points) and @task.V3.T81 (construction) (the
+    user, 2026-11-16; reordered by the user's Q14 A, 2026-11-17; re-planned by the user's answers of 2026-11-18, T80
+    moved to P4 as @task.V3.T97); T81 parked in P9 as @task.V3.T98 and @task.V3.T101 (coverage gaps) added last (the
+    user, 2026-11-19; the orchestrator, 2026-11-19). A `blocked_by` link is a real dependency only; where several Tasks
+    are ready, take the earliest in this order.
+
+    **Verified by:**
+
+    - per area, the Story tests, run rules and compile-time tests written from its Spec, in
+      `packages/flow-state-v3/tests/`, run by `vp test`;
+    - `nub run faults`: each new rule adds a planted fault to code:packages/flow-state-v3/tests/faults.ts, and the tests
+      must catch it;
+    - the suite's coverage record, P3-coverage.md (deleted; text at accf8012d), extending P2's (@task.V3.T67);
+    - skill:check-task per Task; `nub run check` and `nub run lint:rules` at zero.
+
+    **One iteration:** the next ready Task: its Spec change, written just in time; its requirements as failing checks,
+    with a planted fault for each new rule; the core change; the bench; an independent skill:check-task. The user's page
+    is written at each slice's close.
+
+    **Exit criteria:**
+
+    - every Task is done;
+    - every Requirement these Tasks build has a check that passes and that failed on its planted fault;
+    - `nub run faults` catches the dead core and every named fault at the final revision;
+    - the suite's coverage record is updated, and an audit by a lead that did not build the suite has
+      passed (skill:policy-testing#audit-a-suite);
+    - the completion audit names each Plan outcome these Tasks satisfy and finds it delivered.
+
+    **False pass:** a test written from the code instead of the Spec; a rule with no planted fault.
+
+    **Caught by:** the review of each Task's first commit, which maps every requirement to a Spec rule, and `nub
+    run faults`.
+
+    **Gates:**
+
+    - `nub run faults`, which rejects the dead core and the named faults in code:packages/flow-state-v3/tests/faults.ts;
+    - `nub run lint:rules`, which rejects the planted violations in code:tools/flow-state-lint/imports.test.ts and the
+      per-rule tests such as code:tools/flow-state-lint/rules/bans.test.ts;
+    - `nub run check`.
+
+    **Failure limit:** 2.
+
+    **Stops:**
+
+    - a guarantee that can't be met;
+    - public entry-point names or a large public API change.
+
+    **User's read:** each Spec revision; each changed expected result with its reason; small public API calls; the
+    user's page at each slice's close.
+
+    **Draws from:**
+
+    - skill:policy-verification (prove a suite; the coverage record);
+    - skill:policy-testing (the requirements as failing checks first);
+    - skill:to-spec for an area's Spec change and skill:to-design per module;
+    - skill:execute-task and skill:check-task per Task; skill:review at a Task's first commit and its close;
+    - skill:policy-convergence at the threshold; skill:diagnose when a test fails unexplained.
+
+    Every Task below is a draft. Before starting its lead, the orchestrator writes its full text with skill:to-task
+    (requirements, approach, acceptance by Spec rule). The earlier text of each, in `wiki/tasks/V3/` at commit
+    `6b9fe478`, was written for the conformance suite: it is background only, and its acceptance does not carry over.
+    The old suite's known gaps for each Task are in Appendix A of @proposal.test-system.
+comment 2026-11-18T19:14:32Z
+    Close-out (R11) at 636eb699: no blocker. Identity text and error attribution are decided per module, so each gets
+    one system pass, in @task.V3.T92 and @task.V3.T98; T98 also holds the trust boundaries. Routed then: harness gaps to
+    @task.V3.T29, loopGuard to @task.V3.T96, T9's and T20's unrouted items to @task.V3.T56 and T92.
+comment 2026-11-18T20:15:23Z
+    Completion audit (R18) rerun at d8a8343a: PASS with @task.V3.T101's PASS. Rules by catching fault: P3-coverage.md
+    (deleted; text at accf8012d); an owner for each undelivered outcome part and orphaned review item (proposed, for the
+    user's read): P3-routing.md (deleted; text at accf8012d).
+tasks
+    T54
+        title       Core consolidation: owed-endings ledger, one start, diff-written records, acts into evidenceOf
+        status      done
+        priority    high
+
+        description
+            Finish the core consolidation: one ledger of owed endings, one `start`, records written from what each step
+            touched, and every report built by `evidenceOf` from acts.
+        acceptance
+            - The ledger, `start`, record writes and `evidenceOf` are each the one place their work is done, shown by
+              Story tests and run rules that cite @spec.WriteLanes and @spec.Actors.
+            - The two known bugs of this area (a flush that holds only its own actor's record; an adopted lane's later
+              endings routed against Turn R20 and I26) are fixed, and their inverted tests are flipped.
+            - `nub run faults` catches every named fault; `vp test` and `nub run check` pass.
+    T18
+        title       Lane policies: latest, serialize and cancel, and endings split by origin (slice 1)
+        status      done
+        priority    high
+        blocked_by  [@T54]
+        satisfies   [@plan.Operations.O3, @plan.Runtime.O2]
+        description
+            Build the write-lane policies `latest`, `serialize` (up to 64, then Overloaded) and `cancel` on production,
+            with the `waiting` row, as rows of the lane table, and endings split by origin.
+        acceptance
+            - Each policy's cells are rows of the lane table, with a Story test for each decided cell and a fixture that
+              uses the policy.
+            - An operation's row reads `waiting` while commits wait behind its head.
+            - Each new rule has a planted fault that `nub run faults` catches.
+    T55
+        title       Runtime life: Life and admit replace Disposal; the final write and its 5 s bound move into the core
+        status      done
+        priority    high
+        blocked_by  [@T54]
+        description
+            Replace the core's `Disposal` and the host's lifecycle flags with one `Life` and one `admit` table, and move
+            the final write and its 5 s bound from the host into the core.
+        acceptance
+            - One `Life` value and one total `admit` table decide whether an input runs, is dropped or is rejected; the
+              host keeps no flag of its own.
+            - The known bug of this area (the disposal reports Done before its final write is answered) is fixed, and
+              its inverted test is flipped.
+            - The known bug "a commit queued behind a Held head is not ended at disposal" (@spec.Actors.I38) is fixed,
+              with its test.
+            - Each new rule has a planted fault that `nub run faults` catches.
+    T19
+        title       Durability: persistence edge, write-ahead and the driver (slice 2)
+        status      done
+        priority    high
+        blocked_by  [@T55]
+        satisfies   [@plan.Persistence.O1, @plan.Persistence.O2, @plan.Persistence.O3, @plan.Persistence.O6]
+        description
+            Build the persistence edge, write-ahead and the Effect driver in `src/host/` from @spec.WriteAhead.
+        acceptance
+            - The Requirements of @spec.WriteAhead this slice builds hold, shown by run rules over the fake store's
+              batches and by Story tests; the store contract test is @task.V3.T58's, so until then run rules over
+              `Fake.storage`'s batches check write-ahead.
+            - The known bugs of this area are fixed: a re-send's retry count missing from the capture before it, whose
+              inverted test is flipped; and any write discharging every dirty end, which has no reproduction yet and
+              gets its test here.
+            - Each new rule has a planted fault that `nub run faults` catches.
+            - Fixtures first (@convention.fixtures): write-ahead is covered in `transfers`, `pay`, `sync` and `lanes`,
+              across many scenarios: usual and stress Stories and step samples with a re-send past its retry cap, 64 and
+              more queued serialize commits, a refused or hung store write, a reload between acknowledge and send; the
+              generator, the reload sweep and the app mix reach it, and those Stories fail before the build.
+    T20
+        title       Durability: restore, owed endings at boot, quarantine and forget (slice 2a)
+        status      done
+        priority    high
+        blocked_by  [@T19, @T82, @T83]
+        satisfies   [@plan.Inspection.O2, @plan.Persistence.O4, @plan.Persistence.O5]
+        description
+            Build restore from @spec.Restore and @spec.Codec: reload, owed endings delivered at boot, record format
+            tags, quarantine of unreadable records, and `forget`.
+        acceptance
+            - The Requirements of @spec.Restore and @spec.Codec this slice builds hold, shown by Story tests with a
+              reload and by the reload sweep.
+            - Each new rule has a planted fault that `nub run faults` catches.
+            - Fixtures first (@convention.fixtures): restore, owed endings, quarantine and forget are covered in
+              `sign-in`, `pay`, `sync` and `transfers`, across many scenarios: usual and stress Stories and step samples
+              with an undecodable record, owed values of real-world size restored intact (only a value with no canonical
+              form reports UnencodableValue; depth has no limit, Pending D27 (merged; text at accf8012d)), a forget
+              during undrained writes, a reload at every step; the generator, the reload sweep and the app mix reach
+              them, and those Stories fail before the build.
+    T17
+        title       Machine structure: Compiled, compound states, history and fields (slice 3a)
+        status      done
+        priority    high
+        blocked_by  [@T54]
+        satisfies   [
+                    @plan.Diagnostics.O1,
+                    @plan.Diagnostics.O2,
+                    @plan.Diagnostics.O3,
+                    @plan.Diagnostics.O4,
+                    @plan.Machines.O1,
+                    @plan.Machines.O2,
+                    @plan.Machines.O3,
+                    @plan.Machines.O4,
+                    @plan.Machines.O6,
+                    @plan.Machines.O7,
+                    @plan.Machines.O8,
+                    @plan.Operations.O1,
+                    @plan.Runtime.O1
+                    ]
+        description
+            Build Compiled and the compiler from @spec.Compile and @spec.Diagnostics, with compound states, history,
+            `Flow.input`, private and computed fields and the snapshot shape.
+        acceptance
+            - The Requirements of @spec.Compile and @spec.Diagnostics this slice builds hold: each "is a type error" has
+              a compile-time test, and each construction refusal a test of its error.
+            - The known bug of this area (a delay past 2^31 - 1 ms is armed, not refused) is fixed, and its inverted
+              test is flipped.
+            - Each new runtime rule has a planted fault that `nub run faults` catches.
+            - Fixtures first (@convention.fixtures): compound states, history, fields and the delay bound are covered in
+              `player`, `sync`, `sign-in` and a new `wizard`, across many scenarios: usual and stress Stories and step
+              samples with delays of 2^31 - 1 and 2^31 ms, a history never entered, undefined fields, a reload inside a
+              sub-state; the generator, the reload sweep and the app mix reach them, and those Stories fail before
+              the build.
+    T9
+        title       Actor identity: refs by value, lifetime, mailboxes and context (slice 4)
+        status      done
+        priority    high
+        blocked_by  [@T17, @T82]
+        satisfies   [@plan.Runtime.O3, @plan.Runtime.O4, @plan.Runtime.O5, @plan.Runtime.O6, @plan.Runtime.O7]
+        description
+            Build actor identity and lifetime on production from @spec.Actors: `actorRef` by value, `createActor`,
+            snapshots and their fallbacks, the send table, context waves with `onContext`, issues by source.
+        acceptance
+            - The Requirements of @spec.Actors this slice builds hold, shown by Story tests and run rules.
+            - Each new rule has a planted fault that `nub run faults` catches.
+            - Fixtures first (@convention.fixtures): context, refs by value and mailboxes are covered in a new `session`
+              fixture and in `lanes`, across many scenarios: usual and stress Stories and step samples with an undefined
+              user, many consumers, a persisted consumer, a reload mid-way; the generator, the reload sweep and the app
+              mix reach them, and those Stories fail before the build.
+    T74
+        title       App mix: several fixtures in one Runtime
+        status      done
+        priority    medium
+        blocked_by  [@task.V3.T70]
+        description
+            Run several fixtures in one Runtime with generated Stories, sharing storage, the network, the clock
+            and reloads.
+        acceptance
+            - `propertyTest` takes several fixtures at once and runs them in one Runtime with one seed, sharing the fake
+              store, the fakes' network, the clock, reloads and disposal; the run rules apply to the whole run.
+            - Each run reports how many steps hit a shared resource, and a test shows a mix where none do fails
+              that count.
+            - A planted fault that needs two fixtures (a batch refusal hitting another machine's capture) is found from
+              a seed and shrunk.
+
+    T79
+        title       Code convergence: tx edit operations, lifecycle unions, one home for diagnostics and keys, host
+                    idiom
+        status      done
+        priority    high
+        blocked_by  [@T9]
+        description
+            One convergence pass removes the structural debt the whole-codebase review found, without
+            changing behaviour.
+        acceptance
+            - Every accepted finding in the review's sections 1, 2, 3, 5, 6 and 7 is fixed or rejected with a reason in
+              a Task comment; the optional 2c and 2k are done or deferred with a reason.
+            - Each section 9 question is answered by a Story test or a planted fault, and every bug found is fixed or
+              pinned as an `it.fails` titled by its rule.
+            - `nub run check`, the package suite, `nub run test:stress` and `nub run faults` pass with every fault
+              caught by its own target; the bench's per-turn numbers are no worse than before step 3, recorded in
+              a comment.
+            - Fixtures first (@convention.fixtures): the fixtures of @convention.fixture-catalog step 1 cover every
+              behaviour this refactor touches before it starts; every fixture Story, sweep and fault passes unchanged
+              after it.
+            - Step edit operations (section 1) are built with the performance audit's findings 6, 7, 10 and 11 (the
+              user, 2026-11-17, Q14 A): one draft of the World's maps per step, per-World indexes, actor keys carried on
+              identities, no whole-world scan or whole-map copy on the step path; a Story with many actors and a deep
+              mailbox shows step cost following the work done, timed on the bench before and after. Finding 11 (the
+              boot-time `malformedOf` copy) is removed; finding 10 (host timer fibers) is built only if the bench split
+              the audit names shows it, with the numbers in a comment.
+            - Every finding is re-verified against the code after @task.V3.T9 before it is fixed; A5's payload codec
+              goes through T9's compiled boundary walkers, never `Schema.is` on a value's path, and `boundary.ts` is the
+              home for codecs and keys (Pending D27 (merged; text at accf8012d)).
+
+    T80
+        title           Host tests on Story and Fake; the seam harness deleted
+        status          tombstone
+        priority        medium
+        blocked_by      [@T82]
+        description
+            Flow's own host tests run on Story and Fake only, and `src/host/testing/seam.ts` is deleted.
+        acceptance
+            - `lanes.test.ts`, `ledger.test.ts`, `life.test.ts` and `identity.test.ts` run as Story tests over Fake,
+              each citing the same rules; `seam.ts` and its copies of the store, host and seed are gone.
+            - `nub run faults` catches the same faults before and after, each by its own target; the suite and
+              stress pass.
+            - Fixtures first (@convention.fixtures): each ported host test lands in a fixture of
+              @convention.fixture-catalog as a Story or sample, not as a hand test, and was red on its planted fault
+              before the seam file is deleted.
+        deletion_reason
+            Moved to P4 as @task.V3.T97 (the user, 2026-11-18, re-plan Q2 B): wk cannot move a Task between phases. Its
+            driver item (Actors R25) moved to @task.V3.T94.
+
+    T81
+        title           Construction decodes whole: one config Schema, Flow-made values by identity, builders that
+                        capture
+        status          tombstone
+        priority        high
+        blocked_by      [@T82, @T94]
+        description
+            `definition()` and `machine()` accept a value only after one complete Schema decode, trust a Flow-made value
+            only by identity, and refuse everything else with a FlowError.
+        acceptance
+            - The three blockers are red first as known-gap tests, each for its stated reason, then green.
+            - Requirements 1 to 19 (this Task's comments) stay green; every refusal is a FlowError with a code from
+              Diagnostics' list.
+            - No `~owner`, `~flow` or `HandleId` remains in `src/`; Flow-made values are checked by `WeakSet`
+              membership only.
+            - No builder reads its arguments: a test calls each with a Proxy that throws on every trap and gets a value.
+            - `definition` and `machine` decode through `walkerOf` with one Schema each; the decoded value is used.
+            - `nub run check`, the suite and stress pass; `nub run faults --only` catches this Task's planted faults.
+        deletion_reason
+            Parked in P9 as @task.V3.T98 (the user, 2026-11-19): the raw-throw class waits for one general solution; wk
+            cannot move a Task between phases.
+
+    T82
+        title       Fixtures grow into their catalog apps: manifests and step 1
+        status      done
+        priority    high
+        description
+            Every fixture gets a manifest and grows into its catalog app with today's features: step 1 of
+            @convention.fixture-catalog's migration plan.
+        acceptance
+            - Every fixture folder has an `index.ts` manifest and `fixtures/index.ts` lists them; every runner named in
+              step 1 reads the manifests, and no hand list of fixtures is left.
+            - Every catalog cell marked 1 holds on production: its machines, operations and Stories exist, and its
+              scenarios were red before they were built.
+            - Fixtures first (@convention.fixtures): step 1 of @convention.fixture-catalog: `pay`, `cells`, `lanes`,
+              `sync`, `transfers`, `sign-in`, `session`, `command-palette`, `player` gain the features, scenarios and
+              sources of their rows; each scenario red before the build, and the step's cells marked used at the close.
+            - No existing machine id, persisted id or Story id changes; every existing test still passes unchanged.
+
+    T83
+        title       Fast test commands again: suite, stress and faults with no regression from the baseline
+        status      done
+        priority    high
+        blocked_by  [@T84, @T87]
+        description
+            Make the test commands fast again: the package suite, `nub run test:stress` and `nub run faults` with no
+            regression from the measured baseline without a named cause, and no gate weakened.
+        acceptance
+            - Timings before and after, alone on this machine, are in a Task comment: the package suite, `nub run
+              test:stress` and `nub run faults`, each per file or per fault for the slowest ten.
+            - The baseline is re-measured and recorded at the Task's start; no regression from it without a named cause;
+              before and after numbers are reported, and where a regression stays, the comment names what each lost
+              second buys and the lead asks the user.
+            - Each fixture Story's count is set from the bench and recorded in the Story (fixtures.md).
+            - The same Story ids, test counts and fault caught list hold before and after; the dead core still runs the
+              full suite.
+            - No timeout is raised without a measured reason.
+            - Every test-tooling guard has one source and a measured size (the user, 2026-11-17, Q5 A): the Story turn,
+              settle-task and advance limits; the faults run's timeout, copies (from CPU and memory) and output buffer;
+              the stress and generated-Story test timeouts; the generator's weights, lengths and shrink budgets; Story
+              advances read the capture interval instead of a literal.
+            - `nub run check` and `nub run lint:rules` pass; a new speed note with the baseline is in V3.log.
+
+    T84
+        title       No size or queue caps: one loop guard and a slow-work warning
+        status      done
+        priority    high
+        blocked_by  [@T85]
+        description
+            The runtime has no size or queue caps: each fixed cap in Pending D24 (merged; text at accf8012d) is gone
+            from the core Specs, the code and the tests, the follow-up chain stays as the one loop guard with its number
+            from the bench, and a dev diagnostic reports slow turns and captures.
+        acceptance
+            - A Story drives past the old cap at a size recorded in the Story and timed on the bench (pending events,
+              serialize commits, a `many` key, a key, a name, persisted records, record bytes), red first, and ends with
+              no ending lost, doubled or made up.
+            - The follow-up chain guard's number is set from the bench and its reason logged; a runaway self-feeding
+              chain still ends with its issue.
+            - A dev diagnostic reports a turn or capture slower than a budget recorded from the bench, with a Story;
+              production reports nothing.
+            - The bench times each Story past an old cap; the numbers are in a Task comment.
+            - No core Spec names a removed cap; `nub run check` passes; `nub run faults` catches each new fault.
+            - The caps D24's extension adds are gone the same way, each past the old cap in a Story, red first, at a
+              size recorded in the Story and timed on the bench: sends before React attaches, stream entries, identities
+              in a write batch, a deep or wide key, a long state path, a long trace, a long Story; the step's mail drain
+              stays a fairness yield with its count from the bench.
+            - Stories and tests built for a cap are renamed in the rework (e.g. `key-past-bound`, `over-bound`,
+              `wall-64`, `avatar-wall-65`, `stress-wall-1024`).
+            - The caps Q10 A added are gone the same way: the server-rendering payload's `maxBytes` and the 1,024-item
+              `Stream.callback` queue, each past its old cap in a Story, sized and timed; the inspector ring's default
+              capacity is a named default from the bench (Pending D24 (merged; text at accf8012d), Pending D25 (merged;
+              text at accf8012d)).
+            - Rework routed from @convention.fixture-catalog (items marked "rework: @task.V3.T84"): the built Stories
+              and tests that assert an old cap (`lanes/serialize-at-cap`, the 1,025th `AdmissionOverloaded` runtime
+              tests of lanes and workspace, `cells/key-at-bound` and `key-past-bound`, `sign-in/email-at-bound`,
+              `transfers/id-at-bound`, `player/room-at-bound`, the `session/wall-64`, `avatar-wall-65` and
+              `stress-wall-1024` follow-up cap, `palette/over-bound`) are reworked to "no ending lost, timed",
+              red first.
+            - D25's built knobs (the free actor's grace, the disposal bound, StorageSilent, the refused batch's retry,
+              the capture interval) are each one named Runtime default in one place, cited by name in the Specs and
+              tests; each value has a bench or measurement note; the refused batch's retry derives from the capture
+              interval via Effect's `Schedule`; the 2^31 - 1 ms timer limit is a real platform limit given one source,
+              not a D25 knob.
+
+    T85
+        title       Records captured on issue (D30), plus compiled lookups
+        status      done
+        priority    high
+        blocked_by  [@T79, @T86]
+        description
+            Records are captured on issue (Pending D30 (merged; text at accf8012d)): a step only marks the record keys
+            it changed, and one pure Capture step encodes every marked key from the current World through T9's memoised
+            compiled walkers when the edge issues a batch; plus the performance audit's findings 12 and 15.
+        acceptance
+            - Steps mark changed record keys only; one Capture step encodes them on issue; a key stays marked until a
+              batch carrying it lands; WriteAhead R10 to R12, I20 and I21 are rewritten as D30 says and logged
+              in specs.log.
+            - Stored records are byte-identical to step-end projection at every checkpoint of every Story; I11, I20,
+              I21, I22 and I23 hold; the `NotSent { StorageRefused }` case of D30 has a Story.
+            - A hide flush with a realistic dirty set is timed in Chromium and Safari, and per-turn bench numbers before
+              and after are in a Task comment.
+            - Findings 12 and 15 are built, each with a bench line before and after.
+            - The same Story ids, test counts and fault caught list hold; `nub run check` passes.
+
+    T86
+        title       Fixtures follow their layout: flat files moved, shared services in one place, pay becomes shop
+        status      done
+        priority    medium
+        blocked_by  [@T79]
+        description
+            Every fixture follows the layout in @convention.fixtures: flat files move into their folders, services
+            shared by several apps move to `fixtures/services/`, and `pay/` becomes `shop/` with its Story ids, while
+            every machine, Story and test survives unchanged.
+        acceptance
+            - No fixture has a flat `contracts.ts`, `machine.ts`, `server.ts`, `stories.ts` or `*-http.ts` left; each
+              file sits where fixtures.md's layout puts it.
+            - Services used by more than one app (the shop server and adapter, the Git contracts, server and adapter)
+              live in `fixtures/services/`; no fixture imports from inside another fixture's folder.
+            - `pay/` is `shop/`; its Story ids read `shop/…` in tests, saved stress seeds and the catalog; machine and
+              persisted ids are unchanged.
+            - The test count, the Story id list and the fault caught list match before and after; `nub run check` and
+              the package suite pass.
+
+    T87
+        title       One bench tool, split by concern: filterable runs, CSV history by commit, compare with noise bands
+        status      done
+        priority    high
+        description
+            The bench is one standard tool split by concern: each benchmark is declared once with an id, a concern and
+            tags; `nub run bench` runs all, one concern, or a filter; results append to one CSV per concern, labelled by
+            commit, runtime and machine; and a compare mode shows each number against a past commit with its noise band.
+        acceptance
+            - Every benchmark is declared once with a unique id, a concern, tags and its size; a test fails on a
+              duplicate id or an undeclared concern.
+            - `nub run bench` runs everything; `nub run bench <concern...>` and `--only <pattern>` run a subset;
+              `--list` lists ids; `--runs` and `--warmup` override the defaults.
+            - `--record` appends rows to `bench/history/<concern>.csv` with commit (and a dirty flag), date, runtime and
+              version, an opaque machine label, bench id, size, runs, median, p99, min and spread, plus per-concern
+              columns (memo hits, bytes); a Schema validates every row; recording refuses while the machine is busy.
+            - Warm-up runs until timings are stable rather than a fixed count, and every result reports its spread.
+            - `--compare <commit>` prints each bench against that commit's rows on the same runtime and machine, marks
+              changes beyond the noise band, and reports each series' growth factor; anything over the 16 ms frame
+              budget is flagged.
+            - A backfill script runs a past commit in a clean worktree for the benches it shares; today's start commit
+              c4494083 and each Task close since are backfilled where their Stories exist.
+            - Every bench proves it does the work it claims (same turns as its tested run, or an equivalent count check
+              per concern).
+            - The wakes' and Task closes' timings come from `nub run bench tooling --record` and `--record`; the Epic's
+              "builder records the bench's numbers in the Task's comment" becomes a pointer to the CSV rows (an
+              Amendment note, the user's request).
+            - `nub run check` passes; the package stays self-contained.
+
+    T88
+        title       Type-aware lint and type check on tsrs: vite-plus upgraded, same diagnostics, faster check
+        status      done
+        priority    medium
+        blocked_by  [@T87]
+        description
+            `nub run check` runs type-aware linting and type checking on the `tsrs` backend: `vite-plus` upgraded to
+            1.7.0 or later and `tsrs` added, with the same diagnostics as today and the check's time and memory recorded
+            before and after.
+        acceptance
+            - Before and after, on the same machine: `nub run check` diagnostics on the clean tree (expected zero) and
+              on each planted error, its wall time and peak memory (recorded with `nub run bench tooling --record` if
+              T87's tool is ready, else in a comment), and the package suite's counts.
+            - The planted errors fail `nub run check` both before and after, with matching diagnostics; the clean tree
+              passes both.
+            - `vite-plus` is pinned at 1.7.0 or later and `tsrs` is pinned exactly; `nub run check`, `nub run
+              lint:rules`, the formatter and the package suite give the same results as before.
+            - If anything is lost (a diagnostic, a test, a plugin), the live tree is left unchanged and the gap is
+              reported instead.
+
+    T90
+        title       Reload sweep forked from a saved cut, same verdicts
+        status      done
+        priority    medium
+        blocked_by  [@T83]
+        description
+            The reload sweep forks each reload position from a saved runtime cut instead of replaying the Story from
+            boot, with the same verdicts.
+        acceptance
+            - Each reload position forks from a cut taken at that position; the cut holds every live actor, the fake
+              servers' state and open calls, the store and the clock.
+            - Over every fixture Story, the forked and replayed forms give the same verdicts in all three modes, shown
+              once side by side.
+            - The faults the reload sweep catches today are still caught.
+            - The replay form stays in the tree, disabled with a comment on how to turn it back on.
+            - The suite's wall time, alone, is recorded before and after; `nub run check` passes.
+
+    T91
+        title       Stress pair sweep at 200 seeds; duplicate planted faults merged
+        status      done
+        priority    medium
+        blocked_by  [@T20]
+        description
+            The stress tier's pair sweep runs 200 seeds instead of 1,000, and planted faults that give the same signal
+            are merged.
+        acceptance
+            - The stress pair sweep's seed count is 200, from one source; the default suite's stop at the reachable
+              phases and its cap are unchanged.
+            - Every fault is listed with its rule and catching tests, from one honest `nub run faults` run alone; each
+              merged group has an identical rule and identical catching tests, and the list is in a Task comment.
+            - Removed faults stay in the tree, disabled, with a comment on what each plants and how to turn it back on.
+            - `nub run faults` time and the stress time, alone, before and after; the caught list is otherwise
+              unchanged; `nub run check` passes.
+
+    T93
+        title       Effect 4.1.4: one effect copy, effect/cli and the Node platform working
+        status      done
+        priority    medium
+        description
+            Effect and its packages move to 4.1.4 together, with one copy of `effect` installed, so `effect/cli` and the
+            Node platform services work.
+        acceptance
+            - `effect`, `@effect/platform-node`, `@effect/platform-node-shared` and `@effect/vitest` are pinned at
+              4.1.4; the rc.112 override is gone or scoped to the frozen package only.
+            - Exactly one copy of `effect` is used by `packages/flow-state-v3` and the root tools (listed in a comment).
+            - A small check shows `effect/cli` running with `NodeServices.layer` (FileSystem, Terminal,
+              ChildProcessSpawner found).
+            - Every breaking change that touches this code is fixed; `nub run check`, `nub run lint:rules`, the suite
+              and `nub run test:stress` exit 0; the suite's test count matches before.
+
+    T94
+        title       Every public entry point refuses with a FlowError; a surface test finds any that doesn't
+        status      done
+        priority    high
+        description
+            Every public function Flow exports or hands out either refuses with a FlowError or is an inert builder, and
+            a test proves it without a hand-kept list.
+        acceptance
+            - The surface test passes on every fixture app, and fails naming the path when one export's wrapper
+              is removed.
+            - Every hostile value at every argument position of every entry gives a FlowError or a normal return; no raw
+              error and no hang.
+            - Lint: `hasProperty(_, "~` is banned in `src/`; `throw` outside `src/error.ts`, `src/entry.ts` and the
+              core's listed defect sites is flagged; each remaining disable carries its reason.
+            - A throw from `perform` or the admit hook stops the Runtime (Actors R25), shown red first by a Story test.
+            - @convention.boundaries stays current: any source this Task adds or moves changes its row.
+            - `nub run check`, the suite and stress pass; `nub run faults --only` catches this Task's planted faults.
+
+    T101
+        title       P3's coverage gaps closed: each built rule caught by a named fault
+        status      done
+        priority    high
+        description
+            Every Spec rule P3 built has a test that fails on a named planted fault, so P3's exit criterion holds.
+        acceptance
+            - Each of the 58 gap rules in P3-coverage.md (deleted; text at accf8012d) is caught by a named fault, moved
+              to its owner Task as not built in P3 (with evidence), or held as an `it.fails` test with an owner.
+            - `nub run faults --only <the new faults>` catches each by a named test.
+            - The coverage record is updated and lists no unexplained gap.
+            - `nub run check`, the suite and stress pass.

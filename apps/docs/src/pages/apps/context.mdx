@@ -1,0 +1,100 @@
+import { ContextThemeCard } from "../../components/context-theme-card";
+
+# Context
+
+A global `Theme` switch flips from `"LIGHT"` to `"DARK"`, and downstream widgets mirror that choice in `useEffect` or separate local stores—leaving half your bank dashboard on light paper and half on dark slate.
+
+<ContextThemeCard />
+
+<details>
+<summary>At a glance</summary>
+
+- **Core (`flow-state`):** `definition`, `machine`, `Flow`, `actorRef`, `app`, `runtimeSetup`, `send`, `deny`, `type Machine`.
+- **Effect (`effect`):** `Schema`.
+- **Effect roles:** `Schema` validates context types and memory.
+- **Rules:** derived `reads` share one provider; handler `context` is `Partial`; annotate mutual sends with `Machine<typeof Def>`; `loopGuard` caps send chains at `5000`.
+
+</details>
+
+## Share parent state and derived values
+
+Copying parent state into child stores via `useEffect` lags by a render and drifts on edge cases. Declare a parent `Theme` machine once using [`Schema`](/effect-basics) (to validate state choices), then let child machines read live values directly with `Flow.context`.
+
+```ts
+// [!include examples/bank/parts/theme.ts:theme-full]
+```
+
+A `Statement` screen is the child here: it paints its paper light or dark from the theme. Its definition declares `context` slots in two ways:
+
+- **Direct read:** pass `Theme.state` for `"AUTO" | "LIGHT" | "DARK"`, `Theme.S.DARK` for a boolean, or `Theme.M.system` for a memory field.
+- **Derived selector:** pass a [`Schema`](/effect-basics) plus `reads` and `select` to compute one typed value from multiple fields on the same parent.
+
+```ts
+// [!include examples/guides/context.ts:context-def]
+```
+
+Every field in one `reads` object must belong to a single parent definition (`OneProvider`). If a child depends on two different parent machines—such as `Theme` and an account—declare two separate keys under `context`.
+
+## Wire parent actors without coupling definitions
+
+Notice `Statement` declares _what_ shape it reads from `Theme`, not _which actor instance_ supplies it. Wire concrete parent refs once inside `app`, keeping `StatementMachine` decoupled and trivial to test.
+
+```ts
+// [!include examples/guides/context.ts:actors-and-wiring]
+```
+
+The app maps both slots to `mainTheme`; `vipStatement` overrides them with `vipTheme`:
+
+```ts
+// [!include examples/guides/context.ts:app-wiring]
+```
+
+You can override the app-wide wire for any specific actor using `{ context }` on `actorRef` (or when calling `createActor`). Static verification (`flow check`) checks every wire before your code ever boots.
+
+## React to parent changes and send commands
+
+Inside guards and transitions, read `context` directly. A context value can be `undefined` before an optional parent boots, so the machine compares `context.isDark === true`. Root-level `onContext` watches a slot with `C.isDark.change` and sends `Repaint` only when the resolved value changes; `Repaint` then writes `paper` and counts `repaints`. When the child needs another actor to act, `UseLight` returns `send(to, event)` (here `send(() => mainTheme, Theme.E.Choose({ mode: "light" }))`) in `actions`: the guard reads `context.mode` and refuses with `AlreadyLight` when the theme is already `LIGHT`; otherwise the theme switches to light, which changes `isDark` and repaints the statement. `Collapse` and `Expand` keep the statement's two states reachable from each other.
+
+```ts
+// [!include examples/guides/context.ts:statement-machine]
+```
+
+Annotating `Machine<typeof Definition>` breaks TypeScript's circular type check whenever two machines send events to each other. Synchronous `send` chains stop at `RuntimeDefaults.loopGuard` (`5000`); context updates and `onContext` waves never count toward that limit.
+
+## Pitfalls
+
+### TypeScript rejects `reads` from two different parent definitions
+
+:::warning
+A single derived `Flow.context` slot can only read fields from one parent definition. Split dependencies on `Theme` and an account into separate keys under `context`.
+:::
+
+### Mutual `send(to, event)` triggers a TypeScript circular error
+
+:::warning
+When two machines send events to each other, TypeScript cannot infer both return types simultaneously. Add one explicit `Machine<typeof Definition>` annotation on either machine to resolve the cycle cleanly.
+:::
+
+### `onContext` didn't fire on a parent transition
+
+:::warning
+`C.slot.change` fires strictly when the resolved value changes (`current !== previous`), not on every event in the parent. If the parent transitions without changing the selected state or derived boolean, no `onContext` turn runs.
+:::
+
+## Recap
+
+- Read parent state or memory directly with `Flow.context`, or combine fields from one parent using `reads` and `select`.
+- Wire parent refs in `app` and override per-instance on `actorRef` without coupling definitions to globals.
+- Read `context` defensively in guards, and respond to changes via `onContext`.
+- Send commands across actors with `send(to, event)`, using `Machine<typeof Def>` for mutual references.
+
+**Next:** prove multi-actor interactions deterministically in [Stories & Fakes](/testing/stories-and-fakes), or check full signatures in [Machines Reference](/reference/core-machines).
+
+<details>
+<summary>Full runnable example</summary>
+
+```ts
+// [!include examples/guides/context.ts:full]
+```
+
+</details>

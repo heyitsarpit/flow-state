@@ -1,0 +1,45 @@
+# trace-at: `flow trace shop/pulse-reload-mid-add --at settled`, proposed final output: the cut only.
+# Interview K9: 6 of 7 before, 7 of 7 after. Today the output is the whole trace and then the cut (95 lines); the cut is
+# the answer, so it prints alone (the trace is the default command). Cut: `held by (uses)`, `batches`, `edge`,
+# `images`, `loads`, `lazy entries`, `runtime Open`, and the counts `1 lane`/`1 timer` that name nothing.
+# Added: the time of the whole run, saved or not saved per actor (which answers "who starts fresh after a reload"),
+# and each call's order. Small: named lanes and timers (the second example).
+
+=== --at settled (all quiet) ===
+
+cut settled · after step 9 · story time 1000ms (the whole run)
+
+actors
+  │ Shop/Shopper[main]           SIGNED_IN  saved on the device
+  │ Shop/Cart[owner=main]        OPEN       saved on the device
+  ╰─ Shop/CartPulse[pulse-main]  QUIET      not saved (starts fresh after a reload)
+
+owed     nothing in flight, no ending owed, no timer armed
+tabs     main, loaded twice (boot, then the reload at step 6)
+calls
+  │ Carts.addLine  1st call: response dropped
+  ╰─ Carts.addLine  2nd call: answered
+────────────────────────────────────────────────────────────────────────────────────────────
+✓ passed · cut settled · 3 actors · nothing owed
+
+=== --at late (work still owed): flow trace shop/lost-confirm --at late ===
+# Real data: today this prints `1 lane`, `1 timer`; naming them is Small (the cut holds both; not checked in code).
+
+cut late · after step 7 · story time 61000ms
+
+actors
+  ╰─ Checkout/Pay[checkout-1]  UNSURE  saved on the device
+
+owed
+  │ lane        pay, held: its ending is unknown (step 6)
+  ╰─ timer      check, due @63000ms
+tabs     main, loaded once
+calls
+  ╰─ Shop.confirm  held at response
+────────────────────────────────────────────────────────────────────────────────────────────
+✓ passed · cut late · 1 actor · 1 lane held · 1 timer
+
+=== An unknown name (exit 2) ===
+
+  × the Story has no checkpoint named "nope"; it has: settled
+  ╰─ help: Pass one of those names to --at.

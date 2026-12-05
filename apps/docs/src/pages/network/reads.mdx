@@ -1,0 +1,177 @@
+# Reads
+
+Two widgets on the same Bank screen ask for your checking balance at once: the second request lands late and overwrites newer data, and navigating away fires a fresh fetch every time you return.
+
+```mermaid
+flowchart LR
+  accTitle: Two views share one cached read
+  accDescr: Two BalanceBadge views read ReadsDeposit.O.balance. They share one cache slot, keyed by account, fresh for one minute and kept five minutes after the last reader leaves. The slot asks BankApi.balance only when it must.
+  H["BalanceBadge"] --> C["accountBalance<br/>key: account<br/>staleTime 1 minute<br/>gcTime 5 minutes"]:::hot
+  B["BalanceBadge"] --> C
+  C -- lookup --> A["BankApi.balance"]
+```
+
+_Multiple screens share one keyed cache slot so duplicate requests collapse and stale responses never win._
+
+<details>
+<summary>At a glance</summary>
+
+- **Core (`flow-state`):** `resource`, `definition`, `machine`, `Flow`, `actorRef`, `app`, `runtimeSetup`, `ReadRow`.
+- **React & Effect (`flow-state/react`, `effect`):** `useActorByRef`, `useView`; `Context`, `Effect`, `Layer`, `Option`, `Schema`.
+- **Effect roles:** `Schema` validates data; `Context.Service` declares ports; `Effect` wraps async work; `Layer` supplies implementations; `Option` wraps present or missing rows.
+- **Rules:** each `resource` caches per `key`; each binding chooses either `success` or `value`.
+
+</details>
+
+## Share one balance cache across screens
+
+In plain React every component fetches for itself, so siblings race and each repeats the cache settings. Declare a `resource` instead: [`Schema`](/effect-basics) (like Zod) validates `input`, `key` picks cache fields, [`Effect`](/effect-basics) wraps the lazy request, and [`Context.Service`](/effect-basics) declares the API port.
+
+```ts
+// [!include examples/bank/parts/api.ts:balance-resource]
+```
+
+Two screens reading `{ account: "main" }` share one cache slot and one active request. Within `staleTime`, reads return cached data without hitting the network; once readers leave, `gcTime` keeps the slot warm before eviction.
+
+:::code-group
+
+```tsx [Before: useQuery]
+function BalanceBadge({ account }: { readonly account: string }) {
+  const { data, error, isPending, isFetching } = useQuery({
+    queryKey: ["balance", account],
+    staleTime: 60_000,
+    queryFn: async () => {
+      const res = await fetch(`/api/accounts/${account}`);
+      if (!res.ok) throw new Error(String(res.status));
+      return (await res.json()) as { cents: number };
+    },
+  });
+
+  if (isPending) return <span>Loading...</span>;
+
+  if (error) return <span>Offline: {error.message}</span>;
+
+  return (
+    <span>
+      ${data.cents / 100}
+      {isFetching ? " (refreshing)" : ""}
+    </span>
+  );
+}
+```
+
+```tsx [After: shared resource]
+// [!include examples/guides/reads.tsx:balance-badge]
+```
+
+:::
+
+TanStack Query already shares a slot per `queryKey` and drops a late reply for an old key. What the Before still leaves to every call site:
+
+- **The cache contract is repeated.** `queryKey`, `staleTime` and the `fetch` live in each component, so two badges that spell the key differently silently split the slot and fire two requests. The After reads one `resource` (`key: ["account"]`, `staleTime` declared once above).
+- **The reply is not checked.** `res.json()` is cast to `{ cents: number }`; a changed server shape renders `$NaN`. The `resource` decodes with `Schema` at the edge, so a bad reply is a `Failure` row.
+- **Every failure looks the same.** `error` merges a refusal, a dropped socket and a cancelled request. `ReadRow.$match` has a case for each, and `Offline` keeps the `why`.
+
+A late reply must never overwrite newer data: with `useEffect` that is a hand-written `active` flag, and in Flow it is the keyed slot, so switching `account` cannot show the old account's reply.
+
+<details>
+<summary>Show setup</summary>
+
+Here `Layer` wires a live [`BankApi`](/effect-basics) implementation into the runtime:
+
+```ts
+// [!include examples/bank/parts/api.ts:live]
+```
+
+</details>
+
+## Keep balances fresh while a screen is active
+
+Bind `accountBalance` in `ReadsDeposit` (a smaller machine than the Bank's full `Deposit`, with the same `OPEN`, `DONE`, `REFUSED` and `CHECKING` states) using one of two outcome shapes. Map `value` when a state subscribes automatically in `activities`, or map `success` when a transition fires a manual `O.balance.lookup`.
+
+```ts
+// [!include examples/guides/reads.tsx:deposit-def]
+```
+
+<details>
+<summary>Effect note: Schema.TaggedError</summary>
+
+`NoResponse` extends [`Schema.TaggedError`](/effect-basics), giving the error a literal `_tag`. Flow State checks that your `failure` map handles every typed error tag, and also lets you map runtime `Defect` crashes or `Interrupted` cancellations when needed.
+
+</details>
+
+Attach `O.balance.subscribe` inside `OPEN`'s `activities` so entering subscribes and leaving cleans up automatically. The "Show savings" button in the screen below sends `Switch`, which changes `memory.account` and so the key; the `placeholder` callback keeps the previous data visible meanwhile. Use `subscribe.each` for dynamic key arrays. A failed read keeps its `why` in `memory.offlineWhy`, and `Offline` only notes it.
+
+```ts
+// [!include examples/guides/reads.tsx:deposit-machine]
+```
+
+Dispatching `O.balance.refetch` fetches fresh data immediately even during `staleTime`. For one-shot reads started by `O.balance.lookup`, dispatch `O.balance.cancel` if the customer leaves before a reply arrives.
+
+## Update or clear cached balances after a write
+
+After a deposit is submitted, the balance badge shouldn't show old numbers while waiting on the server. Attach optimistic updates to a [write](/network/writes) using `resource.update` or `resource.set`, rolling back automatically on failure.
+
+```ts
+// Inside OPEN's transitions:
+// [!include examples/guides/reads.tsx:optimistic]
+```
+
+When a write changes data in ways the client shouldn't guess, use `O.balance.invalidate` (as on `DONE`'s `Dismiss` below) to mark matching keys stale so active views refetch, or `O.balance.clear` (as on `CHECKING`'s `Dismiss` below, which also cancels the held write) to wipe cached entries immediately. `REFUSED` has its own `Dismiss`, so no ending traps the screen:
+
+```ts
+// Inside ReadsDepositMachine states:
+// [!include examples/guides/reads.tsx:invalidate-clear]
+```
+
+Outside transitions, call `accountBalance.get` on a snapshot for a passive lookup that triggers zero network traffic.
+
+## Render cached reads cleanly in React
+
+Components read cached status straight from the actor snapshot with [`useView`](/apps/react). Calling `ReadsDeposit.O.balance.get` returns an [`Option`](/effect-basics) (wrapping `Some` or `None`) containing a [`ReadRow`](/reference/core-dom).
+
+The `BalanceBadge` in the After tab above is that read. It passes `{ account }` directly to `ReadsDeposit.O.balance.get` and handles every [`ReadRow`](/reference/core-dom) case (`Pending`, `Ready`, `Refreshing`, `Failure`, `Defect`, `Interrupted`) exhaustively with `ReadRow.$match`; the three failure cases share one `offline` rendering. Two badges for the same account share one cache slot, and the button sends `Switch` while a refused deposit shows its `code`:
+
+```tsx
+// [!include examples/guides/reads.tsx:reads-view]
+```
+
+The deposit button for this machine is on [Writes](/network/writes). To survive tab reloads, enable `persist: true` with an `output` schema (see [Persistence](/production/persistence)).
+
+## Pitfalls
+
+### My screens aren't sharing the cache
+
+:::warning
+Make sure both screens read the exact same `resource` instance and pass identical values for every field in `key`. Declaring two separate resources or omitting a key field creates separate cache slots and fires duplicate requests.
+:::
+
+### TypeScript rejects `O.balance.subscribe`
+
+:::warning
+Each binding in `operations` supports either `lookup` (via `success`) or `subscribe` (via `value`). Always pick `value` when a state uses `activities`, or bind the same resource twice under two names.
+:::
+
+### Switching accounts flashes blank data
+
+:::warning
+Changing the key clears `data` to `undefined` while the new request loads. Pass a `placeholder` option that returns `previous?.data` so the UI keeps showing the previous balance while refreshing.
+:::
+
+## Recap
+
+- Declare each keyed read once with `resource`, setting `staleTime` and `gcTime` for cache lifetime.
+- Bind `value` for state-bound `activities`, or `success` for one-shot lookups.
+- Keep caches fresh after writes with `resource.update`, `invalidate`, and `clear`.
+- Render loading, refreshing, and optimistic UI from `ReadRow` inside `useView`.
+
+**Next:** handle overlapping clicks and dropped replies in [Writes](/network/writes), or check every signature in [Operations & Feeds](/reference/core-operations) and [Rows & DOM Bridge](/reference/core-dom).
+
+<details>
+<summary>Full runnable example</summary>
+
+```tsx
+// [!include examples/guides/reads.tsx:full]
+```
+
+</details>

@@ -1,0 +1,98 @@
+log V3
+
+note 2026-12-01T08:15:07Z
+    Run resumed at 543c3e063 on flow-rewrite; 0 live agents, clean tree. Current: @task.V3.T108 (review), T33/T34 wait
+    on user criteria. Risk: none; starting T108 small fix re-review of 33fe6c84b.
+
+note 2026-12-01T08:19:26Z
+    T108 closed: Story presentation, UI bridge, handle.useCallback, red split; page T108-presentation. Next: T178.
+
+note 2026-12-01T08:19:32Z
+    Evicted 97 notes older than 2026-11-28 (naive eviction, the user, 2026-11-26); commit
+    543c3e063 holds them.
+
+note 2026-12-01T08:20:02Z
+    T178 started: diagnosing and fixing Host R1 150-avatar publication ordering failure.
+
+note 2026-12-01T09:09:20Z
+    T178 closed: test bug (wall-clock freeGrace expiry on unheld ensureActor); fixed with tabClock, 6/6 faults caught,
+    5x test pass; page T178-publication-clock. Next: T176.
+
+note 2026-12-01T09:09:20Z
+    Evicted 3 notes older than 2026-11-28 (naive eviction, the user, 2026-11-26); commit
+    78d52421f holds them.
+
+note 2026-12-01T09:09:24Z
+    T176 started: rename InvalidProps to PropsRefused across code, tests, docs, and pages.
+
+note 2026-12-01T09:27:37Z
+    T176 closed: InvalidProps renamed to PropsRefused everywhere, rg gate 0 matches, PT7 pins and docs green; page
+    T176-props-refused. Next: T177 requirements.
+
+note 2026-12-01T09:27:40Z
+    T177 started: requirements phase for React render step in Stories (render, Heard evidence, run rules, flow trace).
+
+note 2026-12-01T10:37:22Z
+    T177 requirements PASS (3b1c3f876): 15 reds + PT7 pins verified; fresh Building Lead started.
+
+note 2026-12-01T11:09:07Z
+    P5 order updated (the user, 2026-12-01): @task.V3.T31 (CLI outputs, open) moved ahead of @task.V3.T27 (multi-tab).
+    Next after T177: T31.
+
+note 2026-12-01T12:45:17Z
+    T177 closed: React render step in Stories, Heard/Commit/SelectorThrow, React O2-O5 run rules, zero static react in
+    non-React routes; page T177-react-story-render. Next: T31.
+
+note 2026-12-01T12:45:17Z
+    Evicted 11 notes older than 2026-11-28 (naive eviction, the user, 2026-11-26); commit
+    694cffd2f holds them.
+
+note 2026-12-01T12:45:21Z
+    T31 started: building accepted CLI text outputs (00-13), 7 output-review bug fixes, and pele Mermaid render check.
+
+note 2026-12-01T12:51:10Z
+    [decided: user 2026-12-01] "i'm working on docs myself, so ignore that" and "bring up Package routes and installed
+    form ahead then benchmarks". Scope: loop order after T31 is @task.V3.T50, then @task.V3.T35 (P8), skipping P7 docs.
+
+note 2026-12-01T13:45:53Z
+    [decided: user 2026-12-01] Delegated one overseeing design lead (with sub-leads + Hydrogen sidecars, up to 4 review
+    rounds) to finalize proposals + .spec + deep algorithm designs for Multi-tab (@task.V3.T27) and Entity Store
+    Redesign (@task.V3.T171) autonomously; public API changes written to a summary file.
+
+note 2026-12-01T15:31:47Z
+    T31 closed: CLI 00-13 outputs, 7 output-review bugs fixed, pele Mermaid check, SIGINT/SIGTERM 130/143; page
+    T31-cli-outputs. Next: T50 (per user order).
+
+note 2026-12-01T15:31:47Z
+    Evicted 11 notes older than 2026-11-28 (naive eviction, the user, 2026-11-26); commit
+    c4c8eb0ac holds them.
+
+note 2026-12-01T15:32:06Z
+    T50 started: Package routes and installed form (6 closed routes, peers, sideEffects, ServerOnlyImport,
+    Attempt/asc/desc, tarball proofs).
+
+note 2026-12-01T15:36:24Z
+    Run paused by the user (approaching 5-hour limit). 0 live agents; cron & caffeinate stopped. T108, T178, T176, T177,
+    T31 closed today. Next on resume: @task.V3.T50 (in_progress, gap inventory saved) and Design Lead Review Round 3 at
+    9dcf9695b.
+
+note 2026-12-04T00:25:43Z
+    Run resumed at ef04cf782 on flow-rewrite; 0 live agents, clean tree (untracked examples/). Starting @task.V3.T50
+    Building Lead and Multi-Tab & Entity Store Design Lead (Review Round 3 from 9dcf9695b).
+
+note 2026-12-04T01:35:12Z
+    T50 closed: 6 closed ESM routes, ./server ServerOnlyImport stub + CATALOG pin, sideEffects false, peers, root
+    Attempt/asc/desc, packed tarball gate; page T50-package-routes. Loop held per user (waiting for Design Lead, then
+    messaging Docs).
+
+note 2026-12-04T01:35:12Z
+    Evicted 45 notes older than 2026-12-01 (naive eviction, the user, 2026-11-26); commit
+    1c8c171e9 holds them.
+
+note 2026-12-04T08:23:18Z
+    Multi-Tab & Entity Store Design Lead finalized (13 wiki files committed, wk check valid). All subagents, cron, and
+    caffeinate stopped to protect weekly quota.
+
+note 2026-12-04T08:35:11Z
+    Queued @task.V3.T171 (Entity Store Rev 3) and @task.V3.T27 (Multi-tab handover + live sync) as drafts from
+    05a86902d; nothing started while user works on docs manually.

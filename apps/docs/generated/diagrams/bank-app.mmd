@@ -1,0 +1,15 @@
+flowchart LR
+    accTitle: bank app wiring
+    accDescr: Wiring of the bank app. Boxes Bank/Deposit, Bank/QuickPreset, Bank/balance, Bank/deposit, Bank/balanceFeed. 3 links between them.
+    subgraph Bank
+        Bank_Deposit["Bank/Deposit<br/>OPEN ... CHECKING"]
+        Bank_QuickPreset["Bank/QuickPreset<br/>IDLE, ARMED"]
+    end
+    subgraph Operations
+        op_Bank_balance[["Bank/balance"]]
+        op_Bank_deposit[["Bank/deposit"]]
+        op_Bank_balanceFeed[["Bank/balanceFeed"]]
+    end
+    op_Bank_balance -- "reads balance" --> Bank_Deposit
+    Bank_Deposit -- "commits deposit" --> op_Bank_deposit
+    op_Bank_balanceFeed -- "streams feed" --> Bank_Deposit

@@ -1,0 +1,202 @@
+import { StreamsHubCard } from "../../components/streams-hub-card";
+
+# Streams
+
+Three balance widgets on one Bank screen each open their own WebSocket, retry with no backoff when it drops, and share nothing.
+
+<StreamsHubCard />
+
+<details>
+<summary>At a glance</summary>
+
+- **Core (`flow-state`):** `stream`, `Feed`, `definition`, `machine`, `actorRef`, `app`, `runtimeSetup`, `StreamRow`.
+- **Testing & Effect (`flow-state/testing`, `effect`):** `Fake`, `Story`; `Context`, `Effect`, `Layer`, `Option`, `Schema`, `Stream`.
+- **Effect roles:** [`Stream`](/effect-basics) emits live items; `Context.Service` declares the hub port; [`Effect.acquireRelease`](/effect-basics) cleans up sockets; `Layer` wires hubs; `Schema` validates frames.
+- **Rules:** `"latest"` coalesces ticks; `"every"` streams with `position` and `catchUp` map `fills` and `missed`; `reconnect` and `idleTime` always come together.
+
+</details>
+
+## Tie live feeds to a state lifecycle
+
+Managing `WebSocket` connections inside `useEffect` gives every component its own socket and no reconnect backoff. Declare a `stream` contract using [`Schema`](/effect-basics) to validate frames, [`Stream`](/effect-basics) to emit live updates, and [`Context.Service`](/effect-basics) for the socket port.
+
+```ts
+// [!include examples/bank/parts/api.ts:balance-feed]
+```
+
+Choose `delivers` for the kind of data your widgets watch:
+
+- **`"latest"`** — drops intermediate values when quotes arrive faster than renders (best for live prices, balances, or gauges).
+- **`"every"`** — delivers every single frame in order without coalescing (best for trade fills, ledger rows, or audit feeds).
+
+:::code-group
+
+```tsx [Before: leaky useEffect]
+function BalanceTicker() {
+  const [cents, setCents] = useState(0);
+  const [offline, setOffline] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const ws = new WebSocket("wss://bank.example/accounts/main/balance");
+    ws.onmessage = (msg) => setCents(JSON.parse(msg.data).cents);
+    ws.onclose = () => setOffline("Closed");
+    return () => ws.close();
+  }, [attempt]);
+
+  if (offline !== null) {
+    return (
+      <div>
+        <span>Offline: {offline}</span>
+        <button
+          onClick={() => {
+            setOffline(null);
+            setAttempt(attempt + 1);
+          }}
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  return <span>${(cents / 100).toFixed(2)}</span>;
+}
+```
+
+```tsx [After: state-bound activity]
+// [!include examples/guides/streams.tsx:balance-ticker]
+```
+
+:::
+
+The Before still has two bugs:
+
+- Every mounted widget opens its own socket. After: the `WATCHING` state owns the subscription, and [one hub](#share-one-socket-across-dashboard-widgets) can serve all widgets.
+- A drop is never retried automatically, and no backoff exists. After: `OFFLINE` records `why`, and adding `reconnect` with `idleTime` to the `stream` contract retries with backoff.
+
+The machine behind it binds the feed in `WATCHING`'s `activities`, so leaving the state closes the subscription and `Retry` from `OFFLINE` opens a new one. Map `value` alongside the `FeedFailure` tags (here `Closed`, `Defect` and `Interrupted`, each keeping its `why`). Gate placements with `{ when }`, pass dynamic arrays to `subscribe.each`, or read [`StreamRow`](/reference/core-dom) status with `O.feed.get`.
+
+<details>
+<summary>Show setup</summary>
+
+```ts
+// [!include examples/guides/streams.tsx:watch-def]
+```
+
+```ts
+// [!include examples/guides/streams.tsx:watch-machine]
+```
+
+</details>
+
+## Deliver every event without gaps
+
+Live trade feeds can't drop fills that happened during a two-second tunnel disconnect. Add `position` and `catchUp` on an `"every"` stream so Flow State fetches missed pages cleanly before switching back to live socket frames. The Bank has no ordered history to replay, so this section and the next use a small stocks domain (`Ticker`, quotes and fills) instead.
+
+```ts
+// [!include examples/guides/streams.tsx:fill-feed]
+```
+
+Inside `FillsMarket`'s `catchUp` endpoint, return a `Feed.CatchUpResult` built with one of three `Feed` page constructors:
+
+- **`Feed.more({ items, next, through })`** — delivers one batch and requests the next cursor token.
+- **`Feed.done({ items, proof, through })`** — marks catch-up complete so buffered live frames take over seamlessly.
+- **`Feed.gone({ reason })`** — signals trimmed server history so `missed.Lost` can recover.
+
+Inside `subscribe`, yield `Feed.live` after the socket handshake succeeds so backoff resets. You can also emit `Feed.ping` to keep silent sockets healthy, or `Feed.down` before a clean server shutdown.
+
+```ts
+// Inside Ticker definition's operations:
+// [!include examples/guides/streams.tsx:fill-outcomes]
+```
+
+Subscribe the feed in `WATCHING` next to the quote feed and give `Gap` a handler: a missed range is recovered by refetching, and `MarketDown` keeps its `why` in `memory.lostWhy` for the screen. The `FillsInOrder` invariant fails if a replayed page ever puts a fill out of sequence.
+
+```ts
+// [!include examples/guides/streams.tsx:ticker-def]
+```
+
+```ts
+// [!include examples/guides/streams.tsx:ticker-machine]
+```
+
+```tsx
+// [!include examples/guides/streams.tsx:ticker-status]
+```
+
+Need to seed a stream's starting cursor from an initial read? Call `O.fills.bookmark` with `{ key, at }` so reconnects resume from that sequence number.
+
+## Share one socket across dashboard widgets
+
+Opening one WebSocket per ticker widget wastes connections and creates duplicate subscriptions. Declare your port with `Feed.MultiplexHub` (here `QuoteMarket`, with the `quoteFeed` that reads it) and implement its service [`Layer`](/effect-basics) with `Feed.multiplex`: Flow State opens **one** physical socket on the first subscriber and shares per-key pipes automatically.
+
+```ts
+// [!include examples/guides/streams.tsx:market-service]
+```
+
+```ts
+// [!include examples/guides/streams.tsx:multiplex]
+```
+
+The code above shows each call: `emit.live` once the socket opens, `emit.to` per incoming frame, and `emit.fail` when it closes unexpectedly.
+
+<details>
+<summary>Effect note: Effect.acquireRelease and Scope</summary>
+
+`Feed.multiplex` builds a [`Scope`](/effect-basics)-managed `Layer.effect`. Wrap `new WebSocket` in `Effect.acquireRelease` so closing the last subscriber or disposing the runtime closes the socket automatically without leaked listeners.
+
+</details>
+
+<details>
+<summary>Effect note: Schema.TaggedError on streams</summary>
+
+Declaring `MarketDown` with `Schema.TaggedError` lets Flow State enforce exhaustive error handling across both `subscribe` and `catchUp` alongside built-in `FeedFailure` lifecycle errors.
+
+</details>
+
+## Test disconnects and catch-up deterministically
+
+In [Stories](/testing/stories-and-fakes), `Fake.stream(quoteFeed)` creates a controllable test fixture; bind `.layer(QuoteMarket)` (alongside `fakeFills.layer(FillsMarket)`) in `fixtures` to drive handshakes, live quotes, catch-up pages, and socket drops with zero network traffic.
+
+```ts
+// [!include examples/guides/streams.tsx:fake-stream]
+```
+
+## Pitfalls
+
+### TypeScript fails on `reconnect` without `idleTime`
+
+:::warning
+Always provide `reconnect` and `idleTime` together (or omit both). Without `idleTime`, a silent half-open TCP connection hangs forever without triggering `Silent` or backoff.
+:::
+
+### A healthy socket keeps reconnecting as `Flapping`
+
+:::warning
+Call `emit.live` (or yield `Feed.live`) right after your socket opens, and emit `Feed.ping` on heartbeats. Without a liveness signal, Flow State assumes the handshake failed and escalates retries into `Flapping`.
+:::
+
+### Positioned stream refused to compile `outcomes`
+
+:::warning
+An `"every"` stream requires mapping all three `missed` cases (`Unproven`, `Lost`, `Reset`) and every `FeedFailure` tag (`Closed`, `Silent`, `Flapping`, `Defect`, `Interrupted`). Also assign `fills` to a memory array name or `false`.
+:::
+
+## Recap
+
+- Attach `stream` subscriptions in `activities` so entering starts feeds and leaving tears them down cleanly.
+- Pick `"latest"` for live prices, or `"every"` with `position` and `catchUp` for zero-gap logs.
+- Multiplex per-key feeds across one WebSocket using `Feed.MultiplexHub` and `Feed.multiplex`.
+- Simulate handshakes, live items, and socket drops in Stories with `Fake.stream`.
+
+**Next:** coordinate normalized lists and records in [Entities & Domains](/network/domains), or check every `Feed` signature in [Operations & Feeds](/reference/core-operations).
+
+<details>
+<summary>Full runnable example</summary>
+
+```ts
+// [!include examples/guides/streams.tsx:full]
+```
+
+</details>

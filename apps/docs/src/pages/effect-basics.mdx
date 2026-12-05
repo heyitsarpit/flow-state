@@ -1,0 +1,129 @@
+# Effect Basics
+
+Calling `fetch` straight inside a UI handler collapses HTTP refusals, dropped connections, and invalid JSON into one untyped `catch` block and makes tests hard to isolate. Flow State borrows just six small pieces from [Effect](https://effect.website) so network calls stay typed, swappable, and honest.
+
+:::info[The 6 Effect pieces at Flow's edge]
+
+| Piece                          | Role in Flow State                                      | Guide                                          |
+| :----------------------------- | :------------------------------------------------------ | :--------------------------------------------- |
+| `Schema`                       | Validates inputs, memory, and event payloads (like Zod) | [States & Events](/machines/states-and-events) |
+| `Schema.TaggedError`           | Gives every failure a typed `_tag` for matching         | [Writes](/network/writes)                      |
+| `Effect` / `Effect.tryPromise` | Wraps async work without losing typed errors            | [Reads](/network/reads)                        |
+| `Effect.catchTag`              | Maps refusals vs lost connections into `Outcome`        | [Writes](/network/writes)                      |
+| `Context.Service`              | Declares an API interface without tying to `fetch`      | [App & Runtime](/apps/app-and-runtime)         |
+| `Layer`                        | Supplies the live or `Fake.server` implementation       | [Stories & Fakes](/testing/stories-and-fakes)  |
+
+:::
+
+<details>
+<summary>At a glance</summary>
+
+- **Imports:** `Schema`, `Effect`, `Context`, `Layer` (plus optional `Duration`, `Schedule`, `Stream`) from `effect`; `Outcome`, `runtimeSetup`, `transaction` from `flow-state`; the Bank's `BankApi`, `Balance`, `bankApp` from its module.
+- **Effect types used:** `Schema.Struct`, `Schema.TaggedError`, `Effect.Effect<A, E, R>`, `Context.Service`, `Layer.Layer<S, E, R>`.
+- **Runtime rules:** Machines themselves are pure synchronous TypeScript—never call `Effect.gen` or `fetch` inside a machine transition; keep Effect at `resource`, `transaction`, `stream`, and `runtimeSetup` boundaries.
+
+</details>
+
+## Validate inputs and typed failures
+
+`Schema` (like Zod, see the [Effect Schema docs](https://effect.website/docs/schema/introduction)) describes machine `memory` and payload shapes so Flow State validates events and serializes state automatically:
+
+```ts
+// [!include examples/guides/effect-basics.ts:decode-balance]
+```
+
+`Balance` is the Bank's `Schema.Struct({ cents: Schema.Number })`; decoding anything else fails with a typed `ParseError`. Define domain failures and transport failures as distinct classes with `Schema.TaggedError`. That way, your write never confuses a bank refusal with a dropped wire:
+
+```ts
+// [!include examples/bank/parts/api.ts:errors]
+```
+
+<details>
+<summary>Effect note: why Flow uses Schema.TaggedError</summary>
+
+`Schema.TaggedError` attaches a literal `_tag` and a serializer to each error class. TypeScript tracks every unmapped failure tag inside your write, and traces record them cleanly.
+
+</details>
+
+## Wrap async work and classify errors
+
+[Effect](https://effect.website) is a lazy description of async work whose success and error types stay visible. `BankLive` wraps `fetch` at the boundary with `Effect.tryPromise` so rejected promises become a typed `NoResponse` instead of `unknown`:
+
+```ts
+// [!include examples/bank/parts/api.ts:live]
+```
+
+Inside a `transaction` commit, pipe the call through `Effect.catchTag`. Flow State separates definite refusals from uncertain drops through `Outcome`:
+
+```ts
+// [!include examples/bank/parts/api.ts:deposit-tx]
+```
+
+<details>
+<summary>Effect note: catchTag keeps outcome mappings exhaustive</summary>
+
+Handling `Declined` clears it from the error channel, and handling `NoResponse` clears the remaining tag. If the API adds a third error later, TypeScript refuses to compile until you map it.
+
+</details>
+
+## Define a swappable API port
+
+[`Context.Service`](https://effect.website/docs/requirements-management/services) declares an API interface without hardcoding `fetch` or any test mock. Operations list `BankApi` in `services`, then read it at runtime:
+
+```ts
+// [!include examples/bank/parts/api.ts:port]
+```
+
+A [`Layer`](https://effect.website/docs/requirements-management/layers) supplies the concrete implementation for that port. `BankLive` above is one; a test passes another `Layer.succeed` to `runtimeSetup` and the same machines run without a network:
+
+```ts
+// [!include examples/guides/effect-basics.ts:swap-layer]
+```
+
+## Choose readable durations before schedules
+
+Anywhere Flow State expects a delay, pass a readable string like `"3 seconds"` or `"300 millis"`. When retries need exponential backoff, pass an [Effect `Schedule`](https://effect.website/docs/schedule/introduction) such as `Schedule.exponential("200 millis")`.
+
+Explore related Effect features across deeper guides:
+
+- Live server feeds (`Stream`) in [Streams](/network/streams)
+- Resource lifetimes (`Scope`) in [Reads](/network/reads)
+- Sequential workflows ([`Effect.gen`](https://effect.website/docs/getting-started/using-generators)) in [Effect Docs](https://effect.website)
+- Typed combinators in [Operations & Feeds](/reference/core-operations)
+
+## Pitfalls
+
+:::warning[Boot fails with MissingService for Bank/Api]
+
+When an operation lists `[BankApi]` in `services`, pass `BankLive` to `runtimeSetup` in production or `BankFake` in Stories. Run `npx flow check` to catch missing services before boot.
+
+:::
+
+:::warning[Unknown network errors look like server refusals]
+
+A bare `Effect.fail` bypasses `Outcome.unknown`, so Flow State treats a dropped wire as a definite server refusal. Always convert dropped-reply errors via `Outcome.unknown`.
+
+:::
+
+:::warning[TypeScript complains about unknown in catchTag]
+
+`Effect.catchTag` needs errors built with `Schema.TaggedError` or `Data.TaggedError`. Throwing a plain `Error` loses its `_tag` type.
+
+:::
+
+## Recap
+
+- Use `Schema` for shapes and `Schema.TaggedError` for typed failure tags.
+- Wrap `fetch` in `Effect.tryPromise`, then map tags with `Effect.catchTag`.
+- Declare ports with `Context.Service` and swap live vs fake implementations using `Layer`.
+
+**Next:** [States & Events](/machines/states-and-events) · [Writes](/network/writes) · [Effect Docs](https://effect.website) · **Reference:** [Operations & Feeds](/reference/core-operations)
+
+<details>
+<summary>Full runnable example</summary>
+
+```ts
+// [!include examples/guides/effect-basics.ts:full]
+```
+
+</details>

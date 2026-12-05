@@ -1,0 +1,160 @@
+import { WritesLanesCard } from "../../components/writes-lanes-card";
+import { LostReplyCard } from "../../components/lost-reply-card";
+
+# Writes
+
+A customer clicks **Deposit $5** and the server reply drops mid-flight: a `catch` block says _"Try again."_ while the bank has already taken the money. Click twice on a slow connection and both requests hit the bank.
+
+<LostReplyCard />
+
+<details>
+<summary>At a glance</summary>
+
+- **Core (`flow-state`):** `transaction`, `Outcome`, `Flow`, `WriteRow`.
+- **Effect (`effect`):** `Context`, `Effect`, `Layer`, `Schema`.
+- **Effect roles:** `Effect` wraps commits; `Context.Service` declares ports; `Layer` wires implementations; `Schema` validates inputs.
+- **Rules:** every `transaction` sets `concurrency`; `Outcome.unknown` requires `Flow.uncertain`; `Flow.NotSent` reports blocked sends.
+
+</details>
+
+## Send a write and handle how it ends
+
+A write ends one of four ways: it succeeds, the bank refuses it (`Declined`), it is never sent (`notSent`, for example a second click on a busy lane), or the reply is lost (`unknown`). A `422 Declined` proves the balance stayed untouched; a dropped reply leaves the bank's state genuinely unknown, so the two need opposite UI.
+
+Declare a `transaction` instead of a `catch` block: [`Schema`](/effect-basics) validates inputs, [`Effect`](/effect-basics) runs your commit lazily, and [`Context.Service`](/effect-basics) declares the API port. Inside `commit`, return `Outcome.success` once confirmed, `Outcome.failure` for definite refusals, and `Outcome.unknown` for dropped sockets or timeouts:
+
+```ts
+// [!include examples/bank/parts/api.ts:deposit-tx]
+```
+
+`Outcome.unknown` is what `Flow.uncertain` marks on the machine side. The `operations` block maps the four endings to events, keeping each error's payload (`Declined.code`, `NoResponse.why`):
+
+```ts
+// [!include examples/bank/parts/deposit.ts:deposit-ops]
+```
+
+```ts
+// [!include examples/bank/parts/deposit.ts:why-unsure]
+```
+
+<details>
+<summary>Effect note: Effect.catchTag and Outcome</summary>
+
+[`Effect.catchTag`](/effect-basics) matches one error tag (declared via `Schema.TaggedError`) and removes it from the Effect error channel while keeping others intact. Returning `Outcome.unknown` produces a nine-variant [`Flow.Unknown`](/reference/core-operations) value (`Outcome`, `StillUnknown`, and lifecycle causes) so dropped replies enter `CHECKING` instead of failing.
+
+</details>
+
+Marking `Unsure` with `Flow.uncertain` guarantees the machine enters an explicit `CHECKING` state instead of pretending the write failed. `CHECKING` keeps the lane held and gives the customer every exit: `CheckBalance` and the `Recheck` schedule re-read the balance and settle it, `Retry` is guarded by `O.deposit.retryable`, and `Dismiss` calls `O.deposit.cancel` to release the lane.
+
+```ts
+// [!include examples/bank/parts/deposit.ts:checking-state]
+```
+
+The screen shows those exits as buttons, one per event, and `REFUSED` gets its own `Dismiss`:
+
+```tsx
+// [!include examples/bank/parts/views.tsx:deposit-outcome]
+```
+
+If an ending needs no state change, pass `Flow.ignore` on a failure tag or `notSent` slot instead of declaring a dummy event.
+
+<details>
+<summary>Show setup</summary>
+
+Here `Layer` wires a concrete `BankApi` implementation:
+
+```ts
+// [!include examples/bank/parts/api.ts:errors-and-port]
+
+// [!include examples/bank/parts/api.ts:live]
+```
+
+</details>
+
+## Show progress from the row
+
+Stay in `OPEN` while the write is in flight and read the write's row from the snapshot. `rowStatus` reports `"Pending"` until the write ends, so no `SENDING` state is needed. Promote `Pending` to a state only when that state owns its own in-flight handler, such as `Abort`, or a slow-wire timer.
+
+:::code-group
+
+```tsx [Before: useMutation]
+// [!include examples/cards/parts/before-deposit.tsx:before-deposit]
+```
+
+```tsx [After: row status]
+// [!include examples/bank/parts/views.tsx:row-status]
+
+// [!include examples/bank/parts/views.tsx:deposit-button]
+```
+
+:::
+
+The Before shows the same buttons as the After and still keeps three bugs:
+
+- **A new deposit can reuse an old key.** `attempt` rotates only in `onSuccess`. After **Dismiss**, or after a refusal, the next click sends the Idempotency-Key of an attempt that may have landed, and a server that de-duplicates answers with the old result. The After mints an attempt for every `Send`.
+- **Check balance settles nothing.** It refetches a query and leaves `mayHaveLanded` set until the customer compares the number with the deposit. The After's `CHECKING` re-reads the balance on its own, as the lost-reply card plays, and moves to `DONE` once the deposit shows.
+- **Disabled is a render-time guess.** `isPending` lags a click made before React re-renders. The After's `blocked` comes from `check(...)` on the `Send` guard, so the button is disabled by the same rule that refuses the event.
+
+## When clicks overlap, pick a lane
+
+<WritesLanesCard />
+
+In plain React, `isSubmitting` booleans miss rapid double-clicks before React flushes and collapse timeouts with refusals. The `concurrency` option on the `transaction` above picks one of four **lanes** for overlapping writes on the same `key`:
+
+- **`"reject"`** — refuses extra clicks while a write is in flight and delivers `notSent` back to the machine (best for deposits and payments).
+- **`"latest"`** — lets the active request finish, keeping only the newest queued write and replacing older waiting calls (best for account settings).
+- **`"serialize"`** — queues overlapping writes per key and executes them one by one in arrival order (best for ordered transfers).
+- **`"cancel"`** — aborts the in-flight fiber immediately and starts the newest write (best for renaming an account label).
+
+When `"reject"` blocks a double-click, the `notSent` mapper receives a [`Flow.NotSent`](/reference/core-operations) value (`"Rejected"` for busy lanes, plus disposal and persistence tags). The machine absorbs `"Rejected"` in place with the `alreadySending` guard and routes other causes to `REFUSED`, so a blocked click never looks like a server response:
+
+```ts
+// [!include examples/bank/parts/deposit.ts:already-sending]
+
+// [!include examples/bank/parts/deposit.ts:deposit-not-sent]
+```
+
+The Story below holds the server's reply, clicks twice, and checks that the second click is absorbed:
+
+```ts
+// [!include examples/bank/parts/stories.ts:double-click]
+```
+
+## Retry, deduplicate and cancel
+
+Each attempt carries a deterministic `attempt.id`, which `commit` passes to the bank as its idempotency key (see `deposit-tx` above). `O.deposit.retry(byMain)` reuses it, so a retry after a lost reply cannot credit twice. The `idempotentRetry` Story proves it against the fake server's receipts:
+
+```ts
+// [!include examples/bank/parts/stories.ts:idempotent-retry]
+```
+
+`byMain` is the key selector `() => ({ account: "main" })` that every handle takes. The write handle `O.deposit` also offers:
+
+- **Guarded retries:** `O.deposit.retryable(byMain, { times: 2 })` guards `Retry`, and `O.deposit.idle(byMain)` guards `Send`, as in the machine above.
+- **Optimistic read updates:** pass `optimistic` as the second option on `O.deposit.commit` so [reads](/network/reads#update-or-clear-cached-balances-after-a-write) update immediately and roll back on failure.
+- **Targeted cancellation:** pass the `attempt` option to `O.deposit.cancel` so dismissing an older write never aborts a newer one; `deposit.Attempt` is the Schema for that field.
+- **Keep alive on abandon:** inside reusable [fragments](/machines/fragments), pass `{ onDispose: false }` to `O.deposit.cancel` so a write can finish after its owner unmounts.
+- **Progress, `guarded: true` and `idempotency`:** `transaction` options for upload bars, version checks and server-side deduplication; see [Operations & Feeds](/reference/core-operations).
+
+## Pitfalls
+
+### My button froze on a double-click
+
+:::warning
+With `"reject"` concurrency, guard `Send` with `O.deposit.idle(byMain)` so extra clicks don't fire while a write is in flight. Because a rapid click before the next render can still deliver `notSent`, map `notSent` to `E.NotSent` and absorb `event.why === "Rejected"` in place instead of transitioning to `REFUSED`.
+:::
+
+### A dropped connection moved the UI to `REFUSED`
+
+:::warning
+Leaving transport errors in the Effect failure channel tells Flow State the bank refused the request. Catch network drops with `Effect.catchTag` and return `Outcome.unknown` so the machine moves to `CHECKING` instead.
+:::
+
+## Recap
+
+- Map all four endings of a `transaction`: success, refusal, `notSent` and `unknown`.
+- Separate `Outcome.failure` from `Outcome.unknown` using `Flow.uncertain`, and keep the lane held in `CHECKING` with explicit exits.
+- Read progress from the write's row, not a `SENDING` state.
+- Choose `reject`, `latest`, `serialize`, or `cancel` per key to govern overlapping sends.
+
+**Next:** stream real-time balance updates in [Streams](/network/streams), or inspect all contract types in [Operations & Feeds](/reference/core-operations).

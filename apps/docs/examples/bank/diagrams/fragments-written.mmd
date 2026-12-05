@@ -1,0 +1,16 @@
+stateDiagram-v2
+  %% caption: The trait and the subroutine each stay one named piece.
+  accTitle: Deposit as written
+  accDescr: OPEN holds EDITING and REVIEW and carries the Debounce trait; Verify enters the VerifyCode subroutine, which leaves through Verified to REVIEW, or Cancelled or Locked to EDITING.
+  direction LR
+  [*] --> OPEN
+  state OPEN {
+    [*] --> EDITING
+    EDITING --> REVIEW : Review
+  }
+  note left of OPEN : trait amount = Debounce
+  state "VERIFYING : VerifyCode" as VERIFYING
+  OPEN --> VERIFYING : Verify
+  VERIFYING --> REVIEW : ⊗ Verified
+  VERIFYING --> EDITING : ⊗ Cancelled
+  VERIFYING --> EDITING : ⊗ Locked

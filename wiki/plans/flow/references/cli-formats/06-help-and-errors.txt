@@ -1,0 +1,83 @@
+# `flow --help` and errors: proposed final output (interview K11: 2.75 of 5 before, 5 of 5 after).
+# Help is today's real text (graph and story describe now exist; trace has --at, --view, --attempt, --read,
+# --entity, --sequence). Errors: the line says what is wrong in the user's words, then what to do. Cut: the
+# `InvalidUsage  Arguments  cli` code/subject triple (the reader never used `cli` or `story.nope/x`) and the
+# bare "arguments are not valid (5..2)" (the reader could not say why). The error code stays in `--format json`.
+# Gaps found by running them: a config that fails to import printed "did not load" with no cause (NotLoaded).
+
+=== VIEW 1: TOP-LEVEL HELP (flow --help), as today ===
+
+flow · 0.0.0
+  ╰─ flow <subcommand> [flags]
+
+subcommands
+  │ check          Check every app the config lists and print each finding
+  │ explain        Explain a code, a check's reason, a machine's rules and facts, or a
+  │                state's handling of an event
+  │ graph          Print an app's structure as text, JSON or Mermaid
+  │ story          List, describe and run Stories (list, describe, run)
+  ╰─ trace         Run a Story once, or read an exported Trace artifact, and print its trace
+
+global flags
+  │ --help, -h               Show help information
+  │ --version, -v            Show version information
+  │ --wizard                 Start wizard mode for a command
+  │ --completions <shell>    Print shell completion script (bash, zsh, fish, powershell, sh, pwsh)
+  ╰─ --log-level <level>     Minimum log level (all, trace, debug, info, warn, error, fatal, none)
+
+=== VIEW 2: flow trace --help (the --view line is new) ===
+
+flow trace · Run a Story once, or read an exported Trace artifact, and print its trace
+  ╰─ flow trace [flags] <story-id>
+
+flags
+  │ --project-root <string>  The folder that holds flow.config.ts (default: ".")
+  │ --format <text|json>     Output format: text or json (default: "text")
+  │ --step <string>          Filter trace to one step (<n>) or closed range (<from>..<to>)
+  │ --actor <string>         Filter trace to events of an actor; match its readable name or key text
+  │ --issues                 Show only issue, denial, dropped, refused, failed events and broken rules
+  │ --all                    Include plumbing: tasks, writes, ids, evidence numbers
+  │ --full                   Include changed memory keys on published rows (aligned old -> new)
+  │ --limit <integer>        Maximum trace body lines in text mode, 0 for unlimited (default: 200)
+  │ --at <string>            Print the runtime cut at this checkpoint alone
+  ╰─ --view <text|story>     Print rows (text) or prose paragraphs (story) (default: "text")
+  (the artifact flags --attempt, --read, --entity, --sequence stay as they are)
+
+=== VIEW 3: UNKNOWN STORY (exit 2) ===
+
+  × no Story has the id nope/x
+  ╰─ help: Run flow story list to see the ids.
+
+=== VIEW 4: UNKNOWN SUBCOMMAND (exit 2) ===
+
+  × unknown subcommand "stroy" for flow
+  ╰─ help: Run flow --help for the commands and their flags.
+
+=== VIEW 5: A BAD --step (exit 2) ===
+
+  × --step 5..2 is not a range: the first step is larger than the last
+  ╰─ help: Write the smaller step first: --step 2..5, or one step: --step 5.
+
+=== VIEW 6: UNKNOWN CHECKPOINT (exit 2, --at) ===
+
+  × the Story has no checkpoint named "nope"; it has: settled
+  ╰─ help: Pass one of those names to --at.
+
+=== VIEW 7: THE CONFIG DOES NOT LOAD (exit 2; the cause is new) ===
+
+  × flow.config.ts did not load: Cannot find package 'effect' from app.ts
+  ╰─ help: Install the package, or fix the import path, so flow.config.ts loads on its own.
+
+  × flow.config.ts has no package.json beside it
+  ╰─ help: Run the CLI from the project's root, or give --project-root.
+
+  × flow.config.ts does not export a defineConfig result as its default
+  ╰─ help: Export defineConfig({ apps, stories }) as the default.
+
+  × two Stories have the id errors/twice
+  ╰─ help: Give every Story its own id.
+
+=== VIEW 8: A DEFECT (exit 2; never a stack or fiber id) ===
+
+  × the command failed on a defect in the project's code or in Flow
+  ╰─ help: Run the project's Stories with the test runner to see what threw.

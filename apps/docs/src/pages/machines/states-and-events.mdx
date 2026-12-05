@@ -1,0 +1,122 @@
+import { PlayerHistoryCard } from "../../components/player-history-card";
+
+# States & Events
+
+Boolean flags drift easily into impossible combinations—a media player ends up playing and stopped at once, or loses its previous sub-mode when stopped. Naming every mode as a nested state and gating updates through typed events makes contradictory state unrepresentable.
+
+<PlayerHistoryCard />
+
+<details>
+<summary>At a glance</summary>
+
+- **Imports:** `definition`, `machine`, `Flow`, `actorRef`, `app`, `runtimeSetup` from `flow-state`; `Schema`, `Option` from `effect`.
+- **Effect types used:** `Schema` (field validation), `Option` (`getSnapshot()` returns `Option.Option<Snapshot>`, and optional memory uses `Schema.Option`).
+- **Runtime rules:** `definition` stays pure data so `npx flow check` validates your graph before boot; every compound state requires a `default` child; `Flow.private` hides internal fields from external snapshots.
+
+</details>
+
+## Separate machine shape from transitions
+
+This page uses a media player, not the Bank, because states, memory and nesting read clearest on something you can hear. The Bank's own `Deposit` machine appears from [Getting Started](/getting-started) on.
+
+Every machine splits into a `definition` shape and a `machine` of transitions. Describe fields with [Effect `Schema`](https://effect.website/docs/schema/introduction) (like Zod) so static tools inspect your graph before boot:
+
+```ts
+// [!include examples/guides/states-and-events.ts:player-basic]
+```
+
+Transitions receive `S` (your states) and `E` (your events) as typed tokens so misspelled names fail at compile time.
+
+## Keep typed memory across turns
+
+Memory holds quantities, inputs, and secrets alongside your current state. Wrap fields with `Flow.initial` for defaults or `Flow.input` for creation inputs, and use `Flow.private` plus `Schema.Option` for hidden or optional data:
+
+```ts
+// [!include examples/guides/states-and-events.ts:player-memory]
+```
+
+`Play` writes `plays` and the private `streamKey`; `Rename` reads `streamKey` into the public `note`. Handlers return partial updates inside `updateMemory`, merging only the fields you change while leaving the rest intact.
+
+## Nest states, remember the active child, and re-enter
+
+Group shared sub-states inside `{ ON: ["PLAYING", "PAUSED"] }` so parent handlers like `Stop` apply to every child without repetition. Target `S.ON.history` when re-entering to resume whichever child was active last:
+
+```ts
+// [!include examples/guides/states-and-events.ts:nested-player-def]
+```
+
+```ts
+// [!include examples/guides/states-and-events.ts:nested-player-machine]
+```
+
+Use `target: "self"` to exit and re-enter the current state cleanly, restarting its state-scoped timers. Use `S.ON.is(snapshot)` in guards or views to check compound membership.
+
+## Send user events, emit pulses, and read live state
+
+Keep UI actions inside `events` while timers and network endings live in `internalEvents`. Add `emits` when a transition needs one-shot signals like notifications:
+
+```ts
+// [!include examples/guides/states-and-events.ts:player-emits-def]
+```
+
+```ts
+// [!include examples/guides/states-and-events.ts:player-emits-machine]
+```
+
+Read a running actor's `Snapshot` synchronously with `actor.getSnapshot()` (`Option<Snapshot>`), or subscribe in React with `useView` ([React](/apps/react)).
+
+<details>
+<summary>Show playerActor and runtime setup</summary>
+
+```ts
+// [!include examples/guides/states-and-events.ts:player-setup]
+```
+
+</details>
+
+```ts
+// [!include examples/guides/states-and-events.ts:player-send]
+```
+
+Explore more lifecycle hooks and `Snapshot` fields across the Reference:
+
+- `Flow.entry`, `Flow.exit`, `E.X.from`, and `BodyTokens` in [Core Machines](/reference/core-machines)
+- `operations`, `schedules`, and `issues` on `Snapshot` in [Runtime & Actors](/reference/core-runtime)
+
+## Pitfalls
+
+:::warning[History entered the wrong default child]
+
+Compound states must name a `default` child such as `PLAYING`. Before playback starts, `S.ON.history` falls back to that child.
+
+:::
+
+:::warning[Resuming returned to an interrupted action]
+
+Never target `S.X.history` across a detour that interrupted an in-flight buffer or invalidated stale inputs. Return to `S.OFF` so the player restarts cleanly from a known starting point.
+
+:::
+
+:::warning[getSnapshot() returned Option.none()]
+
+`actor.getSnapshot()` returns none before `runtime.ready()` finishes or after disposal. Always await `ready()` before reading snapshots outside React.
+
+:::
+
+## Recap
+
+- Declare your machine shape in `definition`, and wire transitions inside `machine`.
+- Use `Flow.input` for creation values and `Flow.initial` for defaults (plus `Flow.private` for secrets).
+- Nest states to share handlers and use `S.X.history` only for safe detours.
+- Read live state cleanly through `getSnapshot()` or `useView`.
+
+**Next:** [Guards](/machines/guards) · [React](/apps/react) · **Reference:** [Core Machines](/reference/core-machines) · [Runtime & Actors](/reference/core-runtime)
+
+<details>
+<summary>Full runnable example</summary>
+
+```ts
+// [!include examples/guides/states-and-events.ts:full]
+```
+
+</details>

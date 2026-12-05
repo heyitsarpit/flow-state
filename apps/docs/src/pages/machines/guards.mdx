@@ -1,0 +1,177 @@
+import { GuardsWallCard } from "../../components/guards-wall-card";
+
+# Guards
+
+When a click does nothing, silent boolean guards leave you guessing why—did the button handler bail out, did a guard reject `$0`, or was the state wrong? Flow State guards return `true` or `deny("Reason")` so every refused event leaves its state intact and writes the exact reason into traces and snapshots.
+
+<GuardsWallCard />
+
+<details>
+<summary>At a glance</summary>
+
+- **Imports:** `definition`, `machine`, `deny`, `check`, `GuardOutcome` from `flow-state`; `Schema` from `effect`; the Bank's `Deposit`, `depositActor`, `bankSetup`.
+- **Effect types used:** `Schema` (event payload validation), `Data.TaggedEnum` (`GuardOutcome` matches `"Allowed"`, `"Denied"`, `"Unhandled"`).
+- **Runtime rules:** Guards must be pure checks returning `true | Denial`; candidate transition arrays evaluate top to bottom and run the first matching branch; operation guards (`O.x.idle`, `O.x.retryable`) stay in sync with write lanes automatically.
+
+</details>
+
+## Block invalid clicks with named deny reasons
+
+Attach an array of checks to any transition's `guard` field (using [Effect `Schema`](https://effect.website/docs/schema/introduction) on payloads). Return `true` when legal, or `deny("Reason")` so refusals are recorded:
+
+```ts
+// [!include examples/guides/guards.tsx:guards-intro]
+```
+
+This small `Guide/GuardedSend` machine is a teaching sketch. Sending a zero-cent `Send` leaves the actor in `"OPEN"` and records a `"NonPositive"` denial; `Dismiss` leads back out of `"DONE"`.
+
+## Branch in priority order
+
+Pass an array of candidate transitions when one event routes differently depending on the event, `memory`, `context`, or an in-flight write. Flow State checks each branch top to bottom and runs the first matching branch. The Bank's `NotSent` ending is one: a second `Send` while one is in flight is rejected by the transaction, and the machine ignores it, while any other reason is a real refusal:
+
+```ts
+// [!include examples/bank/parts/deposit.ts:already-sending]
+```
+
+```ts
+// [!include examples/bank/parts/deposit.ts:deposit-not-sent]
+```
+
+`Send` itself guards on several checks at once, and operation guards like `O.deposit.idle` read the write lane directly. Use `O.deposit.retryable(byMain, { times: 2 })` when retrying instead of keeping manual retry counters in `memory`:
+
+```ts
+// [!include examples/bank/parts/deposit.ts:send-handler]
+```
+
+## Forward events into a guarded subroutine
+
+A larger deposit can go through a verification code first. `VerifyCode` is a subroutine whose own guards decide each `Submit`: a wrong code is denied `WrongCode` and the user tries again, until too many tries lock it.
+
+```ts
+// [!include examples/bank/parts/fragments.ts:verify-code]
+```
+
+The host state forwards `Sent`, `Submit` and `Cancel` into it, and maps each exit back to a host state:
+
+```ts
+// [!include examples/bank/parts/deposit.ts:verifying-state]
+```
+
+```ts
+// [!include examples/bank/parts/stories.ts:verifies-and-deposits]
+```
+
+## Preview button eligibility in your UI
+
+Instead of duplicating guard math inside React `disabled` props, pass any `Snapshot` and event to `check(snapshot, event)`. Treat anything other than `GuardOutcome.$is("Allowed")` as blocked (both `"Denied"` and `"Unhandled"` in the current state), and check `GuardOutcome.$is("Denied")` to read `outcome.reasons[0]?.code`:
+
+```tsx
+// [!include examples/guides/guards.tsx:send-button]
+```
+
+Checking eligibility with `check` stays purely read-only: it never runs actions or changes the actor's state.
+
+## Debug denied clicks in the CLI
+
+A denial and a refusal are different things. A denial is a guard saying no (the click never started a write); a refusal is the bank saying no. This Story sends a deposit the bank declines and then dismisses it:
+
+```ts
+// [!include examples/bank/parts/stories.ts:refused]
+```
+
+Filter the CLI trace by `--issues` to see the refusal:
+
+:::terminal
+
+```sh
+npx flow trace bank/refused --issues
+```
+
+:::
+
+<details>
+<summary>Output: npx flow trace bank/refused --issues</summary>
+
+```text
+story bank/refused · 1 tab · only issues
+
+step 1 · send Bank/Deposit[main] Send {cents:60000}
+  ×  deposit: failed (Declined) -> Refused
+
+────────────────────────────────────────────────────────────────────────────────────────────
+! bank/refused · 1 matching issue event across 1 step
+```
+
+</details>
+
+A double click is a denial. This Story holds the server, clicks twice and releases it:
+
+```ts
+// [!include examples/bank/parts/stories.ts:double-click]
+```
+
+:::terminal
+
+```sh
+npx flow trace bank/double-click-absorbed --issues
+```
+
+:::
+
+<details>
+<summary>Output: npx flow trace bank/double-click-absorbed --issues</summary>
+
+```text
+story bank/double-click-absorbed · 1 tab · only issues
+
+step 4 · send Bank/Deposit[main] Send {cents:500}
+  ×  Bank/Deposit[main] in OPEN.EDITING · Send denied: InFlight
+
+────────────────────────────────────────────────────────────────────────────────────────────
+! bank/double-click-absorbed · 1 matching issue event across 1 step
+```
+
+</details>
+
+Explore full guard types in the Reference:
+
+- `Denial` and `Flow.guard` (for fragment guard ports) in [Core Machines](/reference/core-machines)
+- `GuardOutcome` variants (`"Allowed"`, `"Denied"`, `"Unhandled"`) in [Runtime & Actors](/reference/core-runtime)
+
+## Pitfalls
+
+:::warning[An earlier guard swallows every event before my fallback runs]
+
+Branch arrays stop at the first candidate whose guards return `true`. Put the narrow candidate (the `alreadySending` check on `NotSent`) before the broad fallback (`REFUSED`), otherwise the fallback catches every reason first.
+
+:::
+
+:::warning[My guard checks a mode flag in memory]
+
+If a guard inspects `memory.isSending` or `memory.step`, you built a hidden state machine. Move that mode into `states` instead so the handler only exists where it belongs ([Thinking in States](/thinking-in-states)).
+
+:::
+
+:::warning[The UI disables the button but send still runs]
+
+Use `check` to preview button eligibility cleanly, because `actor.send(...)` re-evaluates the exact same guard at runtime. Make sure both read the current snapshot and payload.
+
+:::
+
+## Recap
+
+- Return `true` or `deny("Reason")` from every guard so refusals stay visible in traces.
+- Order multi-branch handlers from the narrowest condition to the fallback.
+- Check write-lane availability with `O.x.idle` and `O.x.retryable` instead of boolean flags.
+- Preview disabled UI state cleanly with `check(snapshot, event)` and `GuardOutcome`.
+
+**Next:** [Schedules](/machines/schedules) · [Rules](/machines/rules) · [CLI](/testing/cli) · **Reference:** [Core Machines](/reference/core-machines) · [Runtime & Actors](/reference/core-runtime)
+
+<details>
+<summary>Full runnable example</summary>
+
+```tsx
+// [!include examples/guides/guards.tsx:full]
+```
+
+</details>

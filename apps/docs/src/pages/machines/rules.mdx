@@ -1,0 +1,101 @@
+---
+bankNames: false
+---
+
+# Rules
+
+<div className="fs-abstract">
+
+Tests check the cases someone thought of; a rule is a law a machine must keep after every turn of every Story and every generated run. This article builds a small PIN lock whose bug a state-only test misses, catches it with one invariant and one turn rule, and then scopes, shares and proves those rules. Afterwards you can attach `.rules(...)` to your own machines and show that a rule catches the bug it exists for.
+
+</div>
+
+## The problem
+
+A PIN lock is `ACTIVE` until it is `LOCKED`, and it counts the wrong PINs in `failures`. This strict lock locks on the first wrong PIN, and it has a bug: `Fail` locks it and never counts the failure.
+
+```ts
+// [!include examples/guides/rules.ts:pin-lock-def]
+```
+
+```ts
+// [!include examples/guides/rules.ts:forgetful-machine]
+```
+
+A test that sends `Fail` and checks that the lock is `LOCKED` passes: the strict lock should lock, and it does. Nothing in the test says that `failures` is still `0` on a locked lock, so a support screen that reads `failures` shows an account locked after no failures at all. The test checked the one thing its author thought of.
+
+## The idea
+
+A machine can state its laws once, beside its handlers, and have every run check them.
+
+- An _invariant_ is a condition on one actor's snapshot (its state, memory, props, operations and schedules) that must hold after every turn. A _turn_ is the machine handling one event.
+- A _turn rule_ relates the snapshot before one event's turn to the snapshot after it: `turn({ on, check })`, where `check` reads `before` and `after`.
+- A _terminal_ is a state that nothing leaves, declared in `terminals`.
+
+`.rules(...)` attaches these to a machine. The rules then run after every turn of every Story, and of every generated run in a property test; a rule that returns `false` fails the run and names the step.
+
+## Worked example
+
+Here is a more forgiving PIN lock that counts. A third wrong PIN locks it and a right PIN clears the count. Its `.rules(...)` states the two laws that the strict lock broke: a locked lock has at least one failure, and every `Fail` adds exactly one.
+
+```ts
+// [!include examples/guides/rules.ts:pin-lock-machine]
+```
+
+The Story below runs it. Its words, in one line each:
+
+- `Story.app(setup, { id, fixtures, runRules })` starts a Story: a scripted run of events against an app. `fixtures` stand in for outside services and `runRules` add rules of your own; this lock needs neither.
+- `ensure(ref)` makes sure the actor named by `ref` exists. `actorRef(machine, name)` names one actor of a machine, and `app` and `runtimeSetup` group machines into the app that the Story runs.
+- `send(ref, event)` delivers one event to that actor, which takes one turn.
+- `checkpoint(name)` names this point in the run, so a test or a trace can read the snapshot there.
+
+```ts
+// [!include examples/guides/rules.ts:lock-story]
+```
+
+Calling `locksAfterThree.run()` plays the six events. Both rules are judged after each one, and the run passes. The strict lock of section 1 carries no rules, so a run of it would pass too; section 4 attaches them to it.
+
+## Variations
+
+**Scope an invariant, declare a terminal, share the rules.** `{ in: S.LOCKED, check }` checks an invariant only while that state is active. `terminals: [S.LOCKED]` says nothing may leave `LOCKED`. `rules(PinLock, build)` builds the rules once, tied to the `PinLock` definition, so every machine made from it shares one set; attaching them to a machine of another definition fails type checking.
+
+```ts
+// [!include examples/guides/rules.ts:shared-rules]
+```
+
+**Attach them to several machines.** `StrictPinLockMachine` is the strict lock of section 1 with the count kept, written out in full; it takes the rules by passing the build to `.rules(...)`. A machine with no rules yet takes them the same way, as a method: `ForgetfulPinLock.rules(pinLockRules)` is the buggy strict lock with the laws attached.
+
+```ts
+// [!include examples/guides/rules.ts:strict-machine]
+```
+
+**Prove a rule bites.** Each rule has a `RuleToken` on its machine, `Machine.rules.<Name>`. A Story that lists tokens in `.rules({ expectBroken })` passes only when exactly those rules break, so it proves the laws catch the bug: the forgetful lock breaks both on its first `Fail`.
+
+```ts
+// [!include examples/guides/rules.ts:broken-story]
+```
+
+## Limits
+
+- **One `.rules` per machine.** After `.rules(...)`, the machine's `rules` is the table of tokens, so a second call fails type checking. Put every invariant, turn rule and terminal in one call or one shared build.
+- **An invariant sees only its own actor.** Its snapshot has `state`, `memory`, `props`, `operations` and `schedules`, never `context`, because another actor can change that between turns. A turn rule's `before` also holds `context`.
+- **A terminal is checked statically.** Add an `Unlock` handler to `LOCKED` and the static check reports `TerminalLeft`; every Story that judges the machine reports it as a break, and `off` cannot silence it. Remove the handler, or remove `LOCKED` from `terminals`.
+- **Rules judge the runs that happen.** A rule whose state or event no run reaches never fails; the static check warns with `RuleSubjectUnreachable` when no path reaches it.
+
+## Summary
+
+A rule states a law once, beside the machine's handlers, and every Story and generated run checks it after every turn. An invariant holds on a snapshot, a turn rule relates the snapshot before an event to the one after, and a terminal is a state nothing leaves. Share a build with `rules(Definition, ...)`, and prove each rule bites with `expectBroken` on a machine that breaks it. A machine takes `.rules` once, and its invariants never read `context`.
+
+## See also
+
+- Reference: `RuleToken` in [Core Machines](/reference/core-machines); `Rule`, `verdictOf` and `ToolingRule` in [Property & Sweeps](/reference/testing-property)
+- Article: [Testing](/testing/testing), which runs Stories and reads their verdicts
+- Fixture apps whose machines carry rules:
+  - shop: [checkout flow](github:packages/flow-state-v3/fixtures/shop/machines/checkout-flow.ts), [card form](github:packages/flow-state-v3/fixtures/shop/machines/card-form.ts) and [3-D Secure](github:packages/flow-state-v3/fixtures/shop/machines/three-d-secure.ts)
+  - home: [room](github:packages/flow-state-v3/fixtures/home/machines/room.ts) and [sensor](github:packages/flow-state-v3/fixtures/home/machines/sensor.ts)
+  - number-input: [stepper](github:packages/flow-state-v3/fixtures/number-input/machines/stepper.ts)
+  - transfers: [deposit](github:packages/flow-state-v3/fixtures/transfers/machines/deposit.ts)
+- Case study: the [Bank](/bank), whose `Deposit` machine has the turn rule `DoneAddsTheDeposit`
+
+The code on this page is [`examples/guides/rules.ts`](github:apps/docs/examples/guides/rules.ts), and
+[`prove/examples.test.ts`](github:apps/docs/prove/examples.test.ts) runs it.

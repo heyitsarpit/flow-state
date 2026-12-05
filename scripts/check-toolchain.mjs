@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -9,27 +10,27 @@ function readJson(...parts) {
   return JSON.parse(readFileSync(join(root, ...parts), "utf8"));
 }
 
-function installedVersion(packageName) {
-  return JSON.parse(
-    readFileSync(join(root, "node_modules", ...packageName.split("/"), "package.json"), "utf8"),
-  ).version;
+function installedVersion(packageName, owner = root) {
+  const require = createRequire(join(owner, "package.json"));
+  return JSON.parse(readFileSync(require.resolve(`${packageName}/package.json`), "utf8")).version;
 }
 
 const rootPackage = readJson("package.json");
-const flowPackage = readJson("packages", "flow-state", "package.json");
+const flowPackage = readJson("packages", "flow-state-v3", "package.json");
+const flowRoot = join(root, "packages", "flow-state-v3");
 const baseTsconfig = readJson("tsconfig.base.json");
 const expected = {
   typescript: rootPackage.devDependencies.typescript,
   nodeTypes: rootPackage.devDependencies["@types/node"],
-  effect: flowPackage.devDependencies.effect,
+  effect: rootPackage.devDependencies.effect,
   languageService: rootPackage.devDependencies["@effect/language-service"],
 };
 
 const failures = [];
-const checkVersion = (label, packageName, expectedVersion) => {
+const checkVersion = (label, packageName, expectedVersion, owner = root) => {
   let actualVersion;
   try {
-    actualVersion = installedVersion(packageName);
+    actualVersion = installedVersion(packageName, owner);
   } catch {
     failures.push(`${label} is not installed: ${packageName}`);
     return;
@@ -49,6 +50,23 @@ if (rootPackage.engines.node !== ">=22.18.0") {
 checkVersion("TypeScript", "typescript", expected.typescript);
 checkVersion("Node types", "@types/node", expected.nodeTypes);
 checkVersion("Effect", "effect", expected.effect);
+checkVersion("Package Effect", "effect", flowPackage.peerDependencies.effect, flowRoot);
+for (const [name, version] of Object.entries(flowPackage.dependencies)) {
+  checkVersion(`Package dependency ${name}`, name, version, flowRoot);
+}
+for (const packageName of ["@effect/platform-node", "@effect/platform-node-shared"]) {
+  const owner = dirname(createRequire(join(root, "package.json")).resolve(`${packageName}/package.json`));
+  checkVersion(`${packageName} Effect`, "effect", expected.effect, owner);
+}
+const rootRequire = createRequire(join(root, "package.json"));
+const vitePlusRequire = createRequire(rootRequire.resolve("vite-plus/package.json"));
+const effectVitestRequire = createRequire(rootRequire.resolve("@effect/vitest/package.json"));
+if (
+  vitePlusRequire.resolve("vitest/package.json") !==
+  effectVitestRequire.resolve("vitest/package.json")
+) {
+  failures.push("Vite Plus and @effect/vitest must resolve the same Vitest instance");
+}
 checkVersion("Effect language service", "@effect/language-service", expected.languageService);
 
 const plugins = baseTsconfig.compilerOptions?.plugins ?? [];

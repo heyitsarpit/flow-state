@@ -1,0 +1,105 @@
+import { PresentationDemo } from "../../components/presentation-demo";
+
+# Presentations
+
+Product demos, design reviews, and docs screenshots break the moment your real API changes or a fake mocks the screen differently from your app. Because a Story is plain data, `definePresentation` lets you pair its checkpoints with captions and play that recorded run directly over your real React components—no separate mock state required.
+
+<PresentationDemo />
+
+<details>
+<summary>At a glance: imports & rules</summary>
+
+- **Imports:** `definePresentation`, `play`, `StoryPlayer`, `StoryFrame`, `frameSurface`, `observe`, `Story` from `"flow-state/testing"`; `handle`, `FlowProvider`, `useActorByRef`, `useView` from `"flow-state/react"`; `connect` from `"flow-state"` (for vanilla DOM).
+- **Rules enforced:**
+  - Every scene's `at` checkpoint must exist in the Story, and `pacing.speed` must be positive (`> 0`).
+  - `StoryPlayer` plays a recorded run over a `frameSurface`: clicks send nothing, `handle.presenting(e)` is `true` inside event callbacks, and no live Runtime runs behind the stage.
+  - Define presentations at module scope rather than inline in render so `StoryPlayer` does not re-run the Story on every render.
+
+</details>
+
+## Turn a Story into timed scenes with `definePresentation`
+
+Pair any existing Story with an ordered list of scenes and optional pacing rules. Nothing executes until `play` or `<StoryPlayer>` mounts the presentation:
+
+```ts
+// [!include examples/guides/presentations.tsx:presentation-def]
+```
+
+Pass `pacing: { speed: 1, minDwell: "120 millis", maxWait: "500 millis" }` when fine-tuning scene speed and transitions. The scene's `at` must name a checkpoint the Story records (`"checking"` here, from the Bank's `lost-deposit` Story).
+
+## Wire controls with `handle` so players can spotlight them
+
+Inline callbacks like `onClick={() => actor.send(...)}` work at runtime, but a presentation player has no way to tell _which_ button sends _which_ event. Spread `handle(actor, rows, userProps?)` onto any element to bind single or multiple React event props while registering the element's DOM ref for playback:
+
+```tsx
+// [!include examples/guides/presentations.tsx:send-button]
+```
+
+When you pass a third `userProps` argument, your event callback runs first on every interaction. Inside that event callback, call `handle.skip(event)` to cancel the actor send (for example, after validation), or check `handle.presenting(event)` to skip side effects like analytics and navigation during playback.
+
+:::tip
+Wrapping a third-party menu or dialog library that takes a callback prop instead of a DOM ref? Use `handle.callback(actor, build, { sends, name? })`—or `handle.useCallback(...)` inside memoized components—so the player logs the callback cleanly. For non-React DOM nodes, wire elements with `connect` or `connect.all` from `"flow-state"` ([Rows & DOM Bridge](/reference/core-dom)).
+:::
+
+## Declare non-listening controls with `handle.declare`
+
+Sometimes an element shows status for a keyboard shortcut, background timer, or gesture handled elsewhere, yet you still want the player to highlight it when that event fires. Use `handle.declare(actor, event)` to register the element with zero DOM event listeners:
+
+```tsx
+// [!include examples/guides/presentations.tsx:handle-declare]
+```
+
+## Render live stages and spot UI gaps
+
+Mount a presentation in React using `<StoryPlayer>`, or inspect a single checkpoint with `<StoryFrame frame={frame}>`. For vanilla DOM stages, drive `play` alongside `frameSurface`, listening for missing or mismatched controls via `onReport`:
+
+:::code-group
+
+```tsx [StoryPlayer]
+// [!include examples/guides/presentations.tsx:story-player]
+```
+
+```ts [Vanilla play & observe]
+// [!include examples/guides/presentations.tsx:vanilla-observe]
+```
+
+:::
+
+During playback, clicking the wrong button reports `"PressedOther"`, an unlisted callback reports `"UnlistedCallbackEvent"`, and a callback-only step shows a `"SentByCallback"` chip. When your stage mounts through `frameSurface`, `observe(surface)` tracks every live connection and gesture for devtools—check `"sends" in record` to distinguish a `Connection` registration from a `Fired` gesture.
+
+## Pitfalls
+
+### Playback stopped and showed `PressedOther`
+
+:::warning
+In `"interactive"` mode, clicking an element bound to a different event or actor than the Story's next step reports `"PressedOther"` rather than forcing the wrong state transition. Check the spotlighted element or confirm your component passes the same event payload expected by the Story.
+:::
+
+### My presentation re-runs the Story on every parent render
+
+:::warning
+`<StoryPlayer>` re-runs `presentation.story.run()` whenever the `presentation` or `run` prop identity changes. Declare `definePresentation(...)` at module scope (or pass a pre-recorded `run` object) rather than calling `definePresentation` inside a React component.
+:::
+
+### A memoized component shows a missing-control gap
+
+:::warning
+Under `<StoryPlayer>`, `handle.callback` re-registers on each render of a new frame. If a memoized child skips re-rendering across frames, switch to `handle.useCallback(actor, build, { sends })` so its connection stays registered for the component's mounted lifetime.
+:::
+
+## Recap
+
+- **Scenes over Stories:** `definePresentation` pairs Story checkpoints with captions and pacing (`minDwell`, `maxWait`, `speed`).
+- **One binding for runtime and playback:** `handle` wires React props (single or multiple) while registering DOM targets; `handle.declare` registers targets with zero listeners; `handle.callback` / `useCallback` wrap library callbacks.
+- **Zero-side-effect stage:** `StoryPlayer`, `StoryFrame`, `play`, `frameSurface`, and `observe` replay frames cleanly and flag UI wiring gaps via `onReport`.
+- **Next:** [CLI](/testing/cli) runs Stories and checks from your terminal, and [Inspection](/testing/inspection) inspects live Runtimes in memory.
+- **Reference:** [Traces & Playback](/reference/testing-traces), [React](/reference/react), and [Rows & DOM Bridge](/reference/core-dom).
+
+<details>
+<summary>Full runnable example (guides/presentations.tsx)</summary>
+
+```tsx
+// [!include examples/guides/presentations.tsx:full]
+```
+
+</details>

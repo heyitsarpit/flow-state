@@ -1,0 +1,156 @@
+# Thinking in States
+
+Boolean flags start simple (`isPending` or `isChecking`), then silently allow impossible UI states—like showing "Deposited!" and an error banner at the exact same moment.
+
+:::info[One lifecycle, two buckets]
+
+| Question                                         | Goes in `states`             | Goes in `memory`                     |
+| :----------------------------------------------- | :--------------------------- | :----------------------------------- |
+| Changes which button clicks or events are legal? | **Yes** (`OPEN`, `CHECKING`) | No                                   |
+| Rules out invalid combinations?                  | **Yes** (mutually exclusive) | No                                   |
+| Owns a timer or live feed?                       | **Yes** (cancels on exit)    | No                                   |
+| Holds a draft, count, timestamp, or ID?          | No                           | **Yes** (`lastCents`, `refusalCode`) |
+
+:::
+
+<details>
+<summary>At a glance</summary>
+
+- **Imports:** `runtimeSetup` from `flow-state`; `FlowProvider` from `flow-state/react`; `Effect`, `Layer`, `Stream`, `Option`, `Schema` from `effect`; the Bank's `BankApi`, `bankApp` and `DepositButton`.
+- **Effect types used:** `Schema`, `Option` (explicit absence instead of empty string sentinels).
+- **Runtime rules:** One actor owns one lifecycle; never duplicate a field across two owners or store derived counts beside a list; mark uncertain write results as their own `CHECKING` state.
+
+</details>
+
+## Separate finite states from memory data
+
+Start with your finite modes in `states` before touching `memory`, typing fields with [Effect `Schema`](https://effect.website/docs/schema/introduction) (like Zod). Starting from data fields produces a single-state machine with hidden state machines buried inside guards. The Bank's `Deposit` lists five top-level states (`OPEN` with `EDITING` and `REVIEW`, `VERIFYING`, `DONE`, `REFUSED`, `CHECKING`) and keeps only raw facts in `memory`:
+
+```ts
+// [!include examples/bank/parts/deposit.ts:deposit-def]
+```
+
+Store only raw facts inside `memory`—never store derived counts or flags beside a list. Use `Schema.Option` for absent IDs instead of magic empty strings.
+
+## Draw actor boundaries and pick ownership
+
+Every independent lifecycle gets one owner, so never split one deposit or backoff timer across two machines and stitch them together in React. When working with lists or multiple screens, match the ownership pattern to the work:
+
+| Situation                                      | Where it lives                            | Guide                                  |
+| :--------------------------------------------- | :---------------------------------------- | :------------------------------------- |
+| Plain read-only list (`balances`)              | `resource` read cache or `memory`         | [Reads](/network/reads)                |
+| Shared server records edited in multiple views | `entity` + `domain` store                 | [Entities & Domains](/network/domains) |
+| Per-item client workflow (`OPEN` / `CHECKING`) | Keyed actor (`actorRef(Machine, { id })`) | [App & Runtime](/apps/app-and-runtime) |
+| Stateless per-item timers or draft handlers    | Reusable `trait` with `.each`             | [Fragments](/machines/fragments)       |
+
+Values owned by React (`disabled`) enter as `props`. Live state from another actor arrives through `Flow.context`, so never copy another actor's state into your own `memory`.
+
+## Spot implicit state machines in boolean flags
+
+When reviewing a reducer, store, or machine, watch for these hidden state machine signals:
+
+- **One god state with status fields:** a single `"READY"` state carrying a `status` string field or checking request IDs inside handlers.
+- **Setter events:** naming events `SetLoading` or `GoToStep2` instead of user intents and operation endings.
+- **Dishonest failure handling:** folding a dropped network reply into `FAILED` instead of giving uncertainty its own state (`CHECKING`).
+
+## Refactor a TanStack form with flags into explicit states
+
+Consider the Bank's deposit button built with `useMutation` and `useState`. Four flags create 16 possible combinations even though only four modes are legal, and double-clicks slip through before React re-renders:
+
+<details>
+<summary>Show deposit transaction</summary>
+
+```ts
+// [!include examples/bank/parts/api.ts:errors-and-port]
+
+// [!include examples/bank/parts/api.ts:deposit-tx]
+```
+
+</details>
+
+:::code-group
+
+```tsx [Before: TanStack useMutation + flags]
+function DepositButton() {
+  const [done, setDone] = useState(false);
+  const [refusedCode, setRefusedCode] = useState<string | null>(null);
+  const [uncertain, setUncertain] = useState(false); // [!code hl]
+  const deposit = useMutation({
+    mutationFn: postDeposit,
+    onMutate: () => setRefusedCode(null),
+    onSuccess: () => setDone(true),
+    onError: (err) => (err.isNetwork ? setUncertain(true) : setRefusedCode(err.code)),
+  });
+
+  return (
+    <div>
+      <button disabled={deposit.isPending} onClick={() => deposit.mutate(500)}>
+        {deposit.isPending ? "Depositing..." : "Deposit $5"}
+      </button>
+      {done && <p>Deposited.</p>}
+      {refusedCode && (
+        <div>
+          <p>The bank refused it: {refusedCode}</p>
+          <button onClick={() => setRefusedCode(null)}>Dismiss</button>
+        </div>
+      )}
+      {uncertain && (
+        <div>
+          <p>No answer from the bank. Your deposit may or may not have gone through.</p>
+          <button onClick={() => deposit.mutate(500)}>Try again</button>
+          <button onClick={() => setUncertain(false)}>Dismiss</button>
+        </div>
+      )}
+    </div>
+  );
+}
+```
+
+```tsx [After: Flow State]
+// [!include examples/bank/parts/views.tsx:deposit-button]
+
+// [!include examples/bank/parts/views.tsx:deposit-outcome]
+```
+
+:::
+
+Because `"OPEN"` handles `Send` with `O.deposit.idle` and `"reject"` concurrency, a double-click can never double-charge or corrupt the refusal banner, and `REFUSED` and `CHECKING` each carry the buttons that leave them.
+
+Stay in `"OPEN"` for ordinary writes and derive the loading label from `rowStatus(Def.O.<op>.get(...))` while the operation row is `"Pending"`. Promote `Pending` to an explicit `SENDING` state only when that state owns an in-flight `Abort` handler or a slow-wire warning timer. Otherwise, staying in `"OPEN"` with `O.<op>.idle` handles double-clicks and keeps the machine graph small.
+
+## Pitfalls
+
+:::warning[My guard keeps checking a flag in memory]
+
+If a guard checks `memory.isPending` or `memory.step === 2`, that flag is actually a hidden state. Promote it into `states` so impossible handlers simply don't exist in that state.
+
+:::
+
+:::warning[Two machines disagree about the same record]
+
+Never track server-owned record status (`archived`, `settled`) as a local actor state when multiple views edit it. Keep server record fields in `entity` and `domain`, and keep only client workflow state in the actor.
+
+:::
+
+:::warning[History resumed a cancelled upload]
+
+Only resume a remembered child state (`S.X.history` — see [States & Events](/machines/states-and-events)) across safe detours like pausing playback. Never jump back into an unsettled `CHECKING` state or a state whose inputs changed outside.
+
+:::
+
+## Recap
+
+- Put control flow, legal events, and timer lifetimes in `states`; put drafts and quantities in `memory`.
+- Give every independent lifecycle one owner—keyed actors for per-item workflows, `domain` for shared server records.
+- Name user intents in `events` and server endings in `internalEvents`, giving `Flow.uncertain` its own checking state.
+
+**Next:** [Effect Basics](/effect-basics) · [States & Events](/machines/states-and-events) · [Writes](/network/writes) · **Reference:** [Core Machines](/reference/core-machines)
+
+<details>
+<summary>Full runnable example</summary>
+
+```tsx
+// [!include examples/guides/thinking-in-states.tsx:full]
+```
+
+</details>

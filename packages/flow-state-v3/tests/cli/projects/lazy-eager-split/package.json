@@ -1,0 +1,5 @@
+{
+  "name": "flow-cli-lazy-eager-split",
+  "private": true,
+  "type": "module"
+}

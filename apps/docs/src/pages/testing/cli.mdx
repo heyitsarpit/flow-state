@@ -1,0 +1,281 @@
+# CLI
+
+When a button stops working or a CI check fails, guessing which guard fired or which state swallowed an event wastes hours. The `flow` CLI lets you validate static app graphs, inspect transition tables, run Stories, and pinpoint failing turns—all from your terminal or as versioned JSON for AI agents.
+
+```sh
+npx flow trace bank/lost-deposit --issues
+```
+
+<details>
+<summary>Sample output</summary>
+
+```text
+story bank/lost-deposit · 1 tab · only issues
+
+step 2 · send Bank/Deposit[main] Send {cents:500}
+  !  deposit: BankServer.deposit got no response (dropped), ending unknown -> Unsure
+
+────────────────────────────────────────────────────────────────────────────────────────────
+✓ passed · 1 unknown ending (step 2, deposit)
+```
+
+</details>
+
+The text `--issues` view also lists unknown endings (a lost reply is worth a look), but the JSON `summary` counts them under `unknowns`, so its `issues` stays `0` for this Story.
+
+<details>
+<summary>At a glance: config, global flags & exit codes</summary>
+
+- **Config:** `defineConfig` from `"flow-state/testing"` in `flow.config.ts` at your project root.
+- **Global flags:** `--project-root <dir>` (defaults to `.`), `--app <id>`, `--format text|json` (`text` by default; `flow graph` also supports `mermaid`).
+- **Exit codes:** `0` succeeded, `1` check error or failed Story verdict (`ChecksFailed` / `StoryVerdictFailed`), `2` invalid CLI invocation, config failure, or refused command (`FlowError`).
+- **JSON mode (`--format json`):** Prints one newline-terminated version-1 JSON envelope (`{ version: 1, command, status, data, diagnostics }`) with zero mixed logs or ANSI color codes.
+
+</details>
+
+## Configure `flow.config.ts` with `defineConfig`
+
+Create a `flow.config.ts` file next to your `package.json` pointing to your exported `app` and Story globs (relative to the project root). Top-level Story exports in matched files are discovered automatically:
+
+:::file-tree
+
+- **flow.config.ts** `defineConfig({ apps, stories, silence, digestKey })`
+- package.json
+- +src
+  - app.ts `exports bankApp`
+- +stories
+  - deposit.story.ts `exports lostDeposit`
+
+:::
+
+```ts
+// [!include examples/guides/cli.ts:flow-config]
+```
+
+Passing `digestKey` keeps HMAC digests stable across CLI runs; omitting it generates a per-process key and warns once with `NoDigestKey`. See [Privacy](/production/privacy) for redaction details.
+
+## Validate static graphs and explain codes
+
+Run `flow check` before committing to catch unreachable states, unhandled events, unmapped endings, or cyclic context dependencies across every app in `flow.config.ts`. Use `flow explain` and `flow graph` to inspect codes, machine rules, or Mermaid state diagrams without executing runtime code:
+
+```sh
+npx flow check
+npx flow check --app bank --all --format json
+npx flow explain SchemaValidation
+npx flow explain Bank/Deposit OPEN.EDITING Send
+npx flow graph --app bank --format mermaid
+```
+
+<details>
+<summary>Sample output: check & explain</summary>
+
+```text
+$ npx flow check --app bank
+✓ bank checked · 0 errors, 0 warnings
+
+$ npx flow explain SchemaValidation
+SchemaValidation · 3 reasons
+  │ InputRefused      error
+  │ InputUnencodable  error
+  ╰─ PropsRefused      error
+
+────────────────────────────────────────────────────────────────────────────────────────────
+✓ explained SchemaValidation
+```
+
+</details>
+
+`flow graph --app bank --format mermaid` prints the app's flowchart; Pele draws the same text below it. Without `--app` it also prints a state diagram for each machine, which `flow graph Bank/Deposit --format mermaid` narrows to one:
+
+```text
+$ npx flow graph --app bank --format mermaid
+// [!include generated/cli/graph-bank.txt]
+```
+
+```mermaid
+// [!include generated/diagrams/bank-app.mmd]
+```
+
+Each arrow is named for what it does: `reads balance` and `streams feed` point at the machine that uses the operation, `commits deposit` points at the operation, and a double box is an operation.
+
+Pass a diagnostic code (`SchemaValidation`), a check warning reason (`SharedTransaction`), a machine ID (`Bank/Deposit`), or `<machine> <state> <event>` to `flow explain`. Error codes work anywhere without needing `flow.config.ts`.
+
+## List, describe, and run Stories in CI
+
+Discover every Story in your project, inspect its step plan before executing it, measure rule/graph coverage across all Stories, or save a portable `.flowtrace` binary artifact for later debugging:
+
+```sh
+npx flow story list --app bank
+npx flow story list --app bank --coverage
+npx flow story describe bank/lost-deposit
+npx flow story run bank/lost-deposit --trace-output ./lost.flowtrace --overwrite
+```
+
+<details>
+<summary>Sample output: story list, describe & run</summary>
+
+```text
+$ npx flow story describe bank/lost-deposit
+story bank/lost-deposit · app bank
+
+steps
+  0  ensure Bank/Deposit[main]
+  1  world BankServer.deposit drop at response
+  2  send Bank/Deposit[main] Send {cents:500}
+  3  checkpoint checking
+
+fake servers
+  ╰─ BankServer  balance(account), deposit(account, cents, key)
+────────────────────────────────────────────────────────────────────────────────────────────
+✓ bank/lost-deposit · 4 steps · 1 checkpoint (checking) · 1 fake server
+
+$ npx flow story run bank/lost-deposit
+story bank/lost-deposit
+
+checkpoints
+  ╰─ checking  @0ms  ! 1 unsettled
+     Bank/Deposit[main] CHECKING
+────────────────────────────────────────────────────────────────────────────────────────────
+✓ passed · 4 steps · 3 turns · 0 denials · 1 unknown ending · 1 checkpoint (1 with unsettled work)
+```
+
+</details>
+
+## Pinpoint turns and issues with `flow trace`
+
+`flow trace` accepts either a live Story ID from `flow.config.ts` or a saved `.flowtrace` file path. By default it prints step-grouped text, collapses routine plumbing, strips `Flow.private` fields, and replaces sensitive values with `#xxxx` short digests (`hmac:` 64-hex in `--format json`):
+
+```sh
+npx flow trace bank/lost-deposit --step 2 --actor Bank/Deposit
+npx flow trace bank/lost-deposit --at checking
+npx flow trace bank/lost-deposit --issues --format json
+```
+
+Actor keys print as `Bank/Deposit[main]` in text and as `Bank/Deposit/main` in JSON; `--actor` matches a substring, so `Bank/Deposit` finds both.
+
+<details>
+<summary>Sample output: flow trace --issues --format json</summary>
+
+```json
+{
+  "version": 1,
+  "command": "trace",
+  "status": "completed",
+  "data": {
+    "summary": {
+      "story": "bank/lost-deposit",
+      "tabs": ["main:1"],
+      "steps": 4,
+      "turns": 3,
+      "denials": 0,
+      "issues": 0,
+      "unknowns": 1
+    },
+    "steps": [
+      {
+        "step": 2,
+        "seq": 11,
+        "now": 0,
+        "tab": "main:1",
+        "label": "send Bank/Deposit[main] Send {cents:500}",
+        "turnCount": 2,
+        "issueCount": 0
+      }
+    ],
+    "checkpoints": [
+      {
+        "name": "checking",
+        "seq": 25,
+        "step": 3,
+        "now": 0,
+        "actors": {
+          "Bank/Deposit/main": {
+            "state": "CHECKING",
+            "memory": {
+              "balanceCents": 0,
+              "balanceBeforeCents": 0,
+              "lastCents": 500,
+              "refusalCode": "",
+              "lastError": "lost"
+            }
+          }
+        }
+      }
+    ],
+    "events": [
+      {
+        "seq": 17,
+        "step": 2,
+        "now": 0,
+        "tab": "main:1",
+        "kind": "request",
+        "server": "BankServer",
+        "endpoint": "deposit",
+        "status": "dropped at response",
+        "input": {
+          "account": "hmac:7fae009271187319db0850e5bb449e90e889eeef00c0421094c56977e14a9ab8",
+          "cents": "hmac:ad8cadea1dadf534cf0a30f8fc9cef646f415edbce7001a71ee59968b6c02960",
+          "key": "deposit#1"
+        }
+      },
+      {
+        "seq": 19,
+        "step": 2,
+        "now": 0,
+        "tab": "main:1",
+        "kind": "ended",
+        "actor": "Bank/Deposit/main",
+        "op": "deposit",
+        "attempt": "deposit#1",
+        "channel": "unknown",
+        "reason": "NoResponse"
+      }
+    ]
+  },
+  "diagnostics": []
+}
+```
+
+</details>
+
+Common filters on `flow trace`:
+
+- **Timeline & detail:** `--step <n|from..to>`, `--actor <substr>`, `--issues`, `--at <checkpoint>`, `--all`, `--full`, `--limit <n>`, `--view text|story`.
+- **Artifact selectors:** `--attempt <id>`, `--read <domain.entry>`, `--entity <Entity:key>`, and `--sequence <n>`.
+
+## Pitfalls
+
+### `flow story list` fails with `GlobEmpty` or `ForeignStory`
+
+:::warning
+`defineConfig` requires every glob in `stories` to match at least one file (`GlobEmpty`). Likewise, every Story placed under an `apps` entry must belong to that app (`ForeignStory`); app-free Stories go in the top-level `stories: [...]` array.
+:::
+
+### `--overwrite` fails with `InvalidUsage`
+
+:::warning
+Passing `--overwrite` without `--trace-output <path>` fails before running the Story (`InvalidUsage`). Likewise, writing to an existing file without `--overwrite` is refused (`exit 2`) so previous artifacts are never clobbered accidentally.
+:::
+
+### `flow trace` digests change on every run
+
+:::warning
+Without `digestKey` in `flow.config.ts`, Flow generates a fresh HMAC key per CLI process (`NoDigestKey`), producing different `#xxxx` / `hmac:` digests on every invocation. Provide a `>= 32`-byte lowercase hex string via environment variable in `defineConfig` for stable CI logs.
+:::
+
+## Recap
+
+- **`flow.config.ts`:** Point `defineConfig` at your `apps`, Story globs, silenced warning IDs, and optional `digestKey`.
+- **Static tools:** `flow check`, `flow explain`, and `flow graph` inspect machines, codes, and Mermaid diagrams without executing code.
+- **Dynamic tools:** `flow story list|describe|run` and `flow trace` run Stories, save `.flowtrace` files, and filter traces by step, actor, checkpoint, or issue.
+- **Next:** [Inspection](/testing/inspection) covers programmatic inspection via `inspect` and `attachInspector`, and [Errors](/production/errors) uses `flow explain` for troubleshooting.
+- **Reference:** [Stories & Config](/reference/testing-stories) and [Inspect](/reference/inspect).
+
+<details>
+<summary>Full runnable example (09-inspect/02-command-line.ts)</summary>
+
+```ts
+// [!include examples/09-inspect/02-command-line.ts:full]
+```
+
+</details>

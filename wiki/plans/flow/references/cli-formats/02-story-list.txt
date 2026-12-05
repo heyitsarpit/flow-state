@@ -1,0 +1,67 @@
+# `flow story list`: the T170 output stays with the count footer (accepted 2026-12-01, Q7 A).
+# `flow story describe <id>` drops `run rules` and `fixtures 2 Layers` and formats actors readably in text mode.
+
+=== VIEW 1: MULTI-APP (flow story list) ===
+
+cells · 9 stories
+  │ cells/empty-ids
+  │ cells/long-key
+  │ cells/disposed-on-wire
+  │ cells/never-sent-disposed
+  │ cells/never-sent-disposed-landed
+  │ cells/reloaded-on-wire
+  │ cells/long
+  │ cells/stress-56
+  ╰─ cells/usual
+
+number-input · 6 stories
+  │ number-input/stress-36
+  │ number-input/order-closed-refused
+  │ number-input/load-order-many
+  │ number-input/order-restocked
+  │ number-input/order-unstocked
+  ╰─ number-input/order-usual
+────────────────────────────────────────────────────────────────────────────────────────────
+✓ 601 stories · 16 apps
+
+=== VIEW 2: --app number-input ===
+
+number-input · 6 stories
+  │ number-input/stress-36
+  │ number-input/order-closed-refused
+  │ number-input/load-order-many
+  │ number-input/order-restocked
+  │ number-input/order-unstocked
+  ╰─ number-input/order-usual
+────────────────────────────────────────────────────────────────────────────────────────────
+✓ 6 stories · app number-input
+
+=== VIEW 3: NO STORIES (flow story list --app billing) ===
+
+billing · 0 stories
+────────────────────────────────────────────────────────────────────────────────────────────
+✓ 0 stories · app billing
+
+=== VIEW 4: flow story describe shop/pulse-reload-mid-add (proposed; the same rules as the trace) ===
+# Cut from today's output: the `run rules WriteAhead I20, Turn R24, ...` line (Spec ids, not the user's words) and
+# `fixtures 2 Layers`; raw keys become Shop/Cart[owner=main].
+
+story shop/pulse-reload-mid-add · app shop
+
+steps
+  0  ensure Shop/Shopper[main]
+  1  ensure Shop/Cart[owner=main]
+  2  ensure Shop/CartPulse[pulse-main]
+  3  send Shop/Shopper[main] SignIn {name:"ada"}
+  4  world Carts.addLine drop at response
+  5  send Shop/Cart[owner=main] Add {lineId:"l1", variantId:"v1"}
+  6  reload main without reattach
+  7  ensure Shop/CartPulse[pulse-main]
+  8  advance 1000ms
+  9  checkpoint settled
+
+fake servers
+  ╰─ Carts  cart(cartId), addLine(cartId, lineId, variantId), setQuantity(cartId, lineId, quantity)
+            controls soldOut(variantId), stock(variantId, left)
+────────────────────────────────────────────────────────────────────────────────────────────
+✓ shop/pulse-reload-mid-add · 10 steps · 1 checkpoint (settled) · 1 fake server

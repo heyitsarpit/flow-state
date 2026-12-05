@@ -1,0 +1,19 @@
+stateDiagram-v2
+  %% caption: The exits become plain transitions; the trait becomes part of `OPEN`.
+  accTitle: Deposit compiled
+  accDescr: One flat graph. Verify from anywhere in OPEN enters SENDING_CODE; Sent leads to AWAITING; Submit with the right code goes to REVIEW, a wrong one stays, the fifth miss locks; Cancel from anywhere in VERIFYING returns to EDITING.
+  direction LR
+  [*] --> OPEN
+  state OPEN {
+    [*] --> EDITING
+    EDITING --> REVIEW : Review
+  }
+  OPEN --> VERIFYING : Verify
+  state VERIFYING {
+    [*] --> SENDING_CODE
+    SENDING_CODE --> AWAITING : Sent
+    AWAITING --> AWAITING : Submit [wrong]
+    AWAITING --> LOCKED : Submit [5th miss]
+  }
+  AWAITING --> REVIEW : Submit [right]
+  VERIFYING --> EDITING : Cancel
